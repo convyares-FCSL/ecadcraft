@@ -11,7 +11,7 @@
 //! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::devices::device_list::DeviceEntry;
@@ -57,14 +57,14 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// the chips still filter by both.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::set(TAG.0, i18n::t("Tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, i18n::t("Description"), Width::Initial(420.0)),
-        Column::read(FUNCTION.0, i18n::t("Function"), Width::Initial(96.0)).groupable(),
-        Column::read(LOCATION.0, i18n::t("Location"), Width::Initial(170.0)).groupable(),
-        Column::read(PART.0, i18n::t("Main part, order code"), Width::Initial(200.0)).groupable(),
-        Column::read(PARTS.0, i18n::t("Parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(SYMBOL.0, i18n::t("Symbol"), Width::Initial(200.0)).groupable(),
-        Column::read(PAGES.0, i18n::t("On page"), Width::Remainder),
+        Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(90.0)),
+        Column::set(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(420.0)),
+        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(96.0)).groupable(),
+        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(170.0)).groupable(),
+        Column::read(PART.0, tr!("devices.list.main_part_order_code"), Width::Initial(200.0)).groupable(),
+        Column::read(PARTS.0, tr!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(200.0)).groupable(),
+        Column::read(PAGES.0, tr!("devices.list.on_page"), Width::Remainder),
     ]
 }
 
@@ -183,25 +183,25 @@ impl TableSource for DevicesSource {
                 }
                 // A copy whose project symbol has a newer version.
                 if e.symbols.iter().any(|s| s.update) {
-                    return Cell::Badge(i18n::format("{names} · update available", &[("names", names.join(", ").to_string())]), Tone::Provisional);
+                    return Cell::Badge(tr!("devices.list.names_update_available", names = names.join(", ").to_string()), Tone::Provisional);
                 }
                 Cell::read(names.join(", "))
             }
-            PAGES if e.symbols.is_empty() => Cell::read(i18n::t(NOT_YET)),
+            PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's order code; the maker is in the right panel.
             PART => {
                 let part = prop(3);
-                if part.is_empty() { Cell::Badge(i18n::t(NO_PARTS).into(), Tone::Warning) } else { Cell::read(part) }
+                if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Warning) } else { Cell::read(part) }
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             STATE => {
                 if e.tag_state.is_provisional() {
-                    Cell::Badge(PROVISIONAL.into(), Tone::Provisional)
+                    Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional)
                 } else if e.symbols.is_empty() {
-                    Cell::Badge(i18n::t(NOT_PLACED).into(), Tone::Warning)
+                    Cell::Badge(crate::text::label(NOT_PLACED).into(), Tone::Warning)
                 } else if e.tag_state == ecad_model::naming::tag::TagState::Fixed {
-                    Cell::Badge(i18n::t("Fixed").into(), Tone::Neutral)
+                    Cell::Badge(tr!("devices.list.fixed").into(), Tone::Neutral)
                 } else {
                     Cell::Empty
                 }
@@ -210,7 +210,7 @@ impl TableSource for DevicesSource {
         }
     }
 
-    fn row_label(&self, key: DeviceId) -> String {
+    fn row_label(&self, key: DeviceId, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map(|r| crate::devices::panel::device_label(&r.entry)).unwrap_or_default()
     }
 

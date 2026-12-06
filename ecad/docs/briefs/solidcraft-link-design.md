@@ -28,7 +28,7 @@ chat between the apps are later steps (section 13). ECAD itself still draws no 3
 1. **Export.** ECAD writes one enclosure as a **panel exchange file** (`+CP1.panel.json`): the enclosure, its
    plate and door, rails and trunking, and every device of its location with its stable id, tag, part, datasheet
    values and footprint placement, if it has one. Exporting records nothing.
-2. **SolidCraft** (a plugin in its own repository, section 10) reads the file, places a box per device (or the
+2. **SolidCraft** (ECAD's plugin in `ecad/plugins/solidcraft/`, section 10) reads the file, places a box per device (or the
    maker's model, matched by part number), lets the person lay it out in 3D, builds drawing sheets, and writes per
    sheet a **DXF** (SolidCraft's own `drawing.export`, `format: dxf`) and a **drawing map** (`.map.json`): which
    device's outline lies where on that sheet.
@@ -420,37 +420,62 @@ already stored** (naming no file itself) is question 4; this design assumes not.
 With both MCP servers attached, and the plugin installed in SolidCraft:
 
 1. ECAD `execute panelexport {"location":"+CP1"}` → the exchange JSON.
-2. SolidCraft `component.insert_design {"document": <exchange JSON>, "format": "ecad-panel.import"}` (or
-   `plugin.run` of the plugin's import entry), then the person or agent lays it out.
-3. SolidCraft `plugin.run` of the plugin's drawing entry → the sheet and its map JSON; `drawing.export
-   {"sheet": …, "format": "dxf"}` → the DXF text.
+2. SolidCraft `plugin.inspect` of the plugin's package, then `plugin.run {"entry": "import", "params":
+   {"exchange": <exchange JSON>}}`; then the person or agent lays it out.
+3. SolidCraft `plugin.run {"entry": "drawing", "params": {"files": false, "include_dxf": true}}` → the sheet's
+   map (`map`) and DXF text (`dxf`).
 4. ECAD `execute underlay {"location":"+CP1","dxf": "…","map": "…"}` → one transaction by `Author::Agent`.
 
-Step 2 and 3's exact calls belong to the plugin's repository; ECAD's side is steps 1 and 4.
+Steps 2 and 3 are the plugin's (section 10); ECAD's side is steps 1 and 4.
 
 ---
 
-## 10. The SolidCraft plugin (outline only; its own repository)
+## 10. The SolidCraft plugin (`ecad/plugins/solidcraft/`)
 
-A Rust plugin compiled to SolidCraft's sandboxed WebAssembly component interface, built to
-`docs/reference/panel-exchange.md` and nothing else of ECAD (no ECAD crate is a dependency; the contract is the
-two JSON formats). Written clean-room from SolidCraft's documented plugin interface.
+Built on 2026-12-05 by the owner's decision, in this repository, as its own Cargo workspace outside ECAD's (the
+ECAD workspace never builds or depends on it); licence MIT OR Apache-2.0. A Rust command plugin for SolidCraft's
+published plugin interface `craft:plugin@0.2.0` (world `command-plugin`, checked against SolidCraft 0.54.1),
+built for `wasm32-unknown-unknown` and wrapped as a component by its own packer (`wit-component`). It is built to
+`docs/reference/panel-exchange.md` and nothing else of ECAD: no ECAD crate is a dependency. How to build,
+install and run it is the plugin's [README](../../plugins/solidcraft/README.md).
 
-- **Import entry** (an importer for `*.panel.json`): checks `format` and `version`; makes the enclosure (an outer
-  shell from `size`), the plate and door as thin boxes, rails and trunking as boxes along their runs, and one
-  component per device: a box of its `size` (or a 50 mm placeholder, flagged) at its placement (plate: z from the
-  plate; door: mirrored per the reference doc's door rule), named by tag, with `part_number` and the custom
-  property `ecad.device = <id>`. Devices with `placement: null` go in a row beside the enclosure. Later, a
-  maker's STEP model may replace a box when the part number matches a model the person has.
-- **Drawing entry**: adds a sheet with the plate front view, the door view and the section the person picks;
-  for each view reads its direction, scale and place, projects each device component's box to a sheet outline,
-  and writes the map with `built_from` = the export's fingerprint. Then `drawing.export` (DXF) per sheet.
-- **Risks:** the plugin interface is experimental, so this may need rework as SolidCraft changes; file access
-  needs the person's folder grant. Neither affects ECAD's side, whose contract is the two formats.
-
-Effort there (not this lane's): about 3 to 5 days for a first version, mostly the projection of outlines.
-
----
+- **A command entry, not an importer.** SolidCraft's importer world writes SolidCraft's own design file and runs
+  no commands, so it could not set component properties through a supported interface. The `import` entry is a
+  command entry instead: it takes the exchange as text (`exchange`, the agent form) or as a file in the one
+  approved folder (`file`); File › Open does not offer `.panel.json`.
+- **Import entry**: checks `format`, `version` and the fingerprint, and refuses in words an id that is not its
+  prefix and 32 hex digits, a device on a rail the file does not hold, and a size or run length below zero (the
+  map hands these ids back to ECAD, which would refuse them far from the cause); makes the enclosure (five walls from `size`),
+  the plate and door as thin boxes, rails and trunking as boxes along their runs, and one component per device: a
+  box of its `size` (or a flagged 50 mm placeholder) at its placement (plate: standing on its rail, if any; door:
+  on the door's inside, at the reference doc's door rule), named by tag, with `part_number` and the properties
+  `ecad.device = <id>`, `ecad.face`, `ecad.role`. Devices with `placement: null` stand in a row on the
+  enclosure's floor line, 20 mm right of it and 20 mm apart.
+  The export's fingerprint, enclosure id and device tags are kept in the design's plugin data. A design that
+  already holds a panel is refused.
+- **Drawing entry**: reads the components as they are now (after the person's moves), adds the drawing
+  `Panel <location>` with the plate front view and the door view (seen from outside; door device bodies dashed
+  behind it) at the largest ISO scale at which each whole view fits its share of the sheet (the box round
+  everything in the view, so a run longer than the plate or a device moved past its edge shrinks the scale
+  rather than running into the next view); reads each view's axes, extents and boundary with
+  `drawing.view.inspect` and says so in the reply if a view still runs past its place; projects each device's box
+  to a rectangle outline; writes `<name>.dxf` (`drawing.export`) and `<name>.map.json` with `built_from` = the
+  export's fingerprint. A device with no tag has no `tag` in the map (never its id). The reply's `message` says
+  how many devices it drew and names any placed device it could not draw. The section view the person picks is
+  not made yet.
+- **Budgets.** A run makes about three SolidCraft commands per device; the manifest asks for 4000 (a unit test
+  keeps the manifest's `host_calls` and the code's count equal), above SolidCraft's default ceiling of 256,
+  which the person raises once. So one import handles about 1,300 devices and refuses more before building
+  anything. One sheet's DXF passes through a command reply, at most 1 MiB, so the sheet has no title block
+  (ECAD's page has its own frame); the plugin's own reply is held to 1 MiB too and refused in words, before any
+  file is written, when the map (and the DXF with `include_dxf`) would pass it.
+- **Interface file.** `wit/plugin.wit` is SolidCraft's published file at v0.54.1, unmodified, with its copyright
+  and licence notice beside it in `wit/NOTICE`. The only `unsafe` is the glue wit-bindgen generates from it,
+  alone in `plugin/src/bindings.rs` (approved by the owner, 2026-12-05); the plugin's own code denies it and
+  `cargo xtask layers` refuses it anywhere else in the repository.
+- **Risks:** the plugin interface is experimental (0.x minors may break each other), so the plugin may need
+  rework as SolidCraft changes; file access needs the person's folder grant. Neither affects ECAD's side, whose
+  contract is the two formats.
 
 ## 11. Update maps and performance
 
@@ -536,9 +561,9 @@ program can follow the same two formats. B. SolidCraft named throughout. Recomme
 adds it as item 8, "First link with SolidCraft (panel exchange and underlay)", and the roadmap's out-of-scope
 line gains the clause in 1.2. Needs the owner.
 
-**10. The plugin repository.** Recommendation: a repository of its own (owner's choice of name and licence),
-started after this lane's exchange reference doc is merged, so it builds to a fixed version 1. ECAD's tests use
-hand-made DXF and map fixtures, never SolidCraft output.
+**10. The plugin repository.** Decided by the owner (2026-12-05): in this repository, `ecad/plugins/solidcraft/`,
+as its own workspace outside ECAD's (section 10; `docs/design/decisions.md`). ECAD's own tests use hand-made DXF
+and map fixtures, never SolidCraft output; only the plugin's end-to-end test drives SolidCraft.
 
 ### Owner and overseer answers (2026-12-03)
 
@@ -633,7 +658,7 @@ Each lands as commits on `feature/0.2.5-solidlink`. Slices 2 and 3 wait for the 
 | 5 | App: the 3D layout group, the underlay section, pills and buttons, Ctrl+K words | 1 |
 | 6 | Docs not already landed with their slice; medium-tier checks while building, large-tier bench once at the end | 0.5 |
 
-About **7 worker days** for ECAD's side. The plugin (section 10) is 3 to 5 days more, in its own repository. No
+About **7 worker days** for ECAD's side. The plugin (section 10) is 3 to 5 days more, in `ecad/plugins/solidcraft/`. No
 separate tester: the worker writes slice 2's round-trip, missing-asset and hostile-input tests.
 
 ## 18. Out of scope

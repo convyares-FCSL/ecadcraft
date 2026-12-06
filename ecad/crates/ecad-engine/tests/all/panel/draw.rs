@@ -229,7 +229,8 @@ fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
     assert!(!enc.is_empty());
     // A typed size: one ModifyDevice, and the outline redraws.
     let before = h.doc().devices()[&K1].clone();
-    let after = Device { datasheet: Box::new(Datasheet { size: Some(Size3::new(90.0, 90.0, 75.0)), ..*before.datasheet }), ..before.clone() };
+    let after =
+        Device { datasheet: Box::new(Datasheet { size: Some(Size3::new(90.0, 90.0, 75.0)), ..(*before.datasheet).clone() }), ..before.clone() };
     let head = h.head();
     h.project.apply_ops(&mut h.s, "Size", vec![Op::ModifyDevice { id: K1, before, after }]).unwrap();
     assert_eq!(h.head(), head + 1);

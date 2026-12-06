@@ -2006,6 +2006,7 @@ fn hand_made_connectors_never_panic() {
                 key: key.and_then(|k| k.parse().ok()),
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         });
     }
@@ -2018,6 +2019,7 @@ fn hand_made_connectors_never_panic() {
                 key: Some(".p".parse().unwrap()),
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         });
     }

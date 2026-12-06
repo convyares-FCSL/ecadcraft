@@ -338,6 +338,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     key: Some(td.key.clone()),
                     accepts: td.accepts,
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
+                    role: None,
                 },
             });
             connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.as_ref().map(ToString::to_string), connection_point: t });

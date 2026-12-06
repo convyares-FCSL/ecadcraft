@@ -16,13 +16,13 @@ pub mod search;
 pub(crate) mod view;
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::Request;
 use ecad_electrical::symbols;
 use ecad_electrical::symbols::builder::{ImpactReply, Symbolimpact, Symbolupdate, UpdateParams};
 use ecad_electrical::symbols::commands::{Content, SymbolVersion};
 use ecad_model::{DefinitionId, Form, ItemKind, Subject};
+use ecad_text_macros::tr;
 use serde_json::{Value, json};
 
 pub use builder::{Builder, Tool};
@@ -409,7 +409,7 @@ impl App {
             Some((shown, Content::of(newest.def), newest.def.name.clone()))
         });
         let Ok(Some((shown, content, name))) = found else {
-            self.cad.session.echo(i18n::t("That copy shows the newest version.").to_string());
+            self.cad.session.echo(tr!("library.that_copy_shows_the_newest_version").to_string());
             return;
         };
         let mut params = Draft::of_content(&content, Source::New).params();

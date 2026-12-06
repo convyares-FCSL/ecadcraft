@@ -6,7 +6,8 @@
 //! and Devices 248 px, History 280 px), the canvas, and its mirror at the right: the inspector's
 //! permanent 56 px rail at the right edge, with the inspector (320 px) beside it while open. A
 //! pinned panel docks and the canvas moves over for it; an unpinned one floats over the canvas. Project, Library and Publish have no strip and no panel slot; their
-//! inspector is 340 px open. The agent banner sits under the top bar while an agent is connected.
+//! inspector is 340 px open. Nothing sits between the top bar and the main view: the agent's status
+//! is the top bar's agent icon and the right rail's Agent panel.
 //!
 //! The symbol builder (Library) has a strip too, and a 380 px right panel. Its review
 //! ("Before saving") and Compare take a drawer under the canvas while one is shown; there is no
@@ -22,7 +23,8 @@ pub(crate) const LEFT_W: f32 = 248.0;
 pub(crate) const LEFT_MIN: f32 = 200.0;
 pub(crate) const LEFT_MAX: f32 = 420.0;
 pub(crate) const HISTORY_W: f32 = 280.0;
-/// The inspector's collapsed rail: the tool strip's width, its mirror image.
+/// The inspector's collapsed rail: the tool strip's width, its mirror image. Both grow past it when a
+/// label in the language shown needs more ([`layout_with`]).
 pub(crate) const RAIL_W: f32 = size::TOOL_STRIP;
 /// The inspector's width in Draw, and in the other workspaces.
 pub(crate) const RIGHT_W: f32 = 320.0;
@@ -49,7 +51,6 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub top_bar: Rect,
-    pub agent_banner: Option<Rect>,
     /// The panel slot beside the strip, while a panel is open (Draw only).
     pub panel: Option<Rect>,
     /// The open panel is unpinned: it floats over the drawing, which does not move for it.
@@ -91,8 +92,14 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     }
 }
 
-/// The slots for `window`. `agent`: an agent is connected (the banner shows).
-pub fn layout(window: Rect, state: &ShellState, agent: bool) -> Slots {
+/// The slots for `window`.
+pub fn layout(window: Rect, state: &ShellState) -> Slots {
+    layout_with(window, state, RAIL_W)
+}
+/// [`layout`] with the tool strip and the rail `bar_w` wide (at least [`RAIL_W`]), so their labels fit in
+/// the language shown.
+pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
+    let bar_w = bar_w.max(RAIL_W);
     let draw = state.workspace == Workspace::Draw;
     let builder = state.workspace == Workspace::Library && state.builder;
     let right_w = right_width(state.workspace, state.builder);
@@ -100,11 +107,11 @@ pub fn layout(window: Rect, state: &ShellState, agent: bool) -> Slots {
     // Library and Publish keep their own right column, with no
     // inspector rail.
     let own_right = matches!(state.workspace, Workspace::Library | Workspace::Publish);
-    let rail_w = if own_right { 0.0 } else { RAIL_W };
+    let rail_w = if own_right { 0.0 } else { bar_w };
     // An unpinned panel floats over the drawing: it takes no width from the canvas.
     let panel_floats = state.left.floats();
     let mut right_rail = !own_right && state.right_collapsed && !state.text_panel;
-    let strip_w = if draw || builder { size::TOOL_STRIP } else { 0.0 };
+    let strip_w = if draw || builder { bar_w } else { 0.0 };
     let main_w = |panel_open: bool, right_rail: bool| {
         let l = if panel_open && !panel_floats { left_width(state) } else { 0.0 };
         let r = if right_rail { 0.0 } else { right_w };
@@ -119,12 +126,7 @@ pub fn layout(window: Rect, state: &ShellState, agent: bool) -> Slots {
         }
     }
     let top_bar = Rect::from_min_size(window.min, vec2(window.width(), size::TOP_BAR));
-    let mut y = top_bar.bottom();
-    let agent_banner = agent.then(|| {
-        let r = Rect::from_min_size(pos2(window.left(), y), vec2(window.width(), size::AGENT_BANNER));
-        y = r.bottom();
-        r
-    });
+    let y = top_bar.bottom();
     let status = Rect::from_min_max(pos2(window.left(), window.bottom() - size::STATUS_BAR), window.max);
     let bottom = status.top().max(y);
     let rail = Rect::from_min_max(pos2((window.right() - rail_w).max(window.left()), y), pos2(window.right(), bottom));
@@ -152,7 +154,7 @@ pub fn layout(window: Rect, state: &ShellState, agent: bool) -> Slots {
     });
     let (main, handle, companion) = split(view, state);
     let panel_floats = panel_floats && panel.is_some();
-    Slots { top_bar, agent_banner, panel, panel_floats, tool_strip, main, companion, handle, drawer, right, rail, status, right_rail, compare }
+    Slots { top_bar, panel, panel_floats, tool_strip, main, companion, handle, drawer, right, rail, status, right_rail, compare }
 }
 
 /// The main view split for the companion: each half at least [`HALF_MIN`] wide, or no split.

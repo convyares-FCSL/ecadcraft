@@ -124,13 +124,14 @@ pub fn plan_place(
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
             let c: DeviceId = ids.fresh();
+            let device_type = crate::plc::types::new_type(doc, &s.device_type());
             ops.push(Op::CreateDevice {
                 id: c,
                 device: crate::devices::with_given(
                     Device {
                         description: description_of(s.name),
                         definition: Some(definition),
-                        device_type: crate::plc::types::new_type(doc, &s.device_type()),
+                        device_type: device_type.clone(),
                         ..Device::default()
                     },
                     &t,
@@ -146,6 +147,10 @@ pub fn plan_place(
                         key: Some(td.key.clone()),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        role: crate::symbols::seeds_role(
+                            Some(&device_type),
+                            &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
+                        ),
                     },
                 });
                 connection_points.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
@@ -193,6 +198,7 @@ pub fn plan_place(
                         key: Some(PointKey::Def(label.clone())),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), label),
                     },
                 });
                 cps.insert(tid, td.at);

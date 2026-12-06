@@ -11,7 +11,7 @@
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
 //! [`later`] (Libraries, Versions and backups, Shortcuts: what exists today, and what comes).
 
-pub(crate) mod agent;
+pub mod agent;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
@@ -19,6 +19,7 @@ pub(crate) mod later;
 /// The Revisions… button in Settings ▸ Versions and backups.
 pub use later::REVISIONS;
 pub mod pages;
+pub mod potentials;
 pub(crate) mod project;
 pub mod sheets;
 pub(crate) mod sheets_window;
@@ -27,7 +28,7 @@ pub(crate) mod standards_list;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -61,6 +62,8 @@ pub enum Section {
     Pages,
     /// Pages and sheets on its Text styles tab.
     TextStyles,
+    /// Pages and sheets on its Potentials tab.
+    Potentials,
     Libraries,
     AgentAccess,
     Versions,
@@ -89,7 +92,7 @@ impl Section {
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
         match self {
-            Section::TextStyles => Section::Pages,
+            Section::TextStyles | Section::Potentials => Section::Pages,
             Section::Developer => Section::Display,
             s => s,
         }
@@ -98,33 +101,30 @@ impl Section {
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
-            Section::Standards => i18n::t("Standards"),
-            Section::Project => i18n::t("Project info"),
-            Section::Pages | Section::TextStyles => i18n::t("Pages and sheets"),
-            Section::Libraries => i18n::t("Libraries"),
-            Section::AgentAccess => i18n::t("Agent access"),
-            Section::Versions => i18n::t("Versions and backups"),
-            Section::Display | Section::Developer => i18n::t("Appearance"),
-            Section::Shortcuts => i18n::t("Shortcuts"),
+            Section::Standards => tr!("settings.standards"),
+            Section::Project => tr!("settings.project_info"),
+            Section::Pages | Section::TextStyles | Section::Potentials => tr!("settings.pages_and_sheets"),
+            Section::Libraries => tr!("settings.later.libraries"),
+            Section::AgentAccess => tr!("developer.agent_access"),
+            Section::Versions => tr!("settings.versions_and_backups"),
+            Section::Display | Section::Developer => tr!("settings.display.appearance"),
+            Section::Shortcuts => tr!("settings.shortcuts"),
         }
     }
 
     /// The line beside the title: what the section is for.
     pub fn about(self) -> &'static str {
         match self {
-            Section::Standards => i18n::t(
-                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object.",
-            ),
-            Section::Project => i18n::t(
-                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here.",
-            ),
-            Section::Pages => i18n::t(pages::ABOUT),
-            Section::TextStyles => i18n::t("The sheet and its grid, references, tags, revisions, numbering, wires and text."),
-            Section::Libraries => i18n::t("Where this project's symbols come from."),
-            Section::AgentAccess => i18n::t("Whether an agent may read this project, or read and change it."),
-            Section::Versions => i18n::t("Revisions, named versions and backups of this project."),
-            Section::Display | Section::Developer => i18n::t("How ECADCraft looks on this computer."),
-            Section::Shortcuts => i18n::t("The keys on this computer."),
+            Section::Standards => tr!("settings.every_default_has_one_entry_here"),
+            Section::Project => tr!("settings.what_the_project_is_and_who"),
+            Section::Pages => crate::text::label(pages::ABOUT),
+            Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
+            Section::Potentials => tr!("settings.the_project_s_potentials_their_wire"),
+            Section::Libraries => tr!("settings.where_this_project_s_symbols_come"),
+            Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
+            Section::Versions => tr!("settings.revisions_named_versions_and_backups_of"),
+            Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
+            Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
     }
 
@@ -135,6 +135,7 @@ impl Section {
             Section::Project => "settings.project",
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
+            Section::Potentials => "settings.potentials",
             Section::Libraries => "settings.libraries",
             Section::AgentAccess => "settings.agent_access",
             Section::Versions => "settings.versions",
@@ -165,6 +166,8 @@ pub struct Settings {
     /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
     /// **New location…** opens Settings with the location row ready to type in.
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
+    /// Pages and sheets' Potentials table.
+    pub potentials: potentials::Potentials,
 }
 
 impl App {
@@ -193,6 +196,11 @@ impl App {
         }
     }
 
+    /// Open Settings at Pages and sheets ▸ Potentials.
+    pub fn open_potentials(&mut self) {
+        self.open_settings(Section::Potentials);
+    }
+
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
     /// as the popout's Cancel did.
     pub fn close_settings(&mut self) {
@@ -206,8 +214,8 @@ impl App {
         let ws = self.settings.over.unwrap_or(Workspace::Draw);
         let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
         match (ws, page) {
-            (Workspace::Draw, Some(n)) => i18n::format("Back to Draw, page {n}", &[("n", n.to_string())]),
-            (w, _) => i18n::format("Back to {w}", &[("w", w.label().to_string())]),
+            (Workspace::Draw, Some(n)) => tr!("settings.back_to_draw_page_n", n = n.to_string()),
+            (w, _) => tr!("settings.back_to_w", w = w.label().to_string()),
         }
     }
 }
@@ -273,7 +281,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let h = g.size().y;
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, TITLE));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(TITLE)));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
         ui.painter().with_clip_rect(about).text(
             pos2(about.left(), y + 2.0),
@@ -299,7 +307,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
-            Section::Pages | Section::TextStyles => project::pages(t, ui),
+            Section::Pages | Section::TextStyles | Section::Potentials => project::pages(t, ui),
             Section::Libraries => later::libraries(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Versions => later::versions(t, ui),
@@ -332,10 +340,14 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
     let s = ecad_widgets::SHELL;
     let row_h = 28.0;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
-    // Back to Draw (Esc).
-    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), ecad_widgets::tokens::size::ROW_GROUP));
+    // Back to Draw (Esc). Its words wrap in the room left of the key cap, and the row grows for them.
+    let text_x = list.left() + space::L + 20.0;
+    let room = (list.right() - space::L - KEYCAP.x - space::S - text_x).max(0.0);
+    let words = ui.painter().layout(back.to_string(), bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text), room);
+    let back_h = (words.size().y + space::S).max(ecad_widgets::tokens::size::ROW_GROUP);
+    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), back_h));
     let br = ui.interact(back_r, egui::Id::unique("ecad.settings.back"), egui::Sense::click());
-    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
+    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
     if br.hovered() {
         ui.painter().rect_filled(back_r.shrink2(vec2(space::XS, 0.0)), ecad_widgets::style::corner(4.0), ecad_widgets::color(s.hover));
     }
@@ -346,18 +358,21 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         Icon::ChevronLeft,
         ecad_widgets::color(s.text),
     );
+    ui.painter().galley(pos2(text_x, y - words.size().y / 2.0), words, ecad_widgets::color(s.text));
     let cap = Rect::from_min_size(pos2(list.right() - space::L - KEYCAP.x, y - KEYCAP.y / 2.0), KEYCAP);
-    // One line, cut short with `…` before the key cap when a language's words are longer.
-    let back_x = list.left() + space::L + 20.0;
-    let g = ecad_widgets::table::cells::fitted(ui, back, ui_type::BODY, ecad_widgets::color(s.text), cap.left() - space::S - back_x);
-    ui.painter().galley(pos2(back_x, y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
     ui.painter().rect_stroke(
         cap,
         ecad_widgets::style::corner(3.0),
         egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, i18n::t("Esc"), bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
+    ui.painter().text(
+        cap.center(),
+        egui::Align2::CENTER_CENTER,
+        tr!("commands.actions.esc"),
+        bar::font(ui, ui_type::CAPTION),
+        ecad_widgets::color(s.text_2),
+    );
     let mut yy = back_r.bottom() + space::S;
     ui.painter().hline(list.x_range(), yy - 0.5, line);
     yy += space::M;
@@ -368,7 +383,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
             if i > 0 {
                 yy += space::L;
             }
-            let group = if i == 0 { i18n::t("Settings · this project") } else { i18n::t("Settings · this computer") };
+            let group = if i == 0 { tr!("settings.settings_this_project") } else { tr!("settings.settings_this_computer") };
             bar::text_at(ui, list.left() + space::L, yy + 8.0, group, ui_type::CAPTION, ecad_widgets::color(s.text_3));
             yy += 24.0;
         }
@@ -488,7 +503,7 @@ pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
         bar::font(ui, ui_type::BODY),
         ecad_widgets::color(s.text_3),
     );
-    resp.on_hover_text(i18n::t("Not available yet"));
+    resp.on_hover_text(tr!("inspector.device.not_available_yet"));
 }
 
 /// A dashed rectangle outline.

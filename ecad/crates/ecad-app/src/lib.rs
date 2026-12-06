@@ -18,7 +18,9 @@
 //! - [`title_blocks`], [`library`]: the title-block editor and the symbol library.
 //! - [`history`]: the History tab, merge and the Release dialog.
 //! - [`settings`]: project and app settings.
-//! - [`agent`]: live agent access (off by default) and its banner.
+//! - [`languages`]: the interface languages a person can choose; [`text`]: the messages, by id, in the
+//!   language shown (`locales/*.json`).
+//! - [`agent`]: live agent access (off by default), its top-bar icon and popup, and the Agent panel.
 //! - [`developer`]: the Developer section and the read-only debugger.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -32,15 +34,18 @@ pub mod devices;
 mod error;
 pub mod history;
 pub mod inspector;
+pub mod languages;
 pub mod library;
 pub mod pages;
 pub mod plc;
+pub mod power;
 pub mod publish;
 pub(crate) mod references;
 pub mod reports;
 pub mod settings;
 pub mod shell;
 pub mod terminal_strips;
+pub mod text;
 pub mod title_blocks;
 pub mod wires;
 pub mod workspace;

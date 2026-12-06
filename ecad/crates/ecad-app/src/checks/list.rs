@@ -7,7 +7,7 @@
 //! rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
 //! only on first show, a new project or a changed Show filter.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
@@ -29,11 +29,11 @@ pub const FIX: ColumnId = ColumnId(4);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(SEVERITY.0, i18n::t("Severity"), Width::Initial(72.0)).groupable(),
-        Column::read(MESSAGE.0, i18n::t("Message"), Width::Remainder).groupable(),
-        Column::read(OBJECT.0, i18n::t("Object"), Width::Initial(110.0)),
-        Column::read(PAGE.0, i18n::t("Page"), Width::Initial(64.0)),
-        Column::read(FIX.0, i18n::t("Fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
+        Column::read(SEVERITY.0, tr!("checks.list.severity"), Width::Initial(72.0)).groupable(),
+        Column::read(MESSAGE.0, tr!("checks.list.message"), Width::Remainder).groupable(),
+        Column::read(OBJECT.0, tr!("checks.list.object"), Width::Initial(110.0)),
+        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(64.0)),
+        Column::read(FIX.0, tr!("checks.list.fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
     ]
 }
 
@@ -54,52 +54,57 @@ pub fn fix_names(f: Fix) -> Vec<String> {
     vec![
         match f {
             Fix::Join(_) => cp::JOIN,
-            Fix::NumberThem => i18n::t(cp::NUMBER_THEM),
-            Fix::Finalise => i18n::t(cp::FINALISE),
-            Fix::UseContext(..) => i18n::t(cp::USE_CONTEXT),
-            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => i18n::t(cp::SET_LOCATION),
-            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => i18n::t(cp::SET_FUNCTION),
-            Fix::ShowDesignations => i18n::t(cp::SHOW_IN_SETTINGS),
+            Fix::NumberThem => crate::text::label(cp::NUMBER_THEM),
+            Fix::Finalise => crate::text::label(cp::FINALISE),
+            Fix::UseContext(..) => crate::text::label(cp::USE_CONTEXT),
+            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => crate::text::label(cp::SET_LOCATION),
+            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => crate::text::label(cp::SET_FUNCTION),
+            Fix::ShowDesignations => crate::text::label(cp::SHOW_IN_SETTINGS),
             Fix::ShowReports | Fix::ShowCables => cp::SHOW,
-            Fix::OpenStandards(_) => i18n::t(cp::GO_TO_STANDARDS),
-            Fix::OfferDrawn(_) => i18n::t(cp::OFFER),
-            Fix::RenumberStrip(_) => i18n::t(cp::RENUMBER_STRIP),
-            Fix::SetCores(_) => i18n::t(cp::SET_CORES),
-            Fix::NextFreeCore(_) => i18n::t(cp::NEXT_FREE_CORE),
+            Fix::OpenStandards(_) => crate::text::label(cp::GO_TO_STANDARDS),
+            Fix::OfferDrawn(_) => crate::text::label(cp::OFFER),
+            Fix::RenumberStrip(_) => crate::text::label(cp::RENUMBER_STRIP),
+            Fix::SetCores(_) => crate::text::label(cp::SET_CORES),
+            Fix::NextFreeCore(_) => crate::text::label(cp::NEXT_FREE_CORE),
             Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => {
-                i18n::t(cp::REMOVE)
+                crate::text::label(cp::REMOVE)
             }
-            Fix::MoveTable(_) => i18n::t(cp::MOVE_TABLE),
-            Fix::RenumberPage(_) => i18n::t(cp::RENUMBER_PAGE),
+            Fix::MoveTable(_) => crate::text::label(cp::MOVE_TABLE),
+            Fix::RenumberPage(_) => crate::text::label(cp::RENUMBER_PAGE),
             Fix::Page(f) => f.label(),
             // Named by `PanelFix::labels` above.
             Fix::Panel(_) => "",
-            Fix::MoveToNextFree(_) => i18n::t(cp::MOVE_NEXT_FREE),
-            Fix::MoveToNewPosition(_) => i18n::t(cp::MOVE_NEW_POSITION),
-            Fix::LevelMissing(..) => i18n::t(cp::DROP_MISSING_LEVELS),
-            Fix::FuseDevices => i18n::t(cp::MAKE_STRIP_POSITION),
+            Fix::MoveToNextFree(_) => crate::text::label(cp::MOVE_NEXT_FREE),
+            Fix::MoveToNewPosition(_) => crate::text::label(cp::MOVE_NEW_POSITION),
+            Fix::LevelMissing(..) => crate::text::label(cp::DROP_MISSING_LEVELS),
+            Fix::FuseDevices => crate::text::label(cp::MAKE_STRIP_POSITION),
             // The pairs are in `cp::pair`.
-            Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => i18n::t(cp::PUT_IN_RACK),
-            Fix::Plc(..) => i18n::t(cp::MOVE_TO_FREE_SLOT),
-            Fix::ConnectorNextPin(_) => i18n::t(cp::MOVE_NEXT_FREE),
-            Fix::SetPins(..) => i18n::t(cp::SET_PINS),
-            Fix::PlaceMates(..) => i18n::t(cp::PLACE_MATES),
-            Fix::IgnoreConnector(..) => i18n::t(cp::IGNORE),
-            Fix::UseArticle(..) => i18n::t(cp::USE_FOR_ALL),
-            Fix::DropMissingFor(..) => i18n::t(cp::REMOVE),
-            Fix::ShowRating(_) => i18n::t("Show rating"),
-            Fix::UseSize(..) => i18n::t("Use the larger size"),
-            Fix::PickCableType(..) => i18n::t("Change cable type\u{2026}"),
-            Fix::SetBasis(..) => i18n::t("Use Datasheet"),
-            Fix::ClearProtectedBy(_) => i18n::t("Clear Protected by"),
-            Fix::ChooseRatingTable => i18n::t("Go to Rating defaults"),
+            Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => crate::text::label(cp::PUT_IN_RACK),
+            Fix::Plc(..) => crate::text::label(cp::MOVE_TO_FREE_SLOT),
+            Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
+            Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
+            Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
+            Fix::IgnoreConnector(..) => crate::text::label(cp::IGNORE),
+            Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
+            Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
+            Fix::ShowRating(_) => tr!("checks.list.show_rating"),
+            Fix::UseSize(..) => tr!("checks.list.use_the_larger_size"),
+            Fix::PickCableType(..) => tr!("cables.editor.change_cable_type"),
+            Fix::SetBasis(..) => tr!("checks.list.use_datasheet"),
+            Fix::ClearProtectedBy(_) => tr!("checks.list.clear_protected_by"),
+            Fix::ChooseRatingTable => tr!("checks.list.go_to_rating_defaults"),
             Fix::ShowRatedWires => cp::SHOW,
             // Two buttons, named by `cp::pair`.
-            Fix::CoreOpen(..) => i18n::t(cp::TICK_NOT_USED),
-            Fix::EditTitleBlock(..) => i18n::t(cp::EDIT_BLOCK),
-            Fix::ClearPageSheet(_) => i18n::t(cp::CLEAR_PAGE_SHEET),
+            Fix::CoreOpen(..) => crate::text::label(cp::TICK_NOT_USED),
+            Fix::EditTitleBlock(..) => crate::text::label(cp::EDIT_BLOCK),
+            Fix::ClearPageSheet(_) => crate::text::label(cp::CLEAR_PAGE_SHEET),
             // The pairs are in `cable_manager::pair`.
             Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
+            Fix::ShowPower(_) => tr!("checks.list.show_in_power"),
+            Fix::ShowHeat(_) => tr!("checks.list.show_in_heat"),
+            Fix::ChooseHeatTransfer(_) => tr!("checks.list.choose_heat_transfer"),
+            Fix::OpenPowerStandards => tr!("checks.list.open_standards_power"),
+            Fix::OpenPotentials => tr!("checks.list.open_potentials"),
         }
         .to_string(),
     ]
@@ -185,9 +190,9 @@ impl TableSource for ChecksSource {
         let count = count_row(r.check.kind);
         match col {
             SEVERITY => match r.check.severity() {
-                Severity::Error => Cell::Badge(i18n::t("Error").into(), Tone::Error),
-                Severity::Warning => Cell::Badge(i18n::t("Warning").into(), Tone::Warning),
-                Severity::Info => Cell::Badge(i18n::t("Info").into(), Tone::Neutral),
+                Severity::Error => Cell::Badge(tr!("checks.list.error").into(), Tone::Error),
+                Severity::Warning => Cell::Badge(tr!("checks.list.warning").into(), Tone::Warning),
+                Severity::Info => Cell::Badge(tr!("checks.list.info").into(), Tone::Neutral),
             },
             MESSAGE => Cell::Text(if count { r.check.which.clone() } else { r.check.what() }),
             OBJECT if count => Cell::Empty,
@@ -201,7 +206,7 @@ impl TableSource for ChecksSource {
         }
     }
 
-    fn row_label(&self, key: CheckKey) -> String {
+    fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map(cp::row_label).unwrap_or_default()
     }
 

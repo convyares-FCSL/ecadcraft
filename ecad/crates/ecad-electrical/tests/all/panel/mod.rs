@@ -4,4 +4,5 @@
 mod commands;
 mod drawing_map;
 mod exchange;
+mod heat;
 mod rules;

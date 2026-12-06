@@ -7,6 +7,7 @@
 //!   "from category").
 //! - [`value_row`]: a whole row: label, then the value boxed when it is set on the object, plain
 //!   grey when it is read from the drawing, a dim box when it is not built yet.
+//! - [`state_pill`]: a state with its status mark (the Agent panel's header).
 //! - [`status_pill`]: a one-line status ("✓ No checks on L2-03"): a mark in its tone, neutral words.
 //! - [`rule`]: the hairline between sections, edge to edge of the panel.
 //!
@@ -44,13 +45,25 @@ pub fn section_header(ui: &mut Ui, open: bool, title: &str, summary: &str) -> Re
     resp
 }
 
-/// The grey label in the label column, as high as a row.
+/// The grey label in the label column, as high as a row. A label too long for the column (a longer
+/// word in another language) wraps onto more lines, and the row grows to hold them; it is never cut.
+/// A single word wider than the column is set smaller (down to [`SMALLEST_LABEL`] points) so it wraps
+/// between words, not inside one.
 pub fn label(ui: &mut Ui, text: &str) -> Response {
     let s = crate::SHELL;
-    let (rect, resp) = ui.allocate_exact_size(vec2(size::LABEL_COLUMN, size::CONTROL), Sense::hover());
+    let room = (size::LABEL_COLUMN - space::S).max(0.0);
+    let widest = text
+        .split_whitespace()
+        .map(|w| ui.painter().layout_no_wrap(w.to_string(), crate::fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3)).size().x)
+        .fold(0.0, f32::max);
+    let style = if widest > room && widest > 0.0 {
+        ui_type::TypeStyle { size: (ui_type::SMALL.size * room / widest).clamp(SMALLEST_LABEL, ui_type::SMALL.size), ..ui_type::SMALL }
+    } else {
+        ui_type::SMALL
+    };
+    let g = ui.painter().layout(text.to_string(), crate::fonts::font(ui.ctx(), style), color(s.text_3), room);
+    let (rect, resp) = ui.allocate_exact_size(vec2(size::LABEL_COLUMN, g.size().y.max(size::CONTROL)), Sense::hover());
     if ui.is_rect_visible(rect) {
-        let room = (rect.width() - space::S).max(0.0);
-        let g = crate::table::cells::fitted(ui, text, ui_type::SMALL, color(s.text_3), room);
         ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, color(s.text_3));
     }
     resp
@@ -131,6 +144,32 @@ pub fn status_pill(ui: &mut Ui, tone: Tone, words: &str, name: &str) -> Response
     resp
 }
 
+/// A one-line state pill: a status [`crate::prim::Mark`] in `ink`, then the words in secondary text
+/// on the raised ground. The mark carries the state as well as the colour. `name` is its
+/// accessible name, the mark's name its description.
+pub fn state_pill(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, words: &str, name: &str) -> Response {
+    state_pill_pulsing(ui, mark, ink, crate::prim::mark::STEADY, words, name)
+}
+
+/// [`state_pill`] with its mark at a pulse phase ([`crate::prim::mark::paint_pulsing`]).
+pub fn state_pill_pulsing(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, phase: f32, words: &str, name: &str) -> Response {
+    let s = crate::SHELL;
+    let g = ui.painter().layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
+    let h = size::CONTROL_SMALL;
+    let w = space::M + size::STATUS_MARK + space::XS + g.size().x + space::M;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    crate::prim::accessible(&resp, || egui::WidgetInfo::labeled(egui::Role::Label, true, name), Some(mark.name()));
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let p = ui.painter();
+    p.rect_filled(rect, corner(radius::pill(h)), color(s.raised));
+    let c = pos2(rect.left() + space::M + size::STATUS_MARK / 2.0, rect.center().y);
+    crate::prim::mark::paint_pulsing(p, c, size::STATUS_MARK, mark, ink, phase);
+    p.galley(pos2(rect.left() + space::M + size::STATUS_MARK + space::XS, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
+    resp
+}
+
 /// A hairline between sections across `full` (the panel's whole width), with [`space::S`] above
 /// and below.
 pub fn rule(ui: &mut Ui, full: Rangef) {
@@ -153,3 +192,5 @@ pub fn hairline(ui: &mut Ui, full: Rangef) {
 
 /// Space before a section's body, after its header.
 pub const BODY_GAP: f32 = space::XXS;
+/// The smallest a label in the label column gets, in points, before a word wider than the column breaks.
+pub const SMALLEST_LABEL: f32 = 8.0;

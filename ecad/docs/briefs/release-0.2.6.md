@@ -41,9 +41,21 @@ The function works; this release makes the interface good to use.
    function is typed, and the Devices panel grouping by entry rather than by shown text (slices S1–S4, about
    6.5 days). It is the groundwork for the trees in [0.2.7](release-0.2.7.md); design, approved:
    [structure-tree-design.md](structure-tree-design.md).
-10. **Drawing from 3D, the rest of its interface** (left out of 0.2.5's panel link; its design is
-   [solidcraft-link-design.md](solidcraft-link-design.md)): hovering inside a device's outline on the drawing
-   rings it in a new token `ecad.underlay.device` (added to the tokens reference then) and shows its tag beside the cursor; a click inside an outline selects the
-   device; **Go to ▸ Drawing from 3D** from a symbol or footprint; **Export again** in the drawing's **Built
-   from** row when it is out of date; and **Show** in its **Devices** row (the Devices panel filtered to those in
-   no view). Until then the interface offers none of these.
+10. **Power UI.** The parts of Project ▸ Power and the potentials table that 0.2.5 left out (design, approved:
+    [power-design.md](power-design.md)):
+    - Power ▸ Current right panel: **Group as…** and editing a group's on-at-once count (today `powergroup`
+      sets them), and the warn level as a link to Standards.
+    - Power ▸ Heat right panel: editing Conditions, Installation and the heater toggle (today `enclosure`
+      sets them), and the Rated, Peak limit, Size, Ambient, Inside limit and Heat transfer rows as go-to links.
+    - Selecting a Power row selects the device on the page.
+    - The heat-sources table's Description column; a derated capacity's warning tone and tooltip on its row.
+    - The potentials table's **Wire type** and **Wires** columns, and Fed by's faint `traced: …` hint.
+    - A **Show** fix on `power-no-load-data` (a Devices filter for loads with no current data).
+    - Project ▸ Devices' optional Dissipation, Peak and Group columns.
+    - Then `powergroup` and `pointrole` leave the commands with no UI.
+11. **Drawing from 3D, the rest of its interface** (left out of 0.2.5's panel link; its design is
+    [solidcraft-link-design.md](solidcraft-link-design.md)): hovering inside a device's outline on the drawing
+    rings it in a new token `ecad.underlay.device` (added to the tokens reference then) and shows its tag beside the cursor; a click inside an outline selects the
+    device; **Go to ▸ Drawing from 3D** from a symbol or footprint; **Export again** in the drawing's **Built
+    from** row when it is out of date; and **Show** in its **Devices** row (the Devices panel filtered to those in
+    no view). Until then the interface offers none of these.

@@ -375,6 +375,7 @@ impl H {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     },
                 });
                 cps.insert(t, Pt::new(*x, *y));
@@ -515,6 +516,7 @@ pub(crate) fn wired_lines(
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             });
             cps.insert(t, at);
@@ -564,6 +566,7 @@ pub(crate) fn loose_lines(
                 key: None,
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         });
         cps.insert(ta, a);

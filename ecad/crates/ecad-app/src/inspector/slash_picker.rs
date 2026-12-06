@@ -7,8 +7,8 @@
 //! **Update map.** The list is read once when the tool starts (or the page or project changes),
 //! never per frame: O(cables).
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::cables::commands::cables::PickItem;
+use ecad_text_macros::tr;
 use ecad_widgets::control::{self, Select};
 use eframe::egui;
 
@@ -34,13 +34,15 @@ pub struct Picker {
 
 impl Picker {
     fn labels(items: &[PickItem]) -> Vec<String> {
-        let mut v = vec![i18n::t(NEW_CABLE).to_string()];
+        let mut v = vec![crate::text::label(NEW_CABLE).to_string()];
         for i in items {
-            let section = if i.drawn { i18n::t("Drawn") } else { i18n::t("Not drawn") };
+            let section = if i.drawn { tr!("history.release_dialog.drawn") } else { tr!("inspector.slash_picker.not_drawn") };
             let mark = if i.matches { "  \u{b7} matches" } else { "" };
-            v.push(i18n::format(
-                "{section}: {line}{mark}",
-                &[("section", section.to_string()), ("line", i.line.to_string()), ("mark", mark.to_string())],
+            v.push(tr!(
+                "inspector.slash_picker.section_line_mark",
+                section = section.to_string(),
+                line = i.line.to_string(),
+                mark = mark.to_string()
             ));
         }
         v
@@ -81,10 +83,10 @@ impl App {
     pub fn slash_pick(&mut self, i: usize) {
         use ecad_engine::cad::Input;
         let tag = i.checked_sub(1).and_then(|j| self.shell.slash_picker.items.get(j)).map(|x| x.tag.clone());
-        let _ = self.cad.session.input(Input::Keyword(i18n::t("Cable").into()));
+        let _ = self.cad.session.input(Input::Keyword(tr!("cables.list.cable").into()));
         let r = match tag {
             Some(t) => self.cad.session.input(Input::Text(t)),
-            None => self.cad.session.input(Input::Keyword(i18n::t("New").into())),
+            None => self.cad.session.input(Input::Keyword(tr!("devices.renumber_dialog.new").into())),
         };
         match r {
             Ok(_) => self.shell.slash_picker.picked = i,
@@ -97,15 +99,15 @@ impl App {
 pub fn show(ui: &mut egui::Ui, p: &Picker) -> Option<usize> {
     let opts: Vec<&str> = p.labels.iter().map(String::as_str).collect();
     let mut at = p.picked;
-    ecad_widgets::panel::section_header(ui, true, i18n::t("Cable slash"), i18n::t("one transaction"));
-    control::row(ui, i18n::t("Cable"), |ui| Select::new(&mut at, &opts, NAME).show(ui));
+    ecad_widgets::panel::section_header(ui, true, tr!("commands.actions.cable_slash"), tr!("inspector.slash_picker.one_transaction"));
+    control::row(ui, tr!("cables.list.cable"), |ui| Select::new(&mut at, &opts, NAME).show(ui));
     let words = match at {
-        0 => i18n::t("A new cable takes the next free tag.").to_string(),
+        0 => tr!("inspector.slash_picker.a_new_cable_takes_the_next").to_string(),
         i => p.items.get(i - 1).map_or_else(String::new, |x| {
             if x.drawn {
-                i18n::format("Continues {tag} on this page.", &[("tag", x.tag.to_string())])
+                tr!("inspector.slash_picker.continues_tag_on_this_page", tag = x.tag.to_string())
             } else {
-                i18n::format("The wires crossed become {tag}'s cores, in order.", &[("tag", x.tag.to_string())])
+                tr!("inspector.slash_picker.the_wires_crossed_become_tag_s", tag = x.tag.to_string())
             }
         }),
     };

@@ -2,7 +2,7 @@
 //! zones and lines, and a thumbnail of the whole sheet. Apply writes into the draft; Save still
 //! writes the project.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
 use ecad_model::GridLabels;
@@ -97,16 +97,17 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     egui::Area::new(egui::Id::unique("library.tb.frame.popover")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).inner_margin(space::M).show(ui, |ui| {
             ui.set_width(380.0);
-            ui.label(RichText::new(i18n::t("Frame")).strong());
+            ui.label(RichText::new(tr!("settings.pages.frame")).strong());
             ui.add_enabled_ui(!read_only, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(i18n::t("Sheet")).small().color(c32(s.text_2)));
+                    ui.label(RichText::new(tr!("inspector.page.sheet")).small().color(c32(s.text_2)));
                     let mut i = if edit.own {
                         0
                     } else {
                         PRESETS.iter().position(|p| p.1 == edit.spec.width && p.2 == edit.spec.height).map_or(5, |i| i + 1)
                     };
-                    let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Page's own"), "A3", "A2", "A1", "A0", "W × H"]);
+                    let r =
+                        ecad_widgets::prim::segmented(ui, &mut i, &[tr!("title_blocks.frame_popover.page_s_own"), "A3", "A2", "A1", "A0", "W × H"]);
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, SHEET));
                     edit.own = i == 0;
                     if let Some(p) = PRESETS.get(i.wrapping_sub(1)).filter(|p| (p.1, p.2) != (edit.spec.width, edit.spec.height))
@@ -132,7 +133,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     });
                 }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(i18n::t("Margins")).small().color(c32(s.text_2)));
+                    ui.label(RichText::new(tr!("title_blocks.frame_popover.margins")).small().color(c32(s.text_2)));
                     let m = &mut edit.margins;
                     for (v, name, word) in [
                         (&mut m.left, MARGINS[0], "L"),
@@ -147,7 +148,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 });
                 if !edit.own {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(i18n::t("Zones")).small().color(c32(s.text_2)));
+                        ui.label(RichText::new(tr!("settings.pages.zones")).small().color(c32(s.text_2)));
                         let c = ui.add(egui::DragValue::new(&mut edit.spec.columns).range(1..=ecad_model::document::sheet::MAX_GRID));
                         c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, COLUMNS));
                         ui.label("×");
@@ -155,40 +156,43 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ROWS));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(i18n::t("Columns")).small().color(c32(s.text_2)));
+                        ui.label(RichText::new(tr!("reports.detail.columns")).small().color(c32(s.text_2)));
                         labels(ui, &mut edit.spec.column_labels, COLUMN_LABELS);
-                        ui.label(RichText::new(i18n::t("Rows")).small().color(c32(s.text_2)));
+                        ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
                         labels(ui, &mut edit.spec.row_labels, ROW_LABELS);
                     });
                 } else {
-                    grey(ui, i18n::t("Zones follow each page's sheet (Settings ▸ Project)."));
+                    grey(ui, tr!("title_blocks.frame_popover.zones_follow_each_page_s_sheet"));
                 }
                 ui.horizontal(|ui| {
-                    let a = ui.checkbox(&mut edit.labels, i18n::t("Labels on all sides"));
+                    let a = ui.checkbox(&mut edit.labels, tr!("title_blocks.frame_popover.labels_on_all_sides"));
                     a.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, edit.labels, LABELS_ALL));
-                    let c = ui.checkbox(&mut edit.centre, i18n::t("Centre marks"));
+                    let c = ui.checkbox(&mut edit.centre, tr!("title_blocks.frame_popover.centre_marks"));
                     c.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, edit.centre, CENTRE_MARKS));
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(i18n::t("Lines")).small().color(c32(s.text_2)));
+                    ui.label(RichText::new(tr!("shell.toggles.lines")).small().color(c32(s.text_2)));
                     let b = ui.add(egui::DragValue::new(&mut edit.border).range(0.13..=2.11).speed(0.01).prefix("border ").suffix(" mm"));
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, BORDER));
                     let i = ui.add(egui::DragValue::new(&mut edit.inner).range(0.13..=2.11).speed(0.01).prefix("inner ").suffix(" mm"));
                     i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, INNER));
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(i18n::t("Colour")).small().color(c32(s.text_2)));
-                    ecad_widgets::control::TextEntry::new(&mut edit.colour, COLOUR).placeholder(i18n::t("none, RD, #333333")).width(90.0).show(ui);
+                    ui.label(RichText::new(tr!("cables.list.colour")).small().color(c32(s.text_2)));
+                    ecad_widgets::control::TextEntry::new(&mut edit.colour, COLOUR)
+                        .placeholder(tr!("title_blocks.frame_popover.none_rd_333333"))
+                        .width(90.0)
+                        .show(ui);
                 });
             });
             // The preview: the whole sheet with the block in place.
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
             preview(ui, r, edit, ed.draft.as_ref().map(|d| d.now.layout.size));
             ui.horizontal(|ui| {
-                let a = ui.add_enabled(!read_only, egui::Button::new(i18n::t("Apply")));
+                let a = ui.add_enabled(!read_only, egui::Button::new(tr!("settings.standards.apply")));
                 a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, APPLY));
                 apply = a.clicked();
-                close = ui.button(i18n::t("Close")).clicked();
+                close = ui.button(tr!("developer.debugger.close")).clicked();
             });
         });
     });

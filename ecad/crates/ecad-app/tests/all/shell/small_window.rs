@@ -51,7 +51,7 @@ fn wheel(h: &mut H, at: Pos2, notches: i32) {
 }
 
 /// At a quarter of a 1920 × 1080 screen the search box keeps clear of the workspace switch and of
-/// the icons at the right, and Snap, Grid and Ortho keep clear of every tool group.
+/// the icons at the right, and Snap, Grid and Ortho keep clear of every tool group on the strip.
 #[test]
 fn a_quarter_size_window_draws_nothing_over_anything_else() {
     let h = window(960.0, 540.0);
@@ -59,13 +59,15 @@ fn a_quarter_size_window_draws_nothing_over_anything_else() {
         for w in Workspace::ALL {
             assert!(!search.intersects(rect(&h, w.label())), "the search box covers {}: {search:?}", w.label());
         }
-        assert!(search.right() <= h.get_by_label_contains(top_bar::AGENT_PILL).rect().left(), "{search:?}");
+        // The agent icon, named by its state's words.
+        let agent = h.get_by_label(&h.state().agent.state().words()).rect();
+        assert!(search.right() <= agent.left(), "{search:?}");
     }
     for (toggle, ..) in TOGGLES {
         let t = rect(&h, toggle);
-        // The groups this page shows (the panel layout page's own groups are not drawn on a schematic).
-        for g in GROUPS {
-            let Some(b) = h.query_by_label(g.label).map(|n| n.rect()) else { continue };
+        // The groups a schematic page shows (a new project opens on one).
+        for g in GROUPS.iter().filter(|g| g.group.on_strip(false)) {
+            let b = rect(&h, g.label);
             assert!(!t.intersects(b), "{toggle} is drawn over {}: {t:?} {b:?}", g.label);
         }
     }

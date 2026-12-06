@@ -31,9 +31,15 @@ afterwards (A3). Existing tools are not rewritten for it.
    references) and typed intent commands with `dry_run`, which returns the ops and a diff before committing,
    so agent behaviour can be tested without CADCraft. Builds on 0.2.4's agent allowlist and trimmed
    `list_commands` (B9, B11).
-3. **Languages for the UI string table.** 0.2.4 keys every on-screen text with English as the key, looked up
-   at display time from TSV catalogs, as upstream CADCraft does. This release adds ECAD's own catalogs for
-   French and German beside English. Who checks the translations is still to be decided.
+3. **Languages for the UI string table.** Every on-screen text gets a stable message id (`area.name`), read
+   with `tr!`, which checks the id and its placeholders against `locales/en.json` at build time. French and
+   German live beside it as JSON catalogs, each translation marked draft or checked; new messages arrive in
+   one pending file per pull request and are folded in by hand on `dev`. `cargo xtask i18n` reports coverage
+   and exports and imports a review sheet (.xlsx or CSV). The language is chosen in Settings ▸ Appearance
+   (`ui.language`), per computer: Auto, English, Français or Deutsch. CADCraft's lookup takes an overlay
+   catalog from the embedder, so ECAD's words drawn by CADCraft (prompts, command labels) translate too. The
+   first-pass French and German are unchecked drafts; who checks them is still to be decided. Also fixed:
+   ECAD's own panels were always drawn in English, whatever the language.
 4. **Panel layout page.** A page type for the enclosure: plate and door, rails, trunking with fill %,
    cut-outs, dimensions, and devices placed from the schematic at real size. No routing, no 3D. A placed
    device may propose its location, as boxes do.
@@ -42,6 +48,8 @@ afterwards (A3). Existing tools are not rewritten for it.
 6. **[Potentials editor](potentials-editor.md).** The potentials table in project settings. Power's load tree
    traces supplies through potentials, so it lands with item 5.
 7. **[DXF export](dxf-export.md).** Pages as DXF beside PDF and Print Book, through CADCraft's DXF writer.
+8. **[Agent panel and status](agent-panel-design.md).** The agent's status chip and popup, a right-rail Agent
+   panel replacing the banner, the Agent access settings page; room for a later in-app chat.
 9. **First link with SolidCraft: panel exchange file out, drawing underlay back.** An enclosure's devices (ids,
    tags, parts, sizes, placements) go to SolidCraft as a panel exchange file; a sheet's DXF and its drawing map
    come back as an underlay linked to its file, with a kept copy, Reload and device picks. ECAD itself still does

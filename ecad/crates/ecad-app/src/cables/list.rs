@@ -10,10 +10,10 @@
 //! models' revision changed, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::CableId;
+use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
@@ -38,15 +38,15 @@ pub(crate) const VIEWS: [&str; 2] = ["Cable view", "Cores only"];
 
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(CABLE.0, i18n::t("Cable"), Width::Initial(90.0)),
-        Column::read(TYPE.0, i18n::t("Type"), Width::Initial(150.0)),
-        Column::read(CORES.0, i18n::t("Cores"), Width::Initial(110.0)),
-        Column::read(LENGTH.0, i18n::t("Length"), Width::Initial(80.0)),
-        Column::read(FROM.0, i18n::t("From"), Width::Initial(390.0)),
-        Column::read(TO.0, i18n::t("To"), Width::Initial(390.0)),
-        Column::read(GLANDS.0, i18n::t("Glands"), Width::Initial(120.0)).unsorted(),
-        Column::read(USED.0, i18n::t("Cores used"), Width::Initial(110.0)),
-        Column::read(CHECKS.0, i18n::t("Checks"), Width::Remainder),
+        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
+        Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(150.0)),
+        Column::read(CORES.0, tr!("cables.editor.cores"), Width::Initial(110.0)),
+        Column::read(LENGTH.0, tr!("cables.editor.length"), Width::Initial(80.0)),
+        Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(390.0)),
+        Column::read(TO.0, tr!("cables.list.to"), Width::Initial(390.0)),
+        Column::read(GLANDS.0, tr!("cables.list.glands"), Width::Initial(120.0)).unsorted(),
+        Column::read(USED.0, tr!("cables.list.cores_used"), Width::Initial(110.0)),
+        Column::read(CHECKS.0, tr!("cables.list.checks"), Width::Remainder),
     ]
 }
 
@@ -132,7 +132,7 @@ impl ReportColumns for CablesSource {
                     None => Cell::read(crate::reports::report::DASH),
                 }
             }
-            CHECKS if !self.drawn(k) => Cell::Badge(i18n::t("not drawn").into(), Tone::Neutral),
+            CHECKS if !self.drawn(k) => Cell::Badge(tr!("cables.detail.not_drawn").into(), Tone::Neutral),
             GLANDS => match self.info.get(k).map(|i| &i.glands) {
                 Some([None, None]) | None => Cell::read(crate::reports::report::DASH),
                 Some([a, b]) => {
@@ -144,14 +144,15 @@ impl ReportColumns for CablesSource {
                 Some(c) => Cell::Text(c.text.clone()),
                 None => Cell::read(crate::reports::report::DASH),
             },
-            USED => Cell::Text(i18n::format(
-                "{k} of {k2}",
-                &[("k", (r.text(k, CableColumn::Used.header())).to_string()), ("k2", (r.text(k, CableColumn::Cores.header())).to_string())],
+            USED => Cell::Text(tr!(
+                "cables.list.k_of_k2",
+                k = (r.text(k, CableColumn::Used.header())).to_string(),
+                k2 = (r.text(k, CableColumn::Cores.header())).to_string()
             )),
             CHECKS => {
                 // Open cores are errors, first.
                 if let Some(n) = self.open.get(k).map(Vec::len).filter(|n| *n > 0) {
-                    return Cell::Badge(i18n::count(n as u64, "{n} error", "{n} errors"), Tone::Error);
+                    return Cell::Badge(tr!("cables.list.n_error", n = n as u64), Tone::Error);
                 }
                 // A rating row comes first.
                 if let Some(rt) = self.rating(k)
@@ -249,15 +250,15 @@ impl Default for CoresSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(CORE.0, i18n::t("Core"), Width::Initial(80.0)),
-                Column::read(COLOUR.0, i18n::t("Colour"), Width::Initial(110.0)).unsorted(),
-                Column::read(SIZE.0, i18n::t("Size"), Width::Initial(90.0)).unsorted(),
-                Column::read(CABINET.0, i18n::t("Cabinet end"), Width::Initial(300.0)),
-                Column::read(WIRE.0, i18n::t("Wire"), Width::Initial(120.0)),
-                Column::read(FIELD.0, i18n::t("Field end"), Width::Initial(300.0)),
-                Column::read(FIELD_WIRE.0, i18n::t("Wire"), Width::Initial(120.0)),
-                Column::read(STATUS.0, i18n::t("Status"), Width::Initial(150.0)),
-                Column::read(UNUSED.0, i18n::t("Not used"), Width::Remainder).unsorted(),
+                Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
+                Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(110.0)).unsorted(),
+                Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)).unsorted(),
+                Column::read(CABINET.0, tr!("cables.editor.cabinet_end"), Width::Initial(300.0)),
+                Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
+                Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(300.0)),
+                Column::read(FIELD_WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
+                Column::read(STATUS.0, tr!("cables.list.status"), Width::Initial(150.0)),
+                Column::read(UNUSED.0, tr!("cables.list.not_used"), Width::Remainder).unsorted(),
             ],
             rows: ReportRows::default(),
             colours: Vec::new(),
@@ -288,17 +289,17 @@ impl ReportColumns for CoresSource {
             // The colour's bar, then its code.
             (COLOUR, _) => self.colour(k).map_or_else(dash, |c| Cell::Colour(crate::cables::view::bars(&c), c)),
             (SIZE, _) if self.size.is_empty() => dash(),
-            (SIZE, _) => Cell::Text(i18n::format("{size} mm\u{b2}", &[("size", self.size.to_string())])),
+            (SIZE, _) => Cell::Text(tr!("cables.list.size_mm", size = self.size.to_string())),
             // An unwired offered core has no cabinet end (it is open, not "spare").
             (CABINET, Some(CoreState::Spare)) => Cell::Empty,
             (CABINET, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
             (FIELD_WIRE, _) => self.field_wires.get(k).filter(|w| !w.is_empty()).map_or(Cell::Empty, |w| Cell::Text(w.clone())),
-            (STATUS, _) if self.is_unused(k) => Cell::read(i18n::t("not used")),
+            (STATUS, _) if self.is_unused(k) => Cell::read(tr!("cables.list.not_used_2")),
             // An unwired core is "not assigned": read on a cable not
             // drawn, an error on a drawn one.
-            (STATUS, Some(CoreState::Spare)) if !self.drawn => Cell::read(i18n::t("not assigned")),
-            (STATUS, Some(CoreState::Spare)) => Cell::Badge(i18n::t("not assigned").into(), Tone::Error),
-            (STATUS, _) if self.is_open(k) => Cell::Badge(i18n::t("open end").into(), Tone::Error),
+            (STATUS, Some(CoreState::Spare)) if !self.drawn => Cell::read(tr!("cables.list.not_assigned")),
+            (STATUS, Some(CoreState::Spare)) => Cell::Badge(tr!("cables.list.not_assigned").into(), Tone::Error),
+            (STATUS, _) if self.is_open(k) => Cell::Badge(tr!("cables.list.open_end").into(), Tone::Error),
             (STATUS, Some(CoreState::Used)) => Cell::Badge("connected".into(), Tone::Ok),
             (STATUS, Some(state)) => Cell::Badge(state.word().to_string(), Tone::Warning),
             (STATUS, None) => Cell::Empty,
@@ -361,10 +362,10 @@ impl Default for CablesView {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.cables", "cables");
         table.toolbar = false;
-        table.empty = EMPTY;
+        table.empty = crate::text::label(EMPTY);
         let mut core_table = Table::new("ecad.lists.cables.cores", "cores");
         core_table.toolbar = false;
-        core_table.empty = i18n::t("Select a cable to see its cores.");
+        core_table.empty = tr!("cables.list.select_a_cable_to_see_its");
         Self {
             source: CablesSource::default(),
             table,
@@ -671,11 +672,11 @@ pub(crate) fn show_tab(t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(space::L);
             if let Some(target) = v.gos.get(k).copied().flatten()
-                && ui.add(ecad_widgets::prim::Button::new(i18n::t("Go to its page")).small()).clicked()
+                && ui.add(ecad_widgets::prim::Button::new(tr!("cables.list.go_to_its_page")).small()).clicked()
             {
                 go = Some(target);
             }
-            if ui.add(ecad_widgets::prim::Button::new(i18n::t("Swap ends")).small()).clicked() {
+            if ui.add(ecad_widgets::prim::Button::new(tr!("cables.list.swap_ends")).small()).clicked() {
                 v.swapped = !v.swapped;
             }
             ecad_widgets::prim::segmented(ui, &mut v.view, &VIEWS);

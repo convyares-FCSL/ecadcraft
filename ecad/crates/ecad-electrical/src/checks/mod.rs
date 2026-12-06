@@ -15,7 +15,7 @@
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` | that point and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -341,6 +341,10 @@ check_kinds! {
     RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
     RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
+    /// A cable whose cores' line potentials are on different supplies.
+    RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
+    /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
+    RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not ticked
     /// Not used.
@@ -400,6 +404,46 @@ check_kinds! {
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
+    /// A source running more than its capacity.
+    PowerOver = "power-over", Error, "Supply runs over its capacity";
+    /// A source running above the warn level of its capacity.
+    PowerAboveWarn = "power-above-warn", Warning, "Supply above its warn level";
+    /// A source's peak past its peak limit.
+    PowerPeakOver = "power-peak-over", Warning, "Supply peak over its limit";
+    /// A load fed by more than one source.
+    PowerTwoSources = "power-two-sources", Warning, "Load fed by two sources";
+    /// A source with loads and no rated current.
+    PowerNoCapacity = "power-no-capacity", Info, "Supply with loads but no rated current";
+    /// Loads under sources with no current, power or supply current (one count row).
+    PowerNoLoadData = "power-no-load-data", Info, "Loads with no current data", count;
+    /// A motor with power and no rated current.
+    PowerMotorNoCurrent = "power-motor-no-current", Info, "Motor with no rated current";
+    /// A potential that sources feed with no supply typed.
+    PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
+    /// A potential's loose nets reach no source.
+    PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
+    /// A power or heat value out of range in a file made elsewhere: it is not used.
+    PowerValueIgnored = "power-value-ignored", Info, "Power value out of range, not used";
+    /// Sources that feed each other in a loop: the looping draw is left out.
+    PowerLoop = "power-loop", Warning, "Supplies feed each other in a loop";
+    /// A source's trace stopped at its bound.
+    PowerTraceBounded = "power-trace-bounded", Info, "Supply trace stopped at its bound";
+    /// A power supply or transformer with no connection point given a role.
+    PowerNoSupplySide = "power-no-supply-side", Info, "Power supply with no supply side";
+    /// A potential's Fed by names a device no longer in the project.
+    PowerFedByMissing = "power-fed-by-missing", Warning, "Potential fed by a device that is gone";
+    /// An enclosure making more heat than it can lose at its limit.
+    HeatOver = "heat-over", Error, "Enclosure makes more heat than it can lose";
+    /// An enclosure above the warn level of what it can lose.
+    HeatAboveWarn = "heat-above-warn", Warning, "Enclosure heat above its warn level";
+    /// A heated enclosure whose heaters give less than it needs.
+    HeatHeaterShort = "heat-heater-short", Warning, "Enclosure heater too small";
+    /// An enclosure whose inside limit is not above its ambient.
+    HeatLimitBelowAmbient = "heat-limit-below-ambient", Error, "Enclosure limit not above its ambient";
+    /// An enclosure with heat conditions and no heat transfer chosen.
+    HeatNoTransfer = "heat-no-transfer", Info, "Enclosure with no heat transfer chosen";
+    /// An enclosure's devices with no dissipation typed (one row per enclosure).
+    HeatNoLoss = "heat-no-loss", Info, "Devices with no dissipation typed";
     /// A drawing from 3D whose map was built from another export of its enclosure.
     UnderlayOutOfDate = "underlay-out-of-date", Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).
@@ -538,6 +582,16 @@ pub enum Fix {
     UseDrawing(CableId, crate::cables::Side),
     /// **Set gland** / **Show**: focus that row of the cable's Details pane.
     ShowCableField(CableId, crate::cables::CableField),
+    /// **Show in Power**: Project ▸ Power ▸ Current with the source's (or load's source's) row selected.
+    ShowPower(DeviceId),
+    /// **Show in Heat**: Project ▸ Power ▸ Heat with the enclosure's card selected.
+    ShowHeat(ecad_model::EnclosureId),
+    /// **Choose heat transfer**: the enclosure's Conditions in Project ▸ Power ▸ Heat.
+    ChooseHeatTransfer(ecad_model::EnclosureId),
+    /// **Open Standards ▸ Power**: Settings ▸ Standards at the heat-transfer catalogue.
+    OpenPowerStandards,
+    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    OpenPotentials,
 }
 
 /// One row of the Checks list.
@@ -605,6 +659,26 @@ impl Check {
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
             | Kind::LooseAndDrawn
+            | Kind::PowerOver
+            | Kind::PowerAboveWarn
+            | Kind::PowerPeakOver
+            | Kind::PowerTwoSources
+            | Kind::PowerNoCapacity
+            | Kind::PowerNoLoadData
+            | Kind::PowerMotorNoCurrent
+            | Kind::PowerNoSupply
+            | Kind::PowerPotentialUnfed
+            | Kind::PowerTraceBounded
+            | Kind::PowerLoop
+            | Kind::PowerValueIgnored
+            | Kind::PowerNoSupplySide
+            | Kind::PowerFedByMissing
+            | Kind::HeatOver
+            | Kind::HeatAboveWarn
+            | Kind::HeatHeaterShort
+            | Kind::HeatLimitBelowAmbient
+            | Kind::HeatNoTransfer
+            | Kind::HeatNoLoss
             | Kind::UnderlayOutOfDate
             | Kind::UnderlayUnknownDevice
                 if !self.which.is_empty() =>
@@ -770,6 +844,8 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
     Panel,
+    /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
+    Power,
     /// The drawings from 3D's rows (out of date, unknown devices).
     Underlays,
 }
@@ -830,6 +906,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
+    pub(crate) power: bool,
 }
 
 impl Scope {
@@ -855,6 +933,7 @@ impl Scope {
         self.styles |= crate::styles::checks::touches(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
+        self.power |= crate::circuits::power_checks::touches(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -1200,7 +1279,8 @@ pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
     let rating = crate::circuits::kept::Kept::build(doc);
-    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating).rows().cloned().collect();
+    let tree = crate::circuits::load_tree::tree(doc);
+    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree).rows().cloned().collect();
     rows.extend(reports.checks());
     sort(doc, rows)
 }

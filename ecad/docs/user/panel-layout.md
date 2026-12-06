@@ -95,6 +95,7 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
   height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
   A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
   taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
+  Its heat conditions are keys of the same command ([power](power.md), "Heat").
 - `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
   `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`

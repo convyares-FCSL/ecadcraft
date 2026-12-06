@@ -1,11 +1,9 @@
 //! Why an agent's write waits: the designer is busy, said as data. An agent reads the English
-//! ([`Busy::told_to_agent`]); the banner shows the looked-up words ([`Busy::shown`]). Nothing reads the
+//! ([`Busy::told_to_agent`]); the Agent panel shows the looked-up words ([`Busy::shown`]). Nothing reads the
 //! reason back out of its text.
 //!
 //! What ECAD tells an agent is English, never translated: its templates come from a `const fn`
 //! ([`Said::english`]), filled without the display-time lookup.
-
-use cadcraft_ui_egui::i18n;
 
 /// What the designer is doing that holds an agent's write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,10 +33,12 @@ pub enum Dialog {
     PageName,
     IssueRevision,
     UndoAgentSession,
+    /// Recover unsaved work? (the recovery journal's offer when a project opens).
+    RecoverUnsavedWork,
 }
 
 impl Dialog {
-    /// The dialog's title, in English: the key the banner looks up and the words an agent reads.
+    /// The dialog's title, in English: the key the window looks up and the words an agent reads.
     pub const fn title(self) -> &'static str {
         match self {
             Dialog::Open => "Open",
@@ -51,6 +51,7 @@ impl Dialog {
             Dialog::PageName => "Page name",
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
+            Dialog::RecoverUnsavedWork => "Recover unsaved work",
         }
     }
 }
@@ -97,15 +98,15 @@ impl Busy {
         }
     }
 
-    /// The reason as the banner shows it after "waiting for you to finish": the command's id alone
+    /// The reason as the window shows it after "waiting for you to finish": the command's id alone
     /// (` WIRE`), else the reason in brackets, in the language shown.
     pub fn shown(&self) -> String {
         let reason = match self {
             Busy::Running(id) => return format!(" {id}"),
-            Busy::Dialog(d) => i18n::format(Said::Dialog.english(), &[("title", i18n::t(d.title()).to_string())]),
-            Busy::CadDialog(name) => i18n::format(Said::Dialog.english(), &[("title", name.clone())]),
-            Busy::Dragging => i18n::t(Said::Dragging.english()).to_string(),
-            Busy::Typing => i18n::t(Said::Typing.english()).to_string(),
+            Busy::Dialog(d) => crate::text::format_label(Said::Dialog.english(), &[("title", crate::text::label(d.title()).to_string())]),
+            Busy::CadDialog(name) => crate::text::format_label(Said::Dialog.english(), &[("title", name.clone())]),
+            Busy::Dragging => crate::text::label(Said::Dragging.english()).to_string(),
+            Busy::Typing => crate::text::label(Said::Typing.english()).to_string(),
         };
         format!(" ({reason})")
     }

@@ -75,6 +75,67 @@ pub fn lanes(ui: &Ui, rect: Rect, l: &LaneCell) {
     }
 }
 
+/// A meter in `rect`: a bar `bar_h` high filled to `value` (capped at 1, with an over-end in the
+/// error tone above it), a tick at `mark`, the percent after it. The fill is the accent up to the
+/// mark, the warning tone above it and the error tone above 1. Used by [`Cell::Meter`] and, larger,
+/// by cards that compare a value with its limit.
+pub fn meter(ui: &Ui, rect: Rect, value: f64, mark: f64, bar_h: f32) {
+    let s = crate::SHELL;
+    let p = ui.painter();
+    let label = crate::table::source::percent_text(value, mark);
+    let g = fitted(ui, &label, ui_type::SMALL, color(s.text_2), rect.width());
+    let bar_w = (rect.width() - g.size().x - space::S).max(0.0);
+    let bar = Rect::from_min_size(pos2(rect.left(), rect.center().y - bar_h / 2.0), vec2(bar_w, bar_h));
+    p.rect_filled(bar, corner(bar_h / 2.0), color(s.line));
+    let v = if value.is_finite() { value.max(0.0) } else { 0.0 };
+    let tone = if v > 1.0 {
+        s.error
+    } else if v > mark {
+        s.warning
+    } else {
+        s.accent
+    };
+    let fill = Rect::from_min_size(bar.min, vec2(bar.width() * v.min(1.0) as f32, bar_h));
+    p.rect_filled(fill, corner(bar_h / 2.0), color(tone));
+    if v > 1.0 {
+        let cap = Rect::from_min_max(pos2(bar.right() - bar_h, bar.top()), bar.max);
+        p.rect_filled(cap, corner(bar_h / 2.0), color(s.error));
+    }
+    if mark.is_finite() && (0.0..=1.0).contains(&mark) {
+        let x = bar.left() + bar.width() * mark as f32;
+        p.vline(x, bar.y_range().expand(space::XXS), Stroke::new(line::HAIRLINE_PX, color(s.text_2)));
+    }
+    p.galley(pos2(bar.right() + space::S, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
+}
+
+/// A tree row's cell: indent, a chevron when it folds (`open`), the text in bold. Returns whether
+/// the chevron was clicked.
+fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str, id: egui::Id, focused: bool) -> bool {
+    let s = crate::SHELL;
+    let left = rect.left() + space::M + crate::tokens::size::CHEVRON * f32::from(depth);
+    let chevron = Rect::from_min_size(
+        pos2(left, rect.center().y - crate::tokens::size::ICON / 2.0),
+        vec2(crate::tokens::size::ICON, crate::tokens::size::ICON),
+    );
+    let mut clicked = false;
+    if let Some(open) = open {
+        let r = ui.interact(chevron, id.with("tree"), egui::Sense::click());
+        let name = if open { crate::i18n::t(ui.ctx(), "Fold") } else { crate::i18n::t(ui.ctx(), "Unfold") };
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+        let icon = if open { crate::tokens::Icon::ChevronDown } else { crate::tokens::Icon::ChevronRight };
+        crate::icons::paint(ui.painter(), chevron, icon, color(if r.hovered() || focused { s.text } else { s.text_3 }));
+        if focused {
+            let ring = chevron.expand(space::XXS);
+            ui.painter().rect_stroke(ring, corner(radius::FIELD), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);
+        }
+        clicked = r.clicked();
+    }
+    let x = chevron.right() + space::XS;
+    let g = fitted(ui, t, ui_type::BODY_EMPHASIS, color(s.text), (rect.right() - x - space::M).max(0.0));
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(s.text));
+    clicked
+}
+
 /// What a click in a cell asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
@@ -86,10 +147,17 @@ pub enum Hit {
 
 /// Draw `cell` in `rect` of `ui` (the cell's own ui). Returns what was clicked in it, if anything.
 pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -> Option<Hit> {
+    let id = ui.scope_id().with(("cell", rect.min.x as i32, rect.min.y as i32));
+    draw_with_id(ui, rect, cell, align, focused, id)
+}
+
+/// [`draw`] with the id its controls take (the table's: from the row's key, so a control keeps its
+/// id when rows scroll or move).
+pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool, id: egui::Id) -> Option<Hit> {
     let s = crate::SHELL;
     match cell {
         Cell::Text(t) => text(ui, rect, t, color(s.text), align),
-        Cell::Number(..) => text(ui, rect, &cell.text(), color(s.text), Align::Right),
+        Cell::Number(v, unit) => text(ui, rect, &crate::table::source::number_text(*v, unit), color(s.text), Align::Right),
         Cell::Input(t) => input_draw(ui, rect, t, align, focused),
         Cell::Read { text: t, go: false } => text(ui, rect, t, color(s.text_2), align),
         Cell::Read { text: t, go: true } => {
@@ -142,6 +210,12 @@ pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -
             }
         }
         Cell::Lanes(l) => lanes(ui, rect, l),
+        Cell::Tree { depth, open, text: t } => {
+            if tree(ui, rect, *depth, *open, t, id, focused) {
+                return Some(Hit::Button(0));
+            }
+        }
+        Cell::Meter { value, mark } => meter(ui, rect.shrink2(vec2(space::M, 0.0)), *value, *mark, space::XS),
         Cell::Buttons(names) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::XS, 0.0))).layout(layout(align)));
             child.spacing_mut().item_spacing.x = space::XS;

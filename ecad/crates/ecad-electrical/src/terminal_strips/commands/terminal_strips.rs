@@ -65,6 +65,7 @@ fn terminal_block_symbol(
             key: Some(key),
             accepts: Default::default(),
             protective_earth: pe,
+            role: None,
         },
     });
     let placement = Placement { origin: at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
@@ -235,6 +236,7 @@ pub fn level_symbol(
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
+                role: None,
             },
         });
         cps.insert(t, td.at);

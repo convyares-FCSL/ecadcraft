@@ -52,6 +52,16 @@ command ids use the same words.
 - App tests that need `ecad-mcp` or `ecad-desktop` live in those programs' own suites.
 - No layer depends on one above it, dev-dependencies included; `cargo xtask layers` checks all of the above.
 - No `ecad-cli`: headless use goes through `ecad-mcp`.
+- A plugin ECAD ships for another program lives in this repository, under `ecad/plugins/<program>/`, not in a
+  repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
+  with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
+  never build it. `ecad/plugins/solidcraft/` is the first.
+- No ECAD crate allows `unsafe`; the workspace forbids it. The one exception in the repository is the generated
+  WebAssembly glue in `ecad/plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
+  no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
+  denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
+- `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
+  nothing beyond `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call `tr!` depend on it.
 
 ## 3. Layer purposes
 
@@ -125,6 +135,13 @@ As in [`layout.md`](layout.md), and:
   records goes to the owner.
 - A device's type is stored, copied from the symbol when the device is made, and never inferred again; changing
   it is one `ModifyDevice`.
+- A connection point's **role** (`supply` or `output`, for a device that passes power through) is stored on the
+  device's point, never read from its name afterwards. It is seeded from the terminal marking when the point is
+  made from a symbol (a power supply's `L`, `L1`–`L3`, `N`, `PE` and a transformer's `1…` primary are its supply
+  side, its other points its outputs), as `protective_earth` is, and changed per device by
+  `ModifyConnectionPoint`, which changes only the role. Connector pins and points added later start with none; a
+  power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
+  guess.
 - One device has any number of representations, of any embedded definitions, each with its own role; a
   representation with connection points gives each point's position in its own definition.
 - A linked device cannot be deleted until its links are removed.
@@ -248,12 +265,13 @@ As in [`layout.md`](layout.md), and:
   and session commands, and `save` writes only to the project's own file.
 - One agent writes at a time. Every agent edit is recorded with the agent as author; over the live bridge an
   agent undoes only its own steps. Undo session is a run of ordinary undos recorded as the person's.
-- Agents connect over MCP only: the app has no built-in chat.
+- Agents connect over MCP only: the app has no built-in chat yet.
 
 ## 18. User interface
 
 - A feature does not add a panel, dialog or toolbar. It adds a column set, page type, wheel table, Standards
-  catalogue or tool; a missing slot is fixed in the shell.
+  catalogue or tool; a missing slot is fixed in the shell. The Agent panel is such a slot: a tab of the
+  shell's right rail, as Checks is.
 - Every manager is a column set on the one `ecad-widgets` table.
 - Panels use only `ecad-widgets` components for values; anything the person can change looks editable, and a read
   value never looks like an input.
@@ -261,6 +279,13 @@ As in [`layout.md`](layout.md), and:
 - The window's own state (shell layout, each page's zoom, a cable's traditional or fan view) is kept outside the
   `.ecad` file and is never a transaction.
 - Sheet text sizes are cap heights. Print is mono by default, with the colour code in the wire label.
+- On-screen text is read by **stable message id** from JSON catalogs in `ecad-app/locales/` (`en.json` is the
+  source; `fr.json` and `de.json` beside it), through `tr!`, which checks each id and its placeholders while the
+  app compiles. New messages go in one `locales/pending/` file per pull request; `cargo xtask i18n fold-pending`
+  folds them in by hand on `dev`. Each translation's status (draft or checked) is kept in a sidecar file, with the
+  English it was made from, so a changed English shows the translation as stale. ECAD keeps its own catalogs in
+  this repository; CADCraft keeps its TSV catalogs, and ECAD's translations reach CADCraft's lookup through its
+  overlay hook.
 
 ## 19. Views and update maps
 

@@ -7,7 +7,8 @@
 //! cables, the style, title block and project rows, and whether the pages with checks off may
 //! change). The update re-checks what was noted ([`Checks::update`]); a numbering or potentials
 //! setting, or a change to the pages with checks off, rebuilds the list. The rating rows follow the
-//! rating results' view ([`RatingView`]), updated in the stage before and passed in [`Inputs`].
+//! rating results' view ([`RatingView`]), updated in the stage before and passed in [`Inputs`]; the
+//! Power and Heat rows the load tree's view ([`PowerView`]), passed the same way.
 //! The cover's rows follow the cover when the generated pages' view reports it changed
 //! ([`ChecksView::set_cover`]). The outcome is empty: the Checks panel reads the list's revision.
 //! Every other effect changes nothing. Until first show the view is not kept and notes nothing.
@@ -19,6 +20,8 @@ use ecad_model::document::view::{DerivedView, NoteCx, Outcome, ViewScope};
 use crate::checks::Scope;
 use crate::checks::kept::Checks;
 use crate::circuits::kept::Kept;
+use crate::circuits::load_tree::LoadTree;
+use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use crate::views::Inputs;
 use ecad_model::look::Look;
@@ -32,9 +35,9 @@ pub struct ChecksView {
 
 impl ChecksView {
     /// The whole list, from scratch (first show), with tolerance `tol`, text measured in `m` and the
-    /// rating rows from the kept results `rating`.
-    pub fn build(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept) -> Self {
-        ChecksView { model: Checks::build_with(doc, tol, m, registry, rating), tol }
+    /// rating rows from the kept results `rating` and the Power and Heat rows from the load tree `power`.
+    pub fn build(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree) -> Self {
+        ChecksView { model: Checks::build_with(doc, tol, m, registry, rating, power), tol }
     }
 
     /// The kept list.
@@ -83,18 +86,25 @@ impl<'i> DerivedView<Inputs<'i>> for ChecksView {
 
     fn update(&mut self, doc: &Document, scope: ChecksScope, cx: &Inputs<'i>) -> Outcome {
         let ChecksScope { scope, begun } = scope;
-        // `Views` keeps the rating view whenever it keeps this one; updated without it, the list
-        // follows no rating results.
-        let alone;
+        // `Views` keeps the rating and power views whenever it keeps this one; updated without
+        // them, the list follows no rating results and an empty load tree.
+        let (lone_rating, lone_power);
         let rating = match cx.rating {
             Some(r) => r,
             None => {
-                alone = RatingView::default();
-                &alone
+                lone_rating = RatingView::default();
+                &lone_rating
+            }
+        };
+        let power = match cx.power {
+            Some(p) => p,
+            None => {
+                lone_power = PowerView::default();
+                &lone_power
             }
         };
         if begun {
-            self.model.update(doc, scope, self.tol, &*cx.engine.look, cx.engine.registry, rating);
+            self.model.update(doc, scope, self.tol, &*cx.engine.look, cx.engine.registry, rating, power);
         }
         Outcome::default()
     }

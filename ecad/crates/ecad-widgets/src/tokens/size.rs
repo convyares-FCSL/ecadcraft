@@ -16,8 +16,8 @@ pub const ROW_GROUP: f32 = 32.0;
 pub const TOP_BAR: f32 = 40.0;
 /// Panel header.
 pub const PANEL_HEADER: f32 = 36.0;
-/// Agent banner.
-pub const AGENT_BANNER: f32 = 32.0;
+/// A status mark beside a state's words (the agent icon, its popup, the Agent panel's pill).
+pub const STATUS_MARK: f32 = 6.0;
 /// The bottom bar (status, the page well and the view, 32 px).
 pub const STATUS_BAR: f32 = 32.0;
 /// Tool button height (54 × 44, an icon over a label).
@@ -55,7 +55,7 @@ pub const ALL: [(&str, f32); 22] = [
     ("size.row_group", ROW_GROUP),
     ("size.top_bar", TOP_BAR),
     ("size.panel_header", PANEL_HEADER),
-    ("size.agent_banner", AGENT_BANNER),
+    ("size.status_mark", STATUS_MARK),
     ("size.status_bar", STATUS_BAR),
     ("size.tool_button", TOOL_BUTTON),
     ("size.tool_button_w", TOOL_BUTTON_W),

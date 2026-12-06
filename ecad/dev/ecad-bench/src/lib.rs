@@ -26,6 +26,7 @@ pub mod pages;
 pub mod panel;
 pub mod per_edit;
 pub(crate) mod plc;
+pub mod power;
 pub mod ratings;
 pub(crate) mod release;
 pub mod report;

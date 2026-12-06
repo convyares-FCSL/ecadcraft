@@ -64,6 +64,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         key: None,
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     l.commit(
         Author::User,
@@ -117,7 +118,14 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
             Op::CreateAid { id: a, aid: named("24V") },
             Op::AddConnectionPoint {
                 id: t,
-                connection_point: ConnectionPoint { owner: a.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+                connection_point: ConnectionPoint {
+                    owner: a.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
             },
             Op::AddItem { id: i, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(10.0, 10.0) }) } },
             Op::LinkRepresentation {

@@ -1,12 +1,9 @@
 name: Release
 
+# Disabled in ECADCraft: this is upstream CADCraft's release pipeline, which ECAD does not use. It passes the
+# signing secrets to an unpinned (@main) reusable workflow in another organisation, so it must never run here.
+# The schedule and the push trigger are removed and every job is guarded with `if: false`.
 on:
-  # A nightly dry run on main: every release build except macOS, nothing signed or released
-  # (craft-common-actions release.yml `dry-run`). Finds release-only breakage before release day.
-  schedule:
-    - cron: "8 1 * * *"
-  push:
-    branches: [release]
   workflow_dispatch:
     inputs:
       version:
@@ -24,12 +21,14 @@ concurrency:
 jobs:
   # Regenerates contributors/contributors.json for the release commit; every build bundles it.
   credits:
+    if: false
     permissions:
       contents: read
       pull-requests: read
     uses: storytold/craft-common-actions/.github/workflows/refresh-contributors.yml@main
 
   release:
+    if: false
     needs: credits
     permissions:
       # The reusable release workflow tags and uploads the draft release.

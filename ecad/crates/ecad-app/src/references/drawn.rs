@@ -2,7 +2,7 @@
 //! device, and each contact its part offers that is not drawn yet, with the page and zone each
 //! sits at. The rows come from `ecad_electrical::references`; this module only words them.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use ecad_model::{ConnectionPointId, DeviceId, Document, ObjectRef, RepresentationId, Subject};
@@ -61,12 +61,12 @@ pub(crate) fn rows(
     for id in head_first {
         let Some(r) = doc.representations().get(&id) else { continue };
         let what = if id == rep {
-            i18n::t("this symbol").to_string()
+            tr!("references.drawn.this_symbol").to_string()
         } else {
             ecad_electrical::devices::tags::rep_definition(doc, r).map_or_else(|| "drawn".to_string(), |(d, _)| d.name.to_lowercase())
         };
         let labels = rep_labels(doc, c, r);
-        let first = if dev.head == Some(id) { i18n::format("Coil {labels}", &[("labels", pins(&labels).to_string())]) } else { pins(&labels) };
+        let first = if dev.head == Some(id) { tr!("references.drawn.coil_labels", labels = pins(&labels).to_string()) } else { pins(&labels) };
         out.push(DrawnRow { pins: first, what, place: place_of(places, r), rep: Some(id), this: id == rep });
     }
     if dev.head.is_some() {
@@ -79,10 +79,10 @@ pub(crate) fn rows(
             let (what, place) = match row.state {
                 ecad_electrical::references::devices::table::State::Drawn => (kind, row.place.clone()),
                 ecad_electrical::references::devices::table::State::Spare => {
-                    (i18n::format("{kind}, not used yet", &[("kind", kind.to_string())]), String::new())
+                    (tr!("references.drawn.kind_not_used_yet", kind = kind.to_string()), String::new())
                 }
                 ecad_electrical::references::devices::table::State::Over => {
-                    (i18n::format("{kind}, beyond the part", &[("kind", kind.to_string())]), row.place.clone())
+                    (tr!("references.drawn.kind_beyond_the_part", kind = kind.to_string()), row.place.clone())
                 }
             };
             out.push(DrawnRow { pins: pins(&row.labels), what, place, rep: row.rep, this: row.rep == Some(rep) });

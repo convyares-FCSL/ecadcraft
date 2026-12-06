@@ -55,6 +55,14 @@ fn every_primitive_in_every_state_is_found_by_its_label() {
     h.get_by_role_and_label(Role::Link, "/3.4 (page 3, column 4)");
     assert_eq!(h.get_by_label("-K?1").accesskit_node().description().as_deref(), Some("provisional"));
     assert!(h.get_by_label("Field read-only").accesskit_node().is_disabled(), "read-only is not editable");
+    // The status marks (each in a state pill, named and described by its shape), the choice
+    // cards (a radio group, one checked) and the popover's opening button.
+    for m in ecad_widgets::prim::Mark::ALL {
+        assert_eq!(h.get_by_label(m.name()).accesskit_node().description().as_deref(), Some(m.name()));
+    }
+    let off = h.query_all_by_role_and_label(Role::RadioButton, "Off: Nothing happens.").count();
+    assert_eq!(off, 2, "the cards, enabled and disabled");
+    h.get_by_role_and_label(Role::Button, "Open the popover");
 }
 
 #[derive(Default)]
@@ -246,4 +254,25 @@ fn a_long_hint_never_cuts_off_the_value() {
     assert!(values.iter().all(|(_, cut)| !cut), "the value is whole: {drawn:?}");
     let hints: Vec<_> = drawn.iter().filter(|(t, _)| t == HINT).collect();
     assert!(hints.iter().all(|(_, cut)| *cut), "the hint gives way: {drawn:?}");
+}
+
+/// A label-column word longer than the column (a German compound) is set smaller and stays on one
+/// line instead of breaking inside the word; a label of several words still wraps between them.
+#[test]
+fn a_long_word_in_the_label_column_does_not_break_inside_itself() {
+    fn lines(text: &'static str) -> Vec<String> {
+        let mut h = harness(move |ui, _: &mut ()| _ = ecad_widgets::panel::label(ui, text), ());
+        h.run();
+        let mut out = Vec::new();
+        for c in h.output().shapes.iter() {
+            if let egui::Shape::Text(t) = &c.shape {
+                out.extend(t.galley.rows.iter().map(|r| r.text()));
+            }
+        }
+        out
+    }
+    assert_eq!(lines("Klemmenleistenplan"), vec!["Klemmenleistenplan".to_string()]);
+    let words = lines("Gruppiert und sortiert nach Einbauort");
+    assert!(words.len() > 1, "{words:?}");
+    assert!(words.iter().all(|l| l.split_whitespace().all(|w| "Gruppiert und sortiert nach Einbauort".split(' ').any(|x| x == w))), "{words:?}");
 }

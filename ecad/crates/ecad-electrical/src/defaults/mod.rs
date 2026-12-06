@@ -17,6 +17,7 @@ pub mod data;
 pub mod pages;
 pub mod panel;
 pub mod plc;
+pub mod power;
 pub mod print;
 pub(crate) mod rating;
 pub(crate) mod settings;

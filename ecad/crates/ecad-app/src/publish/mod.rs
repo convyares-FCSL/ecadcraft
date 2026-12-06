@@ -17,7 +17,7 @@
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -80,7 +80,7 @@ struct Thumb {
 
 impl std::fmt::Debug for Thumb {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(i18n::t("Thumb"))
+        f.write_str(tr!("publish.thumb"))
     }
 }
 
@@ -173,7 +173,7 @@ impl App {
                 _ => groups.push((
                     r.folder,
                     Group {
-                        name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| i18n::t("Pages").into()),
+                        name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| tr!("developer.debugger.pages").into()),
                         pages: vec![(r.id, r.number.clone(), r.title.clone())],
                     },
                 )),
@@ -323,13 +323,13 @@ impl App {
         ui.painter().rect_filled(sets, 0.0, c32(s.panel));
         ui.painter().vline(sets.right() - 0.5, sets.y_range(), line);
         let head = Rect::from_min_size(sets.min, vec2(sets.width(), HEAD_H));
-        bar::text_at(ui, head.left() + space::L, head.center().y, i18n::t("Output sets"), ui_type::BODY_EMPHASIS, c32(s.text));
+        bar::text_at(ui, head.left() + space::L, head.center().y, tr!("publish.output_sets"), ui_type::BODY_EMPHASIS, c32(s.text));
         let plus = Rect::from_center_size(
             pos2(head.right() - space::L - ecad_widgets::tokens::space::M, head.center().y),
             egui::Vec2::splat(ecad_widgets::tokens::size::CONTROL_SMALL),
         );
-        bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, i18n::t("New output set"), 14.0, false)
-            .on_hover_text(i18n::t("Output sets come later"));
+        bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, tr!("publish.new_output_set"), 14.0, false)
+            .on_hover_text(tr!("publish.output_sets_come_later"));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut y = head.bottom() + space::S;
         for (i, (name, about)) in OUTPUT_SETS.iter().enumerate() {
@@ -346,11 +346,11 @@ impl App {
                     Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
                 );
             } else {
-                resp.on_hover_text(i18n::t("Output sets come later: each remembers its pages, order and settings."));
+                resp.on_hover_text(tr!("publish.output_sets_come_later_each_remembers"));
             }
             bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, c32(if on { s.text } else { s.text_2 }));
             let sub = if on {
-                i18n::format("{included} of {total} pages · PDF", &[("included", included.to_string()), ("total", total.to_string())])
+                tr!("publish.included_of_total_pages_pdf", included = included.to_string(), total = total.to_string())
             } else {
                 (*about).to_string()
             };
@@ -369,10 +369,9 @@ impl App {
         };
         let mut release = false;
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.foot", |ui| {
-            ui.label(egui::RichText::new(i18n::t("Release")).font(bar::font(ui, ui_type::CAPTION)).color(c32(s.text_3)));
-            ui.label(egui::RichText::new(i18n::t("Released revisions are in Draw ▸ History.")).small().color(c32(s.text_2)));
-            let words =
-                pending.as_ref().map_or_else(|| i18n::t("Release…").to_string(), |r| i18n::format("Release Rev {r}…", &[("r", r.to_string())]));
+            ui.label(egui::RichText::new(tr!("agent.busy.release")).font(bar::font(ui, ui_type::CAPTION)).color(c32(s.text_3)));
+            ui.label(egui::RichText::new(tr!("publish.released_revisions_are_in_draw_history")).small().color(c32(s.text_2)));
+            let words = pending.as_ref().map_or_else(|| tr!("publish.release").to_string(), |r| tr!("publish.release_rev_r", r = r.to_string()));
             let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(&words).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, RELEASE));
             release = b.clicked();
@@ -389,25 +388,21 @@ impl App {
         let mut select_all = false;
         crate::shell::in_rect(ui, chead.shrink2(vec2(space::L, space::S)), "publish.head", |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(i18n::t("Full booklet")).strong().color(c32(s.text)));
+                ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
                 ui.label(
-                    egui::RichText::new(i18n::format(
-                        "· {included} pages in book order · untick to leave out",
-                        &[("included", included.to_string())],
-                    ))
-                    .color(c32(s.text_2)),
+                    egui::RichText::new(tr!("publish.included_pages_in_book_order_untick", included = included.to_string())).color(c32(s.text_2)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = ui.add_enabled(open && included < total, ecad_widgets::prim::Button::new(i18n::t("Select all")).small());
+                    let b = ui.add_enabled(open && included < total, ecad_widgets::prim::Button::new(tr!("publish.select_all")).small());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, SELECT_ALL));
                     select_all = b.clicked();
                     ui.add_space(space::S);
                     ui.add(
-                        ecad_widgets::prim::Button::new(i18n::t("Changed since the last release"))
+                        ecad_widgets::prim::Button::new(tr!("publish.changed_since_the_last_release"))
                             .small()
-                            .disabled(i18n::t("Comes with output sets")),
+                            .disabled(tr!("publish.comes_with_output_sets")),
                     );
-                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Book order")).small().disabled(i18n::t("Pages print in book order")));
+                    ui.add(ecad_widgets::prim::Button::new(tr!("publish.book_order")).small().disabled(tr!("publish.pages_print_in_book_order")));
                 });
             });
         });
@@ -417,7 +412,7 @@ impl App {
         let body = Rect::from_min_max(pos2(centre.left(), chead.bottom()), centre.max);
         if !open {
             crate::shell::in_rect(ui, body.shrink(space::XL), "publish.empty", |ui| {
-                ecad_widgets::prim::read_value(ui, i18n::t("No project is open."));
+                ecad_widgets::prim::read_value(ui, tr!("publish.no_project_is_open"));
             });
             return;
         }
@@ -540,9 +535,7 @@ impl App {
                             if resp.clicked() {
                                 chosen = Some(*id);
                             }
-                            resp.on_hover_text(i18n::t(
-                                "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",
-                            ));
+                            resp.on_hover_text(tr!("publish.click_to_preview_it_at_the"));
                         }
                     }
                 }
@@ -569,7 +562,7 @@ impl App {
     /// # Errors
     /// No project, a folder that cannot be resolved, or the command's refusal.
     pub fn export_dxf_from_publish(&mut self) -> Result<ecad_engine::export::commands::ExportdxfReply, crate::AppError> {
-        let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(i18n::t("No project is open."))) };
+        let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(tr!("publish.no_project_is_open"))) };
         let p = d.params();
         let folder = self.report_path(&self.publish.dxf_folder)?;
         let params = ecad_engine::export::commands::ExportdxfParams {
@@ -593,9 +586,11 @@ impl App {
         let mut dxf = self.publish.dxf;
         crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "publish.right.head", |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(i18n::t("Settings")).strong().color(c32(s.text)));
+                ui.label(egui::RichText::new(tr!("publish.settings")).strong().color(c32(s.text)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Printer")).small().disabled(i18n::t("Printing to a printer comes later")));
+                    ui.add(
+                        ecad_widgets::prim::Button::new(tr!("publish.printer")).small().disabled(tr!("publish.printing_to_a_printer_comes_later")),
+                    );
                     // Its segments are named FORMAT_PDF and FORMAT_DXF.
                     let mut format = usize::from(dxf);
                     ecad_widgets::prim::Segmented::new(&mut format, &["PDF", "DXF"]).name(FORMAT).show(ui);
@@ -610,7 +605,7 @@ impl App {
         let preview = self.publish.preview;
         let preview_words = preview
             .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
-            .map(|r| i18n::format("page {number}", &[("number", format!("{:0>2}", r.number))]));
+            .map(|r| tr!("publish.page_number", number = format!("{:0>2}", r.number)));
         // The result line has rows of its own under the count, so a long folder never hides it.
         let status = self.publish.note.is_some() || self.dialogs.print_book.as_ref().is_some_and(|d| d.error.is_some() || d.sheets == 0);
         let foot_h = if status { 84.0 + RESULT_H } else { 84.0 };
@@ -632,7 +627,7 @@ impl App {
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
-                ecad_widgets::prim::read_value(ui, i18n::t("No project is open."))
+                ecad_widgets::prim::read_value(ui, tr!("publish.no_project_is_open"))
             });
             return;
         };
@@ -647,76 +642,76 @@ impl App {
             egui::ScrollArea::vertical().id_salt("publish.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
                 if dxf {
                     egui::CollapsingHeader::new(egui::RichText::new("DXF").strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
-                        kv(ui, i18n::t("Colour"), &mut |ui| {
+                        kv(ui, tr!("cables.list.colour"), &mut |ui| {
                             // As the print: wire and style colours, or everything in ink.
                             let mut i = usize::from(d.mono);
-                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
                             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                             d.mono = i == 1;
                         });
-                        kv(ui, i18n::t("Version"), &mut |ui| {
+                        kv(ui, tr!("publish.version"), &mut |ui| {
                             ecad_widgets::control::Select::new(&mut version, &version_words, DXF_VERSION).show(ui);
                         });
-                        kv(ui, i18n::t("Folder"), &mut |ui| {
+                        kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
                             TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
                         });
                         kv(ui, "", &mut |ui| {
-                            ecad_widgets::prim::read_value(ui, i18n::t("One file per sheet, named by its page."));
+                            ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
                         });
                     });
                 } else {
-                    egui::CollapsingHeader::new(egui::RichText::new(i18n::t("Paper")).strong().color(c32(s.text))).default_open(true).show(
+                    egui::CollapsingHeader::new(egui::RichText::new(tr!("publish.paper")).strong().color(c32(s.text))).default_open(true).show(
                         ui,
                         |ui| {
-                            kv(ui, i18n::t("Size"), &mut |ui| {
-                                ui.label(egui::RichText::new(i18n::t("As drawn")).color(c32(s.text_2)));
+                            kv(ui, tr!("cables.list.size"), &mut |ui| {
+                                ui.label(egui::RichText::new(tr!("inspector.layout_tab.as_drawn")).color(c32(s.text_2)));
                             });
-                            kv(ui, i18n::t("Scale"), &mut |ui| {
+                            kv(ui, tr!("publish.scale"), &mut |ui| {
                                 ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
                             });
-                            kv(ui, i18n::t("Colour"), &mut |ui| {
+                            kv(ui, tr!("cables.list.colour"), &mut |ui| {
                                 // Print Book's two: as on screen, or black on white (grey comes later).
                                 let mut i = usize::from(d.mono);
-                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
                                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                                 d.mono = i == 1;
                             });
                             kv(ui, "", &mut |ui| {
-                                ui.checkbox(&mut d.lineweights, i18n::t("Line weights"))
+                                ui.checkbox(&mut d.lineweights, tr!("publish.line_weights"))
                                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
                             });
-                            kv(ui, i18n::t("File"), &mut |ui| {
+                            kv(ui, tr!("developer.debugger.file"), &mut |ui| {
                                 TextEntry::new(&mut d.path, PATH).show(ui);
                             });
                         },
                     );
                 }
                 ui.add_space(space::S);
-                egui::CollapsingHeader::new(egui::RichText::new(i18n::t("On every page")).strong().color(c32(s.text))).default_open(true).show(
+                egui::CollapsingHeader::new(egui::RichText::new(tr!("publish.on_every_page")).strong().color(c32(s.text))).default_open(true).show(
                     ui,
                     |ui| {
-                        kv(ui, i18n::t("Revision"), &mut |ui| {
+                        kv(ui, tr!("publish.revision"), &mut |ui| {
                             let words = pending
                                 .as_ref()
-                                .map_or_else(|| i18n::t("none pending").to_string(), |r| i18n::format("{r} · pending", &[("r", r.to_string())]));
+                                .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
                         ui.add_enabled_ui(false, |ui| {
                             let mut off = false;
-                            ui.checkbox(&mut off, i18n::t("Revision clouds since the last release")).on_disabled_hover_text(i18n::t("Comes later"));
-                            ui.checkbox(&mut off, i18n::t("Watermark")).on_disabled_hover_text(i18n::t("Comes later"));
-                            ui.checkbox(&mut off, i18n::t("Bookmarks and cross-reference links")).on_disabled_hover_text(i18n::t("Comes later"));
+                            ui.checkbox(&mut off, tr!("publish.revision_clouds_since_the_last_release"))
+                                .on_disabled_hover_text(tr!("publish.comes_later"));
+                            ui.checkbox(&mut off, tr!("publish.watermark")).on_disabled_hover_text(tr!("publish.comes_later"));
+                            ui.checkbox(&mut off, tr!("publish.bookmarks_and_cross_reference_links"))
+                                .on_disabled_hover_text(tr!("publish.comes_later"));
                         });
-                        kv(ui, i18n::t("Numbering"), &mut |ui| {
-                            ui.label(egui::RichText::new(i18n::t("Book")).color(c32(s.text_2)));
+                        kv(ui, tr!("commands.tools.numbering"), &mut |ui| {
+                            ui.label(egui::RichText::new(tr!("publish.book")).color(c32(s.text_2)));
                         });
                     },
                 );
                 ui.add_space(space::S);
-                let title = i18n::format(
-                    "As it will print{w}",
-                    &[("w", (preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}"))).to_string())],
-                );
+                let title =
+                    tr!("publish.as_it_will_print_w", w = (preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}"))).to_string());
                 egui::CollapsingHeader::new(egui::RichText::new(title).strong().color(c32(s.text)))
                     .id_salt("publish.as_printed")
                     .default_open(true)
@@ -732,7 +727,7 @@ impl App {
                                 ui.painter().rect_filled(r, 0.0, c32(crate::canvas::Sheet::Paper.tokens().sheet));
                             }
                         }
-                        ui.label(egui::RichText::new(i18n::t("Click any page in the grid to preview it here.")).small().color(c32(s.text_3)));
+                        ui.label(egui::RichText::new(tr!("publish.click_any_page_in_the_grid")).small().color(c32(s.text_3)));
                     });
                 for n in &d.notes {
                     ui.label(egui::RichText::new(n).small().color(c32(s.warning)))
@@ -740,13 +735,11 @@ impl App {
                 }
                 if d.flagged > 0 {
                     let n = if d.flagged == 1 {
-                        i18n::t("1 value").to_string()
+                        tr!("publish.n1_value").to_string()
                     } else {
-                        i18n::format("{flagged} values", &[("flagged", d.flagged.to_string())])
+                        tr!("publish.flagged_values", flagged = d.flagged.to_string())
                     };
-                    ui.label(
-                        egui::RichText::new(i18n::format("{n} marked ? on generated pages.", &[("n", n.to_string())])).small().color(c32(s.text_3)),
-                    );
+                    ui.label(egui::RichText::new(tr!("publish.n_marked_on_generated_pages", n = n.to_string())).small().color(c32(s.text_3)));
                 }
             });
         });
@@ -754,13 +747,13 @@ impl App {
         let note = self.publish.note.clone();
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
             let n = d.sheets;
-            let count = if dxf { i18n::count(n as u64, "{n} file", "{n} files") } else { i18n::count(n as u64, "{n} sheet", "{n} sheets") };
+            let count = if dxf { tr!("publish.n_file", n = n as u64) } else { tr!("publish.n_sheet", n = n as u64) };
             ui.label(egui::RichText::new(count).small().color(c32(s.text_2)));
             // The result, the error or the warning: its own rows, wrapped, never beside the count.
             let result = if let Some(e) = &d.error {
                 Some((e.clone(), s.error))
             } else if n == 0 {
-                Some((i18n::t("No page matches.").to_string(), s.warning))
+                Some((tr!("publish.no_page_matches").to_string(), s.warning))
             } else {
                 note.clone().map(|t| (t, s.ok))
             };
@@ -770,13 +763,13 @@ impl App {
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
-                let pr = ui.add(ecad_widgets::prim::Button::new(i18n::t("Print…")).disabled(i18n::t("Printing to a printer comes later")));
+                let pr = ui.add(ecad_widgets::prim::Button::new(tr!("publish.print")).disabled(tr!("publish.printing_to_a_printer_comes_later")));
                 pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, PRINT));
                 let w = ui.available_width();
-                let label = if dxf { i18n::t("Export DXF…") } else { i18n::t("Export PDF…") };
+                let label = if dxf { tr!("publish.export_dxf") } else { tr!("publish.export_pdf") };
                 let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, EXPORT));
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(EXPORT)));
                 export = b.clicked();
             });
         });
@@ -791,7 +784,7 @@ impl App {
                     let mut note = v.message;
                     if !v.unknown.is_empty() {
                         note.push(' ');
-                        note.push_str(&i18n::format("No page is numbered {numbers}.", &[("numbers", v.unknown.join(", "))]));
+                        note.push_str(&tr!("publish.no_page_is_numbered_numbers", numbers = v.unknown.join(", ")));
                     }
                     for n in &v.notes {
                         note.push(' ');
@@ -811,9 +804,9 @@ impl App {
             }
         } else if export {
             self.publish.note = match self.print_from_dialog() {
-                Ok(v) => Some(i18n::format(
-                    "Wrote {path}",
-                    &[("path", (v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or(i18n::t("the PDF"))).to_string())],
+                Ok(v) => Some(tr!(
+                    "publish.wrote_path",
+                    path = (v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or(tr!("publish.the_pdf"))).to_string()
                 )),
                 Err(_) => None,
             };

@@ -122,6 +122,14 @@ pub enum Op {
         id: ConnectionPointId,
         connection_point: ConnectionPoint,
     },
+    /// A connection point's values change, the whole struct recorded. Only its role may change: its
+    /// owner, label, key, accepts and protective earth stay (a point with other values is another
+    /// point).
+    ModifyConnectionPoint {
+        id: ConnectionPointId,
+        before: ConnectionPoint,
+        after: ConnectionPoint,
+    },
     LinkRepresentation {
         id: RepresentationId,
         rep: Representation,
@@ -419,6 +427,7 @@ impl Op {
             Op::SetDeviceDefinition { id, before, after } => Op::SetDeviceDefinition { id, before: after, after: before },
             Op::AddConnectionPoint { id, connection_point } => Op::RemoveConnectionPoint { id, connection_point },
             Op::RemoveConnectionPoint { id, connection_point } => Op::AddConnectionPoint { id, connection_point },
+            Op::ModifyConnectionPoint { id, before, after } => Op::ModifyConnectionPoint { id, before: after, after: before },
             Op::LinkRepresentation { id, rep } => Op::UnlinkRepresentation { id, rep },
             Op::UnlinkRepresentation { id, rep } => Op::LinkRepresentation { id, rep },
             Op::ModifyRepresentation { id, before, after } => Op::ModifyRepresentation { id, before: after, after: before },
@@ -616,6 +625,18 @@ impl Op {
                 if let Some(old) = doc.connection_points.remove(id) {
                     doc.index.connection_point(*id, &old, Delta::Remove);
                 }
+            }
+            Op::ModifyConnectionPoint { id, before, after } => {
+                if !before.same_point(after) {
+                    return Err(pre(format!("connection point {id}: only its role changes")));
+                }
+                let x = doc.connection_points.get_mut(id).ok_or_else(|| pre(format!("connection point {id} does not exist")))?;
+                if checked && *before != *x {
+                    return Err(pre(format!("connection point {id} differs from the recorded value")));
+                }
+                let old = std::mem::replace(x, after.clone());
+                doc.index.connection_point(*id, &old, Delta::Remove);
+                doc.index.connection_point(*id, after, Delta::Add);
             }
             Op::LinkRepresentation { id, rep } => {
                 absent(&doc.representations, *id, "representation")?;
@@ -974,6 +995,7 @@ impl Op {
             Op::SetDeviceDefinition { .. } => "SetDeviceDefinition",
             Op::AddConnectionPoint { .. } => "AddConnectionPoint",
             Op::RemoveConnectionPoint { .. } => "RemoveConnectionPoint",
+            Op::ModifyConnectionPoint { .. } => "ModifyConnectionPoint",
             Op::LinkRepresentation { .. } => "LinkRepresentation",
             Op::ModifyRepresentation { .. } => "ModifyRepresentation",
             Op::UnlinkRepresentation { .. } => "UnlinkRepresentation",

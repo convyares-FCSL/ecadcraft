@@ -29,15 +29,36 @@ fn ledger() -> Ledger {
             Op::CreateDevice { id: c, device: Device::default() },
             Op::AddConnectionPoint {
                 id: ConnectionPointId(4),
-                connection_point: ConnectionPoint { owner: c.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+                connection_point: ConnectionPoint {
+                    owner: c.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
             },
             Op::AddConnectionPoint {
                 id: ConnectionPointId(5),
-                connection_point: ConnectionPoint { owner: c.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+                connection_point: ConnectionPoint {
+                    owner: c.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
             },
             Op::AddConnectionPoint {
                 id: ConnectionPointId(10),
-                connection_point: ConnectionPoint { owner: c.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+                connection_point: ConnectionPoint {
+                    owner: c.into(),
+                    label: None,
+                    key: None,
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
             },
             Op::CreateWire { id: w, wire: Wire::new(NetId(14), ConductorId(15), ConnectionPointId(4), ConnectionPointId(10)) },
             Op::CreateCable { id: CableId(7), cable: Cable { cores: vec![Core::on_wire(w, None)], ..Cable::default() } },
@@ -146,6 +167,7 @@ fn a_failed_revert_on_a_damaged_file_opens_at_the_last_good_transaction() {
                 key: None,
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         },
     ];
@@ -271,7 +293,7 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
     let mut l = ledger();
     l.doc.connection_points.insert(
         ConnectionPointId(50),
-        ConnectionPoint { owner: DeviceId(3).into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+        ConnectionPoint { owner: DeviceId(3).into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None },
     );
     let doc = json(l.document());
     let r = catch_unwind(AssertUnwindSafe(|| l.with_applied(&three_ops(), |_| ())));

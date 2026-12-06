@@ -504,6 +504,10 @@ pub struct VoltdropRow {
     pub why: String,
     /// The limit (%).
     pub limit: f64,
+    /// The supply it is worked out on (`400 V 3~`, `24 V DC`).
+    pub supply: String,
+    /// Where its voltage came from: `set here`, `from L1–L3` (the cores' potentials), `project default`.
+    pub supply_from: String,
 }
 
 /// One result as `rating` and `ratings` return it: what the Rating section shows.
@@ -588,6 +592,8 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             amps: v.amps,
             why: v.why.clone(),
             limit: v.limit,
+            supply: v.supply.clone(),
+            supply_from: v.supply_from.words(),
         }),
         size: r.size,
         checks: circuits::rows::rows(doc, r).iter().map(|c| c.kind).collect(),
@@ -914,9 +920,16 @@ impl Generic for Rating {
         let planned = plan_rating(cx.doc, &items)?;
         let changed = !planned.ops.is_empty();
         let subjects = planned.subjects;
-        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| RatingReply::Rated {
-            changed,
-            ratings: subjects.iter().take(PAGE).map(|s| rating_row(doc, &circuits::circuit::rating_of(doc, *s))).collect(),
+        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| {
+            let mut ctx = circuits::circuit::Context::new(doc);
+            RatingReply::Rated {
+                changed,
+                ratings: subjects
+                    .iter()
+                    .take(PAGE)
+                    .map(|s| rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &circuits::trace::trace_subject(doc, *s))))
+                    .collect(),
+            }
         }))
     }
 }
@@ -1055,14 +1068,13 @@ impl Generic for Ratings {
     fn run(p: RatingsParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingsReply>, CmdError> {
         let from = usize::try_from(p.from.unwrap_or(0)).unwrap_or(usize::MAX);
         let doc = cx.doc;
+        let mut ctx = circuits::circuit::Context::new(doc);
         let subjects: Vec<RatedSubject> = if p.wire.is_some() || p.cable.is_some() {
             subjects_of(doc, p.wire.as_deref(), p.cable.as_deref())?
         } else {
-            let ctx = circuits::circuit::Context::new(doc);
             circuits::circuit::subjects(doc, &ctx)
         };
         let total = subjects.len();
-        let mut ctx = circuits::circuit::Context::new(doc);
         let ratings: Vec<RatingRow> = subjects
             .iter()
             .skip(from)

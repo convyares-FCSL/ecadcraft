@@ -1,0 +1,447 @@
+//! The load tree: each source and what it feeds, traced from the drawing.
+//!
+//! # Semantics
+//! - A **source** ([`SourceKey`]) is an overcurrent protective device (one per fuse-bank output), a
+//!   fuse position of a terminal strip, a power supply or transformer, or a PLC station's backplane.
+//!   An RCD is not one: it is crossed by pole.
+//! - Each source is walked breadth-first from its output points ([`outputs`]): a protective device's
+//!   load-side pins, a strip fuse position's out point, a power supply's or transformer's points whose
+//!   stored role is `output`. A power supply or transformer whose points have no role feeds nothing and
+//!   is a branch of nothing ([`lacks_supply_side`]); its points' names are never read for it.
+//!   Pass-through devices are crossed as the rating trace crosses them (strip positions,
+//!   connector pins, contacts and RCDs by pin pairs). A load reached is added once. Another source's
+//!   supply side reached (a protective device's line side, a point whose role is `supply`) makes it a
+//!   **branch** and stops there. A net whose potential is a `return` or
+//!   `earth` kind is never walked. Any other device stops that branch. At most [`MAX_TREE_NETS`] nets per
+//!   source; each net once.
+//! - A PLC station's backplane is not walked: its loads are the cards in it.
+//! - **Through a potential:** nets of a potential that no walk reached are attached to its typed `fed
+//!   by` device's source, else to the one topmost source whose walk reached that potential, else they
+//!   are unfed ([`LoadTree::unfed`]).
+//!
+//! This module finds the tree; it computes no current ([`super::budget`] does).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::objects::devices::{Operator, ProtectionKind};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
+
+use super::trace::{load_side, pair};
+
+/// Most nets one source's walk visits.
+pub const MAX_TREE_NETS: usize = 4096;
+
+/// A source: a device, and the output of a fuse bank or the position of a strip fuse.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SourceKey {
+    pub device: DeviceId,
+    pub output: Option<String>,
+}
+
+impl SourceKey {
+    fn of(device: DeviceId) -> SourceKey {
+        SourceKey { device, output: None }
+    }
+}
+
+/// What kind of source it is, as the Type column says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceType {
+    Fuse,
+    Mcb,
+    Rcbo,
+    FuseTerminal,
+    FuseBankOutput,
+    StripFuse,
+    PowerSupply,
+    Transformer,
+    PlcBackplane,
+}
+
+impl SourceType {
+    /// As the Type column shows it.
+    pub fn label(self) -> &'static str {
+        match self {
+            SourceType::Fuse => "Fuse",
+            SourceType::Mcb => "MCB",
+            SourceType::Rcbo => "RCBO",
+            SourceType::FuseTerminal => "Fuse terminal",
+            SourceType::FuseBankOutput => "Fuse bank output",
+            SourceType::StripFuse => "Strip fuse",
+            SourceType::PowerSupply => "Power supply",
+            SourceType::Transformer => "Transformer",
+            SourceType::PlcBackplane => "PLC backplane",
+        }
+    }
+
+    /// Whether current passes through it: what it feeds is what it draws.
+    pub fn passes_through(self) -> bool {
+        !matches!(self, SourceType::PowerSupply | SourceType::Transformer | SourceType::PlcBackplane)
+    }
+}
+
+/// One source's walk.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Walk {
+    /// The nets it walked.
+    pub nets: BTreeSet<NetKey>,
+    /// Each load and every net it was reached on (none: a card of a PLC station).
+    pub loads: BTreeMap<DeviceId, BTreeSet<NetKey>>,
+    /// Loads reached only through a potential, with its name.
+    pub through: BTreeMap<DeviceId, String>,
+    /// The sources it feeds.
+    pub branches: BTreeSet<SourceKey>,
+    /// Each net reached by crossing a device, and the net it was crossed from (a net the walk
+    /// started on has none): a load's nets up to its source are the chains of the nets it was
+    /// reached on.
+    pub parent: BTreeMap<NetKey, NetKey>,
+    /// Each branch and every net it was reached on (each pole of a downstream breaker).
+    pub branch_nets: BTreeMap<SourceKey, BTreeSet<NetKey>>,
+    /// It stopped at [`MAX_TREE_NETS`].
+    pub bounded: bool,
+}
+
+impl Walk {
+    /// Net `n` and the nets it was reached through, up to the net the walk started on.
+    pub fn chain(&self, n: NetKey) -> impl Iterator<Item = NetKey> + '_ {
+        let mut at = Some(n);
+        let mut left = self.nets.len() + 1;
+        std::iter::from_fn(move || {
+            let here = at?;
+            left = left.checked_sub(1)?;
+            at = self.parent.get(&here).copied();
+            Some(here)
+        })
+    }
+}
+
+/// The project's load tree.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LoadTree {
+    pub sources: BTreeMap<SourceKey, (SourceType, Walk)>,
+    /// Potentials whose loose nets reach no source and have no single source to attach to.
+    pub unfed: BTreeMap<String, usize>,
+}
+
+impl LoadTree {
+    /// Every source that has `key` as a branch.
+    pub fn parents(&self, key: &SourceKey) -> Vec<&SourceKey> {
+        self.sources.iter().filter(|(_, (_, w))| w.branches.contains(key)).map(|(k, _)| k).collect()
+    }
+
+    /// The sources a device is a load of.
+    pub fn sources_of(&self, d: DeviceId) -> Vec<&SourceKey> {
+        self.sources.iter().filter(|(_, (_, w))| w.loads.contains_key(&d)).map(|(k, _)| k).collect()
+    }
+}
+
+/// The kind of a protective device that is a source.
+fn protective_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
+    use crate::devices::traits::Protects;
+    let DeviceType::Protection(p) = &doc.devices().get(&c)?.device_type else { return None };
+    p.overcurrent().then(|| p.kind())
+}
+
+/// The connection point's label.
+fn label(doc: &Document, t: ConnectionPointId) -> String {
+    doc.connection_points().get(&t).and_then(|x| x.label.as_ref()).map(ToString::to_string).unwrap_or_default()
+}
+
+/// The stored role of connection point `t`.
+fn role(doc: &Document, t: ConnectionPointId) -> Option<PointRole> {
+    doc.connection_points().get(&t).and_then(|x| x.role)
+}
+
+/// Whether power supply or transformer `c` has no connection point with a role: the load tree
+/// cannot tell its supply side from its outputs, so it feeds nothing and is a branch of nothing.
+pub fn lacks_supply_side(doc: &Document, c: DeviceId) -> bool {
+    doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, DeviceType::PowerSupply(_)))
+        && doc.connection_points_of(c).all(|(t, _)| role(doc, t).is_none())
+}
+
+/// Every source of the project and its type.
+pub fn sources(doc: &Document) -> Vec<(SourceKey, SourceType)> {
+    doc.devices().keys().flat_map(|c| device_sources(doc, *c)).collect()
+}
+
+/// The sources device `c` is (several for a fuse bank or a strip with fuse positions).
+pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType)> {
+    let mut out = Vec::new();
+    let c = &c;
+    if let Some(d) = doc.devices().get(c) {
+        match &d.device_type {
+            DeviceType::Protection(_) => match protective_kind(doc, *c) {
+                Some(ProtectionKind::FuseBank) => {
+                    let mut outs: Vec<String> =
+                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| load_side(ProtectionKind::FuseBank, l)).collect();
+                    outs.sort_by_key(|l| (l.parse::<u32>().unwrap_or(u32::MAX), l.clone()));
+                    outs.dedup();
+                    out.extend(outs.into_iter().map(|o| (SourceKey { device: *c, output: Some(o) }, SourceType::FuseBankOutput)));
+                }
+                Some(ProtectionKind::Fuse) => out.push((SourceKey::of(*c), SourceType::Fuse)),
+                Some(ProtectionKind::Mcb) => out.push((SourceKey::of(*c), SourceType::Mcb)),
+                Some(ProtectionKind::Rcbo) => out.push((SourceKey::of(*c), SourceType::Rcbo)),
+                Some(ProtectionKind::FuseTerminalBlock) => out.push((SourceKey::of(*c), SourceType::FuseTerminal)),
+                Some(ProtectionKind::Rcd) | None => {}
+            },
+            DeviceType::TerminalStrip(_) => {
+                for p in crate::terminal_strips::terminal_blocks::positions(doc, *c) {
+                    if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
+                        out.push((SourceKey { device: *c, output: Some(p.label.clone()) }, SourceType::StripFuse));
+                    }
+                }
+            }
+            DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Psu(_)) => out.push((SourceKey::of(*c), SourceType::PowerSupply)),
+            DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Transformer(_)) => {
+                out.push((SourceKey::of(*c), SourceType::Transformer));
+            }
+            DeviceType::PlcRack(_) => out.push((SourceKey::of(*c), SourceType::PlcBackplane)),
+            DeviceType::Switching(_)
+            | DeviceType::Sensor(_)
+            | DeviceType::Motor(_)
+            | DeviceType::Load(_)
+            | DeviceType::Indicator(_)
+            | DeviceType::Connector(_)
+            | DeviceType::PlcModule(_)
+            | DeviceType::General => {}
+        }
+    }
+    out
+}
+
+/// The output points of a source.
+pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
+    let c = key.device;
+    match ty {
+        SourceType::FuseBankOutput => doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect(),
+        SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::FuseTerminal => {
+            let Some(kind) = protective_kind(doc, c) else { return Vec::new() };
+            doc.connection_points_of(c).filter(|(t, _)| load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
+        }
+        SourceType::StripFuse => crate::terminal_strips::terminal_blocks::positions(doc, c)
+            .into_iter()
+            .filter(|p| Some(&p.label) == key.output.as_ref())
+            .flat_map(|p| p.levels.into_values().flatten())
+            .filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 == Some('o'))
+            .collect(),
+        SourceType::PowerSupply | SourceType::Transformer => {
+            doc.connection_points_of(c).filter(|(t, _)| role(doc, *t) == Some(PointRole::Output)).map(|(t, _)| t).collect()
+        }
+        SourceType::PlcBackplane => Vec::new(),
+    }
+}
+
+/// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
+/// input, a PLC station, or any device with a typed supply current.
+pub fn is_load(doc: &Document, c: DeviceId) -> bool {
+    let Some(d) = doc.devices().get(&c) else { return false };
+    match &d.device_type {
+        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcRack(_) => true,
+        DeviceType::Switching(s) => {
+            matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
+        }
+        DeviceType::PowerSupply(_)
+        | DeviceType::Protection(_)
+        | DeviceType::TerminalStrip(_)
+        | DeviceType::Connector(_)
+        | DeviceType::PlcModule(_)
+        | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
+    }
+}
+
+/// What reaching a connection point means for a walk.
+enum Reach {
+    Load(DeviceId),
+    Branch(Vec<SourceKey>),
+    Cross(Vec<ConnectionPointId>),
+    Stop,
+}
+
+fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
+    let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Reach::Stop };
+    let Some(d) = doc.devices().get(&c) else { return Reach::Stop };
+    let l = label(doc, t);
+    if crate::terminal_strips::strip_of(doc, c).is_some() {
+        for p in crate::terminal_strips::terminal_blocks::positions(doc, c) {
+            if let Some(ts) = p.levels.values().find(|ts| ts.contains(&t)) {
+                if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
+                    // Its in point is the fuse's supply side; its out point is its own output.
+                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 == Some('o') {
+                        return Reach::Stop;
+                    }
+                    return Reach::Branch(vec![SourceKey { device: c, output: Some(p.label.clone()) }]);
+                }
+                return Reach::Cross(ts.iter().copied().filter(|x| *x != t).collect());
+            }
+        }
+        return Reach::Stop;
+    }
+    if crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating) {
+        let (Some(side), Some(name)) = (crate::connectors::side_of(doc, t), crate::connectors::pin_name(doc, t)) else { return Reach::Stop };
+        let drawn = crate::connectors::drawn(doc, c);
+        return Reach::Cross(drawn.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default());
+    }
+    if let Some(kind) = protective_kind(doc, c) {
+        if load_side(kind, &l) {
+            return Reach::Stop;
+        }
+        let keys = device_sources(doc, c).into_iter().map(|(k, _)| k).collect();
+        return Reach::Branch(keys);
+    }
+    if let DeviceType::PowerSupply(_) = &d.device_type {
+        return if role(doc, t) == Some(PointRole::Supply) { Reach::Branch(vec![SourceKey::of(c)]) } else { Reach::Stop };
+    }
+    // A contact or an RCD pole is crossed to its pair, when the device has it.
+    if let Some(other) = pair(&l) {
+        let to: Vec<ConnectionPointId> =
+            doc.connection_points_of(c).filter(|(_, x)| x.label.as_deref() == Some(other.as_str())).map(|(id, _)| id).collect();
+        let rcd = matches!(&d.device_type, DeviceType::Protection(p) if p.kind() == ProtectionKind::Rcd);
+        if !to.is_empty()
+            && (rcd
+                || doc
+                    .representations_of(ecad_model::Subject::Device(c))
+                    .any(|(_, r)| r.role == ecad_model::Role::Part(ecad_model::PartRole::Contact)))
+        {
+            return Reach::Cross(to);
+        }
+    }
+    if is_load(doc, c) { Reach::Load(c) } else { Reach::Stop }
+}
+
+/// Whether net `n` carries a `return` or `earth` potential.
+fn not_walked(doc: &Document, n: NetKey) -> bool {
+    let Some(net) = doc.connectivity().net(n) else { return true };
+    let name = wiring::net_potential(doc, net).name;
+    let kind = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.kind);
+    matches!(kind, Some(PotentialKind::Return | PotentialKind::Earth))
+}
+
+/// Walk from `start` nets, adding to `walk`. `own` is the source's own device, never a load or branch of itself.
+fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetKey>, walk: &mut Walk) {
+    let conn = doc.connectivity();
+    let mut level: Vec<NetKey> = start.into_iter().filter(|n| !not_walked(doc, *n) && walk.nets.insert(*n)).collect();
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for n in &level {
+            let Some(net) = conn.net(*n) else { continue };
+            for t in &net.connection_points {
+                if doc.connection_points().get(t).and_then(|x| x.device()) == Some(own) {
+                    continue;
+                }
+                match reach(doc, *t) {
+                    Reach::Load(c) => {
+                        walk.loads.entry(c).or_default().insert(*n);
+                    }
+                    Reach::Branch(keys) => {
+                        for k in keys.into_iter().filter(|k| k.device != own) {
+                            walk.branch_nets.entry(k.clone()).or_default().insert(*n);
+                            walk.branches.insert(k);
+                        }
+                    }
+                    Reach::Cross(ts) => {
+                        for x in ts {
+                            let Some(m) = conn.net_of(&Node::ConnectionPoint(x)) else { continue };
+                            if walk.nets.contains(&m) || not_walked(doc, m) {
+                                continue;
+                            }
+                            if walk.nets.len() >= MAX_TREE_NETS {
+                                walk.bounded = true;
+                                continue;
+                            }
+                            walk.nets.insert(m);
+                            walk.parent.insert(m, *n);
+                            next.push(m);
+                        }
+                    }
+                    Reach::Stop => {}
+                }
+            }
+        }
+        level = next;
+    }
+}
+
+/// The cards of PLC station `rack`.
+fn cards_of(doc: &Document, rack: DeviceId) -> Vec<DeviceId> {
+    doc.devices().iter().filter(|(_, d)| matches!(&d.device_type, DeviceType::PlcModule(m) if m.rack == Some(rack))).map(|(c, _)| *c).collect()
+}
+
+/// Source `key`'s own walk, from its outputs (no potential attached through yet).
+pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
+    let mut walk = Walk::default();
+    if ty == SourceType::PlcBackplane {
+        for c in cards_of(doc, key.device) {
+            walk.loads.insert(c, BTreeSet::new());
+        }
+    } else {
+        let conn = doc.connectivity();
+        let start: Vec<NetKey> = outputs(doc, key, ty).into_iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(p))).collect();
+        walk_from(doc, key.device, start, &mut walk);
+    }
+    walk
+}
+
+/// The project's load tree.
+pub fn tree(doc: &Document) -> LoadTree {
+    let mut t = LoadTree::default();
+    for (key, ty) in sources(doc) {
+        let walk = walk_source(doc, &key, ty);
+        t.sources.insert(key, (ty, walk));
+    }
+    attach_through(doc, &mut t);
+    t
+}
+
+/// Attach the nets of each line potential that no walk reached to the walks of `t`, which hold
+/// only what each source reached from its outputs.
+pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
+    let conn = doc.connectivity();
+    let walked: BTreeSet<NetKey> = t.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
+    let mut loose: BTreeMap<String, Vec<NetKey>> = BTreeMap::new();
+    let mut on: BTreeMap<String, BTreeSet<SourceKey>> = BTreeMap::new();
+    for (n, net) in conn.nets() {
+        let Some(name) = wiring::net_potential(doc, net).name else { continue };
+        let def = doc.settings().wiring.potential(&name);
+        if matches!(def.and_then(|p| p.kind), Some(PotentialKind::Return | PotentialKind::Earth)) {
+            continue;
+        }
+        let key = def.map_or(name.clone(), |p| p.name.to_string());
+        if walked.contains(&n) {
+            for (k, (_, w)) in &t.sources {
+                if w.nets.contains(&n) {
+                    on.entry(key.clone()).or_default().insert(k.clone());
+                }
+            }
+        } else if net.connection_points.iter().any(|p| doc.connection_points().get(p).and_then(|x| x.device()).is_some_and(|c| is_load(doc, c))) {
+            loose.entry(key).or_default().push(n);
+        }
+    }
+    for (name, nets) in loose {
+        let fed = doc.settings().wiring.potential(&name).and_then(|p| p.fed_by).filter(|d| doc.devices().contains_key(d));
+        let chosen = match fed {
+            Some(d) => t.sources.keys().find(|k| k.device == d).cloned(),
+            None => {
+                let here = on.get(&name).cloned().unwrap_or_default();
+                // The topmost: those no other source on this potential feeds.
+                let tops: Vec<SourceKey> = here.iter().filter(|k| !t.parents(k).iter().any(|p| here.contains(*p))).cloned().collect();
+                match tops.as_slice() {
+                    [one] => Some(one.clone()),
+                    _ => None,
+                }
+            }
+        };
+        let Some(key) = chosen else {
+            t.unfed.insert(name, nets.len());
+            continue;
+        };
+        if let Some((_, w)) = t.sources.get_mut(&key) {
+            let before: BTreeSet<DeviceId> = w.loads.keys().copied().collect();
+            walk_from(doc, key.device, nets, w);
+            for c in w.loads.keys().filter(|c| !before.contains(c)).copied().collect::<Vec<_>>() {
+                w.through.insert(c, name.clone());
+            }
+        }
+    }
+}

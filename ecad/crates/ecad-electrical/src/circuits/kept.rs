@@ -248,13 +248,22 @@ pub struct Kept {
     /// Panel wires a device protects that have no rating data (`rating-no-data`),
     /// kept while the project rates anything.
     unrated: BTreeSet<WireId>,
+    /// The current through each net from the load tree (a subject's load when none is typed).
+    power: std::sync::Arc<NetLoads>,
 }
 
 impl Kept {
-    /// Every subject, from scratch (open, reload, first show).
+    /// Every subject, from scratch, the load tree traced now.
     pub fn build(doc: &Document) -> Self {
-        let mut k = Kept { boxes: box_temps(doc), ..Kept::default() };
+        Kept::build_with(doc, std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))))
+    }
+
+    /// Every subject, from scratch (open, reload, first show), with the current from Power in `power`
+    /// (the kept load tree's).
+    pub fn build_with(doc: &Document, power: std::sync::Arc<NetLoads>) -> Self {
+        let mut k = Kept { boxes: box_temps(doc), power, ..Kept::default() };
         let mut ctx = Context::with_boxes(doc, &k.boxes);
+        ctx.set_power(k.power.clone());
         ctx.table = ratingtable::chosen_table(doc).map(std::sync::Arc::new);
         k.table = ctx.table.clone();
         for s in subjects(doc, &ctx) {
@@ -420,9 +429,10 @@ impl Kept {
         self.unrated.len()
     }
 
-    /// Re-check what `touch` reaches on `doc` (the state after the ops). Returns the subjects
-    /// whose rows may have changed.
-    pub fn update(&mut self, doc: &Document, touch: &Touch) -> BTreeSet<RatedSubject> {
+    /// Re-check what `touch` reaches on `doc` (the state after the ops), and with `power` (the
+    /// current from Power after them, when the load tree is kept) the wires of every net whose
+    /// current changed and their cables. Returns the subjects whose rows may have changed.
+    pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
         self.evaluated = 0;
         self.retraced = 0;
         // The rating table is parsed again only when an op reaches it.
@@ -434,7 +444,21 @@ impl Kept {
                 None => self.boxes.remove(c),
             };
         }
+        let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
+        if let Some(power) = power
+            && *power != *self.power
+        {
+            let conn = doc.connectivity();
+            for n in power.changed(&self.power) {
+                for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
+                    loaded.insert(RatedSubject::Wire(*c));
+                    loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
+                }
+            }
+            self.power = power;
+        }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
+        ctx.set_power(self.power.clone());
         ctx.table = if fresh { ratingtable::chosen_table(doc).map(std::sync::Arc::new) } else { self.table.clone() };
         if fresh {
             self.table = ctx.table.clone();
@@ -457,7 +481,8 @@ impl Kept {
                 }
             }
         }
-        let mut results: BTreeSet<RatedSubject> = BTreeSet::new();
+        // A load never makes a subject rated: only results already kept are evaluated again.
+        let mut results: BTreeSet<RatedSubject> = loaded.into_iter().filter(|s| self.results.contains_key(s)).collect();
         for c in &touch.devices {
             if let Some(set) = self.protects.get(c) {
                 results.extend(set.iter().copied());

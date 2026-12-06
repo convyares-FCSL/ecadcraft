@@ -103,6 +103,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "pagetexts",
     "defaults",
     "agentaccess",
+    "agentsession",
     "terminalblocklabel",
     "toposition",
     "setdefault",
@@ -174,6 +175,12 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    // Power and the potentials table.
+    "power",
+    "heat",
+    "powergroup",
+    "renamepotential",
+    "pointrole",
     // Panel layout.
     "enclosure",
     "rail",

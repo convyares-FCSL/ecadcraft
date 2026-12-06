@@ -14,7 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn at(state: &ShellState) -> layout::Slots {
-    layout::layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0)), state, false)
+    layout::layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0)), state)
 }
 
 #[test]

@@ -1462,10 +1462,7 @@ fn the_golden_project_opens_and_reports_build() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
     let path = d.path("golden.ecad");
     std::fs::copy(&src, &path).unwrap();
-    let mut s = cadcraft_engine::Session::empty();
-    let opened = ecad_engine::ProjectHandle::open_file(&mut s, &path, 0x24_7505);
-    let (project, _) = opened.unwrap();
-    let mut h = H { s, project, trail: Vec::new() };
+    let mut h = reopen(&path, 0x24_7505);
     let head = h.head();
     keep_models(&mut h);
     verify(&mut h, "golden");

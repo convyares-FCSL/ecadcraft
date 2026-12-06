@@ -97,6 +97,174 @@ pub(super) fn field<T: PartialEq + Clone>(
     }
 }
 
+/// A value as shown in a conflict: `words` of it, or `(none)`.
+fn opt_text<T>(v: &Option<T>, words: impl Fn(&T) -> String) -> String {
+    v.as_ref().map_or_else(|| "(none)".into(), words)
+}
+
+/// Merge a device's datasheet: each size, mounting and power value on its own.
+fn merge_datasheet(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Datasheet, t: &crate::objects::panel::Datasheet,
+    s: &crate::objects::panel::Datasheet,
+) -> crate::objects::panel::Datasheet {
+    use crate::naming::words::Word;
+    use crate::objects::panel::CutOutShape;
+    use crate::objects::power::Climate;
+    macro_rules! one {
+        ($($f:ident).+, $name:literal, $words:literal, $show:expr) => {
+            field(ctx, obj, $name, format!("{what} · {}", $words), &a.$($f).+, &t.$($f).+, &s.$($f).+, &|v| opt_text(v, $show))
+        };
+    }
+    crate::objects::panel::Datasheet {
+        size: one!(size, "datasheet.size", "size", |z| format!("{} × {} × {}", z.width, z.height, z.depth)),
+        mounting: one!(mounting, "datasheet.mounting", "mounting", |m| m.word().to_string()),
+        cut_out: one!(cut_out, "datasheet.cut_out", "cut-out", |c| match c {
+            CutOutShape::Rect { width, height } => format!("{width} × {height}"),
+            CutOutShape::Round { diameter } => format!("⌀ {diameter}"),
+        }),
+        pitch: one!(pitch, "datasheet.pitch", "pitch", |p| p.to_string()),
+        power: crate::objects::power::PowerValues {
+            dissipation: one!(power.dissipation, "datasheet.dissipation", "dissipation", |w| w.to_string()),
+            supply_current: one!(power.supply_current, "datasheet.supply_current", "supply current", |x| x.to_string()),
+            peak_current: one!(power.peak_current, "datasheet.peak_current", "peak current", |x| x.to_string()),
+            peak_limit: one!(power.peak_limit, "datasheet.peak_limit", "peak limit", |x| x.to_string()),
+            derating: one!(power.derating, "datasheet.derating", "derating", |d| format!("{} {}/K", d.from, d.slope)),
+            climate: one!(power.climate, "datasheet.climate", "cooling or heating", |c| match c {
+                Climate::Fan { airflow } => format!("fan {airflow} m³/h"),
+                Climate::Heater { power } => format!("heater {power}"),
+            }),
+            diversity_group: one!(power.diversity_group, "datasheet.diversity_group", "diversity group", |g| g.to_string()),
+        },
+    }
+}
+
+/// Merge the project settings: each diversity group and each potential's row on its own (a row in
+/// all three versions field by field), the rest as one value.
+fn merge_settings(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, docs: &[&Document], a: &crate::ProjectSettings, t: &crate::ProjectSettings, s: &crate::ProjectSettings,
+) -> crate::ProjectSettings {
+    use crate::naming::words::Word;
+    let rest = |x: &crate::ProjectSettings| {
+        let mut x = x.clone();
+        x.power = crate::objects::power::PowerSettings::default();
+        x.wiring.potentials = Vec::new();
+        x
+    };
+    let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
+    // The names in order: the target's, then the source's, then the ancestor's.
+    fn names<'x>(all: impl Iterator<Item = &'x str>) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        all.filter(|n| seen.insert(n.to_lowercase())).map(str::to_string).collect()
+    }
+    let sides = [t, s, a];
+    for name in names(sides.iter().flat_map(|x| x.power.groups.iter().map(|g| g.name.as_str()))) {
+        let get = |x: &crate::ProjectSettings| x.power.groups.iter().find(|g| g.name.as_str().eq_ignore_ascii_case(&name)).cloned();
+        let what = format!("Project settings · diversity group {name}");
+        let v = field(ctx, obj, &format!("power.group.{name}"), what, &get(a), &get(t), &get(s), &|g| {
+            opt_text(g, |g| format!("{} on at once", g.on.shown()))
+        });
+        out.power.groups.extend(v);
+    }
+    let device = |d: &Option<crate::DeviceId>| d.map_or_else(|| "(none)".into(), |d| name_of(docs, Obj::Device(d)));
+    for name in names(sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.name.as_str()))) {
+        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.name.as_str() == name).cloned();
+        let what = |f: &str| format!("Project settings · potential {name} · {f}");
+        let id = |f: &str| format!("potential.{name}.{f}");
+        let v = match (get(a), get(t), get(s)) {
+            (Some(a), Some(t), Some(s)) => Some(crate::connectivity::wiring::PotentialDef {
+                prefix: field(ctx, obj, &id("prefix"), what("prefix"), &a.prefix, &t.prefix, &s.prefix, &|x| opt_text(x, ToString::to_string)),
+                numbered: field(ctx, obj, &id("numbered"), what("numbered"), &a.numbered, &t.numbered, &s.numbered, &|x| {
+                    if *x { "yes" } else { "no" }.into()
+                }),
+                supply: field(ctx, obj, &id("supply"), what("supply"), &a.supply, &t.supply, &s.supply, &|x| opt_text(x, ToString::to_string)),
+                kind: field(ctx, obj, &id("kind"), what("kind"), &a.kind, &t.kind, &s.kind, &|x| opt_text(x, |k| k.word().to_string())),
+                fed_by: field(ctx, obj, &id("fed_by"), what("fed by"), &a.fed_by, &t.fed_by, &s.fed_by, &device),
+                ..t
+            }),
+            (a, t, s) => {
+                field(ctx, obj, &id("row"), format!("Project settings · potential {name}"), &a, &t, &s, &|x| opt_text(x, |_| "its row".into()))
+            }
+        };
+        out.wiring.potentials.extend(v);
+    }
+    out
+}
+
+/// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
+fn merge_enclosure(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
+    s: &crate::objects::panel::Enclosure,
+) -> crate::objects::panel::Enclosure {
+    use crate::naming::words::Word;
+    use crate::objects::power::{EnclosureHeat, HeatTransfer};
+    let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, ..x.clone() };
+    let mut out = field(ctx, obj, "enclosure", format!("{what} · size and parts"), &layout(a), &layout(t), &layout(s), &|x| {
+        format!("{} × {} × {}", x.size.width, x.size.height, x.size.depth)
+    });
+    if a.heat.is_none() && t.heat.is_none() && s.heat.is_none() {
+        return out;
+    }
+    let (ha, ht, hs) = (a.heat.clone().unwrap_or_default(), t.heat.clone().unwrap_or_default(), s.heat.clone().unwrap_or_default());
+    let temp = |x: &Option<crate::geometry::units::Celsius>| opt_text(x, ToString::to_string);
+    macro_rules! one {
+        ($f:ident, $words:literal, $show:expr) => {
+            field(ctx, obj, concat!("heat.", stringify!($f)), format!("{what} · {}", $words), &ha.$f, &ht.$f, &hs.$f, $show)
+        };
+    }
+    let heat = EnclosureHeat {
+        installation: one!(installation, "installation", &|i: &crate::objects::power::Installation| {
+            format!("{}, left {}, right {}", i.stand.word(), i.left.word(), i.right.word())
+        }),
+        ambient: one!(ambient, "ambient", &temp),
+        inside_limit: one!(inside_limit, "inside limit", &temp),
+        transfer: one!(transfer, "heat transfer", &|x: &Option<HeatTransfer>| opt_text(x, |h| match h {
+            HeatTransfer::Entry(r) => r.text(),
+            HeatTransfer::Typed(w) => format!("{w} W/K"),
+        })),
+        heater: one!(heater, "heater", &|x: &Option<crate::objects::power::HeaterNeed>| opt_text(x, |h| {
+            format!("{} outside, {} inside", h.min_ambient, h.min_inside)
+        })),
+    };
+    out.heat = (heat != EnclosureHeat::default() || t.heat.is_some()).then_some(heat);
+    out
+}
+
+/// A user field's value as shown in a conflict.
+fn user_text(v: &crate::objects::user::UserValue) -> String {
+    use crate::objects::user::UserValue;
+    match v {
+        UserValue::Text(x) => x.to_string(),
+        UserValue::Number(n) => n.to_string(),
+        UserValue::Flag(b) => if *b { "yes" } else { "no" }.into(),
+        UserValue::Choice(c) => c.to_string(),
+    }
+}
+
+/// Merge a device's user fields: per field.
+fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &UserFields, s: &UserFields) -> UserFields {
+    let keys: BTreeSet<_> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
+    let mut out = UserFields::new();
+    for k in keys {
+        let v = field(
+            ctx,
+            obj,
+            &format!("user.{}", k.short()),
+            format!("{what} · user field {}", k.short()),
+            &a.get(&k).cloned(),
+            &t.get(&k).cloned(),
+            &s.get(&k).cloned(),
+            &|v| opt_text(v, user_text),
+        );
+        if let Some(v) = v {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
+/// A device's user fields.
+type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
+
 /// Merge a device's type: a PLC station's and module's fields one by one when all three keep the
 /// same group (a station is shown by its tag); otherwise the type whole.
 pub(super) fn merge_device_type(
@@ -132,9 +300,6 @@ pub(super) fn merge_device_type(
                     &s.backplane_current,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
-                power_loss: field(ctx, obj, "plc.power_loss", format!("{what} · power loss"), &a.power_loss, &t.power_loss, &s.power_loss, &|x| {
-                    words(&|| x.map(|v| v.to_string()))
-                }),
             })
         }
         (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {
@@ -278,6 +443,8 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                             d.map_or_else(|| "(none)".into(), |d| name_of(&docs, Obj::Definition(d)))
                         }),
                         device_type: merge_device_type(ctx, obj, &what, &docs, &a.device_type, &t.device_type, &s.device_type),
+                        user: merge_user(ctx, obj, &what, &a.user, &t.user, &s.user),
+                        datasheet: Box::new(merge_datasheet(ctx, obj, &what, &a.datasheet, &t.datasheet, &s.datasheet)),
                         ..Device::default()
                     };
                     with_texts(ctx, &what, d, t, &texts)
@@ -397,7 +564,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             }
             Obj::Enclosure(id) => {
                 let v = object(ctx, obj, &what, a.enclosures.get(&id), t.enclosures.get(&id), s.enclosures.get(&id), |ctx, a, t, s| {
-                    field(ctx, obj, "enclosure", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                    merge_enclosure(ctx, obj, &what, a, t, s)
                 });
                 set(&mut m.enclosures, id, v);
             }
@@ -493,11 +660,16 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     s.connection_points.get(&id),
                     |ctx, a, t, s| {
                         let show = |x: &ConnectionPoint| {
-                            x.label
+                            let name = x
+                                .label
                                 .as_ref()
                                 .map(ToString::to_string)
                                 .or_else(|| x.key.as_ref().map(ToString::to_string))
-                                .unwrap_or_else(|| "(no label)".into())
+                                .unwrap_or_else(|| "(no label)".into());
+                            match x.role {
+                                Some(r) => format!("{name} ({})", crate::Word::word(r)),
+                                None => name,
+                            }
                         };
                         field(ctx, obj, "record", format!("{what} · changed on both"), a, t, s, &show)
                     },
@@ -524,10 +696,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     field(ctx, obj, "device_links", "Project · device links".into(), &a.device_links, &t.device_links, &s.device_links, &|x| {
                         format!("{} device links", x.len())
                     });
-                m.settings =
-                    field(ctx, obj, "settings", "Project settings · changed on both".into(), &a.settings, &t.settings, &s.settings, &|_| {
-                        "its settings".into()
-                    });
+                m.settings = merge_settings(ctx, obj, &docs, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
         }
@@ -694,7 +863,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Location => "Location box style",
         C::Frame => "Frame style",
         C::Wire => "Wire type",
-        C::Page | C::Cable | C::RatingTable => "Style",
+        C::Page | C::Cable | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),

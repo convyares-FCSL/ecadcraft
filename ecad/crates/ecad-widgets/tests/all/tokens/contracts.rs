@@ -47,3 +47,19 @@ fn colours_spell_and_scale() {
     assert_eq!(Color::hex(0x123456).at_percent(200).a, 255);
     assert_eq!(ecad_widgets::tokens::shadow::COLOR.to_token(), "#000000 at 45 %");
 }
+
+/// The agent status marks' colours (grey `text_3` off, blue `accent_text` available, green `ok`
+/// connected, yellow `warning` for a problem) reach 3:1, the non-text contrast, on the top bar's
+/// ground (`panel`) and the pill's (`raised`), in both themes.
+#[test]
+fn the_status_marks_reach_3_to_1_in_both_themes() {
+    for (theme, s) in [("dark", GRAPHITE), ("light", ecad_widgets::tokens::LIGHT)] {
+        let inks = [("text_3", s.text_3), ("accent_text", s.accent_text), ("ok", s.ok), ("warning", s.warning)];
+        for (gn, g) in [("panel", s.panel), ("raised", s.raised)] {
+            for (n, ink) in inks {
+                let c = ink.contrast(g);
+                assert!(c >= 3.0, "{theme}: {n} on {gn} is {c:.2}:1");
+            }
+        }
+    }
+}

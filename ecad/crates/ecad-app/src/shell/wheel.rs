@@ -12,13 +12,13 @@
 
 use crate::AppError;
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cad::Input;
 use ecad_engine::cad::Vec2;
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::{PageId, Subject};
+use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, SlotSpec, Wheel};
 use eframe::egui;
 use serde_json::{Value, json};
@@ -108,7 +108,7 @@ impl crate::shell::app::App {
                 let Some(a) = actions::find(id) else { return };
                 let target = self.target_from_selection();
                 if let Err(why) = self.run_action(a, target.as_ref(), None) {
-                    self.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
+                    self.refuse(crate::text::label(a.label), why.to_string(), target.as_ref());
                 }
             }
             crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
@@ -125,10 +125,10 @@ impl crate::shell::app::App {
         let mut values: [Vec<Value>; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
-            let mut spec = SlotSpec::new(i18n::t(a.label), a.icon);
+            let mut spec = SlotSpec::new(crate::text::label(a.label), a.icon);
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
-                spec.next = next.and_then(actions::find).map(|n| i18n::t(n.label).to_string());
+                spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if let Params::Choose(c) = a.params {
                 let (labels, vals) = self.choices(c);
                 spec.list = Some(labels);
@@ -165,7 +165,7 @@ impl crate::shell::app::App {
             .rows()
             .iter()
             .find(|r| r.id == page)
-            .map_or_else(|| "page".to_string(), |r| i18n::format("Page {number}", &[("number", r.number.to_string())]));
+            .map_or_else(|| "page".to_string(), |r| tr!("shell.wheel.page_number", number = r.number.to_string()));
         let mut t = Target::new(ObjectKind::PageRow, [0.0, 0.0], name);
         t.page = Some(page);
         self.open_wheel(at, t, false);
@@ -181,7 +181,7 @@ impl crate::shell::app::App {
                     .unwrap_or_default();
                 names.truncate(ecad_widgets::wheel::MAX_LIST - 1);
                 let mut vals: Vec<Value> = names.iter().map(|n| Value::String(n.clone())).collect();
-                names.push(i18n::t("None").into());
+                names.push(tr!("cables.editor.none").into());
                 vals.push(Value::Null);
                 (names, vals)
             }
@@ -205,7 +205,7 @@ impl crate::shell::app::App {
             if let Some(a) = a
                 && let Err(why) = t.run_action(a, Some(&target), choice)
             {
-                t.refuse(i18n::t(a.label), why.to_string(), Some(&target));
+                t.refuse(crate::text::label(a.label), why.to_string(), Some(&target));
             }
         };
         match ev {
@@ -263,7 +263,7 @@ impl crate::shell::app::App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let need = || i18n::format("{label} needs an object: select one or right-click it.", &[("label", i18n::t(a.label).to_string())]);
+        let need = || tr!("shell.wheel.label_needs_an_object_select_one", label = crate::text::label(a.label).to_string());
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartWith(answers) => {
@@ -369,6 +369,7 @@ impl crate::shell::app::App {
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
             App::Coming => return Err(AppError::refused(actions::COMING)),
+            App::AgentPanel => self.set_agent_panel(true),
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
                 let w = t.conductor.ok_or(AppError::refused("no wire"))?;
@@ -384,10 +385,8 @@ impl crate::shell::app::App {
                     self.cad.session.set_selection(handles);
                 }
                 let number = net.number.as_deref().unwrap_or("unnumbered");
-                self.shell.tools.intent.note = Some(i18n::format(
-                    "Net {number}: {count}",
-                    &[("number", number.to_string()), ("count", i18n::count(wires.len() as u64, "{n} wire", "{n} wires"))],
-                ));
+                self.shell.tools.intent.note =
+                    Some(tr!("shell.wheel.net_number_count", number = number.to_string(), count = tr!("shell.wheel.n_wire", n = wires.len() as u64)));
             }
             App::CableReference => {
                 let t = target.ok_or(AppError::refused("no cable"))?;
@@ -489,7 +488,7 @@ impl crate::shell::app::App {
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;
-                self.command.hint = Some(i18n::t("Fill in the <placeholders>, then press Enter."));
+                self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
                 self.command.focus = true;
                 self.developer.open = true;
             }

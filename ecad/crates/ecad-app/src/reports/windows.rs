@@ -3,9 +3,9 @@
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
-use cadcraft_ui_egui::i18n;
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
+use ecad_text_macros::tr;
 use eframe::egui::{self};
 
 impl App {
@@ -15,6 +15,27 @@ impl App {
         self.shell.lists = shell::ListsView::Reports;
         if !(self.shell.state.workspace == shell::Workspace::Draw && self.shell.state.companion.is_some()) {
             self.set_workspace(shell::Workspace::Lists);
+        }
+    }
+
+    /// Show Project ▸ Power: Current with source device `c`'s row selected, or Heat with enclosure `e`'s
+    /// card selected.
+    pub fn show_power(&mut self, c: Option<ecad_model::DeviceId>, e: Option<ecad_model::EnclosureId>) {
+        self.open_reports();
+        self.shell.lists = shell::ListsView::Power;
+        self.set_workspace(shell::Workspace::Lists);
+        // Bring the rows up to date first, so the row to select is there.
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.power_shown = true;
+        }
+        self.refresh_reports();
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            if let Some(c) = c {
+                r.power.select_device(c);
+            }
+            if let Some(e) = e {
+                r.power.select_enclosure(e);
+            }
         }
     }
 
@@ -116,13 +137,15 @@ impl App {
         match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
                 let marked = if flagged == 1 {
-                    i18n::t("1 cell marked ?").to_string()
+                    tr!("reports.windows.n1_cell_marked").to_string()
                 } else {
-                    i18n::format("{flagged} cells marked ?", &[("flagged", flagged.to_string())])
+                    tr!("reports.windows.flagged_cells_marked", flagged = flagged.to_string())
                 };
-                let m = i18n::format(
-                    "Wrote {count} rows to {path} ({marked}).",
-                    &[("count", t.rows.len().to_string()), ("path", path.to_string()), ("marked", marked.to_string())],
+                let m = tr!(
+                    "reports.windows.wrote_count_rows_to_path_marked",
+                    count = t.rows.len().to_string(),
+                    path = path.to_string(),
+                    marked = marked.to_string()
                 );
                 r.note = Some(m.clone());
                 r.export = None;

@@ -8,8 +8,8 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::{DeviceId, PageId, Pt, RepresentationId};
+use ecad_text_macros::tr;
 use ecad_widgets::panel;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{space, ui_type};
@@ -29,6 +29,10 @@ pub enum Selected {
     Wire(usize),
     Cable(usize),
     Report(usize),
+    /// A Project ▸ Power ▸ Current row.
+    Source(usize),
+    /// A Project ▸ Power ▸ Heat card.
+    Enclosure(usize),
 }
 
 /// What the panel says with nothing selected.
@@ -61,6 +65,13 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
         ListsView::Reports => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
+        ListsView::Power => r.and_then(|r| {
+            let p = &r.power;
+            match p.mode {
+                0 => first(&p.table).map(Selected::Source),
+                _ => p.card.map(Selected::Enclosure),
+            }
+        }),
         ListsView::Checks => None,
     }
 }
@@ -102,6 +113,10 @@ impl Prop {
     }
     pub(crate) fn choice(mut self) -> Self {
         self.choice = true;
+        self
+    }
+    pub(crate) fn hint_text(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
         self
     }
     pub(crate) fn swatch(mut self, code: &str) -> Self {
@@ -186,6 +201,8 @@ fn detail(t: &App) -> Option<Detail> {
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
         Selected::Report(k) => crate::reports::detail::report(t, k),
+        Selected::Source(k) => crate::power::detail::source(t, k),
+        Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
     }
 }
 
@@ -275,7 +292,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     let Some(d) = detail(t) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
-            ui.label(egui::RichText::new(i18n::t(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
+            ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });
         return;
     };
@@ -310,16 +327,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             // Cable | Checks n.
             if d.cable_editor.is_some() {
                 let checks_label = if cable_checks.is_empty() {
-                    i18n::t("Checks").to_string()
+                    tr!("cables.list.checks").to_string()
                 } else {
-                    i18n::format("Checks \u{25cf} {count}", &[("count", cable_checks.len().to_string())])
+                    tr!("workspace.detail.checks_count", count = cable_checks.len().to_string())
                 };
-                let labels = [i18n::t("Cable"), checks_label.as_str()];
+                let labels = [tr!("cables.list.cable"), checks_label.as_str()];
                 prim::Segmented::new(&mut cable_tab, &labels).name(CABLE_TABS).show(ui);
                 ui.add_space(space::S);
                 if cable_tab == 1 {
                     if cable_checks.is_empty() {
-                        let words = i18n::format("No checks on {title}", &[("title", d.title.to_string())]);
+                        let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
                         panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
                     }
                     for (c, place) in &cable_checks {
@@ -331,8 +348,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                         let words = c.what();
                         panel::status_pill(ui, tone, &words, &words);
                         if c.page.is_some()
-                            && ecad_widgets::control::link(ui, &format!("\u{2192} {}", if place.is_empty() { i18n::t("Go to") } else { place }))
-                                .clicked()
+                            && ecad_widgets::control::link(
+                                ui,
+                                &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }),
+                            )
+                            .clicked()
                         {
                             out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
                         }
@@ -342,7 +362,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             // Its own checks.
             if d.checks.is_empty() {
-                let words = i18n::format("No checks on {title}", &[("title", d.title.to_string())]);
+                let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
                 panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
             } else {
                 for (c, tone) in &d.checks {
@@ -352,7 +372,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             // Go to the open end, for each open core (the core table's Not
             // used toggle is right there, so no tick button here).
             for f in &d.core_fixes {
-                if ui.add(prim::Button::new(i18n::t(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
+                if ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
                     out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(*f, 1)));
                 }
             }
@@ -375,7 +395,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             if d.editor {
                 let id = egui::Id::unique("ecad.project.detail.properties");
-                if section_head(ui, id, i18n::t("Identity"), i18n::t("set here")) {
+                if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
                     out.extend(devices.show_editor(ui, writable).into_iter().map(Out::Panel));
                 }
                 rule(ui);
@@ -414,7 +434,7 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     let Some(r) = r else { return Section::default() };
     let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
     Section {
-        title: i18n::t("Rating"),
+        title: tr!("cables.detail.rating"),
         hint: r.summary(),
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()

@@ -356,12 +356,15 @@ pub struct Enclosure {
     /// Its own part, for the BOM.
     #[serde(default, skip_serializing_if = "PartFields::is_empty")]
     pub part: PartFields,
+    /// Its heat conditions, once any is typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heat: Option<crate::objects::power::EnclosureHeat>,
 }
 
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartFields::default() }
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartFields::default(), heat: None }
     }
 
     /// The size of `face`, if the enclosure has it.
@@ -383,7 +386,7 @@ impl Enclosure {
         if self.door.is_some_and(|d| !d.ok()) {
             return Some("its door must be more than 0 and at most 100000 mm each way".into());
         }
-        None
+        self.heat.as_ref().and_then(|h| h.problem())
     }
 }
 
@@ -576,7 +579,7 @@ impl PanelPlacement {
 /// assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"size":{"width":45.0,"height":90.0,"depth":75.0},"mounting":"rail"}"#);
 /// assert!(Datasheet::default().is_empty());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -589,6 +592,9 @@ pub struct Datasheet {
     /// A terminal strip's width per position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<Mm>,
+    /// Its power values: dissipation, currents, efficiency, derating, fan or heater, diversity group.
+    #[serde(default, skip_serializing_if = "crate::objects::power::PowerValues::is_empty")]
+    pub power: crate::objects::power::PowerValues,
 }
 
 impl Datasheet {
@@ -608,6 +614,6 @@ impl Datasheet {
         if self.pitch.is_some_and(|p| !size_ok(p)) {
             return Some("its pitch must be more than 0 and at most 100000 mm".into());
         }
-        None
+        self.power.problem()
     }
 }

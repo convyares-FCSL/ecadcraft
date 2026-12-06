@@ -204,7 +204,16 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
             v.deps.extend(doc.representations_of(Subject::Aid(*b)).map(|(_, r)| ObjectRef::Page(r.page)));
         }
         match k.boxes.iter().copied().collect::<Vec<_>>().as_slice() {
-            [b] => v.sections.push(box_section(doc, &ecad_drawing_style::REGISTRY, *b)),
+            [b] => {
+                // Its computed inside temperature reads every device's heat and load: any device or
+                // wire (enclosures and settings rebuild it through the project).
+                if ecad_electrical::properties::box_shows_heat(doc, *b) {
+                    v.deps.extend(doc.devices().keys().map(|c| ObjectRef::Device(*c)));
+                    v.deps.extend(doc.wires().keys().map(|w| ObjectRef::Wire(*w)));
+                }
+                let tree = p.derived().kept_power().map(|x| x.tree());
+                v.sections.push(box_section(doc, &ecad_drawing_style::REGISTRY, *b, tree));
+            }
             many => v.sections.push(Section {
                 title: format!("ECAD · {} LOCATION BOXES", many.len()),
                 kind: ecad_electrical::properties::SectionKind::Objects,

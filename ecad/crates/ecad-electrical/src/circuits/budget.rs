@@ -1,0 +1,444 @@
+//! Power ▸ Current: what each source of the [`super::load_tree`] gives and what its loads draw.
+//!
+//! # Semantics
+//! - A load's **running current**, the first that gives a number: the current typed on its group
+//!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
+//!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `P / (√3 × U_LL)`
+//!   for a three-phase load; power factor 1; never a motor's, whose power is mechanical); a coil's or SSR
+//!   input's control power over its voltage; a PLC station's power over its supply; a card's backplane
+//!   current (on a station's backplane); its datasheet supply current; else 0 A, counted as no data.
+//! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
+//!   how loaded its output is; with none, its output power over its efficiency and input voltage.
+//! - **Diversity**, per group with members directly under a source: a count `k` takes the `k` largest
+//!   members; a factor multiplies their sum. A branch brings its running up as one number, never
+//!   diversified again. With diversity off every group counts all on.
+//! - **Peak**: running plus the largest step (`peak − running`) of one load or branch; with the project's
+//!   starts at `all`, the sum of every peak. A load's peak is its datasheet peak current, else its running.
+//! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
+//!   current, a transformer's power over its secondary voltage, a station's backplane current supplied),
+//!   derated by its datasheet derating where the inside temperature at its location is above the start;
+//!   the factor rounded to 2 dp. The inside temperature ([`inside_temperatures`]) is the location box's
+//!   typed panel temperature, else the computed inside temperature of the location's enclosure (from the
+//!   sums before derating), else none (no derating).
+//!
+//! This module computes; it stores nothing and changes nothing.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::objects::devices::{Operator, PowerSupply};
+use ecad_model::objects::power::OnAtOnce;
+use ecad_model::{DeviceId, DeviceType, Document, NetKey};
+
+use super::load_tree::{LoadTree, SourceKey, SourceType};
+
+/// How the sums are taken: the Power tab's toggles and the project's starts rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// Apply diversity groups.
+    pub diversity: bool,
+    /// Every load starts at once (`power.starts = all`).
+    pub all_start: bool,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options { diversity: true, all_start: false }
+    }
+}
+
+/// Where a load's running current came from.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrentFrom {
+    /// Typed on its group's current field.
+    Typed,
+    /// Its power at the supply's voltage.
+    Power { watts: f64, volts: f64 },
+    /// A coil's or SSR input's control power at its voltage.
+    Coil { watts: f64, volts: f64 },
+    /// A card's backplane current.
+    Backplane,
+    /// A power supply's input current scaled by how loaded it is (`share`, 0 to 1).
+    SupplyInput { share: f64 },
+    /// Its datasheet supply current.
+    SupplyCurrent,
+    /// A downstream source's draw: the sum of its own loads.
+    Branch,
+    /// A motor with power and no rated current.
+    MotorNoCurrent,
+    /// No current, power or supply current.
+    NoData,
+}
+
+impl CurrentFrom {
+    /// As the Feeds list says it, after the current.
+    pub fn words(&self) -> String {
+        match self {
+            CurrentFrom::Typed => "typed".into(),
+            CurrentFrom::Power { watts, volts } => format!("from {} W at {} V", trim(*watts), trim(*volts)),
+            CurrentFrom::Coil { watts, volts } => format!("coil {} W at {} V", trim(*watts), trim(*volts)),
+            CurrentFrom::Backplane => "backplane".into(),
+            CurrentFrom::SupplyInput { share } => format!("input at {} % load", (share * 100.0).round()),
+            CurrentFrom::SupplyCurrent => "supply current".into(),
+            CurrentFrom::Branch => "its loads".into(),
+            CurrentFrom::MotorNoCurrent => "no rated current".into(),
+            CurrentFrom::NoData => "no data".into(),
+        }
+    }
+
+    /// Whether it gave no number.
+    pub fn is_missing(&self) -> bool {
+        matches!(self, CurrentFrom::MotorNoCurrent | CurrentFrom::NoData)
+    }
+}
+
+fn trim(v: f64) -> String {
+    ecad_model::geometry::units::number_text(v, "")
+}
+
+/// One load under a source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadCurrent {
+    pub device: DeviceId,
+    pub amps: f64,
+    pub peak: f64,
+    pub from: CurrentFrom,
+    pub group: Option<String>,
+    /// Reached through this potential, not by a wire from the source.
+    pub through: Option<String>,
+}
+
+/// One diversity group's share of a source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupUse {
+    pub name: String,
+    pub on: Option<OnAtOnce>,
+    pub members: usize,
+    /// What it counts after diversity.
+    pub running: f64,
+    /// What it would count all on.
+    pub all_on: f64,
+}
+
+/// One branch as a load of its parent: what it draws in and at peak.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BranchDraw {
+    pub key: SourceKey,
+    pub amps: f64,
+    pub peak: f64,
+    pub from: CurrentFrom,
+}
+
+/// One source's sums.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceBudget {
+    pub ty: SourceType,
+    /// Its rated current.
+    pub rated: Option<f64>,
+    /// The derating factor and the temperature it was taken at.
+    pub derate: Option<(f64, f64)>,
+    /// What it may deliver: rated × derate.
+    pub capacity: Option<f64>,
+    pub peak_limit: Option<f64>,
+    pub running: f64,
+    pub peak: f64,
+    pub loads: Vec<LoadCurrent>,
+    pub branches: Vec<BranchDraw>,
+    pub groups: Vec<GroupUse>,
+    /// Its loads, and its power supply branches, with no data.
+    pub no_data: usize,
+    /// The line potentials of its output nets, in the potentials table's order (names not in the
+    /// table after them, by name); a return or earth potential is never one.
+    pub potentials: Vec<String>,
+}
+
+impl SourceBudget {
+    /// The potential it gives: the first of [`Self::potentials`].
+    pub fn potential(&self) -> Option<&str> {
+        self.potentials.first().map(String::as_str)
+    }
+
+    /// Running over capacity.
+    pub fn used(&self) -> Option<f64> {
+        self.capacity.filter(|c| *c > 0.0).map(|c| self.running / c)
+    }
+}
+
+/// The line potentials on the output nets of source `key`, in the potentials table's order, then by name.
+fn output_potentials(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<String> {
+    use ecad_model::connectivity::wiring::PotentialKind;
+    let conn = doc.connectivity();
+    let table = &doc.settings().wiring.potentials;
+    let mut found: BTreeSet<(usize, String)> = BTreeSet::new();
+    for n in super::load_tree::outputs(doc, key, ty).into_iter().filter_map(|p| conn.net_of(&ecad_model::Node::ConnectionPoint(p))) {
+        let Some(name) = supply_on(doc, Some(n)).0 else { continue };
+        let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
+        match row {
+            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((i, p)) => {
+                found.insert((i, p.name.to_string()));
+            }
+            None => {
+                found.insert((usize::MAX, name));
+            }
+        }
+    }
+    found.into_iter().map(|(_, n)| n).collect()
+}
+
+/// The supply of the potential on net `n`.
+fn supply_on(doc: &Document, n: Option<NetKey>) -> (Option<String>, Option<Supply>) {
+    let conn = doc.connectivity();
+    let Some(net) = n.and_then(|n| conn.net(n)) else { return (None, None) };
+    let name = ecad_model::connectivity::wiring::net_potential(doc, net).name;
+    let supply = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.supply);
+    (name, supply)
+}
+
+/// The voltage a single-phase or DC load sees on `supply`: DC nominal, line to neutral (three-phase
+/// without one: none).
+fn volts_of(supply: &Supply) -> Option<f64> {
+    match *supply {
+        Supply::Dc { nominal } => Some(nominal.0),
+        Supply::Ac1 { line_to_neutral, .. } => Some(line_to_neutral.0),
+        Supply::Ac3 { line_to_neutral, .. } => line_to_neutral.map(|v| v.0),
+    }
+}
+
+/// `I` from `watts` on `supply`; `three` for a three-phase load.
+fn amps_from_power(watts: f64, supply: &Supply, three: bool) -> Option<(f64, f64)> {
+    let (volts, k) = match *supply {
+        Supply::Dc { nominal } => (nominal.0, 1.0),
+        Supply::Ac1 { line_to_neutral, .. } => (line_to_neutral.0, 1.0),
+        Supply::Ac3 { line_to_line, .. } if three => (line_to_line.0, 3f64.sqrt()),
+        Supply::Ac3 { line_to_neutral, .. } => (line_to_neutral?.0, 1.0),
+    };
+    (volts > 0.0).then(|| (watts / (k * volts), volts))
+}
+
+/// A load's running current and where it came from (not a power supply's input: [`supply_input`]).
+pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, CurrentFrom) {
+    let Some(d) = doc.devices().get(&c) else { return (0.0, CurrentFrom::NoData) };
+    let supply = supply_on(doc, net).1;
+    let power = |w: f64, three: bool| -> Option<(f64, CurrentFrom)> {
+        let (a, volts) = amps_from_power(w, supply.as_ref()?, three)?;
+        Some((a, CurrentFrom::Power { watts: w, volts }))
+    };
+    let found = match &d.device_type {
+        DeviceType::Load(l) => {
+            let three = l.phases == Some(ecad_model::objects::devices::Phases::Three);
+            l.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| l.rated_power.and_then(|w| power(w.0, three)))
+        }
+        DeviceType::Motor(m) => {
+            m.rated_current.map(|a| (a.0, CurrentFrom::Typed)).or_else(|| m.rated_power.map(|_| (0.0, CurrentFrom::MotorNoCurrent)))
+        }
+        DeviceType::Indicator(i) => i.rated_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)).or_else(|| i.power.and_then(|w| power(w.0, false))),
+        DeviceType::Sensor(s) => s.no_load_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Typed)),
+        DeviceType::Switching(s) => match &s.operator {
+            Operator::Coil(k) | Operator::SolidState(k) => k.power.and_then(|w| {
+                let volts = k.voltage.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(volts_of))?;
+                (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Coil { watts: w.0, volts }))
+            }),
+            Operator::Manual => None,
+        },
+        DeviceType::PlcRack(r) => r.power.and_then(|w| {
+            let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(volts_of))?;
+            (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
+        }),
+        DeviceType::PlcModule(m) if net.is_none() => m.backplane_current.map(|ma| (ma.0 / 1000.0, CurrentFrom::Backplane)),
+        DeviceType::PlcModule(_)
+        | DeviceType::PowerSupply(_)
+        | DeviceType::Protection(_)
+        | DeviceType::TerminalStrip(_)
+        | DeviceType::Connector(_)
+        | DeviceType::General => None,
+    };
+    found.or_else(|| d.datasheet.power.usable().supply_current.map(|a| (a.0, CurrentFrom::SupplyCurrent))).unwrap_or((0.0, CurrentFrom::NoData))
+}
+
+/// A power supply's input current when its output runs `out` amperes.
+fn supply_input(doc: &Document, c: DeviceId, out: f64, net: Option<NetKey>) -> (f64, CurrentFrom) {
+    let Some(DeviceType::PowerSupply(PowerSupply::Psu(p))) = doc.devices().get(&c).map(|d| &d.device_type) else {
+        return running_of(doc, c, net);
+    };
+    let share = p.output_current.filter(|a| a.0 > 0.0).map_or(1.0, |a| (out / a.0).min(1.0));
+    if let Some(i) = p.input_current {
+        return (i.0 * share, CurrentFrom::SupplyInput { share });
+    }
+    let input_volts = p.input.map(|v| v.volts.0).or_else(|| supply_on(doc, net).1.as_ref().and_then(volts_of));
+    match (p.output, p.efficiency, input_volts) {
+        (Some(o), Some(e), Some(u)) if e.0 > 0.0 && u > 0.0 => {
+            let watts = out * o.volts.0 / (e.0 / 100.0);
+            (watts / u, CurrentFrom::Power { watts, volts: u })
+        }
+        _ => running_of(doc, c, net),
+    }
+}
+
+/// A source's rated current.
+pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> {
+    let d = doc.devices().get(&key.device)?;
+    match (ty, &d.device_type) {
+        (SourceType::PowerSupply, DeviceType::PowerSupply(PowerSupply::Psu(p))) => p.output_current.map(|a| a.0),
+        (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => {
+            let (va, v) = (t.rated_power?.0, t.output?.volts.0);
+            (v > 0.0).then(|| va / v)
+        }
+        (SourceType::PlcBackplane, DeviceType::PlcRack(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
+        _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
+    }
+}
+
+/// The derating factor of source device `c` at temperature `t`, rounded to 2 dp.
+pub fn derate_at(doc: &Document, c: DeviceId, t: f64) -> Option<f64> {
+    let d = doc.devices().get(&c)?.datasheet.power.usable().derating?;
+    (t > d.from.0).then(|| ((1.0 - d.slope.0 / 100.0 * (t - d.from.0)).max(0.0) * 100.0).round() / 100.0)
+}
+
+/// The inside temperature at each source's location, for its derating: the location's typed panel
+/// temperature (the highest of its location boxes), else the computed inside temperature of the
+/// location's enclosure in `heat` (worked out from the sums before derating), else none.
+pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, f64> {
+    let mut typed: BTreeMap<String, f64> = BTreeMap::new();
+    for b in crate::circuits::circuit::box_temps(doc).into_values() {
+        if let crate::circuits::circuit::Temp::Read(t) = b.temp {
+            let e = typed.entry(b.location).or_insert(t);
+            if t > *e {
+                *e = t;
+            }
+        }
+    }
+    let computed: BTreeMap<String, f64> =
+        heat.iter().filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), e.inside()?))).collect();
+    tree.sources
+        .keys()
+        .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.usable().derating.is_some()))
+        .filter_map(|k| {
+            let key = crate::locations::resolve(doc, k.device).key?;
+            typed.get(&key).or_else(|| computed.get(&key)).map(|t| (k.device, *t))
+        })
+        .collect()
+}
+
+/// Every source's sums derated at its [`inside_temperatures`], and the enclosures' heat budgets worked
+/// out from the sums before derating (which Heat shows).
+pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
+    let first = budget(doc, tree, opts, &|_| None);
+    let heat = crate::panel::heat::budgets_with(doc, &first);
+    let temps = inside_temperatures(doc, tree, &heat);
+    if temps.is_empty() {
+        return (first, heat);
+    }
+    (budget(doc, tree, opts, &|c| temps.get(&c).copied()), heat)
+}
+
+/// The budget of every source.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Budget {
+    pub sources: BTreeMap<SourceKey, SourceBudget>,
+    /// Each source whose branch feeds it back (a loop), with that branch: the branch's draw is
+    /// left out of the source's sums. The sums go in source order, so the same draw is left out
+    /// every time.
+    pub loops: BTreeSet<(SourceKey, SourceKey)>,
+}
+
+/// Work out every source's sums from `tree`. `temperature` gives the inside temperature at a device's
+/// location, if known.
+pub fn budget(doc: &Document, tree: &LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>) -> Budget {
+    let mut b = Budget::default();
+    let keys: Vec<SourceKey> = tree.sources.keys().cloned().collect();
+    let mut busy = BTreeSet::new();
+    for k in keys {
+        sum(doc, tree, &k, opts, temperature, &mut b, &mut busy);
+    }
+    b
+}
+
+fn sum(
+    doc: &Document, tree: &LoadTree, key: &SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
+    busy: &mut BTreeSet<SourceKey>,
+) {
+    if b.sources.contains_key(key) || !busy.insert(key.clone()) {
+        return;
+    }
+    let Some((ty, walk)) = tree.sources.get(key) else { return };
+    let mut loads = Vec::new();
+    for (c, nets) in &walk.loads {
+        let net = nets.iter().copied().find(|n| supply_on(doc, Some(*n)).1.is_some()).or_else(|| nets.first().copied());
+        let (amps, from) = running_of(doc, *c, net);
+        let d = doc.devices().get(c);
+        let usable = d.map(|d| d.datasheet.power.usable()).unwrap_or_default();
+        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
+        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
+        loads.push(LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() });
+    }
+    let mut branches = Vec::new();
+    for k in &walk.branches {
+        sum(doc, tree, k, opts, temp, b, busy);
+        let Some(sb) = b.sources.get(k) else {
+            if busy.contains(k) && tree.sources.contains_key(k) {
+                b.loops.insert((key.clone(), k.clone()));
+            }
+            continue;
+        };
+        let draw = if sb.ty.passes_through() {
+            BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch }
+        } else {
+            let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
+            let (amps, from) = supply_input(doc, k.device, sb.running, net);
+            let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
+            BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
+        };
+        branches.push(draw);
+    }
+    let (mut running, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
+    running += branches.iter().map(|d| d.amps).sum::<f64>();
+    let steps = loads.iter().map(|l| l.peak - l.amps).chain(branches.iter().map(|d| d.peak - d.amps));
+    let peak = if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) };
+    let rated = rated_of(doc, key, *ty);
+    let derate = temp(key.device).and_then(|t| derate_at(doc, key.device, t).map(|f| (f, t)));
+    let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
+    let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.usable().peak_limit).map(|a| a.0);
+    let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
+    let potentials = output_potentials(doc, key, *ty);
+    b.sources.insert(
+        key.clone(),
+        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potentials },
+    );
+}
+
+/// The running current of `loads` (each its running current and diversity group): the loads in no
+/// group summed, and each group's members counted by its rule (with `opts.diversity`), else all on.
+pub(crate) fn diversified<'a>(doc: &Document, loads: impl Iterator<Item = (f64, Option<&'a str>)>, opts: Options) -> (f64, Vec<GroupUse>) {
+    let groups_of = &doc.settings().power;
+    // One bucket per group whatever the case it was typed in: the project's group by its own
+    // name, a group the project does not have by its first spelling.
+    let mut by_group: BTreeMap<String, (String, Vec<f64>)> = BTreeMap::new();
+    let mut running = 0.0;
+    for (amps, group) in loads {
+        match (group, opts.diversity) {
+            (Some(g), true) => {
+                let name = groups_of.group(g).map_or_else(|| g.trim().to_string(), |x| x.name.to_string());
+                by_group.entry(name.to_lowercase()).or_insert_with(|| (name, Vec::new())).1.push(amps);
+            }
+            _ => running += amps,
+        }
+    }
+    let mut groups = Vec::new();
+    for (_, (name, mut members)) in by_group {
+        let on = groups_of.group(&name).map(|g| g.on);
+        let all_on: f64 = members.iter().sum();
+        let counted = match on {
+            Some(OnAtOnce::Count(k)) => {
+                members.sort_by(|a, b| b.total_cmp(a));
+                members.iter().take(k as usize).sum()
+            }
+            Some(OnAtOnce::Factor(f)) => all_on * f.0 / 100.0,
+            None => all_on,
+        };
+        running += counted;
+        groups.push(GroupUse { name: name.to_string(), on, members: members.len(), running: counted, all_on });
+    }
+    (running, groups)
+}

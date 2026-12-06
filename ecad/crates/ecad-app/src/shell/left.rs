@@ -6,7 +6,6 @@
 //! docks and the drawing moves over for it; an unpinned one floats over the drawing with a shadow
 //! and closes when drawing starts (a press on the canvas). One panel is pinned at a time.
 
-use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
@@ -118,14 +117,14 @@ pub(crate) fn close_on_draw(t: &mut App, ctx: &egui::Context, slots: &Slots) {
 /// Draw the panel slot, when a panel is open: docked in the slot when pinned, else floating over
 /// the drawing with a shadow.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    // The panel's tab follows the shell's (History may have been opened by the agent banner).
+    // The panel's tab follows the shell's (History may have been opened from the Agent panel).
     let shown = match t.panel.tab {
         Tab::Devices => LeftTab::Devices,
         Tab::History => LeftTab::History,
         Tab::Pages | Tab::Checks => t.shell.state.left.tab,
     };
     if shown != t.shell.state.left.tab {
-        // Asked for elsewhere (the agent banner's History): it opens.
+        // Asked for elsewhere (the Agent panel's Older changes link): it opens.
         t.set_left_tab(shown);
     } else if t.panel.tab == Tab::Checks {
         // Checks live in the inspector now: the panel's own tab goes back, nothing opens.
@@ -159,50 +158,53 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     ui.painter().vline(rect.right() - 0.5, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
     let tab = t.shell.state.left.tab;
-    crate::shell::bar::text_at(
-        ui,
-        header.left() + space::L,
-        header.center().y,
-        tab.label(),
-        ecad_widgets::tokens::ui_type::TITLE,
-        ecad_widgets::color(s.text),
-    );
     let y = header.center().y;
     let mut x = header.right() - space::S - HEAD_BTN;
     let at = |x: f32| Rect::from_center_size(pos2(x + HEAD_BTN / 2.0, y), vec2(HEAD_BTN, HEAD_BTN));
-    if crate::shell::bar::icon_button(ui, at(x), Icon::Close, CLOSE, 14.0, true).clicked() {
+    if crate::shell::bar::icon_button(ui, at(x), Icon::Close, crate::text::label(CLOSE), 14.0, true).clicked() {
         t.shell.state.left.collapsed = true;
     }
     x -= HEAD_BTN + space::XS;
     let pinned = t.shell.state.left.pinned == Some(tab);
-    if glyph_button(ui, at(x), i18n::t(PIN), pinned, true, crate::shell::glyphs::pin).clicked() {
+    if glyph_button(ui, at(x), crate::text::label(PIN), pinned, true, crate::shell::glyphs::pin).clicked() {
         t.toggle_pin();
     }
     if tab == LeftTab::Pages {
         // Renumber pages, each folder from its start number.
         x -= HEAD_BTN + space::XS;
         let can = t.project_open() && !t.header().read_only;
-        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, RENUMBER, 14.0, can)
-            .on_hover_text(i18n::t(crate::pages::project_panel::RENUMBER_PAGES))
+        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, crate::text::label(RENUMBER), 14.0, can)
+            .on_hover_text(crate::text::label(crate::pages::project_panel::RENUMBER_PAGES))
             .clicked()
         {
             t.panel_action(crate::pages::project_panel::Action::RenumberPages(None));
         }
         let view = t.shell.state.left.book_view;
         x -= HEAD_BTN + space::XS;
-        if glyph_button(ui, at(x), i18n::t(BOOK_THUMBS), view == BookView::Thumbnails, false, crate::shell::glyphs::thumbs).clicked() {
+        if glyph_button(ui, at(x), crate::text::label(BOOK_THUMBS), view == BookView::Thumbnails, false, crate::shell::glyphs::thumbs).clicked() {
             t.shell.state.left.book_view = BookView::Thumbnails;
         }
         x -= HEAD_BTN;
-        if glyph_button(ui, at(x), i18n::t(BOOK_LIST), view == BookView::List, false, crate::shell::glyphs::list).clicked() {
+        if glyph_button(ui, at(x), crate::text::label(BOOK_LIST), view == BookView::List, false, crate::shell::glyphs::list).clicked() {
             t.shell.state.left.book_view = BookView::List;
         }
     }
+    // The title, in the room the buttons leave: a smaller type when the language shown needs it,
+    // so it never runs under them.
+    let room = (x - space::S) - (header.left() + space::L);
+    let title = tab.label();
+    let style = [ecad_widgets::tokens::ui_type::TITLE, ecad_widgets::tokens::ui_type::BODY_EMPHASIS, ecad_widgets::tokens::ui_type::SMALL]
+        .into_iter()
+        .find(|st| crate::shell::bar::text_width(ui, title, *st) <= room)
+        .unwrap_or(ecad_widgets::tokens::ui_type::SMALL);
+    crate::shell::bar::text_at(ui, header.left() + space::L, header.center().y, title, style, ecad_widgets::color(s.text));
     t.panel.thumbnails = t.shell.state.left.book_view == BookView::Thumbnails;
     let body = Rect::from_min_max(pos2(rect.left() + space::S, header.bottom()), pos2(rect.right() - space::S, rect.bottom()));
     let head = t.header();
     if t.panel.tab == Tab::Devices && t.lists_shows_devices() {
-        crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| ecad_widgets::prim::read_value(ui, i18n::t(crate::shell::DEVICES_IN_LISTS)));
+        crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| {
+            ecad_widgets::prim::read_value(ui, crate::text::label(crate::shell::DEVICES_IN_LISTS))
+        });
         resize_edge(t, ui, rect);
         return;
     }

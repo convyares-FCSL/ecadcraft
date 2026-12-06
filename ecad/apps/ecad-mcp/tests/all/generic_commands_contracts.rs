@@ -168,7 +168,9 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"route": f.route, "end": "B"})
     }),
     ("potential", |_, f| json!({"wire": f.conductor, "value": "L1"})),
+    ("powergroup", |_, _| json!({"name": "Valves", "on_at_once": 4})),
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
+    ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
@@ -203,6 +205,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
     ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),

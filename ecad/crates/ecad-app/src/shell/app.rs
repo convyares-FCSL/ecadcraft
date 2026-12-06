@@ -2,7 +2,7 @@
 //! title, with the small types that belong to it (status, branch info, name box, file dialog, held close).
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,17 +44,10 @@ pub(crate) const PROJECT_NAME: &str = "Untitled";
 /// The project's status line at the top of the Project panel, for example
 /// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecad, no unsaved changes.`
 pub fn status_line(s: &Status) -> String {
-    let file = s.file.path.as_deref().map_or(i18n::t("not saved to a file yet").to_string(), |p| i18n::format("file {p}", &[("p", p.to_string())]));
-    let changes = if s.unsaved == 0 {
-        i18n::t("no unsaved changes").to_string()
-    } else {
-        i18n::count(s.unsaved, "{n} change not saved", "{n} changes not saved")
-    };
-    let pages = i18n::count(s.pages as u64, "{n} page", "{n} pages");
-    i18n::format(
-        "Project \"{name}\": {pages}, {file}, {changes}.",
-        &[("name", s.name.to_string()), ("pages", pages), ("file", file), ("changes", changes)],
-    )
+    let file = s.file.path.as_deref().map_or(tr!("shell.app.not_saved_to_a_file_yet").to_string(), |p| tr!("shell.app.file_p", p = p.to_string()));
+    let changes = if s.unsaved == 0 { tr!("shell.app.no_unsaved_changes").to_string() } else { tr!("shell.app.n_change_not_saved", n = s.unsaved) };
+    let pages = tr!("library.review.n_page", n = s.pages as u64);
+    tr!("shell.app.project_name_pages_file_changes", name = s.name.to_string(), pages = pages, file = file, changes = changes)
 }
 
 /// Lines echoed at the command line when a project is created.
@@ -167,9 +160,9 @@ pub struct BranchInfo {
 pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String {
     match (project, info) {
         (Some(name), Some(b)) if b.count > 1 => {
-            i18n::format("{project} · {branch} – {app}", &[("project", name.to_string()), ("branch", b.name.clone()), ("app", TITLE.to_string())])
+            tr!("shell.app.project_branch_app", project = name.to_string(), branch = b.name.clone(), app = TITLE.to_string())
         }
-        (Some(name), _) => i18n::format("{project} – {app}", &[("project", name.to_string()), ("app", TITLE.to_string())]),
+        (Some(name), _) => tr!("shell.app.project_app", project = name.to_string(), app = TITLE.to_string()),
         (None, _) => TITLE.to_string(),
     }
 }
@@ -204,7 +197,7 @@ pub struct App {
     pub props: crate::settings::sheets::Shared,
     /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
     pub settings: settings::Settings,
-    /// Live agent access (preference, listener, bridge sessions, banner).
+    /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
     /// The shell around the drawing (workspaces, panels, the developer switch).
     pub shell: shell::Shell,
@@ -406,7 +399,7 @@ impl App {
             Some(path) => {
                 if let Err(e) = t.open_project(path) {
                     t.new_project()?;
-                    t.dialogs.notice = Some(i18n::format("The project file could not be opened: {e}", &[("e", e.to_string())]));
+                    t.dialogs.notice = Some(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
                 }
             }
             None => t.start_untitled()?,
@@ -425,6 +418,8 @@ impl App {
         let mut cad = CadApp::new(Session::empty(), Services::default()).with_control(cad_rx);
         let mut agent = agent::Agent::from_settings(shell::host::host().settings.clone());
         agent.set_cad_channel(cad_tx);
+        // ECAD's translations for the words CADCraft draws (prompts, command labels).
+        crate::text::install();
         cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();
         cad.owner_properties = Some(crate::settings::sheets::section(Arc::clone(&props)));
@@ -555,7 +550,7 @@ impl App {
                     self.request_save_as();
                 }
             } else {
-                self.cad.session.echo(i18n::t("Plain CADCraft drawings cannot be saved in ECADCraft."));
+                self.cad.session.echo(tr!("shell.app.plain_cadcraft_drawings_cannot_be_saved"));
             }
         }
         self.report_saves();
@@ -597,9 +592,23 @@ impl App {
         p.read(&mut self.cad.session, |p, _| p.events.last().map_or(0, |e| e.n + 1)).unwrap_or(0)
     }
 
-    /// Per-frame logic (before layout), ending with the window's close path: the close button (or the
+    /// The language chosen in the shell state, resolved against the computer's languages and handed to
+    /// CADCraft, so its chrome and ECAD's panels show the same language.
+    pub(crate) fn sync_language(&mut self) {
+        let shown = self.shell.state.language.resolve(&self.cad.system_languages);
+        self.cad.ui.interface_language = shown.preference();
+    }
+
+    /// Per-frame logic (before layout), in the interface language: text made here (notices, replies)
+    /// is looked up in the language shown. It ends with the window's close path: the close button (or the
     /// system's quit) asks about unsaved work and holds the window open until it is answered.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        self.sync_language();
+        let language = self.cad.language();
+        crate::text::scope(language, || self.logic_in(ctx));
+    }
+
+    fn logic_in(&mut self, ctx: &egui::Context) {
         // The author check and the agent's calls, before any input of this frame.
         self.agent_frame(ctx);
         self.cad.logic(ctx);
@@ -620,13 +629,22 @@ impl App {
     fn take_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
         if !dropped.is_empty() {
-            self.cad.session.echo(cadcraft_ui_egui::i18n::t("Files dropped on the window are not opened. Open a project from the Project menu."));
+            self.cad.session.echo(tr!("shell.app.files_dropped_on_the_window_are"));
         }
     }
 
     /// Lay out the app's dialogs, the debugger (when open), the shell with
     /// CADCraft's drawing in its main view, the floating windows and the hover tooltip.
+    ///
+    /// Everything is drawn in the interface language ([`App::sync_language`]); CADCraft's own
+    /// lookup sets it only around its drawing area.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        self.sync_language();
+        let language = self.cad.language();
+        crate::text::scope(language, || self.ui_in(ui));
+    }
+
+    fn ui_in(&mut self, ui: &mut egui::Ui) {
         // ECAD's fonts and style first: on the first frame nothing is laid out yet, so egui takes
         // the fonts at once (CADCraft no longer installs its own; `Embedding::style` is off).
         self.ecad_style(ui.ctx());
@@ -640,7 +658,7 @@ impl App {
             self.refresh_debugger(false);
         }
         self.shell_ui(ui);
-        self.agent_banner_ui(ui.ctx());
+        self.agent_undo_window(ui.ctx());
         self.drop_frame_selection();
         self.handle_tools();
         self.sheet_windows(ui.ctx());
@@ -676,8 +694,10 @@ impl App {
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
-            // The widgets' own words through CADCraft's display-time lookup, held in this context.
-            ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
+            // The widgets' words (their own, and the column titles the app hands them) through ECAD's
+            // catalog alone, held in this context: a word already in the language shown is not taken for
+            // a CADCraft English word ("Last", the load, is not CADCraft's "Last").
+            ecad_widgets::i18n::install(ctx, crate::text::label, crate::text::count_label);
             // The widgets' Escape as the shell reads it: egui's key or the window's cancel.
             ecad_widgets::keys::install(ctx, crate::shell::keys::escape_pressed, crate::shell::keys::take_escape);
             ecad_widgets::style::apply(ctx);
@@ -697,13 +717,7 @@ impl App {
         self.agent.shut_down();
     }
 
-    /// The Undo agent session confirmation, while open (the banner itself is one line
-    /// in the Developer section until the UI shell).
-    pub(crate) fn agent_banner_ui(&mut self, ctx: &egui::Context) {
-        self.agent_undo_window(ctx);
-    }
-
-    /// Open History with `seq` selected (the banner's last change).
+    /// Open History with `seq` selected (the Agent panel's "Older changes are in History").
     pub fn open_history_at(&mut self, seq: u64) {
         let Some(p) = self.project.clone() else { return };
         let Ok(branch) = p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p)) else { return };
@@ -809,16 +823,16 @@ impl App {
             Some(s) => {
                 let mut warnings = Vec::new();
                 if let Some(r) = &s.file.read_only {
-                    warnings.push(i18n::format("Read-only: {r}. Use Save As.", &[("r", r.to_string())]));
+                    warnings.push(tr!("shell.app.read_only_r_use_save_as", r = r.to_string()));
                 }
                 if s.file.unconfirmed {
-                    warnings.push(i18n::t("Last save not confirmed durable: Save again.").to_string());
+                    warnings.push(tr!("shell.app.last_save_not_confirmed_durable_save").to_string());
                 }
                 let info = self.branch_info();
                 let mut status = status_line(&s);
                 let branch = info.as_ref().filter(|b| b.count > 1).map(|b| b.name.clone());
                 if let Some(b) = &branch {
-                    status = i18n::format("Branch {b} · {status}", &[("b", b.to_string()), ("status", status.to_string())]);
+                    status = tr!("shell.app.branch_b_status", b = b.to_string(), status = status.to_string());
                 }
                 Header {
                     snapshots: self.files.snapshots.is_some(),
@@ -860,14 +874,15 @@ impl App {
                     let named = history::named_points(p, pid).unwrap_or_default();
                     let from = named.iter().find(|n| n.branch == pid && n.seq == f.seq).map_or_else(
                         || {
-                            i18n::format(
-                                "{parent_name}, step {seq}",
-                                &[("parent_name", (parent_name.clone().unwrap_or_default()).to_string()), ("seq", f.seq.to_string())],
+                            tr!(
+                                "shell.app.parent_name_step_seq",
+                                parent_name = (parent_name.clone().unwrap_or_default()).to_string(),
+                                seq = f.seq.to_string()
                             )
                         },
                         |n| n.name.clone(),
                     );
-                    i18n::format("Branch \"{name}\" · from {from}", &[("name", rec.name.to_string()), ("from", from.to_string())])
+                    tr!("shell.app.branch_name_from_from", name = rec.name.to_string(), from = from.to_string())
                 });
                 BranchInfo { name: rec.name.clone(), count: rows.len(), bar, parent: parent_name, release_line: rec.release_line }
             })

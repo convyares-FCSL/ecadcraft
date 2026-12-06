@@ -109,6 +109,9 @@ pub struct ProjectSettings {
     /// `auto` by default, and then left out of every file.
     #[serde(skip_serializing_if = "ContactMirror::is_auto")]
     pub contact_mirror: ContactMirror,
+    /// The project's diversity groups; left out of the file while empty.
+    #[serde(skip_serializing_if = "crate::objects::power::PowerSettings::is_empty")]
+    pub power: crate::objects::power::PowerSettings,
 }
 
 crate::word_enum! {

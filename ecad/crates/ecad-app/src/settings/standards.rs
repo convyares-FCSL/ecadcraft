@@ -13,11 +13,11 @@
 //! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. A
 //! later catalogue (wire categories) adds one line there.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_electrical::styles::commands::styles::{Standard, StandardParams};
 use ecad_model::registry::{Entry, Level, Scope, Source};
+use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
@@ -79,6 +79,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
+    (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
 ];
 
 /// What a catalogue's table says when the project's standard has none of its kind (with no
@@ -100,8 +101,8 @@ pub const EMPTY_TEXT: &str = "Nothing of this kind in this standard yet.";
 /// [`EMPTY_TEXTS`]' line for `catalogue`, in the language shown.
 pub fn empty_text(catalogue: ecad_model::StyleCatalogue) -> &'static str {
     match EMPTY_TEXTS.iter().find(|(c, _)| *c == catalogue) {
-        Some((_, text)) => i18n::t(text),
-        None => i18n::t(EMPTY_TEXT),
+        Some((_, text)) => crate::text::label(text),
+        None => crate::text::label(EMPTY_TEXT),
     }
 }
 
@@ -156,14 +157,14 @@ pub struct StandardsView {
 
 impl Default for StandardsView {
     fn default() -> Self {
-        let mut table = Table::new("standards", i18n::t("Defaults"));
-        table.empty = i18n::t(NO_PROJECT);
+        let mut table = Table::new("standards", tr!("library.details.defaults"));
+        table.empty = crate::text::label(NO_PROJECT);
         let cats = CATALOGUES
             .iter()
             .filter_map(|(w, _, id)| Some((ecad_drawing_style::REGISTRY.catalogue(*w)?, *id)))
             .map(|(c, id)| {
                 let mut tb = Table::new(id, c.plural);
-                tb.empty = i18n::t(NO_PROJECT);
+                tb.empty = crate::text::label(NO_PROJECT);
                 (CatalogueSource::new(c), tb)
             })
             .collect();
@@ -213,9 +214,9 @@ fn sync(t: &mut App) {
         let v = &mut t.settings.standards;
         if v.seen.is_some() {
             v.seen = None;
-            v.table.empty = i18n::t(NO_PROJECT);
+            v.table.empty = crate::text::label(NO_PROJECT);
             for (_, tb) in &mut v.cats {
-                tb.empty = i18n::t(NO_PROJECT);
+                tb.empty = crate::text::label(NO_PROJECT);
             }
             v.defaults = DefaultsSource::default();
             v.table.update(&v.defaults, Changed::All);
@@ -312,27 +313,26 @@ fn users(t: &mut App, row: u16, entry: &'static Entry) -> usize {
 pub fn consequence(entry: &Entry, n: usize, current: &str, new: &str) -> String {
     let noun = defaults::users_noun(entry);
     let (one, many) = match noun {
-        "devices" => (i18n::t("device uses"), i18n::t("devices use")),
-        "wires" => (i18n::t("wire uses"), i18n::t("wires use")),
-        _ => (i18n::t("page uses"), i18n::t("pages use")),
+        "devices" => (tr!("settings.standards.device_uses"), tr!("settings.standards.devices_use")),
+        "wires" => (tr!("settings.standards.wire_uses"), tr!("settings.standards.wires_use")),
+        _ => (tr!("settings.standards.page_uses"), tr!("settings.standards.pages_use")),
     };
     let who = if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
     if entry.key.ends_with(".prefix") {
-        return i18n::format(
-            "{who} {current}; fixed and released tags keep their names; new devices get {new}.",
-            &[("who", who.to_string()), ("current", current.to_string()), ("new", new.to_string())],
+        return tr!(
+            "settings.standards.who_current_fixed_and_released_tags",
+            who = who.to_string(),
+            current = current.to_string(),
+            new = new.to_string()
         );
     }
-    i18n::format(
-        "{who} {current}; after the change they use {new}.",
-        &[("who", who.to_string()), ("current", current.to_string()), ("new", new.to_string())],
-    )
+    tr!("settings.standards.who_current_after_the_change_they", who = who.to_string(), current = current.to_string(), new = new.to_string())
 }
 
 /// The words of a level in the chain.
 fn level_words(s: Source) -> String {
     match s {
-        Source::Standard => i18n::format("Standard: {name}", &[("name", i18n::t(crate::settings::STANDARD).to_string())]),
+        Source::Standard => tr!("settings.standards.standard_name_2", name = crate::text::label(crate::settings::STANDARD).to_string()),
         other => source_word(other).to_string(),
     }
 }
@@ -360,10 +360,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.painter().hline(below.x_range(), below.top() + 0.5, line);
     let list = egui::Rect::from_min_max(below.min, egui::pos2(below.left() + CATALOGUE_LIST_W, below.bottom()));
     ui.painter().vline(list.right() - 0.5, list.y_range(), line);
-    let mut tabs: Vec<(String, &str)> = vec![(i18n::t("All defaults").into(), CATALOGUE_DEFAULTS)];
+    let mut tabs: Vec<(String, &str)> = vec![(tr!("settings.standards.all_defaults").into(), CATALOGUE_DEFAULTS)];
     for (w, name, _) in CATALOGUES {
         if let Some(c) = ecad_drawing_style::REGISTRY.catalogue(*w) {
-            tabs.push((c.plural.to_string(), name));
+            tabs.push((crate::text::label(c.plural).to_string(), name));
         }
     }
     let defaults_n = ecad_drawing_style::REGISTRY.entries().count();
@@ -452,12 +452,9 @@ fn standard_cards(ui: &mut egui::Ui) {
     let gap = space::L;
     let w = ((ui.available_width() - 2.0 * gap) / 3.0).max(120.0);
     let cards = [
-        ("IEC", i18n::t("Tags -K01, +CAB1, =PUMP. Connection points -K01:A1. IEC 60617 symbols, IEC 60757 colour codes, A-series sheets.")),
-        ("US", i18n::t("Tags CR1, M1, TB1. NFPA 79 wire colours, NEMA and JIC symbols, AWG sizes, ANSI sheets. Comes later.")),
-        (
-            i18n::t("Another standard"),
-            i18n::t("Open a standard from an .ecadlib file, or save this project's values as your own house standard (Make a standard…)."),
-        ),
+        ("IEC", tr!("settings.standards.tags_k01_cab1_pump_connection_points")),
+        ("US", tr!("settings.standards.tags_cr1_m1_tb1_nfpa_79")),
+        (tr!("settings.standards.another_standard"), tr!("settings.standards.open_a_standard_from_an_ecadlib")),
     ];
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -467,7 +464,7 @@ fn standard_cards(ui: &mut egui::Ui) {
             if on {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, CARD_IEC));
             } else {
-                resp.on_hover_text(i18n::t("Named standards come later"));
+                resp.on_hover_text(tr!("settings.standards.named_standards_come_later"));
             }
             let p = ui.painter();
             let corner = ecad_widgets::style::corner(8.0);
@@ -505,7 +502,7 @@ fn standard_cards(ui: &mut egui::Ui) {
                 p.text(
                     tag.center(),
                     egui::Align2::CENTER_CENTER,
-                    i18n::t("in use"),
+                    tr!("plc.list.in_use"),
                     bar::font(ui, ui_type::SMALL),
                     ecad_widgets::color(s.accent_text),
                 );
@@ -518,7 +515,7 @@ fn standard_cards(ui: &mut egui::Ui) {
 
 fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let Some(row) = t.settings.standards.focus else {
-        ecad_widgets::prim::read_value(ui, i18n::t("Choose a default to see where its value comes from."));
+        ecad_widgets::prim::read_value(ui, tr!("settings.standards.choose_a_default_to_see_where"));
         return;
     };
     let Some(entry) = t.settings.standards.defaults.entry(row) else { return };
@@ -529,9 +526,9 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         v.edit_for = Some(row);
         v.error = None;
     }
-    ui.label(RichText::new(entry.label).strong());
+    ui.label(RichText::new(crate::text::label(entry.label)).strong());
     ui.label(RichText::new(entry.key).monospace().small());
-    ui.label(RichText::new(entry.group).small());
+    ui.label(RichText::new(crate::text::label(entry.group)).small());
     ui.add_space(ecad_widgets::tokens::space::M);
     // The chain, broadest first, the level in use marked.
     egui::Grid::new("ecad.standards.chain").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -542,15 +539,15 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let label = if used { RichText::new(&words).strong() } else { RichText::new(&words) };
             ui.label(label).widget_info(|| egui::WidgetInfo::selected(egui::Role::Label, true, used, &name));
             let shown = match (s, val) {
-                (_, Some(x)) => x.clone(),
-                (Source::Standard, None) => i18n::t("no value of its own").into(),
-                (Source::Page, None) => i18n::t("set on a page in the inspector").into(),
-                (Source::Object | Source::Symbol, None) => i18n::t("set on a device in the inspector").into(),
+                (_, Some(x)) => crate::settings::standards_list::value_shown(entry, x),
+                (Source::Standard, None) => tr!("settings.standards.no_value_of_its_own").into(),
+                (Source::Page, None) => tr!("settings.standards.set_on_a_page_in_the").into(),
+                (Source::Object | Source::Symbol, None) => tr!("settings.standards.set_on_a_device_in_the").into(),
                 _ => "—".into(),
             };
             ui.label(if val.is_some() { RichText::new(shown) } else { RichText::new(shown).weak() });
             if used {
-                ecad_widgets::prim::badge(ui, i18n::t(IN_USE), source_tone(*s));
+                ecad_widgets::prim::badge(ui, crate::text::label(IN_USE), source_tone(*s));
             } else {
                 ui.label("");
             }
@@ -559,23 +556,24 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     });
     ui.add_space(ecad_widgets::tokens::space::M);
     if !entry.allows(Level::Project) {
-        ecad_widgets::prim::read_value(ui, i18n::t("This default is not set for the project."));
+        ecad_widgets::prim::read_value(ui, tr!("settings.standards.this_default_is_not_set_for"));
         return;
     }
-    ui.label(RichText::new(i18n::t("Project value")).small().strong());
+    ui.label(RichText::new(tr!("settings.standards.project_value")).small().strong());
     let mut apply = false;
     let mut reset = false;
     let v = &mut t.settings.standards;
     ui.horizontal(|ui| {
         let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut v.edit, VALUE).width(VALUE_WIDTH).show(ui)).inner;
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        apply = ui.add_enabled(writable, egui::Button::new(i18n::t("Apply"))).widget_info_named(APPLY).clicked() || (enter && writable);
+        apply =
+            ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.apply"))).widget_info_named(APPLY).clicked() || (enter && writable);
         if d.from == Source::Project {
-            reset = ui.add_enabled(writable, egui::Button::new(i18n::t("Reset"))).widget_info_named(RESET).clicked();
+            reset = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset"))).widget_info_named(RESET).clicked();
         }
     });
     if !writable {
-        ui.label(RichText::new(i18n::t("The project is read-only.")).small().weak());
+        ui.label(RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
     }
     let typed = v.edit.trim().to_string();
     let parsed = ecad_electrical::styles::commands::defaults::json_stored_text(entry, &serde_json::Value::String(typed.clone()));
@@ -633,31 +631,32 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mode = t.settings.standards.header.clone();
     let esc = crate::shell::keys::escape_pressed(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(RichText::new("STANDARD").small().strong()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
+        ui.label(RichText::new(tr!("settings.standards.standard_caption")).small().strong())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
         let words = match &name {
-            None => i18n::t(crate::settings::STANDARD).to_string(),
-            Some(n) => i18n::format(
-                "{n} · based on IEC · {values} values · {styles} styles",
-                &[("n", n.to_string()), ("values", values.to_string()), ("styles", styles.to_string())],
-            ),
+            None => crate::text::label(crate::settings::STANDARD).to_string(),
+            Some(n) => {
+                tr!("settings.standards.n_based_on_iec_values_values", n = n.to_string(), values = values.to_string(), styles = styles.to_string())
+            }
         };
         ecad_widgets::prim::read_value(ui, &words).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STANDARD_LINE));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let h = &mut t.settings.standards.header;
             match name {
                 None => {
-                    if ui.add_enabled(writable, egui::Button::new(i18n::t("Make a standard…"))).widget_info_named(MAKE).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.make_a_standard"))).widget_info_named(MAKE).clicked() {
                         *h = HeaderMode::Make(String::new());
                     }
                 }
                 Some(ref n) => {
-                    if ui.add_enabled(writable, egui::Button::new(i18n::t("Back to IEC"))).widget_info_named(BACK_TO_IEC).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.back_to_iec"))).widget_info_named(BACK_TO_IEC).clicked() {
                         *h = HeaderMode::Back;
                     }
-                    if ui.add_enabled(writable, egui::Button::new(i18n::t("Copy from project…"))).widget_info_named(COPY_FROM).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.copy_from_project"))).widget_info_named(COPY_FROM).clicked()
+                    {
                         *h = HeaderMode::Copy(String::new(), None);
                     }
-                    if ui.add_enabled(writable, egui::Button::new(i18n::t("Rename"))).widget_info_named(RENAME).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename"))).widget_info_named(RENAME).clicked() {
                         *h = HeaderMode::Rename(n.clone());
                     }
                 }
@@ -676,17 +675,20 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let making = matches!(t.settings.standards.header, HeaderMode::Make(_));
             let mut go = false;
             ui.horizontal(|ui| {
-                let r = TextEntry::new(&mut text, HEADER_NAME).placeholder(i18n::t("Standard name")).width(NAME_WIDTH).show(ui);
-                go = ui.button(if making { i18n::t("Make") } else { i18n::t("Rename") }).widget_info_named(HEADER_CONFIRM).clicked()
+                let r = TextEntry::new(&mut text, HEADER_NAME).placeholder(tr!("settings.standards.standard_name")).width(NAME_WIDTH).show(ui);
+                go = ui
+                    .button(if making { tr!("settings.standards.make") } else { tr!("commands.actions.rename") })
+                    .widget_info_named(HEADER_CONFIRM)
+                    .clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                if ui.button(i18n::t("Cancel")).clicked() {
+                if ui.button(tr!("agent.undo_session.cancel")).clicked() {
                     t.settings.standards.header = HeaderMode::Idle;
                 }
             });
             if esc {
                 t.settings.standards.header = HeaderMode::Idle;
             } else if go && text.trim().is_empty() {
-                t.settings.standards.header_error = Some(i18n::t("A standard needs a name.").into());
+                t.settings.standards.header_error = Some(tr!("settings.standards.a_standard_needs_a_name").into());
             } else if go {
                 let name = Some(text.trim().to_string());
                 line = Some(if making { StandardParams { new: name, ..Default::default() } } else { StandardParams { name, ..Default::default() } });
@@ -698,20 +700,24 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let mut look = false;
             let mut copy = false;
             ui.horizontal(|ui| {
-                let r = TextEntry::new(&mut path, HEADER_NAME).placeholder(i18n::t("Path of a .ecad project")).width(PATH_WIDTH).show(ui);
-                look = ui.button(i18n::t("Read")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                let r =
+                    TextEntry::new(&mut path, HEADER_NAME).placeholder(tr!("settings.standards.path_of_a_ecad_project")).width(PATH_WIDTH).show(ui);
+                look = ui.button(tr!("settings.standards.read")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if read.is_some() {
-                    copy = ui.button(i18n::t("Copy")).widget_info_named(HEADER_CONFIRM).clicked();
+                    copy = ui.button(tr!("commands.actions.copy")).widget_info_named(HEADER_CONFIRM).clicked();
                 }
-                if ui.button(i18n::t("Cancel")).clicked() {
+                if ui.button(tr!("agent.undo_session.cancel")).clicked() {
                     t.settings.standards.header = HeaderMode::Idle;
                 }
             });
             if let Some((other, v, n)) = &read {
-                let current = name.clone().unwrap_or_else(|| i18n::t(crate::settings::STANDARD).to_string());
-                let words = i18n::format(
-                    "Replace {current} with {other} ({v} values, {n} styles)? Your project values stay.",
-                    &[("current", current.to_string()), ("other", other.to_string()), ("v", v.to_string()), ("n", n.to_string())],
+                let current = name.clone().unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string());
+                let words = tr!(
+                    "settings.standards.replace_current_with_other_v_values",
+                    current = current.to_string(),
+                    other = other.to_string(),
+                    v = v.to_string(),
+                    n = n.to_string()
                 );
                 ui.label(RichText::new(words).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER_CONSEQUENCE));
             }
@@ -735,15 +741,12 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             }
         }
         HeaderMode::Back => {
-            let words = i18n::format(
-                "{values} values and {styles} styles go back to IEC; project values stay.",
-                &[("values", values.to_string()), ("styles", styles.to_string())],
-            );
+            let words = tr!("settings.standards.values_values_and_styles_styles_go", values = values.to_string(), styles = styles.to_string());
             let mut go = false;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(words).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER_CONSEQUENCE));
-                go = ui.button(i18n::t("Back to IEC")).widget_info_named(HEADER_CONFIRM).clicked();
-                if ui.button(i18n::t("Cancel")).clicked() || esc {
+                go = ui.button(tr!("settings.standards.back_to_iec")).widget_info_named(HEADER_CONFIRM).clicked();
+                if ui.button(tr!("agent.undo_session.cancel")).clicked() || esc {
                     t.settings.standards.header = HeaderMode::Idle;
                 }
             });
@@ -769,16 +772,11 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
 fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let catalogue = t.settings.standards.catalogue;
     let Some(i) = catalogue.checked_sub(1) else { return };
-    // Cable types and rating tables have no built-in style to start
+    // Cable types, rating tables and heat-transfer entries have no built-in style to start
     // from; rating tables show their rows, Import CSV… and Export CSV.
-    if let Some(word) = t
-        .settings
-        .standards
-        .cats
-        .get(i)
-        .map(|c| c.0.catalogue.catalogue)
-        .filter(|w| matches!(w, ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::RatingTable))
-    {
+    if let Some(word) = t.settings.standards.cats.get(i).map(|c| c.0.catalogue.catalogue).filter(|w| {
+        matches!(w, ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::RatingTable | ecad_model::StyleCatalogue::HeatTransfer)
+    }) {
         let focus =
             t.settings.standards.style_focus.and_then(|row| t.settings.standards.cats.get(i).and_then(|c| c.0.row(row)).map(|r| r.id.clone()));
         if crate::wires::rating::catalogue_ui(t, ui, writable, word, focus) {
@@ -786,7 +784,7 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         }
     }
     let (Some(cat), Some(row)) = (t.settings.standards.cats.get(i).map(|c| c.0.catalogue), t.settings.standards.style_focus) else {
-        ecad_widgets::prim::read_value(ui, i18n::t("Choose a style to see its fields and who uses it."));
+        ecad_widgets::prim::read_value(ui, tr!("settings.standards.choose_a_style_to_see_its"));
         return;
     };
     let Some(id) = t.settings.standards.cats.get(i).and_then(|c| c.0.row(row)).map(|r| r.id.clone()) else { return };
@@ -807,7 +805,9 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         tb.update(src, Changed::Keys(vec![row]));
     }
     // A frame's block is edited in Library ▸ Title blocks.
-    if cat.catalogue == ecad_model::StyleCatalogue::Frame && ui.button(i18n::t("Edit in Library")).widget_info_named(EDIT_IN_LIBRARY).clicked() {
+    if cat.catalogue == ecad_model::StyleCatalogue::Frame
+        && ui.button(tr!("settings.standards.edit_in_library")).widget_info_named(EDIT_IN_LIBRARY).clicked()
+    {
         t.open_title_blocks(None);
         t.tb_refresh();
         t.tb_open(&id.text());

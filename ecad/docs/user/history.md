@@ -19,8 +19,6 @@ From the top down the panel shows:
 
 - **The pending revision**: `Rev B* pending`, which revision it follows, what the checks found, a
   **Release B…** button (see [releases.md](releases.md)) and **Compare** (not available yet).
-- **The agent**, while one is connected: who is writing on which branch, **Pause** or **Resume**,
-  and disconnect (see [agent-access.md](agent-access.md)).
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.

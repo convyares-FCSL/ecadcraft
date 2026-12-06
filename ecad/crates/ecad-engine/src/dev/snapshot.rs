@@ -245,6 +245,7 @@ mod tests {
             key: None,
             accepts: Default::default(),
             protective_earth: false,
+            role: None,
         };
         let number = |n: &str| ecad_model::naming::text::Text::new(n).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: true });
         let ops = vec![

@@ -10,11 +10,11 @@
 //! (`Project::conflicts`, a short list kept by the proposing commands and cleared by any other
 //! edit); it reads nothing else of the project.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::locations::commands::locations::{AnswerWord, Conflicts, ConflictsParams};
 use ecad_electrical::locations::designations::Aspect;
 use ecad_model::DeviceId;
+use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Rect};
@@ -87,9 +87,9 @@ impl App {
         let devices: std::collections::BTreeSet<_> = rows.iter().map(|r| r.0).collect();
         let n = devices.len();
         let head = if n == 1 {
-            i18n::t("1 device has another location or function.").to_string()
+            tr!("shell.conflicts.n1_device_has_another_location_or").to_string()
         } else {
-            i18n::format("{n} devices have another location or function.", &[("n", n.to_string())])
+            tr!("shell.conflicts.n_devices_have_another_location_or", n = n.to_string())
         };
         let rect = Rect::from_min_size(page.min, egui::vec2(page.width(), 0.0));
         egui::Area::new(egui::Id::unique(LIST))
@@ -104,7 +104,7 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
                     .show(ui, |ui| {
                         ui.scope(|ui| {
-                            prim::pill(ui, i18n::t("Location"), Tone::Neutral);
+                            prim::pill(ui, tr!("cables.editor.location"), Tone::Neutral);
                             prim::read_value(ui, &head);
                             for (c, tag, aspect, from, to, half) in rows.iter().take(MAX_ROWS) {
                                 let row = ui.horizontal(|ui| {
@@ -112,18 +112,21 @@ impl App {
                                     let _ = prim::read_value(ui, tag);
                                     let _ = prim::pill(ui, from, Tone::Warning);
                                     let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
-                                    let r = ui.add(prim::Button::new(i18n::t("Move")).small()).on_hover_text(i18n::format(
-                                        "Set {tag}'s {aspect} to {to}",
-                                        &[("tag", tag.to_string()), ("aspect", aspect.word().to_string()), ("to", to.to_string())],
+                                    let r = ui.add(prim::Button::new(tr!("commands.actions.move")).small()).on_hover_text(tr!(
+                                        "shell.conflicts.set_tag_s_aspect_to_to",
+                                        tag = tag.to_string(),
+                                        aspect = aspect.word().to_string(),
+                                        to = to.to_string()
                                     ));
                                     if r.clicked() {
                                         ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
                                     }
                                     // A connector half just placed: give that half its own location.
                                     if *half {
-                                        let r = ui.add(prim::Button::new(i18n::t(HALF)).small()).on_hover_text(i18n::format(
-                                            "Set only this half of {tag} to {to}",
-                                            &[("tag", tag.to_string()), ("to", to.to_string())],
+                                        let r = ui.add(prim::Button::new(crate::text::label(HALF)).small()).on_hover_text(tr!(
+                                            "shell.conflicts.set_only_this_half_of_tag",
+                                            tag = tag.to_string(),
+                                            to = to.to_string()
                                         ));
                                         if r.clicked() {
                                             ask = answer(AnswerWord::Half, Some(*c), None);
@@ -137,20 +140,17 @@ impl App {
                                 }
                             }
                             if rows.len() > MAX_ROWS {
-                                prim::read_value(
-                                    ui,
-                                    &i18n::format("+{rows} more (Move to set them one by one)", &[("rows", (rows.len() - MAX_ROWS).to_string())]),
-                                );
+                                prim::read_value(ui, &tr!("shell.conflicts.rows_more_move_to_set_them", rows = (rows.len() - MAX_ROWS).to_string()));
                             }
                             ui.horizontal(|ui| {
-                                if ui.add(prim::Button::new(i18n::t(MOVE_ALL)).small()).clicked() {
+                                if ui.add(prim::Button::new(crate::text::label(MOVE_ALL)).small()).clicked() {
                                     ask = answer(AnswerWord::Move, None, None);
                                 }
-                                if ui.add(prim::Button::new(i18n::t(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
+                                if ui.add(prim::Button::new(crate::text::label(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
                                     ask = answer(AnswerWord::Leave, None, None);
                                 }
-                                prim::keycap(ui, i18n::t("Esc"));
-                                prim::read_value(ui, i18n::t("Leave (default)"));
+                                prim::keycap(ui, tr!("commands.actions.esc"));
+                                prim::read_value(ui, tr!("shell.conflicts.leave_default"));
                             });
                         })
                         .response

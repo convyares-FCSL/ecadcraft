@@ -4,9 +4,9 @@
 use crate::AppError;
 use crate::shell::app::*;
 use cadcraft_ui_egui::closing::{Choice, Closing};
-use cadcraft_ui_egui::i18n;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
+use ecad_text_macros::tr;
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -87,13 +87,15 @@ impl App {
             RecoveryAsk::Untitled(u) => {
                 let r = if recover {
                     let settings = crate::shell::host::host().settings.clone();
-                    Project::recover_untitled(&mut self.cad.session, i18n::t(PROJECT_NAME), *u, session_seed(), settings).map(|(p, message)| {
-                        self.attach(p);
-                        message
-                    })
+                    Project::recover_untitled(&mut self.cad.session, crate::text::label(PROJECT_NAME), *u, session_seed(), settings).map(
+                        |(p, message)| {
+                            self.attach(p);
+                            message
+                        },
+                    )
                 } else {
                     u.discard()
-                        .map(|to| i18n::format("The unsaved work was discarded; its journal was kept as {to}.", &[("to", to.display().to_string())]))
+                        .map(|to| tr!("shell.files.the_unsaved_work_was_discarded_its", to = to.display().to_string()))
                         .map_err(|e| ecad_engine::ProjectError::refused(e.to_string()))
                 };
                 match r {
@@ -118,7 +120,7 @@ impl App {
         if self.project_open() {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
-        let p = Project::create_with(&mut self.cad.session, i18n::t(PROJECT_NAME), session_seed(), Persistence::File)?;
+        let p = Project::create_with(&mut self.cad.session, crate::text::label(PROJECT_NAME), session_seed(), Persistence::File)?;
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p);
@@ -363,7 +365,7 @@ impl App {
     /// Cancel the open file dialog (a close waiting for it is cancelled too).
     pub fn cancel_dialog(&mut self) {
         if self.files.dialog.take().is_some_and(|d| d.then_close.is_some()) {
-            self.cad.session.echo(i18n::t("Close cancelled; the ECAD project stays open."));
+            self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
         }
         self.sync_keep_open();
     }
@@ -438,15 +440,12 @@ impl App {
         for (n, kind, message) in new {
             self.seen.events = n + 1;
             match kind {
-                EventKind::Saved => self.cad.session.echo(i18n::format("Saved: {message}", &[("message", message.to_string())])),
-                EventKind::JournalFailed => self.cad.session.echo(i18n::format(
-                    "Unsaved work is not being kept safe: {message}. Save the project to keep it.",
-                    &[("message", message.to_string())],
-                )),
+                EventKind::Saved => self.cad.session.echo(tr!("shell.files.saved_message", message = message.to_string())),
+                EventKind::JournalFailed => self.cad.session.echo(tr!("shell.files.unsaved_work_is_not_being_kept", message = message.to_string())),
                 EventKind::SaveFailed => {
-                    self.cad.session.echo(i18n::format("Not saved: {message}", &[("message", message.to_string())]));
+                    self.cad.session.echo(tr!("shell.files.not_saved_message", message = message.to_string()));
                     if self.files.dialog.is_none() {
-                        self.dialogs.notice = Some(i18n::format("The project was not saved.\n\n{message}", &[("message", message.to_string())]));
+                        self.dialogs.notice = Some(tr!("shell.files.the_project_was_not_saved_message", message = message.to_string()));
                     }
                 }
                 _ => {}
@@ -463,7 +462,7 @@ impl App {
         let Some(held) = self.files.held.take() else { return };
         match a {
             Answer::Cancel => {
-                self.cad.session.echo(i18n::t("Close cancelled; the ECAD project stays open."));
+                self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
                 self.sync_keep_open();
             }
             Answer::Save => {
@@ -481,14 +480,14 @@ impl App {
                 if self.files.snapshots.is_some()
                     && let Err(e) = self.export_snapshot("discarded")
                 {
-                    self.cad.session.echo(i18n::format("Snapshot not written: {e}", &[("e", e.to_string())]));
+                    self.cad.session.echo(tr!("shell.files.snapshot_not_written_e", e = e.to_string()));
                 }
                 self.cad.closing = Some(held.closing);
                 self.cad.answer_close(Choice::Discard);
                 if !self.project_open() {
                     self.cad.session.echo(match saved_before {
-                        Some(p) => i18n::format("Unsaved changes were discarded; {p} keeps its last saved state.", &[("p", p.to_string())]),
-                        None => i18n::t("The ECAD project was discarded without being saved.").to_string(),
+                        Some(p) => tr!("shell.files.unsaved_changes_were_discarded_p_keeps", p = p.to_string()),
+                        None => tr!("shell.files.the_ecad_project_was_discarded_without").to_string(),
                     });
                 }
             }
@@ -517,9 +516,10 @@ impl App {
             (crate::shell::host::host().now_ms)() / 1000,
         )
         .map_err(|e| AppError::refused(format!("{}: {e}", dir.display())))?;
-        self.cad.session.echo(i18n::format(
-            "Snapshot written: {path} ({note})",
-            &[("path", path.display().to_string()), ("note", i18n::t(SNAPSHOT_NOTE).to_string())],
+        self.cad.session.echo(tr!(
+            "shell.files.snapshot_written_path_note",
+            path = path.display().to_string(),
+            note = crate::text::label(SNAPSHOT_NOTE).to_string()
         ));
         Ok(path)
     }

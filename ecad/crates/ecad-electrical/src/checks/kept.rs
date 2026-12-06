@@ -1,7 +1,8 @@
 //! The kept Checks list (see [`super`]'s update map). The rules that measure text (a table over
 //! the title block) take the text look, [`ecad_model::look::Look`]; `crate::views::ChecksView`
 //! keeps the list, measuring with the look the engine supplies. The rating rows are worked out from
-//! the rating results the project keeps in their own view ([`RatingView`]).
+//! the rating results the project keeps in their own view ([`RatingView`]), the Power and Heat rows
+//! from the load tree it keeps in another ([`PowerView`]).
 
 use super::cables::{cable_checks_in, reference_checks};
 use super::devices::component_checks_in;
@@ -14,6 +15,8 @@ use ecad_model::{Document, NetKey, PageId};
 
 use crate::checks::*;
 use crate::circuits::kept::Kept;
+use crate::circuits::load_tree::LoadTree;
+use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use ecad_model::look::Look;
 
@@ -40,8 +43,10 @@ pub struct Checks {
 
 impl Checks {
     /// The whole list, computed from scratch (open, reload, first show), its rating rows from the
-    /// kept rating results `rating`.
-    pub fn build_with(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept) -> Self {
+    /// kept rating results `rating`, its Power and Heat rows from the load tree `power`.
+    pub fn build_with(
+        doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree,
+    ) -> Self {
         let mut ch = Checks { off: ecad_model::document::sheet::checks_off_pages(doc), ..Checks::default() };
         for r in doc.routes().keys() {
             ch.grid.insert(doc, *r);
@@ -87,6 +92,7 @@ impl Checks {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
         }
         ch.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, rating));
+        ch.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power));
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
         ch
@@ -177,13 +183,17 @@ impl Checks {
     /// Re-check the subjects in `scope` on `doc`, the state after the commit. `scope` holds what
     /// each of the commit's effects names on the state before and on the state after
     /// ([`Scope::note`]; `crate::views::ChecksView` notes them). The rating rows follow `rating`,
-    /// already updated for the same commit: the subjects it re-checked ([`Kept::last`]).
+    /// already updated for the same commit: the subjects it re-checked ([`Kept::last`]). The Power
+    /// and Heat rows follow the load tree `power`, also already updated.
+    #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self, doc: &Document, mut scope: Scope, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &RatingView,
+        power: &PowerView,
     ) {
         let kept = rating.kept();
         if scope.all {
-            *self = Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept) };
+            *self =
+                Checks { revision: self.revision + 1, changed: self.changed + 1, ..Checks::build_with(doc, tol, m, registry, kept, power.tree()) };
             return;
         }
         // Geometry first: the grid must hold the new routes before any route is re-checked.
@@ -294,6 +304,9 @@ impl Checks {
             if s.touched(&scope) {
                 self.set(s.key(), s.checks(doc, registry, m));
             }
+        }
+        if scope.power {
+            self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));
         }
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
         self.set_unnumbered();

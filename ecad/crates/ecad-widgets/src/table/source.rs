@@ -31,6 +31,9 @@ pub enum Editor {
     #[default]
     Text,
     Number,
+    /// One of these words, picked from a [`crate::control::Select`]; an empty word is shown as
+    /// "none". A pick commits at once; Up and Down step through the words, Enter commits, Esc reverts.
+    Choice(&'static [&'static str]),
 }
 
 /// Whether a column's values are set here or read from the drawing ("What you set and
@@ -75,6 +78,10 @@ impl Column {
     pub fn set(id: u16, title: &'static str, width: Width) -> Self {
         Self { kind: ColumnKind::Set(Editor::Text), ..Self::read(id, title, width) }
     }
+    /// A set column whose value is one of `words`.
+    pub fn choice(id: u16, title: &'static str, width: Width, words: &'static [&'static str]) -> Self {
+        Self { kind: ColumnKind::Set(Editor::Choice(words)), ..Self::read(id, title, width) }
+    }
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
         self
@@ -112,6 +119,29 @@ pub struct LaneCell {
     pub text: String,
 }
 
+/// The words a cell shows for a value that is not text (a toggle's on and off), in the language shown.
+/// The table takes them from the context each frame ([`Words::shown`]); what the person sees is also what
+/// the filter matches, the row's accessible name reads and the CSV writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Words {
+    pub yes: String,
+    pub no: String,
+}
+
+impl Words {
+    /// The words in the language `ctx` shows.
+    pub fn shown(ctx: &egui::Context) -> Words {
+        Words { yes: crate::i18n::t(ctx, "yes").to_string(), no: crate::i18n::t(ctx, "no").to_string() }
+    }
+}
+
+impl Default for Words {
+    /// The English words, before a frame has given the language shown.
+    fn default() -> Self {
+        Words { yes: "yes".into(), no: "no".into() }
+    }
+}
+
 /// One cell's value and how it looks.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cell {
@@ -131,7 +161,8 @@ pub enum Cell {
     /// Colour swatches (a wire's colours).
     Swatch(Vec<Color>),
     /// On or off, drawn as [`crate::control::Toggle`]: a click reports
-    /// [`crate::table::TableEvent::Button`] with index 0 (a core's Not used).
+    /// [`crate::table::TableEvent::Button`] with index 0 (a core's Not used). It sorts by the value (off
+    /// first) and reads as [`Words`]' yes or no.
     Toggle(bool),
     /// A colour code with its bar (a core's colour: a short bar, then `BN`); a
     /// two-colour code has two bars.
@@ -140,6 +171,22 @@ pub enum Cell {
     Badge(String, Tone),
     /// Link lanes.
     Lanes(LaneCell),
+    /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
+    /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
+    /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way.
+    /// The table keeps no tree: the source leaves out the rows under a folded one.
+    Tree {
+        depth: u16,
+        open: Option<bool>,
+        text: String,
+    },
+    /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
+    /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
+    /// in the warning tone above `mark`, in the error tone above 1. Sorts by `value`.
+    Meter {
+        value: f64,
+        mark: f64,
+    },
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
@@ -156,15 +203,18 @@ impl Cell {
         Cell::Read { text: text.into(), go: true }
     }
 
-    /// Its text: what filters match, sorts compare (except numbers) and CSV writes.
-    pub fn text(&self) -> Cow<'_, str> {
+    /// Its text as the person sees it, a toggle in `words`: what filters match, sorts compare (except
+    /// numbers and toggles), groups gather by and CSV writes.
+    pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
         match self {
             Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
             Cell::Read { text, .. } => Cow::Borrowed(text),
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
+            Cell::Tree { text, .. } => Cow::Borrowed(text),
+            Cell::Meter { value, mark } => Cow::Owned(percent_text(*value, *mark)),
             Cell::Colour(_, t) => Cow::Borrowed(t),
-            Cell::Toggle(on) => Cow::Borrowed(if *on { "yes" } else { "no" }),
+            Cell::Toggle(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
@@ -199,8 +249,11 @@ impl Cell {
                 tone.name().hash(&mut h);
             }
             Cell::Lanes(l) => l.hash(&mut h),
+            Cell::Tree { depth, open, text } => (depth, open, text).hash(&mut h),
+            Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
-            other => other.text().hash(&mut h),
+            Cell::Toggle(on) => on.hash(&mut h),
+            other => other.text(&Words::default()).hash(&mut h),
         }
         h.finish()
     }
@@ -215,6 +268,16 @@ pub(crate) fn number_text(v: f64, unit: &str) -> String {
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     };
     if unit.is_empty() { n } else { format!("{n} {unit}") }
+}
+
+/// `31 %`: a share as a whole percent (`—` when it is not a number).
+pub(crate) fn percent_text(v: f64, mark: f64) -> String {
+    use ecad_model::geometry::units::{decimal_text, digits_apart};
+    if !v.is_finite() {
+        return "\u{2014}".to_string();
+    }
+    let p = v * 100.0;
+    format!("{} %", decimal_text(p, digits_apart(p, &[mark * 100.0, 100.0], 0)))
 }
 
 /// What a source says changed since the table last read it (the update map's answer).
@@ -247,9 +310,9 @@ pub trait TableSource {
     fn cell(&self, key: Self::Key, col: ColumnId) -> Cell;
 
     /// The row's accessible label (tests and the control channel find it by this). The default is
-    /// its cells' texts joined.
-    fn row_label(&self, key: Self::Key) -> String {
-        self.columns().iter().map(|c| self.cell(key, c.id).text().into_owned()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+    /// its cells' texts joined, as shown (`words`).
+    fn row_label(&self, key: Self::Key, words: &Words) -> String {
+        self.columns().iter().map(|c| self.cell(key, c.id).text(words).into_owned()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
     }
 
     /// The filter chips this source offers ("Provisional", "Not on a page yet").

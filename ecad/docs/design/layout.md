@@ -52,6 +52,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | ecad-app | App | the ECAD user interface: screens, panels, lists, editors, UI state; turns user actions into commands and shows results. **No rules, no disk, no OS, no parsing of domain values** |
 | ecad-desktop | Program | process, window, OS integration, wiring the app to the engine |
 | ecad-mcp | Program | the MCP server; headless use goes through it |
+| ecad-text-macros | Macro | `tr!`, the build-time macro that reads an on-screen message by its stable id and checks the id against the calling crate's English catalog; depends on no workspace crate, and only crates that call `tr!` depend on it |
 | dev/ecad-bench, dev/ecad-inspector, dev/xtask | Dev | never shipped; ecad-inspector reads and shows snapshots, it does not make them |
 
 The event log lives in ecad-engine `history/`, the snapshot in ecad-engine `dev/snapshot.rs` (the engine's
@@ -59,6 +60,15 @@ developer module: it reads the live project, which only the engine holds).
 
 The layers guard also checks dev-dependencies: no crate depends on a layer above it, not even in tests (the
 App tests that use ecad-mcp or ecad-desktop live in those programs' own suites).
+
+## Plugins for other programs
+
+`plugins/<program>/` holds a plugin ECAD ships for another program, in this repository but **outside ECAD's
+workspace**: each is a Cargo workspace of its own, built on its own (its README says how), never a member of
+ECAD's, with no ECAD crate as a dependency. Its contract with ECAD is the published file formats alone, and ECAD's
+CI does not build it. `plugins/solidcraft/` is the SolidCraft plugin: `plugin/` (the plugin, built for
+WebAssembly), `pack/` (makes the installable package), `e2e/` (the round-trip test and its headless program),
+`package/` (the manifest) and `wit/` (SolidCraft's interface file, with its notice).
 
 ## ecad-model
 
@@ -72,7 +82,7 @@ ecad-model/src/
                    journal, open, read, edit)
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
-                   plc, wire, route, aid, loose_part, panel, underlay, title_block, user, role, styles/
+                   plc, power, wire, route, aid, loose_part, panel, underlay, title_block, user, role, styles/
   connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
@@ -226,8 +236,22 @@ Only `lib.rs` at the root. Lines are `wc -l` of each folder.
 | `library/` | the symbol library and search | 4,705 |
 | `history/` | History tab, merge dialog, release dialog | 1,951 |
 | `settings/` | project settings windows and popouts | 5,228 |
-| `agent/` | agent banner, last write, undo session | 2,049 |
+| `agent/` | agent status, access controls, Agent panel, last write, undo session | 2,049 |
 | `developer/` | Developer section and the debugger | 1,331 |
+
+Beside `src/`, `locales/` holds the on-screen messages, read by stable id (`../developer/localization.md`):
+
+```
+ecad-app/locales/
+  en.json                       id → English: the source every tr! call is checked against
+  fr.json, de.json              id → translation
+  fr.status.json, de.status.json  each translation's status (draft or checked), the checker's note and the
+                                English it was made from
+  rekey-map.json                English → id, so the re-key tool keeps ids stable
+  pending/                      one file of new messages per pull request, folded into the catalogs by hand
+```
+
+`build.rs` folds the pending files into the build, so their messages work at once.
 
 ## Programs
 

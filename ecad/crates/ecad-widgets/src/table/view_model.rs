@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
-use crate::table::source::{Cell, ColumnId, TableSource};
+use crate::table::source::{Cell, ColumnId, TableSource, Words};
 
 /// Sort direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,11 +39,12 @@ enum SortVal {
 }
 
 impl SortVal {
-    fn of(cell: &Cell) -> SortVal {
+    fn of(cell: &Cell, words: &Words) -> SortVal {
         match cell {
-            Cell::Number(v, _) => SortVal::Num(*v),
+            Cell::Number(v, _) | Cell::Meter { value: v, .. } => SortVal::Num(*v),
+            Cell::Toggle(on) => SortVal::Num(f64::from(u8::from(*on))),
             Cell::Empty => SortVal::Text(String::new()),
-            c => SortVal::Text(c.text().into_owned()),
+            c => SortVal::Text(c.text(words).into_owned()),
         }
     }
 
@@ -127,6 +128,8 @@ pub struct ViewModel<K> {
     group_by: Option<ColumnId>,
     sort: Option<(ColumnId, Dir)>,
     collapsed: BTreeSet<String>,
+    /// The words non-text values are shown in (the language shown); a change rebuilds the rows.
+    words: Words,
     /// Built whole ([`ViewModel::rebuild`]) this many times.
     pub builds: u64,
     /// Keys patched in place.
@@ -148,6 +151,7 @@ impl<K> Default for ViewModel<K> {
             group_by: None,
             sort: None,
             collapsed: BTreeSet::new(),
+            words: Words::default(),
             builds: 0,
             patches: 0,
             layouts: 0,
@@ -219,7 +223,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         for c in cols {
             let cell = src.cell(key, c.id);
             prints.push(cell.fingerprint());
-            let text = cell.text();
+            let text = cell.text(&self.words);
             if !text.is_empty() {
                 hay.push_str(&text.to_lowercase());
                 hay.push('\u{1f}');
@@ -228,7 +232,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 group = text.into_owned();
             }
             if self.sort.is_some_and(|(s, _)| s == c.id) {
-                sort = SortVal::of(&cell);
+                sort = SortVal::of(&cell, &self.words);
             }
         }
         // A group column the source does not show (Wires grouped by potential, Terminal blocks
@@ -236,7 +240,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         if let Some(g) = self.group_by
             && !cols.iter().any(|c| c.id == g)
         {
-            group = src.cell(key, g).text().into_owned();
+            group = src.cell(key, g).text(&self.words).into_owned();
         }
         let mut chips = 0u64;
         for i in 0..src.chips().len().min(64) {
@@ -283,9 +287,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     /// Re-read the sort and group texts of every row (only those two columns) and sort again.
     fn reread_order<S: TableSource<Key = K>>(&mut self, src: &S) {
         let (group_by, sort) = (self.group_by, self.sort);
+        let words = &self.words;
         for e in self.entries.values_mut() {
-            e.group = group_by.map(|c| src.cell(e.key, c).text().into_owned()).unwrap_or_default();
-            e.sort = sort.map_or(SortVal::None, |(c, _)| SortVal::of(&src.cell(e.key, c)));
+            e.group = group_by.map(|c| src.cell(e.key, c).text(words).into_owned()).unwrap_or_default();
+            e.sort = sort.map_or(SortVal::None, |(c, _)| SortVal::of(&src.cell(e.key, c), words));
         }
         self.resort();
         self.layout(src);
@@ -309,6 +314,20 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     }
 
     /// The search text (matched without case against every shown text).
+    /// The words non-text values are shown in.
+    pub fn words(&self) -> &Words {
+        &self.words
+    }
+
+    /// Show non-text values in `words` (the language shown); a change reads every row again, so the
+    /// filter, the groups and the sort follow the language.
+    pub fn set_words<S: TableSource<Key = K>>(&mut self, src: &S, words: Words) {
+        if words != self.words {
+            self.words = words;
+            self.rebuild(src);
+        }
+    }
+
     pub fn set_query<S: TableSource<Key = K>>(&mut self, src: &S, query: &str) {
         let q = query.trim().to_lowercase();
         if q != self.query {

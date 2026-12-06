@@ -24,7 +24,7 @@ pub(crate) mod view_model;
 
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
-pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width};
+pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width, Words};
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
 
@@ -33,6 +33,45 @@ use {crate::tokens::Icon, crate::tokens::line, crate::tokens::size, crate::token
 
 use crate::prim::{self, Chip, Field, FieldKind, Kind};
 use {crate::color, crate::icons};
+
+/// The editor of a [`Editor::Choice`] cell: a pick from the list commits at once; Up and Down step
+/// through the words; Enter commits, Esc reverts, Tab commits and moves on. The keys come to the table
+/// (`table`, which keeps focus while a cell is edited); the edit ends unchanged when the table loses
+/// focus with the list closed. Returns how the edit ended.
+fn choice_editor<K>(
+    ui: &mut Ui, e: &mut CellEdit<K>, words: &'static [&'static str], label: &str, width: f32, table: Id,
+) -> Option<(bool, bool, bool)> {
+    let none = crate::i18n::t(ui.ctx(), "none");
+    let shown: Vec<&str> = words.iter().map(|w| if w.is_empty() { none } else { crate::i18n::t(ui.ctx(), w) }).collect();
+    let mut at = words.iter().position(|w| w.eq_ignore_ascii_case(e.text.trim())).unwrap_or(0);
+    let resp = crate::control::Select::new(&mut at, &shown, label).width(width).show(ui);
+    if std::mem::take(&mut e.focus) {
+        ui.memory_mut(|m| m.request_focus(table));
+        return None;
+    }
+    if resp.changed() {
+        e.text = words.get(at).copied().unwrap_or_default().to_string();
+        return Some((true, false, true));
+    }
+    if !ui.memory(|m| m.has_focus(table)) {
+        return (!egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp))).then_some((false, false, false));
+    }
+    let (up, down, enter, esc, tab) = ui.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::NONE, Key::ArrowUp),
+            i.consume_key(Modifiers::NONE, Key::ArrowDown),
+            i.consume_key(Modifiers::NONE, Key::Enter),
+            i.consume_key(Modifiers::NONE, Key::Escape),
+            i.consume_key(Modifiers::NONE, Key::Tab),
+        )
+    });
+    if up || down {
+        let n = words.len().max(1);
+        let next = if down { (at + 1) % n } else { (at + n - 1) % n };
+        e.text = words.get(next).copied().unwrap_or_default().to_string();
+    }
+    (enter || esc || tab).then_some((!esc, tab, true))
+}
 
 /// What an empty table says unless its owner gives its own words.
 const NOTHING: &str = "Nothing to list.";
@@ -217,6 +256,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The keyboard while the table has focus and no cell is being edited.
     fn keys<S: TableSource<Key = K>>(&mut self, ui: &Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
+        let (left, right) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
         let (up, down, enter, f2, tab, all, shift, esc) = ui.input(|i| {
             (
                 i.key_pressed(Key::ArrowUp),
@@ -246,6 +286,16 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.refusal = None;
         }
         let Some(k) = self.selection.cursor() else { return };
+        // Left folds the cursor's tree row, Right unfolds it (as a click on its chevron).
+        if left || right {
+            let fold = src.columns().iter().find_map(|c| match src.cell(k, c.id) {
+                Cell::Tree { open: Some(open), .. } if open == left => Some(c.id),
+                _ => None,
+            });
+            if let Some(col) = fold {
+                out.push(TableEvent::Button { key: k, col, index: 0 });
+            }
+        }
         let col = self.cursor_col.or_else(|| src.columns().first().map(|c| c.id));
         if tab {
             let from = col.unwrap_or(ColumnId(0));
@@ -321,7 +371,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows shown, as CSV (the toolbar's Export CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
-        export::csv(src, src.columns(), &keys)
+        export::csv(src, src.columns(), &keys, self.view.words())
     }
 
     /// The toolbar: search, chips, group, export, the row count.
@@ -356,6 +406,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if !self.built {
             self.update(src, Changed::All);
         }
+        self.view.set_words(src, Words::shown(ui.ctx()));
         if self.toolbar {
             self.show_toolbar(ui, src, &mut out);
         }
@@ -402,6 +453,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
         let s = crate::SHELL;
         let cols = src.columns().to_vec();
+        // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
+        // so a longer heading in another language is not cut off.
+        let heading = |c: &Column| {
+            let title = crate::i18n::t(ui.ctx(), c.title);
+            let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(s.text_2));
+            (g.size().x + 2.0 * space::M + size::ICON).ceil()
+        };
+        let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut builder = egui_extras::TableBuilder::new(ui)
             .id_salt(self.id)
@@ -410,10 +469,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
-        for c in &cols {
+        for (c, start) in cols.iter().zip(&starts) {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
-                Width::Initial(w) => egui_extras::Column::initial(w).at_least(space::XXL).resizable(true).clip(true),
+                Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
                 Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).clip(true),
             });
         }
@@ -544,7 +603,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("row", k)));
                                     // The label is made only when accessibility asks for it.
-                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k)));
+                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
                                     row_resp = Some(resp);
                                 }
                                 let hovered = row_resp.as_ref().is_some_and(Response::contains_pointer);
@@ -576,25 +635,31 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                                 .max_rect(rect.shrink2(vec2(space::XXS, 0.0)))
                                                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
                                         );
-                                        let resp =
-                                            Field::new(&mut e.text, FieldKind::Text, &label).width(rect.width() - 2.0 * space::XXS).show(&mut child);
-                                        if std::mem::take(&mut e.focus) {
-                                            resp.request_focus();
-                                        } else if resp.lost_focus() || !resp.has_focus() && !resp.gained_focus() {
-                                            let (enter, esc, tab) =
-                                                ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape), i.key_pressed(Key::Tab)));
-                                            ui.input_mut(|i| {
-                                                i.consume_key(Modifiers::NONE, Key::Enter);
-                                                i.consume_key(Modifiers::NONE, Key::Escape);
-                                                i.consume_key(Modifiers::NONE, Key::Tab);
-                                            });
-                                            edit_end = Some((!esc, tab, enter || esc || tab));
+                                        if let ColumnKind::Set(Editor::Choice(words)) = c.kind {
+                                            edit_end = choice_editor(&mut child, e, words, &label, rect.width() - 2.0 * space::XXS, self.id);
+                                        } else {
+                                            let resp = Field::new(&mut e.text, FieldKind::Text, &label)
+                                                .width(rect.width() - 2.0 * space::XXS)
+                                                .show(&mut child);
+                                            if std::mem::take(&mut e.focus) {
+                                                resp.request_focus();
+                                            } else if resp.lost_focus() || !resp.has_focus() && !resp.gained_focus() {
+                                                let (enter, esc, tab) =
+                                                    ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape), i.key_pressed(Key::Tab)));
+                                                ui.input_mut(|i| {
+                                                    i.consume_key(Modifiers::NONE, Key::Enter);
+                                                    i.consume_key(Modifiers::NONE, Key::Escape);
+                                                    i.consume_key(Modifiers::NONE, Key::Tab);
+                                                });
+                                                edit_end = Some((!esc, tab, enter || esc || tab));
+                                            }
                                         }
                                     }
                                 } else {
                                     let cell = src.cell(k, c.id);
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
-                                    match cells::draw(ui, rect, &cell, c.align, at_cursor) {
+                                    let id = self.id.with(("cell", k, c.id));
+                                    match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
                                         Some(cells::Hit::Go) => goto = Some((k, c.id)),
                                         Some(cells::Hit::Button(index)) => button = Some((k, c.id, index)),
                                         None => {}

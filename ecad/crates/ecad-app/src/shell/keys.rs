@@ -11,7 +11,7 @@
 //! prompts: its keywords are typed letters).
 
 use crate::commands::actions::{self, Key as ActionKey};
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use crate::shell::app::App;
@@ -167,7 +167,7 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         let wanted = (k == ActionKey::CtrlV || selection) && (m != Modifiers::NONE || over_main);
         // F2 over the page with nothing selected says what it needs rather than doing nothing.
         if k == ActionKey::F2 && over_main && !selection && take(m, key) {
-            t.refuse(i18n::t(a.label), i18n::t("Select a device first: F2 edits its tag.").to_string(), None);
+            t.refuse(crate::text::label(a.label), tr!("shell.keys.select_a_device_first_f2_edits").to_string(), None);
             continue;
         }
         // Backspace deletes too on macOS (as CADCraft's command line did).
@@ -185,11 +185,11 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         // F2 edits a device's tag: anything else selected (a wire, a text) is told so, and no
         // device picking starts.
         if k == ActionKey::F2 && target.as_ref().is_none_or(|x| x.kind != ecad_electrical::devices::kinds::ObjectKind::Device) {
-            t.refuse(i18n::t(a.label), i18n::t("Select a device first: F2 edits its tag.").to_string(), target.as_ref());
+            t.refuse(crate::text::label(a.label), tr!("shell.keys.select_a_device_first_f2_edits").to_string(), target.as_ref());
             continue;
         }
         match t.run_action(a, target.as_ref(), None) {
-            Err(why) => t.refuse(i18n::t(a.label), why.to_string(), target.as_ref()),
+            Err(why) => t.refuse(crate::text::label(a.label), why.to_string(), target.as_ref()),
             Ok(()) if k == ActionKey::F2 => go_to_tag(t),
             Ok(()) => {}
         }

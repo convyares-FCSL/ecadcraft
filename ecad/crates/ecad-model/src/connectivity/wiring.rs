@@ -104,6 +104,27 @@ pub struct PotentialDef {
     /// What feeds it, when typed; never inferred from the name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<super::supply::Supply>,
+    /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
+    /// no kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PotentialKind>,
+    /// The device that feeds it, when typed: nets of this potential that reach no source on their own
+    /// wires are fed by it. A device since deleted feeds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fed_by: Option<crate::DeviceId>,
+}
+
+crate::word_enum! {
+    /// What a potential is in a circuit.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum PotentialKind {
+        /// It carries current out to loads (`L1`, `24V`).
+        Line,
+        /// It carries current back (`N`, `0V`): never walked from a source.
+        Return,
+        /// Protective earth (`PE`): never walked from a source.
+        Earth,
+    }
 }
 
 /// The defaults-registry key choosing the wire type for the project or the
@@ -199,22 +220,22 @@ pub const COLOUR_STYLE_WORDS: &[&str] = <ColourWords as crate::naming::words::Wo
 /// The most digits a sequence is padded to.
 pub const MAX_DIGITS: u8 = 6;
 
-fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDef {
-    PotentialDef { name, prefix: Some(prefix), numbered, supply: None }
+fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
+    PotentialDef { name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
 }
 
-/// The default potentials table (IEC 60445 and 60204-1 practice). Their colours and cross-sections are the
+/// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
 /// built-in wire categories'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
-        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true),
-        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true),
-        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true),
-        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true),
-        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true),
-        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false),
-        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true),
-        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true),
+        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true, PotentialKind::Line),
+        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true, PotentialKind::Line),
+        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true, PotentialKind::Line),
+        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true, PotentialKind::Line),
+        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true, PotentialKind::Return),
+        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false, PotentialKind::Earth),
+        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true, PotentialKind::Line),
+        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true, PotentialKind::Return),
     ]
 }
 

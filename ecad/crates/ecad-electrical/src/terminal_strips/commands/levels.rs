@@ -308,6 +308,7 @@ pub(crate) fn plan_toposition(
             key: Some(PointKey::Level { level: 1, io: Some(LevelIo::In) }),
             accepts: Default::default(),
             protective_earth: false,
+            role: None,
         },
     });
     ops.push(Op::AddConnectionPoint {
@@ -318,6 +319,7 @@ pub(crate) fn plan_toposition(
             key: Some(PointKey::Level { level: 1, io: Some(LevelIo::Out) }),
             accepts: Default::default(),
             protective_earth: false,
+            role: None,
         },
     });
     // The device's points by key: `1` → in, `2` → out.

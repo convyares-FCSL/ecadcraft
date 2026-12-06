@@ -41,7 +41,9 @@ pub use crate::document::doc::cable::{Cable, Core, CoreLabel, CorePosition, MAX_
 pub use crate::document::doc::definition::{
     Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
 };
-pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel};
+pub use crate::document::doc::device::{
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,
+};
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
     Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page, Primitive,

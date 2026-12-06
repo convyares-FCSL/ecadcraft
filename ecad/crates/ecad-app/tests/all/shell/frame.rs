@@ -14,7 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn at(state: &ShellState, w: f32, h: f32) -> layout::Slots {
-    layout::layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(w, h)), state, false)
+    layout::layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(w, h)), state)
 }
 
 fn size(r: Rect) -> (f32, f32) {
@@ -93,7 +93,7 @@ fn harness() -> Harness<'static, App> {
 #[test]
 fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     let mut h = harness();
-    for label in [top_bar::PROJECT_MENU, top_bar::SEARCH, top_bar::AGENT_PILL, top_bar::HELP, status_bar::SAVE_STATE, status_bar::PAGE_WELL] {
+    for label in [top_bar::PROJECT_MENU, top_bar::SEARCH, "Agent access off", top_bar::HELP, status_bar::SAVE_STATE, status_bar::PAGE_WELL] {
         assert!(h.query_by_label_contains(label).is_some(), "{label}");
     }
     for g in tool_strip::GROUPS {

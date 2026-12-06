@@ -11,6 +11,7 @@
 //! - [`tools`]: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`).
 //! - [`bridge`]: the words both ends of the live bridge share.
 //! - [`access`]: the per-user agent access preference.
+//! - [`session`]: `agentsession`, the person's controls of the agent session the window shows.
 //!
 //! Excluded: the MCP protocol and its server (`ecad-mcp`, over `cadcraft-mcp`), the bridge's
 //! transport, launching the window, and anything a host shows.
@@ -19,6 +20,7 @@ pub mod access;
 pub mod bridge;
 pub mod gate;
 pub mod policy;
+pub mod session;
 pub mod tools;
 pub(crate) mod upstream;
 

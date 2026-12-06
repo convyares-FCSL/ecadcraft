@@ -1,0 +1,28 @@
+[package]
+name = "ecad-solidcraft-plugin"
+description = "The SolidCraft plugin of ECAD's panel link: builds a panel in 3D from a panel exchange file and draws it back with its drawing map."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# `cdylib` is the WebAssembly module wrapped into the component; `rlib` lets the tests use the code natively.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+# The guest bindings exist only in the WebAssembly build.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = "0.64"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

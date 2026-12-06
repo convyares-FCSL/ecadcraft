@@ -35,8 +35,14 @@ serde = { workspace = true }
 cadcraft-mcp = { path = "../../../crates/mcp" }
 egui = { version = "0.37", default-features = false }
 log = "0.4"
+# `tr!`: a message id checked at build time against `locales/en.json`.
+ecad-text-macros = { path = "../../crates/ecad-text-macros" }
 # The default host's UTC times (house rule: time goes through chrono); no clock of its own.
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+
+[build-dependencies]
+# Folds `locales/pending/*.json` into one file the catalogs read.
+serde_json = { workspace = true }
 
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).

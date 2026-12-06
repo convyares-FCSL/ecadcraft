@@ -11,8 +11,8 @@
 //! Update map: none. The folders, the numbers and the suggested start are read when the dialog
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::{FolderId, GenKind};
+use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
@@ -149,18 +149,18 @@ impl AddPage {
     /// The dialog, each frame.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Out> {
         let blocked = if self.read_only {
-            Some(i18n::t("The project is read-only."))
+            Some(tr!("inspector.checks_tab.the_project_is_read_only"))
         } else if self.where_to() == Place::NewFolder && self.folder_name.trim().is_empty() {
-            Some(i18n::t("Name the new folder first."))
+            Some(tr!("pages.add_page.name_the_new_folder_first"))
         } else {
             None
         };
-        let shown = Dialog::new(egui::Id::unique(DIALOG_ID), i18n::t("Add to project"), DIALOG_ID).small().show(
+        let shown = Dialog::new(egui::Id::unique(DIALOG_ID), tr!("pages.add_page.add_to_project"), DIALOG_ID).small().show(
             ctx,
             |ui| self.body(ui),
             |ui| {
-                let add = action(ui, i18n::t("Add page"), Kind::Primary, ADD, blocked).clicked();
-                let cancel = action(ui, i18n::t("Cancel"), Kind::Secondary, CANCEL, None).clicked();
+                let add = action(ui, tr!("pages.add_page.add_page"), Kind::Primary, ADD, blocked).clicked();
+                let cancel = action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, CANCEL, None).clicked();
                 (add, cancel)
             },
         );
@@ -178,25 +178,25 @@ impl AddPage {
     fn body(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
         let kinds: Vec<&str> = OFFERS.iter().map(|o| o.label()).collect();
-        prim::property_row(ui, i18n::t("Page"), |ui| {
+        prim::property_row(ui, tr!("cables.detail.page"), |ui| {
             changed |= Select::new(&mut self.offer, &kinds, KIND).width(FIELD_WIDTH).show(ui).changed();
         });
-        let mut places: Vec<String> = vec![i18n::t("No folder").to_string()];
+        let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
-        places.push(i18n::t("New folder…").to_string());
+        places.push(tr!("pages.add_page.new_folder").to_string());
         let places: Vec<&str> = places.iter().map(String::as_str).collect();
-        prim::property_row(ui, i18n::t("Folder"), |ui| {
+        prim::property_row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
             changed |= Select::new(&mut self.place, &places, PLACE).width(FIELD_WIDTH).show(ui).changed();
         });
         if self.where_to() == Place::NewFolder {
-            prim::property_row(ui, i18n::t("Folder name"), |ui| {
-                TextEntry::new(&mut self.folder_name, FOLDER_NAME).placeholder(i18n::t("Reports")).width(FIELD_WIDTH).show(ui);
+            prim::property_row(ui, tr!("pages.project_panel.folder_name"), |ui| {
+                TextEntry::new(&mut self.folder_name, FOLDER_NAME).placeholder(tr!("shell.reports")).width(FIELD_WIDTH).show(ui);
             });
-            prim::property_row(ui, i18n::t("Start number"), |ui| {
+            prim::property_row(ui, tr!("pages.add_page.start_number"), |ui| {
                 changed |= TextEntry::new(&mut self.folder_start, FOLDER_START).width(FIELD_WIDTH).show(ui).changed();
             });
         }
-        prim::property_row(ui, i18n::t("Page number"), |ui| {
+        prim::property_row(ui, tr!("pages.project_panel.page_number"), |ui| {
             TextEntry::new(&mut self.number, NUMBER).width(FIELD_WIDTH).show(ui);
         });
         if let Some(e) = &self.error {
@@ -214,7 +214,7 @@ pub fn offer_for(tab: crate::shell::ListsView) -> usize {
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
         ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires | ListsView::Checks => GenKind::Contents,
+        ListsView::Wires | ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     OFFERS.iter().position(|o| o.kind == kind).unwrap_or(0)
 }
@@ -310,6 +310,6 @@ impl crate::shell::app::App {
         }
         let res = self.run_value("newpage", v)?;
         let shown = ecad_engine::commands::reply::new_page(&res).map(|r| r.number).unwrap_or_default();
-        Ok(i18n::format("Added page {number} ({name}).", &[("number", shown), ("name", offer.label().to_string())]))
+        Ok(tr!("shell.new_page.added_page_number_name", number = shown, name = offer.label().to_string()))
     }
 }

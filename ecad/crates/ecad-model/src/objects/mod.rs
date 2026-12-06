@@ -1,10 +1,12 @@
-//! The objects on pages: devices, PLC, wires, routes, aids, panel layout, underlays, title blocks, styles.
+//! The objects on pages: devices, PLC, wires, routes, aids, panel layout, power values, underlays, title blocks,
+//! styles.
 
 pub mod aid;
 pub mod devices;
 pub mod loose_part;
 pub mod panel;
 pub mod plc;
+pub mod power;
 pub(crate) mod role;
 pub mod route;
 pub mod styles;

@@ -18,14 +18,17 @@ the other areas are `pub` only for this crate's tests and the agent-bridge tests
   login name, file manager, clock).
 - `commands/`: the action table, what the app runs, the Tool Sets tab.
 - `inspector/`: the right panel. `canvas/`: the page canvas. `pages/`: the Project panel's page list and previews.
-- `workspace/`, `devices/`, `cables/`, `wires/`, `terminal_strips/`, `plc/`, `references/`, `checks/`, `reports/`,
+- `workspace/`, `devices/`, `cables/`, `wires/`, `power/`, `terminal_strips/`, `plc/`, `references/`, `checks/`, `reports/`,
   `publish/`: one screen area each.
 - `title_blocks/`, `library/`: the title-block editor and the symbol library.
 - `history/`, `settings/`, `agent/`, `developer/`: History, Settings, live agent access (off by default),
   the Developer section and the read-only debugger.
+- `text.rs`, `locales/`, `languages.rs`: on-screen messages by id (`tr!`) in the language shown, their
+  catalogs (`en.json`, `fr.json`, `de.json`, pending files) and the interface languages; see
+  [`docs/developer/localization.md`](../../docs/developer/localization.md).
 
 ## Must not depend on
-App rules: Core, Engine and UI kit crates, `cadcraft-ui-egui`, `eframe` and `egui`. Never
+App rules: Core, Engine and UI kit crates, `ecad-text-macros`, `cadcraft-ui-egui`, `eframe` and `egui`. Never
 `cadcraft-engine` directly (go through `ecad-engine`), and no Programs or Dev crate (except
 through a `dev` feature). Panels and dialogs use only `ecad-widgets` components for values.
 

@@ -1,0 +1,133 @@
+# Localization
+
+How ECAD's on-screen text is translated: the catalogs, the `tr!` macro, pending files and the review sheet.
+The interface language itself is chosen in Settings ▸ Appearance (see `docs/user/projects.md`).
+
+## Messages and catalogs
+
+Every message has a stable id, dotted and grouped by area: `settings.appearance.language`,
+`devices.panel.title`, `cmd.<command id>` for a command's label, `prompt.<tool>.<step>` for a tool prompt.
+The catalogs live in `crates/ecad-app/locales/`:
+
+| File | Holds |
+| --- | --- |
+| `en.json` | The source: id → English. Every id is here. |
+| `fr.json`, `de.json` | id → translation. A missing one shows in English. |
+| `fr.status.json`, `de.status.json` | Per id: `status` (`draft` or `checked`), the checker's `note`, and `en`, the English the translation was made or checked against. A translation whose English has changed since shows as stale. |
+| `pending/*.json` | New messages from one pull request, `{locale: {id: text}}`. |
+| `rekey-map.json` | The English each id was made from by the re-key tool, so a re-run gives the same text the same id, and English-keyed reads know which id to take when two share a text. |
+
+A message is a text with `{placeholders}`, or a plural, `{"one": "{n} page", "other": "{n} pages"}`, whose
+form is picked by the language's plural rule (French uses "one" for 0 and 1, German for 1 only).
+
+## Reading a message in code
+
+- `tr!("area.name")` gives the message in the language shown. `tr!("pages.count", n = pages.len())` fills
+  placeholders, as `name = value` pairs. The macro (crate `ecad-text-macros`) reads `en.json` and the
+  pending files while `ecad-app` compiles: an unknown id, a missing or extra placeholder, or a plural without
+  `n` stops the build at the call, naming the nearest id.
+- `ecad_app::text::by_id(id)` reads a message whose id is built at run time (a table row). The catalog tests
+  check those ids.
+- `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
+  is found by its English in `en.json` (`format_label` and `count_label` likewise). Where two ids share
+  an English text (a word with two meanings), `rekey-map.json` says which one English-keyed reads take.
+- ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
+  English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
+  engine.
+  A command's label is a message `cmd.<command id>` (a test lists any that are missing); a new command
+  adds its label to a pending file.
+
+The language is set around each frame (`text::scope`), for ECAD's text and CADCraft's lookup together.
+
+## Why the macro is a crate of its own
+
+Checking ids at build time is what makes a typo a build error instead of a word that silently shows its id.
+That check needs a procedural macro, and a procedural macro must live in a crate of its own, so `tr!` is in
+`ecad-text-macros`, in the **Macro** layer (`architecture.md`). The layer keeps it small and apart: it depends
+on no workspace crate and only on `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call
+`tr!` depend on it. `cargo xtask layers` checks both.
+
+A procedural macro is not told when a file it read changes. `ecad-app` tracks the catalog itself: `text.rs`
+embeds `en.json` with `include_str!`, and `build.rs` names `locales/` with `rerun-if-changed`, so editing
+`en.json` or a pending file rebuilds `ecad-app` and checks every `tr!` again. The macro crate's doctests show a
+good call compiling and a bad id or placeholder failing to compile.
+
+## Adding or changing a message
+
+1. **New message:** add it to a pending file of your own, named after your branch:
+   `locales/pending/<branch>.json`, `{"en": {"area.name": "English"}}`. Add French and German only if you
+   have them; they arrive as drafts. Parallel pull requests never edit the same file, so they never conflict.
+2. **Changed English:** edit `en.json` directly. The translations become stale and show in the report.
+3. On `dev`, someone runs `cargo xtask i18n fold-pending` by hand. It moves pending messages into the
+   catalogs (translations as drafts) and deletes the files. Never in a pull request, and CI never runs it.
+
+Feature pull requests add English only. Translations go through the review sheet.
+
+## The re-key tool
+
+`cargo xtask i18n rekey [--dry-run]` turns English-keyed lookups into ids. In `ecad-app`, a lookup handed a
+literal (`i18n::t("Search")`, `i18n::format("Page {n}", &[…])`, `i18n::count(n, "{n} page", "{n} pages")`)
+becomes `tr!`; one handed a const or a field becomes `text::label` (or `format_label`, `count_label`). English
+kept as data (consts, `label: "…"` fields, the UI kit's own lookups, tool prompts) gets an id in `en.json`
+without a code change. An id is the file's area and a slug of the English (`cables.editor.add_core`); one
+English text has one id. Run it again after merging work that still looks text up by English: only the new
+text changes. Each run is its own commit.
+
+## Checking the screens
+
+Headless tests in `ecad-app` (`settings::languages`) draw the app in French and German:
+
+- one opens the frame, every tool strip flyout, the Project menu, the + Page list and every Settings section,
+  and fails on any word drawn there (a widget's name or painted text) that is an English message with a
+  translation of its own. A new screen with words that skip `tr!` or `text::label` shows up here, whatever the
+  guard could see;
+- one opens Project ▸ Reports on the demo project and does the same for the report list, each report's preview
+  and its right panel, and also fails on a preview column heading with no message at all (the CSV keeps the
+  English headings; only the screen translates them);
+- one checks that every label in the tool strip and the inspector's rail fits inside it and clear of a flyout's
+  corner mark, and one that the Book's foot shows every button whole.
+
+`settings::catalogs` checks every translation form by form against its English: the same placeholders (the
+form for one may leave `{n}` out), the same number of plural forms, and no brace left open or stray, so a
+broken placeholder cannot reach the screen as typed text.
+
+English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
+text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the
+app's own English tables (the report list, the Shortcuts list, the agent access modes) are in `en.json` like any
+other message, and the app reads them with `text::label` where it draws them. The UI kit's own words (a toggle
+cell's yes and no, its accessible names) are messages too; the kit looks them up through the translator the app
+installs (`ecad_widgets::i18n`). A name the person gave (a renamed page type, a project's name) has no message, so
+it shows as written.
+
+## Room for longer words
+
+French and German words are often longer than the English. The layout makes room rather than cut them: the tool
+strip and the rail widen to their widest label in the language shown, form labels (`ecad_widgets::panel::label`)
+wrap onto more lines and the row grows, a panel's header title steps down a type size when its buttons leave
+less room, the Book's foot takes a second line when its buttons need one, and the Settings list's Back row
+wraps beside its key cap. A strip or rail label that still does not fit its button (a window too small for the
+wider bar) steps down a type size, and the strip leaves the flyout's corner mark room on both sides of a label. A
+form label made of one word wider than the label column steps down a type size so it is not broken inside the
+word, and a table column starts at least as wide as its heading. Don't shorten the English, and don't
+abbreviate a translation to fit.
+
+## Translations and the review sheet
+
+| Command | Does |
+| --- | --- |
+| `cargo xtask i18n report [--lang fr] [--all]` | Per language: English messages, translated, draft, checked, stale, missing, and translations English no longer has. Never fails. |
+| `cargo xtask i18n export --lang fr [--out PATH] [--csv]` | The review sheet: id, English, translation, status, checker comment, where it is used, what must be kept. `.xlsx` by default; `--csv` writes UTF-8 CSV with a `sep=,` line for Excel. |
+| `cargo xtask i18n import --lang fr PATH [--dry-run]` | The checked sheet back in, matched on id. A row that loses a placeholder, a device tag (`-K1`), a shortcut (`Ctrl+K`), the closing `…` or an edge space is refused and listed. |
+| `cargo xtask i18n fold-pending [--dry-run]` | Folds the pending files into the catalogs (see above). |
+
+A checker sets a row's status to `checked` when they agree with it. Every first-pass translation is a draft
+until then. The words translators use are in `docs/reference/translation-glossary.md`.
+
+## Rules for translations
+
+- Keep `{placeholders}`, device tags and references (`-K1`, `-X01:3`, `105/B3`), shortcuts, units, file
+  names, command words a person types and the options in a tool prompt's square brackets as written.
+- Use the usual IEC wording in each language, in our own words. Never copy another product's
+  translations, and put no values from standards' tables in a translation.
+- A word with two meanings in English gets two ids, one per meaning (see the translation glossary): give
+  the call sites of the second meaning a new id of their own with `tr!`.

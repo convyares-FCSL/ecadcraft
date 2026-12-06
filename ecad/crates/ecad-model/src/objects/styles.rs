@@ -20,6 +20,7 @@ use crate::naming::id::{LibraryId, StandardId};
 
 pub mod cable;
 pub mod frame;
+pub mod heat;
 pub(crate) mod location;
 pub mod page;
 pub mod rating;
@@ -28,6 +29,7 @@ pub mod wire;
 
 pub use cable::CableType;
 pub use frame::FrameStyle;
+pub use heat::HeatTransferEntry;
 pub use location::LocationStyle;
 pub use page::PageType;
 pub use rating::RatingTable;
@@ -91,6 +93,8 @@ crate::word_enum! {
     pub enum StyleCatalogue {
         Cable,
         Frame,
+        #[strum(serialize = "heattransfer")]
+        HeatTransfer,
         Location,
         Page,
         #[strum(serialize = "ratingtable")]
@@ -245,6 +249,7 @@ impl StyleRecord {
             StyleBody::Cable(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -259,6 +264,8 @@ impl StyleRecord {
 pub enum StyleBody {
     Cable(CableType),
     Frame(FrameStyle),
+    #[serde(rename = "heattransfer")]
+    HeatTransfer(HeatTransferEntry),
     Location(LocationStyle),
     Page(PageType),
     #[serde(rename = "ratingtable")]
@@ -276,6 +283,7 @@ impl StyleBody {
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
             StyleCatalogue::Page => StyleBody::Page(PageType::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
+            StyleCatalogue::HeatTransfer => StyleBody::HeatTransfer(HeatTransferEntry::default()),
             StyleCatalogue::Text => StyleBody::Text(TextStyle::default()),
             StyleCatalogue::Wire => StyleBody::Wire(WireType::default()),
         }
@@ -289,6 +297,7 @@ impl StyleBody {
             StyleBody::Location(_) => StyleCatalogue::Location,
             StyleBody::Page(_) => StyleCatalogue::Page,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
+            StyleBody::HeatTransfer(_) => StyleCatalogue::HeatTransfer,
             StyleBody::Text(_) => StyleCatalogue::Text,
             StyleBody::Wire(_) => StyleCatalogue::Wire,
         }
@@ -300,6 +309,7 @@ impl StyleBody {
             StyleBody::Cable(c) => c.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::HeatTransfer(h) => h.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Location(l) => l.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Text(t) => t.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Frame(f) => f.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -313,6 +323,7 @@ impl StyleBody {
             StyleBody::Cable(c) => *c == CableType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
+            StyleBody::HeatTransfer(h) => *h == HeatTransferEntry::default(),
             StyleBody::Location(l) => *l == LocationStyle::default(),
             StyleBody::Text(t) => *t == TextStyle::default(),
             StyleBody::Frame(f) => *f == FrameStyle::default(),
@@ -332,6 +343,7 @@ impl StyleBody {
             StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -345,6 +357,7 @@ impl StyleBody {
             StyleBody::Cable(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -358,6 +371,7 @@ impl StyleBody {
             StyleBody::Cable(_)
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -372,6 +386,7 @@ impl StyleBody {
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Wire(_) => None,
         }
@@ -385,6 +400,7 @@ impl StyleBody {
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
+            | StyleBody::HeatTransfer(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_) => None,
         }

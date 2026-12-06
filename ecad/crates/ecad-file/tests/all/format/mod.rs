@@ -8,6 +8,7 @@ mod laws;
 mod links_user_fields;
 mod page_records;
 mod panel_records;
+mod point_role_records;
 mod project_display;
 mod records;
 mod routes_and_positions;

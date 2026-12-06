@@ -12,7 +12,8 @@ never shipped.
   `tokio` and `rayon`, dev tools apart), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
   text through the lookup), `src/drawn_text.rs`,
   `src/errors.rs` (typed errors), `src/readme.rs` (a README per crate whose Contents names real files), and
-  the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no history in the comments of
+  the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but the
+  SolidCraft plugin's generated glue, no history in the comments of
   `src/` or `defaults/*.toml`).
 - `patches`: files changed outside `ecad/` must be listed in `UPSTREAM-PATCHES.md`.
 - `lint`, `ci`: fmt, clippy, tests (slow set included), layers, patches (the QA gate's run).

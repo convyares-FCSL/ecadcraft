@@ -16,8 +16,8 @@
 //! the log.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
 use ecad_engine::ProjectError;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -75,15 +75,15 @@ impl View {
 
     fn title(self) -> &'static str {
         match self {
-            View::Selection => i18n::t("Selection"),
-            View::Model => i18n::t("Model"),
-            View::Definitions => i18n::t("Definitions"),
-            View::History => i18n::t("History"),
-            View::Persistence => i18n::t("Persistence"),
-            View::Storage => i18n::t("Storage"),
-            View::Branches => i18n::t("Branches"),
-            View::Diagnostics => i18n::t("Diagnostics"),
-            View::Checks => i18n::t("Checks"),
+            View::Selection => tr!("developer.debugger.selection"),
+            View::Model => tr!("developer.debugger.model"),
+            View::Definitions => tr!("developer.debugger.definitions"),
+            View::History => tr!("developer.debugger.history"),
+            View::Persistence => tr!("developer.debugger.persistence"),
+            View::Storage => tr!("developer.debugger.storage"),
+            View::Branches => tr!("developer.debugger.branches"),
+            View::Diagnostics => tr!("developer.debugger.diagnostics"),
+            View::Checks => tr!("cables.list.checks"),
         }
     }
 }
@@ -202,7 +202,7 @@ fn now() -> String {
 }
 
 fn json_text(v: &serde_json::Value) -> String {
-    let mut s = serde_json::to_string_pretty(v).unwrap_or_else(|e| i18n::format("(cannot show: {e})", &[("e", e.to_string())]));
+    let mut s = serde_json::to_string_pretty(v).unwrap_or_else(|e| tr!("developer.debugger.cannot_show_e", e = e.to_string()));
     if s.len() > MAX_JSON {
         let mut cut = MAX_JSON;
         while !s.is_char_boundary(cut) {
@@ -217,7 +217,7 @@ fn json_text(v: &serde_json::Value) -> String {
 fn author(a: &Author) -> String {
     match a {
         Author::User => "user".into(),
-        Author::Agent(n) => i18n::format("agent {n}", &[("n", n.to_string())]),
+        Author::Agent(n) => tr!("developer.debugger.agent_n", n = n.to_string()),
     }
 }
 
@@ -346,14 +346,12 @@ impl Debugger {
                 let r = resolve(&snap.doc, m);
                 self.focus = r.ids;
                 self.focus_from =
-                    i18n::format("handle {handle} ({entity})", &[("handle", sel.handle.hex().to_string()), ("entity", sel.entity.to_string())]);
+                    tr!("developer.debugger.handle_handle_entity", handle = sel.handle.hex().to_string(), entity = sel.entity.to_string());
             }
             None => {
                 self.focus.clear();
-                self.focus_from = i18n::format(
-                    "handle {handle} ({entity}) is not an ECAD object",
-                    &[("handle", sel.handle.hex().to_string()), ("entity", sel.entity.to_string())],
-                );
+                self.focus_from =
+                    tr!("developer.debugger.handle_handle_entity_is_not_an", handle = sel.handle.hex().to_string(), entity = sel.entity.to_string());
             }
         }
         self.select_tx(None);
@@ -436,7 +434,7 @@ impl Debugger {
                     let (base, log, persisted) = (snap.base, self.log.clone(), snap.persisted);
                     self.jobs.spawn(at, move || checks::verify_store(&st, base, &log, persisted));
                 }
-                None => self.checks.push(Ran { check: failed("file", i18n::t("the project has no file yet").into()), time: now() }),
+                None => self.checks.push(Ran { check: failed("file", tr!("developer.debugger.the_project_has_no_file_yet").into()), time: now() }),
             },
             CheckKind::Index => match project.read(s, |p, _| (p.ledger.document().clone(), p.reference().clone(), p.ledger.head())) {
                 Ok((doc, idx, head)) => self.jobs.spawn(At { head, ..at }, move || checks::verify_index(&doc, &idx, head)),
@@ -459,43 +457,47 @@ impl Debugger {
     pub fn show(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         let mut action = None;
         ui.horizontal(|ui| {
-            prim::body(ui, i18n::t("ECAD debugger (read-only)"), false);
-            if ui.add(Button::new(i18n::t("Refresh")).small()).on_hover_text(i18n::t("Take a new snapshot now")).clicked() {
+            prim::body(ui, tr!("developer.debugger.ecad_debugger_read_only"), false);
+            if ui
+                .add(Button::new(tr!("developer.debugger.refresh")).small())
+                .on_hover_text(tr!("developer.debugger.take_a_new_snapshot_now"))
+                .clicked()
+            {
                 action = Some(Action::Refresh);
             }
-            if ui.add(Button::new(i18n::t("Close")).kind(Kind::Quiet).small()).clicked() {
+            if ui.add(Button::new(tr!("developer.debugger.close")).kind(Kind::Quiet).small()).clicked() {
                 action = Some(Action::Close);
             }
         });
         let Some(snap) = &self.snap else {
             let words = match &self.stale {
-                Some(e) => i18n::format("No snapshot yet: {e}", &[("e", e.to_string())]),
-                None => i18n::t("No snapshot yet.").to_string(),
+                Some(e) => tr!("developer.debugger.no_snapshot_yet_e", e = e.to_string()),
+                None => tr!("developer.debugger.no_snapshot_yet").to_string(),
             };
             prim::body(ui, &words, true);
             return action;
         };
         prim::body(
             ui,
-            &i18n::format(
-                "Snapshot: {snap} of \"{name}\", taken {taken} (#{builds}).",
-                &[
-                    ("snap", snap.label().to_string()),
-                    ("name", snap.name.to_string()),
-                    ("taken", self.taken.to_string()),
-                    ("builds", self.builds.to_string()),
-                ],
+            &tr!(
+                "developer.debugger.snapshot_snap_of_name_taken_taken",
+                snap = snap.label().to_string(),
+                name = snap.name.to_string(),
+                taken = self.taken.to_string(),
+                builds = self.builds.to_string()
             ),
             false,
         );
         prim::body(ui, &saved_summary(snap), false);
         if let Some(e) = &self.stale {
-            prim::note(ui, &i18n::format("Stale: {e}. Showing the snapshot above.", &[("e", e.to_string())]), Tone::Warning);
+            prim::note(ui, &tr!("developer.debugger.stale_e_showing_the_snapshot_above", e = e.to_string()), Tone::Warning);
         }
         // Nine views: a selector rather than a segmented choice (more than about five).
         let titles = View::ALL.map(View::title);
         let mut chosen = View::ALL.iter().position(|v| *v == self.view).unwrap_or(0);
-        prim::property_row(ui, i18n::t("View"), |ui| Select::new(&mut chosen, &titles, "ecad.debug.view").width(size::LABEL_COLUMN * 2.0).show(ui));
+        prim::property_row(ui, tr!("developer.debugger.view"), |ui| {
+            Select::new(&mut chosen, &titles, "ecad.debug.view").width(size::LABEL_COLUMN * 2.0).show(ui)
+        });
         if let Some(v) = View::ALL.get(chosen) {
             self.view = *v;
         }
@@ -533,11 +535,11 @@ impl Debugger {
     fn selection_view(&mut self, ui: &mut egui::Ui) {
         let Some(snap) = &self.snap else { return };
         if snap.active_page.is_none() {
-            prim::body(ui, i18n::t("The active drawing is not a page of the ECAD project."), true);
+            prim::body(ui, tr!("developer.debugger.the_active_drawing_is_not_a"), true);
             return;
         }
         if snap.selection.is_empty() {
-            prim::body(ui, i18n::t("Nothing is selected. Click objects in the drawing; they are listed here with their ECAD IDs."), true);
+            prim::body(ui, tr!("developer.debugger.nothing_is_selected_click_objects_in"), true);
             return;
         }
         let mut follow = None;
@@ -547,19 +549,18 @@ impl Debugger {
                     let r = resolve(&snap.doc, m);
                     format!("{} {} → {}", sel.entity, sel.handle.hex(), describe(&snap.doc, &r))
                 }
-                None => i18n::format(
-                    "{entity} {handle} → not an ECAD object",
-                    &[("entity", sel.entity.to_string()), ("handle", sel.handle.hex().to_string())],
-                ),
+                None => {
+                    tr!("developer.debugger.entity_handle_not_an_ecad_object", entity = sel.entity.to_string(), handle = sel.handle.hex().to_string())
+                }
             };
-            if ListRow::new(&text).show(ui).on_hover_text(i18n::t("Follow it into the model and the history")).clicked() {
+            if ListRow::new(&text).show(ui).on_hover_text(tr!("developer.debugger.follow_it_into_the_model_and")).clicked() {
                 follow = Some(i);
             }
         }
         if snap.selection_total > snap.selection.len() {
             prim::body(
                 ui,
-                &i18n::format("… and {count} more selected.", &[("count", (snap.selection_total - snap.selection.len()).to_string())]),
+                &tr!("developer.debugger.and_count_more_selected", count = (snap.selection_total - snap.selection.len()).to_string()),
                 true,
             );
         }
@@ -593,7 +594,11 @@ impl Debugger {
             }
         }
         if rows.is_empty() {
-            prim::body(ui, if definitions { i18n::t("No embedded definitions.") } else { i18n::t("Nothing matches.") }, true);
+            prim::body(
+                ui,
+                if definitions { tr!("developer.debugger.no_embedded_definitions") } else { tr!("developer.debugger.nothing_matches") },
+                true,
+            );
         }
         if let Some(id) = follow {
             self.follow_object(id);
@@ -605,24 +610,22 @@ impl Debugger {
         let head = snap.head;
         let where_ = match (&snap.file.path, snap.file.in_memory && snap.file.storage.is_some()) {
             (Some(p), _) => p.clone(),
-            (None, true) => i18n::t("the test store, in memory").into(),
-            (None, false) => i18n::t("no file yet").into(),
+            (None, true) => tr!("developer.debugger.the_test_store_in_memory").into(),
+            (None, false) => tr!("developer.debugger.no_file_yet").into(),
         };
         prim::note(
             ui,
-            &i18n::format(
-                "Saved durably ({place}): transactions 1–{persisted}.",
-                &[("place", where_.to_string()), ("persisted", snap.persisted.to_string())],
-            ),
+            &tr!("developer.debugger.saved_durably_place_transactions_1", place = where_.to_string(), persisted = snap.persisted.to_string()),
             Tone::Ok,
         );
         let c = snap.state_counts();
         if c.unconfirmed > 0 {
             prim::note(
                 ui,
-                &i18n::format(
-                    "Written but not confirmed durable (Save confirms them): transactions {saved}–{unconfirmed}.",
-                    &[("saved", (c.saved + 1).to_string()), ("unconfirmed", (c.saved + c.unconfirmed).to_string())],
+                &tr!(
+                    "developer.debugger.written_but_not_confirmed_durable_save",
+                    saved = (c.saved + 1).to_string(),
+                    unconfirmed = (c.saved + c.unconfirmed).to_string()
                 ),
                 Tone::Warning,
             );
@@ -630,27 +633,24 @@ impl Debugger {
         if c.pending > 0 {
             prim::note(
                 ui,
-                &i18n::format(
-                    "Pending (in memory only; lost unless saved): transactions {pending}–{head}.",
-                    &[("pending", (head - c.pending + 1).to_string()), ("head", head.to_string())],
-                ),
+                &tr!("developer.debugger.pending_in_memory_only_lost_unless", pending = (head - c.pending + 1).to_string(), head = head.to_string()),
                 Tone::Warning,
             );
         } else {
-            prim::body(ui, i18n::t("Nothing pending."), true);
+            prim::body(ui, tr!("developer.debugger.nothing_pending"), true);
         }
         ui.horizontal(|ui| {
-            prim::body(ui, i18n::t("State at transaction"), true);
+            prim::body(ui, tr!("developer.debugger.state_at_transaction"), true);
             TextEntry::new(&mut self.at_text, "ecad.debug.at").width(size::LABEL_COLUMN * 0.75).show(ui);
             if ui
-                .add(Button::new(i18n::t("Rebuild")).small())
-                .on_hover_text(i18n::t("Rebuilt from a copy of the history; the live project is unchanged"))
+                .add(Button::new(tr!("developer.debugger.rebuild")).small())
+                .on_hover_text(tr!("developer.debugger.rebuilt_from_a_copy_of_the"))
                 .clicked()
             {
                 let seq = self.at_text.trim().parse::<u64>().unwrap_or(head);
                 self.show_at(seq);
             }
-            if self.historical.is_some() && ui.add(Button::new(i18n::t("Hide")).kind(Kind::Quiet).small()).clicked() {
+            if self.historical.is_some() && ui.add(Button::new(tr!("developer.debugger.hide")).kind(Kind::Quiet).small()).clicked() {
                 self.historical = None;
             }
         });
@@ -664,14 +664,12 @@ impl Debugger {
         pager(ui, "transactions", self.log.len(), &mut self.history_page);
         for tx in self.log.iter().rev().skip(self.history_page * PAGE).take(PAGE) {
             let state = snap.record_state(tx.seq);
-            let text = i18n::format(
-                "#{seq} {label} ({log}, {count} ops)",
-                &[
-                    ("seq", tx.seq.to_string()),
-                    ("label", tx.label.to_string()),
-                    ("log", (ecad_file::history::tx_kind(tx, &self.log)).to_string()),
-                    ("count", tx.ops.len().to_string()),
-                ],
+            let text = tr!(
+                "developer.debugger.seq_label_log_count_ops",
+                seq = tx.seq.to_string(),
+                label = tx.label.to_string(),
+                log = (ecad_file::history::tx_kind(tx, &self.log)).to_string(),
+                count = tx.ops.len().to_string()
             );
             if state_row(ui, &text, state, self.tx == Some(tx.seq)).clicked() {
                 pick = Some(tx.seq);
@@ -686,16 +684,10 @@ impl Debugger {
         let Some(h) = &mut self.historical else { return };
         card().show(ui, |ui| match &h.doc {
             Err(e) => {
-                prim::note(ui, &i18n::format("History at seq {seq}: {e}", &[("seq", h.seq.to_string()), ("e", e.to_string())]), Tone::Warning);
+                prim::note(ui, &tr!("developer.debugger.history_at_seq_seq_e", seq = h.seq.to_string(), e = e.to_string()), Tone::Warning);
             }
             Ok(doc) => {
-                prim::caption(
-                    ui,
-                    &i18n::format(
-                        "History at seq {seq} (rebuilt from a copy of the log; the live project is unchanged)",
-                        &[("seq", h.seq.to_string())],
-                    ),
-                );
+                prim::caption(ui, &tr!("developer.debugger.history_at_seq_seq_rebuilt_from", seq = h.seq.to_string()));
                 let counts = objects::counts(doc);
                 prim::body(ui, &counts.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", "), true);
                 let mut pick = None;
@@ -726,28 +718,28 @@ impl Debugger {
                 prim::body(ui, &v, false);
                 ui.end_row();
             };
-            row(i18n::t("Persistence"), f.persistence.map_or_else(String::new, |p| format!("{p:?}")));
+            row(tr!("developer.debugger.persistence"), f.persistence.map_or_else(String::new, |p| format!("{p:?}")));
             let file = match (&f.path, f.in_memory) {
                 (Some(p), _) => p.clone(),
-                (None, true) if f.storage.is_some() => i18n::t("in memory (the test store)").into(),
-                (None, _) => i18n::t("none yet (Save As writes one)").into(),
+                (None, true) if f.storage.is_some() => tr!("developer.debugger.in_memory_the_test_store").into(),
+                (None, _) => tr!("developer.debugger.none_yet_save_as_writes_one").into(),
             };
-            row(i18n::t("File"), file);
-            row(i18n::t("Writer lock"), f.lock_file.clone().unwrap_or_else(|| i18n::t("not held").into()));
+            row(tr!("developer.debugger.file"), file);
+            row(tr!("developer.debugger.writer_lock"), f.lock_file.clone().unwrap_or_else(|| tr!("developer.debugger.not_held").into()));
             row(
-                i18n::t("Saved through (file / project)"),
+                tr!("developer.debugger.saved_through_file_project"),
                 format!("{} / {}", f.writer_persisted.map_or_else(|| "-".into(), |v| v.to_string()), snap.persisted),
             );
             row(
-                i18n::t("Opening found"),
-                f.open_report.clone().unwrap_or_else(|| i18n::t("(created in this session, not opened from a file)").into()),
+                tr!("developer.debugger.opening_found"),
+                f.open_report.clone().unwrap_or_else(|| tr!("developer.debugger.created_in_this_session_not_opened").into()),
             );
         });
         if let Some(r) = &f.read_only {
-            prim::note(ui, &i18n::format("Read-only: {r}", &[("r", r.to_string())]), Tone::Warning);
+            prim::note(ui, &tr!("developer.debugger.read_only_r", r = r.to_string()), Tone::Warning);
         }
         if f.unconfirmed {
-            prim::note(ui, i18n::t("The last Save As is not confirmed durable; Save confirms it."), Tone::Warning);
+            prim::note(ui, tr!("developer.debugger.the_last_save_as_is_not"), Tone::Warning);
         }
     }
 
@@ -756,7 +748,7 @@ impl Debugger {
     fn storage_view(&mut self, ui: &mut egui::Ui) -> bool {
         let Some(snap) = &self.snap else { return false };
         let Some(st) = &snap.file.storage else {
-            prim::body(ui, i18n::t("The project has no file yet (Save As writes one)."), true);
+            prim::body(ui, tr!("developer.debugger.the_project_has_no_file_yet_2"), true);
             return false;
         };
         // A grid rather than property rows: these labels are longer than the label column.
@@ -766,48 +758,50 @@ impl Debugger {
                 prim::body(ui, &v, false);
                 ui.end_row();
             };
-            row(i18n::t("Container"), i18n::t("version 2 (redb), codec json/1, Zstandard").into());
-            row(i18n::t("Branch"), st.branch.clone());
-            row(i18n::t("Head in the file"), st.head.to_string());
-            row(i18n::t("Opened from (base)"), i18n::format("the snapshot at {base}", &[("base", snap.base.to_string())]));
+            row(tr!("developer.debugger.container"), tr!("developer.debugger.version_2_redb_codec_json_1").into());
+            row(tr!("developer.debugger.branch"), st.branch.clone());
+            row(tr!("developer.debugger.head_in_the_file"), st.head.to_string());
+            row(tr!("developer.debugger.opened_from_base"), tr!("developer.debugger.the_snapshot_at_base", base = snap.base.to_string()));
             row(
-                i18n::t("Latest snapshot"),
-                i18n::format(
-                    "{snapshot_seq} (every {snapshot_every} transactions)",
-                    &[("snapshot_seq", st.snapshot_seq.to_string()), ("snapshot_every", st.snapshot_every.to_string())],
+                tr!("developer.debugger.latest_snapshot"),
+                tr!(
+                    "developer.debugger.snapshot_seq_every_snapshot_every",
+                    snapshot_seq = st.snapshot_seq.to_string(),
+                    snapshot_every = st.snapshot_every.to_string()
                 ),
             );
             row(
-                i18n::t("Last save"),
+                tr!("developer.debugger.last_save"),
                 st.last_save.as_ref().map_or_else(
-                    || i18n::t("none in this session").into(),
+                    || tr!("developer.debugger.none_in_this_session").into(),
                     |l| {
-                        i18n::format(
-                            "transactions {first_seq}–{last_seq}, {bytes} bytes, {chunks_written} new chunks, {snapshots} snapshots",
-                            &[
-                                ("first_seq", l.first_seq.to_string()),
-                                ("last_seq", l.last_seq.to_string()),
-                                ("bytes", l.bytes.to_string()),
-                                ("chunks_written", l.chunks_written.to_string()),
-                                ("snapshots", l.snapshots.to_string()),
-                            ],
+                        tr!(
+                            "developer.debugger.transactions_first_seq_last_seq_bytes",
+                            first_seq = l.first_seq.to_string(),
+                            last_seq = l.last_seq.to_string(),
+                            bytes = l.bytes.to_string(),
+                            chunks_written = l.chunks_written.to_string(),
+                            snapshots = l.snapshots.to_string()
                         )
                     },
                 ),
             );
-            row(i18n::t("Writable"), if st.writable { "yes".into() } else { i18n::t("no (read-only)").into() });
+            row(
+                tr!("developer.debugger.writable"),
+                if st.writable { tr!("widgets.table.yes").into() } else { tr!("developer.debugger.no_read_only").into() },
+            );
         });
         let ask = ui
-            .add(Button::new(i18n::t("Read table sizes")).small())
-            .on_hover_text(i18n::t("Reads the file's tables and version rows (on request; the project is not locked)"))
+            .add(Button::new(tr!("developer.debugger.read_table_sizes")).small())
+            .on_hover_text(tr!("developer.debugger.reads_the_file_s_tables_and"))
             .clicked();
         if let Some((read, when)) = &self.storage {
-            prim::body(ui, &i18n::format("Read {when}:", &[("when", when.to_string())]), true);
+            prim::body(ui, &tr!("developer.debugger.read_when", when = when.to_string()), true);
             match read {
                 Ok(r) => {
-                    prim::body(ui, &i18n::format("File: {file_bytes} bytes", &[("file_bytes", r.file_bytes.to_string())]), false);
+                    prim::body(ui, &tr!("developer.debugger.file_file_bytes_bytes", file_bytes = r.file_bytes.to_string()), false);
                     egui::Grid::new("dbg_tables").num_columns(5).striped(true).show(ui, |ui| {
-                        for h in ["table", "rows", i18n::t("stored bytes"), "metadata", "fragmented"] {
+                        for h in ["table", "rows", tr!("developer.debugger.stored_bytes"), "metadata", "fragmented"] {
                             prim::caption(ui, h);
                         }
                         ui.end_row();
@@ -820,19 +814,17 @@ impl Debugger {
                             ui.end_row();
                         }
                     });
-                    prim::body(ui, &i18n::format("{count} version rows:", &[("count", r.versions.len().to_string())]), false);
+                    prim::body(ui, &tr!("developer.debugger.count_version_rows", count = r.versions.len().to_string()), false);
                     for (b, kind, name, seq, chunks) in r.versions.iter().rev().take(PAGE) {
                         prim::body(
                             ui,
-                            &i18n::format(
-                                "{b}: {kind} {name} at {seq} ({chunks} chunks)",
-                                &[
-                                    ("b", b.to_string()),
-                                    ("kind", kind.to_string()),
-                                    ("name", format!("{:?}", name)),
-                                    ("seq", seq.to_string()),
-                                    ("chunks", chunks.to_string()),
-                                ],
+                            &tr!(
+                                "developer.debugger.b_kind_name_at_seq_chunks",
+                                b = b.to_string(),
+                                kind = kind.to_string(),
+                                name = format!("{:?}", name),
+                                seq = seq.to_string(),
+                                chunks = chunks.to_string()
                             ),
                             true,
                         );
@@ -850,37 +842,32 @@ impl Debugger {
     fn branches_view(&mut self, ui: &mut egui::Ui) {
         match &self.branches {
             None => {
-                prim::body(ui, i18n::t("The project has no version 2 file yet (Save As writes one)."), true);
+                prim::body(ui, tr!("developer.debugger.the_project_has_no_version_2"), true);
             }
             Some(Err(e)) => {
                 prim::note(ui, &e.to_string(), Tone::Warning);
             }
             Some(Ok(rows)) => {
-                prim::body(ui, i18n::t("Each branch is its own append-only log; a branch starts after a transaction of its parent."), true);
+                prim::body(ui, tr!("developer.debugger.each_branch_is_its_own_append"), true);
                 for b in rows {
                     let from = match &b.fork {
-                        Some((p, seq)) => i18n::format("forked from {p} after transaction {seq}", &[("p", p.to_string()), ("seq", seq.to_string())]),
-                        None => i18n::t("from the project root").into(),
+                        Some((p, seq)) => tr!("developer.debugger.forked_from_p_after_transaction_seq", p = p.to_string(), seq = seq.to_string()),
+                        None => tr!("developer.debugger.from_the_project_root").into(),
                     };
                     card().show(ui, |ui| {
                         prim::body(ui, &format!("{} ({})", b.name, b.status), false);
                         prim::body(
                             ui,
-                            &i18n::format(
-                                "head {head}, {rows} rows, {from}{release_line}",
-                                &[
-                                    ("head", b.head.to_string()),
-                                    ("rows", b.rows.to_string()),
-                                    ("from", from.to_string()),
-                                    ("release_line", (if b.release_line { i18n::t(", release line") } else { "" }).to_string()),
-                                ],
+                            &tr!(
+                                "developer.debugger.head_head_rows_rows_from_release",
+                                head = b.head.to_string(),
+                                rows = b.rows.to_string(),
+                                from = from.to_string(),
+                                release_line = (if b.release_line { tr!("developer.debugger.release_line") } else { "" }).to_string()
                             ),
                             true,
                         );
-                        mono(
-                            ui,
-                            i18n::format("ID {id}  head chain {head_chain}", &[("id", b.id.to_string()), ("head_chain", b.head_chain.to_string())]),
-                        );
+                        mono(ui, tr!("developer.debugger.id_id_head_chain_head_chain", id = b.id.to_string(), head_chain = b.head_chain.to_string()));
                     });
                     ui.add_space(space::XS);
                 }
@@ -890,47 +877,40 @@ impl Debugger {
 
     fn diagnostics_view(&mut self, ui: &mut egui::Ui) {
         let Some(snap) = &self.snap else { return };
-        prim::caption(ui, i18n::t("Pages"));
+        prim::caption(ui, tr!("developer.debugger.pages"));
         for p in &snap.pages {
-            let line = i18n::format(
-                "{title} {id}: {_}{unavailable}",
-                &[
-                    ("title", p.title.to_string()),
-                    ("id", p.id.short().to_string()),
-                    (
-                        "_",
-                        (match (p.uid, p.mapped, p.map_consistent) {
-                            (Some(_), Some(n), Some(true)) => i18n::format("open, {n} mapped handles", &[("n", n.to_string())]),
-                            (Some(_), Some(n), _) => i18n::format("open, {n} mapped handles, handle map NOT one-to-one", &[("n", n.to_string())]),
-                            _ => "closed".to_string(),
-                        })
-                        .to_string(),
-                    ),
-                    ("unavailable", (if p.unavailable { i18n::t(", UNAVAILABLE (reopen it)") } else { "" }).to_string()),
-                ],
+            let line = tr!(
+                "developer.debugger.title_id_unavailable",
+                title = p.title.to_string(),
+                id = p.id.short().to_string(),
+                _ = (match (p.uid, p.mapped, p.map_consistent) {
+                    (Some(_), Some(n), Some(true)) => tr!("developer.debugger.open_n_mapped_handles", n = n.to_string()),
+                    (Some(_), Some(n), _) => tr!("developer.debugger.open_n_mapped_handles_handle_map", n = n.to_string()),
+                    _ => "closed".to_string(),
+                })
+                .to_string(),
+                unavailable = (if p.unavailable { tr!("developer.debugger.unavailable_reopen_it") } else { "" }).to_string()
             );
             prim::body(ui, &line, false);
         }
         rule(ui);
         // Derived once per snapshot from its copy of the document, never saved; paged.
-        prim::caption(ui, i18n::t("Cable references"));
+        prim::caption(ui, tr!("developer.debugger.cable_references"));
         pager(ui, "references", self.ref_lines.len(), &mut self.references_page);
         for line in self.ref_lines.iter().skip(self.references_page * PAGE).take(PAGE) {
             prim::body(ui, line, false);
         }
         rule(ui);
-        prim::caption(ui, i18n::t("Runtime events (diagnostics; never saved in the project)"));
+        prim::caption(ui, tr!("developer.debugger.runtime_events_diagnostics_never_saved_in"));
         pager(ui, "events", snap.events.len(), &mut self.events_page);
         for e in snap.events.iter().rev().skip(self.events_page * PAGE).take(PAGE) {
-            let line = i18n::format(
-                "#{n} {kind}{c} at seq {seq}: {message}",
-                &[
-                    ("n", e.n.to_string()),
-                    ("kind", format!("{:?}", e.kind)),
-                    ("c", (e.command.as_deref().map_or_else(String::new, |c| format!(" [{c}]"))).to_string()),
-                    ("seq", e.seq.to_string()),
-                    ("message", e.message.to_string()),
-                ],
+            let line = tr!(
+                "developer.debugger.n_kind_c_at_seq_seq",
+                n = e.n.to_string(),
+                kind = format!("{:?}", e.kind),
+                c = (e.command.as_deref().map_or_else(String::new, |c| format!(" [{c}]"))).to_string(),
+                seq = e.seq.to_string(),
+                message = e.message.to_string()
             );
             prim::body(ui, &line, false);
         }
@@ -938,28 +918,32 @@ impl Debugger {
 
     fn checks_view(&mut self, ui: &mut egui::Ui) -> Option<CheckKind> {
         let mut run = None;
-        prim::body(ui, i18n::t("Checks run only when asked, on copies, and never change the project."), true);
+        prim::body(ui, tr!("developer.debugger.checks_run_only_when_asked_on"), true);
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add(Button::new(i18n::t("Verify replay")).small())
-                .on_hover_text(i18n::t("Replay the history and compare with the live document"))
+                .add(Button::new(tr!("developer.debugger.verify_replay")).small())
+                .on_hover_text(tr!("developer.debugger.replay_the_history_and_compare_with"))
                 .clicked()
             {
                 run = Some(CheckKind::Replay);
             }
             if ui
-                .add(Button::new(i18n::t("Verify projection")).small())
-                .on_hover_text(i18n::t("Reproject the open pages and compare with their drawings"))
+                .add(Button::new(tr!("developer.debugger.verify_projection")).small())
+                .on_hover_text(tr!("developer.debugger.reproject_the_open_pages_and_compare"))
                 .clicked()
             {
                 run = Some(CheckKind::Projection);
             }
-            if ui.add(Button::new(i18n::t("Verify file")).small()).on_hover_text(i18n::t("Re-read the file: rows, hash chain, history")).clicked() {
+            if ui
+                .add(Button::new(tr!("developer.debugger.verify_file")).small())
+                .on_hover_text(tr!("developer.debugger.re_read_the_file_rows_hash"))
+                .clicked()
+            {
                 run = Some(CheckKind::File);
             }
             if ui
-                .add(Button::new(i18n::t("Check index")).small())
-                .on_hover_text(i18n::t("Rebuild the reference index from a copy and compare it with the kept one"))
+                .add(Button::new(tr!("developer.debugger.check_index")).small())
+                .on_hover_text(tr!("developer.debugger.rebuild_the_reference_index_from_a"))
                 .accessible_name("ecad.debug.referencecheck")
                 .clicked()
             {
@@ -970,7 +954,7 @@ impl Debugger {
         if running > 0 {
             prim::note(
                 ui,
-                &i18n::format("Running {running}…", &[("running", i18n::count(running as u64, "{n} check", "{n} checks"))]),
+                &tr!("developer.debugger.running_running", running = tr!("developer.debugger.n_check", n = running as u64)),
                 Tone::Neutral,
             );
             // The result arrives on the background pool's channel: look again shortly.
@@ -980,22 +964,17 @@ impl Debugger {
         if dropped > 0 {
             prim::body(
                 ui,
-                &i18n::format(
-                    "{dropped} dropped: the project changed while the check ran.",
-                    &[("dropped", i18n::count(dropped, "{n} result", "{n} results"))],
-                ),
+                &tr!("developer.debugger.dropped_dropped_the_project_changed_while", dropped = tr!("developer.debugger.n_result", n = dropped)),
                 true,
             );
         }
         for r in self.checks.iter().rev() {
-            let head = i18n::format(
-                "{ok} {what} at seq {at_seq}, {time}",
-                &[
-                    ("ok", (if r.check.ok { "PASS" } else { "FAIL" }).to_string()),
-                    ("what", r.check.what.to_string()),
-                    ("at_seq", r.check.at_seq.to_string()),
-                    ("time", r.time.to_string()),
-                ],
+            let head = tr!(
+                "developer.debugger.ok_what_at_seq_at_seq",
+                ok = (if r.check.ok { "PASS" } else { "FAIL" }).to_string(),
+                what = r.check.what.to_string(),
+                at_seq = r.check.at_seq.to_string(),
+                time = r.time.to_string()
             );
             prim::note(ui, &head, if r.check.ok { Tone::Ok } else { Tone::Warning });
             for l in &r.check.lines {
@@ -1007,34 +986,35 @@ impl Debugger {
 
     fn trail(&mut self, ui: &mut egui::Ui) {
         let Some(snap) = &self.snap else { return };
-        prim::caption(ui, &i18n::format("Trail from {focus_from}", &[("focus_from", self.focus_from.to_string())]));
+        prim::caption(ui, &tr!("developer.debugger.trail_from_focus_from", focus_from = self.focus_from.to_string()));
         // ECAD IDs → model objects (live values).
         for id in &self.focus {
             let label = objects::object_label(&snap.doc, *id);
             fold(ui, ui.scope_id().with(("dbg_obj", id.hex(), id.kind())), &format!("{} {} {label}", id.kind(), id.short()), |ui| {
-                mono(ui, i18n::format("ID {id}", &[("id", id.hex().to_string())]));
+                mono(ui, tr!("developer.debugger.id_id", id = id.hex().to_string()));
                 let users = objects::used_by(&snap.doc, *id);
                 if !users.is_empty() {
                     let shown: Vec<String> = users.iter().take(PAGE).map(|u| format!("{} {}", u.kind(), u.short())).collect();
                     prim::body(
                         ui,
-                        &i18n::format(
-                            "Used by: {shown}{users}",
-                            &[("shown", shown.join(", ").to_string()), ("users", (if users.len() > PAGE { ", …" } else { "" }).to_string())],
+                        &tr!(
+                            "developer.debugger.used_by_shown_users",
+                            shown = shown.join(", ").to_string(),
+                            users = (if users.len() > PAGE { ", …" } else { "" }).to_string()
                         ),
                         false,
                     );
                 }
                 match objects::object_json(&snap.doc, *id) {
                     Some(v) => mono(ui, json_text(&v)),
-                    None => prim::body(ui, i18n::t("Not in the live model (deleted or never created)."), true),
+                    None => prim::body(ui, tr!("developer.debugger.not_in_the_live_model_deleted"), true),
                 };
             });
         }
         // → the transactions that touched them.
         let touching = self.touching();
         if !self.focus.is_empty() {
-            prim::body(ui, &i18n::format("Transactions that touched them: {count}", &[("count", touching.len().to_string())]), false);
+            prim::body(ui, &tr!("developer.debugger.transactions_that_touched_them_count", count = touching.len().to_string()), false);
         }
         let mut pick = None;
         for seq in touching.iter().rev().take(PAGE) {
@@ -1053,17 +1033,15 @@ impl Debugger {
         let Some(tx) = snap.tx_in(&self.log, seq) else { return };
         let state = snap.record_state(seq);
         rule(ui);
-        prim::note(ui, &i18n::format("Transaction #{seq}: {label}", &[("seq", seq.to_string()), ("label", tx.label.to_string())]), state_tone(state));
+        prim::note(ui, &tr!("developer.debugger.transaction_seq_label", seq = seq.to_string(), label = tx.label.to_string()), state_tone(state));
         prim::body(
             ui,
-            &i18n::format(
-                "{log}, by {author}, {ms}, ID {id}",
-                &[
-                    ("log", (ecad_file::history::tx_kind(tx, &self.log)).to_string()),
-                    ("author", author(&tx.author).to_string()),
-                    ("ms", (tx.time_ms.map_or_else(|| i18n::t("time unknown").into(), |ms| ecad_store::disk::utc(ms / 1000))).to_string()),
-                    ("id", tx.id.short().to_string()),
-                ],
+            &tr!(
+                "developer.debugger.log_by_author_ms_id_id",
+                log = (ecad_file::history::tx_kind(tx, &self.log)).to_string(),
+                author = author(&tx.author).to_string(),
+                ms = (tx.time_ms.map_or_else(|| tr!("developer.debugger.time_unknown").into(), |ms| ecad_store::disk::utc(ms / 1000))).to_string(),
+                id = tx.id.short().to_string()
             ),
             true,
         );
@@ -1071,9 +1049,11 @@ impl Debugger {
         if let Some(e) = command {
             prim::body(
                 ui,
-                &i18n::format(
-                    "Recorded by command {command} (event #{n} {kind})",
-                    &[("command", (e.command.as_deref().unwrap_or("")).to_string()), ("n", e.n.to_string()), ("kind", format!("{:?}", e.kind))],
+                &tr!(
+                    "developer.debugger.recorded_by_command_command_event_n",
+                    command = (e.command.as_deref().unwrap_or("")).to_string(),
+                    n = e.n.to_string(),
+                    kind = format!("{:?}", e.kind)
                 ),
                 true,
             );
@@ -1081,32 +1061,29 @@ impl Debugger {
         let mut read_row = false;
         match state {
             RecordState::Saved | RecordState::Unconfirmed => {
-                let what = if state.durable() { i18n::t("Saved") } else { i18n::t("Written but NOT confirmed durable") };
+                let what =
+                    if state.durable() { tr!("developer.debugger.saved") } else { tr!("developer.debugger.written_but_not_confirmed_durable") };
                 ui.horizontal_wrapped(|ui| {
-                    prim::body(ui, &i18n::format("{what}: a row of the file's transactions table.", &[("what", what.to_string())]), false);
-                    read_row = ui.add(Button::new(i18n::t("Read row")).small()).clicked();
+                    prim::body(ui, &tr!("developer.debugger.what_a_row_of_the_file", what = what.to_string()), false);
+                    read_row = ui.add(Button::new(tr!("developer.debugger.read_row")).small()).clicked();
                 });
             }
             RecordState::Pending => {
-                prim::note(ui, i18n::t("Pending: only in memory, not in the file. Save writes it."), Tone::Warning);
+                prim::note(ui, tr!("developer.debugger.pending_only_in_memory_not_in"), Tone::Warning);
             }
             RecordState::NotSaved => {
-                prim::body(ui, i18n::t("This project has no persistence; nothing is saved."), false);
+                prim::body(ui, tr!("developer.debugger.this_project_has_no_persistence_nothing"), false);
             }
         }
         match &self.record {
             Some(Ok(r)) => {
                 match &r.check {
-                    Ok(()) => prim::note(
-                        ui,
-                        &i18n::format("The row ({stored} bytes stored) holds exactly this transaction.", &[("stored", r.stored.to_string())]),
-                        Tone::Ok,
-                    ),
+                    Ok(()) => prim::note(ui, &tr!("developer.debugger.the_row_stored_bytes_stored_holds", stored = r.stored.to_string()), Tone::Ok),
                     Err(e) => prim::note(ui, &format!("The bytes do NOT match: {e}"), Tone::Warning),
                 };
                 mono(ui, objects::printable(&r.shown));
                 if r.truncated {
-                    prim::body(ui, &i18n::format("… cut at {count} bytes", &[("count", r.shown.len().to_string())]), true);
+                    prim::body(ui, &tr!("developer.debugger.cut_at_count_bytes", count = r.shown.len().to_string()), true);
                 }
             }
             Some(Err(e)) => {
@@ -1114,11 +1091,7 @@ impl Debugger {
             }
             None => {}
         }
-        prim::body(
-            ui,
-            &i18n::format("{count} ops, with the values they replaced (before) and set (after):", &[("count", tx.ops.len().to_string())]),
-            false,
-        );
+        prim::body(ui, &tr!("developer.debugger.count_ops_with_the_values_they", count = tx.ops.len().to_string()), false);
         for (i, op) in tx.ops.iter().take(MAX_OPS).enumerate() {
             let v = op_view(op);
             let targets = v.targets.iter().map(|t| t.short()).collect::<Vec<_>>().join(", ");
@@ -1130,7 +1103,7 @@ impl Debugger {
             });
         }
         if tx.ops.len() > MAX_OPS {
-            prim::body(ui, &i18n::format("… {ops} more ops", &[("ops", (tx.ops.len() - MAX_OPS).to_string())]), true);
+            prim::body(ui, &tr!("developer.debugger.ops_more_ops", ops = (tx.ops.len() - MAX_OPS).to_string()), true);
         }
         if read_row {
             self.read_row();
@@ -1141,20 +1114,14 @@ impl Debugger {
 /// The heading's line on saved, unconfirmed and pending transactions.
 pub fn saved_summary(snap: &DebugSnapshot) -> String {
     let c = snap.state_counts();
-    let mut s = i18n::format("Saved through transaction {saved}", &[("saved", c.saved.to_string())]);
+    let mut s = tr!("developer.debugger.saved_through_transaction_saved", saved = c.saved.to_string());
     if c.unconfirmed > 0 {
-        s.push_str(&i18n::format(
-            "; {unconfirmed} written but not confirmed durable (Save confirms them)",
-            &[("unconfirmed", c.unconfirmed.to_string())],
-        ));
+        s.push_str(&tr!("developer.debugger.unconfirmed_written_but_not_confirmed", unconfirmed = c.unconfirmed.to_string()));
     }
-    s.push_str(&i18n::format("; {pending} pending (in memory only).", &[("pending", c.pending.to_string())]));
+    s.push_str(&tr!("developer.debugger.pending_pending_in_memory_only", pending = c.pending.to_string()));
     let pending = c.unconfirmed + c.pending;
     if pending != snap.unsaved {
-        s.push_str(&i18n::format(
-            " The Project panel counts {unsaved}: a new project's own setup is not counted as a change until the project has a file.",
-            &[("unsaved", snap.unsaved.to_string())],
-        ));
+        s.push_str(&tr!("developer.debugger.the_project_panel_counts_unsaved_a", unsaved = snap.unsaved.to_string()));
     }
     s
 }
@@ -1201,12 +1168,13 @@ fn fold(ui: &mut egui::Ui, id: egui::Id, title: &str, add: impl FnOnce(&mut egui
 fn describe(doc: &Document, r: &Resolved) -> String {
     let mut chunks = Vec::new();
     if let Some(i) = r.item {
-        chunks.push(i18n::format("item {i}", &[("i", i.short().to_string())]));
+        chunks.push(tr!("developer.debugger.item_i", i = i.short().to_string()));
     }
     if let Some(t) = r.connection_point {
-        chunks.push(i18n::format(
-            "connection point {t} {t2}",
-            &[("t", t.short().to_string()), ("t2", (objects::object_label(doc, ObjectId::ConnectionPoint(t))).to_string())],
+        chunks.push(tr!(
+            "developer.debugger.connection_point_t_t2",
+            t = t.short().to_string(),
+            t2 = (objects::object_label(doc, ObjectId::ConnectionPoint(t))).to_string()
         ));
     }
     if let Some(rep) = r.representation {
@@ -1216,7 +1184,7 @@ fn describe(doc: &Document, r: &Resolved) -> String {
         let id = ObjectId::from(s);
         chunks.push(format!("{} {} {}", id.kind(), id.short(), objects::object_label(doc, id)));
     }
-    if chunks.is_empty() { i18n::t("not found in the model").into() } else { chunks.join(" → ") }
+    if chunks.is_empty() { tr!("developer.debugger.not_found_in_the_model").into() } else { chunks.join(" → ") }
 }
 
 /// Previous/next buttons for a list of `n` rows.
@@ -1227,18 +1195,21 @@ fn pager(ui: &mut egui::Ui, what: &str, n: usize, page: &mut usize) {
         return;
     }
     ui.horizontal(|ui| {
-        if ui.add_enabled(*page > 0, IconButton::new(Icon::ChevronLeft, i18n::t("Previous page"))).clicked() {
+        if ui.add_enabled(*page > 0, IconButton::new(Icon::ChevronLeft, tr!("developer.debugger.previous_page"))).clicked() {
             *page -= 1;
         }
         prim::body(
             ui,
-            &i18n::format(
-                "{what} page {page} of {pages} ({n})",
-                &[("what", what.to_string()), ("page", (*page + 1).to_string()), ("pages", pages.to_string()), ("n", n.to_string())],
+            &tr!(
+                "developer.debugger.what_page_page_of_pages_n",
+                what = what.to_string(),
+                page = (*page + 1).to_string(),
+                pages = pages.to_string(),
+                n = n.to_string()
             ),
             true,
         );
-        if ui.add_enabled(*page + 1 < pages, IconButton::new(Icon::ChevronRight, i18n::t("Next page"))).clicked() {
+        if ui.add_enabled(*page + 1 < pages, IconButton::new(Icon::ChevronRight, tr!("developer.debugger.next_page"))).clicked() {
             *page += 1;
         }
     });

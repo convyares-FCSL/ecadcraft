@@ -23,7 +23,7 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
 use ecad_engine::pointer::kind::Target;
@@ -331,6 +331,8 @@ pub enum App {
     PlcRacks,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
     Continuation,
+    /// Open the Agent panel (`ui.agentpanel on`).
+    AgentPanel,
     /// A flyout item whose tool does not exist yet. It never runs: it
     /// is greyed, and its hover says so ([`COMING`]).
     Coming,
@@ -414,7 +416,7 @@ pub struct Action {
 
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(i18n::t("Action")).field("id", &self.id).field("command", &self.command).finish_non_exhaustive()
+        f.debug_struct(tr!("commands.actions.action")).field("id", &self.id).field("command", &self.command).finish_non_exhaustive()
     }
 }
 
@@ -453,16 +455,15 @@ fn ok(_: &Context) -> Enabled {
 
 /// Writes need a writable project.
 fn write(c: &Context) -> Enabled {
-    if c.writable { Enabled::Ok } else { Enabled::Greyed { why: i18n::t(READ_ONLY).into(), next: None } }
+    if c.writable { Enabled::Ok } else { Enabled::Greyed { why: crate::text::label(READ_ONLY).into(), next: None } }
 }
 
 /// Only free text is deleted here; generated text is hidden instead.
 fn delete_text(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.kind == ObjectKind::Text && !t.free_text => Enabled::Greyed {
-            why: i18n::format("{name} is generated: hide it instead.", &[("name", t.name.to_string())]),
-            next: Some("text.showhide"),
-        },
+        Some(t) if t.kind == ObjectKind::Text && !t.free_text => {
+            Enabled::Greyed { why: tr!("commands.actions.name_is_generated_hide_it_instead", name = t.name.to_string()), next: Some("text.showhide") }
+        }
         _ => write(c),
     }
 }
@@ -470,10 +471,9 @@ fn delete_text(c: &Context) -> Enabled {
 /// A device has other symbols to go to.
 fn has_other(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.others == 0 => Enabled::Greyed {
-            why: i18n::format("{name} has no symbol on another page.", &[("name", t.name.to_string())]),
-            next: Some("place.symbol"),
-        },
+        Some(t) if t.others == 0 => {
+            Enabled::Greyed { why: tr!("commands.actions.name_has_no_symbol_on_another", name = t.name.to_string()), next: Some("place.symbol") }
+        }
         _ => Enabled::Ok,
     }
 }
@@ -482,7 +482,7 @@ fn has_other(c: &Context) -> Enabled {
 fn has_reference(c: &Context) -> Enabled {
     match c.target {
         Some(t) if t.others == 0 => Enabled::Greyed {
-            why: i18n::format("{name} has no reference to another page.", &[("name", t.name.to_string())]),
+            why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()),
             next: Some("cable.reference"),
         },
         _ => Enabled::Ok,
@@ -494,14 +494,14 @@ pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
 
 /// Never runs: the tool does not exist yet.
 fn coming(_: &Context) -> Enabled {
-    Enabled::Greyed { why: i18n::t(COMING).into(), next: None }
+    Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
 }
 
 /// A cable reference end can be previewed.
 fn is_cable_reference(c: &Context) -> Enabled {
     match c.target {
         Some(t) if t.cable.is_none() => {
-            Enabled::Greyed { why: i18n::t("Only a cable reference has a preview.").into(), next: Some("reference.goto") }
+            Enabled::Greyed { why: tr!("commands.actions.only_a_cable_reference_has_a").into(), next: Some("reference.goto") }
         }
         _ => Enabled::Ok,
     }
@@ -626,6 +626,8 @@ pub const ACTIONS: &[Action] = &[
     group_app("terminal_block.manager", "", App::TerminalStripRow, "Terminal manager", Icon::ShowRow, None, &["terminal plan", "strips"], ok),
     // ---- PLC: the rack overview, then the card commands through their templates, as Ctrl+K
     // ran them before.
+    // The Agent panel, found by Ctrl+K.
+    group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
     group_app("plc.racks", "", App::PlcRacks, "Rack overview", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
     group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "card page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
@@ -1077,6 +1079,12 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    // Project ▸ Power shows the same rows; the Settings potentials table renames.
+    ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
+    ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
+    ("powergroup", "None yet: commands and agents set diversity groups"),
+    ("renamepotential", "Settings \u{25b8} Pages and sheets \u{25b8} Potentials: editing a name runs it"),
+    ("pointrole", "None yet: commands and agents set a point's role"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
@@ -1118,6 +1126,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("category", "the wire inspector's Category row"),
     ("canvassheet", "the person's paper or dark sheet choice, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
+    ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
     ("devices", "a read; the Devices tab and Lists show it"),
     ("tagsettings", "Settings ▸ Pages and sheets"),

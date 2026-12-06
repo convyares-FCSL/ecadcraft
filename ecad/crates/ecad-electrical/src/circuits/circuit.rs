@@ -2,6 +2,7 @@
 //! factors and volt drop, worked out from the wire or cable, its table and its load. The
 //! protective device it is checked against is [`crate::circuits::protection`]'s.
 
+use super::supply::SupplyFrom;
 use crate::circuits::*;
 /// Round half up to `dp` decimals.
 pub(crate) fn half_up(x: f64, dp: i32) -> f64 {
@@ -128,6 +129,10 @@ pub struct VoltDrop {
     pub limit_from: &'static str,
     /// The next size of the class that would be within the limit, with its drop.
     pub larger: Option<(f64, f64)>,
+    /// The supply it is worked out on: `400 V 3~`, `24 V DC`.
+    pub supply: String,
+    /// Where the supply's voltage came from.
+    pub supply_from: SupplyFrom,
 }
 
 /// What a subject's rating is.
@@ -204,7 +209,8 @@ pub struct Context {
     /// The chosen rating table, parsed once and shared (the rows are user data
     /// of up to 256 KiB, parsed lazily and kept off per-frame paths).
     pub table: Option<std::sync::Arc<ratingtable::Table>>,
-    loads: TypedLoads,
+    /// A subject's typed load, else the current through its net from the load tree.
+    loads: Loads,
 }
 
 impl Context {
@@ -227,11 +233,20 @@ impl Context {
         c
     }
 
+    /// The boxes read now and the current from Power worked out now (the load tree traced).
     pub(super) fn new_inner(doc: &Document) -> Self {
-        Context::with_boxes(doc, &box_temps(doc))
+        let mut c = Context::with_boxes(doc, &box_temps(doc));
+        c.set_power(std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))));
+        c
     }
 
-    /// A context from kept location boxes (no scan of the components).
+    /// Read the current from Power in `nets`.
+    pub(super) fn set_power(&mut self, nets: std::sync::Arc<NetLoads>) {
+        self.loads.power = PowerLoads(nets);
+    }
+
+    /// A context from kept location boxes (no scan of the components), with no current from Power
+    /// until [`Context::set_power`].
     pub(super) fn with_boxes(doc: &Document, boxes: &BTreeMap<ecad_model::AidId, BoxTemp>) -> Self {
         let mut temps: BTreeMap<String, f64> = BTreeMap::new();
         for b in boxes.values() {
@@ -242,7 +257,7 @@ impl Context {
                 }
             }
         }
-        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: TypedLoads }
+        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: Loads::default() }
     }
 }
 
@@ -464,7 +479,15 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     };
     let method: &'static str =
         if is_cable { inp.method.map(|m| m.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::METHOD)) } else { "B1" };
-    let system = inp.system.map(|s| s.word()).unwrap_or_else(|| project_word(doc, &defaults::rating::SYSTEM));
+    // The supply: the subject's own system, else its cores' potentials, else the project's.
+    let cores = match s {
+        RatedSubject::Cable(k) => super::supply::of_cores(doc, k),
+        RatedSubject::Wire(_) => super::supply::Cores::default(),
+    };
+    if !cores.mixed.is_empty() {
+        issues.push(Issue::SupplyMixed(super::supply::mixed_words(&cores.mixed)));
+    }
+    let system = inp.system.map(|s| s.word()).or(cores.given_here(&inp).map(|g| g.1)).unwrap_or_else(|| project_word(doc, &defaults::rating::SYSTEM));
     let loaded: u8 = if system == "ac3" { 3 } else { 2 };
     let grouping_factor = |data: Option<&Dataset>, issues: &mut Vec<Issue>, factors: &mut Vec<Factor>| -> Option<f64> {
         match &bundling {
@@ -646,7 +669,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     }
     // Volt drop (cables only).
     let voltdrop =
-        if is_cable { volt_drop_of(doc, ctx, circuit, &inp, &sh, size, system, load.as_ref(), device.as_ref(), &mut issues) } else { None };
+        if is_cable { volt_drop_of(doc, ctx, circuit, &inp, &cores, &sh, size, system, load.as_ref(), device.as_ref(), &mut issues) } else { None };
     Rating {
         subject: s,
         basis,
@@ -677,8 +700,8 @@ pub(super) fn larger_size(ctx: &Context, size: Option<f64>, method: &str, max: f
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn volt_drop_of(
-    doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, sh: &Sheet, size: Option<f64>, system: &str,
-    load: Option<&Load>, device: Option<&Device>, issues: &mut Vec<Issue>,
+    doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, cores: &super::supply::Cores, sh: &Sheet, size: Option<f64>,
+    system: &str, load: Option<&Load>, device: Option<&Device>, issues: &mut Vec<Issue>,
 ) -> Option<VoltDrop> {
     let metres = circuit.and_then(|c| c.length()).and_then(crate::devices::ratings::parse::length_m)?;
     let (amps, why) = match (load, device.and_then(|d| d.amps.map(|a| (a, d.tag.clone())))) {
@@ -704,15 +727,20 @@ pub(super) fn volt_drop_of(
         )));
         return None;
     };
-    let (volts, vfrom) = match inp.voltage.map(|v| v.0) {
-        Some(v) => (v, "set here"),
-        None => (project_number(doc, &defaults::rating::VOLTAGE), default_from(doc, &defaults::rating::VOLTAGE)),
+    let (volts, supply_from) = match (inp.voltage.map(|v| v.0), cores.given_here(inp)) {
+        (Some(v), _) => (v, SupplyFrom::SetHere),
+        (None, Some((Some(v), _, names))) => (*v, SupplyFrom::Potentials(names.clone())),
+        (None, Some((None, _, names))) => {
+            let of = cores.supply.map(|s| format!(" of {s}")).unwrap_or_default();
+            issues.push(Issue::SupplyNoVoltage(format!("{names}{of}")));
+            return None;
+        }
+        (None, None) => (project_number(doc, &defaults::rating::VOLTAGE), SupplyFrom::Default(default_from(doc, &defaults::rating::VOLTAGE))),
     };
     let (limit, limit_from) = match inp.vd_limit.map(|p| p.0) {
         Some(v) => (v, "set here"),
         None => (project_number(doc, &defaults::rating::VD_LIMIT), default_from(doc, &defaults::rating::VD_LIMIT)),
     };
-    let _ = vfrom;
     let three = system == "ac3";
     let (du, pc) = volt_drop(r20, sh.max, three, amps, metres, volts)?;
     let mut larger = None;
@@ -726,7 +754,7 @@ pub(super) fn volt_drop_of(
             .filter_map(|x| t.data.resistance(sh.class, x).and_then(|r| volt_drop(r, sh.max, three, amps, metres, volts)).map(|(_, p)| (x, p)))
             .find(|(_, p)| *p <= limit);
     }
-    Some(VoltDrop { volts: du, percent: pc, amps, why, limit, limit_from, larger })
+    Some(VoltDrop { volts: du, percent: pc, amps, why, limit, limit_from, larger, supply: super::supply::supply_words(volts, system), supply_from })
 }
 
 /// Every rated subject of `doc`.

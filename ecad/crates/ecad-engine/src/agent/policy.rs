@@ -238,10 +238,16 @@ pub const NEVER_COMMANDS: &[&str] = &[
     "audit",
     // An agent never turns its own access on, widens it or moves the port.
     "agentaccess",
+    // The person's own controls of the agent session: never an agent's, its read included.
+    "agentsession",
 ];
 
 /// Said when an agent asks for `agentaccess`.
 pub const AGENT_ACCESS: &str = "Refused: Agent access is set by the person in the ECAD window. Nothing was changed.";
+
+/// Said when an agent asks for `agentsession`.
+pub const AGENT_SESSION: &str =
+    "Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
 
 /// Parameter names that name a file on disk.
 pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output", "map_path", "dxf_path"];
@@ -290,6 +296,9 @@ Nothing was changed. Restart it with --write to let the agent edit and save the 
 pub fn never(id: &str) -> String {
     if id == "agentaccess" {
         return AGENT_ACCESS.into();
+    }
+    if id == "agentsession" {
+        return AGENT_SESSION.into();
     }
     format!(
         "Refused: {} is not available to agents. Opening, creating, closing and saving projects under another name, \
