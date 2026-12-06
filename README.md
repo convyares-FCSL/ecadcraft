@@ -44,8 +44,11 @@ and how: [What ECAD is for](ecad/docs/design/product.md).
   dimensions, and devices placed from the schematic.
 - Rule checks, wire and cable ratings, the parts list and other [reports](ecad/docs/user/reports.md), and the PDF book.
   [DXF export](ecad/docs/user/publish.md) of every page.
-- Finishing review for 0.2.5: power budgets and enclosure heat, a potentials editor, the link to SolidCraft for 3D panel
-  layout (export, a SolidCraft plugin, and the 2D drawing placed back), French and German, and an agent panel in the app.
+- In 0.2.5: [power budgets and enclosure heat](ecad/docs/user/power.md), a
+  [potentials editor](ecad/docs/user/wires.md#the-potentials-table), the link to SolidCraft for
+  [3D panel layout](ecad/docs/user/panel-3d.md) (export, a SolidCraft plugin, and the 2D drawing placed back),
+  [French and German](ecad/docs/user/projects.md#project-info-and-project-settings), and an
+  [Agent panel](ecad/docs/user/agent-access.md#the-agent-panel) in the app.
 
 **For agents and developers**
 - An MCP server (`ecad-mcp`) with typed reads and dry runs, so an AI agent can read a project and, when you allow it, draw in
