@@ -416,7 +416,7 @@ impl DevicesPanel {
                                 p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(0.4));
                             }
                             let label = access.map_or_else(
-                                || i18n::format("Group {name}: {count}", &[("name", name.to_string()), ("count", count.to_string())]),
+                                || tr!("devices.panel.group_name_count", name = name.to_string(), count = count.to_string()),
                                 str::to_string,
                             );
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
@@ -462,18 +462,18 @@ impl DevicesPanel {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
                             let x = rect.left() + 20.0;
-                            let tag = e.shown().unwrap_or_else(|| i18n::t("(no tag)").to_string());
+                            let tag = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());
                             p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
                             let (text, ink) = match size {
                                 Some(t) => (t.clone(), c(s.text_3)),
-                                None => (i18n::t(NO_SIZE).to_string(), c(s.warning)),
+                                None => (crate::text::label(NO_SIZE).to_string(), c(s.warning)),
                             };
                             let pr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, text, body.clone(), ink);
                             let dx = x + 52.0;
                             let room = (pr.left() - dx - 6.0).max(0.0);
                             let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
                             p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
-                            let label = i18n::format("Place {device}", &[("device", device_label(e))]);
+                            let label = tr!("devices.panel.place_device", device = device_label(e));
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, writable, picked, &label));
                             if resp.clicked() && writable {
                                 place = Some(e.id);
@@ -561,7 +561,10 @@ impl DevicesPanel {
         let mut lines = Vec::new();
         if let Some(g) = &self.panel {
             let index: std::collections::HashMap<DeviceId, usize> = self.list.entries.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
-            let groups = [(i18n::t(NOT_IN_PANEL), NOT_IN_PANEL_GROUP, &g.to_place), (i18n::t(NO_LOCATION), NO_LOCATION_GROUP, &g.no_location)];
+            let groups = [
+                (crate::text::label(NOT_IN_PANEL), NOT_IN_PANEL_GROUP, &g.to_place),
+                (crate::text::label(NO_LOCATION), NO_LOCATION_GROUP, &g.no_location),
+            ];
             for (name, access, rows) in groups {
                 let rows: Vec<(usize, Option<String>)> = rows
                     .iter()
@@ -579,8 +582,14 @@ impl DevicesPanel {
             }
         }
         if !unplaced.is_empty() {
-            let k = i18n::t(NOT_PLACED).to_string();
-            lines.push(Line::Group { key: k.clone(), name: i18n::t(NOT_PLACED).to_string(), count: unplaced.len(), unplaced: true, access: None });
+            let k = crate::text::label(NOT_PLACED).to_string();
+            lines.push(Line::Group {
+                key: k.clone(),
+                name: crate::text::label(NOT_PLACED).to_string(),
+                count: unplaced.len(),
+                unplaced: true,
+                access: None,
+            });
             if !self.folded.contains(&k) {
                 lines.extend(unplaced.iter().map(|at| Line::Device { at: *at }));
                 lines.push(Line::Hint);

@@ -349,7 +349,7 @@ pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
         }
         2 => {
             if !t.project_open() {
-                ecad_widgets::prim::read_value(ui, i18n::t(NO_PROJECT));
+                ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
                 return;
             }
             ui.set_max_width(900.0);

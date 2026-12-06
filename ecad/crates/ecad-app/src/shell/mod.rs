@@ -111,11 +111,11 @@ impl ListsView {
             ListsView::Devices => crate::text::label(LISTS_DEVICES),
             ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
             ListsView::Plc => LISTS_PLC,
-            ListsView::Wires => i18n::t(LISTS_WIRES),
-            ListsView::Cables => i18n::t(LISTS_CABLES),
-            ListsView::Power => i18n::t(LISTS_POWER),
-            ListsView::Checks => i18n::t(LISTS_CHECKS),
-            ListsView::Reports => i18n::t(LISTS_REPORTS),
+            ListsView::Wires => crate::text::label(LISTS_WIRES),
+            ListsView::Cables => crate::text::label(LISTS_CABLES),
+            ListsView::Power => crate::text::label(LISTS_POWER),
+            ListsView::Checks => crate::text::label(LISTS_CHECKS),
+            ListsView::Reports => crate::text::label(LISTS_REPORTS),
         }
     }
 }

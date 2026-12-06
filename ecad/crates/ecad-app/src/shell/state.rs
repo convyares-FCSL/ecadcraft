@@ -171,10 +171,10 @@ impl RightTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            RightTab::Device => i18n::t("Device"),
-            RightTab::Layout => i18n::t("Layout"),
-            RightTab::Checks => i18n::t("Checks"),
-            RightTab::Agent => i18n::t("Agent"),
+            RightTab::Device => tr!("commands.actions.device"),
+            RightTab::Layout => tr!("reports.detail.layout"),
+            RightTab::Checks => tr!("cables.list.checks"),
+            RightTab::Agent => tr!("widgets.tokens.icon.agent"),
         }
     }
 }
@@ -266,7 +266,7 @@ impl ShellState {
     /// The state stored under [`SHELL_KEY`], or the default and the line saying why when the
     /// value cannot be read. `None` (nothing stored) is the default without a line.
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
-        let (mut state, line): (ShellState, _) = read(stored, i18n::t("shell layout"));
+        let (mut state, line): (ShellState, _) = read(stored, tr!("shell.state.shell_layout"));
         state.interface_scale = usable_scale(state.interface_scale);
         (state, line)
     }

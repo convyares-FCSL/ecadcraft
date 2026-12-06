@@ -160,9 +160,9 @@ pub struct BranchInfo {
 pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String {
     match (project, info) {
         (Some(name), Some(b)) if b.count > 1 => {
-            i18n::format("{project} · {branch} – {app}", &[("project", name.to_string()), ("branch", b.name.clone()), ("app", TITLE.to_string())])
+            tr!("shell.app.project_branch_app", project = name.to_string(), branch = b.name.clone(), app = TITLE.to_string())
         }
-        (Some(name), _) => i18n::format("{project} – {app}", &[("project", name.to_string()), ("app", TITLE.to_string())]),
+        (Some(name), _) => tr!("shell.app.project_app", project = name.to_string(), app = TITLE.to_string()),
         (None, _) => TITLE.to_string(),
     }
 }
@@ -629,7 +629,7 @@ impl App {
     fn take_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
         if !dropped.is_empty() {
-            self.cad.session.echo(cadcraft_ui_egui::i18n::t("Files dropped on the window are not opened. Open a project from the Project menu."));
+            self.cad.session.echo(tr!("shell.app.files_dropped_on_the_window_are"));
         }
     }
 

@@ -430,7 +430,7 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
     ui.painter().text(
         pos2(r.center().x, y + text.size().y + space::XXS),
         egui::Align2::CENTER_TOP,
-        i18n::t("IEC built-in"),
+        tr!("library.browser.iec_built_in"),
         bar::font(ui, ui_type::CAPTION),
         ecad_widgets::color(s.text_3),
     );

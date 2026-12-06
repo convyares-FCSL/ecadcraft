@@ -433,7 +433,7 @@ impl App {
         if button(ui, crate::text::label(EXPORT)) {
             out.push(HeadAction::Export);
         }
-        if tab != ListsView::Checks && button(ui, i18n::t(ADD_TO_PROJECT)) {
+        if tab != ListsView::Checks && button(ui, crate::text::label(ADD_TO_PROJECT)) {
             out.push(HeadAction::AddPage);
         }
         match tab {
@@ -453,13 +453,13 @@ impl App {
         ui.add_space(space::S);
         // The filter, bound to the tab's table.
         let (placeholder_text, w) = match tab {
-            ListsView::Devices => (i18n::t("Filter devices"), 200.0),
-            ListsView::TerminalBlocks => (i18n::t("Filter terminals"), 220.0),
-            ListsView::Plc => (i18n::t("Filter channels"), 200.0),
-            ListsView::Wires => (i18n::t("Filter wires"), 200.0),
-            ListsView::Cables => (i18n::t("Filter cables"), 220.0),
-            ListsView::Power => (i18n::t("Filter sources"), 200.0),
-            _ => (i18n::t("Filter"), 200.0),
+            ListsView::Devices => (tr!("workspace.frame.filter_devices"), 200.0),
+            ListsView::TerminalBlocks => (tr!("workspace.frame.filter_terminals"), 220.0),
+            ListsView::Plc => (tr!("workspace.frame.filter_channels"), 200.0),
+            ListsView::Wires => (tr!("workspace.frame.filter_wires"), 200.0),
+            ListsView::Cables => (tr!("workspace.frame.filter_cables"), 220.0),
+            ListsView::Power => (tr!("workspace.frame.filter_sources"), 200.0),
+            _ => (tr!("workspace.frame.filter"), 200.0),
         };
         match tab {
             ListsView::Devices => {
@@ -498,7 +498,7 @@ impl App {
                             if p.mode == 0 {
                                 p.table.filter_field(ui, placeholder_text, w);
                             } else {
-                                p.heat_table.filter_field(ui, i18n::t("Filter devices"), w);
+                                p.heat_table.filter_field(ui, tr!("workspace.frame.filter_devices"), w);
                             }
                             ui.add_space(space::M);
                             p.head(ui);
@@ -707,10 +707,8 @@ impl App {
                 }
                 (false, crate::text::label(LEGEND_READ), v)
             }
-            ListsView::Power => {
-                (false, i18n::t("worked out from the drawing and the datasheet values"), r.map(|r| r.power.counts()).unwrap_or_default())
-            }
-            ListsView::Reports | ListsView::Checks => (false, i18n::t("read from the drawing"), Vec::new()),
+            ListsView::Power => (false, tr!("workspace.frame.worked_out_from_the_drawing_and"), r.map(|r| r.power.counts()).unwrap_or_default()),
+            ListsView::Reports | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
         }
     }
 }

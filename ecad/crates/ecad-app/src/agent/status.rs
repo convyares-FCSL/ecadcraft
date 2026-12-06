@@ -24,7 +24,7 @@
 //!
 //! Excluded: drawing (the icon, the panel), the gate and the busy rule.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::time::{Duration, Instant};
 
 use ecad_model::palette::Color;
@@ -65,8 +65,8 @@ impl Refusal {
     /// (`Refused while you were in COPYCLIP; nothing was changed`), else the agent's first line.
     pub fn shown(&self) -> String {
         match &self.kind {
-            RefusalKind::Busy(Busy::Running(id)) => i18n::format("Refused while you were in {id}; nothing was changed", &[("id", id.clone())]),
-            RefusalKind::Busy(b) => i18n::format("Refused while you were busy{what}; nothing was changed", &[("what", b.shown())]),
+            RefusalKind::Busy(Busy::Running(id)) => tr!("agent.status.refused_while_you_were_in_id", id = id.clone()),
+            RefusalKind::Busy(b) => tr!("agent.status.refused_while_you_were_busy_what", what = b.shown()),
             RefusalKind::Other => self.text.clone(),
         }
     }
@@ -207,9 +207,9 @@ impl AgentView {
         let undone = self.changes.iter().filter(|c| c.undone).count();
         let n = self.changes.len();
         if undone == 0 {
-            i18n::format("{n} changes", &[("n", n.to_string())])
+            tr!("agent.status.n_changes", n = n.to_string())
         } else {
-            i18n::format("{n} changes · {undone} undone", &[("n", n.to_string()), ("undone", undone.to_string())])
+            tr!("agent.status.n_changes_undone_undone", n = n.to_string(), undone = undone.to_string())
         }
     }
 }
@@ -258,30 +258,30 @@ impl AgentState {
     /// Its words: the icon's accessible name and tooltip.
     pub fn words(&self) -> String {
         match self {
-            AgentState::Off => i18n::t("Agent access off").into(),
-            AgentState::Available => i18n::t("Agent access available").into(),
-            AgentState::Connected { agent, reading_only: false } => i18n::format("{agent} connected, waiting", &[("agent", agent.clone())]),
-            AgentState::Connected { agent, reading_only: true } => i18n::format("{agent} connected, reading only", &[("agent", agent.clone())]),
-            AgentState::Changing { agent } => i18n::format("{agent} changing", &[("agent", agent.clone())]),
+            AgentState::Off => tr!("agent.status.agent_access_off").into(),
+            AgentState::Available => tr!("agent.status.agent_access_available").into(),
+            AgentState::Connected { agent, reading_only: false } => tr!("agent.status.agent_connected_waiting", agent = agent.clone()),
+            AgentState::Connected { agent, reading_only: true } => tr!("agent.status.agent_connected_reading_only", agent = agent.clone()),
+            AgentState::Changing { agent } => tr!("agent.status.agent_changing", agent = agent.clone()),
             AgentState::Waiting { agent, busy } => {
-                i18n::format("{agent} waiting for you to finish{what}", &[("agent", agent.clone()), ("what", busy.shown())])
+                tr!("agent.status.agent_waiting_for_you_to_finish", agent = agent.clone(), what = busy.shown())
             }
-            AgentState::Paused { agent } => i18n::format("{agent} paused", &[("agent", agent.clone())]),
-            AgentState::Stopped { port } => i18n::format("Agent access stopped: port {port} is in use", &[("port", port.to_string())]),
+            AgentState::Paused { agent } => tr!("agent.status.agent_paused", agent = agent.clone()),
+            AgentState::Stopped { port } => tr!("agent.status.agent_access_stopped_port_port_is", port = port.to_string()),
         }
     }
 
     /// The short form, for the panel's pill.
     pub fn short(&self) -> String {
         match self {
-            AgentState::Off => i18n::t("Off").into(),
-            AgentState::Available => i18n::t("Available").into(),
-            AgentState::Connected { reading_only: false, .. } => i18n::t("Connected").into(),
-            AgentState::Connected { reading_only: true, .. } => i18n::t("Reading only").into(),
-            AgentState::Changing { .. } => i18n::t("Changing").into(),
-            AgentState::Waiting { .. } => i18n::t("Waiting for you").into(),
-            AgentState::Paused { .. } => i18n::t("Paused").into(),
-            AgentState::Stopped { .. } => i18n::t("Stopped").into(),
+            AgentState::Off => tr!("agent.off").into(),
+            AgentState::Available => tr!("agent.status.available").into(),
+            AgentState::Connected { reading_only: false, .. } => tr!("agent.status.connected").into(),
+            AgentState::Connected { reading_only: true, .. } => tr!("agent.status.reading_only").into(),
+            AgentState::Changing { .. } => tr!("agent.panel.changing").into(),
+            AgentState::Waiting { .. } => tr!("agent.status.waiting_for_you").into(),
+            AgentState::Paused { .. } => tr!("agent.status.paused").into(),
+            AgentState::Stopped { .. } => tr!("agent.status.stopped").into(),
         }
     }
 
@@ -338,7 +338,7 @@ pub(crate) fn clock_short(ms: u64) -> String {
 
 /// The Undo session button's text: `Undo session (12)`.
 pub(crate) fn undo_text(steps: usize) -> String {
-    i18n::format("Undo session ({steps})", &[("steps", steps.to_string())])
+    tr!("agent.banner.undo_session_steps", steps = steps.to_string())
 }
 
 #[cfg(test)]

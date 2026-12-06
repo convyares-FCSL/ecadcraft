@@ -15,9 +15,9 @@
 //!
 //! Excluded: picking devices on the drawing (the wheel's), the commands' rules (`ecad_engine::underlay`).
 
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::panel::underlay::{SCALES, Status, drawing_scale, scale_words};
 use ecad_model::{PageId, Underlay};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
@@ -127,20 +127,20 @@ fn shown(s: &Status, made_by: Option<String>) -> String {
     match s {
         Status::Current => String::new(),
         Status::Changed => match made_by {
-            Some(m) => i18n::format("Changed in {program}", &[("program", m)]),
-            None => i18n::t("Changed in the 3D program").to_string(),
+            Some(m) => tr!("inspector.underlay_page.changed_in_program", program = m),
+            None => tr!("inspector.underlay_page.changed_in_the_3d_program").to_string(),
         },
-        Status::Missing => i18n::t("File missing; showing the kept copy").to_string(),
-        Status::MapMissing => i18n::t("Map file missing; showing the kept map").to_string(),
-        Status::EnclosureGone => i18n::t("Out of date: its enclosure is gone").to_string(),
-        Status::Unchecked => i18n::t("Cannot be checked: the enclosure is too large to export").to_string(),
-        Status::OutOfDate { devices: 0 } => i18n::t("Out of date: the panel changed").to_string(),
-        Status::OutOfDate { devices: 1 } => i18n::t("Out of date: 1 device changed").to_string(),
-        Status::OutOfDate { devices } => i18n::format("Out of date: {n} devices changed", &n(*devices)),
-        Status::UnknownDevices(t) if t.len() == 1 => i18n::t("1 device not in the project").to_string(),
-        Status::UnknownDevices(t) => i18n::format("{n} devices not in the project", &n(t.len())),
-        Status::LinesOnly => i18n::t("Lines only").to_string(),
-        Status::FromData => i18n::t("Placed from data").to_string(),
+        Status::Missing => tr!("inspector.underlay_page.file_missing_showing_the_kept_copy").to_string(),
+        Status::MapMissing => tr!("inspector.underlay_page.map_file_missing_showing_the_kept").to_string(),
+        Status::EnclosureGone => tr!("inspector.underlay_page.out_of_date_its_enclosure_is").to_string(),
+        Status::Unchecked => tr!("inspector.underlay_page.cannot_be_checked_the_enclosure_is").to_string(),
+        Status::OutOfDate { devices: 0 } => tr!("inspector.underlay_page.out_of_date_the_panel_changed").to_string(),
+        Status::OutOfDate { devices: 1 } => tr!("inspector.underlay_page.out_of_date_1_device_changed").to_string(),
+        Status::OutOfDate { devices } => crate::text::format_id("inspector.underlay_page.out_of_date_n_devices_changed", &n(*devices)),
+        Status::UnknownDevices(t) if t.len() == 1 => tr!("inspector.underlay_page.n1_device_not_in_the_project").to_string(),
+        Status::UnknownDevices(t) => crate::text::format_id("inspector.underlay_page.n_devices_not_in_the_project", &n(t.len())),
+        Status::LinesOnly => tr!("inspector.underlay_page.lines_only").to_string(),
+        Status::FromData => tr!("inspector.underlay_page.placed_from_data").to_string(),
     }
 }
 
@@ -156,7 +156,10 @@ pub(crate) fn tone(s: &Status) -> ecad_widgets::prim::Tone {
 
 /// The header's words: the page's drawing and its status.
 pub(crate) fn head_words(v: &UnderlayView) -> (String, String) {
-    (i18n::t("Drawing from 3D").to_string(), if v.words.is_empty() { i18n::t("Current").to_string() } else { v.words.clone() })
+    (
+        tr!("inspector.underlay_page.drawing_from_3d").to_string(),
+        if v.words.is_empty() { tr!("electrical.current").to_string() } else { v.words.clone() },
+    )
 }
 
 /// A text entry showing `current`; `Some(text)` when an edit was committed (focus left with the text changed).
@@ -205,7 +208,7 @@ fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
             // The engine's fixed words are shown in the person's language.
             let message = v.get("message").and_then(Value::as_str).map(|m| {
                 if m == ecad_engine::underlay::commands::UNCHANGED {
-                    i18n::t(ecad_engine::underlay::commands::UNCHANGED).to_string()
+                    crate::text::label(ecad_engine::underlay::commands::UNCHANGED).to_string()
                 } else {
                     m.to_string()
                 }
@@ -231,16 +234,19 @@ pub fn export_section(t: &mut App, ui: &mut egui::Ui, code: &str, writable: bool
     let mut todo = None;
     let error = tab.error.clone();
     let result = tab.result.clone().filter(|(p, _)| Some(*p) == t.panel.active).map(|(_, r)| r);
-    w::section(ui, &mut folded, full, EXPORT, i18n::t("3D layout"), "", false, |ui| {
-        let path = w::row(ui, i18n::t("File"), |ui| kept_entry(&mut tab.edits, ui, EXPORT_PATH, &join(format!("{code}.panel.json")), true));
-        let go = w::row(ui, "", |ui| w::button(ui, i18n::t("Export for 3D"), false, None));
+    w::section(ui, &mut folded, full, EXPORT, tr!("inspector.underlay_page.n3d_layout"), "", false, |ui| {
+        let path =
+            w::row(ui, tr!("developer.debugger.file"), |ui| kept_entry(&mut tab.edits, ui, EXPORT_PATH, &join(format!("{code}.panel.json")), true));
+        let go = w::row(ui, "", |ui| w::button(ui, tr!("commands.actions.export_for_3d"), false, None));
         go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EXPORT_GO));
         if go.clicked() {
             todo = Some(("panelexport", json!({"location": code, "path": path})));
         }
-        let dxf = w::row(ui, i18n::t("Drawing"), |ui| kept_entry(&mut tab.edits, ui, PLACE_PATH, &join(format!("{code}.dxf")), writable));
-        let why = (!writable).then_some(i18n::t("The project is read-only."));
-        let place = w::row(ui, "", |ui| w::button(ui, i18n::t("Place drawing from 3D"), false, why));
+        let dxf = w::row(ui, tr!("inspector.underlay_page.drawing"), |ui| {
+            kept_entry(&mut tab.edits, ui, PLACE_PATH, &join(format!("{code}.dxf")), writable)
+        });
+        let why = (!writable).then_some(tr!("inspector.checks_tab.the_project_is_read_only"));
+        let place = w::row(ui, "", |ui| w::button(ui, tr!("commands.actions.place_drawing_from_3d"), false, why));
         place.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACE));
         if place.clicked() && writable {
             todo = Some(("underlay", json!({"location": code, "path": dxf})));
@@ -267,32 +273,39 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
     let u = &v.underlay;
     let shown_scale = drawing_scale(u).map(scale_words);
     let summary = shown_scale.clone().unwrap_or_else(|| scale_words(u.scale));
-    w::section(ui, &mut folded, full, UNDERLAY, i18n::t("Drawing from 3D"), &summary, false, |ui| {
+    w::section(ui, &mut folded, full, UNDERLAY, tr!("inspector.underlay_page.drawing_from_3d"), &summary, false, |ui| {
         let (_, words) = head_words(v);
-        w::row(ui, i18n::t("Status"), |ui| ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, STATUS));
+        w::row(ui, tr!("cables.list.status"), |ui| ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, STATUS));
         if u.source.is_some() {
-            let why = (!writable).then_some(i18n::t("The project is read-only."));
-            let r = w::row(ui, "", |ui| w::button(ui, i18n::t("Reload"), matches!(v.status, Status::Changed), why));
+            let why = (!writable).then_some(tr!("inspector.checks_tab.the_project_is_read_only"));
+            let r = w::row(ui, "", |ui| w::button(ui, tr!("title_blocks.canvas.reload"), matches!(v.status, Status::Changed), why));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RELOAD));
             if r.clicked() && writable {
                 todo = Some(("reloadunderlay", json!({"page": page})));
             }
         }
         let source = u.source.as_ref().map(ToString::to_string).unwrap_or_default();
-        if let Some(t) = w::row(ui, i18n::t("DXF"), |ui| entry(&mut tab.edits, ui, SOURCE, &source, "", writable)) {
+        if let Some(t) = w::row(ui, tr!("inspector.underlay_page.dxf"), |ui| entry(&mut tab.edits, ui, SOURCE, &source, "", writable)) {
             todo = Some(("modifyunderlay", json!({"page": page, "dxf_path": t})));
         }
         let map = u.map_source.as_ref().map(ToString::to_string).unwrap_or_default();
-        if let Some(t) = w::row(ui, i18n::t("Map"), |ui| entry(&mut tab.edits, ui, MAP, &map, i18n::t("next to the DXF"), writable)) {
+        if let Some(t) = w::row(ui, tr!("inspector.underlay_page.map"), |ui| {
+            entry(&mut tab.edits, ui, MAP, &map, tr!("inspector.underlay_page.next_to_the_dxf"), writable)
+        }) {
             todo = Some(("modifyunderlay", json!({"page": page, "map_path": t})));
         }
         if let Some(m) = &u.map {
             let hex = m.built_from.hex();
-            w::read(ui, i18n::t("Built from"), &i18n::format("export {fingerprint}", &[("fingerprint", hex.chars().take(8).collect())]), BUILT_FROM);
-            w::read(ui, i18n::t("Devices"), &v.devices.to_string(), DEVICES);
+            w::read(
+                ui,
+                tr!("inspector.underlay_page.built_from"),
+                &tr!("inspector.underlay_page.export_fingerprint", fingerprint = hex.chars().take(8).collect::<String>()),
+                BUILT_FROM,
+            );
+            w::read(ui, tr!("devices.panel.devices"), &v.devices.to_string(), DEVICES);
         }
         if let Some(s) = &shown_scale {
-            w::read(ui, i18n::t("Drawing scale"), s, DRAWING_SCALE);
+            w::read(ui, tr!("inspector.underlay_page.drawing_scale"), s, DRAWING_SCALE);
         }
         let mut words: Vec<String> = SCALES.iter().map(|s| scale_words(*s)).collect();
         let mut k = SCALES.iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
@@ -301,20 +314,20 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
         });
         let shift = words.len() - SCALES.len();
         let opts: Vec<&str> = words.iter().map(String::as_str).collect();
-        if w::row(ui, i18n::t("Scale"), |ui| Select::new(&mut k, &opts, SCALE).read_only(!writable).show(ui).changed())
+        if w::row(ui, tr!("publish.scale"), |ui| Select::new(&mut k, &opts, SCALE).read_only(!writable).show(ui).changed())
             && let Some(s) = k.checked_sub(shift).and_then(|i| SCALES.get(i))
         {
             todo = Some(("modifyunderlay", json!({"page": page, "scale": s})));
         }
         let mut crop = u.crop;
-        if w::row(ui, i18n::t("Crop"), |ui| Toggle::new(&mut crop, CROP).read_only(!writable).show(ui).changed()) {
+        if w::row(ui, tr!("inspector.underlay_page.crop"), |ui| Toggle::new(&mut crop, CROP).read_only(!writable).show(ui).changed()) {
             todo = Some(("modifyunderlay", json!({"page": page, "crop": crop})));
         }
         if !v.skipped.is_empty() {
-            w::read(ui, i18n::t("Skipped"), &v.skipped, SKIPPED);
+            w::read(ui, tr!("inspector.underlay_page.skipped"), &v.skipped, SKIPPED);
         }
         if !v.changes.is_empty() {
-            w::read(ui, i18n::t("Changes"), &v.changes.join("; "), CHANGES);
+            w::read(ui, tr!("history.panel.changes"), &v.changes.join("; "), CHANGES);
         }
     });
     if let Some(r) = &result {

@@ -33,41 +33,41 @@ pub const AGENT_REMEMBER_THIS_RUN: &str = "Set by --control for this run";
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.y = space::S;
     // Listening.
-    prim::caption(ui, i18n::t("Listening"));
+    prim::caption(ui, tr!("agent.panel.listening"));
     controls::switch(t, ui);
     let mark_state = t.agent.state();
-    prim::property_row(ui, i18n::t("Status"), |ui| {
+    prim::property_row(ui, tr!("cables.list.status"), |ui| {
         ui.horizontal(|ui| {
-            prim::mark(ui, mark_state.mark(), mark_state.color(), i18n::t(mark_state.mark().name()));
+            prim::mark(ui, mark_state.mark(), mark_state.color(), crate::text::label(mark_state.mark().name()));
             prim::read_value(ui, &t.agent.status_text());
             if t.agent.author_pending {
-                prim::note(ui, i18n::t(crate::agent::RESETTING_LOG), Tone::Warning);
+                prim::note(ui, crate::text::label(crate::agent::RESETTING_LOG), Tone::Warning);
             }
         });
     });
     controls::port_field(t, ui);
     let locked = t.agent.this_run;
     let mut remember = t.agent.remember;
-    let r = ecad_widgets::control::switch_row(ui, &mut remember, i18n::t(AGENT_REMEMBER), !locked);
+    let r = ecad_widgets::control::switch_row(ui, &mut remember, crate::text::label(AGENT_REMEMBER), !locked);
     if locked {
-        r.on_disabled_hover_text(i18n::t(AGENT_REMEMBER_THIS_RUN));
+        r.on_disabled_hover_text(crate::text::label(AGENT_REMEMBER_THIS_RUN));
     }
     if remember != t.agent.remember {
         t.agent_set_remember(remember);
     }
     ui.add_space(space::M);
     // What an agent may do.
-    prim::caption(ui, i18n::t(controls::AGENT_MODE));
+    prim::caption(ui, crate::text::label(controls::AGENT_MODE));
     controls::mode_cards(t, ui, false);
     ui.add_space(space::M);
     // Connected now.
-    prim::caption(ui, i18n::t("Connected now"));
+    prim::caption(ui, tr!("settings.agent.connected_now"));
     let now = match t.agent.view.as_ref().filter(|v| v.live()) {
-        Some(v) => i18n::format("{agent}, since {t}", &[("agent", v.agent.clone()), ("t", crate::agent::status::clock_short(v.since_ms))]),
-        None => i18n::t("No agent connected").to_string(),
+        Some(v) => tr!("settings.agent.agent_since_t", agent = v.agent.clone(), t = crate::agent::status::clock_short(v.since_ms)),
+        None => tr!("settings.agent.no_agent_connected").to_string(),
     };
     prim::body(ui, &now, false);
-    if ecad_widgets::control::link(ui, i18n::t(controls::OPEN_PANEL)).clicked() {
+    if ecad_widgets::control::link(ui, crate::text::label(controls::OPEN_PANEL)).clicked() {
         t.shell.settings_open = false;
         t.set_agent_panel(true);
     }

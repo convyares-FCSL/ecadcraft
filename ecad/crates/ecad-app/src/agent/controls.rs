@@ -20,7 +20,6 @@
 //! Excluded: the panel's sections ([`crate::agent::panel`]) and the page's own groups
 //! ([`crate::settings::agent`]).
 
-use cadcraft_ui_egui::i18n;
 use eframe::egui;
 
 use ecad_engine::agent::access::Mode;
@@ -68,16 +67,16 @@ const CARD_WORDS: [(&str, &str); 2] = [
 pub(crate) fn writes_words(t: &App, v: &AgentView) -> String {
     match &v.writes_off {
         Some(why) => why.lines().next().unwrap_or(why).to_string(),
-        None => i18n::t(t.agent.pref.mode.label()).to_string(),
+        None => crate::text::label(t.agent.pref.mode.label()).to_string(),
     }
 }
 
 /// The Undo session button for `v`: its label and why it is disabled, if it is.
 pub(crate) fn undo_button(t: &App, v: &AgentView) -> (String, Option<&'static str>) {
     let why = if v.steps == 0 {
-        Some(i18n::t(status::NOTHING_TO_UNDO))
+        Some(crate::text::label(status::NOTHING_TO_UNDO))
     } else if t.cad.session.running.is_some() {
-        Some(i18n::t(status::FINISH_FIRST))
+        Some(crate::text::label(status::FINISH_FIRST))
     } else {
         None
     };
@@ -109,7 +108,7 @@ pub(crate) fn paint_mark(ui: &egui::Ui, icon: egui::Rect, state: &AgentState, ph
 /// The Agent access switch, with its words after it.
 pub(crate) fn switch(t: &mut App, ui: &mut egui::Ui) {
     let mut on = t.agent.on();
-    ecad_widgets::control::switch_row(ui, &mut on, i18n::t(AGENT_SWITCH), true);
+    ecad_widgets::control::switch_row(ui, &mut on, crate::text::label(AGENT_SWITCH), true);
     if on != t.agent.on() {
         t.agent_switch(on);
     }
@@ -117,8 +116,8 @@ pub(crate) fn switch(t: &mut App, ui: &mut egui::Ui) {
 
 /// The port field, as a property row, with its warning and notes under it.
 pub(crate) fn port_field(t: &mut App, ui: &mut egui::Ui) {
-    let port = prim::property_row(ui, i18n::t(AGENT_PORT), |ui| {
-        TextEntry::new(&mut t.agent.port_text, i18n::t(AGENT_PORT)).number("").width(PORT_WIDTH).char_limit(5).show(ui)
+    let port = prim::property_row(ui, crate::text::label(AGENT_PORT), |ui| {
+        TextEntry::new(&mut t.agent.port_text, crate::text::label(AGENT_PORT)).number("").width(PORT_WIDTH).char_limit(5).show(ui)
     });
     if port.changed() {
         t.agent.port_text.retain(|c| c.is_ascii_digit());
@@ -130,16 +129,16 @@ pub(crate) fn port_field(t: &mut App, ui: &mut egui::Ui) {
         prim::note(ui, AGENT_PORT_RANGE, Tone::Warning);
     }
     if t.agent.restart_note {
-        prim::note(ui, i18n::t(AGENT_RESTART), Tone::Neutral);
+        prim::note(ui, crate::text::label(AGENT_RESTART), Tone::Neutral);
     }
     if t.agent.this_run {
-        prim::note(ui, i18n::t(AGENT_THIS_RUN), Tone::Neutral);
+        prim::note(ui, crate::text::label(AGENT_THIS_RUN), Tone::Neutral);
     }
 }
 
 /// The two mode cards under their caption; `stacked` keeps them one above the other at any width.
 pub(crate) fn mode_cards(t: &mut App, ui: &mut egui::Ui, stacked: bool) {
-    let words: Vec<(&str, &str)> = CARD_WORDS.iter().map(|(a, b)| (i18n::t(a), i18n::t(b))).collect();
+    let words: Vec<(&str, &str)> = CARD_WORDS.iter().map(|(a, b)| (crate::text::label(a), crate::text::label(b))).collect();
     let cards: Vec<ChoiceCard<'_>> = words.iter().zip(MODE_CARDS).map(|((title, line), name)| ChoiceCard { title, line, name }).collect();
     let shown = if t.agent.on() { t.agent.pref.mode } else { t.agent.last_on };
     let chosen = CARD_MODES.iter().position(|m| *m == shown).unwrap_or(0);
@@ -147,7 +146,7 @@ pub(crate) fn mode_cards(t: &mut App, ui: &mut egui::Ui, stacked: bool) {
         let r = if stacked { prim::choice_cards_stacked(ui, chosen, &cards, None) } else { prim::choice_cards(ui, chosen, &cards, None) };
         // The group's own name, so the radio group is found as one.
         let g = ui.interact(ui.min_rect(), ui.scope_id().with("agent.access.mode"), egui::Sense::hover());
-        g.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, i18n::t(AGENT_MODE)));
+        g.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, crate::text::label(AGENT_MODE)));
         r
     });
     if let Some(mode) = picked.inner.and_then(|i| CARD_MODES.get(i).copied()) {

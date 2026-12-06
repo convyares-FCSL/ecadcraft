@@ -218,12 +218,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         let search = Rect::from_center_size(pos2(cx, y), vec2(w, size::SEARCH_FIELD));
         crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
             ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
-                .placeholder(i18n::t(SEARCH_HINT))
+                .placeholder(crate::text::label(SEARCH_HINT))
                 .width(w)
                 .show(ui);
         });
         if w >= SEARCH_W / 2.0 {
-            keycap(ui, search, i18n::t("Ctrl K"));
+            keycap(ui, search, tr!("settings.later.ctrl_k"));
         }
     }
 

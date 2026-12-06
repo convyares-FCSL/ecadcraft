@@ -61,7 +61,7 @@ pub struct Intent {
 /// A command's name as a person reads it, in the language shown: its title (`deviceprops` is
 /// "Device Properties"), never its id; the id only for a command with no registration.
 fn command_label(id: &str) -> String {
-    ecad_engine::cad::find_command(id).map_or_else(|| id.to_string(), |c| i18n::t(c.label).to_string())
+    ecad_engine::cad::find_command(id).map_or_else(|| id.to_string(), |c| crate::text::label(c.label).to_string())
 }
 
 impl Intent {
@@ -163,8 +163,8 @@ impl App {
                             prim::pill(ui, &rf.what, if rf.refused { Tone::Error } else { Tone::Neutral });
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
-                            show_it = ui.add(prim::Button::new(i18n::t(SHOW_IT)).small()).clicked();
-                            dismiss = ui.add(prim::Button::new(i18n::t(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
+                            show_it = ui.add(prim::Button::new(crate::text::label(SHOW_IT)).small()).clicked();
+                            dismiss = ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
                         if parts.is_empty() {
@@ -232,7 +232,7 @@ impl App {
         }
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
-            Some(a) => (a.icon, i18n::t(a.label).to_string()),
+            Some(a) => (a.icon, crate::text::label(a.label).to_string()),
             None => (ecad_widgets::tokens::Icon::Select, command_label(&tool)),
         }
     }

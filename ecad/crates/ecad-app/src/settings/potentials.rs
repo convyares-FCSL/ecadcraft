@@ -8,9 +8,9 @@
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
+use ecad_text_macros::tr;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
 use eframe::egui;
@@ -65,7 +65,7 @@ impl TableSource for PotentialsSource {
             let text = match col {
                 NAME => r.name.to_string(),
                 PREFIX => r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
-                NUMBERED => if r.numbered { i18n::t("yes") } else { i18n::t("no") }.to_string(),
+                NUMBERED => if r.numbered { tr!("widgets.table.yes") } else { tr!("widgets.table.no") }.to_string(),
                 SUPPLY => r.supply.map(|s| s.to_string()).unwrap_or_default(),
                 KIND => kind_word(r.kind),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
@@ -122,12 +122,12 @@ impl Default for Potentials {
 /// The columns, their titles in the language shown now.
 fn columns() -> Vec<Column> {
     vec![
-        Column::set(NAME.0, i18n::t("Name"), Width::Initial(90.0)),
-        Column::set(PREFIX.0, i18n::t("Prefix"), Width::Initial(80.0)),
-        Column::read(NUMBERED.0, i18n::t("Numbered"), Width::Initial(90.0)),
-        Column::set(SUPPLY.0, i18n::t("Supply"), Width::Initial(180.0)),
-        Column::choice(KIND.0, i18n::t("Kind"), Width::Initial(80.0), KINDS),
-        Column::set(FED_BY.0, i18n::t("Fed by"), Width::Remainder),
+        Column::set(NAME.0, tr!("history.panel.name"), Width::Initial(90.0)),
+        Column::set(PREFIX.0, tr!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
+        Column::read(NUMBERED.0, tr!("settings.potentials.numbered"), Width::Initial(90.0)),
+        Column::set(SUPPLY.0, tr!("settings.potentials.supply"), Width::Initial(180.0)),
+        Column::choice(KIND.0, tr!("settings.text_styles.kind"), Width::Initial(80.0), KINDS),
+        Column::set(FED_BY.0, tr!("settings.potentials.fed_by"), Width::Remainder),
     ]
 }
 
@@ -180,7 +180,7 @@ impl Potentials {
                 KIND => {
                     use ecad_model::naming::words::Word;
                     let k = ecad_model::connectivity::wiring::PotentialKind::parse(&v.to_lowercase());
-                    row.kind = Some(k.ok_or_else(|| AppError::refused(i18n::t("Kind is line, return or earth.")))?);
+                    row.kind = Some(k.ok_or_else(|| AppError::refused(tr!("settings.potentials.kind_is_line_return_or_earth")))?);
                 }
                 FED_BY => row.fed_by = (!v.is_empty()).then(|| v.to_string()),
                 _ => {}
@@ -193,10 +193,10 @@ impl Potentials {
     /// lines to run.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Ask> {
         let mut out = Vec::new();
-        let why = i18n::t("This project cannot be changed here (a release, or writes off).");
+        let why = tr!("cables.editor.this_project_cannot_be_changed_here");
         // The titles in the language shown now: built again when the language changed.
         let cols = columns();
-        self.table.empty = i18n::t(EMPTY);
+        self.table.empty = crate::text::label(EMPTY);
         if cols.iter().map(|c| c.title).ne(self.source.cols.iter().map(|c| c.title)) {
             self.source.cols = cols;
             self.table.update(&self.source, Changed::All);
@@ -209,13 +209,13 @@ impl Potentials {
             self.adding = None;
         }
         ui.horizontal(|ui| {
-            ecad_widgets::panel::section_header(ui, true, i18n::t("Potentials"), "");
+            ecad_widgets::panel::section_header(ui, true, tr!("settings.potentials.potentials"), "");
         });
         ui.horizontal(|ui| {
             let add = if writable {
-                ecad_widgets::prim::Button::new(i18n::t("Add potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
+                ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
             } else {
-                ecad_widgets::prim::Button::new(i18n::t("Add potential")).small().disabled(why)
+                ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().disabled(why)
             };
             let r = ui.add(add);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
@@ -225,10 +225,10 @@ impl Potentials {
                 self.refusal = None;
             }
             let selected = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied());
-            let remove = ecad_widgets::prim::Button::new(i18n::t("Remove")).small();
+            let remove = ecad_widgets::prim::Button::new(tr!("cables.editor.remove")).small();
             let remove = match selected {
                 _ if !writable => remove.disabled(why),
-                None => remove.disabled(i18n::t("Select a potential to remove.")),
+                None => remove.disabled(tr!("settings.potentials.select_a_potential_to_remove")),
                 Some(_) => remove,
             };
             let r = ui.add(remove);
@@ -251,7 +251,10 @@ impl Potentials {
         if let Some(name) = &mut self.adding {
             let mut done = None;
             ui.horizontal(|ui| {
-                let r = ecad_widgets::control::TextEntry::new(name, NEW_NAME).placeholder(i18n::t("New potential's name")).width(160.0).show(ui);
+                let r = ecad_widgets::control::TextEntry::new(name, NEW_NAME)
+                    .placeholder(tr!("settings.potentials.new_potential_s_name"))
+                    .width(160.0)
+                    .show(ui);
                 if std::mem::take(&mut self.focus_new) {
                     r.request_focus();
                 } else if r.lost_focus() {
@@ -263,7 +266,7 @@ impl Potentials {
             match done {
                 Some(Some(n)) if !n.is_empty() => {
                     if self.source.rows.iter().any(|r| r.name.as_str().eq_ignore_ascii_case(&n)) {
-                        self.refusal = Some(i18n::format("{name} is already a potential", &[("name", n)]));
+                        self.refusal = Some(tr!("settings.potentials.name_is_already_a_potential", name = n));
                         self.focus_new = true;
                     } else {
                         let line = self.table_line(|rows| {
@@ -283,9 +286,9 @@ impl Potentials {
         }
         if let Some((from, to)) = self.merge.clone() {
             ui.horizontal(|ui| {
-                let q = i18n::format("{to} is a potential already. Merge {from} into it?", &[("to", to.clone()), ("from", from.clone())]);
+                let q = tr!("settings.potentials.to_is_a_potential_already_merge", to = to.clone(), from = from.clone());
                 ecad_widgets::prim::note(ui, &q, ecad_widgets::prim::Tone::Warning);
-                let r = ui.add(ecad_widgets::prim::Button::new(i18n::t("Merge")).small());
+                let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.busy.merge")).small());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, MERGE));
                 if r.clicked() {
                     let p = RenamepotentialParams { from: from.clone(), to: to.clone(), merge: Some(true) };
@@ -294,7 +297,7 @@ impl Potentials {
                     }
                     self.merge = None;
                 }
-                if ui.add(ecad_widgets::prim::Button::new(i18n::t("Cancel")).small()).clicked() {
+                if ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked() {
                     self.merge = None;
                 }
             });

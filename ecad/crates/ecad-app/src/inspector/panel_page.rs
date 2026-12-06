@@ -14,7 +14,7 @@
 //!
 //! Excluded: dimensions and footprints (a footprint shows its device, a dimension has no section).
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::panel::fill::Fill;
@@ -135,13 +135,12 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             if matches!(it.kind, PanelItemKind::Dimension { .. }) {
                 return None;
             }
-            let name =
-                panel::checks::run_numbers(doc, eid).into_iter().find(|(i, _)| *i == id).map_or_else(|| i18n::t("Cut-out").to_string(), |(_, n)| n);
+            let name = panel::checks::run_numbers(doc, eid)
+                .into_iter()
+                .find(|(i, _)| *i == id)
+                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| n);
             let used = panel::rail_use(doc, id).map(|u| {
-                i18n::format(
-                    "{used} of {length} mm \u{b7} {n} devices",
-                    &[("used", num(u.used)), ("length", num(u.length)), ("n", u.devices.to_string())],
-                )
+                tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });
             let fill = panel::fill::fills(doc, eid).into_iter().find(|f| f.run == id);
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
@@ -233,14 +232,14 @@ impl Ed<'_> {
 
     /// `text` read as a number in mm for the row `what`; a refusal in words when it does not read.
     fn mm(&mut self, what: &str, text: &str) -> Option<f64> {
-        self.number(what, i18n::t("mm"), text)
+        self.number(what, tr!("inspector.panel_page.mm"), text)
     }
 
     /// `text` read as a number in `unit` for the row `what`; a refusal in words when it does not read.
     fn number(&mut self, what: &str, unit: &str, text: &str) -> Option<f64> {
         let v = text.trim().parse::<f64>().ok().filter(|v| v.is_finite());
         if v.is_none() {
-            self.bad = Some(i18n::format("{what} is a number in {unit}.", &[("what", what.to_string()), ("unit", unit.to_string())]));
+            self.bad = Some(tr!("inspector.panel_page.what_is_a_number_in_unit", what = what.to_string(), unit = unit.to_string()));
         }
         v
     }
@@ -254,9 +253,9 @@ impl Ed<'_> {
     fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartFields) -> Option<(&'static str, String)> {
         let mut out = None;
         for (label, field, value) in [
-            (i18n::t("Part number"), "part_number", &part.part_number),
-            (i18n::t("Maker"), "maker", &part.manufacturer),
-            (i18n::t("Article number"), "article_number", &part.article_number),
+            (tr!("cables.editor.part_number"), "part_number", &part.part_number),
+            (tr!("cables.editor.maker"), "maker", &part.manufacturer),
+            (tr!("library.draft.article_number"), "article_number", &part.article_number),
         ] {
             let current = part_text(value);
             if let Some(t) = w::row(ui, label, |ui| self.entry(ui, &format!("{name}.{field}"), &current, None, ui.available_width())) {
@@ -310,30 +309,30 @@ fn enclosure(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, 
         j[key] = value;
         j
     };
-    w::section(ui, folded, full, ENCLOSURE, i18n::t("Enclosure"), &summary, false, |ui| {
-        w::read(ui, i18n::t("Location"), &v.code, LOCATION);
+    w::section(ui, folded, full, ENCLOSURE, tr!("inspector.panel_page.enclosure"), &summary, false, |ui| {
+        w::read(ui, tr!("cables.editor.location"), &v.code, LOCATION);
         let size = [e.size.width.0, e.size.height.0, e.size.depth.0];
-        if let Some(t) = w::row(ui, i18n::t("W \u{d7} H \u{d7} D"), |ui| ed.entries(ui, SIZE, &size, "mm")) {
+        if let Some(t) = w::row(ui, tr!("inspector.panel_page.w_h_d"), |ui| ed.entries(ui, SIZE, &size, "mm")) {
             todo.push(("enclosure", with("size", json!(t.join("x")))));
         }
         let plate = [e.plate.width.0, e.plate.height.0];
-        if let Some(t) = w::row(ui, i18n::t("Plate W \u{d7} H"), |ui| ed.entries(ui, PLATE, &plate, "mm")) {
+        if let Some(t) = w::row(ui, tr!("inspector.panel_page.plate_w_h"), |ui| ed.entries(ui, PLATE, &plate, "mm")) {
             todo.push(("enclosure", with("plate", json!(t.join("x")))));
         }
         let mut on = e.door.is_some();
-        let toggled = w::row(ui, i18n::t("Door"), |ui| Toggle::new(&mut on, DOOR).read_only(!ed.writable).show(ui).changed());
+        let toggled = w::row(ui, tr!("inspector.panel_page.door"), |ui| Toggle::new(&mut on, DOOR).read_only(!ed.writable).show(ui).changed());
         if toggled {
             let door = if on { format!("{}x{}", num(e.size.width.0), num(e.size.height.0)) } else { "none".to_string() };
             todo.push(("enclosure", with("door", json!(door))));
         }
         if let Some(d) = e.door {
             let door = [d.width.0, d.height.0];
-            if let Some(t) = w::row(ui, i18n::t("Door W \u{d7} H"), |ui| ed.entries(ui, &format!("{DOOR}.size"), &door, "mm")) {
+            if let Some(t) = w::row(ui, tr!("inspector.panel_page.door_w_h"), |ui| ed.entries(ui, &format!("{DOOR}.size"), &door, "mm")) {
                 todo.push(("enclosure", with("door", json!(t.join("x")))));
             }
         }
         let mut k = Scale::ALL.iter().position(|s| *s == v.scale).unwrap_or(0);
-        let picked = w::row(ui, i18n::t("Scale"), |ui| Select::new(&mut k, Scale::WORDS, SCALE).read_only(!ed.writable).show(ui).changed());
+        let picked = w::row(ui, tr!("publish.scale"), |ui| Select::new(&mut k, Scale::WORDS, SCALE).read_only(!ed.writable).show(ui).changed());
         if picked && let Some(s) = Scale::WORDS.get(k) {
             todo.push(("pageprops", json!({"page": v.page.hex(), "scale": s})));
         }
@@ -350,7 +349,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
         j[key] = value;
         j
     };
-    let axis_words = [i18n::t("Horizontal"), i18n::t("Vertical")];
+    let axis_words = [tr!("commands.actions.horizontal"), tr!("commands.actions.vertical")];
     let axis_index = |a: Axis| usize::from(a == Axis::Vertical);
     let axis_of = |k: usize| if k == 1 { "vertical" } else { "horizontal" };
     match &i.item.kind {
@@ -358,7 +357,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {
                 let mut k = RailProfile::ALL.iter().position(|p| p == profile).unwrap_or(0);
                 let shown: Vec<&str> = RailProfile::ALL.iter().map(|p| ecad_electrical::panel::profile_text(*p)).collect();
-                if w::row(ui, i18n::t("Profile"), |ui| {
+                if w::row(ui, tr!("inspector.panel_page.profile"), |ui| {
                     Select::new(&mut k, &shown, &format!("ecad.{RAIL}.profile")).read_only(!ed.writable).show(ui).changed()
                 }) && let Some(p) = RailProfile::WORDS.get(k)
                 {
@@ -366,7 +365,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 }
                 run_rows(ui, ed, &format!("ecad.{RAIL}"), "rail", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
                 if let Some(u) = &i.used {
-                    w::read(ui, i18n::t("Used"), u, &format!("ecad.{RAIL}.used"));
+                    w::read(ui, tr!("reports.headers.used"), u, &format!("ecad.{RAIL}.used"));
                 }
                 if let Some((field, t)) = ed.part(ui, &format!("ecad.{RAIL}.part"), part) {
                     todo.push(("rail", with(field, json!(t))));
@@ -386,7 +385,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 let opts: Vec<&str> = words.iter().map(String::as_str).collect();
                 let mut k = sizes.iter().position(|s| close(*s, own)).unwrap_or(0);
                 let before = k;
-                w::row(ui, i18n::t("Size W \u{d7} D"), |ui| {
+                w::row(ui, tr!("inspector.panel_page.size_w_d"), |ui| {
                     Select::new(&mut k, &opts, &format!("ecad.{TRUNKING}.size")).read_only(!ed.writable).show(ui)
                 });
                 if k != before
@@ -394,31 +393,32 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 {
                     todo.push(("trunking", with("size", json!(format!("{sw}x{sd}")))));
                 }
-                let styles = [i18n::t("Slotted"), i18n::t("Closed"), i18n::t("Tray")];
+                let styles = [tr!("commands.actions.slotted"), tr!("commands.actions.closed"), tr!("commands.actions.tray")];
                 let at = TrunkingStyle::ALL.iter().position(|s| s == style);
-                if let Some(k) = w::row(ui, i18n::t("Type"), |ui| w::segmented(ui, &styles, at, ed.writable, &format!("ecad.{TRUNKING}.type"), ""))
+                if let Some(k) =
+                    w::row(ui, tr!("cables.editor.type"), |ui| w::segmented(ui, &styles, at, ed.writable, &format!("ecad.{TRUNKING}.type"), ""))
                     && Some(k) != at
                     && let Some(s) = TrunkingStyle::WORDS.get(k)
                 {
                     todo.push(("trunking", with("style", json!(s))));
                 }
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
-                w::read(ui, i18n::t("Cut length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
+                w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
                 if let Some(f) = &i.fill {
                     let words = match f.percent {
-                        Some(p) => i18n::format("{p} % of {limit} %", &[("p", p.to_string()), ("limit", num(f.limit))]),
-                        None => i18n::t("no data").to_string(),
+                        Some(p) => tr!("inspector.panel_page.p_of_limit", p = p.to_string(), limit = num(f.limit)),
+                        None => tr!("inspector.panel_page.no_data").to_string(),
                     };
-                    w::row(ui, i18n::t("Fill"), |ui| {
+                    w::row(ui, tr!("inspector.panel_page.fill"), |ui| {
                         let r = w::status_pill(ui, !f.is_over(), &words, "", FILL);
                         if f.percent.is_none() {
-                            r.on_hover_text(i18n::t("Type outer diameters in Standards \u{25b8} Panel"));
+                            r.on_hover_text(tr!("inspector.panel_page.type_outer_diameters_in_standards_panel"));
                         }
                     });
-                    let wires = i18n::format("{n} wires", &[("n", f.wires.len().to_string())]);
-                    w::read(ui, i18n::t("Wires"), &wires, &format!("ecad.{TRUNKING}.wires"));
+                    let wires = tr!("inspector.panel_page.n_wires", n = f.wires.len().to_string());
+                    w::read(ui, tr!("devices.renumber_dialog.wires"), &wires, &format!("ecad.{TRUNKING}.wires"));
                     if let Some((sw, sd)) = f.suggested {
-                        let label = i18n::format("Use {w} \u{d7} {d}", &[("w", num(sw)), ("d", num(sd))]);
+                        let label = tr!("inspector.panel_page.use_w_d", w = num(sw), d = num(sd));
                         let r = w::row(ui, "", |ui| w::button(ui, &label, true, (!ed.writable).then_some("")));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ed.writable, USE_SUGGESTED));
                         if r.clicked() && ed.writable {
@@ -427,11 +427,15 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                     }
                 }
                 let limit = fill_limit.map(|p| num(p.0)).unwrap_or_default();
-                if let Some(t) =
-                    w::row(ui, i18n::t("Fill limit"), |ui| ed.entry(ui, &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width()))
-                {
+                if let Some(t) = w::row(ui, tr!("inspector.panel_page.fill_limit"), |ui| {
+                    ed.entry(ui, &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width())
+                }) {
                     // Empty takes the standard's (0).
-                    let v = if t.is_empty() { Some(0.0) } else { ed.number(i18n::t("Fill limit"), i18n::t("per cent"), &t) };
+                    let v = if t.is_empty() {
+                        Some(0.0)
+                    } else {
+                        ed.number(tr!("inspector.panel_page.fill_limit"), tr!("inspector.panel_page.per_cent"), &t)
+                    };
                     if let Some(v) = v {
                         todo.push(("trunking", with("fill_limit", json!(v))));
                     }
@@ -447,17 +451,21 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 CutOutShape::Round { diameter } => num(diameter.0),
             };
             w::section(ui, folded, full, CUTOUT, &i.name, &size, false, |ui| {
-                if let Some(t) = w::row(ui, i18n::t("Size"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width())) {
+                if let Some(t) =
+                    w::row(ui, tr!("cables.list.size"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width()))
+                {
                     todo.push(("cutout", with("size", json!(t))));
                 }
                 let centre = [at.x.0, at.y.0];
-                if let Some(t) = w::row(ui, i18n::t("Centre X, Y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm"))
-                    && let Some(xy) = ed.mms(i18n::t("Centre X, Y"), &t)
+                if let Some(t) = w::row(ui, tr!("inspector.panel_page.centre_x_y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm"))
+                    && let Some(xy) = ed.mms(tr!("inspector.panel_page.centre_x_y"), &t)
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
                 let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
-                if let Some(t) = w::row(ui, i18n::t("Note"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
+                if let Some(t) =
+                    w::row(ui, tr!("commands.actions.note"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width()))
+                {
                     todo.push(("cutout", with("note", json!(t))));
                 }
             });
@@ -473,19 +481,21 @@ fn run_rows(
     length: ecad_model::geometry::units::Mm, axis: Axis, axis_words: &[&str], axis_index: impl Fn(Axis) -> usize,
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
-    if let Some(t) = w::row(ui, i18n::t("Length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
-        && let Some(v) = ed.mm(i18n::t("Length"), &t)
+    if let Some(t) =
+        w::row(ui, tr!("cables.editor.length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
+        && let Some(v) = ed.mm(tr!("cables.editor.length"), &t)
     {
         todo.push((cmd, with("length", json!(v))));
     }
     let start = [from.x.0, from.y.0];
-    if let Some(t) = w::row(ui, i18n::t("Start X, Y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm"))
-        && let Some(xy) = ed.mms(i18n::t("Start X, Y"), &t)
+    if let Some(t) = w::row(ui, tr!("inspector.panel_page.start_x_y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm"))
+        && let Some(xy) = ed.mms(tr!("inspector.panel_page.start_x_y"), &t)
     {
         todo.push((cmd, with("from", json!(xy))));
     }
     let at = axis_index(axis);
-    if let Some(k) = w::row(ui, i18n::t("Axis"), |ui| w::segmented(ui, axis_words, Some(at), ed.writable, &format!("{name}.axis"), ""))
+    if let Some(k) =
+        w::row(ui, tr!("inspector.panel_page.axis"), |ui| w::segmented(ui, axis_words, Some(at), ed.writable, &format!("{name}.axis"), ""))
         && k != at
     {
         todo.push((cmd, with("axis", json!(axis_of(k)))));

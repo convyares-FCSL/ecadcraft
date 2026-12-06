@@ -85,7 +85,7 @@ fn location_rows(doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
         })
         .collect();
     // With no locations, the one row says why the list is empty.
-    let label = if out.is_empty() { i18n::t("No locations yet: add one\u{2026}") } else { i18n::t("New location\u{2026}") };
+    let label = if out.is_empty() { tr!("shell.new_page.no_locations_yet_add_one") } else { tr!("shell.new_page.new_location") };
     out.push(KindRow { label: label.to_string(), kind: KindOf::NewLocation, style: None, in_book: Vec::new() });
     out
 }
@@ -430,8 +430,8 @@ impl App {
                     let right = match (&kr.kind, kr.in_book.is_empty()) {
                         (KindOf::NewLocation, _) => String::new(),
                         (_, true) => pk.number.clone(),
-                        (KindOf::Location(_), false) => i18n::format("on {page}", &[("page", kr.in_book.join(", ").to_string())]),
-                        (KindOf::Generated(_), false) => i18n::format("in the Book · {in_book}", &[("in_book", kr.in_book.join(", ").to_string())]),
+                        (KindOf::Location(_), false) => tr!("shell.new_page.on_page", page = kr.in_book.join(", ").to_string()),
+                        (KindOf::Generated(_), false) => tr!("shell.new_page.in_the_book_in_book", in_book = kr.in_book.join(", ").to_string()),
                     };
                     p.text(
                         pos2(r.right() - space::S, r.center().y),

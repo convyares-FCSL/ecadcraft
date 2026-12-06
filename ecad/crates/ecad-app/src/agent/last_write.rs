@@ -17,7 +17,7 @@
 //!
 //! Excluded: CADCraft's canvas and ECAD's painter layer, marks (`overlay_marks`), plots.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 
 use ecad_electrical::checks::Object;
 use ecad_engine::cad::Bounds2;

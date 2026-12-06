@@ -101,34 +101,30 @@ impl Section {
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
-            Section::Standards => i18n::t("Standards"),
-            Section::Project => i18n::t("Project info"),
-            Section::Pages | Section::TextStyles | Section::Potentials => i18n::t("Pages and sheets"),
-            Section::Libraries => i18n::t("Libraries"),
-            Section::AgentAccess => i18n::t("Agent access"),
-            Section::Versions => i18n::t("Versions and backups"),
-            Section::Display | Section::Developer => i18n::t("Appearance"),
-            Section::Shortcuts => i18n::t("Shortcuts"),
+            Section::Standards => tr!("settings.standards"),
+            Section::Project => tr!("settings.project_info"),
+            Section::Pages | Section::TextStyles | Section::Potentials => tr!("settings.pages_and_sheets"),
+            Section::Libraries => tr!("settings.later.libraries"),
+            Section::AgentAccess => tr!("developer.agent_access"),
+            Section::Versions => tr!("settings.versions_and_backups"),
+            Section::Display | Section::Developer => tr!("settings.display.appearance"),
+            Section::Shortcuts => tr!("settings.shortcuts"),
         }
     }
 
     /// The line beside the title: what the section is for.
     pub fn about(self) -> &'static str {
         match self {
-            Section::Standards => i18n::t(
-                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object.",
-            ),
-            Section::Project => i18n::t(
-                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here.",
-            ),
-            Section::Pages => i18n::t(pages::ABOUT),
-            Section::TextStyles => i18n::t("The sheet and its grid, references, tags, revisions, numbering, wires and text."),
-            Section::Potentials => i18n::t("The project's potentials: their wire numbers, supply, kind and what feeds them."),
-            Section::Libraries => i18n::t("Where this project's symbols come from."),
-            Section::AgentAccess => i18n::t("Whether an agent may read this project, or read and change it."),
-            Section::Versions => i18n::t("Revisions, named versions and backups of this project."),
-            Section::Display | Section::Developer => i18n::t("How ECADCraft looks on this computer."),
-            Section::Shortcuts => i18n::t("The keys on this computer."),
+            Section::Standards => tr!("settings.every_default_has_one_entry_here"),
+            Section::Project => tr!("settings.what_the_project_is_and_who"),
+            Section::Pages => crate::text::label(pages::ABOUT),
+            Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
+            Section::Potentials => tr!("settings.the_project_s_potentials_their_wire"),
+            Section::Libraries => tr!("settings.where_this_project_s_symbols_come"),
+            Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
+            Section::Versions => tr!("settings.revisions_named_versions_and_backups_of"),
+            Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
+            Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
     }
 

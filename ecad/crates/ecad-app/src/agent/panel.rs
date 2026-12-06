@@ -26,7 +26,7 @@
 //!
 //! Excluded: the chat, and taking back one change while keeping later ones.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use ecad_widgets::prim::{self, Kind, Tone};
@@ -36,6 +36,9 @@ use crate::agent::controls;
 use crate::agent::status::{self, AgentState, Change, Row};
 use crate::agent::{AgentView, RefusalKind, SessionDo};
 use crate::shell::app::App;
+
+/// The `ui.agentpanel` refusal when its JSON form has no `show` number.
+const AGENT_PANEL_USAGE: &str = "ui.agentpanel takes on, off, or {\"show\": a change's number}.";
 
 /// The panel's title.
 pub const TITLE: &str = "Agent";
@@ -63,26 +66,24 @@ pub const GUIDE: &str = "How to connect an agent: the user guide Agent access (d
 pub fn now_line(state: &AgentState, v: &AgentView) -> String {
     match state {
         AgentState::Changing { .. } => match v.newest() {
-            Some(c) => i18n::format("Changing · #{seq} {label}", &[("seq", c.seq.to_string()), ("label", c.label.clone())]),
-            None => i18n::t("Changing").to_string(),
+            Some(c) => tr!("agent.panel.changing_seq_label", seq = c.seq.to_string(), label = c.label.clone()),
+            None => tr!("agent.panel.changing").to_string(),
         },
-        AgentState::Waiting { busy, .. } => i18n::format("Waiting for you to finish{what}", &[("what", busy.shown())]),
-        AgentState::Paused { .. } => i18n::t("Paused: its changes are refused").to_string(),
+        AgentState::Waiting { busy, .. } => tr!("agent.panel.waiting_for_you_to_finish_what", what = busy.shown()),
+        AgentState::Paused { .. } => tr!("agent.panel.paused_its_changes_are_refused").to_string(),
         AgentState::Connected { reading_only: true, .. } => {
-            i18n::format("Reading only: {why}", &[("why", v.writes_off.as_deref().map(|w| w.lines().next().unwrap_or(w)).unwrap_or("").to_string())])
+            tr!("agent.panel.reading_only_why", why = v.writes_off.as_deref().map(|w| w.lines().next().unwrap_or(w)).unwrap_or("").to_string())
         }
         AgentState::Connected { .. } => match v.last_call_ms {
-            Some(ms) => i18n::format("Idle since {t}", &[("t", status::clock_short(ms))]),
-            None => i18n::format("Idle since {t}", &[("t", status::clock_short(v.since_ms))]),
+            Some(ms) => tr!("agent.panel.idle_since_t", t = status::clock_short(ms)),
+            None => tr!("agent.panel.idle_since_t", t = status::clock_short(v.since_ms)),
         },
         _ => match v.finished_ms {
-            Some(ms) => i18n::format(
-                "{agent} finished at {t} · {n}",
-                &[
-                    ("agent", v.agent.clone()),
-                    ("t", status::clock_short(ms)),
-                    ("n", i18n::count(v.changes.len() as u64, "{n} change", "{n} changes")),
-                ],
+            Some(ms) => tr!(
+                "agent.panel.agent_finished_at_t_n",
+                agent = v.agent.clone(),
+                t = status::clock_short(ms),
+                n = tr!("history.panel.n_change", n = v.changes.len() as u64)
             ),
             None => String::new(),
         },
@@ -93,7 +94,7 @@ pub fn now_line(state: &AgentState, v: &AgentView) -> String {
 pub fn change_text(c: &Change) -> String {
     let mut s = if c.elsewhere.is_some() { c.label.clone() } else { format!("#{} {}", c.seq, c.label) };
     if c.undone {
-        s.push_str(&format!(" · {}", i18n::t("undone")));
+        s.push_str(&format!(" · {}", tr!("agent.panel.undone")));
     }
     s
 }
@@ -143,10 +144,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
     crate::shell::in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.agent.panel.head", |ui| {
         ui.horizontal_centered(|ui| {
-            prim::heading(ui, i18n::t(TITLE));
+            prim::heading(ui, crate::text::label(TITLE));
             ecad_widgets::panel::state_pill_pulsing(ui, state.mark(), state.color(), phase, &state.short(), &state.words());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(prim::IconButton::new(Icon::Close, i18n::t(CLOSE))).clicked() {
+                if ui.add(prim::IconButton::new(Icon::Close, crate::text::label(CLOSE))).clicked() {
                     acts.push(Act::Close);
                 }
             });
@@ -159,15 +160,15 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         egui::ScrollArea::vertical().id_salt("ecad.agent.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             status_section(t, ui, &state, view.as_ref(), writes.as_deref(), &mut acts);
-            if section(ui, "mode", i18n::t(controls::AGENT_MODE), "") {
+            if section(ui, "mode", crate::text::label(controls::AGENT_MODE), "") {
                 controls::mode_cards(t, ui, true);
             }
             now_section(ui, &state, view.as_ref(), &mut acts);
             match &view {
                 Some(v) => changes(ui, v, undo.as_ref(), busy, &mut acts),
                 None => {
-                    if section(ui, "changes", i18n::t(CHANGES), "") {
-                        prim::body(ui, i18n::t(NO_CHANGES), true);
+                    if section(ui, "changes", crate::text::label(CHANGES), "") {
+                        prim::body(ui, crate::text::label(NO_CHANGES), true);
                     }
                 }
             }
@@ -181,8 +182,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             Act::DismissRefusal => t.agent_dismiss_refusal(),
             Act::Close => t.set_agent_panel(false),
             Act::Help => {
-                t.cad.session.echo(i18n::t(GUIDE).to_string());
-                t.dialogs.notice = Some(i18n::t(GUIDE).to_string());
+                t.cad.session.echo(crate::text::label(GUIDE).to_string());
+                t.dialogs.notice = Some(crate::text::label(GUIDE).to_string());
             }
             Act::Settings => t.open_settings(crate::settings::Section::AgentAccess),
             Act::History(seq) => t.open_history_at(seq),
@@ -192,50 +193,51 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
 /// The Status section: the switch, what listens, the port, and the session shown.
 fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, writes: Option<&str>, acts: &mut Vec<Act>) {
-    if !section(ui, "status", i18n::t(STATUS), "") {
+    if !section(ui, "status", crate::text::label(STATUS), "") {
         return;
     }
     controls::switch(t, ui);
-    prim::property_row(ui, i18n::t("Listening"), |ui| prim::read_value(ui, &t.agent.status_text()));
+    prim::property_row(ui, tr!("agent.panel.listening"), |ui| prim::read_value(ui, &t.agent.status_text()));
     if let AgentState::Stopped { .. } = state {
         prim::note(ui, &state.words(), Tone::Warning);
     }
     controls::port_field(t, ui);
     match v {
         Some(v) if v.live() => {
-            prim::property_row(ui, i18n::t("Agent"), |ui| prim::pill(ui, &v.agent, Tone::Agent));
+            prim::property_row(ui, tr!("widgets.tokens.icon.agent"), |ui| prim::pill(ui, &v.agent, Tone::Agent));
             // How long it has been connected, in whole minutes; the panel redraws at the next one.
             let elapsed = (crate::shell::host::host().now_ms)().saturating_sub(v.since_ms);
             let mins = elapsed / 60_000;
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(60_000 - elapsed % 60_000));
-            prim::property_row(ui, i18n::t("Since"), |ui| {
-                prim::read_value(ui, &i18n::format("{t} ({m} min)", &[("t", status::clock_short(v.since_ms)), ("m", mins.to_string())]))
+            prim::property_row(ui, tr!("agent.panel.since"), |ui| {
+                prim::read_value(ui, &tr!("agent.panel.t_m_min", t = status::clock_short(v.since_ms), m = mins.to_string()))
             });
             if let Some(w) = writes {
-                prim::property_row(ui, i18n::t("Writes"), |ui| prim::read_value(ui, w));
+                prim::property_row(ui, tr!("history.release_dialog.writes"), |ui| prim::read_value(ui, w));
             }
             if v.others > 0 {
-                prim::property_row(ui, i18n::t("Also reading"), |ui| {
-                    prim::read_value(ui, &i18n::count(v.others as u64, "+{n} agent", "+{n} agents"))
-                });
+                prim::property_row(ui, tr!("agent.panel.also_reading"), |ui| prim::read_value(ui, &tr!("agent.panel.n_agent", n = v.others as u64)));
             }
             ui.horizontal_wrapped(|ui| {
-                let (label, what) =
-                    if t.agent.paused { (i18n::t(controls::RESUME), SessionDo::Resume) } else { (i18n::t(controls::PAUSE), SessionDo::Pause) };
+                let (label, what) = if t.agent.paused {
+                    (crate::text::label(controls::RESUME), SessionDo::Resume)
+                } else {
+                    (crate::text::label(controls::PAUSE), SessionDo::Pause)
+                };
                 if ui.add(prim::Button::new(label).small()).clicked() {
                     acts.push(Act::Session(what, None));
                 }
-                if ui.add(prim::Button::new(i18n::t(controls::DISCONNECT)).kind(Kind::Quiet).small()).clicked() {
+                if ui.add(prim::Button::new(crate::text::label(controls::DISCONNECT)).kind(Kind::Quiet).small()).clicked() {
                     acts.push(Act::Session(SessionDo::Disconnect, None));
                 }
             });
         }
-        Some(_) if ui.add(prim::Button::new(i18n::t(DISMISS)).kind(Kind::Quiet).small()).clicked() => {
+        Some(_) if ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(Kind::Quiet).small()).clicked() => {
             acts.push(Act::Session(SessionDo::Dismiss, None));
         }
         _ => {}
     }
-    if ecad_widgets::control::link(ui, i18n::t(controls::SETTINGS)).clicked() {
+    if ecad_widgets::control::link(ui, crate::text::label(controls::SETTINGS)).clicked() {
         acts.push(Act::Settings);
     }
 }
@@ -243,7 +245,7 @@ fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<
 /// The Now section: one line from the live state (or the finished record's), how to connect an
 /// agent while none is connected, and the last refusal under it.
 fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, acts: &mut Vec<Act>) {
-    if !section(ui, "now", i18n::t(NOW), "") {
+    if !section(ui, "now", crate::text::label(NOW), "") {
         return;
     }
     if let Some(v) = v {
@@ -253,9 +255,9 @@ fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, act
         }
     }
     if !v.is_some_and(AgentView::live) {
-        let words = if matches!(state, AgentState::Off) { i18n::t(NO_AGENT_OFF) } else { i18n::t(NO_AGENT_ON) };
+        let words = if matches!(state, AgentState::Off) { crate::text::label(NO_AGENT_OFF) } else { crate::text::label(NO_AGENT_ON) };
         prim::body(ui, words, true);
-        if ecad_widgets::control::link(ui, i18n::t(HOW_TO)).clicked() {
+        if ecad_widgets::control::link(ui, crate::text::label(HOW_TO)).clicked() {
             acts.push(Act::Help);
         }
     }
@@ -269,7 +271,7 @@ fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, act
                 ui.set_width((ui.available_width() - size::ICON_BUTTON - space::S).max(0.0));
                 prim::note(ui, &words, Tone::Warning);
             });
-            if ui.add(prim::IconButton::new(Icon::Close, i18n::t(DISMISS_REFUSAL))).clicked() {
+            if ui.add(prim::IconButton::new(Icon::Close, crate::text::label(DISMISS_REFUSAL))).clicked() {
                 acts.push(Act::DismissRefusal);
             }
         });
@@ -278,7 +280,7 @@ fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, act
 
 /// The Changes section: the rows, the keyboard, Show, Undo to here, and Undo session in its foot.
 fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'static str>)>, busy: bool, acts: &mut Vec<Act>) {
-    if !section(ui, "changes", i18n::t(CHANGES), &v.summary()) {
+    if !section(ui, "changes", crate::text::label(CHANGES), &v.summary()) {
         return;
     }
     let rows = v.rows();
@@ -324,8 +326,8 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
                     focus_row = Some(c.seq);
                 }
                 if on && !c.undone {
-                    let why = if busy { Some(i18n::t(status::FINISH_FIRST)) } else { None };
-                    let mut b = prim::Button::new(i18n::t(UNDO_TO_HERE)).kind(Kind::Danger).small();
+                    let why = if busy { Some(crate::text::label(status::FINISH_FIRST)) } else { None };
+                    let mut b = prim::Button::new(crate::text::label(UNDO_TO_HERE)).kind(Kind::Danger).small();
                     if let Some(why) = why {
                         b = b.disabled(why);
                     }
@@ -335,9 +337,9 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
                 }
             }
             Row::Refused { text, time_ms } => {
-                let words = format!("{} · {} · {}", i18n::t("Refused"), text, status::clock(*time_ms));
+                let words = format!("{} · {} · {}", tr!("agent.panel.refused"), text, status::clock(*time_ms));
                 ui.horizontal(|ui| {
-                    prim::mark(ui, prim::Mark::Alert, ecad_widgets::SHELL.warning, i18n::t("Refused"));
+                    prim::mark(ui, prim::Mark::Alert, ecad_widgets::SHELL.warning, tr!("agent.panel.refused"));
                     prim::note(ui, &words, Tone::Warning);
                 });
             }
@@ -345,7 +347,7 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
     }
     if rows.len() >= status::MAX_LISTED
         && let Some(first) = v.changes.last().map(|c| c.seq)
-        && ecad_widgets::control::link(ui, i18n::t(OLDER)).clicked()
+        && ecad_widgets::control::link(ui, crate::text::label(OLDER)).clicked()
     {
         acts.push(Act::History(first));
     }
@@ -431,22 +433,22 @@ impl App {
         let reply = if rest.starts_with('{') {
             match serde_json::from_str::<serde_json::Value>(rest).ok().and_then(|v| v.get("show").and_then(serde_json::Value::as_u64)) {
                 Some(seq) => match self.agent_show_change(seq) {
-                    Ok(()) => i18n::format("Showing change #{seq}.", &[("seq", seq.to_string())]),
+                    Ok(()) => tr!("agent.panel.showing_change_seq", seq = seq.to_string()),
                     Err(e) => e.to_string(),
                 },
-                None => i18n::t("ui.agentpanel takes on, off, or {\"show\": a change's number}.").to_string(),
+                None => crate::text::label(AGENT_PANEL_USAGE).to_string(),
             }
         } else {
             let on = match ecad_model::naming::words::flag(&rest.to_ascii_lowercase()) {
                 Some(on) => on,
                 None if rest.is_empty() => !self.agent_panel_open(),
                 None => {
-                    self.developer.reply = vec![i18n::format("ui.agentpanel takes on or off, not {other}.", &[("other", format!("{rest:?}"))])];
+                    self.developer.reply = vec![tr!("agent.panel.ui_agentpanel_takes_on_or_off", other = format!("{rest:?}"))];
                     return;
                 }
             };
             self.set_agent_panel(on);
-            if on { i18n::t("The Agent panel is open.").to_string() } else { i18n::t("The Agent panel is closed.").to_string() }
+            if on { tr!("agent.panel.the_agent_panel_is_open").to_string() } else { tr!("agent.panel.the_agent_panel_is_closed").to_string() }
         };
         self.developer.reply = vec![reply];
     }
@@ -458,10 +460,12 @@ impl App {
     /// No session shown, `seq` not one of its changes on the branch shown, or a page that cannot be
     /// shown; in words.
     pub fn agent_show_change(&mut self, seq: u64) -> Result<(), crate::AppError> {
-        let change =
-            self.agent.view.as_ref().and_then(|v| v.changes.iter().find(|c| c.seq == seq && c.elsewhere.is_none()).cloned()).ok_or_else(|| {
-                crate::AppError::refused(i18n::format("#{seq} is not a change of the agent session shown.", &[("seq", seq.to_string())]))
-            })?;
+        let change = self
+            .agent
+            .view
+            .as_ref()
+            .and_then(|v| v.changes.iter().find(|c| c.seq == seq && c.elsewhere.is_none()).cloned())
+            .ok_or_else(|| crate::AppError::refused(tr!("agent.panel.seq_is_not_a_change_of", seq = seq.to_string())))?;
         self.agent_select(Some(seq));
         if !self.agent_panel_open() {
             self.set_agent_panel(true);

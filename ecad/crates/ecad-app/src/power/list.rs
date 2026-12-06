@@ -6,9 +6,9 @@
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
 //! tab is shown, and when a toggle changes.
 
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::circuits::budget::{Budget, Options};
 use ecad_electrical::circuits::heat_command::{EnclosureRow, HeatSourceRow};
 use ecad_electrical::circuits::load_tree::SourceKey;
@@ -96,17 +96,17 @@ pub struct CurrentSource {
 impl CurrentSource {
     fn columns(peak: bool) -> Vec<Column> {
         let mut v = vec![
-            Column::read(SOURCE.0, i18n::t("Source"), Width::Initial(160.0)),
-            Column::read(TYPE.0, i18n::t("Type"), Width::Initial(130.0)),
-            Column::read(POTENTIAL.0, i18n::t("Potential"), Width::Initial(90.0)),
-            Column::read(CAPACITY.0, i18n::t("Capacity"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(RUNNING.0, i18n::t("Running"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(SOURCE.0, tr!("library.browser.source"), Width::Initial(160.0)),
+            Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(130.0)),
+            Column::read(POTENTIAL.0, tr!("wires.detail.potential"), Width::Initial(90.0)),
+            Column::read(CAPACITY.0, tr!("power.detail.capacity"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(RUNNING.0, tr!("power.detail.running"), Width::Initial(90.0)).align(Align::Right),
         ];
         if peak {
-            v.push(Column::read(PEAK.0, i18n::t("Peak"), Width::Initial(90.0)).align(Align::Right));
+            v.push(Column::read(PEAK.0, tr!("power.detail.peak"), Width::Initial(90.0)).align(Align::Right));
         }
-        v.push(Column::read(USED.0, i18n::t("Used"), Width::Initial(150.0)));
-        v.push(Column::read(CHECK.0, i18n::t("Check"), Width::Remainder));
+        v.push(Column::read(USED.0, tr!("reports.headers.used"), Width::Initial(150.0)));
+        v.push(Column::read(CHECK.0, tr!("power.list.check"), Width::Remainder));
         v
     }
 
@@ -158,13 +158,13 @@ impl TableSource for CurrentSource {
                 open: l.branches.then(|| !self.folded.contains(&l.key)),
                 text: r.source.clone(),
             },
-            TYPE => Cell::read(i18n::t(&r.r#type)),
+            TYPE => Cell::read(crate::text::label(&r.r#type)),
             POTENTIAL => Cell::read(r.potential.clone().unwrap_or_else(|| DASH.into())),
             CAPACITY => amps(r.capacity),
             RUNNING => amps(Some(r.running)),
             PEAK => amps(r.peak),
             USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
-            CHECK => Cell::Badge(i18n::t(&r.check).to_string(), tone_of(&r.check)),
+            CHECK => Cell::Badge(crate::text::label(&r.check).to_string(), tone_of(&r.check)),
             _ => Cell::Empty,
         }
     }
@@ -182,17 +182,17 @@ pub struct HeatTable {
 
 impl HeatTable {
     fn columns(all: bool) -> Vec<Column> {
-        let mut v = vec![Column::read(DEVICE.0, i18n::t("Device"), Width::Initial(100.0))];
+        let mut v = vec![Column::read(DEVICE.0, tr!("commands.actions.device"), Width::Initial(100.0))];
         if all {
-            v.push(Column::read(ENCLOSURE.0, i18n::t("Enclosure"), Width::Initial(90.0)).groupable());
+            v.push(Column::read(ENCLOSURE.0, tr!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
         }
         v.extend([
-            Column::read(PLACED.0, i18n::t("Placed"), Width::Initial(100.0)),
-            Column::read(LOSS.0, i18n::t("Loss at rated"), Width::Initial(110.0)).align(Align::Right),
-            Column::read(LOAD.0, i18n::t("Load"), Width::Initial(80.0)).align(Align::Right),
-            Column::read(SCALING.0, i18n::t("Scaling"), Width::Initial(90.0)),
-            Column::read(HEAT.0, i18n::t("Heat"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(HEAT_CHECK.0, i18n::t("Check"), Width::Remainder),
+            Column::read(PLACED.0, tr!("power.list.placed"), Width::Initial(100.0)),
+            Column::read(LOSS.0, tr!("power.list.loss_at_rated"), Width::Initial(110.0)).align(Align::Right),
+            Column::read(LOAD.0, tr!("wires.rating.load"), Width::Initial(80.0)).align(Align::Right),
+            Column::read(SCALING.0, tr!("power.list.scaling"), Width::Initial(90.0)),
+            Column::read(HEAT.0, tr!("power.list.heat"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(HEAT_CHECK.0, tr!("power.list.check"), Width::Remainder),
         ]);
         v
     }
@@ -217,8 +217,8 @@ impl TableSource for HeatTable {
             LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| Cell::Number(p.round(), "%")),
             SCALING => Cell::read(scaling_words(src.scaling)),
             HEAT => Cell::Number(round(r.heat), "W"),
-            HEAT_CHECK if src.no_loss() => Cell::Badge(i18n::t("no loss typed").into(), Tone::Neutral),
-            HEAT_CHECK if src.from_efficiency => Cell::read(i18n::t("from efficiency")),
+            HEAT_CHECK if src.no_loss() => Cell::Badge(tr!("power.list.no_loss_typed").into(), Tone::Neutral),
+            HEAT_CHECK if src.from_efficiency => Cell::read(tr!("power.list.from_efficiency")),
             HEAT_CHECK => Cell::Empty,
             _ => Cell::Empty,
         }
@@ -254,12 +254,12 @@ pub struct PowerView {
 
 impl Default for PowerView {
     fn default() -> Self {
-        let mut table = Table::new(TABLE, i18n::t("Power sources"));
+        let mut table = Table::new(TABLE, tr!("power.list.power_sources"));
         table.toolbar = false;
-        table.empty = i18n::t(EMPTY);
-        let mut heat_table = Table::new(HEAT_SOURCES, i18n::t("Heat sources"));
+        table.empty = crate::text::label(EMPTY);
+        let mut heat_table = Table::new(HEAT_SOURCES, tr!("power.list.heat_sources"));
         heat_table.toolbar = false;
-        heat_table.empty = i18n::t(EMPTY_HEAT);
+        heat_table.empty = crate::text::label(EMPTY_HEAT);
         Self {
             mode: 0,
             peak: true,
@@ -284,18 +284,18 @@ impl Default for PowerView {
 fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {
     use ecad_model::objects::panel::Face;
     match f {
-        Some(Face::Plate) => i18n::t("plate"),
-        Some(Face::Door) => i18n::t("door"),
-        None => i18n::t("not placed"),
+        Some(Face::Plate) => tr!("power.list.plate"),
+        Some(Face::Door) => tr!("power.list.door"),
+        None => tr!("power.list.not_placed"),
     }
 }
 
 /// How a heat source's loss follows its load, in words.
 fn scaling_words(s: Scaling) -> &'static str {
     match s {
-        Scaling::Fixed => i18n::t("fixed"),
-        Scaling::Linear => i18n::t("\u{d7} load"),
-        Scaling::Square => i18n::t("\u{d7} load\u{b2}"),
+        Scaling::Fixed => tr!("power.list.fixed"),
+        Scaling::Linear => tr!("power.list.load"),
+        Scaling::Square => tr!("power.list.load_2"),
     }
 }
 
@@ -320,10 +320,10 @@ impl CardSize {
     pub fn words(&self) -> String {
         use ecad_model::objects::power::Stand;
         let stand = match self.stand {
-            Stand::Wall => i18n::t("wall"),
-            Stand::FreeStanding => i18n::t("free-standing"),
+            Stand::Wall => tr!("power.list.wall"),
+            Stand::FreeStanding => tr!("power.list.free_standing"),
         };
-        i18n::format("{size}, {stand}", &[("size", self.dims.clone()), ("stand", stand.to_string())])
+        tr!("power.list.size_stand", size = self.dims.clone(), stand = stand.to_string())
     }
 }
 
@@ -331,13 +331,13 @@ impl CardSize {
 fn card_lines(c: &EnclosureRow) -> (String, String) {
     let heat = c.heat_in.round().to_string();
     let heat_words = match c.can_lose {
-        Some(l) => i18n::format("Heat in {heat} W of {lose} W it can lose", &[("heat", heat), ("lose", l.round().to_string())]),
-        None => i18n::format("Heat in {heat} W; no heat transfer chosen", &[("heat", heat)]),
+        Some(l) => tr!("power.list.heat_in_heat_w_of_lose", heat = heat, lose = l.round().to_string()),
+        None => tr!("power.list.heat_in_heat_w_no_heat", heat = heat),
     };
     let limit = c.limit.to_string();
     let inside_words = match c.inside {
-        Some(t) => i18n::format("Inside {inside} \u{b0}C of {limit} \u{b0}C", &[("inside", format!("{t:.1}")), ("limit", limit)]),
-        None => i18n::format("Inside not known; limit {limit} \u{b0}C", &[("limit", limit)]),
+        Some(t) => tr!("power.list.inside_inside_c_of_limit_c", inside = format!("{t:.1}"), limit = limit),
+        None => tr!("power.list.inside_not_known_limit_limit_c", limit = limit),
     };
     (heat_words, inside_words)
 }
@@ -356,9 +356,9 @@ impl PowerView {
     /// The tables' names, empty words and column titles in the language shown now: built again
     /// when the language changed (the titles differ), not kept from the first frame.
     fn relabel(&mut self) {
-        self.table.name = i18n::t("Power sources");
-        self.table.empty = i18n::t(EMPTY);
-        self.heat_table.name = i18n::t("Heat sources");
+        self.table.name = tr!("power.list.power_sources");
+        self.table.empty = crate::text::label(EMPTY);
+        self.heat_table.name = tr!("power.list.heat_sources");
         let current = CurrentSource::columns(self.peak);
         if titles(&current) != titles(&self.current.cols) {
             self.current.cols = current;
@@ -524,15 +524,15 @@ impl PowerView {
             let watts: f64 = shown.iter().map(|(_, c)| c.heat_in).sum();
             let mut v = match shown.as_slice() {
                 [(_, one)] if self.card.is_some() => vec![(format!("{}:", one.enclosure), Tone::Neutral)],
-                _ => vec![(i18n::count(self.cards.len() as u64, "{n} enclosure", "{n} enclosures"), Tone::Neutral)],
+                _ => vec![(tr!("power.list.n_enclosure", n = self.cards.len() as u64), Tone::Neutral)],
             };
-            v.push((i18n::count(devices as u64, "{n} device", "{n} devices"), Tone::Neutral));
+            v.push((tr!("workspace.frame.n_device", n = devices as u64), Tone::Neutral));
             if not_placed > 0 {
-                v.push((i18n::format("{n} not placed", &[("n", not_placed.to_string())]), Tone::Neutral));
+                v.push((tr!("power.list.n_not_placed", n = not_placed.to_string()), Tone::Neutral));
             }
             v.push((format!("{} W", (watts * 10.0).round() / 10.0), Tone::Neutral));
             if no_loss > 0 {
-                v.push((i18n::format("{n} with no dissipation typed", &[("n", no_loss.to_string())]), Tone::Neutral));
+                v.push((tr!("power.list.n_with_no_dissipation_typed", n = no_loss.to_string()), Tone::Neutral));
             }
             return v;
         }
@@ -540,18 +540,15 @@ impl PowerView {
         let above = rows().filter(|r| r.check.starts_with("above")).count();
         let over = rows().filter(|r| r.check == "over").count();
         let no_data: usize = self.budget.sources.values().map(|b| b.no_data).sum();
-        let mut v = vec![(i18n::count(self.current.lines.len() as u64, "{n} source", "{n} sources"), Tone::Neutral)];
+        let mut v = vec![(tr!("power.list.n_source", n = self.current.lines.len() as u64), Tone::Neutral)];
         if above > 0 {
-            v.push((
-                i18n::format("{n} above {warn} %", &[("n", above.to_string()), ("warn", (self.current.warn * 100.0).round().to_string())]),
-                Tone::Warning,
-            ));
+            v.push((tr!("power.list.n_above_warn", n = above.to_string(), warn = (self.current.warn * 100.0).round().to_string()), Tone::Warning));
         }
         if over > 0 {
-            v.push((i18n::format("{n} over", &[("n", over.to_string())]), Tone::Error));
+            v.push((tr!("power.list.n_over", n = over.to_string()), Tone::Error));
         }
         if no_data > 0 {
-            v.push((i18n::count(no_data as u64, "{n} load with no data", "{n} loads with no data"), Tone::Neutral));
+            v.push((tr!("power.list.n_load_with_no_data", n = no_data as u64), Tone::Neutral));
         }
         v
     }
@@ -564,7 +561,7 @@ impl PowerView {
     /// The Current | Heat switch, at the left of the head after the tabs.
     pub fn switch(&mut self, ui: &mut egui::Ui) {
         let before = self.mode;
-        let labels = [i18n::t(MODES[0]), i18n::t(MODES[1])];
+        let labels = [crate::text::label(MODES[0]), crate::text::label(MODES[1])];
         ecad_widgets::prim::Segmented::new(&mut self.mode, &labels).name(MODE).show(ui);
         if self.mode != before {
             self.seen = None;
@@ -576,7 +573,9 @@ impl PowerView {
     pub fn head(&mut self, ui: &mut egui::Ui) {
         let s = ecad_widgets::SHELL;
         if self.mode == 0 {
-            for (on, words, name) in [(&mut self.diversity, i18n::t("Diversity"), TOGGLE_DIVERSITY), (&mut self.peak, i18n::t("Peak"), TOGGLE_PEAK)] {
+            for (on, words, name) in
+                [(&mut self.diversity, tr!("power.detail.diversity"), TOGGLE_DIVERSITY), (&mut self.peak, tr!("power.detail.peak"), TOGGLE_PEAK)]
+            {
                 ecad_widgets::control::Toggle::new(on, name).show(ui);
                 ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
                 ui.add_space(space::S);
@@ -616,7 +615,7 @@ impl PowerView {
             return;
         }
         // With enclosures, an empty table means no device loses heat in them, not no enclosure.
-        self.heat_table.empty = if self.cards.is_empty() { i18n::t(EMPTY_HEAT) } else { i18n::t(EMPTY_HEAT_SOURCES) };
+        self.heat_table.empty = if self.cards.is_empty() { crate::text::label(EMPTY_HEAT) } else { crate::text::label(EMPTY_HEAT_SOURCES) };
         if !self.cards.is_empty() {
             let picked = ui.horizontal_wrapped(|ui| self.cards_row(ui)).inner;
             if let Some(c) = picked {

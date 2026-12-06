@@ -12,7 +12,7 @@
 //! command path. Excluded: a separate debugger panel or command window.
 
 pub mod debugger;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::control::{self, TextEntry};
 use eframe::egui::{self, RichText};
 

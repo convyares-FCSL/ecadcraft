@@ -101,8 +101,8 @@ pub const EMPTY_TEXT: &str = "Nothing of this kind in this standard yet.";
 /// [`EMPTY_TEXTS`]' line for `catalogue`, in the language shown.
 pub fn empty_text(catalogue: ecad_model::StyleCatalogue) -> &'static str {
     match EMPTY_TEXTS.iter().find(|(c, _)| *c == catalogue) {
-        Some((_, text)) => i18n::t(text),
-        None => i18n::t(EMPTY_TEXT),
+        Some((_, text)) => crate::text::label(text),
+        None => crate::text::label(EMPTY_TEXT),
     }
 }
 
@@ -157,14 +157,14 @@ pub struct StandardsView {
 
 impl Default for StandardsView {
     fn default() -> Self {
-        let mut table = Table::new("standards", i18n::t("Defaults"));
-        table.empty = i18n::t(NO_PROJECT);
+        let mut table = Table::new("standards", tr!("library.details.defaults"));
+        table.empty = crate::text::label(NO_PROJECT);
         let cats = CATALOGUES
             .iter()
             .filter_map(|(w, _, id)| Some((ecad_drawing_style::REGISTRY.catalogue(*w)?, *id)))
             .map(|(c, id)| {
                 let mut tb = Table::new(id, c.plural);
-                tb.empty = i18n::t(NO_PROJECT);
+                tb.empty = crate::text::label(NO_PROJECT);
                 (CatalogueSource::new(c), tb)
             })
             .collect();
@@ -214,9 +214,9 @@ fn sync(t: &mut App) {
         let v = &mut t.settings.standards;
         if v.seen.is_some() {
             v.seen = None;
-            v.table.empty = i18n::t(NO_PROJECT);
+            v.table.empty = crate::text::label(NO_PROJECT);
             for (_, tb) in &mut v.cats {
-                tb.empty = i18n::t(NO_PROJECT);
+                tb.empty = crate::text::label(NO_PROJECT);
             }
             v.defaults = DefaultsSource::default();
             v.table.update(&v.defaults, Changed::All);

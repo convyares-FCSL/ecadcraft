@@ -1327,12 +1327,12 @@ impl ProjectPanel {
                     .response
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
                 });
-                ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(i18n::t(NOT_YET)));
+                ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(crate::text::label(NOT_YET)));
                 // Delete takes generated pages and pages holding only a drawing from 3D.
                 let deletable = picked.iter().all(|p| self.deletable.contains(p));
-                let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, i18n::t(DELETE_PAGES));
+                let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
                 let del = if !writable {
-                    del.disabled(i18n::t(READ_ONLY))
+                    del.disabled(crate::text::label(READ_ONLY))
                 } else if deletable {
                     del
                 } else {

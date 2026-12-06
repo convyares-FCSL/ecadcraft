@@ -197,8 +197,8 @@ fn carries(r: &Rating) -> Row {
 fn after(r: &Rating) -> Vec<Row> {
     let mut v = Vec::new();
     if let Some(vd) = &r.voltdrop {
-        let mut x = row(i18n::t("Supply"), vd.supply.clone(), vd.supply_from.words());
-        x.tip = i18n::t("The cable's own voltage and system, else its cores' potentials, else the project's default.").to_string();
+        let mut x = row(tr!("settings.potentials.supply"), vd.supply.clone(), vd.supply_from.words());
+        x.tip = tr!("wires.rating.the_cable_s_own_voltage_and").to_string();
         v.push(x);
         let ok = vd.percent <= vd.limit;
         let mut x = row(
@@ -403,9 +403,9 @@ pub(crate) fn catalogue_ui(
     let Some(id) = focus else {
         let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
         let one = match word {
-            ecad_model::StyleCatalogue::RatingTable => i18n::t("rating table"),
-            ecad_model::StyleCatalogue::HeatTransfer => i18n::t("heat-transfer entry"),
-            _ => i18n::t("cable type"),
+            ecad_model::StyleCatalogue::RatingTable => tr!("wires.rating.rating_table"),
+            ecad_model::StyleCatalogue::HeatTransfer => tr!("wires.rating.heat_transfer_entry"),
+            _ => tr!("wires.rating.cable_type"),
         };
         ui.label(
             egui::RichText::new(tr!("wires.rating.choose_a_one_or_make_one", one = one.to_string()))

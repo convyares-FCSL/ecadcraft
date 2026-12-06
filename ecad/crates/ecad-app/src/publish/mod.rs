@@ -562,7 +562,7 @@ impl App {
     /// # Errors
     /// No project, a folder that cannot be resolved, or the command's refusal.
     pub fn export_dxf_from_publish(&mut self) -> Result<ecad_engine::export::commands::ExportdxfReply, crate::AppError> {
-        let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(i18n::t("No project is open."))) };
+        let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(tr!("publish.no_project_is_open"))) };
         let p = d.params();
         let folder = self.report_path(&self.publish.dxf_folder)?;
         let params = ecad_engine::export::commands::ExportdxfParams {
@@ -588,7 +588,9 @@ impl App {
             ui.horizontal_centered(|ui| {
                 ui.label(egui::RichText::new(tr!("publish.settings")).strong().color(c32(s.text)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Printer")).small().disabled(i18n::t("Printing to a printer comes later")));
+                    ui.add(
+                        ecad_widgets::prim::Button::new(tr!("publish.printer")).small().disabled(tr!("publish.printing_to_a_printer_comes_later")),
+                    );
                     // Its segments are named FORMAT_PDF and FORMAT_DXF.
                     let mut format = usize::from(dxf);
                     ecad_widgets::prim::Segmented::new(&mut format, &["PDF", "DXF"]).name(FORMAT).show(ui);
@@ -603,7 +605,7 @@ impl App {
         let preview = self.publish.preview;
         let preview_words = preview
             .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
-            .map(|r| i18n::format("page {number}", &[("number", format!("{:0>2}", r.number))]));
+            .map(|r| tr!("publish.page_number", number = format!("{:0>2}", r.number)));
         // The result line has rows of its own under the count, so a long folder never hides it.
         let status = self.publish.note.is_some() || self.dialogs.print_book.as_ref().is_some_and(|d| d.error.is_some() || d.sheets == 0);
         let foot_h = if status { 84.0 + RESULT_H } else { 84.0 };
@@ -640,45 +642,45 @@ impl App {
             egui::ScrollArea::vertical().id_salt("publish.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
                 if dxf {
                     egui::CollapsingHeader::new(egui::RichText::new("DXF").strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
-                        kv(ui, i18n::t("Colour"), &mut |ui| {
+                        kv(ui, tr!("cables.list.colour"), &mut |ui| {
                             // As the print: wire and style colours, or everything in ink.
                             let mut i = usize::from(d.mono);
-                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
                             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                             d.mono = i == 1;
                         });
-                        kv(ui, i18n::t("Version"), &mut |ui| {
+                        kv(ui, tr!("publish.version"), &mut |ui| {
                             ecad_widgets::control::Select::new(&mut version, &version_words, DXF_VERSION).show(ui);
                         });
-                        kv(ui, i18n::t("Folder"), &mut |ui| {
+                        kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
                             TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
                         });
                         kv(ui, "", &mut |ui| {
-                            ecad_widgets::prim::read_value(ui, i18n::t("One file per sheet, named by its page."));
+                            ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
                         });
                     });
                 } else {
-                    egui::CollapsingHeader::new(egui::RichText::new(i18n::t("Paper")).strong().color(c32(s.text))).default_open(true).show(
+                    egui::CollapsingHeader::new(egui::RichText::new(tr!("publish.paper")).strong().color(c32(s.text))).default_open(true).show(
                         ui,
                         |ui| {
-                            kv(ui, i18n::t("Size"), &mut |ui| {
-                                ui.label(egui::RichText::new(i18n::t("As drawn")).color(c32(s.text_2)));
+                            kv(ui, tr!("cables.list.size"), &mut |ui| {
+                                ui.label(egui::RichText::new(tr!("inspector.layout_tab.as_drawn")).color(c32(s.text_2)));
                             });
-                            kv(ui, i18n::t("Scale"), &mut |ui| {
+                            kv(ui, tr!("publish.scale"), &mut |ui| {
                                 ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
                             });
-                            kv(ui, i18n::t("Colour"), &mut |ui| {
+                            kv(ui, tr!("cables.list.colour"), &mut |ui| {
                                 // Print Book's two: as on screen, or black on white (grey comes later).
                                 let mut i = usize::from(d.mono);
-                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
                                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                                 d.mono = i == 1;
                             });
                             kv(ui, "", &mut |ui| {
-                                ui.checkbox(&mut d.lineweights, i18n::t("Line weights"))
+                                ui.checkbox(&mut d.lineweights, tr!("publish.line_weights"))
                                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
                             });
-                            kv(ui, i18n::t("File"), &mut |ui| {
+                            kv(ui, tr!("developer.debugger.file"), &mut |ui| {
                                 TextEntry::new(&mut d.path, PATH).show(ui);
                             });
                         },
@@ -745,13 +747,13 @@ impl App {
         let note = self.publish.note.clone();
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
             let n = d.sheets;
-            let count = if dxf { i18n::count(n as u64, "{n} file", "{n} files") } else { i18n::count(n as u64, "{n} sheet", "{n} sheets") };
+            let count = if dxf { tr!("publish.n_file", n = n as u64) } else { tr!("publish.n_sheet", n = n as u64) };
             ui.label(egui::RichText::new(count).small().color(c32(s.text_2)));
             // The result, the error or the warning: its own rows, wrapped, never beside the count.
             let result = if let Some(e) = &d.error {
                 Some((e.clone(), s.error))
             } else if n == 0 {
-                Some((i18n::t("No page matches.").to_string(), s.warning))
+                Some((tr!("publish.no_page_matches").to_string(), s.warning))
             } else {
                 note.clone().map(|t| (t, s.ok))
             };
@@ -761,10 +763,10 @@ impl App {
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
-                let pr = ui.add(ecad_widgets::prim::Button::new(i18n::t("Print…")).disabled(i18n::t("Printing to a printer comes later")));
+                let pr = ui.add(ecad_widgets::prim::Button::new(tr!("publish.print")).disabled(tr!("publish.printing_to_a_printer_comes_later")));
                 pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, PRINT));
                 let w = ui.available_width();
-                let label = if dxf { i18n::t("Export DXF…") } else { i18n::t("Export PDF…") };
+                let label = if dxf { tr!("publish.export_dxf") } else { tr!("publish.export_pdf") };
                 let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(EXPORT)));
@@ -782,7 +784,7 @@ impl App {
                     let mut note = v.message;
                     if !v.unknown.is_empty() {
                         note.push(' ');
-                        note.push_str(&i18n::format("No page is numbered {numbers}.", &[("numbers", v.unknown.join(", "))]));
+                        note.push_str(&tr!("publish.no_page_is_numbered_numbers", numbers = v.unknown.join(", ")));
                     }
                     for n in &v.notes {
                         note.push(' ');

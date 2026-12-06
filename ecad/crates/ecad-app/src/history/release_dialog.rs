@@ -340,7 +340,7 @@ impl ReleaseDialog {
                 if action(ui, &label, Kind::Primary, "ecad.release.go", why).clicked() {
                     out = Some(Out::Release(self.params(None)));
                 }
-                if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.release.cancel", None).clicked()
+                if action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, "ecad.release.cancel", None).clicked()
                     || crate::shell::keys::escape_pressed(ui.ctx())
                 {
                     out = Some(Out::Close);

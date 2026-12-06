@@ -246,8 +246,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
     let saved_text = match (save, &t.shell.saved_at) {
-        (SaveState::Saved, Some((at, Since::Saved))) => i18n::format("Saved {at}", &[("at", at.to_string())]),
-        (SaveState::Saved, Some((at, Since::Opened))) => i18n::format("Opened {at}", &[("at", at.to_string())]),
+        (SaveState::Saved, Some((at, Since::Saved))) => tr!("shell.status_bar.saved_at", at = at.to_string()),
+        (SaveState::Saved, Some((at, Since::Opened))) => tr!("shell.status_bar.opened_at", at = at.to_string()),
         _ => save.shown(),
     };
     let dot = match save {

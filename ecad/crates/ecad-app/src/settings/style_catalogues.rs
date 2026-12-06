@@ -451,7 +451,7 @@ pub(crate) fn show_detail(
             let r = TextEntry::new(text, &name).width(NAME_WIDTH).show(ui);
             go = ui.small_button(if is_new { tr!("plc.card_editor.add") } else { tr!("commands.actions.rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            cancel = ui.small_button(i18n::t("Cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
+            cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
         if go {
             let n = Some(text.trim().to_string());
@@ -485,8 +485,8 @@ pub(crate) fn show_detail(
             {
                 *pick = oid.clone();
             }
-            go = ui.small_button(i18n::t("Delete")).clicked();
-            cancel = ui.small_button(i18n::t("Cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
+            go = ui.small_button(tr!("commands.actions.delete")).clicked();
+            cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
         if go {
             let replace_with = (!users.is_empty() && !pick.is_empty()).then(|| pick.clone());

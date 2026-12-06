@@ -20,7 +20,8 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     let (keys, q02) = {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         let keys = p.current.keys().to_vec();
-        let q02 = keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q02");
+        let q02 =
+            keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q02");
         (keys, q02)
     };
     assert!(!keys.is_empty(), "the demo has sources");

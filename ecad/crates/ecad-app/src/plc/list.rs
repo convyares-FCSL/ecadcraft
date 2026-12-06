@@ -1046,7 +1046,7 @@ impl IoView {
                         ecad_widgets::prim::button(ui, tr!("plc.list.export"), ecad_widgets::prim::Kind::Primary).clicked()
                     }
                 };
-                if ecad_widgets::prim::button(ui, i18n::t("Cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
+                if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
                     || crate::shell::keys::escape_pressed(ui.ctx())
                 {
                     close = true;

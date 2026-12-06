@@ -330,7 +330,7 @@ impl SymbolSearch {
                         ui.weak(tr!("library.search.nothing_can_be_added_to_that"));
                     }
                 });
-                if ui.button(i18n::t("Back")).clicked() || crate::shell::keys::escape_pressed(ui.ctx()) {
+                if ui.button(tr!("library.search.back")).clicked() || crate::shell::keys::escape_pressed(ui.ctx()) {
                     back = true;
                 }
                 return;

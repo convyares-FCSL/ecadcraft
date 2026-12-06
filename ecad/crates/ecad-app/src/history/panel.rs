@@ -35,6 +35,7 @@ use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
+use ecad_text_macros::tr;
 use eframe::egui::{self, RichText, Sense, Stroke, pos2, vec2};
 
 use crate::agent::last_write::LiveSession;

@@ -144,7 +144,7 @@ impl App {
             return;
         }
         let Some(owned) = self.agent.owned_here(&session, self.seen.project_serial) else {
-            let why = i18n::t(GONE).to_string();
+            let why = crate::text::label(GONE).to_string();
             self.agent.say = Some(why.clone());
             self.cad.session.echo(why);
             return;

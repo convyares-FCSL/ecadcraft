@@ -328,10 +328,10 @@ impl Agent {
     /// The status text: what listens (Settings ▸ Agent access and `agentaccess` say it).
     pub fn status_text(&self) -> String {
         match self.listen() {
-            Listen::Off => i18n::t("Off: nothing listens").into(),
-            Listen::InUse(p) => i18n::format("Port {p} is in use", &[("p", p.to_string())]),
-            Listen::Listening(p) if self.this_run => i18n::format("On for this run (--control {p})", &[("p", p.to_string())]),
-            Listen::Listening(p) => i18n::format("Listening on port {p}", &[("p", p.to_string())]),
+            Listen::Off => tr!("agent.off_nothing_listens").into(),
+            Listen::InUse(p) => tr!("agent.port_p_is_in_use", p = p.to_string()),
+            Listen::Listening(p) if self.this_run => tr!("agent.on_for_this_run_control_p", p = p.to_string()),
+            Listen::Listening(p) => tr!("agent.listening_on_port_p", p = p.to_string()),
         }
     }
 
@@ -542,7 +542,7 @@ impl Agent {
             return (false, None);
         }
         if s.lost_role {
-            return (false, Some(i18n::t(WRITER_LOST).into()));
+            return (false, Some(crate::text::label(WRITER_LOST).into()));
         }
         match &self.writer {
             Some(w) if w != session => {
@@ -596,7 +596,7 @@ impl Agent {
     /// the free writer role with its first change.
     fn writes_off(&self, session: &str) -> Option<String> {
         if self.pref.mode != Mode::Write {
-            return Some(i18n::t(READ_ONLY).into());
+            return Some(crate::text::label(READ_ONLY).into());
         }
         let s = self.sessions.get(session)?;
         if !s.write {
@@ -649,7 +649,7 @@ fn session_status(agent: &Agent, state: &AgentState) -> ecad_engine::agent::sess
         since: Some(status::clock_short(v.since_ms)),
         live: v.live(),
         paused: agent.paused && v.live(),
-        writes: Some(v.writes_off.clone().unwrap_or_else(|| i18n::t(agent.pref.mode.label()).to_string())),
+        writes: Some(v.writes_off.clone().unwrap_or_else(|| crate::text::label(agent.pref.mode.label()).to_string())),
         others: v.others,
         refusal: v.refusal.as_ref().map(Refusal::shown),
         steps: v.steps,
@@ -891,7 +891,7 @@ impl App {
         }
         let Ok(Some(want)) = p.configure(&mut self.cad.session, |p| p.asks.agent_session_request.take()) else { return };
         if let Err(e) = self.agent_session_do(want.what, want.from) {
-            self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())]));
+            self.cad.session.echo(tr!("agent.agent_session_e", e = e.to_string()));
         }
     }
 
@@ -902,7 +902,7 @@ impl App {
         let open = self.project.as_ref().is_some_and(|p| p.is_attached(&self.cad.session));
         if !open {
             if let Err(e) = self.agent_session_do(what, from) {
-                self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())]));
+                self.cad.session.echo(tr!("agent.agent_session_e", e = e.to_string()));
             }
             return;
         }
@@ -912,7 +912,7 @@ impl App {
         }
         match self.cad.run("agentsession", params) {
             Ok(_) => self.agent_apply_session_request(),
-            Err(e) => self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())])),
+            Err(e) => self.cad.session.echo(tr!("agent.agent_session_e", e = e.to_string())),
         }
     }
 
@@ -1222,7 +1222,7 @@ impl App {
             self.agent_writer_lapsed(&old, &session);
         }
         let (write, refusal) = self.agent.write_gate(&session, false);
-        let told_lost = refusal.as_deref() == Some(i18n::t(WRITER_LOST));
+        let told_lost = refusal.as_deref() == Some(crate::text::label(WRITER_LOST));
         let Some(bs) = self.agent.sessions.get_mut(&session) else { return not_run(bridge::SAY_HELLO) };
         let mut line_used = bs.line_used;
         let owned_before = bs.owned.len();
@@ -1258,8 +1258,8 @@ impl App {
         if told_lost {
             let said = match &scoped {
                 Ok(sc) => sc.result.as_ref().is_some_and(|r| match r {
-                    Ok(v) => v.to_string().contains(i18n::t(WRITER_LOST)),
-                    Err(e) => e.to_string().contains(i18n::t(WRITER_LOST)),
+                    Ok(v) => v.to_string().contains(crate::text::label(WRITER_LOST)),
+                    Err(e) => e.to_string().contains(crate::text::label(WRITER_LOST)),
                 }),
                 Err(_) => false,
             };
@@ -1307,10 +1307,7 @@ impl App {
         let name = |s: &str| self.agent.sessions.get(s).map_or_else(|| s.to_string(), |b| b.name.clone());
         let (from, to) = (name(old), name(new));
         let since = self.agent.sessions.get(new).map_or(0, |b| b.since_ms);
-        let note = i18n::format(
-            "Writer role passed from {from} to {to}: {from} was quiet for a minute while {to} waited.",
-            &[("from", from.clone()), ("to", to.clone())],
-        );
+        let note = tr!("agent.writer_role_passed_from_from_to", from = from.clone(), to = to.clone());
         if self.agent.view.as_ref().is_none_or(|v| v.session != new) {
             self.agent.view = Some(AgentView::new(new, &to, since));
             self.agent_rows();
@@ -1404,7 +1401,7 @@ impl App {
             if elsewhere > 0 {
                 changes.push(Change {
                     seq: 0,
-                    label: i18n::format("{n} changes on another branch", &[("n", elsewhere.to_string())]),
+                    label: tr!("agent.n_changes_on_another_branch", n = elsewhere.to_string()),
                     time_ms: None,
                     page_id: None,
                     page: None,
@@ -1471,7 +1468,7 @@ impl App {
         let live = self.agent.view.as_ref().is_some_and(AgentView::live);
         match what {
             SessionDo::Pause | SessionDo::Resume | SessionDo::Disconnect if !live => {
-                return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NO_AGENT)));
+                return Err(AppError::refused(crate::text::label(ecad_engine::agent::session::NO_AGENT)));
             }
             SessionDo::Pause => self.agent.paused = true,
             SessionDo::Resume => self.agent.paused = false,
@@ -1494,29 +1491,26 @@ impl App {
             }
             SessionDo::Dismiss => {
                 if live {
-                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::STILL_CONNECTED)));
+                    return Err(AppError::refused(crate::text::label(ecad_engine::agent::session::STILL_CONNECTED)));
                 }
                 if self.agent.view.take().is_none() {
-                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NOTHING_TO_DISMISS)));
+                    return Err(AppError::refused(crate::text::label(ecad_engine::agent::session::NOTHING_TO_DISMISS)));
                 }
             }
             SessionDo::Undo => {
                 if self.agent.view.is_none() {
-                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NO_SESSION)));
+                    return Err(AppError::refused(crate::text::label(ecad_engine::agent::session::NO_SESSION)));
                 }
                 if self.cad.session.running.is_some() {
-                    return Err(AppError::refused(i18n::t(status::FINISH_FIRST)));
+                    return Err(AppError::refused(crate::text::label(status::FINISH_FIRST)));
                 }
                 if let Some(seq) = from {
                     let found = self.agent.view.as_ref().and_then(|v| v.changes.iter().find(|c| c.seq == seq && c.elsewhere.is_none()).cloned());
                     match found {
                         None => {
-                            return Err(AppError::refused(i18n::format(
-                                "#{seq} is not a change of this agent session on the branch shown.",
-                                &[("seq", seq.to_string())],
-                            )));
+                            return Err(AppError::refused(tr!("agent.seq_is_not_a_change_of", seq = seq.to_string())));
                         }
-                        Some(c) if c.undone => return Err(AppError::refused(i18n::format("#{seq} is already undone.", &[("seq", seq.to_string())]))),
+                        Some(c) if c.undone => return Err(AppError::refused(tr!("agent.seq_is_already_undone", seq = seq.to_string()))),
                         Some(_) => {}
                     }
                 }
@@ -1580,14 +1574,14 @@ impl App {
         }
         match self.cad.run("agentaccess", json!({"mode": mode.word()})) {
             Ok(_) => self.agent_apply_request(),
-            Err(e) => self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())])),
+            Err(e) => self.cad.session.echo(tr!("agent.agent_access_e", e = e.to_string())),
         }
     }
 
     /// Remember this choice was turned on or off.
     pub fn agent_set_remember(&mut self, on: bool) {
         if let Err(e) = self.agent.set_remember(on) {
-            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
+            self.cad.session.echo(tr!("agent.agent_access_e", e = e.to_string()));
         }
     }
 
