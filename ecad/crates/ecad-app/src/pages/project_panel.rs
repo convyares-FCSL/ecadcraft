@@ -848,7 +848,7 @@ impl ProjectPanel {
                 ui.ctx().request_repaint();
             }
             let released = ui.input(|i| i.pointer.any_released());
-            let esc = ui.input(|i| i.key_pressed(Key::Escape));
+            let esc = crate::shell::keys::escape_pressed(ui.ctx());
             if esc {
                 self.drag = None;
             } else if released {
@@ -1390,13 +1390,11 @@ impl ProjectPanel {
                 .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));
         }
         if resp.lost_focus() {
-            let esc = ui.input(|i| i.key_pressed(Key::Escape));
+            let esc = crate::shell::keys::escape_pressed(ui.ctx());
             // The key that ended the edit is the field's: CADCraft's command line, laid out after
             // the panel, must not take it too (Enter there repeats the last command).
-            ui.input_mut(|i| {
-                i.consume_key(Modifiers::NONE, Key::Enter);
-                i.consume_key(Modifiers::NONE, Key::Escape);
-            });
+            ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+            crate::shell::keys::take_escape(ui.ctx());
             let page = r.page;
             let text = r.text.trim().to_string();
             let same = text == r.old;
@@ -1415,7 +1413,7 @@ impl ProjectPanel {
         if !self.armed || self.rename.is_some() || self.rows.is_empty() {
             return;
         }
-        if ui.ctx().egui_wants_keyboard_input() {
+        if cadcraft_ui_egui::framework::widget_has_keyboard(ui.ctx()) {
             return;
         }
         let n = self.rows.len();
@@ -1453,7 +1451,7 @@ impl ProjectPanel {
             {
                 self.start_rename(r);
             }
-        } else if take(Key::Escape, Modifiers::NONE) {
+        } else if crate::shell::keys::take_escape(ui.ctx()) {
             self.armed = false;
         } else if take(Key::Space, Modifiers::NONE) {
             // Space also arrives as text, which CADCraft's command line takes as Enter.
@@ -1486,11 +1484,9 @@ fn in_place<T>(ui: &mut egui::Ui, rect: Rect, id: &str, label: &str, edit: &mut 
     if !resp.lost_focus() {
         return None;
     }
-    let esc = ui.input(|i| i.key_pressed(Key::Escape));
-    ui.input_mut(|i| {
-        i.consume_key(Modifiers::NONE, Key::Enter);
-        i.consume_key(Modifiers::NONE, Key::Escape);
-    });
+    let esc = crate::shell::keys::escape_pressed(ui.ctx());
+    ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    crate::shell::keys::take_escape(ui.ctx());
     InPlaceField::close(ui.ctx(), id);
     let text = edit.text.trim().to_string();
     if esc || text == edit.old {

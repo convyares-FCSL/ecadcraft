@@ -1048,7 +1048,7 @@ impl IoView {
                     }
                 };
                 if ecad_widgets::prim::button(ui, i18n::t("Cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    || crate::shell::keys::escape_pressed(ui.ctx())
                 {
                     close = true;
                 }

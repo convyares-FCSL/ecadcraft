@@ -6,7 +6,7 @@
 //! Esc and the cross close it; a click on the dimmed page does not, so a stray click never loses
 //! what was typed. The dialog's accessible role is `Dialog`, named by the caller.
 
-use egui::{Align, Context, Frame, Id, Key, Layout, Margin, Modifiers, Stroke, Ui, vec2};
+use egui::{Align, Context, Frame, Id, Layout, Margin, Stroke, Ui, vec2};
 use {crate::tokens::Icon, crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
 
 use crate::prim::Kind;
@@ -117,7 +117,7 @@ impl<'a> Dialog<'a> {
                 (body, footer, cross)
             });
         let (body, footer, cross) = r.inner;
-        let esc = r.is_top_modal && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+        let esc = r.is_top_modal && crate::keys::take_escape(ctx);
         Shown { body, footer, closed: cross || esc }
     }
 }

@@ -17,13 +17,17 @@ fn has(h: &H, label: &str) -> bool {
 
 #[test]
 fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(5);
     assert!(doc(&mut h).project().locations.is_empty(), "a fresh project has no locations");
 
@@ -69,13 +73,17 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
 /// on the canvas, and its location joins the list.
 #[test]
 fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(5);
     let boxes = doc(&mut h).aids().len();
     h.get_by_label("Location group").hover();
@@ -101,13 +109,17 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
 #[test]
 fn new_location_scrolls_the_new_row_into_view() {
     let height = 800.0;
-    let mut h = Harness::builder().with_size(vec2(1280.0, height)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1280.0, height))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(5);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
     click(&mut h, "ecad.newpage.type.panel");
@@ -122,13 +134,17 @@ fn new_location_scrolls_the_new_row_into_view() {
 /// page so its new row is in view above Save and Cancel, as **New location…** does.
 #[test]
 fn add_scrolls_the_new_location_row_into_view() {
-    let mut h = Harness::builder().with_size(vec2(1456.0, 760.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1456.0, 760.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(5);
     h.state_mut().open_settings(ecad_app::settings::Section::Project);
     h.run_steps(4);

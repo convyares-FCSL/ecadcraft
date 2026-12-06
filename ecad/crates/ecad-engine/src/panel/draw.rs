@@ -143,6 +143,8 @@ impl Pen<'_> {
             style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
             halign: h,
             valign: v,
+            backwards: false,
+            upside_down: false,
         };
         self.push(EntityKind::Text(t), THIN_WEIGHT, CONTINUOUS, tone, Some(kind));
     }

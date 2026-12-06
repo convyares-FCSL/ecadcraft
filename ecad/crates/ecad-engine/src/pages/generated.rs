@@ -69,6 +69,8 @@ impl Draw {
             style: draw.style.into(),
             halign: h,
             valign: VAlign::Middle,
+            backwards: false,
+            upside_down: false,
         });
         self.out.push(Part { kind, weight: draw.weight, aci, layer: LAYER });
     }

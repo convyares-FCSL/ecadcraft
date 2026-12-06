@@ -515,3 +515,28 @@ fn a_panicking_start_check_refuses_and_recovers() {
     assert!(lines(&s).is_empty());
     assert_eq!(log.lock().unwrap().recovered, 1);
 }
+
+/// Two lines in a group named "Pair": the document's group count after COPY and after COPYCLIP + PASTECLIP of both.
+fn group_counts_after_copies(s: &mut Session) -> (usize, usize) {
+    s.execute("line", &json!({"points": [[0, 0], [10, 0]]})).unwrap();
+    s.execute("line", &json!({"points": [[0, 5], [10, 5]]})).unwrap();
+    let hs: Vec<String> = lines(s).iter().map(|h| h.hex()).collect();
+    s.execute("group", &json!({"name": "Pair", "handles": hs})).unwrap();
+    s.execute("copy", &json!({"handles": hs, "delta": [0, 20]})).unwrap();
+    let after_copy = s.doc().unwrap().groups.len();
+    s.execute("copyclip", &json!({"handles": hs})).unwrap();
+    s.execute("pasteclip", &json!({"at": [50, 50]})).unwrap();
+    (after_copy, s.doc().unwrap().groups.len())
+}
+
+#[test]
+fn copies_on_an_owned_document_copy_no_groups_but_still_report_provenance() {
+    let (mut s, _owner, log, _) = owned_session();
+    // GROUP itself is a change the owner sees; the copies add no group to it.
+    assert_eq!(group_counts_after_copies(&mut s), (1, 1), "COPY and PASTECLIP leave the owned document's groups as they were");
+    let commits = log.lock().unwrap().commits.clone();
+    assert_eq!(commits.iter().find(|c| c.0 == "copy").map(|c| c.1), Some(2), "COPY reports both copies");
+    assert_eq!(commits.iter().find(|c| c.0 == "pasteclip").map(|c| c.1), Some(2), "PASTECLIP reports both pastes");
+    // A plain document still copies whole groups.
+    assert_eq!(group_counts_after_copies(&mut Session::new()), (2, 3), "unowned: each copy of the whole group makes a new group");
+}

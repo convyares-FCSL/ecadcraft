@@ -141,6 +141,7 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 - One project at a time. Only `.ecad` projects are saved.
 - No native file dialogs: paths are typed in ECAD's own dialog.
+- Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
 - No conversion between format versions, and no checkpoints.

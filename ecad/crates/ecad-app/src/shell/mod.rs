@@ -400,13 +400,12 @@ impl App {
         };
         self.shell.page_rect = page_rect;
         // Read before CADCraft's drawing takes the keys: Esc, or a click on the page shown.
-        let ring_input = ui.ctx().input(|i| {
-            let esc = i.key_pressed(egui::Key::Escape);
-            let click = i.pointer.primary_clicked()
+        let click = ui.ctx().input(|i| {
+            i.pointer.primary_clicked()
                 && self.cad.canvas.hover.is_none()
-                && i.pointer.interact_pos().is_some_and(|at| page_rect.is_some_and(|r| r.contains(at)));
-            (esc, click)
+                && i.pointer.interact_pos().is_some_and(|at| page_rect.is_some_and(|r| r.contains(at)))
         });
+        let ring_input = (crate::shell::keys::escape_pressed(ui.ctx()), click);
         // CADCraft's frame runs every frame (input, capture, its dialogs and protective prompts);
         // when no page is shown its drawing is laid out hidden under the hosted view.
         let rect = page_rect.unwrap_or(slots.main);

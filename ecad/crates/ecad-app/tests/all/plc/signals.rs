@@ -22,13 +22,18 @@ type H = Harness<'static, App>;
 const TAGS: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags.csv");
 
 fn harness(deltas: Deltas) -> H {
-    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).renderer(Collect(deltas)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(egui::vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .renderer(Collect(deltas))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(5);
     h
 }

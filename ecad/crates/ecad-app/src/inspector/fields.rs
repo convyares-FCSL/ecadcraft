@@ -44,7 +44,8 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             ui.data_mut(|d| d.remove::<String>(id));
         }
         if r.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
+            if crate::shell::keys::take_escape(ui.ctx()) {
                 ui.data_mut(|d| d.remove::<String>(id));
             } else if buf != shown {
                 commit = Some(buf.clone());

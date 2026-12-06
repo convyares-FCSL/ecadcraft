@@ -86,6 +86,8 @@ pub fn text_entity_with(value: &str, at: Pt, height: f64, halign: EHAlign, valig
             style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
             halign,
             valign,
+            backwards: false,
+            upside_down: false,
         }),
     }
 }

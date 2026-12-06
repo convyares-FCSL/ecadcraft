@@ -24,7 +24,7 @@ fn hover(h: &mut H, at: Pos2) {
 
 /// The whole window at 1920 × 1080 as the app's root `Ui`, with a renderer for screenshots.
 fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let b = Harness::builder().with_size(vec2(1920.0, 1080.0));
+    let b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0));
     let app = |ui: &mut egui::Ui, t: &mut App| {
         let r = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {

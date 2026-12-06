@@ -24,7 +24,7 @@ fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (H, std::path::PathB
     let dir = std::env::temp_dir().join(format!("ecad-uiv3-b-{}-{}", std::process::id(), rand_suffix()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0));
+    let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0));
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }

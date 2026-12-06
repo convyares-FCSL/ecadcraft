@@ -85,6 +85,8 @@ pub fn services(requested: Arc<AtomicBool>) -> Services {
         // The save request above answers at once, so no dialog is left open across frames.
         start_pick: None,
         no_file_system: false,
+        // CADCraft's plot style manager is not part of ECAD's interface: no folder to show.
+        open_folder: None,
         // The desktop's own exit (saving the project, releasing the lock) runs in its `on_exit`.
         at_exit: None,
     }

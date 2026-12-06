@@ -330,7 +330,7 @@ impl SymbolSearch {
                         ui.weak(i18n::t("Nothing can be added to that device."));
                     }
                 });
-                if ui.button(i18n::t("Back")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if ui.button(i18n::t("Back")).clicked() || crate::shell::keys::escape_pressed(ui.ctx()) {
                     back = true;
                 }
                 return;
@@ -349,7 +349,8 @@ impl SymbolSearch {
                 self.selected = 0;
             }
             let (list, more, nothing) = rows;
-            let keys = ui.input(|i| (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::Escape)));
+            let (down, up) = ui.input(|i| (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp)));
+            let keys = (down, up, crate::shell::keys::escape_pressed(ui.ctx()));
             if r.has_focus() || r.lost_focus() {
                 if keys.0 && self.selected + 1 < list.len() {
                     self.selected += 1;

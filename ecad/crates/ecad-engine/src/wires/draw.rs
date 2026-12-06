@@ -138,6 +138,8 @@ pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handl
             style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
             halign: HAlign::Center,
             valign: VAlign::Bottom,
+            backwards: false,
+            upside_down: false,
         }),
     };
     match &l.own {

@@ -5,7 +5,8 @@
 //!
 //! [`install`] takes the host's font set (CADCraft's `theme::font_definitions(language)`,
 //! with its script fallbacks), puts IBM Plex Sans first in `Proportional`, adds the
-//! families [`UI`] and [`SHEET`] and one family per extra weight, and installs the result.
+//! families [`UI`] and [`SHEET`] and one family per extra weight, and installs the result
+//! ([`install_with`] through the host's font loader).
 
 use std::sync::Arc;
 
@@ -116,7 +117,13 @@ fn installed_id() -> egui::Id {
 /// so [`font`] names ECAD's families from the pass after this one; until then it gives
 /// `Proportional`.
 pub fn install(ctx: &egui::Context, base: FontDefinitions) {
-    ctx.set_fonts(with_ecad_faces(base));
+    install_with(ctx, base, |ctx, fonts| ctx.set_fonts(fonts));
+}
+
+/// [`install`], giving the result to the UI through `load` (the host's font loader, which keeps
+/// its own record of the fonts in use) instead of setting it on the context directly.
+pub fn install_with(ctx: &egui::Context, base: FontDefinitions, load: impl FnOnce(&egui::Context, FontDefinitions)) {
+    load(ctx, with_ecad_faces(base));
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| d.insert_temp(installed_id(), pass));
 }

@@ -4,8 +4,9 @@ Layer: Programs
 
 ## Purpose
 The ECAD desktop program. It reads the command line, sizes and places the window, times start-up,
-and runs `ecad_app::App` in an `eframe` window. What a person sees and clicks inside the window is
-`ecad-app`.
+and runs `ecad_app::App` in an `eframe` window, hosting the craft-ui runtime CADCraft's interface runs on
+(`cadcraft_ui_egui::framework`: installed once, then its input and pass hooks each frame; ECAD's own close
+handling replaces the runtime's close path). What a person sees and clicks inside the window is `ecad-app`.
 
 ## Contents
 - `src/main.rs`: the thin `main`.
