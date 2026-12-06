@@ -91,8 +91,9 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.run_steps(3);
         let shown = |english: &str| text::scope(language, || text::label(english).to_string());
         let mut seen = vec![("frame", english_left(&mut h, language))];
+        // The groups the schematic page shows (the panel layout page's own groups are not drawn here).
         for g in GROUPS.iter().skip(1) {
-            let at = h.get_by_label(&shown(g.label)).rect().center();
+            let Some(at) = h.query_by_label(&shown(g.label)).map(|n| n.rect().center()) else { continue };
             for _ in 0..2 {
                 h.hover_at(at);
                 h.run_steps(3);
