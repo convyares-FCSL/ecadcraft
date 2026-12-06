@@ -453,7 +453,7 @@ pub(crate) fn show_detail(
             let r = TextEntry::new(text, &name).width(NAME_WIDTH).show(ui);
             go = ui.small_button(if is_new { i18n::t("Add") } else { i18n::t("Rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            cancel = ui.small_button(i18n::t("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+            cancel = ui.small_button(i18n::t("Cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
         if go {
             let n = Some(text.trim().to_string());
@@ -488,7 +488,7 @@ pub(crate) fn show_detail(
                 *pick = oid.clone();
             }
             go = ui.small_button(i18n::t("Delete")).clicked();
-            cancel = ui.small_button(i18n::t("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+            cancel = ui.small_button(i18n::t("Cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
         if go {
             let replace_with = (!users.is_empty() && !pick.is_empty()).then(|| pick.clone());

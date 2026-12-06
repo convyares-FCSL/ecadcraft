@@ -315,7 +315,7 @@ impl ReleaseDialog {
                     out = Some(Out::Release(self.params(None)));
                 }
                 if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.release.cancel", None).clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    || crate::shell::keys::escape_pressed(ui.ctx())
                 {
                     out = Some(Out::Close);
                 }

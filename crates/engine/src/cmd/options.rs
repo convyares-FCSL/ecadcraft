@@ -35,6 +35,7 @@ pub const PROFILE_VARS: &[&str] = &[
     "QPMODE",
     "SELECTIONEFFECT",
     "SELECTIONPREVIEW",
+    "SELECTIONANNODISPLAY",
     "PREVIEWEFFECT",
     "PREVIEWFILTER",
     "GRIPS",
@@ -50,6 +51,7 @@ pub const PROFILE_VARS: &[&str] = &[
     "CURSORSIZE",
     "PICKFIRST",
     "PICKADD",
+    "COPYMODE",
     "PICKDRAG",
     "MAXARRAY",
     "MEASUREINIT",
@@ -157,6 +159,7 @@ pub fn reset(s: &mut Session) {
     st.cursorsize = d.cursorsize;
     st.pickfirst = d.pickfirst;
     st.pickadd = d.pickadd;
+    st.copymode = d.copymode;
     st.pickdrag = d.pickdrag;
     st.maxarray = d.maxarray;
     st.dynprompt = d.dynprompt;
@@ -166,6 +169,7 @@ pub fn reset(s: &mut Session) {
     st.selectionpreview = d.selectionpreview;
     st.previeweffect = d.previeweffect;
     st.previewfilter = d.previewfilter;
+    st.selectionannodisplay = d.selectionannodisplay;
     st.grips = d.grips;
     st.gripobjlimit = d.gripobjlimit;
     st.selectionarea = d.selectionarea;

@@ -57,9 +57,13 @@ impl eframe::App for Desktop {
             self.1 = None;
         }
         self.0.cad.raw_input_hook(ctx, raw);
-        cadcraft_ui_egui::cmdline::capture_tab(ctx, raw);
+        // CADCraft's part of the craft-ui runtime: what it gathered since the last frame, and
+        // this frame's root values.
+        self.0.cad.before_input(ctx);
     }
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        // The runtime's native window, first in each pass.
+        cadcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
         self.0.ui(ui);
         if let Some(t) = &mut self.1
             && !t.built
@@ -171,6 +175,10 @@ fn main() -> eframe::Result {
                     });
                 }
             }
+            // The craft-ui runtime CADCraft's interface runs on, before the first pass. The
+            // system draws the window frame (no frame decision). The runtime's close path runs
+            // in `App::logic` with ECAD's quit as its decision: unsaved work is asked about first.
+            cadcraft_ui_egui::framework::install(&cc.egui_ctx, false, None)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());
             // The shell's remembered state and page views; `--cad-ui` turns the

@@ -119,7 +119,7 @@ pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
             p.configure(&mut t.cad.session, move |p| p.display.view_settings = Settings::at(dir)).unwrap();
         }
     }
-    let mut b = Harness::builder().with_size(opts.size);
+    let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(opts.size);
     if let Some(d) = opts.deltas {
         b = b.renderer(Collect(d));
     }

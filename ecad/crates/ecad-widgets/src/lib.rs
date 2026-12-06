@@ -15,6 +15,7 @@
 //!   font set the host app gives.
 //! - [`icons`]: the shell's icons, painted in code.
 //! - [`i18n`]: the widgets' own on-screen text through the translator the app installs in the egui context.
+//! - [`keys`]: Escape through the reader the app installs in the egui context.
 //! - [`showcase`]: one page drawing every component in every state (for screenshots).
 //!
 //! ECAD UI code takes colours, sizes and fonts from here, never locally (`cargo xtask layers` checks it).
@@ -28,6 +29,7 @@ pub mod dialog;
 pub mod fonts;
 pub mod i18n;
 pub mod icons;
+pub mod keys;
 pub mod panel;
 pub mod prim;
 pub mod showcase;

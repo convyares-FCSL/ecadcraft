@@ -30,7 +30,7 @@ pub(crate) mod text_styles;
 
 use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, space, ui_type};
-use eframe::egui::{self, Key, Modifiers, Rect, pos2, vec2};
+use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::shell::app::App;
 use crate::shell::{Workspace, bar};
@@ -238,7 +238,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let ctx = ui.ctx().clone();
-    if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if crate::shell::keys::take_escape(&ctx) {
         t.close_settings();
         return;
     }

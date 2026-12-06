@@ -27,13 +27,16 @@ fn app_with(settings: &std::path::Path) -> H {
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(Settings::at(settings));
     t.open_settings(ecad_app::settings::Section::AgentAccess);
-    let mut h = Harness::builder().with_size(eframe::egui::vec2(1400.0, 900.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        t,
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(eframe::egui::vec2(1400.0, 900.0))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            t,
+        );
     h.run_steps(3);
     h
 }

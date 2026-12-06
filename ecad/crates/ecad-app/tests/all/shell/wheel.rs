@@ -29,7 +29,8 @@ fn shell() -> H {
 }
 
 fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
+    let mut b =
+        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }
@@ -478,6 +479,7 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-wheel-device.png");
     keys(&mut h, Modifiers::NONE, Key::Escape);
+    assert!(h.state().wheel_target().is_none(), "Esc closes the device wheel");
     // The wire's wheel with Set potential's list.
     let (a, b) = {
         let d = doc(&mut h);
@@ -494,6 +496,7 @@ fn screenshots_for_the_owner() {
     }
     shot(&h, "041-wheel-wire.png");
     keys(&mut h, Modifiers::NONE, Key::Escape);
+    assert!(h.state().wheel_target().is_none(), "Esc closes the wire wheel");
     // Wire running, hovering A1: the intent line.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);
@@ -551,4 +554,43 @@ fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {
     keys(&mut h, shift, Key::C);
     assert_ne!(running(&h).as_deref(), Some("copyclip"), "Ctrl+Shift+C is not Ctrl+C");
     cancel(&mut h);
+}
+
+/// Drops the keyboard focus, wherever it is, so the next key reaches no widget (as after a click on a
+/// blank part of a panel or a dialog's body).
+fn nothing_focused(h: &mut H) {
+    h.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+}
+
+#[test]
+fn esc_with_nothing_focused_closes_the_wheel_and_the_name_box_and_the_command_line_hears_nothing() {
+    let F { mut h, coil_at, .. } = fixture();
+    let mark = h.state().cad.session.log_mark();
+    let at = to_screen(&h, coil_at);
+    pointer(&mut h, at, PointerButton::Secondary, true);
+    pointer(&mut h, at, PointerButton::Secondary, false);
+    assert!(h.state().wheel_target().is_some(), "the coil's wheel");
+    nothing_focused(&mut h);
+    keys(&mut h, Modifiers::NONE, Key::Escape);
+    assert!(h.state().wheel_target().is_none(), "Esc closes the wheel on the page");
+    h.get_by_label_contains("Page 1:").click_secondary();
+    h.run_steps(3);
+    assert!(h.state().wheel_target().is_some(), "the page row's wheel");
+    nothing_focused(&mut h);
+    keys(&mut h, Modifiers::NONE, Key::Escape);
+    assert!(h.state().wheel_target().is_none(), "Esc closes the page row's wheel");
+    h.get_by_label_contains("Page 1:").click_secondary();
+    h.run_steps(3);
+    wheel_slot(&h, "Rename").click();
+    h.run_steps(3);
+    assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
+    nothing_focused(&mut h);
+    keys(&mut h, Modifiers::NONE, Key::Escape);
+    assert!(h.state().dialogs.name_box.is_none(), "Esc closes the name box");
+    let echoed = h.state().cad.session.log_since(mark).to_vec();
+    assert!(!echoed.iter().any(|l| l.contains("*Cancel*")), "the command line heard no Escape: {echoed:?}");
 }

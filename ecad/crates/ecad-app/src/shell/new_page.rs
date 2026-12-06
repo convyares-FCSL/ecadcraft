@@ -252,16 +252,16 @@ impl App {
         let Some(pk) = self.shell.new_page.clone() else { return };
         let n = pk.rows.len();
         // Keys first, so the shell's arrows and Enter never reach the page under it.
-        let (up, down, right, left, enter, esc) = ctx.input_mut(|i| {
+        let (up, down, right, left, enter) = ctx.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::ArrowUp),
                 i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(Modifiers::NONE, Key::ArrowRight),
                 i.consume_key(Modifiers::NONE, Key::ArrowLeft),
                 i.consume_key(Modifiers::NONE, Key::Enter),
-                i.consume_key(Modifiers::NONE, Key::Escape),
             )
         });
+        let esc = crate::shell::keys::take_escape(ctx);
         if esc {
             self.shell.new_page = None;
             return;

@@ -219,7 +219,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
                     ui.ctx().request_repaint();
                 }
             }
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if crate::shell::keys::escape_pressed(ui.ctx()) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {
                 ask = line::<Designationadd>(&AddParams { aspect: a, code: buf.trim().to_string(), description: None });

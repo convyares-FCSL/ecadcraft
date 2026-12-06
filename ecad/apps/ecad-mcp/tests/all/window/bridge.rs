@@ -44,13 +44,16 @@ pub(crate) fn live_app() -> (H, u16) {
     let port = free_port();
     t.agent.control_flag(port);
     t.agent.hold = Duration::from_millis(400);
-    let mut h = Harness::builder().with_size(eframe::egui::vec2(1280.0, 800.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        t,
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(eframe::egui::vec2(1280.0, 800.0))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            t,
+        );
     h.run_steps(3);
     assert!(matches!(h.state().agent.listen(), agent::Listen::Listening(p) if p == port), "{:?}", h.state().agent.listen());
     (h, port)
@@ -444,7 +447,7 @@ fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_chan
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.agent.control_flag(port);
-    let mut h: H = Harness::builder().build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -481,7 +484,7 @@ fn with_no_preference_and_no_control_flag_nothing_listens() {
     let dir = std::env::temp_dir().join(format!("ecad-035-off-{}", std::process::id()));
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(ecad_engine::cables::views::Settings::at(&dir));
-    let mut h: H = Harness::builder().build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -574,7 +577,7 @@ fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recor
     assert!(t.notice().is_none(), "{:?}", t.notice());
     assert_eq!(t.status().unwrap().file.read_only, None, "the window has the file writable");
     t.agent.control_flag(port);
-    let mut h: H = Harness::builder().build_ui_state(
+    let mut h: H = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);

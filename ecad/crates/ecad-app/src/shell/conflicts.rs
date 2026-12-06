@@ -80,7 +80,7 @@ impl App {
         }
         let mut ask: Option<String> = None;
         let mut chosen: Option<ecad_model::DeviceId> = None;
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.cad.session.running.is_none() {
+        if crate::shell::keys::escape_pressed(ui.ctx()) && self.cad.session.running.is_none() {
             ask = answer(AnswerWord::Leave, None, None);
         }
         let s = ecad_widgets::SHELL;

@@ -597,20 +597,30 @@ impl App {
         p.read(&mut self.cad.session, |p, _| p.events.last().map_or(0, |e| e.n + 1)).unwrap_or(0)
     }
 
-    /// Per-frame logic (before layout).
+    /// Per-frame logic (before layout), ending with the window's close path: the close button (or the
+    /// system's quit) asks about unsaved work and holds the window open until it is answered.
     pub fn logic(&mut self, ctx: &egui::Context) {
         // The author check and the agent's calls, before any input of this frame.
         self.agent_frame(ctx);
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.prepare_quit();
-        }
         self.cad.logic(ctx);
         self.ecad_clicks(ctx);
         self.sync_cursor_tooltip();
-        self.sync_interface_scale(ctx);
+        self.sync_interface_scale();
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
+        // closes with its window, asking about unsaved work) decides whether the window waits.
+        cadcraft_ui_egui::framework::close_path_with(ctx, || self.request_quit());
+    }
+
+    /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the
+    /// page shown; the command line says they were not opened.
+    fn take_drops(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+        if !dropped.is_empty() {
+            self.cad.session.echo(cadcraft_ui_egui::i18n::t("Files dropped on the window are not opened. Open a project from the Project menu."));
         }
     }
 
@@ -622,6 +632,8 @@ impl App {
         self.ecad_style(ui.ctx());
         self.sync_branch();
         self.dialogs(ui.ctx());
+        self.wheel_escape(ui.ctx());
+        self.take_drops(ui.ctx());
         self.sync_title(&ui.ctx().clone());
         if self.debugger.open && self.developer.open && self.developer.body == developer::Body::Debugger {
             // The snapshot is taken (and the project released) before anything is drawn.
@@ -663,9 +675,11 @@ impl App {
         ecad_widgets::set_theme(theme);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install(ctx, cadcraft_ui_egui::theme::font_definitions(key.0));
+            ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
             // The widgets' own words through CADCraft's display-time lookup, held in this context.
             ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
+            // The widgets' Escape as the shell reads it: egui's key or the window's cancel.
+            ecad_widgets::keys::install(ctx, crate::shell::keys::escape_pressed, crate::shell::keys::take_escape);
             ecad_widgets::style::apply(ctx);
             self.seen.ecad_style = Some(key);
             self.seen.ecad_style_again = true;
@@ -888,17 +902,15 @@ impl App {
     }
 
     /// Keep the interface scale with the shell's remembered state: the first frame applies the
-    /// stored scale (through CADCraft's own, so CADCraft keeps it); after that a change made with
-    /// Ctrl+= or Ctrl+- (egui's keyboard zoom) or in CADCraft's Options is stored.
-    fn sync_interface_scale(&mut self, ctx: &egui::Context) {
+    /// stored scale through CADCraft's own (its Options scale, which the UI runtime applies); after
+    /// that a change made with Ctrl+= or Ctrl+- (CADCraft's keyboard zoom) or in CADCraft's Options
+    /// is stored.
+    fn sync_interface_scale(&mut self) {
         let stored = crate::shell::state::usable_scale(self.shell.state.interface_scale);
         let scale = match self.seen.interface_scale {
-            None => {
-                ctx.set_zoom_factor(stored);
-                stored
-            }
+            None => stored,
             Some(seen) => {
-                let now = ctx.zoom_factor();
+                let now = self.cad.options.interface_scale;
                 if (now - seen).abs() < f32::EPSILON {
                     return;
                 }

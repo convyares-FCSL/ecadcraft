@@ -23,7 +23,8 @@ fn window(w: f32, h: f32) -> H {
             t.ui(ui);
         });
     };
-    let mut h = Harness::builder().with_size(vec2(w, h)).build_ui_state(app, new_app());
+    let mut h =
+        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(w, h)).build_ui_state(app, new_app());
     h.run_steps(5);
     h
 }

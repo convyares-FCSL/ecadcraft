@@ -691,15 +691,16 @@ fn a_project_always_opens_on_draw() {
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
 }
 
-/// The interface scale is remembered with the shell: Ctrl+= changes it and the change is stored,
-/// and the stored scale is applied when the app starts again.
+/// The interface scale is remembered with the shell: Ctrl+= changes CADCraft's interface scale and the
+/// change is stored, and the stored scale is CADCraft's again when the app starts again.
 #[test]
 fn the_interface_scale_is_stored_and_comes_back() {
     use eframe::egui::{Event, Key, Modifiers, RawInput};
     let ctx = eframe::egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     let mut t = new_app(None);
     one_frame(&mut t, &ctx);
-    let before = ctx.zoom_factor();
+    let before = t.cad.options.interface_scale;
     let press = |pressed| Event::Key { key: Key::Equals, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
     let input = RawInput { events: vec![press(true), press(false)], ..RawInput::default() };
     let mut out = ctx.run_ui(input, |ui| {
@@ -708,18 +709,19 @@ fn the_interface_scale_is_stored_and_comes_back() {
     });
     out.textures_delta.clear();
     one_frame(&mut t, &ctx);
-    let zoomed = ctx.zoom_factor();
+    let zoomed = t.cad.options.interface_scale;
     assert!(zoomed > before, "Ctrl+= zoomed in: {before} -> {zoomed}");
     let (shell, _) = t.shell.to_save();
     let shell = shell.expect("the scale change is stored");
     // The next start applies it.
     let ctx = eframe::egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     let mut t = new_app(None);
     t.shell.load(Some(&shell), None);
     for _ in 0..2 {
         one_frame(&mut t, &ctx);
     }
-    assert!((ctx.zoom_factor() - zoomed).abs() < 1e-4, "{} vs {zoomed}", ctx.zoom_factor());
+    assert!((t.cad.options.interface_scale - zoomed).abs() < 1e-4, "{} vs {zoomed}", t.cad.options.interface_scale);
 }
 
 /// Right after opening, the bottom bar says when the project was opened, never that ECAD saved it;

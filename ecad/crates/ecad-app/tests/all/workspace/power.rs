@@ -106,7 +106,7 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
 /// The Project workspace at `width` wide, as the app lays its window out, drawn in the interface
 /// language the app is set to (as the desktop window draws it).
 fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::App> {
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+    let mut h = egui_kittest::Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(width, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
         |ui, t: &mut ecad_app::shell::app::App| {
             let r = ui.ctx().content_rect();
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {

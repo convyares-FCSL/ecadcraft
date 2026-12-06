@@ -633,7 +633,7 @@ pub(crate) fn show_tab(t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui
     let full = ui.available_rect_before_wrap();
     // A plain list until Details (or a double-click) opens the selected cable
     // below it; Esc or Details again closes it. The split is remembered per user.
-    if v.details && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if v.details && crate::shell::keys::escape_pressed(ui.ctx()) {
         v.details = false;
     }
     if !v.details || v.selected().is_none() {
