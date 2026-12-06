@@ -391,6 +391,9 @@ impl egui::DroppedFile for Dropped {
 fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     let dir = temp("drop");
     let dxf = dir.join("dropped.dxf");
+    // ECAD's commands first: the CADCraft session below builds the command list, which takes no
+    // extension commands after that, and under nextest this test runs alone in its process.
+    ecad_engine::install();
     // CADCraft's file readers and writers, as the desktop app installs them at start.
     ecad_engine::export::printbook::install_io();
     let mut src = cadcraft_engine::Session::new();
