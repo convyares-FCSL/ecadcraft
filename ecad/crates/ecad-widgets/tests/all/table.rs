@@ -495,7 +495,7 @@ impl TableSource for Kinds {
             _ => Cell::Empty,
         }
     }
-    fn row_label(&self, key: u32) -> String {
+    fn row_label(&self, key: u32, _: &Words) -> String {
         format!("Potential L{key}")
     }
 }
