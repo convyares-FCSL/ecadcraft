@@ -454,24 +454,25 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             run(&mut s, "undo", json!({}))?;
         }
         out.lvltrenum_ms = median(&mut lt);
-        // A far device: a lamp at the top end of the first wire, connected, in +FIELD; the strip
-        // in +CP1. Its location then flips to +CP1 and back.
+        // A far device: a lamp at the top end of the first wire, in +FIELD; the strip in +CP1.
+        // Placing the lamp on the line's free end connects it there. Its location then flips to
+        // +CP1 and back.
         run(&mut s, "setprop", json!({"device": strip.hex(), "key": "location", "value": "+CP1"}))?;
         let lamp = run(&mut s, "place", json!({"symbol": "lamp", "at": [X0, 210.0]}))?;
         let lamp_c: DeviceId = hex(&lamp, "device")?;
         let x2 = lamp["connection_points"].as_array().and_then(|a| a.iter().find(|t| t["key"] == "X2")).cloned().ok_or("no lamp X2")?;
         let x2: ecad_model::ConnectionPointId = hex(&x2, "connection_point")?;
-        let top = project
+        let landed = project
             .read(&mut s, |p, _| {
                 let doc = p.ledger.document();
-                doc.routes().iter().find_map(|(id, r)| {
-                    let first = *r.points.first()?;
-                    (r.page == page1 && first.near(Pt::new(X0, 200.0), 1e-6) && r.ends[0] == RouteEnd::Free).then_some(*id)
+                doc.routes().iter().any(|(_, r)| {
+                    r.page == page1 && r.points.first().is_some_and(|first| first.near(Pt::new(X0, 200.0), 1e-6)) && r.ends[0] == RouteEnd::Point(x2)
                 })
             })
-            .map_err(|e| e.to_string())?
-            .ok_or("no wire end at the lamp")?;
-        run(&mut s, "connect", json!({"route": top.hex(), "end": "A", "connection_point": x2.hex()}))?;
+            .map_err(|e| e.to_string())?;
+        if !landed {
+            return Err("placing the lamp on the wire end did not connect it".into());
+        }
         run(&mut s, "setprop", json!({"device": lamp_c.hex(), "key": "location", "value": "+FIELD"}))?;
         let mut relocate = Vec::new();
         for i in 0..runs {
