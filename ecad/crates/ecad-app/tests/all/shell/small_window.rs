@@ -59,7 +59,9 @@ fn a_quarter_size_window_draws_nothing_over_anything_else() {
         for w in Workspace::ALL {
             assert!(!search.intersects(rect(&h, w.label())), "the search box covers {}: {search:?}", w.label());
         }
-        assert!(search.right() <= h.get_by_label_contains(top_bar::AGENT_PILL).rect().left(), "{search:?}");
+        // The agent icon, named by its state's words.
+        let agent = h.get_by_label(&h.state().agent.state().words()).rect();
+        assert!(search.right() <= agent.left(), "{search:?}");
     }
     for (toggle, ..) in TOGGLES {
         let t = rect(&h, toggle);

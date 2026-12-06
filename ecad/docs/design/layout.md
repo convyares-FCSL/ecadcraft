@@ -226,7 +226,7 @@ Only `lib.rs` at the root. Lines are `wc -l` of each folder.
 | `library/` | the symbol library and search | 4,705 |
 | `history/` | History tab, merge dialog, release dialog | 1,951 |
 | `settings/` | project settings windows and popouts | 5,228 |
-| `agent/` | agent banner, last write, undo session | 2,049 |
+| `agent/` | agent status, access controls, Agent panel, last write, undo session | 2,049 |
 | `developer/` | Developer section and the debugger | 1,331 |
 
 ## Programs

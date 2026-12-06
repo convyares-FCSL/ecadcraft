@@ -39,9 +39,15 @@ pub(crate) fn vline(ui: &egui::Ui, x: f32, top: f32, bottom: f32) {
 /// A clickable area at `rect` with accessible name `label` and a hover fill; `on` paints it as
 /// the active one (the accent, or `active` ground when `accent` is false).
 pub(crate) fn hit(ui: &mut egui::Ui, rect: Rect, label: &str, on: bool, accent: bool, enabled: bool) -> Response {
+    hit_with(ui, rect, egui::Id::unique(("ecad.bar", label)), label, on, accent, enabled)
+}
+
+/// [`hit`] with its own `id`, for an area whose name changes (the agent icon's state words), so
+/// focus stays on it.
+pub(crate) fn hit_with(ui: &mut egui::Ui, rect: Rect, id: egui::Id, label: &str, on: bool, accent: bool, enabled: bool) -> Response {
     let s = ecad_widgets::SHELL;
     let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let r = ui.interact(rect, egui::Id::unique(("ecad.bar", label)), sense);
+    let r = ui.interact(rect, id, sense);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label));
     let fill = if on && accent {
         Some(s.accent)

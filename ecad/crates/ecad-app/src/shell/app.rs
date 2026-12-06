@@ -204,7 +204,7 @@ pub struct App {
     pub props: crate::settings::sheets::Shared,
     /// Settings, a place you visit (its section, the Standards screen, the inspector's rows).
     pub settings: settings::Settings,
-    /// Live agent access (preference, listener, bridge sessions, banner).
+    /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
     /// The shell around the drawing (workspaces, panels, the developer switch).
     pub shell: shell::Shell,
@@ -640,7 +640,7 @@ impl App {
             self.refresh_debugger(false);
         }
         self.shell_ui(ui);
-        self.agent_banner_ui(ui.ctx());
+        self.agent_undo_window(ui.ctx());
         self.drop_frame_selection();
         self.handle_tools();
         self.sheet_windows(ui.ctx());
@@ -697,13 +697,7 @@ impl App {
         self.agent.shut_down();
     }
 
-    /// The Undo agent session confirmation, while open (the banner itself is one line
-    /// in the Developer section until the UI shell).
-    pub(crate) fn agent_banner_ui(&mut self, ctx: &egui::Context) {
-        self.agent_undo_window(ctx);
-    }
-
-    /// Open History with `seq` selected (the banner's last change).
+    /// Open History with `seq` selected (the Agent panel's "Older changes are in History").
     pub fn open_history_at(&mut self, seq: u64) {
         let Some(p) = self.project.clone() else { return };
         let Ok(branch) = p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p)) else { return };

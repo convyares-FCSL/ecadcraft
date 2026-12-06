@@ -160,9 +160,13 @@ pub enum RightTab {
     Device,
     Layout,
     Checks,
+    /// The Agent panel: on the rail while agent access is on, a finished session's record is
+    /// kept, or the panel is open; never open at the start.
+    Agent,
 }
 
 impl RightTab {
+    /// The inspector's own tabs (the Agent tab joins them on the rail when it is shown).
     pub const ALL: [RightTab; 3] = [RightTab::Device, RightTab::Layout, RightTab::Checks];
 
     pub fn label(self) -> &'static str {
@@ -170,6 +174,7 @@ impl RightTab {
             RightTab::Device => i18n::t("Device"),
             RightTab::Layout => i18n::t("Layout"),
             RightTab::Checks => i18n::t("Checks"),
+            RightTab::Agent => i18n::t("Agent"),
         }
     }
 }
@@ -227,6 +232,10 @@ pub struct ShellState {
     /// Compare revisions is open over the canvas. View state, never stored.
     #[serde(skip)]
     pub compare: bool,
+    /// The Agent panel is drawn over Library's or Publish's right column (`ui.agentpanel on`
+    /// there). View state, never stored.
+    #[serde(skip)]
+    pub agent_over: bool,
 }
 
 impl Default for ShellState {
@@ -245,6 +254,7 @@ impl Default for ShellState {
             builder: false,
             review: false,
             compare: false,
+            agent_over: false,
         }
     }
 }

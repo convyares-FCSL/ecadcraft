@@ -3,7 +3,6 @@
 //!
 //! - top bar: the project pill and menu, the four workspaces (Ctrl+1–4), search (Ctrl+K), the
 //!   agent icon, the light/dark switch, help and the account ([`top_bar`]);
-//! - the agent banner while an agent is connected;
 //! - tool strip in Draw, at the left edge: the Book, Devices and History panel buttons, nine tool
 //!   groups, and the Snap, Grid and Ortho toggles ([`tool_strip`]);
 //! - the panel slot beside it while a panel is open: Book, Devices or History, navigation only
@@ -12,7 +11,9 @@
 //!   or Lists, Library and Publish hosting today's Reports, symbol search and Release / Print Book;
 //!   it splits for a companion view ([`mod@layout`]);
 //! - the inspector at the right, a 56 px rail of its Device, Layout and Checks tabs when
-//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]);
+//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]); the
+//!   rail's Agent tab is the Agent panel ([`crate::agent::panel`]) while agent access is on or a
+//!   finished session's record is kept, drawn over Library's and Publish's right column there;
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
 //! - the review drawer under the canvas, only while a symbol review or Compare shows
 //!   ([`drawer`]);
@@ -71,6 +72,8 @@ pub const SETTINGS: &str = "Settings";
 pub(crate) const DEVELOPER_SWITCH: &str = "Show CADCraft's interface (developer)";
 /// The Text panel command that flips the developer switch.
 pub(crate) const CAD_CHROME_COMMAND: &str = "ui.cadchrome";
+/// The Agent panel's shell command (`on`, `off`, alone to flip, or `{"show": seq}`).
+pub(crate) const AGENT_PANEL_COMMAND: &str = "ui.agentpanel";
 
 /// One place visited, for Back and Forward (Alt+Left, Alt+Right).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,13 +237,19 @@ impl Shell {
 
     /// Take the stored shell state and views (eframe storage); an unreadable value starts with
     /// the default and leaves one line for the command history. The project always opens on
-    /// Draw, whichever workspace was shown when the app last closed.
+    /// Draw, whichever workspace was shown when the app last closed, and the Agent panel is never
+    /// open at the start (it never opens by itself): a stored Agent tab starts as the closed rail
+    /// on Device.
     pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
         let (state, a) = ShellState::from_stored(shell);
         let (views, b) = Views::from_stored(views);
         let cad_ui = self.state.cad_chrome;
         self.state = state;
         self.state.workspace = Workspace::Draw;
+        if self.state.right_tab == RightTab::Agent {
+            self.state.right_tab = RightTab::Device;
+            self.state.right_collapsed = true;
+        }
         self.state.cad_chrome |= cad_ui;
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));
@@ -333,11 +342,9 @@ impl App {
         // The Developer section and the Text panel are one: either opened opens both.
         let open = self.developer.open || self.shell.state.text_panel;
         (self.developer.open, self.shell.state.text_panel) = (open, open);
-        // The banner's slot while an agent is shown, unless the agent pill hid it.
-        let agent = self.agent.banner.as_ref().is_some_and(|b| !crate::agent::banner::hidden(ui.ctx(), &b.session));
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
-        let slots = layout(ui.max_rect(), &self.shell.state, agent);
+        let slots = layout(ui.max_rect(), &self.shell.state);
         self.shell.slots = Some(slots);
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);
@@ -355,24 +362,16 @@ impl App {
         // The intent line replaces the command line, at rest and while prompting.
         self.cad.ui.show_command_line = chrome;
 
-        let s = ecad_widgets::SHELL;
         top_bar::show(self, ui, slots.top_bar);
-        if let Some(r) = slots.agent_banner {
-            fill(ui, r, s.panel);
-            let banner = self.agent.banner.clone();
-            let busy = self.cad.session.running.is_some();
-            let since = banner.as_ref().and_then(|b| self.agent.sessions.get(&b.session)).map(|x| crate::agent::last_write::wall_ms(x.since));
-            let act = in_rect(ui, r, "ecad.shell.banner", |ui| banner.and_then(|b| crate::agent::banner::show(ui, &b, busy, since)));
-            if let Some(a) = act {
-                self.agent_action(a);
-            }
-        }
         // History's session groups and their Undo session.
         self.history_agent_sync();
         status_bar::show(self, ui, slots.status);
         left::show(self, ui, &slots);
         // Library and Publish draw their own right column (no inspector rail).
         match self.shell.state.workspace {
+            Workspace::Library | Workspace::Publish if self.shell.state.agent_over && !self.shell.state.text_panel => {
+                crate::agent::panel::show(self, ui, slots.right);
+            }
             Workspace::Library if !self.shell.state.text_panel => self.library_panel(ui, slots.right),
             Workspace::Publish if !self.shell.state.text_panel => self.publish_right(ui, slots.right),
             _ => crate::inspector::show(self, ui, &slots),

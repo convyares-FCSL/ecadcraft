@@ -313,9 +313,6 @@ impl App {
                 }
             }
             developer::Action::ToggleDebugger => self.toggle_debugger(),
-            developer::Action::AgentMode(m) => self.agent_set_mode(m),
-            developer::Action::AgentPort => self.agent_apply_port(),
-            developer::Action::Banner(a) => self.agent_action(a),
             developer::Action::Inspect => self.inspect_project(),
             developer::Action::Snapshot => {
                 let _ = self.app_tool("ecad.dev.snapshot");
@@ -703,7 +700,6 @@ impl App {
         use crate::history::panel::{Do, Write};
         use ecad_engine::history::{branches, points, versions};
         match d {
-            Do::Agent(a) => self.agent_action(a),
             Do::Run(w) => {
                 let r = match &w {
                     Write::Switch(p) => self.click::<branches::Switchbranch>(p).map(drop),

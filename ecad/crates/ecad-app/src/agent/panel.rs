@@ -1,0 +1,490 @@
+//! The Agent panel: the right rail's Agent tab (drawn over the right column in Library and
+//! Publish), showing the agent session at a glance and each of its changes.
+//!
+//! # Semantics
+//! - Header: the title, the state pill (the state's mark and short words; the mark pulses while
+//!   the agent changes the project, unless the system asks for reduced motion) and the close cross.
+//! - The same four folding sections in every state and at every width, top to bottom:
+//!   **Status** (the Agent access switch, what listens, the port field; while an agent is
+//!   connected its name, since, writes and other readers, with Pause writes or Resume and
+//!   Disconnect; Dismiss for a finished record), **What an agent may do** (the two mode cards,
+//!   stacked), **Now** (one line from the live state, the writer role passing from a quiet
+//!   session when it did, or how to connect an agent when none is;
+//!   the last refusal under it while there is one, × dismisses it, view state only), and
+//!   **Changes** (each accepted change and each refusal, newest first, at most
+//!   [`crate::agent::status::MAX_LISTED`]; Undo session in its foot; a line when there are none).
+//! - The controls of Status and What an agent may do are [`crate::agent::controls`]'s, shared with
+//!   Settings ▸ Agent access, and work in every state.
+//! - Selecting a change row (click, or Up/Down while the list has focus; Home and End go to the
+//!   newest and oldest) outlines it on the page; Enter or its `→ page` link shows it
+//!   (`ui.agentpanel {"show": seq}`); **Undo to here** on the selected row runs
+//!   `agentsession {"do":"undo","from": seq}`.
+//! - It draws from the kept [`crate::agent::AgentView`] only, never the project, and carries the
+//!   agent's live region while open.
+//! - The top-bar agent icon opens and closes it; it never opens by itself. The bottom of the panel
+//!   is kept free for a chat later.
+//!
+//! Excluded: the chat, and taking back one change while keeping later ones.
+
+use cadcraft_ui_egui::i18n;
+use eframe::egui::{self, Rect, pos2, vec2};
+
+use ecad_widgets::prim::{self, Kind, Tone};
+use ecad_widgets::tokens::{Icon, size, space};
+
+use crate::agent::controls;
+use crate::agent::status::{self, AgentState, Change, Row};
+use crate::agent::{AgentView, RefusalKind, SessionDo};
+use crate::shell::app::App;
+
+/// The panel's title.
+pub const TITLE: &str = "Agent";
+/// The close cross's label.
+pub const CLOSE: &str = "Close the Agent panel";
+/// Section titles.
+pub const STATUS: &str = "Status";
+pub const NOW: &str = "Now";
+pub const CHANGES: &str = "Changes";
+/// The Now line with no agent connected, by whether access is on.
+pub const NO_AGENT_ON: &str = "No agent connected. Start ecad-mcp --connect with this port in your agent's MCP settings.";
+pub const NO_AGENT_OFF: &str = "Agent access is off. Turn it on above, then start ecad-mcp --connect with this port in your agent's MCP settings.";
+/// The Changes line with no session shown.
+pub const NO_CHANGES: &str = "No changes yet.";
+/// Visible labels (and accessible names) of its controls.
+pub const DISMISS: &str = "Dismiss";
+pub const DISMISS_REFUSAL: &str = "Dismiss the refusal";
+pub const UNDO_TO_HERE: &str = "Undo to here";
+pub const HOW_TO: &str = "How to connect an agent";
+pub const OLDER: &str = "Older changes are in History";
+/// Where the guide is: shown in a notice (and said in the command history) by the help link.
+pub const GUIDE: &str = "How to connect an agent: the user guide Agent access (docs/user/agent-access.md).";
+
+/// The Now line for `state` and `v`: from the live state only, never from the last refusal.
+pub fn now_line(state: &AgentState, v: &AgentView) -> String {
+    match state {
+        AgentState::Changing { .. } => match v.newest() {
+            Some(c) => i18n::format("Changing · #{seq} {label}", &[("seq", c.seq.to_string()), ("label", c.label.clone())]),
+            None => i18n::t("Changing").to_string(),
+        },
+        AgentState::Waiting { busy, .. } => i18n::format("Waiting for you to finish{what}", &[("what", busy.shown())]),
+        AgentState::Paused { .. } => i18n::t("Paused: its changes are refused").to_string(),
+        AgentState::Connected { reading_only: true, .. } => {
+            i18n::format("Reading only: {why}", &[("why", v.writes_off.as_deref().map(|w| w.lines().next().unwrap_or(w)).unwrap_or("").to_string())])
+        }
+        AgentState::Connected { .. } => match v.last_call_ms {
+            Some(ms) => i18n::format("Idle since {t}", &[("t", status::clock_short(ms))]),
+            None => i18n::format("Idle since {t}", &[("t", status::clock_short(v.since_ms))]),
+        },
+        _ => match v.finished_ms {
+            Some(ms) => i18n::format(
+                "{agent} finished at {t} · {n}",
+                &[
+                    ("agent", v.agent.clone()),
+                    ("t", status::clock_short(ms)),
+                    ("n", i18n::count(v.changes.len() as u64, "{n} change", "{n} changes")),
+                ],
+            ),
+            None => String::new(),
+        },
+    }
+}
+
+/// The text of a change row (its accessible name too).
+pub fn change_text(c: &Change) -> String {
+    let mut s = if c.elsewhere.is_some() { c.label.clone() } else { format!("#{} {}", c.seq, c.label) };
+    if c.undone {
+        s.push_str(&format!(" · {}", i18n::t("undone")));
+    }
+    s
+}
+
+/// What a control of the panel asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    Session(SessionDo, Option<u64>),
+    Select(Option<u64>),
+    Show(u64),
+    DismissRefusal,
+    Close,
+    Help,
+    History(u64),
+    Settings,
+}
+
+fn focus_id() -> egui::Id {
+    egui::Id::unique("ecad.agent.panel.focus")
+}
+
+fn folded_id(key: &str) -> egui::Id {
+    egui::Id::unique(("ecad.agent.panel.folded", key))
+}
+
+/// A folding section: its header, and whether it is open.
+fn section(ui: &mut egui::Ui, key: &'static str, title: &str, summary: &str) -> bool {
+    let ctx = ui.ctx().clone();
+    let mut open = !ctx.data(|d| d.get_temp::<bool>(folded_id(key))).unwrap_or(false);
+    prim::SectionHeader::new(&mut open, title).summary(summary).show(ui);
+    ctx.data_mut(|d| d.insert_temp(folded_id(key), !open));
+    open
+}
+
+/// Draw the panel in `rect`.
+pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
+    let s = ecad_widgets::SHELL;
+    ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.panel));
+    let state = t.agent.state();
+    let view = t.agent.view.clone();
+    let writes = view.as_ref().map(|v| controls::writes_words(t, v));
+    let undo = view.as_ref().map(|v| controls::undo_button(t, v));
+    let busy = t.cad.session.running.is_some();
+    let phase = t.agent_mark_phase(ui.ctx());
+    let mut acts: Vec<Act> = Vec::new();
+    // The header.
+    let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
+    crate::shell::in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.agent.panel.head", |ui| {
+        ui.horizontal_centered(|ui| {
+            prim::heading(ui, i18n::t(TITLE));
+            ecad_widgets::panel::state_pill_pulsing(ui, state.mark(), state.color(), phase, &state.short(), &state.words());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(prim::IconButton::new(Icon::Close, i18n::t(CLOSE))).clicked() {
+                    acts.push(Act::Close);
+                }
+            });
+        });
+    });
+    ui.painter().hline(rect.x_range(), head.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    let body = Rect::from_min_max(pos2(rect.left() + space::L, head.bottom() + space::S), pos2(rect.right() - space::L, rect.bottom()));
+    crate::shell::in_rect(ui, body, "ecad.agent.panel.body", |ui| {
+        ecad_widgets::live::region(ui, controls::LIVE);
+        egui::ScrollArea::vertical().id_salt("ecad.agent.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = space::S;
+            status_section(t, ui, &state, view.as_ref(), writes.as_deref(), &mut acts);
+            if section(ui, "mode", i18n::t(controls::AGENT_MODE), "") {
+                controls::mode_cards(t, ui, true);
+            }
+            now_section(ui, &state, view.as_ref(), &mut acts);
+            match &view {
+                Some(v) => changes(ui, v, undo.as_ref(), busy, &mut acts),
+                None => {
+                    if section(ui, "changes", i18n::t(CHANGES), "") {
+                        prim::body(ui, i18n::t(NO_CHANGES), true);
+                    }
+                }
+            }
+        });
+    });
+    for a in acts {
+        match a {
+            Act::Session(what, from) => t.agent_run_session(what, from),
+            Act::Select(seq) => t.agent_select(seq),
+            Act::Show(seq) => t.agent_panel_command(&format!("{} {{\"show\":{seq}}}", crate::shell::AGENT_PANEL_COMMAND)),
+            Act::DismissRefusal => t.agent_dismiss_refusal(),
+            Act::Close => t.set_agent_panel(false),
+            Act::Help => {
+                t.cad.session.echo(i18n::t(GUIDE).to_string());
+                t.dialogs.notice = Some(i18n::t(GUIDE).to_string());
+            }
+            Act::Settings => t.open_settings(crate::settings::Section::AgentAccess),
+            Act::History(seq) => t.open_history_at(seq),
+        }
+    }
+}
+
+/// The Status section: the switch, what listens, the port, and the session shown.
+fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, writes: Option<&str>, acts: &mut Vec<Act>) {
+    if !section(ui, "status", i18n::t(STATUS), "") {
+        return;
+    }
+    controls::switch(t, ui);
+    prim::property_row(ui, i18n::t("Listening"), |ui| prim::read_value(ui, &t.agent.status_text()));
+    if let AgentState::Stopped { .. } = state {
+        prim::note(ui, &state.words(), Tone::Warning);
+    }
+    controls::port_field(t, ui);
+    match v {
+        Some(v) if v.live() => {
+            prim::property_row(ui, i18n::t("Agent"), |ui| prim::pill(ui, &v.agent, Tone::Agent));
+            // How long it has been connected, in whole minutes; the panel redraws at the next one.
+            let elapsed = (crate::shell::host::host().now_ms)().saturating_sub(v.since_ms);
+            let mins = elapsed / 60_000;
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(60_000 - elapsed % 60_000));
+            prim::property_row(ui, i18n::t("Since"), |ui| {
+                prim::read_value(ui, &i18n::format("{t} ({m} min)", &[("t", status::clock_short(v.since_ms)), ("m", mins.to_string())]))
+            });
+            if let Some(w) = writes {
+                prim::property_row(ui, i18n::t("Writes"), |ui| prim::read_value(ui, w));
+            }
+            if v.others > 0 {
+                prim::property_row(ui, i18n::t("Also reading"), |ui| {
+                    prim::read_value(ui, &i18n::count(v.others as u64, "+{n} agent", "+{n} agents"))
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                let (label, what) =
+                    if t.agent.paused { (i18n::t(controls::RESUME), SessionDo::Resume) } else { (i18n::t(controls::PAUSE), SessionDo::Pause) };
+                if ui.add(prim::Button::new(label).small()).clicked() {
+                    acts.push(Act::Session(what, None));
+                }
+                if ui.add(prim::Button::new(i18n::t(controls::DISCONNECT)).kind(Kind::Quiet).small()).clicked() {
+                    acts.push(Act::Session(SessionDo::Disconnect, None));
+                }
+            });
+        }
+        Some(_) if ui.add(prim::Button::new(i18n::t(DISMISS)).kind(Kind::Quiet).small()).clicked() => {
+            acts.push(Act::Session(SessionDo::Dismiss, None));
+        }
+        _ => {}
+    }
+    if ecad_widgets::control::link(ui, i18n::t(controls::SETTINGS)).clicked() {
+        acts.push(Act::Settings);
+    }
+}
+
+/// The Now section: one line from the live state (or the finished record's), how to connect an
+/// agent while none is connected, and the last refusal under it.
+fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, acts: &mut Vec<Act>) {
+    if !section(ui, "now", i18n::t(NOW), "") {
+        return;
+    }
+    if let Some(v) = v {
+        prim::body(ui, &now_line(state, v), false);
+        if let Some(note) = &v.role_note {
+            prim::body(ui, note, true);
+        }
+    }
+    if !v.is_some_and(AgentView::live) {
+        let words = if matches!(state, AgentState::Off) { i18n::t(NO_AGENT_OFF) } else { i18n::t(NO_AGENT_ON) };
+        prim::body(ui, words, true);
+        if ecad_widgets::control::link(ui, i18n::t(HOW_TO)).clicked() {
+            acts.push(Act::Help);
+        }
+    }
+    if let Some(r) = v.and_then(|v| v.refusal.as_ref()) {
+        ui.horizontal(|ui| {
+            let words = match r.kind {
+                RefusalKind::Busy(_) => format!("{} · {}", status::clock(r.time_ms), r.shown()),
+                RefusalKind::Other => format!("{} · {}", status::clock(r.time_ms), r.text),
+            };
+            ui.vertical(|ui| {
+                ui.set_width((ui.available_width() - size::ICON_BUTTON - space::S).max(0.0));
+                prim::note(ui, &words, Tone::Warning);
+            });
+            if ui.add(prim::IconButton::new(Icon::Close, i18n::t(DISMISS_REFUSAL))).clicked() {
+                acts.push(Act::DismissRefusal);
+            }
+        });
+    }
+}
+
+/// The Changes section: the rows, the keyboard, Show, Undo to here, and Undo session in its foot.
+fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'static str>)>, busy: bool, acts: &mut Vec<Act>) {
+    if !section(ui, "changes", i18n::t(CHANGES), &v.summary()) {
+        return;
+    }
+    let rows = v.rows();
+    let selected = v.selected.or_else(|| v.live().then(|| v.newest().map(|c| c.seq)).flatten());
+    // The selectable rows, in order (the keyboard moves among them).
+    let order: Vec<u64> = rows.iter().filter_map(|r| if let Row::Change(c) = r { (c.elsewhere.is_none()).then_some(c.seq) } else { None }).collect();
+    let mut focus_row: Option<u64> = None;
+    for row in &rows {
+        match row {
+            Row::Change(c) => {
+                let text = change_text(c);
+                let on = selected == Some(c.seq) && c.elsewhere.is_none();
+                let time = c.time_ms.map(status::clock).unwrap_or_default();
+                let page = c.page.clone().unwrap_or_else(|| "\u{2014}".into());
+                let name = format!("{text} · {time} · {page}");
+                let r = prim::ListRow::new(&text).name(&name).selected(on).dim(c.undone || c.elsewhere.is_some()).show_with(ui, |ui| {
+                    prim::caption(ui, &time);
+                    if c.elsewhere.is_none() && c.page.is_some() {
+                        let l = ecad_widgets::control::link(ui, &format!("\u{2192} {page}"));
+                        if l.clicked() {
+                            acts.push(Act::Show(c.seq));
+                        }
+                    } else {
+                        prim::caption(ui, &page);
+                    }
+                });
+                if c.undone {
+                    ui.ctx().accesskit_node_builder(r.id, |n| n.set_disabled());
+                }
+                // The keyboard moved here last frame.
+                if ui.ctx().data(|d| d.get_temp::<u64>(focus_id())) == Some(c.seq) {
+                    ui.ctx().data_mut(|d| d.remove::<u64>(focus_id()));
+                    r.request_focus();
+                }
+                if c.elsewhere.is_some() {
+                    continue;
+                }
+                if r.clicked() {
+                    acts.push(Act::Select(Some(c.seq)));
+                    r.request_focus();
+                }
+                if r.has_focus() {
+                    focus_row = Some(c.seq);
+                }
+                if on && !c.undone {
+                    let why = if busy { Some(i18n::t(status::FINISH_FIRST)) } else { None };
+                    let mut b = prim::Button::new(i18n::t(UNDO_TO_HERE)).kind(Kind::Danger).small();
+                    if let Some(why) = why {
+                        b = b.disabled(why);
+                    }
+                    if ui.add(b).clicked() && why.is_none() {
+                        acts.push(Act::Session(SessionDo::Undo, Some(c.seq)));
+                    }
+                }
+            }
+            Row::Refused { text, time_ms } => {
+                let words = format!("{} · {} · {}", i18n::t("Refused"), text, status::clock(*time_ms));
+                ui.horizontal(|ui| {
+                    prim::mark(ui, prim::Mark::Alert, ecad_widgets::SHELL.warning, i18n::t("Refused"));
+                    prim::note(ui, &words, Tone::Warning);
+                });
+            }
+        }
+    }
+    if rows.len() >= status::MAX_LISTED
+        && let Some(first) = v.changes.last().map(|c| c.seq)
+        && ecad_widgets::control::link(ui, i18n::t(OLDER)).clicked()
+    {
+        acts.push(Act::History(first));
+    }
+    // The keyboard, while a row has focus.
+    if let Some(at) = focus_row.and_then(|seq| order.iter().position(|s| *s == seq)) {
+        let (up, down, home, end, enter) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Home),
+                i.key_pressed(egui::Key::End),
+                i.key_pressed(egui::Key::Enter),
+            )
+        });
+        let to = if up {
+            at.checked_sub(1)
+        } else if down {
+            Some((at + 1).min(order.len().saturating_sub(1)))
+        } else if home {
+            Some(0)
+        } else if end {
+            Some(order.len().saturating_sub(1))
+        } else {
+            None
+        };
+        if let Some(seq) = to.and_then(|i| order.get(i)) {
+            acts.push(Act::Select(Some(*seq)));
+            ui.ctx().data_mut(|d| d.insert_temp(focus_id(), *seq));
+        }
+        if enter && let Some(seq) = order.get(at) {
+            acts.push(Act::Show(*seq));
+        }
+    }
+    if let Some((label, why)) = undo {
+        let mut b = prim::Button::new(label).kind(Kind::Danger).small();
+        if let Some(why) = why {
+            b = b.disabled(why);
+        }
+        if ui.add(b).clicked() && why.is_none() {
+            acts.push(Act::Session(SessionDo::Undo, None));
+        }
+    }
+}
+
+/// Whether `line` is the `ui.agentpanel` command.
+pub(crate) fn is_agent_panel(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(crate::shell::AGENT_PANEL_COMMAND))
+}
+
+impl App {
+    /// Whether the Agent panel is open: the right rail's Agent tab in Draw and Lists, drawn over the
+    /// right column in Library and Publish.
+    pub fn agent_panel_open(&self) -> bool {
+        use crate::shell::{RightTab, Workspace};
+        match self.shell.state.workspace {
+            Workspace::Library | Workspace::Publish => self.shell.state.agent_over,
+            _ => !self.shell.state.right_collapsed && self.shell.state.right_tab == RightTab::Agent,
+        }
+    }
+
+    /// Open or close the Agent panel (`ui.agentpanel on|off`).
+    pub fn set_agent_panel(&mut self, on: bool) {
+        use crate::shell::{RightTab, Workspace};
+        if on {
+            match self.shell.state.workspace {
+                Workspace::Library | Workspace::Publish => self.shell.state.agent_over = true,
+                _ => self.open_inspector(RightTab::Agent),
+            }
+            self.shell.state.text_panel = false;
+            self.developer.open = false;
+        } else {
+            self.shell.state.agent_over = false;
+            if self.shell.state.right_tab == RightTab::Agent {
+                self.shell.state.right_collapsed = true;
+            }
+        }
+    }
+
+    /// `ui.agentpanel [on|off|{"show": seq}]`: open, close or flip the panel, or select change `seq`
+    /// and show it. Window view state only; the reply says what it did.
+    pub fn agent_panel_command(&mut self, line: &str) {
+        let rest = line.split_once(char::is_whitespace).map_or("", |(_, r)| r).trim();
+        let reply = if rest.starts_with('{') {
+            match serde_json::from_str::<serde_json::Value>(rest).ok().and_then(|v| v.get("show").and_then(serde_json::Value::as_u64)) {
+                Some(seq) => match self.agent_show_change(seq) {
+                    Ok(()) => i18n::format("Showing change #{seq}.", &[("seq", seq.to_string())]),
+                    Err(e) => e.to_string(),
+                },
+                None => i18n::t("ui.agentpanel takes on, off, or {\"show\": a change's number}.").to_string(),
+            }
+        } else {
+            let on = match ecad_model::naming::words::flag(&rest.to_ascii_lowercase()) {
+                Some(on) => on,
+                None if rest.is_empty() => !self.agent_panel_open(),
+                None => {
+                    self.developer.reply = vec![i18n::format("ui.agentpanel takes on or off, not {other}.", &[("other", format!("{rest:?}"))])];
+                    return;
+                }
+            };
+            self.set_agent_panel(on);
+            if on { i18n::t("The Agent panel is open.").to_string() } else { i18n::t("The Agent panel is closed.").to_string() }
+        };
+        self.developer.reply = vec![reply];
+    }
+
+    /// Select change `seq` of the session shown, open the panel, go to its page and frame what it
+    /// touched there. Nothing is recorded.
+    ///
+    /// # Errors
+    /// No session shown, `seq` not one of its changes on the branch shown, or a page that cannot be
+    /// shown; in words.
+    pub fn agent_show_change(&mut self, seq: u64) -> Result<(), crate::AppError> {
+        let change =
+            self.agent.view.as_ref().and_then(|v| v.changes.iter().find(|c| c.seq == seq && c.elsewhere.is_none()).cloned()).ok_or_else(|| {
+                crate::AppError::refused(i18n::format("#{seq} is not a change of the agent session shown.", &[("seq", seq.to_string())]))
+            })?;
+        self.agent_select(Some(seq));
+        if !self.agent_panel_open() {
+            self.set_agent_panel(true);
+        }
+        let Some(page) = change.page_id else { return Ok(()) };
+        if self.shell.state.workspace != crate::shell::Workspace::Draw {
+            self.set_workspace(crate::shell::Workspace::Draw);
+        }
+        self.show_page(page)?;
+        let Some(p) = self.project.clone() else { return Ok(()) };
+        let boxes = p.read(&mut self.cad.session, |p, pages| crate::agent::last_write::boxes_of(p, pages, seq, page))?;
+        let mut all = ecad_engine::cad::Bounds2::EMPTY;
+        for b in &boxes {
+            all = all.union(b);
+        }
+        if !all.is_empty()
+            && let Ok(st) = self.cad.session.state_mut()
+        {
+            let center = (all.min + all.max) * 0.5;
+            let height = ((all.max.y - all.min.y).max(all.max.x - all.min.x) * 1.5)
+                .clamp(crate::shell::app::GOTO_MIN_HEIGHT, crate::shell::app::GOTO_MAX_HEIGHT);
+            let _ = st.set_view(ecad_engine::cad::View { center, height, twist: 0.0 });
+        }
+        Ok(())
+    }
+}

@@ -24,7 +24,15 @@ use ecad_desktop::window::{self, STENCIL_BITS};
 use ecad_desktop::{Invocation, USAGE, parse_args};
 use eframe::egui;
 
-struct Desktop(App, Option<Timing>, window::FirstFit);
+// Whether the system asks for reduced motion: CADCraft's desktop app's own reader, used as it is
+// (`#[path]` is relative to this file's folder, `src`).
+#[path = "../../../../apps/cadcraft/src/system_animations.rs"]
+#[allow(unreachable_pub)]
+mod system_animations;
+
+/// The app, start-up timing, the first launch's fit, and the system's animation setting (read
+/// once a frame into `CadApp::system_animations`, so reduced motion stills what moves).
+struct Desktop(App, Option<Timing>, window::FirstFit, system_animations::SystemAnimations);
 
 /// Start-up timing still running (only with `ECAD_STARTUP_TIMING` on).
 struct Timing {
@@ -43,6 +51,7 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(c);
             }
         }
+        self.0.cad.system_animations = self.3.current();
         self.0.logic(ctx);
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -200,7 +209,9 @@ fn main() -> eframe::Result {
             }
             let timing =
                 timing.map(|marks| Timing { marks, dir: preferred_folder(snapshots_for_timing.as_deref(), app.files.home.as_deref()), built: false });
-            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring))))
+            let wake = cc.egui_ctx.clone();
+            let animations = system_animations::SystemAnimations::start(move || wake.request_repaint());
+            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations)))
         }),
     )
 }

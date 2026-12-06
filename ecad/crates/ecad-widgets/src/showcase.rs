@@ -428,6 +428,70 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         };
         crate::panel::status_pill(ui, tone, words, words);
     });
+    ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Status marks"));
+        for m in crate::prim::Mark::ALL {
+            let ink = match m {
+                crate::prim::Mark::Slash => crate::SHELL.text_3,
+                crate::prim::Mark::Ring => crate::SHELL.accent_text,
+                crate::prim::Mark::Dot | crate::prim::Mark::DotInRing | crate::prim::Mark::Dots | crate::prim::Mark::Bars => crate::SHELL.ok,
+                crate::prim::Mark::Alert => crate::SHELL.warning,
+            };
+            crate::panel::state_pill(ui, m, ink, m.name(), m.name());
+        }
+    });
+    ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Choice cards"));
+        ui.vertical(|ui| {
+            ui.set_width(3.0 * crate::prim::CARD_MIN + 2.0 * crate::tokens::space::M);
+            let cards = [
+                crate::prim::ChoiceCard {
+                    title: crate::i18n::t(ui.ctx(), "Off"),
+                    line: crate::i18n::t(ui.ctx(), "Nothing happens."),
+                    name: "showcase.card.off",
+                },
+                crate::prim::ChoiceCard {
+                    title: crate::i18n::t(ui.ctx(), "Some"),
+                    line: crate::i18n::t(ui.ctx(), "A little happens."),
+                    name: "showcase.card.some",
+                },
+                crate::prim::ChoiceCard {
+                    title: crate::i18n::t(ui.ctx(), "All"),
+                    line: crate::i18n::t(ui.ctx(), "Everything happens."),
+                    name: "showcase.card.all",
+                },
+            ];
+            if let Some(i) = crate::prim::choice_cards(ui, state.radio, &cards, None) {
+                state.radio = i;
+            }
+            let _ = crate::prim::choice_cards(ui, 1, &cards, Some(crate::i18n::t(ui.ctx(), "not now")));
+        });
+    });
+    ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Switch row"));
+        ui.vertical(|ui| {
+            ui.set_width(2.0 * crate::prim::CARD_MIN);
+            let id = egui::Id::unique("showcase.switch_row");
+            let mut on = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            crate::control::switch_row(ui, &mut on, crate::i18n::t(ui.ctx(), "A switch with its words after it, which wrap"), true);
+            ui.ctx().data_mut(|d| d.insert_temp(id, on));
+        });
+    });
+    ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Popover"));
+        let b = ui.add(Button::new(crate::i18n::t(ui.ctx(), "Open the popover")).small());
+        let id = egui::Id::unique("showcase.popover");
+        if b.clicked() {
+            crate::popover::toggle(ui.ctx(), id);
+        }
+        crate::popover::Popover::new(id, &b).show(ui.ctx(), |ui, focus| {
+            caption(ui, crate::i18n::t(ui.ctx(), "A small panel under its control; Esc closes it."));
+            let r = ui.add(Button::new(crate::i18n::t(ui.ctx(), "First")).small());
+            focus.add(&r);
+            let r = ui.add(Button::new(crate::i18n::t(ui.ctx(), "Second")).small());
+            focus.add(&r);
+        });
+    });
     line(ui, crate::i18n::t(ui.ctx(), "Buttons"), &mut |ui, i| {
         let (label, kind) = match i {
             0 => (crate::i18n::t(ui.ctx(), "Primary"), Kind::Primary),

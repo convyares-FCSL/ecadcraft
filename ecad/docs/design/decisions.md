@@ -248,12 +248,13 @@ As in [`layout.md`](layout.md), and:
   and session commands, and `save` writes only to the project's own file.
 - One agent writes at a time. Every agent edit is recorded with the agent as author; over the live bridge an
   agent undoes only its own steps. Undo session is a run of ordinary undos recorded as the person's.
-- Agents connect over MCP only: the app has no built-in chat.
+- Agents connect over MCP only: the app has no built-in chat yet.
 
 ## 18. User interface
 
 - A feature does not add a panel, dialog or toolbar. It adds a column set, page type, wheel table, Standards
-  catalogue or tool; a missing slot is fixed in the shell.
+  catalogue or tool; a missing slot is fixed in the shell. The Agent panel is such a slot: a tab of the
+  shell's right rail, as Checks is.
 - Every manager is a column set on the one `ecad-widgets` table.
 - Panels use only `ecad-widgets` components for values; anything the person can change looks editable, and a read
   value never looks like an input.

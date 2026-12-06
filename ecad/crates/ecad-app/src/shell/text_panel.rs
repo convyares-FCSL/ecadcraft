@@ -3,8 +3,9 @@
 //! ([`crate::developer`]): the ECAD command field with the exact command names and JSON MCP uses,
 //! the debugger, Inspect Project, Agent access and the primitives page. The Ask tab comes later.
 //!
-//! One shell command is answered here: `ui.cadchrome` (with `on` or `off`, or alone to flip)
-//! turns the developer switch.
+//! Two shell commands are answered here: `ui.cadchrome` (with `on` or `off`, or alone to flip)
+//! turns the developer switch, and `ui.agentpanel` (`on`, `off`, alone to flip, or
+//! `{"show": seq}`) opens or closes the Agent panel or shows one of the agent's changes.
 
 use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, size, space};
@@ -64,6 +65,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     for a in actions {
         match a {
             developer::Action::Run(line) if is_cad_chrome(&line) => t.cad_chrome_command(&line),
+            developer::Action::Run(line) if crate::agent::panel::is_agent_panel(&line) => t.agent_panel_command(&line),
             developer::Action::Run(line) if crate::canvas::is_sheet_command(&line) => t.sheet_command(&line),
             a => t.developer_action(a),
         }

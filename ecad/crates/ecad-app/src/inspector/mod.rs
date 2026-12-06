@@ -167,6 +167,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         crate::shell::text_panel::show(t, ui, rect);
         return;
     }
+    // The Agent tab: the Agent panel, in every state of agent access.
+    if t.shell.state.right_tab == RightTab::Agent {
+        crate::agent::panel::show(t, ui, rect);
+        return;
+    }
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
@@ -445,7 +450,11 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
     let mut y = rect.top() + space::S;
     let mut pick = None;
     let label_style = ecad_widgets::tokens::ui_type::TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
-    for tab in RightTab::ALL {
+    // The Agent tab joins the rail while agent access is on, a finished session's record is kept,
+    // or the panel is open (the agent icon opens it in every state).
+    let agent = t.agent.tab_shown() || (open && t.shell.state.right_tab == RightTab::Agent);
+    let tabs = RightTab::ALL.into_iter().chain(agent.then_some(RightTab::Agent));
+    for tab in tabs {
         let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
         y += size::TOOL_BUTTON + 2.0;
         // Lit while the inspector is open on it, as the strip's open panel button.
@@ -456,6 +465,7 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
             RightTab::Device => Icon::Place,
             RightTab::Layout => Icon::Rotate,
             RightTab::Checks => Icon::Checks,
+            RightTab::Agent => Icon::Agent,
         };
         let icon_rect = Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
         ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, if on { ecad_widgets::color(s.accent_text) } else { ink });
@@ -470,6 +480,9 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
         ecad_widgets::icons::paint(ui.painter(), mark, chevron, ecad_widgets::color(s.text_3));
         if tab == RightTab::Checks && problems {
             ui.painter().circle_filled(pos2(icon_rect.right() + 2.0, icon_rect.top() + 1.0), 3.5, ecad_widgets::color(s.error));
+        }
+        if tab == RightTab::Agent {
+            crate::agent::controls::paint_mark(ui, icon_rect, &t.agent.state(), t.agent_mark_phase(ui.ctx()));
         }
         if resp.clicked() {
             pick = Some(tab);

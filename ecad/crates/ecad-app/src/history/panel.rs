@@ -22,7 +22,7 @@
 //! - Authors: every row carries its author, "You" for the person or the
 //!   agent's name in the `agent` colour. In the Steps list, consecutive transactions by one agent
 //!   form a **session group** ([`ecad_file::history::sessions`]) that collapses to one row; while that
-//!   agent's bridge session is live the group offers Undo session (the banner's plan and
+//!   agent's bridge session is live the group offers Undo session (Undo session's plan and
 //!   confirmation); after it ended its steps undo one by one as any others. The
 //!   groups are made when the Steps list is read (its update map above), never per frame.
 
@@ -36,9 +36,8 @@ use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
-use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, RichText, Sense, Stroke, pos2, vec2};
 
-use crate::agent::BannerAction;
 use crate::agent::last_write::LiveSession;
 use crate::history::merge_dialog::MergeTarget;
 use crate::pages::project_panel::{Action, ROW_H};
@@ -82,8 +81,6 @@ pub enum Do {
     ShowPoint(PointQuery),
     /// Open the merge dialog for this merge.
     AskMerge(MergeTarget),
-    /// The agent card's Pause, Resume and disconnect, as the banner's.
-    Agent(BannerAction),
 }
 
 /// A write the History tab asks for: one history command each, with its parameters.
@@ -117,14 +114,6 @@ impl Write {
     }
 }
 
-/// The agent card's facts, copied from the banner when it changes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AgentCard {
-    pub name: String,
-    pub steps: usize,
-    pub paused: bool,
-}
-
 /// The panel's texts.
 pub(crate) const FOOTER: &str = "Selecting a change marks it on the page. Compare opens the full view with clouds.";
 pub(crate) const NEW_BRANCH: &str = "New branch";
@@ -134,7 +123,6 @@ pub const OLDER: &str = "Show older versions";
 /// How many changes the panel shows before "Show n earlier changes" (about 8, so
 /// Versions stays in view).
 pub const FIRST_CHANGES: usize = 8;
-pub(crate) const AGENT_DISCONNECT: &str = "Disconnect the agent";
 /// The placeholders' reasons.
 pub(crate) const COMPARE_LATER: &str = "Compare is not available yet";
 pub(crate) const FILTER_LATER: &str = "Filtering the changes is not available yet";
@@ -228,8 +216,6 @@ pub struct HistoryPanel {
     graph: Graph,
     /// Sections folded (every section folds).
     pub folded: std::collections::BTreeSet<&'static str>,
-    /// The agent card while an agent is connected.
-    pub agent: Option<AgentCard>,
     /// Project serial, change count, unsaved count and head the copy was taken at.
     seen: Option<(u64, u64, u64, u64)>,
     /// Read the graph again on the next sync (after a branch action).
@@ -245,7 +231,7 @@ pub struct HistoryPanel {
     step_txs: Vec<ecad_model::Transaction>,
     /// Session groups shown expanded, by their newest step.
     pub expanded: std::collections::BTreeSet<u64>,
-    /// The live agent session, kept from the banner ([`crate::shell::app::App::history_agent_sync`]).
+    /// The live agent session, kept from the Agent panel's record ([`crate::shell::app::App::history_agent_sync`]).
     pub live: Option<LiveSession>,
     /// Undo session was clicked on a group (run on the next frame).
     pub undo_session: bool,
@@ -447,7 +433,6 @@ impl HistoryPanel {
             ui.set_max_width(r.width());
             ui.spacing_mut().item_spacing.y = 0.0;
             self.revision_card(ui, header, &mut out);
-            self.agent_card(ui, &cur_name, &mut out);
             drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
             drawn += self.versions(ui, writable, &next_version, &mut out);
@@ -511,51 +496,6 @@ impl HistoryPanel {
                 ui.add(ecad_widgets::prim::Button::new(&compare).small().disabled(i18n::t(COMPARE_LATER)));
             });
         });
-        separator(ui);
-    }
-
-    /// The agent while one is connected (it writes on the branch shown, not on a branch of its
-    /// own): who, where, how many changes; Pause or Resume, and disconnect.
-    fn agent_card(&mut self, ui: &mut egui::Ui, cur_name: &str, out: &mut Vec<Action>) {
-        let Some(a) = self.agent.clone() else { return };
-        let s = ecad_widgets::SHELL;
-        let c = ecad_widgets::color;
-        let lime = c(s.agent);
-        let shown = egui::Frame::NONE.fill(lime.gamma_multiply(0.08)).inner_margin(egui::Margin::symmetric(6, 8)).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            ui.horizontal(|ui| {
-                chip(ui, "AI", lime, c(s.ai_ink));
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    let state = if a.paused { i18n::t("is paused") } else { i18n::t("is writing") };
-                    ui.label(RichText::new(format!("{} {state}", a.name)).strong().color(c(s.text)));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(RichText::new(i18n::t("on branch ")).small().color(c(s.text_2)));
-                        ui.label(RichText::new(cur_name).small().color(lime));
-                        let n = a.steps;
-                        ui.label(
-                            RichText::new(i18n::format(" \u{b7} {n}", &[("n", i18n::count(n as u64, "{n} change", "{n} changes"))]))
-                                .small()
-                                .color(c(s.text_2)),
-                        );
-                    });
-                });
-            });
-            ui.horizontal(|ui| {
-                let (label, act) = if a.paused { (i18n::t("Resume"), BannerAction::Resume) } else { (i18n::t("Pause"), BannerAction::Pause) };
-                if ui.add(ecad_widgets::prim::Button::new(label).small()).clicked() {
-                    out.push(Action::History(Do::Agent(act)));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Close, i18n::t(AGENT_DISCONNECT))).clicked() {
-                        out.push(Action::History(Do::Agent(BannerAction::Disconnect)));
-                    }
-                });
-            });
-        });
-        let r = shown.response.rect;
-        ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, lime);
         separator(ui);
     }
 
@@ -1307,20 +1247,11 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bo
 
 impl crate::shell::app::App {
     /// History's side of the agent, once per frame: run an Undo session clicked on a
-    /// group (the banner's own plan and confirmation), and keep the live session for the groups
-    /// (copied only when the banner's session, steps or last change moved).
+    /// group (`agentsession {"do":"undo"}`, its plan and confirmation), and keep the live session for
+    /// the groups (copied only when the session, its steps or its newest change moved).
     pub(crate) fn history_agent_sync(&mut self) {
         if std::mem::take(&mut self.panel.history.undo_session) {
-            self.agent_action(crate::agent::BannerAction::UndoSession);
-        }
-        let card = self
-            .agent
-            .banner
-            .as_ref()
-            .filter(|b| !matches!(b.state, crate::agent::BannerState::Finished | crate::agent::BannerState::Error))
-            .map(|b| AgentCard { name: b.agent.clone(), steps: b.steps, paused: b.state == crate::agent::BannerState::Paused });
-        if self.panel.history.agent != card {
-            self.panel.history.agent = card;
+            self.agent_run_session(crate::agent::SessionDo::Undo, None);
         }
         let kept = self.panel.history.live.take();
         let was = kept.as_ref().map(|l| l.key.clone());
@@ -1338,13 +1269,6 @@ fn separator(ui: &mut egui::Ui) {
     let y = ui.cursor().top() + 0.5;
     ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line)));
     ui.add_space(ecad_widgets::tokens::line::HAIRLINE_PX);
-}
-
-/// A small square chip with `text` (the agent card's AI).
-fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, ink: Color32) {
-    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(CHIP), Sense::hover());
-    ui.painter().rect_filled(r, 5.0, fill);
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL), ink);
 }
 
 /// Now, in milliseconds since 1970 (for the short times).

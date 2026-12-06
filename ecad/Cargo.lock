@@ -2284,8 +2284,11 @@ dependencies = [
  "ecad-file",
  "ecad-model",
  "eframe",
+ "objc2-app-kit 0.3.2",
  "ron",
  "serde_json",
+ "windows",
+ "zbus",
 ]
 
 [[package]]
