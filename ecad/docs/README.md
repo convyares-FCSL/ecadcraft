@@ -4,7 +4,9 @@ Every current doc, one line each. They describe ECAD as it is now; open work is 
 starts, discussions, reviews and plans, as written) is in the [archive](archive/README.md). Where a new doc
 goes is in "Where docs go" in [`../CLAUDE.md`](../CLAUDE.md).
 
-- [roadmap.md](roadmap.md): the plan, release by release, the format freeze, and the deferred work.
+- [roadmap.md](roadmap.md): what is in progress, the plan release by release, the format freeze, and the deferred work.
+- Contributing: [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
+- [images/](images/): the screenshots the repository README shows, made from the demo project.
 
 ## Open briefs
 
@@ -81,6 +83,7 @@ docs below and the brief moves to the archive.
 ## Design: decisions and why
 
 - [Decisions](design/decisions.md): the binding decisions, by topic.
+- [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),

@@ -130,7 +130,7 @@ fn new_location_scrolls_the_new_row_into_view() {
     assert!(row.min.y >= 0.0 && row.max.y <= status.top(), "the new row is on screen, above the status bar: {row:?}");
 }
 
-/// In a window of Carl's try (1456 × 760, the Locations list at the bottom of Project info), **+ Add** scrolls the
+/// In a short window (1456 × 760, the Locations list at the bottom of Project info), **+ Add** scrolls the
 /// page so its new row is in view above Save and Cancel, as **New location…** does.
 #[test]
 fn add_scrolls_the_new_location_row_into_view() {
@@ -148,7 +148,7 @@ fn add_scrolls_the_new_location_row_into_view() {
     h.run_steps(5);
     h.state_mut().open_settings(ecad_app::settings::Section::Project);
     h.run_steps(4);
-    // Scrolled until + Add is at the bottom of the page, nothing under it in view, as Carl had it.
+    // Scrolled until + Add is at the bottom of the page, nothing under it in view.
     let bottom = h.state().shell.slots.expect("laid out").status.top() - 60.0;
     for _ in 0..200 {
         if h.get_by_label("ecad.designation.l.add").rect().max.y <= bottom {

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/convyares-FCSL/ecadcraft/discussions/categories/q-a
+    about: How to do something, or whether something is expected. Discussions › Q&A.
+  - name: Propose a feature
+    url: https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals
+    about: New features and larger changes start in Discussions › Proposals.
+  - name: Report a security problem
+    url: https://github.com/convyares-FCSL/ecadcraft/security/advisories/new
+    about: Privately, never in a public issue.

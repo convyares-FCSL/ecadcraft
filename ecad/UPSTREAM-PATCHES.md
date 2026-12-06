@@ -11,10 +11,17 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | File | Why |
 | --- | --- |
 | `README.md` | ECAD repository front page |
+| `CONTRIBUTING.md` | How to contribute to ECADCraft: build, test, house rules, clean room, review (GitHub shows it on the repository page and on new issues and pull requests) |
+| `SECURITY.md` | ECAD's security policy: private vulnerability reporting on this repository, what counts, what to expect (replaces upstream's, which points to CADCraft's advisories) |
+| `.github/pull_request_template.md` | ECAD's pull request template |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | ECAD's bug report form |
+| `.github/ISSUE_TEMPLATE/feature_proposal.yml` | ECAD's feature proposal form |
+| `.github/ISSUE_TEMPLATE/config.yml` | Points questions and proposals to Discussions, security reports to private reporting |
 | `.git-blame-ignore-revs` | Commits `git blame` skips: the ECAD workspace reformat (PR #46) |
 | `.github/workflows/ci.yml` | CI: quick ECAD check (fmt, clippy, fast tests of changed crates and their dependents) on PRs into `dev`; full CADCraft and ECAD suite on PRs into `main`, pushes to `main` and by hand (ECAD tests through cargo-nextest, sharded; large bench on the gate); pushes to `dev` build the quick check's cache; actions pinned to commit hashes |
 | `.github/dependabot.yml` | Only GitHub Actions pins, weekly, into `dev`; upstream's daily root Cargo updates removed (root dependencies arrive with the upstream sync) |
-| `ATTRIBUTION.md` | Shared with upstream: ECAD's rows for the embedded IBM Plex Sans and Barlow Semi Condensed faces under `ecad/assets/fonts/` (ECAD keeps these fonts in its own repository); on upstream merges keep upstream's rows and ours |
+| `NOTICE` | Shared with upstream: the ECADCraft section (copyright and licence of the `ecad/` directory and these upstream changes) after the CADCraft block; on upstream merges keep upstream's text and ours |
+| `ATTRIBUTION.md` | Shared with upstream: ECAD's rows for the embedded IBM Plex Sans and Barlow Semi Condensed faces under `ecad/assets/fonts/` (ECAD keeps these fonts in its own repository), the README screenshots under `ecad/docs/images/`; on upstream merges keep upstream's rows and ours |
 | `AGENTS.md` | `## This repository`: the `unsafe` line names the one exception, the SolidCraft plugin's generated WebAssembly glue (`ecad/plugins/solidcraft/plugin/src/bindings.rs`, outside the workspaces; `cargo xtask layers` refuses `unsafe` anywhere else); on upstream merges keep upstream's text and this line |
 
 ## Upstream files ECAD compiles unchanged

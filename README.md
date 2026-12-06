@@ -1,149 +1,140 @@
-# ECAD (working title)
+<div align="center">
 
-**A fast, modern, open-source electrical CAD. You draw; it works out the rest.**
+# ECADCraft
 
-Electrical CAD has been painful for too long. Today's tools make you build databases, manage projects, create parts and sync libraries before you can draw a single wire. This project aims to do for electrical schematics what Onshape did for 3D CAD: keep the drawing experience light and fast, and let the software infer the wires, cables, devices and cross-references in the background.
+**Open-source electrical CAD for the lone designer and the small team. You draw; it works out the rest.**
 
-It is not an AutoCAD clone, and it is not trying to replace EPLAN for large teams. It is built for the person most ECAD serves badly: the **lone electrical designer**, or a small team of two or three, with no CAD administrator and no time for setup.
+[![Rust](https://img.shields.io/badge/Rust-1.95%2B-b7410e?logo=rust&logoColor=white)](ecad/rust-toolchain.toml)
+[![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20Linux-2f6fb3)](ecad/docs/developer/build.md)
+[![Licence](https://img.shields.io/badge/licence-MIT%20%2F%20Apache--2.0-3c873a)](#licence)
+[![Status](https://img.shields.io/badge/status-pre--alpha-d97706)](ecad/docs/roadmap.md)
+[![CI](https://github.com/convyares-FCSL/ecadcraft/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/convyares-FCSL/ecadcraft/actions/workflows/ci.yml)
 
-> **Status: pre-alpha, desktop-only.** The last release is `ecad-v0.2.0` (14 November 2026); this branch carries the next one, `0.3.0-dev`. ECAD runs natively on Windows and Linux. There is no web build. The ECAD code is in [`ecad/`](ecad/) and runs on the CADCraft drawing engine. The model and file format are still being shaped, so do not use it for production drawings yet. To build and try it, see [`ecad/docs/user/quick-start.md`](ecad/docs/user/quick-start.md).
+[Quick start](ecad/docs/user/quick-start.md) · [User guides](ecad/docs/README.md#user-guides) ·
+[Roadmap](ecad/docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/convyares-FCSL/ecadcraft/discussions)
+
+<img src="ecad/docs/images/main-window.jpg" alt="ECADCraft's main window: the page list on the left, a motor control schematic on an A3 sheet in the middle, and the page's properties on the right" width="100%">
+
+</div>
+
+ECADCraft draws electrical schematics and panel books. It works out wires, nets, cables, cross-references and reports from
+what you draw, instead of asking you to set up databases, projects and libraries first. Every project is one `.ecad` file
+that records every change, so it opens anywhere, works offline, and is never a black box.
+
+It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
+and how: [What ECAD is for](ecad/docs/design/product.md).
+
+> **Pre-alpha.** The file format and the model are still changing, and a file from one build may not open in the next until
+> the format freezes at 0.3.0. Don't use it for production drawings yet. ECADCraft runs natively on Windows and Linux; there
+> is no web build. It is built on the [CADCraft](https://github.com/storytold/cadcraft) drawing engine.
 
 ## What works today
 
-- **Projects:** one `.ecad` file per project. Open, Save and Save As, a lock against two writers, recovery from damaged files, and an undo history that is saved with the project, with branches of that history.
-- **Devices, wires and cables:** tagged devices with several symbols each, wire categories and numbers, and cross-references between a device's symbols. A slash across wires makes a cable, with cores, traditional and fan views, and continuation across pages. Connectors have mating halves.
-- **Terminal strips and PLC:** strip pages built from the drawing; PLC racks, cards, channels and an I/O list.
-- **Checks and reports:** rule checks, wire and cable ratings, a bill of materials, and the PDF book.
-- **Pages and sheets:** page types, title blocks and generated front pages.
-- **The app:** a project panel, an inspector, a page well, and the Draw, Project, Library and Publish workspaces.
-- **AI agents:** an MCP server (`ecad-mcp`) so an agent can read a project and, if allowed, draw in the running app. Its edits are recorded under its own name.
-- **Tools for developers:** a read-only debugger panel, the `ecadinspect` tool for looking inside a `.ecad` file, and a load benchmark (`cargo xtask bench`).
+**Drawing and the project**
+- One `.ecad` file per project: save, a lock against two writers, recovery from a damaged file, and an undo history saved
+  with the project, with branches. A [recovery journal](ecad/docs/user/recovery.md) keeps unsaved work through a crash.
+- Devices with several symbols each, wire numbers and potentials, cross-references that follow renumbering, continuation
+  arrows across pages, connectors with mating halves, and a symbol builder.
+- Cables from a slash across wires, with cores, traditional and fan views, and a cable manager.
+- Terminal strips and their pages; PLC racks, cards, channels, signals and an I/O list.
+- Page types, frames, title blocks and generated front pages.
 
-Not yet: `.ecadlib` symbol libraries and a parts catalogue (0.4.0); panel layout, power, tests and network pages (0.2.4); DWG import and export.
+**Panel, power and output**
+- A [panel layout](ecad/docs/user/panel-layout.md) page: enclosure, plate and door, DIN rails, trunking with fill, cut-outs,
+  dimensions, and devices placed from the schematic.
+- Rule checks, wire and cable ratings, the parts list and other [reports](ecad/docs/user/reports.md), and the PDF book.
+  [DXF export](ecad/docs/user/publish.md) of every page.
+- Finishing review for 0.2.5: power budgets and enclosure heat, a potentials editor, the link to SolidCraft for 3D panel
+  layout (export, a SolidCraft plugin, and the 2D drawing placed back), French and German, and an agent panel in the app.
 
----
+**For agents and developers**
+- An MCP server (`ecad-mcp`) with typed reads and dry runs, so an AI agent can read a project and, when you allow it, draw in
+  the running app. Its changes are recorded under its own name and can be undone as one session
+  ([agent access](ecad/docs/user/agent-access.md)).
+- A read-only debugger, the `ecadinspect` file inspector, and a load benchmark.
 
-## Principles
+Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, network pages, and DWG.
 
-- **Infer, don't ask.** No database tables, project setup or library admin before drafting. Relationships come from what you draw.
-- **Every inference is visible and overridable.** If you can't see what the software decided, you can't trust it.
-- **Late binding.** Draw a generic "24 V PSU" or "7-core cable" now; choose the real part later.
-- **The document is the truth.** A project is one file holding the record of your actions. Everything else is derived from it.
-- **Local-first.** Works fully offline. Your file, on your machine, always.
-- **Prove it for the user.** Old conventions stay only if they make the designer's day easier.
-- **Classic 2D CAD feel.** Black canvas, crisp red/green/cyan vectors, utilitarian UI.
+<table>
+  <tr>
+    <td width="50%"><img src="ecad/docs/images/panel-layout.jpg" alt="A panel layout page: the mounting plate with trunking, three DIN rails and placed devices, and the door with its cut-outs"></td>
+    <td width="50%"><img src="ecad/docs/images/panel-3d.jpg" alt="A page holding the 2D drawing of the panel built in SolidCraft, with the plate and door views"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Panel layout</b>: plate and door, rails, trunking and devices at real size</td>
+    <td align="center"><b>Back from 3D</b>: SolidCraft builds the panel and its drawing comes back to a page</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="ecad/docs/images/reports.jpg" alt="The Project workspace's Reports tab with the parts list grouped by location"></td>
+    <td width="50%"><img src="ecad/docs/images/schematic-page.png" alt="A motor control schematic page with its column grid and title block, as it prints"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Reports</b>: the parts list and other lists, worked out from the drawing</td>
+    <td align="center"><b>Print-ready pages</b>: frames, references and title blocks</td>
+  </tr>
+</table>
 
-## What it fixes
+## Try it
 
-| Pain in today's ECAD | How this project handles it |
-| --- | --- |
-| Cross-references tied to page/column coordinates break when pages are renumbered | **Identity by tag.** `K1` anywhere is the same device; cross-ref text is a live field; a hover lens previews the target page |
-| Wires and cables managed separately; cable cores assigned one by one | **Cable slash.** Draw a slash across wires and a cable is inferred, cores in order, across pages |
-| Project databases, server sync, locked projects, many sidecar files | **One-file project:** every action is recorded in the file, and you can read each one in the inspector. Email it; it opens anywhere |
-| Parts and symbols must exist before you can draw | **Draw first, promote later.** A drawn box with connection points is a provisional type until you pick a real part |
-
-## Architecture
-
-You draw on the CADCraft engine. Every edit is a transaction recorded in the project file. Everything else (nets, cross-references, reports, the PDF book) is derived from that record.
-
-- **Core:** the project model, the electrical rules (devices, wires, cables, strips, checks, reports) and the `.ecad` file. No screen and no drawing engine.
-- **Engine:** `ecad-engine`, the one link to [CADCraft](https://github.com/storytold/cadcraft) for drawing pages and running commands.
-- **UI kit and App:** ECAD's widgets, and the application built from them (`ecad-app`).
-- **Programs:** one thin `main` each: `ecad-desktop` and `ecad-mcp` (headless use goes through `ecad-mcp`).
-- **Dev:** the benchmark and the inspector, never shipped.
-
-The layers, the rules between them and a README for every crate are in [`ecad/crates/README.md`](ecad/crates/README.md).
-
-### File formats
-
-- **`.ecad` project.** One file per project: a redb database holding its transactions, each checked when the file is opened. Current state is produced by replaying them. Saving is transactional, so a crash can't corrupt earlier work. Every transaction is readable in the inspector, in a raw view and a readable one, so the file is never a black box. Format versions are independent of the product version.
-- **`.ecadlib` library (planned for 0.4.0).** Readable text: a folder of small TOML files, with CSV for large tables. Projects keep embedding what they use, so they always open on their own.
-- **Determinism.** Your decisions ("not a connection", "K1 is part X") are stored as explicit transactions. Inference only fills what you never stated, so an update can't silently change an old project.
-
-Design lessons are borrowed openly from Onshape: store only the user's changes, derive everything else, reference items by stable internal ID, and make undo append the inverse change rather than rewrite history.
-
-## The cable idea
-
-The clearest picture of the whole idea, and it works today:
-
-1. Draw a handful of parallel wires between two devices.
-2. Draw a slash across them: a cable is inferred, cores numbered in order, spares tracked.
-3. Toggle the view between **traditional** (every core drawn as its own wire, cable shown by the slash) and **fan** (the cores merge into a single cable line that fans out at each end).
-
-Both views come from the same data, so switching is instant and nothing is redrawn by hand.
-
-## Planned features
-
-Near releases are firm; later ones are headlines and will change.
-
-- **0.3.0 (target: the week of 16 November):** a device-first model, page types and title blocks, a cable manager, PLC signal lists by CSV, wire and cable rating checks, then a panel layout page, power load tree, tests and FAT sheets, network pages and paged reports.
-- **0.4.0:** `.ecadlib` libraries layered as `ecadstd`, then `IEC` and `ANSI`, with a parts catalogue, calculations from first principles, image logos and public example projects.
-- **0.5.0 and 0.6.0:** manufacturer data and more PLC exchange formats, then a leaner project file pipeline ahead of the v1 format freeze.
-- **Always:** AI changes arrive as proposals you accept, and release is always human-only.
-- **Out of scope on purpose:** hazardous areas, functional-safety calculations, 3D and automatic wire routing.
-
-## Roadmap
-
-| Release | Scope |
-| --- | --- |
-| 0.2.0 (released) | Live MCP bridge, connectors, PLC racks and I/O list, strip pages, a complete BOM, the symbol builder, continuation cross-references, the style model, the rev 3 interface |
-| 0.2.1 to 0.2.3 | Device-first model and speed; page types, title blocks, PLC signals, ratings and a cable manager; a code tidy-up (typed errors, one update pipeline, a crate split) |
-| 0.2.4 | Panel layout, power, tests and FAT, network, paged reports |
-| 0.3.0 | The QA gate for the above, and a new README with screenshots |
-| 0.4.0 | `.ecadlib` libraries, parts catalogue, standards as data |
-| 0.5.0 and 0.6.0 | Manufacturer data; a leaner project file pipeline |
-
-The plan in full is [`ecad/docs/roadmap.md`](ecad/docs/roadmap.md), and the binding design decisions are in [`ecad/docs/design/decisions.md`](ecad/docs/design/decisions.md). Every ECAD doc is listed in [`ecad/docs/README.md`](ecad/docs/README.md). [`ROADMAP.md`](ROADMAP.md) is the roadmap of the CADCraft engine, not of ECAD.
-
-## Try ECAD
-
-The desktop program is `ecad-desktop`. **How to build, run and try it:** [`ecad/docs/user/quick-start.md`](ecad/docs/user/quick-start.md), then the user guides by feature in [`ecad/docs/user/`](ecad/docs/user/).
-
-## Building
-
-Requires Rust. The ECAD workspace pins its toolchain in `ecad/rust-toolchain.toml` (1.99.1) and declares 1.95 as its minimum. A full debug build with debug info needs a lot of disk; set `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0` to keep it down.
+You need Rust through [rustup](https://rustup.rs) (the toolchain is pinned, so rustup fetches the right one), a C compiler
+and linker, and git.
 
 ```sh
 git clone https://github.com/convyares-FCSL/ecadcraft.git
 cd ecadcraft/ecad
-cargo run --release -p ecad-desktop
+cargo xtask demo                     # writes a small demo project
+cargo run --release -p ecad-desktop  # then open the demo, or start a new project
 ```
 
-To open a saved project: `cargo run --release -p ecad-desktop -- path/to/project.ecad`. On Linux the desktop app needs the usual windowing development packages (X11/Wayland, `libxkbcommon`).
-
-## Development workflow
-
-- `main` is the released baseline and `dev` is integration. Each feature is developed on its own long-lived branch cut from `dev` (`feature/<name>`) and reaches `dev` by one pull request when it works. `dev` reaches `main` through a QA gate: the full suite, screenshots, the benchmark and the owner's own click-through test.
-- Pull requests into `dev` run a quick check (fmt, clippy with all targets, and the fast tests of the crates that changed); the full suite (`cargo xtask ci`, with the slow tests, on Linux and Windows) runs on pull requests into `main`. Rules for contributors and agents: [`ecad/CLAUDE.md`](ecad/CLAUDE.md).
-- ECAD crates carry unit tests next to the code and one integration test executable per crate under `tests/all/`. Checks are scoped to what you changed (`cargo xtask test-changed`).
-- Production code never panics: no `unwrap`, `expect`, `panic!` or `unsafe`; errors are `Result`s. See [`CLAUDE.md`](CLAUDE.md) for the full engine conventions inherited from CADCraft.
+The [quick start](ecad/docs/user/quick-start.md) walks through a first circuit, and
+[Building ECAD](ecad/docs/developer/build.md) covers machine setup, Linux packages and build folder sizes.
 
 ## Contributing
 
-Contributions, ideas and real-world pain points are very welcome, especially from people who draw electrical schematics for a living.
+Bug reports, tests, translations and features are all welcome, especially from people who draw panels for a living.
 
-- Open an issue to discuss a feature or report a problem before large changes.
-- Keep pull requests small and focused, with tests.
-- Record design decisions in `ecad/docs/design/decisions.md`, by topic, as rules true today.
-- Dependencies must be MIT, Apache-2.0 or BSD compatible. No GPL.
+- **Questions:** [Discussions › Q&A](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/q-a).
+- **Ideas and larger changes:** [Discussions › Proposals](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals), before the code.
+- **Bugs:** [Issues](https://github.com/convyares-FCSL/ecadcraft/issues/new/choose).
+- **Security problems:** [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new), never in public ([`SECURITY.md`](SECURITY.md)).
+
+How to build, test and get a pull request reviewed: [CONTRIBUTING.md](CONTRIBUTING.md). What is being built right now:
+the roadmap's [In progress](ecad/docs/roadmap.md#in-progress) section.
+
+## Documentation
+
+| For | Start here |
+| --- | --- |
+| Using ECAD | [Quick start](ecad/docs/user/quick-start.md), then the [user guides](ecad/docs/README.md#user-guides) by feature |
+| Why it works the way it does | [What ECAD is for](ecad/docs/design/product.md), [Decisions](ecad/docs/design/decisions.md) |
+| How the code is built | [Architecture](ecad/docs/developer/architecture.md), [crates](ecad/crates/README.md), [Testing](ecad/docs/developer/testing.md) |
+| Agents and automation | [ecad-mcp](ecad/docs/agents/mcp.md), [control protocol](ecad/docs/agents/control-protocol.md) |
+| The `.ecad` file | [File format](ecad/docs/reference/file-format.md) |
+| What comes next | [Roadmap](ecad/docs/roadmap.md) |
+
+Every ECAD doc is listed in [`ecad/docs/README.md`](ecad/docs/README.md). The ECAD code is in [`ecad/`](ecad/); the root of
+the repository is the CADCraft engine, whose own docs stay under [`docs/`](docs/) (its [`ROADMAP.md`](ROADMAP.md) is the
+engine's, not ECAD's).
 
 ## Licence
 
-Licensed under either of
+ECADCraft is open source under the MIT License or the Apache License 2.0, at your option. That is why there are two licence files, `LICENSE-MIT` and `LICENSE-APACHE`; you can use either.
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+ECADCraft is built on CADCraft. CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays in both files and in `NOTICE`, as its licence requires. The ECADCraft layer (the `ecad/` directory and the upstream changes listed in `ecad/UPSTREAM-PATCHES.md`) is Copyright (c) 2026 Fuel Cell Systems Ltd and the ECADCraft contributors.
 
-at your option.
+Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
-
-This is a non-commercial, community project. The aim is simply a good electrical CAD that anyone can use and improve.
+ECADCraft is open source and developed with the backing of Fuel Cell Systems Ltd. The aim is a good electrical CAD that anyone can use and improve.
 
 ## Acknowledgements
 
-Built on [CADCraft](https://github.com/storytold/cadcraft) (MIT / Apache-2.0) by the ArtCraft Team and the CADCraft contributors. Its original licence and copyright notices are retained in [`NOTICE`](NOTICE), [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE). The ArtCraft name and logos in `docs/brand/` are trademarks of the ArtCraft Team and are not covered by the open-source licence. The CADCraft engine documentation (architecture, parity checklists, control protocol, MCP) remains under [`docs/`](docs/) for reference.
+Built on [CADCraft](https://github.com/storytold/cadcraft) (MIT / Apache-2.0) by the ArtCraft Team and the CADCraft
+contributors. Its original licence and copyright notices are kept in [`NOTICE`](NOTICE), [`LICENSE-MIT`](LICENSE-MIT) and
+[`LICENSE-APACHE`](LICENSE-APACHE). The ArtCraft name and logos in `docs/brand/` are trademarks of the ArtCraft Team and are
+not covered by the open-source licence.
 
 ## Contact
 
-Carl — ca99896@googlemail.com
+Use [Discussions](https://github.com/convyares-FCSL/ecadcraft/discussions) for questions and proposals,
+[Issues](https://github.com/convyares-FCSL/ecadcraft/issues) for bugs, and the
+[private security advisory](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new) for vulnerabilities.
