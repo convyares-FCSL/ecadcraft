@@ -1,0 +1,12 @@
+plugin.wit
+
+This file is SolidCraft's published plugin interface, copied unmodified from
+https://github.com/tangency-labs/solidcraft/blob/v0.54.1/crates/craft-plugin/wit/plugin.wit
+(tag v0.54.1), as SolidCraft's plugin guide asks plugin authors to do.
+
+SolidCraft
+Copyright (c) 2026 SolidCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+
+The licence texts are the same as this repository's own: LICENSE-MIT and LICENSE-APACHE at the
+repository's root.

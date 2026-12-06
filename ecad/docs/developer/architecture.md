@@ -158,6 +158,11 @@ and the engine. The OS check holds it to Core's list, except the monotonic clock
 program supplies the wall clock, folders and file manager. Each crate's README is its short card (purpose, contents, what it must not depend on, key
 types, how to test) and its `//!` doc is the detailed reference.
 
+**Plugins for other programs** sit outside this table and outside the workspace: `ecad/plugins/<program>/` is a
+Cargo workspace of its own, built on its own (its README), with no ECAD crate as a dependency and no layer. Its
+only contract with ECAD is the published file formats, and ECAD's CI does not build it. `ecad/plugins/solidcraft/`
+is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-exchange.md).
+
 ## The CADCraft boundary
 
 CADCraft is the upstream drawing platform. It lives in the parent directory and ECAD uses its crates by path.
@@ -313,7 +318,9 @@ A crash loses a person's work, so this outranks feature work.
   `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo,
   clippy::unreachable)]`; `clippy.toml` allows them in tests.
 - **No `unsafe`:** `unsafe_code = "forbid"` in `[workspace.lints.rust]`. Every crate manifest carries
-  `[lints] workspace = true`.
+  `[lints] workspace = true`. Outside the workspace, the one exception in the repository is the generated
+  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`); `cargo xtask layers`
+  refuses `unsafe` and its allowance anywhere else.
 - **Errors are `Result`** through each crate's own error type (a `thiserror` enum) and `?`. An unfinished
   feature returns an error or says it is not available yet.
 - **Input is hostile.** Files, command parameters and MCP or control-channel requests are checked: `get()`

@@ -19,7 +19,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | Key | Holds |
 | --- | --- |
 | `format`, `version` | `ecad.panel-exchange` and `1`. |
-| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and `type_text` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. It is opaque: only ECAD computes it, and a 3D program copies it into its drawing map as it is. |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and `type_text` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project.name` | The project's title. |
 | `enclosure` | `id`; `location` (its code, `+CP1`) and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |
@@ -162,7 +162,7 @@ is shown as lines only.
 | `made_by` | The program that made it (`SolidCraft 0.4`); optional. ECAD names it when the drawing changed. |
 | `built_from` | The `fingerprint` of the panel exchange file the drawing was built from. |
 | `enclosure` | The enclosure's `enc-…` id. |
-| `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, which ECAD can crop to; both within the sheet, the first below and left of the second. |
+| `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.

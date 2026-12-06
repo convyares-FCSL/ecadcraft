@@ -58,6 +58,7 @@ mod test_paths;
 mod types_guards;
 mod ui_style;
 mod ui_text;
+mod unsafe_guards;
 mod views_guards;
 
 fn ecad_root() -> PathBuf {
@@ -202,6 +203,7 @@ fn layers() -> Result<(), String> {
     v.extend(starter_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
+    v.extend(unsafe_guards::violations(ecad_root().parent().ok_or("no repository root")?)?);
     if v.is_empty() {
         println!("layers: OK");
         Ok(())

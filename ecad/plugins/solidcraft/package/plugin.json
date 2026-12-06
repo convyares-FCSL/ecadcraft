@@ -1,0 +1,58 @@
+{
+  "id": "ecad-panel",
+  "name": "ECAD Panel",
+  "version": "0.1.0",
+  "description": "Builds an ECAD enclosure in 3D from its panel exchange file and draws it back for ECAD as a DXF and its drawing map.",
+  "capabilities": ["commands@0.2", "storage@0.1"],
+  "runtime": {
+    "module": "ecad-panel.wasm",
+    "data_format": 1,
+    "commands": [
+      "component.create",
+      "component.activate",
+      "component.list",
+      "component.metadata",
+      "component.metadata.set",
+      "solid.box",
+      "inspect.measure",
+      "storage.get",
+      "storage.set",
+      "drawing.list",
+      "drawing.delete",
+      "drawing.create",
+      "drawing.view.base",
+      "drawing.view.inspect",
+      "drawing.export"
+    ],
+    "entries": [
+      {
+        "name": "import",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file": {"type": "string", "title": "Panel exchange file (in the approved folder)", "default": ""},
+            "exchange": {"title": "Panel exchange file's JSON (for agents)"}
+          }
+        }
+      },
+      {
+        "name": "drawing",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string", "title": "File name (default: the location)", "default": ""},
+            "paper": {"type": "string", "title": "Paper", "enum": ["a3", "a2", "a1", "a0", "a4"], "default": "a3"},
+            "files": {"type": "boolean", "title": "Write the DXF and map into the approved folder", "default": true},
+            "include_dxf": {"type": "boolean", "title": "Return the DXF in the reply (for agents)", "default": false}
+          }
+        }
+      }
+    ],
+    "limits": {"fuel": 20000000000, "memory_mib": 128, "host_calls": 4000, "deadline_ms": 30000},
+    "permissions": {
+      "files": [{"name": "panel", "read": true, "write": true}]
+    }
+  }
+}
