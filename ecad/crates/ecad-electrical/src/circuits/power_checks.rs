@@ -15,7 +15,7 @@
 //! reach them ([`touches`]): a page, representation, device, connection point, wire, route,
 //! continuation, symbol, property, setting, standard, style, the project's lists or an enclosure.
 //! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
-//! panel item, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
+//! panel item, a drawing from 3D, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
 
 use std::collections::BTreeSet;
 
@@ -57,6 +57,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Folder { .. }
         | Effect::LoosePart { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

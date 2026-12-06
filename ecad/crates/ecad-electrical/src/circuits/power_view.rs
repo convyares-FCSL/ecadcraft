@@ -343,7 +343,8 @@ impl PowerScope {
             | Effect::Project { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. } => {}
+            | Effect::PanelItem { .. }
+            | Effect::Underlay { .. } => {}
         }
     }
 }

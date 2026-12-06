@@ -281,7 +281,7 @@ fn device_order(a: &(DeviceId, Option<String>), b: &(DeviceId, Option<String>)) 
 }
 
 fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
-    let sheet = *d.datasheet;
+    let sheet = &*d.datasheet;
     let placement = crate::panel::footprint_of(doc, id).map(|f| ExchangePlacement {
         face: f.place.face,
         at: [f.place.at.x.0, f.place.at.y.0],
