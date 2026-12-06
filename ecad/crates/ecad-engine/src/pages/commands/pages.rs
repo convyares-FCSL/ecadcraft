@@ -1,0 +1,262 @@
+//! The page commands that need the session: `newpage` (a panel layout page by `location` too), `openpage`,
+//! `deleteenclosure` (its page may be the one shown) and `ecadinspect` (a read-only snapshot). `renamepage` and `movepage` are generic
+//! ([`ecad_electrical::pages::commands::page_edits`]).
+//!
+//! Each command is a thin shim: its params read the JSON, the rules in
+//! [`ecad_electrical::pages::commands::sheets`] decide, and the shim commits the ops and answers with its typed
+//! reply. Opening a page is the session's. `ecadinspect` answers with the debugger's snapshot
+//! ([`InspectSnapshot`]), a JSON document in the inspector's own format.
+
+use cadcraft_engine::Session;
+use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::pages::commands::sheets as rules;
+use ecad_electrical::panel::commands as panel_rules;
+use ecad_model::{DeviceId, FolderId, PageId};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::commands::input::{Command, Typed};
+use crate::commands::{in_any_page, in_project};
+
+/// The commands of this module with a typed input.
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpage>(), Typed::of::<Ecadinspect>(), Typed::of::<Deleteenclosure>()];
+
+/// Open `page` (or bring it to the front): its document.
+fn open(s: &mut Session, page: PageId) -> Result<u64, CmdError> {
+    in_any_page(s, |p, pg| p.open_page(pg, page).map_err(CmdError::from))
+}
+
+/// A new page, opened: right after page `after` in its folder, else last in `folder`; numbered `number`, else the
+/// next after the page before it (or a folder's start number for its first page). A type such as "front" or
+/// "report" needs `generated`.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NewpageParams {
+    /// The title (default: the kind's or type's name, else "new").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The page number, such as "105"; null for the next number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    /// The folder it goes last in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<FolderId>,
+    /// The page it goes right after, in that page's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<PageId>,
+    /// The page type's ID or name, such as "schematic".
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+    /// A generated page's kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated: Option<ecad_model::GenKind>,
+    /// The one terminal strip a terminal plan shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
+    /// A terminal plan's style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<ecad_electrical::defaults::strip_pages::StripPageForm>,
+    /// A panel layout page: the location (`+CP1`) whose enclosure it shows. Its page opens when it has one; a
+    /// location with no enclosure gets one of the standard's sizes in the same transaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// The page `newpage` made and opened.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct NewpageReply {
+    /// The new page.
+    pub page: PageId,
+    /// The drawing document that shows it.
+    pub document: u64,
+    /// Its number.
+    pub number: String,
+}
+impl Reply for NewpageReply {}
+
+/// `newpage`: a new page, opened.
+pub enum Newpage {}
+impl Request for Newpage {
+    const ID: &'static str = "newpage";
+    type Params = NewpageParams;
+    type Reply = NewpageReply;
+}
+
+impl Command for Newpage {
+    fn run(params: NewpageParams, s: &mut Session) -> Result<NewpageReply, CmdError> {
+        if let Some(location) = params.location.clone() {
+            return panel_page(params, &location, s);
+        }
+        let kind = rules::new_page_kind(params.generated, params.style, params.strip)?;
+        let default_title = match (kind.generated, kind.style) {
+            (Some(ecad_model::GenKind::TerminalBlocks), Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic)) => {
+                ecad_electrical::terminal_strips::pages::TITLE
+            }
+            (g, _) => g.map_or("new", |g| g.title()),
+        };
+        let (page, number) = in_project(s, |p, pg, _| {
+            let (page_type, type_title) = rules::new_page_type(p.ledger.document(), &kind, params.after, params.ty.as_deref())?;
+            let title = params.title.or(type_title).unwrap_or_else(|| default_title.to_string());
+            let (id, number, mut ops) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after)?;
+            rules::stamp_new_page(&mut ops, &kind, page_type.as_ref());
+            p.apply_edit(pg, Newpage::ID, "New page", ops)?;
+            p.pages.entry(id).or_default();
+            Ok((id, number))
+        })?;
+        let document = open(s, page)?;
+        Ok(NewpageReply { page, document, number })
+    }
+}
+
+/// `newpage {location}`: the location's panel layout page, opened (made first when it has none).
+fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<NewpageReply, CmdError> {
+    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() {
+        return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `strip` and `style`"));
+    }
+    let (page, number) = in_project(s, |p, pg, _| {
+        let doc = p.ledger.document();
+        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref())? {
+            panel_rules::PanelPage::Open(page) => Ok((page, ecad_model::document::book::Book::of(doc).number(doc, page))),
+            panel_rules::PanelPage::New { mut ops, kind, page_type, title, scale } => {
+                let title = params.title.unwrap_or(title);
+                let echo = format!("({title}, 1:{})", scale.trim_start_matches("1:"));
+                let (id, number, mut add) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after)?;
+                panel_rules::stamp_panel_page(&mut add, kind, &page_type);
+                ops.extend(add);
+                p.apply_edit(pg, Newpage::ID, "New page", ops)?;
+                p.pages.entry(id).or_default();
+                pg.echo(format!("Added page {number} {echo}."));
+                Ok((id, number))
+            }
+        }
+    })?;
+    let document = open(s, page)?;
+    Ok(NewpageReply { page, document, number })
+}
+
+/// Deletes the enclosure of a location with its footprints, its rails, trunking, cut-outs and dimensions, and
+/// its panel layout page, in one transaction (`{location}`). The devices and their locations stay.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteenclosureParams {
+    /// The location, by its code (`+CP1`).
+    pub location: String,
+}
+
+/// What `deleteenclosure` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DeleteenclosureReply {
+    /// What was done, in words.
+    pub message: String,
+}
+impl Reply for DeleteenclosureReply {}
+
+/// `deleteenclosure`: deletes an enclosure and its panel layout.
+pub enum Deleteenclosure {}
+impl Request for Deleteenclosure {
+    const ID: &'static str = "deleteenclosure";
+    type Params = DeleteenclosureParams;
+    type Reply = DeleteenclosureReply;
+}
+
+impl Command for Deleteenclosure {
+    fn run(params: DeleteenclosureParams, s: &mut Session) -> Result<DeleteenclosureReply, CmdError> {
+        in_project(s, |p, pg, active| {
+            let plan = panel_rules::plan_delete_enclosure(p.ledger.document(), &params.location, active)?;
+            // The next page opens only once the enclosure is gone: a refused edit leaves the view as it was.
+            p.apply_edit(pg, Deleteenclosure::ID, "Delete enclosure", plan.ops)?;
+            if let Some(to) = plan.show {
+                p.open_page(pg, to).map_err(CmdError::from)?;
+            }
+            pg.echo(plan.message.clone());
+            Ok(DeleteenclosureReply { message: plan.message })
+        })
+    }
+}
+
+/// Opens a page, or brings it to the front. A report page of several sheets shows one sheet at a
+/// time; `sheet` picks it (past the last shows the last), and the reply then says the sheet shown
+/// and how many there are. Display only: nothing is recorded.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenpageParams {
+    /// The page.
+    pub page: PageId,
+    /// The sheet to show, 1 for the first (default: the one it showed last).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<std::num::NonZeroUsize>,
+}
+
+/// The page `openpage` opened.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct OpenpageReply {
+    /// The page.
+    pub page: PageId,
+    /// The drawing document that shows it.
+    pub document: u64,
+    /// With `sheet`: the sheet shown, 1 for the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<usize>,
+    /// With `sheet`: how many sheets the page has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheets: Option<usize>,
+}
+impl Reply for OpenpageReply {}
+
+/// `openpage`: open a page.
+pub enum Openpage {}
+impl Request for Openpage {
+    const ID: &'static str = "openpage";
+    type Params = OpenpageParams;
+    type Reply = OpenpageReply;
+}
+
+impl Command for Openpage {
+    fn run(params: OpenpageParams, s: &mut Session) -> Result<OpenpageReply, CmdError> {
+        let page = params.page;
+        match params.sheet {
+            None => Ok(OpenpageReply { page, document: open(s, page)?, sheet: None, sheets: None }),
+            // Show sheet `n` (1-based) of the page.
+            Some(n) => in_any_page(s, |p, pg| {
+                p.set_sheet(pg, page, n.get().saturating_sub(1));
+                let document = p.open_page(pg, page).map_err(CmdError::from)?;
+                let (shown, sheets) = p.shown_sheet(page);
+                Ok(OpenpageReply { page, document, sheet: Some(shown + 1), sheets: Some(sheets) })
+            }),
+        }
+    }
+}
+
+/// A read-only snapshot of the project, as it is or at step `seq`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EcadinspectParams {
+    /// The step to show the project at (default: as it is).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+}
+
+/// `ecadinspect`'s answer: the debugger's snapshot of the project, in the inspector's own format
+/// (`format`: `ecad-inspect/2`), which the inspector page reads. It is that format's JSON, not a
+/// command reply's: its `document` and `transactions` are the project file's own serialisation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct InspectSnapshot(pub Value);
+impl Reply for InspectSnapshot {}
+
+/// `ecadinspect`: a read-only snapshot of the project.
+pub enum Ecadinspect {}
+
+impl Request for Ecadinspect {
+    const ID: &'static str = "ecadinspect";
+    type Params = EcadinspectParams;
+    type Reply = InspectSnapshot;
+}
+
+impl Command for Ecadinspect {
+    fn run(params: EcadinspectParams, s: &mut Session) -> Result<InspectSnapshot, CmdError> {
+        in_any_page(s, |p, pg| p.snapshot(&pg.as_ref(), params.seq).map(InspectSnapshot).map_err(CmdError::from))
+    }
+}

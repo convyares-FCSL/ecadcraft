@@ -1,0 +1,484 @@
+//! The generic property and revision commands: `pageprops`, `projectprops` and `revision`. Their
+//! rules are [`super::sheets`]; issuing a revision may Finalise numbering as a transaction of its
+//! own first, so `issuerevision` stays the engine's.
+
+use std::collections::BTreeMap;
+
+use ecad_model::document::book::Book;
+use ecad_model::{Document, Op, PageId};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::sheets::{
+    PROJECT_KEYS, PageChange, PageReply, ProjectChange, ProjectReply, PropsPlan, ReferenceStyleWord, RevisionFields, page_props, page_reply,
+    page_title, project_props, project_reply, proposal_mode, release_line_refusal, revision_fields, revision_ops,
+};
+use crate::commands::input::nullable;
+use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request, Slot, State};
+use crate::error::CmdError;
+use crate::pages::generated;
+use crate::releases::revisions;
+
+use crate::symbols::proposals;
+use crate::views::Views;
+
+/// A page's properties: each given field is set (null clears it) in one transaction; no fields reads the current
+/// values.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PagepropsParams {
+    /// The page (default: the active page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// The page number: 1 to 12 letters, digits or _ (null: back to the book position).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub number: Option<Option<String>>,
+    /// The page title: 1 to 200 characters.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub title: Option<Option<String>>,
+    /// The page's function (=…), or null for the project's.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub function: Option<Option<String>>,
+    /// The page's location (+…), or null for the project's.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub location: Option<Option<String>>,
+    /// The page's sheet ("A3", "A2 12x8"…), or null (or "project") for the project's.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<Option<String>>,
+    /// A panel layout page's scale (`1:4`): nothing stored moves, the page redraws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<ecad_model::objects::panel::Scale>,
+    /// What a new function or location does to the page's device symbols: propose (default),
+    /// move or keep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<proposals::ProposalWord>,
+    /// Refused: a page's kind is set when it is made.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub generated: Option<Option<Value>>,
+    /// Refused for `text.` keys (Text styles); page properties are fields of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<Map<String, Value>>,
+}
+
+/// The project's properties and settings: each given field is set in one transaction; no fields reads everything.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectpropsParams {
+    /// The project title (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub title: Option<Option<String>>,
+    /// The drawing number (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub drawing_number: Option<Option<String>>,
+    /// The customer (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub customer: Option<Option<String>>,
+    /// The status, any text (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub status: Option<Option<String>>,
+    /// The project's function (=…; null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub function: Option<Option<String>>,
+    /// The project's location (+…; null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub location: Option<Option<String>>,
+    /// The sheet: "A3", "A2 12x8"…
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<Option<String>>,
+    /// The page-number step, 1 to 1000.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub page_number_step: Option<Option<u64>>,
+    /// How cross-references are written.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub reference_style: Option<Option<ReferenceStyleWord>>,
+    /// Where contact tables go by default.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contact_mirror: Option<Option<ecad_model::ContactMirror>>,
+    /// Digits of a tag's number, 1 to 6.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag_padding: Option<Option<u64>>,
+    /// Tag prefixes by symbol: a prefix, or null for the built-in one.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag_prefixes: Option<Option<BTreeMap<String, Option<String>>>>,
+    /// How label colours are written: code2 (BN, BU, GN/YE), code3 (BRN, BLU, GRN/YEL) or name
+    /// (Brown, Blue, Green/Yellow).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub colour_style: Option<Option<ecad_model::geometry::colour::ColourWords>>,
+    /// Wire label height in mm, 0.5 to 10.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub label_height: Option<Option<f64>>,
+    /// Whether tags have a leading `-`.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag_dash: Option<Option<bool>>,
+    /// Upper or typed: whether tags keep the case they are typed in.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag_case: Option<Option<ecad_model::naming::tag::Case>>,
+    /// The revision table's columns ("rev, date, ecr:ECR@20, description"), or null for the
+    /// built-in ones.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub revision_columns: Option<Option<String>>,
+    /// How the pending revision shows: star (`D*`), draft (`E (draft)`) or off.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub revision_pending: Option<Option<revisions::PendingStyle>>,
+    /// The revision scheme: `{kind: "letters"}` (A, B … the default), `{kind: "letters_dash"}` (–, A, B …) or
+    /// `{kind: "numbered", prefix?: "P", width?: 2, start?: 1}` (P01, P02 …). Refused once a
+    /// revision is issued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev_scheme: Option<RevSchemeParam>,
+    /// Provisional tags until Finalise.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub provisional: Option<Option<bool>>,
+    /// Free properties: key: value, or null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<BTreeMap<String, Option<String>>>,
+    /// What a new function or location does to the device symbols: propose (default), move or
+    /// keep.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<Option<proposals::ProposalWord>>,
+}
+
+/// A revision scheme as `projectprops` takes it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RevSchemeParam {
+    /// Which scheme.
+    pub kind: RevSchemeKind,
+    /// Numbered: the text before the number (0 to 4 characters; default none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// Numbered: the digits, at least (default 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u64>,
+    /// Numbered: the first number (default 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
+}
+
+/// A revision scheme's kind.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RevSchemeKind {
+    /// `A`, `B` …
+    Letters,
+    /// `–`, `A`, `B` …
+    LettersDash,
+    /// `P01`, `P02` …
+    Numbered,
+}
+
+impl RevSchemeParam {
+    fn scheme(self) -> Result<ecad_model::RevScheme, CmdError> {
+        match self.kind {
+            RevSchemeKind::Letters => Ok(ecad_model::RevScheme::Letters { dash_first: false }),
+            RevSchemeKind::LettersDash => Ok(ecad_model::RevScheme::Letters { dash_first: true }),
+            RevSchemeKind::Numbered => {
+                let prefix = self
+                    .prefix
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|p| !p.is_empty())
+                    .map(|p| ecad_model::RevPrefix::new(p).map_err(|e| CmdError::refused(format!("The prefix is refused: {e}."))))
+                    .transpose()?;
+                let width = u8::try_from(self.width.unwrap_or(2)).ok().filter(|w| (1..=8).contains(w));
+                let start = u32::try_from(self.start.unwrap_or(1)).ok();
+                match (width, start) {
+                    (Some(width), Some(start)) => Ok(ecad_model::RevScheme::Numbered { prefix, width, start }),
+                    _ => Err(CmdError::refused("A numbered scheme has a width from 1 to 8 and a first number that is a whole number.")),
+                }
+            }
+        }
+    }
+}
+
+/// Sets the pending revision's fields, and its custom fields by name. An issued row is refused.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RevisionParams {
+    /// The rev (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub rev: Option<Option<String>>,
+    /// The date (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub date: Option<Option<String>>,
+    /// The description (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: Option<Option<String>>,
+    /// Who drew it (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Option<String>>,
+    /// Who checked it (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Option<String>>,
+    /// Who approved it (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub approved: Option<Option<String>>,
+    /// Custom fields by name: text, or null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<BTreeMap<String, Option<String>>>,
+    /// The revision row meant; refused unless it is the pending one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u64>,
+}
+
+impl ProjectpropsParams {
+    /// Set project field `name` of [`PROJECT_KEYS`] (none: clear it); false when it is not one.
+    pub fn set_field(&mut self, name: &str, value: Option<String>) -> bool {
+        let slot = match name {
+            crate::pages::frames::TITLE => &mut self.title,
+            crate::pages::frames::DRAWING_NUMBER => &mut self.drawing_number,
+            crate::pages::frames::CUSTOMER => &mut self.customer,
+            crate::pages::frames::STATUS => &mut self.status,
+            ecad_model::document::book::FUNCTION_KEY => &mut self.function,
+            ecad_model::document::book::LOCATION_KEY => &mut self.location,
+            _ => return false,
+        };
+        *slot = Some(value);
+        true
+    }
+
+    /// Whether no field is given (`projectprops` then only reads).
+    pub fn is_empty(&self) -> bool {
+        let fields = [&self.title, &self.drawing_number, &self.customer, &self.status, &self.function, &self.location];
+        fields.iter().all(|f| f.is_none())
+            && self.sheet.is_none()
+            && self.page_number_step.is_none()
+            && self.reference_style.is_none()
+            && self.contact_mirror.is_none()
+            && self.tag_padding.is_none()
+            && self.tag_prefixes.is_none()
+            && self.colour_style.is_none()
+            && self.label_height.is_none()
+            && self.tag_dash.is_none()
+            && self.tag_case.is_none()
+            && self.revision_columns.is_none()
+            && self.revision_pending.is_none()
+            && self.rev_scheme.is_none()
+            && self.provisional.is_none()
+            && self.props.is_none()
+            && self.proposal.is_none()
+    }
+}
+
+impl RevisionParams {
+    /// The params setting one field by name: one of the six fields, else a custom field (none: clear it).
+    pub fn one(name: &str, value: Option<String>) -> RevisionParams {
+        let mut p = RevisionParams::default();
+        let slot = match name {
+            "rev" => &mut p.rev,
+            "date" => &mut p.date,
+            "description" => &mut p.description,
+            "drawn" => &mut p.drawn,
+            "checked" => &mut p.checked,
+            "approved" => &mut p.approved,
+            custom => {
+                p.fields = Some(BTreeMap::from([(custom.to_string(), value)]));
+                return p;
+            }
+        };
+        *slot = Some(value);
+        p
+    }
+
+    fn fields(self) -> RevisionFields {
+        revision_fields([self.rev, self.date, self.description, self.drawn, self.checked, self.approved], self.n, self.fields)
+    }
+}
+
+/// `pageprops`: read or set a page's properties.
+pub enum Pageprops {}
+impl Request for Pageprops {
+    const ID: &'static str = "pageprops";
+    type Params = PagepropsParams;
+    type Reply = PageReply;
+}
+
+/// `projectprops`: read or set the project's properties and settings.
+pub enum Projectprops {}
+impl Request for Projectprops {
+    const ID: &'static str = "projectprops";
+    type Params = ProjectpropsParams;
+    type Reply = ProjectReply;
+}
+
+/// What `revision` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RevisionReply {
+    /// False when nothing changed.
+    pub changed: bool,
+    /// The pending revision's rev now.
+    pub pending_rev: String,
+}
+impl Reply for RevisionReply {}
+
+/// `revision`: set the pending revision's fields.
+pub enum Revision {}
+impl Request for Revision {
+    const ID: &'static str = "revision";
+    type Params = RevisionParams;
+    type Reply = RevisionReply;
+}
+
+/// A plan's ops as one transaction `label`, with what it asks about kept as the conflicts waiting
+/// when it moved nothing, and echoed. `answer` reads the reply from the document once it is committed.
+fn props_outcome<R: 'static>(
+    doc: &Document, label: &str, plan: PropsPlan, state: &mut Slot<'_>, answer: impl FnOnce(&Document, &mut Views) -> R + 'static,
+) -> Outcome<R> {
+    if plan.proposed.moved == 0
+        && let Slot::Conflicts { set, .. } = state
+    {
+        **set = Some(plan.proposed.conflicts.clone());
+    }
+    let lines = proposals::conflict_words(doc, &plan.proposed.conflicts);
+    Outcome::edit_then_derived(label, plan.ops, answer).echo_lines(lines)
+}
+
+impl Generic for Pageprops {
+    const TITLE: &'static str = "Page Properties";
+    const PAGES: Pages = Pages::ReadAnywhere;
+    const STATE: State = State::Conflicts;
+
+    fn check(p: &PagepropsParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        if p.generated.is_some() {
+            return Err(CmdError::refused(generated::KIND_FIXED));
+        }
+        // A page's `text.` keys are written by `showtext` only, also when asked
+        // for as `props`.
+        if p.props.as_ref().is_some_and(|o| o.keys().any(|k| ecad_model::look::is_reserved_key(k))) {
+            return Err(CmdError::refused(ecad_model::look::RESERVED_KEY));
+        }
+        match &p.title {
+            None => Ok(()),
+            Some(t) => page_title(t.as_deref().unwrap_or_default()).map(|_| ()),
+        }
+    }
+
+    fn run(p: PagepropsParams, cx: &mut Cx<'_>) -> Result<Outcome<PageReply>, CmdError> {
+        let title = match p.title {
+            None => None,
+            Some(t) => Some(page_title(t.as_deref().unwrap_or_default())?),
+        };
+        let mut change = PageChange { number: p.number, title, function: p.function, location: p.location, sheet: p.sheet, mode: Default::default() };
+        let doc = cx.doc;
+        if generated::has_bom_page(doc) {
+            cx.derived.reports(doc);
+        }
+        let page = p.page.or(cx.page).ok_or(CmdError::input("`page` (hex id) is required: no page is shown"))?;
+        if !doc.pages().contains_key(&page) {
+            return Err(CmdError::NotFound(ecad_model::Noun::Page));
+        }
+        let scale = p.scale.map(|s| panel_scale(doc, page, s)).transpose()?;
+        if !change.writes() && scale.is_none() {
+            return Ok(Outcome::answer(page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports())));
+        }
+        change.mode = proposal_mode(p.proposal);
+        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())? } else { PropsPlan::default() };
+        if let Some(scale) = scale {
+            with_scale(doc, page, scale, &mut plan.ops);
+        }
+        if plan.ops.is_empty() {
+            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()) };
+            return Ok(Outcome::answer(reply));
+        }
+        Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| PageReply {
+            changed: Some(true),
+            ..page_reply(doc, &Book::of(doc), page, views.kept_reports())
+        }))
+    }
+}
+
+/// The refusal of a scale on a page that is not a panel layout.
+pub const SCALE_PANEL_ONLY: &str = "Only a panel layout page has a scale.";
+
+/// `scale` checked against `page`: a panel layout page's.
+fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale) -> Result<ecad_model::objects::panel::Scale, CmdError> {
+    match doc.pages().get(&page).map(|x| x.kind) {
+        Some(ecad_model::PageKind::PanelLayout { .. }) => Ok(scale),
+        _ => Err(CmdError::refused(SCALE_PANEL_ONLY)),
+    }
+}
+
+/// `ops` with `page`'s scale set: in the page's own `ModifyPage` when they hold one, else in one of its own.
+fn with_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale, ops: &mut Vec<Op>) {
+    let set = |kind: &mut ecad_model::PageKind| {
+        if let ecad_model::PageKind::PanelLayout { scale: s, .. } = kind {
+            *s = scale;
+        }
+    };
+    for op in ops.iter_mut() {
+        if let Op::ModifyPage { id, after, .. } = op
+            && *id == page
+        {
+            set(&mut after.kind);
+            return;
+        }
+    }
+    let Some(before) = doc.pages().get(&page).cloned() else { return };
+    let mut after = before.clone();
+    set(&mut after.kind);
+    if after != before {
+        ops.push(Op::ModifyPage { id: page, before, after });
+    }
+}
+
+impl Generic for Projectprops {
+    const TITLE: &'static str = "Project Properties";
+    const PAGES: Pages = Pages::ReadAnywhere;
+    const STATE: State = State::Conflicts;
+
+    fn run(p: ProjectpropsParams, cx: &mut Cx<'_>) -> Result<Outcome<ProjectReply>, CmdError> {
+        let doc = cx.doc;
+        let registry = cx.registry;
+        if p.is_empty() {
+            return Ok(Outcome::answer(project_reply(doc, registry)));
+        }
+        let given = [p.title, p.drawing_number, p.customer, p.status, p.function, p.location];
+        let fields = PROJECT_KEYS.into_iter().zip(given).filter_map(|(k, v)| v.map(|v| (k, v))).collect();
+        let mut change = ProjectChange {
+            fields,
+            props: p.props.map(|m| m.into_iter().collect()).unwrap_or_default(),
+            provisional: p.provisional.flatten(),
+            sheet: p.sheet.flatten(),
+            page_number_step: p.page_number_step.flatten(),
+            reference_style: p.reference_style.flatten().map(ReferenceStyleWord::style),
+            contact_mirror: p.contact_mirror.flatten(),
+            tag_padding: p.tag_padding.flatten(),
+            tag_prefixes: p.tag_prefixes.flatten().map(|m| m.into_iter().collect()).unwrap_or_default(),
+            colour_style: p.colour_style.flatten(),
+            label_height: p.label_height.flatten(),
+            revision_columns: p.revision_columns,
+            revision_pending: p.revision_pending.flatten(),
+            rev_scheme: p.rev_scheme.map(RevSchemeParam::scheme).transpose()?,
+            tag_dash: p.tag_dash.flatten(),
+            tag_case: p.tag_case.flatten(),
+            mode: Default::default(),
+        };
+        change.mode = proposal_mode(p.proposal.flatten());
+        let plan = project_props(doc, cx.ids, &change)?;
+        if plan.ops.is_empty() {
+            return Ok(Outcome::answer(ProjectReply { changed: Some(false), ..project_reply(doc, registry) }));
+        }
+        let message = plan.message.clone();
+        Ok(props_outcome(doc, "Project properties", plan, &mut cx.state, move |doc, _| {
+            let narrowed = revisions::widths(&revisions::columns(doc), revisions::A3_TABLE_MM).1.then(|| revisions::NARROWED.to_string());
+            ProjectReply { changed: Some(true), narrowed, message, ..project_reply(doc, registry) }
+        }))
+    }
+}
+
+impl Generic for Revision {
+    const TITLE: &'static str = "Revision";
+
+    fn run(p: RevisionParams, cx: &mut Cx<'_>) -> Result<Outcome<RevisionReply>, CmdError> {
+        let f = p.fields();
+        if let Some(r) = release_line_refusal(cx.off_release_line.as_deref(), false) {
+            return Err(CmdError::refused(r));
+        }
+        let doc = cx.doc;
+        let ops = revision_ops(doc, &f)?;
+        if ops.is_empty() {
+            return Ok(Outcome::answer(RevisionReply { changed: false, pending_rev: revisions::pending_rev(doc) }));
+        }
+        Ok(Outcome::edit_then("Revision", ops, |doc| RevisionReply { changed: true, pending_rev: revisions::pending_rev(doc) }))
+    }
+}

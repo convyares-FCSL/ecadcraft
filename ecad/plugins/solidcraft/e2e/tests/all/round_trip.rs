@@ -1,0 +1,232 @@
+//! The round trip, for real: ECAD (`ecad-mcp`, as an agent) builds a small panel and exports it; SolidCraft
+//! (`solidcraft-cli mcp --headless`) installs the plugin with one folder granted, imports the exchange file from
+//! that folder and draws the panel; ECAD places the DXF and map as an underlay. Checked by relations:
+//! - every device placed in ECAD is in the drawing map, on the view of its face, and the device not in panel
+//!   yet is in no view;
+//! - each plate device's outline lies inside the plate as the map's own scale puts it, and the DXF draws the
+//!   plate's four edges there;
+//! - left to right, the outlines keep the placements' order, and their spacing is the placements' spacing times
+//!   one scale, which is each view's `scale` in the map and the scale SolidCraft reports;
+//! - the door device, placed off the door's centre, lies inside the door's edges in the DXF on the side and at
+//!   the distance it was placed, the door seen from outside;
+//! - every placed device's tag is text in the DXF, on `ECAD-TAGS`, inside its outline, and the map's drawing
+//!   area holds every outline and stays inside the sheet's border, so ECAD crops the border off;
+//! - each view's title ("Mounting plate", "Door") is text on `ECAD-TITLES` under its view, at least 2.5 mm high,
+//!   inside the drawing area;
+//! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
+//!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
+//!
+//! It skips, saying why, when SolidCraft or `ecad-mcp` is not there. It writes only in the one folder
+//! (`ecad_solidcraft_e2e::e2e_dir`) and grants the plugin only that folder.
+
+use ecad_solidcraft_e2e::{Mcp, build_package, draw_in_solidcraft, dxf_segments, dxf_texts, e2e_dir, ecad_mcp, solidcraft_cli};
+use serde_json::{Value, json};
+
+fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
+    ecad.tool("execute", json!({"command": command, "params": params})).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn place_device(ecad: &mut Mcp, at: [f64; 2], size: Option<&str>, mounting: &str) -> String {
+    let k = exec(ecad, "place", json!({"symbol": "coil", "at": at}));
+    let k = k["device"].as_str().unwrap().to_string();
+    exec(ecad, "setprop", json!({"device": k, "key": "location", "value": "+CP1"}));
+    if let Some(s) = size {
+        exec(ecad, "setprop", json!({"device": k, "key": "size", "value": s}));
+    }
+    exec(ecad, "setprop", json!({"device": k, "key": "mounting", "value": mounting}));
+    k
+}
+
+fn centre(outline: &Value) -> [f64; 2] {
+    let pts = outline.as_array().unwrap();
+    let n = pts.len() as f64;
+    [pts.iter().map(|p| p[0].as_f64().unwrap()).sum::<f64>() / n, pts.iter().map(|p| p[1].as_f64().unwrap()).sum::<f64>() / n]
+}
+
+fn has_segment(segs: &[[[f64; 2]; 2]], a: [f64; 2], b: [f64; 2]) -> bool {
+    let near = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 0.05 && (p[1] - q[1]).abs() < 0.05;
+    // An edge may be drawn whole or as pieces along it: look for a segment on the edge's line covering most of it.
+    let on = |p: [f64; 2]| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len2 = dx * dx + dy * dy;
+        let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2;
+        let q = [a[0] + t * dx, a[1] + t * dy];
+        near(p, q) && (-0.01..=1.01).contains(&t)
+    };
+    segs.iter().any(|s| (near(s[0], a) && near(s[1], b)) || (near(s[0], b) && near(s[1], a))) || {
+        let along: f64 =
+            segs.iter().filter(|s| on(s[0]) && on(s[1])).map(|s| ((s[1][0] - s[0][0]).powi(2) + (s[1][1] - s[0][1]).powi(2)).sqrt()).sum();
+        along >= 0.9 * ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+    }
+}
+
+/// Say why the test did nothing, on both outputs: cargo still reports a skipped test as `ok`.
+fn skip(why: &str) {
+    println!("skipped: {why}");
+    eprintln!("skipped: {why}");
+}
+
+#[test]
+#[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
+fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() {
+    let Some(solidcraft) = solidcraft_cli() else {
+        skip("SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
+        return;
+    };
+    let Some(ecad_bin) = ecad_mcp() else {
+        skip("ecad-mcp is not built (cargo build -p ecad-mcp in ecad/, or set ECAD_MCP)");
+        return;
+    };
+    let dir = e2e_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["round-trip.ecad", "round-trip.ecad.lock", "+CP1.panel.json", "+CP1.dxf", "+CP1.map.json"] {
+        let _ = std::fs::remove_file(dir.join(f));
+    }
+    let zip = build_package(&dir.join("package")).unwrap_or_else(|e| panic!("{e}"));
+
+    // ECAD: a panel with three devices on a rail, one in the door and one not in panel yet, with no size.
+    let project = dir.join("round-trip.ecad");
+    let mut ecad = Mcp::start("ecad-mcp", &ecad_bin, &["--write", "--create", project.to_str().unwrap()], &dir.join("ecad-mcp.log")).unwrap();
+    let k1 = place_device(&mut ecad, [100.0, 100.0], Some("45x90x75"), "rail");
+    let k2 = place_device(&mut ecad, [140.0, 100.0], Some("22.5x90x70"), "rail");
+    let k3 = place_device(&mut ecad, [180.0, 100.0], Some("54x90x80"), "rail");
+    let s1 = place_device(&mut ecad, [220.0, 100.0], Some("40x40x50"), "door");
+    let unplaced = place_device(&mut ecad, [260.0, 100.0], None, "plate");
+    let page = exec(&mut ecad, "newpage", json!({"location": "+CP1"}));
+    exec(&mut ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
+    for (k, x) in [(&k1, 80.0), (&k3, 320.0), (&k2, 180.0)] {
+        exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
+    }
+    // Off the door's centre, so a door drawn mirrored would put it on the wrong side.
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
+    let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
+    let x = &export["exchange"];
+    std::fs::write(dir.join("+CP1.panel.json"), format!("{x}\n")).unwrap();
+
+    // SolidCraft: install with the one folder granted, import from it, draw.
+    let drawn = draw_in_solidcraft(&solidcraft, &dir, &zip, "+CP1.panel.json", None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(drawn.imported["devices"], json!(5), "{:?}", drawn.imported);
+    assert!(drawn.drawing["files"].as_array().is_some_and(|f| f.len() == 2), "{:?}", drawn.drawing);
+    let dxf = std::fs::read_to_string(dir.join("+CP1.dxf")).unwrap();
+    let map_text = std::fs::read_to_string(dir.join("+CP1.map.json")).unwrap();
+    let map: Value = serde_json::from_str(&map_text).unwrap();
+    assert_eq!(map["built_from"], x["fingerprint"]);
+    assert_eq!(map["enclosure"], x["enclosure"]["id"]);
+
+    // The map: each placed device on the view of its face; the unplaced one nowhere.
+    let view = |looks: &str| map["views"].as_array().unwrap().iter().find(|v| v["looks_at"] == looks).cloned().unwrap();
+    let id = |k: &str| format!("cmp-{k}");
+    let in_view = |v: &Value, k: &str| v["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).cloned();
+    let (plate_view, door_view) = (view("plate"), view("door"));
+    for k in [&k1, &k2, &k3] {
+        assert!(in_view(&plate_view, k).is_some(), "{k} on the plate view: {map}");
+    }
+    assert!(in_view(&door_view, &s1).is_some(), "the door device on the door view: {map}");
+    assert!(in_view(&plate_view, &unplaced).is_none() && in_view(&door_view, &unplaced).is_none(), "not in panel: in no view");
+
+    // Order and spacing: one scale from the outermost pair, every pair the same; then the plate where it puts it.
+    let at = |k: &str| -> [f64; 2] {
+        let d = x["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).unwrap();
+        [d["placement"]["at"][0].as_f64().unwrap(), d["placement"]["at"][1].as_f64().unwrap()]
+    };
+    let mut plate_devs: Vec<(String, [f64; 2], [f64; 2])> =
+        [&k1, &k2, &k3].iter().map(|k| (k.to_string(), at(k), centre(&in_view(&plate_view, k).unwrap()["outline"]))).collect();
+    plate_devs.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    let sheet_order: Vec<f64> = plate_devs.iter().map(|d| d.2[0]).collect();
+    assert!(sheet_order.windows(2).all(|w| w[0] < w[1]), "left to right as placed: {plate_devs:?}");
+    let (first, last) = (&plate_devs[0], &plate_devs[plate_devs.len() - 1]);
+    let scale = (last.2[0] - first.2[0]) / (last.1[0] - first.1[0]);
+    assert!(scale > 0.0);
+    // Each view's scale in the map is the scale SolidCraft drew it at: the one the drawing reports, and the one its
+    // geometry shows.
+    let (paper, real) = drawn.drawing["scale"].as_str().and_then(|s| s.split_once(':')).unwrap();
+    let reported = paper.parse::<f64>().unwrap() / real.parse::<f64>().unwrap();
+    for v in [&plate_view, &door_view] {
+        let s = v["scale"].as_f64().unwrap_or_else(|| panic!("the view gives its scale: {v}"));
+        assert!((s - reported).abs() < 1e-9, "the {} view's scale {s} is the drawing's {}", v["looks_at"], drawn.drawing["scale"]);
+        assert!((s - scale).abs() < 1e-4 * s, "and the scale its outlines are drawn at ({scale})");
+    }
+    for w in plate_devs.windows(2) {
+        let gap = (w[1].2[0] - w[0].2[0]) - (w[1].1[0] - w[0].1[0]) * scale;
+        assert!(gap.abs() < 0.01, "spacing follows the placements at one scale: {plate_devs:?}");
+    }
+    let plate = x["enclosure"]["plate"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+    let origin = [first.2[0] - first.1[0] * scale, first.2[1] - first.1[1] * scale];
+    let top = [origin[0] + plate[0] * scale, origin[1] + plate[1] * scale];
+    for (k, _, _) in &plate_devs {
+        for p in in_view(&plate_view, k).unwrap()["outline"].as_array().unwrap() {
+            let (px, py) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+            assert!(px > origin[0] && px < top[0] && py > origin[1] && py < top[1], "{k}'s outline inside the plate view");
+        }
+    }
+    let visible = dxf_segments(&dxf, "VISIBLE");
+    let corners = [origin, [top[0], origin[1]], top, [origin[0], top[1]]];
+    for i in 0..4 {
+        assert!(has_segment(&visible, corners[i], corners[(i + 1) % 4]), "the DXF draws the plate's edge {i} where the map puts it");
+    }
+
+    // The door view: the door's edges are the visible lines right of the sheet's middle (the plate view is left of
+    // it, and a door device's body is behind the door, so hidden). The door device lies inside them, nearer the left
+    // edge as it is placed, and the door is drawn at the plate view's scale.
+    // The sheet's border (10 mm in) and its centring marks are visible lines too; the views start 15 mm in, so the
+    // door's lines are the visible ones right of the middle and more than 12 mm inside every edge.
+    let sheet = [map["sheet"]["size"][0].as_f64().unwrap(), map["sheet"]["size"][1].as_f64().unwrap()];
+    let inside = |p: [f64; 2]| p[0] > sheet[0] / 2.0 && p[0] < sheet[0] - 12.0 && p[1] > 12.0 && p[1] < sheet[1] - 12.0;
+    let door_lines: Vec<[[f64; 2]; 2]> = visible.iter().filter(|s| inside(s[0]) && inside(s[1])).copied().collect();
+    assert!(!door_lines.is_empty(), "the DXF draws the door");
+    let xs = || door_lines.iter().flat_map(|s| [s[0][0], s[1][0]]);
+    let ys = || door_lines.iter().flat_map(|s| [s[0][1], s[1][1]]);
+    let (dl, dr) = (xs().fold(f64::MAX, f64::min), xs().fold(f64::MIN, f64::max));
+    let (db, dt) = (ys().fold(f64::MAX, f64::min), ys().fold(f64::MIN, f64::max));
+    let door = x["enclosure"]["door"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+    assert!(((dr - dl) - door[0] * scale).abs() < 0.05 && ((dt - db) - door[1] * scale).abs() < 0.05, "the door at the plate's scale");
+    let s1_outline = in_view(&door_view, &s1).unwrap()["outline"].clone();
+    for p in s1_outline.as_array().unwrap() {
+        let (px, py) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+        assert!(px > dl && px < dr && py > db && py < dt, "the door device's outline inside the door's edges");
+    }
+    let s1_centre = centre(&s1_outline);
+    assert!(s1_centre[0] < (dl + dr) / 2.0, "a device left on the door is left in the door view");
+    assert!((s1_centre[0] - (dl + at(&s1)[0] * scale)).abs() < 0.05, "and as far from the door's left edge as placed");
+
+    // Tags: every placed device's tag is text inside its outline. The drawing area holds every outline and lies
+    // inside the sheet's border (10 mm in), so cropping to it leaves the border out.
+    let texts = dxf_texts(&dxf, "ECAD-TAGS");
+    let tag_of = |k: &str| x["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).unwrap()["tag"].as_str().unwrap().to_string();
+    let area = &map["sheet"]["drawing_area"];
+    let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);
+    assert!(a[0] > 10.0 && a[1] > 10.0 && b[0] < sheet[0] - 10.0 && b[1] < sheet[1] - 10.0, "the drawing area inside the border: {area}");
+    for (k, v) in [(&k1, &plate_view), (&k2, &plate_view), (&k3, &plate_view), (&s1, &door_view)] {
+        let outline = in_view(v, k).unwrap()["outline"].clone();
+        let pts: Vec<[f64; 2]> = outline.as_array().unwrap().iter().map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]).collect();
+        let (lo, hi) = (pts[0], pts[2]);
+        let tag = tag_of(k);
+        let (_, p, _) = texts.iter().find(|t| t.0 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
+        assert!(p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1], "{tag} inside its outline");
+        assert!(pts.iter().all(|q| q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1]), "{tag}'s outline inside the drawing area");
+    }
+
+    // View titles: "Mounting plate" under the plate, "Door" under the door, on the layer ECAD shows, at least
+    // 2.5 mm high (read on printed A3) and inside the drawing area, so ECAD keeps them.
+    let titles = dxf_texts(&dxf, "ECAD-TITLES");
+    assert_eq!(titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["Mounting plate", "Door"], "{titles:?}");
+    for (t, (l, r, bottom)) in titles.iter().zip([(origin[0], top[0], origin[1]), (dl, dr, db)]) {
+        let (p, h) = (t.1, t.2);
+        assert!(h >= 2.5, "{} is {h} mm high", t.0);
+        assert!(p[0] > l && p[0] < r && p[1] + h / 2.0 < bottom, "{} under its view: {p:?}", t.0);
+        assert!(p[1] - h / 2.0 >= a[1] && p[0] >= a[0] && p[0] <= b[0], "{} inside the drawing area: {area}", t.0);
+    }
+
+    // ECAD: place it from data; every placed device listed; current, then out of date after a change.
+    let placed = exec(&mut ecad, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map_text}));
+    let info = exec(&mut ecad, "underlayinfo", json!({"page": placed["page"]}));
+    let tags: Vec<String> = info["devices"].as_array().unwrap().iter().filter_map(|d| d["tag"].as_str().map(str::to_string)).collect();
+    for k in [&k1, &k2, &k3, &s1] {
+        assert!(tags.contains(&tag_of(k)), "the underlay lists {}: {info}", tag_of(k));
+    }
+    assert_eq!(info["status"], json!("from data"), "nothing worse than placed from data: {info}");
+    assert_eq!(info["changes"], json!([]), "{info}");
+    exec(&mut ecad, "setprop", json!({"device": k2, "key": "size", "value": "30x90x70"}));
+    let info = exec(&mut ecad, "underlayinfo", json!({"page": placed["page"]}));
+    assert_eq!(info["status"], json!("out of date"), "a changed device makes the drawing out of date: {info}");
+}

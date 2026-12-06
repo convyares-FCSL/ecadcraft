@@ -112,7 +112,7 @@ fn an_owned_drawing_asks_its_owner_every_frame_and_changes_nothing() {
     let uid = app.session.state().unwrap().uid;
     app.session.ext.bind(uid, owner);
     let revision = app.session.state().unwrap().revision;
-    let mut h = Harness::builder().with_size(vec2(1280.0, 800.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1280.0, 800.0)).build_ui_state(
         |ui, app: &mut CadApp| {
             app.logic(&ui.ctx().clone());
             app.ui(ui);

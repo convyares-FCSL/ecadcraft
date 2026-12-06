@@ -1,0 +1,17 @@
+[package]
+name = "ecad-solidcraft-pack"
+description = "Wraps the plugin's WebAssembly module as a component and lays out the package folder and its .zip."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+wit-component = "0.264"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

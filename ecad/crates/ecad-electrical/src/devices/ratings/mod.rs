@@ -1,0 +1,216 @@
+//! A device's typed rating: reading its rating text into its group's fields with the model's
+//! reader (`ecad_model::objects::devices::reading`, one reader for every group, a value to a field
+//! by the field's type), keeping text that is no rating as the device's note, and the rating line
+//! the drawing shows. Used by `setprop` (the UI, the CLI and MCP alike) and by a symbol's default
+//! rating; a fuse bank's fuses and a strip's fuse positions are read one fuse at a time
+//! ([`with_output_rating`], [`with_position_rating`]).
+//!
+//! # Semantics
+//! - Text that reads as the group's rating fills its fields: `B16` on an MCB is curve B, 16 A.
+//! - Ambiguous text is asked about, never guessed; values the device does not have are refused;
+//!   both come back as a refusal naming the device.
+//! - Text with a word that is no rating at all goes to the device's note with the typed fields
+//!   left empty, so nothing typed is lost.
+//! - The datasheet fields are set one at a time (`rating.<word>`) and kept when the rating text
+//!   changes.
+//! - The rating line on the drawing ([`fn@line`]) shows the fields the group's template names
+//!   (`rating.template.<group>`, by default the plate and design fields), in its order; answers
+//!   and the stored text keep every field.
+//!
+//! This module excludes the checks on a rating (the Checks rows read only the typed fields).
+#![deny(clippy::wildcard_enum_match_arm)]
+// Rating text is typed or imported: no indexing or slicing that can panic.
+#![deny(clippy::indexing_slicing)]
+
+use ecad_model::Device;
+use ecad_model::objects::devices::reading::{Reading, read, read_fuse};
+use ecad_model::objects::devices::{DeviceType, FieldSource, Protection, ProtectionKind, RatingNote};
+
+use crate::error::CmdError;
+
+pub mod dataset;
+pub mod parse;
+
+// ---------------------------------------------------------------- on a device
+
+/// What `text` sets on a device of type `t`: its typed rating, or the note (`None` clears both).
+/// The text gives the nameplate and design fields; the datasheet fields are set one at a time
+/// (`rating.<word>`) and kept.
+///
+/// # Errors
+/// Ambiguous or refused text, in words naming `who` and what is missing; a fuse bank's own rating
+/// (its ratings are per fuse).
+pub fn rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceType, Option<RatingNote>), CmdError> {
+    let (mut new, note) = read_rated(t, who, text)?;
+    for f in t.group().rating_fields().iter().filter(|f| f.source == FieldSource::Datasheet) {
+        // The same group's own field: it is either written or not on this kind.
+        let _ = (f.set)(&mut new, (f.get)(t).as_deref());
+    }
+    Ok((new, note))
+}
+
+/// [`rated`] before the datasheet fields are carried over.
+fn read_rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceType, Option<RatingNote>), CmdError> {
+    let text = text.map(str::trim).filter(|s| !s.is_empty());
+    let note = |s: &str| RatingNote::new(s).map_err(|e| CmdError::refused(note_refusal(&e)));
+    match t {
+        DeviceType::Protection(p) if p.kind() == ProtectionKind::FuseBank => match text {
+            None => Ok((t.clone(), None)),
+            Some(_) => Err(CmdError::refused(format!("{who} is a fuse bank: its ratings are per fuse, rating.<n> (rating.1 4 A)."))),
+        },
+        DeviceType::Protection(_)
+        | DeviceType::Switching(_)
+        | DeviceType::Sensor(_)
+        | DeviceType::Motor(_)
+        | DeviceType::Load(_)
+        | DeviceType::Indicator(_)
+        | DeviceType::PowerSupply(_) => {
+            let Some(text) = text else { return Ok((t.unrated(), None)) };
+            match read(t, text) {
+                Reading::Rating(r) => Ok((r, None)),
+                Reading::Ask(q) => Err(CmdError::refused(format!("{who}'s rating '{text}' needs {q}"))),
+                Reading::Refused(m) => Err(CmdError::refused(format!("{who}'s rating '{text}': {m}."))),
+                Reading::NotARating => Ok((t.unrated(), Some(note(text)?))),
+            }
+        }
+        // Groups with no rating of their own (a strip's are its fuse positions'): the text is the
+        // note.
+        DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => {
+            Ok((t.clone(), text.map(note).transpose()?))
+        }
+    }
+}
+
+fn note_refusal(e: &ecad_model::naming::text::TextError) -> String {
+    match e {
+        ecad_model::naming::text::TextError::TooLong { .. } => {
+            format!("A rating that does not read is kept as a note of at most {} characters.", RatingNote::MAX)
+        }
+        ecad_model::naming::text::TextError::Hidden { .. } | ecad_model::naming::text::TextError::Lines => {
+            "A rating is one line with no control or hidden characters.".into()
+        }
+        ecad_model::naming::text::TextError::Empty => "A rating is not empty.".into(),
+    }
+}
+
+/// Device `d` with its rating set from `text` (`None` clears it). Its contacts and contact table
+/// are not rating fields and are kept.
+///
+/// # Errors
+/// [`rated`]'s.
+pub(crate) fn with_rating(d: &Device, who: &str, text: Option<&str>) -> Result<Device, CmdError> {
+    use crate::devices::traits::DeviceKind;
+    let (mut device_type, rating_note) = rated(&d.device_type, who, text)?;
+    if let (Some(old), Some(new)) = (d.device_type.as_contacts(), device_type.as_contacts_mut()) {
+        *new.contacts_mut() = old.contacts().clone();
+    }
+    if let (DeviceType::Switching(old), DeviceType::Switching(new)) = (&d.device_type, &mut device_type) {
+        new.contact_table = old.contact_table;
+    }
+    Ok(Device { device_type, rating_note, ..d.clone() })
+}
+
+/// Fuse bank `d` with output `n`'s rating set from `text` (`None` clears it); `outputs` are the
+/// bank's output labels.
+///
+/// # Errors
+/// Not a fuse bank, no such output, or text that does not read as a fuse's rating.
+pub(crate) fn with_output_rating(
+    d: &Device, who: &str, outputs: &std::collections::BTreeSet<String>, n: &str, text: Option<&str>,
+) -> Result<Device, CmdError> {
+    let shown: String = n.chars().take(12).collect();
+    let DeviceType::Protection(Protection::FuseBank(bank)) = &d.device_type else {
+        return Err(CmdError::refused(format!("rating.{shown} is for a fuse bank's fuses; {who} is not a fuse bank.")));
+    };
+    let mut bank = bank.clone();
+    let text = text.map(str::trim).filter(|s| !s.is_empty());
+    let out = n.parse::<u8>().ok().filter(|_| outputs.contains(n));
+    match (out, text) {
+        (Some(o), None) => {
+            bank.outputs.remove(&o);
+        }
+        // Clearing an output the bank no longer has (an older symbol) is always allowed.
+        (None, None) => {
+            if let Ok(o) = n.parse::<u8>() {
+                bank.outputs.remove(&o);
+            }
+        }
+        (None, Some(_)) => return Err(CmdError::refused(format!("{who} has no fuse {shown}."))),
+        (Some(o), Some(t)) => {
+            let f = read_fuse(t).map_err(|m| CmdError::refused(format!("{who}:{o}'s rating '{t}': {m}.")))?;
+            bank.outputs.insert(o, f);
+        }
+    }
+    Ok(Device { device_type: DeviceType::Protection(Protection::FuseBank(bank)), ..d.clone() })
+}
+
+/// Terminal strip `d` with fuse position `p`'s rating set from `text` (`None` clears it);
+/// `fuse_positions` are the strip's fuse position labels.
+///
+/// # Semantics
+/// The text is read as one fuse (`reading::read_fuse`); text that is no fuse rating is refused, never
+/// kept as a note (a position has no note). Clearing always works, also on a position that is no
+/// longer a fuse position.
+///
+/// # Errors
+/// Not a terminal strip, not a fuse position, or text that does not read as a fuse's rating.
+pub(crate) fn with_position_rating(
+    d: &Device, who: &str, fuse_positions: &std::collections::BTreeSet<String>, p: &str, text: Option<&str>,
+) -> Result<Device, CmdError> {
+    // Capped before any lookup: only the first 12 characters are ever shown.
+    let max = crate::symbols::rules::MAX_FUSE_LABEL;
+    let shown: String = p.chars().take(max).collect();
+    let more = if p.chars().nth(max).is_some() { "…" } else { "" };
+    let DeviceType::TerminalStrip(strip) = &d.device_type else {
+        return Err(CmdError::refused(format!("rating.{shown}{more} is for a strip's fuse positions; {who} is not a terminal strip.")));
+    };
+    let mut strip = strip.clone();
+    match text.map(str::trim).filter(|s| !s.is_empty()) {
+        None => strip.fuses.retain(|l, _| l.as_str() != p),
+        Some(t) => {
+            let not_fuse = || format!("{who}:{shown}{more} is not a fuse position; rating.<position> is the rating of a fuse position.");
+            let label = ecad_model::objects::devices::PositionLabel::new(p).ok().filter(|_| fuse_positions.contains(p));
+            let label = label.ok_or_else(|| CmdError::refused(not_fuse()))?;
+            let f = read_fuse(t).map_err(|m| CmdError::refused(format!("{who}:{label}'s rating '{t}': {m}.")))?;
+            strip.fuses.insert(label, f);
+        }
+    }
+    Ok(Device { device_type: DeviceType::TerminalStrip(strip), ..d.clone() })
+}
+
+/// Device `d`'s rating line on the drawing: its set fields that the project's template for its group
+/// names (`rating.template.<group>`), in that order; its note when no rating field is set.
+pub fn line(doc: &ecad_model::Document, d: &Device) -> Option<String> {
+    let Some(entry) = crate::defaults::rating::template_entry(d.device_type.group()) else { return d.rating_shown() };
+    if d.device_type.rating().is_none() {
+        return d.rating_note.as_ref().map(ToString::to_string);
+    }
+    let text = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).text();
+    let words = crate::defaults::rating::template_words(d.device_type.group(), &text).unwrap_or_else(|| d.device_type.group().default_template());
+    d.device_type.rating_line(&words)
+}
+
+/// What a command that set `key` on `d` says it read: `Read: curve B, 16 A.`, or that the text
+/// was kept as a note; `None` for any other key, or nothing set.
+pub fn echo(d: &Device, key: &str) -> Option<String> {
+    if key == ecad_model::objects::devices::RATING_KEY {
+        if let Some(r) = d.device_type.rating() {
+            return Some(format!("Read: {r}."));
+        }
+        return d.rating_note.as_ref().map(|n| {
+            if d.device_type.has_rating_fields() {
+                format!("'{n}' is not a rating ECAD reads; kept as a note (the device has no rating).")
+            } else {
+                format!("Kept as a note: {n}.")
+            }
+        });
+    }
+    let rest = key.strip_prefix(ecad_model::objects::devices::RATING_OF_PREFIX)?;
+    if let Some(f) = d.device_type.group().rating_field(rest) {
+        return Some(match (f.get)(&d.device_type) {
+            Some(v) => format!("{}: {v}.", f.label),
+            None => format!("{}: not set.", f.label),
+        });
+    }
+    d.value(key).map(|r| format!("Read: {r}."))
+}

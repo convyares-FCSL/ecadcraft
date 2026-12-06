@@ -1,0 +1,41 @@
+name: Feature proposal
+description: A small, concrete improvement. Larger ideas start in Discussions › Proposals.
+labels: ["proposal", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a new feature, a change in how something works, or anything that needs design, please start a thread in
+        [Discussions › Proposals](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals) first.
+        Use this form for a small, well-understood change, or one a Proposals thread has agreed.
+        Check the [roadmap](https://github.com/convyares-FCSL/ecadcraft/blob/dev/ecad/docs/roadmap.md) and open issues first: it may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today. Real-world context helps (the kind of panel, the step that is slow).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: What ECAD should do. Describe it in your own words; please don't paste text or screenshots from other products.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: Other ways to solve it, and what you do today.
+  - type: input
+    id: discussion
+    attributes:
+      label: Discussion
+      description: The Proposals thread this comes from, if any.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping
+      options:
+        - label: I would like to work on this myself

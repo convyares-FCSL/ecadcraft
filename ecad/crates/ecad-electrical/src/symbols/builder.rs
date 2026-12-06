@@ -1,0 +1,440 @@
+//! The symbol builder's commands: `symbolnew`, `symboledit`,
+//! `symbolimpact` (read only) and `symbolupdate`: params in, ops and the version written (or the
+//! impact) out, with the content fields the builder's `makesymbol` shares. Generic ([`crate::commands::run`]); the rules
+//! are in [`super::commands`].
+//!
+//! Excludes: `makesymbol` (it reads the selection on the page: the engine's session command).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::geometry::units::{Degrees, Radians};
+use ecad_model::{DefinitionId, PageId, RepresentationId, TextHAlign, TextVAlign};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::commands::{self as rules, Content, ContentInput, MAX_COPIES, MAX_POINTS, MAX_SHAPES, MAX_SLOTS, PointInput, SlotInput, Update};
+use crate::commands::input::{Bounded, Point};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Reply, Request};
+use crate::error::CmdError;
+
+// ---------------------------------------------------------------- content
+
+/// The shapes of a symbol: file records (`{kind: line|polyline|arc|circle|text|point, …}`), kept as
+/// JSON objects because their type is the file format's record, read when the content is checked.
+pub type Shapes = Bounded<Map<String, Value>, 0, MAX_SHAPES>;
+/// The connection points of a symbol.
+pub type Points = Bounded<PointParam, 0, MAX_POINTS>;
+/// The text slots of a symbol.
+pub type Slots = Bounded<SlotParam, 0, MAX_SLOTS>;
+/// The bridges of a symbol: lists of point keys.
+pub type Bridges = Bounded<Bounded<String, 0, MAX_POINTS>, 0, MAX_POINTS>;
+/// Representation IDs of placed copies.
+pub type Copies = Bounded<RepresentationId, 0, MAX_COPIES>;
+
+/// A point's key: text, or a number read as its text.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PointKey {
+    Text(String),
+    Number(serde_json::Number),
+}
+
+/// A connection point of a symbol.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct PointParam {
+    /// Its key, unique in the symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<PointKey>,
+    /// The label printed beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
+}
+
+/// A slot's horizontal alignment.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum HParam {
+    Left,
+    Center,
+    Right,
+}
+
+/// A slot's vertical alignment.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum VParam {
+    Baseline,
+    Bottom,
+    Middle,
+    Top,
+}
+
+/// A text slot of a symbol.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SlotParam {
+    /// The device text it places: tag, description, rating, `rating.<label>`, part_number, maker,
+    /// article_number, function or location.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
+    /// Horizontal alignment (default left).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<HParam>,
+    /// Vertical alignment (default baseline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<VParam>,
+    /// Degrees, counter-clockwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<Degrees>,
+}
+
+/// The content fields every builder command takes, as read.
+pub struct ContentFields {
+    pub name: Option<String>,
+    pub key: Option<String>,
+    pub graphics: Option<Shapes>,
+    pub points: Option<Points>,
+    pub slots: Option<Slots>,
+    pub defaults: Option<BTreeMap<String, String>>,
+    pub bridges: Option<Bridges>,
+}
+
+impl ContentFields {
+    /// The content they give.
+    ///
+    /// # Errors
+    /// A shape that is not a file record, or the rules of [`rules::content`].
+    pub fn content(self) -> Result<Content, CmdError> {
+        let mut graphics = Vec::new();
+        for m in self.graphics.map(|b| b.0).unwrap_or_default() {
+            let rec: ecad_file::records::Primitive =
+                serde_json::from_value(Value::Object(m)).map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?;
+            graphics.push(ecad_model::Primitive::from(rec));
+        }
+        let points = self.points.map(|b| b.0).unwrap_or_default().into_iter().map(|p| PointInput {
+            key: p.key.map(|k| match k {
+                PointKey::Text(t) => t,
+                PointKey::Number(n) => n.to_string(),
+            }),
+            label: p.label,
+            at: p.at.map(|a| a.0),
+        });
+        let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
+            text: s.text,
+            at: s.at.map(|a| a.0),
+            h: match s.h {
+                None | Some(HParam::Left) => TextHAlign::Left,
+                Some(HParam::Center) => TextHAlign::Center,
+                Some(HParam::Right) => TextHAlign::Right,
+            },
+            v: match s.v {
+                None | Some(VParam::Baseline) => TextVAlign::Baseline,
+                Some(VParam::Bottom) => TextVAlign::Bottom,
+                Some(VParam::Middle) => TextVAlign::Middle,
+                Some(VParam::Top) => TextVAlign::Top,
+            },
+            rotation: s.rotation.map(Radians::from).unwrap_or_default(),
+        });
+        rules::content(ContentInput {
+            name: self.name,
+            key: self.key,
+            graphics,
+            points: points.collect(),
+            slots: slots.collect(),
+            defaults: self.defaults.unwrap_or_default(),
+            bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()).unwrap_or_default(),
+        })
+    }
+}
+
+/// Embeds version 1 of a project symbol. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewParams {
+    /// The symbol's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its key: up to 32 letters, digits, - and _.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Its shapes, as in the file record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<Shapes>,
+    /// Its connection points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Points>,
+    /// Where its device texts go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Slots>,
+    /// Its defaults: prefix, description, rating, join (device or part), aliases, family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<BTreeMap<String, String>>,
+    /// Groups of point keys bridged inside the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridges: Option<Bridges>,
+    /// The definition it is copied from (a built-in).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<DefinitionId>,
+}
+
+/// What an edit of a symbol (the content as `symbolnew` takes it) would do: every placed copy with what an update
+/// changes there and whether it clashes. Read only.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImpactParams {
+    /// The version edited.
+    pub definition: DefinitionId,
+    /// The symbol's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Its shapes, as in the file record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<Shapes>,
+    /// Its connection points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Points>,
+    /// Where its device texts go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Slots>,
+    /// Its defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<BTreeMap<String, String>>,
+    /// Groups of point keys bridged inside the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridges: Option<Bridges>,
+    /// Also the copies of an edited built-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtins: Option<bool>,
+}
+
+/// A new version of a symbol (the content as `symbolnew` takes it), and the chosen placed copies updated, in one
+/// transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditParams {
+    /// The version edited.
+    pub definition: DefinitionId,
+    /// The symbol's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Its shapes, as in the file record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<Shapes>,
+    /// Its connection points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Points>,
+    /// Where its device texts go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Slots>,
+    /// Its defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<BTreeMap<String, String>>,
+    /// Groups of point keys bridged inside the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridges: Option<Bridges>,
+    /// Which placed copies to update: all (default), selected, none, or new (a new symbol).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<crate::commands::input::Said<Update>>,
+    /// With `update: selected`: the copies (representation IDs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Copies>,
+    /// With `update: all`: also the copies of an edited built-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtins: Option<bool>,
+}
+
+/// Moves placed copies (`copies`, or every copy of a `lineage`) to a version of their symbol. Refused when a copy
+/// would clash.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateParams {
+    /// The copies to update (representation IDs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Copies>,
+    /// Without `copies`: every copy of this symbol (its lineage ID).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lineage: Option<DefinitionId>,
+    /// The version to move to (default: the newest).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<DefinitionId>,
+}
+
+/// What `symboledit` answers: the version written, and the copies updated and left.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolEdited {
+    /// The version written.
+    #[serde(flatten)]
+    pub version: rules::SymbolVersion,
+    /// How many copies were updated.
+    pub updated: usize,
+    /// How many were left on their version.
+    pub left: usize,
+}
+impl Reply for SymbolEdited {}
+
+/// What `symbolupdate` answers: the version moved to, and how many copies.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolUpdated {
+    /// The version moved to.
+    #[serde(flatten)]
+    pub version: rules::SymbolVersion,
+    /// How many copies were updated.
+    pub updated: usize,
+}
+impl Reply for SymbolUpdated {}
+
+/// What `symbolimpact` answers: every placed copy and what an update does there.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct ImpactReply {
+    /// The symbol's name as edited.
+    pub name: String,
+    /// The version the save would make.
+    pub version: u64,
+    /// The edited symbol is a built-in.
+    pub builtin: bool,
+    /// How many copies.
+    pub copies: usize,
+    /// On how many pages.
+    pub pages: usize,
+    /// How many would clash.
+    pub clashes: usize,
+    /// The copies.
+    pub rows: Vec<rules::ImpactRow>,
+    /// Every rule the content breaks, in words.
+    pub problems: Vec<String>,
+}
+impl Reply for ImpactReply {}
+impl Reply for rules::SymbolVersion {}
+
+/// `symbolnew`.
+pub enum Symbolnew {}
+impl Request for Symbolnew {
+    const ID: &'static str = "symbolnew";
+    type Params = NewParams;
+    type Reply = rules::SymbolVersion;
+}
+
+/// `symbolimpact`.
+pub enum Symbolimpact {}
+impl Request for Symbolimpact {
+    const ID: &'static str = "symbolimpact";
+    type Params = ImpactParams;
+    type Reply = ImpactReply;
+}
+
+/// `symboledit`.
+pub enum Symboledit {}
+impl Request for Symboledit {
+    const ID: &'static str = "symboledit";
+    type Params = EditParams;
+    type Reply = SymbolEdited;
+}
+
+/// `symbolupdate`.
+pub enum Symbolupdate {}
+impl Request for Symbolupdate {
+    const ID: &'static str = "symbolupdate";
+    type Params = UpdateParams;
+    type Reply = SymbolUpdated;
+}
+
+impl Generic for Symbolnew {
+    const TITLE: &'static str = "New Symbol";
+
+    fn run(p: NewParams, cx: &mut Cx<'_>) -> Result<Outcome<rules::SymbolVersion>, CmdError> {
+        let fields = ContentFields {
+            name: p.name,
+            key: p.key,
+            graphics: p.graphics,
+            points: p.points,
+            slots: p.slots,
+            defaults: p.defaults,
+            bridges: p.bridges,
+        };
+        let content = fields.content()?;
+        let plan = rules::plan_new(cx.doc, cx.ids, &content, p.from)?;
+        let id = plan.id;
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| rules::result(doc, id)))
+    }
+}
+
+impl Generic for Symbolimpact {
+    const TITLE: &'static str = "Symbol Impact";
+    const ACCESS: Access = Access::Reads;
+
+    fn run(p: ImpactParams, cx: &mut Cx<'_>) -> Result<Outcome<ImpactReply>, CmdError> {
+        let fields = ContentFields {
+            name: p.name,
+            key: p.key,
+            graphics: p.graphics,
+            points: p.points,
+            slots: p.slots,
+            defaults: p.defaults,
+            bridges: p.bridges,
+        };
+        let content = fields.content()?;
+        let builtins = p.builtins.unwrap_or(false);
+        let doc = cx.doc;
+        let i = rules::plan_impact(doc, cx.ids, p.definition, &content, builtins)?;
+        let pages: BTreeSet<PageId> = i.rows.iter().map(|r| r.page).collect();
+        let book = ecad_model::document::book::Book::of(doc);
+        let mut places = crate::references::devices::places::Places::new(doc);
+        let rows: Vec<rules::ImpactRow> = i.rows.iter().map(|r| rules::impact_row(r, doc, &book, &mut places)).collect();
+        Ok(Outcome::answer(ImpactReply {
+            name: content.name.clone(),
+            version: i.version,
+            builtin: i.builtin,
+            copies: i.rows.len(),
+            pages: pages.len(),
+            clashes: i.rows.iter().filter(|r| r.clash.is_some()).count(),
+            rows,
+            problems: i.problems.into_iter().map(|p| p.text).collect(),
+        }))
+    }
+}
+
+impl Generic for Symboledit {
+    const TITLE: &'static str = "Edit Symbol";
+
+    fn run(p: EditParams, cx: &mut Cx<'_>) -> Result<Outcome<SymbolEdited>, CmdError> {
+        let fields = ContentFields {
+            name: p.name,
+            key: p.key,
+            graphics: p.graphics,
+            points: p.points,
+            slots: p.slots,
+            defaults: p.defaults,
+            bridges: p.bridges,
+        };
+        let content = fields.content()?;
+        let update = Update::or_all(p.update.map(|u| u.0));
+        let copies = p.copies.map(|c| c.0);
+        let builtins = p.builtins.unwrap_or(false);
+        let plan = rules::plan_edit(cx.doc, cx.ids, p.definition, &content, update, copies, builtins)?;
+        let (id, updated, left) = (plan.id, plan.updated, plan.left);
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| SymbolEdited { version: rules::result(doc, id), updated, left }))
+    }
+}
+
+impl Generic for Symbolupdate {
+    const TITLE: &'static str = "Update Symbol";
+
+    fn run(p: UpdateParams, cx: &mut Cx<'_>) -> Result<Outcome<SymbolUpdated>, CmdError> {
+        let copies = p.copies.map(|c| c.0);
+        let plan = rules::plan_update(cx.doc, cx.ids, copies, p.lineage, p.to)?;
+        let (id, updated) = (plan.id, plan.updated);
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| SymbolUpdated { version: rules::result(doc, id), updated }))
+    }
+}

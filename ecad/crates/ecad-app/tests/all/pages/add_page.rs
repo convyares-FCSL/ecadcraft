@@ -1,0 +1,112 @@
+//! Add to project: the Project tab's one dialog for generated pages. Placing the first rack adds
+//! no page; Add to project in Project ▸ PLC opens on the PLC racks page with the number it will
+//! get; each kind is added with the number chosen; a new folder takes the start offered (the next
+//! free hundred), and the page is its first page.
+
+use ecad_app::pages::add_page::{self, OFFERS};
+use ecad_app::shell::ListsView;
+use ecad_app::shell::app::App;
+use ecad_app::shell::state::Workspace;
+use ecad_app::workspace::frame;
+use ecad_model::GenKind;
+use eframe::egui::vec2;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+
+use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
+
+type H = Harness<'static, App>;
+
+fn harness() -> H {
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, t: &mut App| {
+            t.logic(&ui.ctx().clone());
+            t.ui(ui);
+        },
+        new_app(),
+    );
+    h.run_steps(5);
+    h
+}
+
+fn kinds(h: &mut H, kind: GenKind) -> Vec<(String, Option<ecad_model::FolderId>)> {
+    let d = doc(h);
+    d.page_order()
+        .iter()
+        .filter(|p| ecad_electrical::pages::generated::kind_of(&d, **p) == Some(kind))
+        .map(|p| (ecad_electrical::references::cables::page_number(&d, *p), d.pages()[p].folder))
+        .collect()
+}
+
+fn open_plc(h: &mut H) {
+    h.state_mut().set_workspace(Workspace::Lists);
+    h.state_mut().shell.lists = ListsView::Plc;
+    h.run_steps(4);
+    h.get_by_label(frame::ADD_TO_PROJECT).click();
+    h.run_steps(3);
+}
+
+#[test]
+fn the_first_rack_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
+    let mut h = harness();
+    let pages = doc(&mut h).page_order().len();
+    ok(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
+    assert_eq!(doc(&mut h).page_order().len(), pages, "no page added by itself");
+    open_plc(&mut h);
+    let d = h.state().dialogs.add_page.clone().expect("Add to project is open");
+    assert_eq!(OFFERS[d.offer].kind, GenKind::PlcRack, "Project ▸ PLC opens on the PLC racks page");
+    assert_eq!(d.number, "2", "the number it will get is shown before adding");
+    h.state_mut().dialogs.add_page.as_mut().unwrap().number = "900".into();
+    h.run_steps(2);
+    h.get_by_label(add_page::ADD).click();
+    h.run_steps(4);
+    assert!(h.state().dialogs.add_page.is_none());
+    assert_eq!(kinds(&mut h, GenKind::PlcRack), vec![("900".to_string(), None)], "the number chosen");
+}
+
+#[test]
+fn every_kind_is_added_with_the_number_chosen() {
+    let mut h = harness();
+    for (i, o) in OFFERS.iter().enumerate() {
+        open_plc(&mut h);
+        let n = format!("{}", 500 + i);
+        {
+            let d = h.state_mut().dialogs.add_page.as_mut().expect("open");
+            d.offer = i;
+            d.number = n.clone();
+        }
+        h.run_steps(2);
+        h.get_by_label(add_page::ADD).click();
+        h.run_steps(4);
+        assert!(h.state().dialogs.add_page.is_none(), "{o:?}: {:?}", h.state().dialogs.add_page.as_ref().and_then(|d| d.error.clone()));
+        let d = doc(&mut h);
+        let page = d.page_order().iter().copied().find(|p| ecad_electrical::references::cables::page_number(&d, *p) == n).expect("added");
+        assert_eq!(ecad_electrical::pages::generated::kind_of(&d, page), Some(o.kind), "{o:?}");
+    }
+}
+
+#[test]
+fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
+    let mut h = harness();
+    ok(&mut h, r#"newpage {"title":"Motors","number":"150"}"#);
+    open_plc(&mut h);
+    let n = h.state().dialogs.add_page.as_ref().unwrap().book.folders.len();
+    assert_eq!(h.state().dialogs.add_page.as_ref().unwrap().book.next_start, "200", "the next free hundred");
+    {
+        let d = h.state_mut().dialogs.add_page.as_mut().unwrap();
+        d.place = n + 1;
+        d.folder_name = "Reports".into();
+    }
+    // The place changed: the number is worked out again, the folder's start.
+    h.state_mut().dialogs.add_page.as_mut().unwrap().number.clear();
+    h.run_steps(2);
+    h.get_by_label(add_page::ADD).click();
+    h.run_steps(4);
+    assert!(h.state().dialogs.add_page.is_none(), "{:?}", h.state().dialogs.add_page.as_ref().and_then(|d| d.error.clone()));
+    let d = doc(&mut h);
+    let (number, folder) = kinds(&mut h, GenKind::PlcRack).pop().expect("added");
+    let folder = folder.expect("in the new folder");
+    assert_eq!(d.folders()[&folder].name.to_string(), "Reports");
+    assert_eq!(ecad_electrical::pages::page_types::start_of(&d, folder).as_deref(), Some("200"));
+    assert_eq!(number, "200", "the folder's first page takes its start");
+}

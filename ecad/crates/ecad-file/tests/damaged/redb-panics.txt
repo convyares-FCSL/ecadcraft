@@ -1,0 +1,20 @@
+# Damaged copies of tests/damaged/base.ecad (a copy of the golden project at this build's format version) that make redb 4.5.0 panic while ECAD opens them, one per panic site.
+# Each line: a name, the redb source line that panics, then patches to the base file's bytes. A patch is
+# `<offset>=<hex bytes>` (those bytes written at that offset) or `<offset>+<length>=00` (that many zero bytes).
+# They come from a seeded search over the base file (flipped bits, random blocks, zeroed 4 KiB), the shortest patch kept per site.
+s00 src/types.rs:108 65926+4096=00
+s01 src/types.rs:109 65937=e71b0c5fa454ae
+s02 src/types.rs:47 65782=11
+s03 src/types.rs:803 61568=f3
+s04 tree_store/btree.rs:1104 52473+4096=00
+s05 tree_store/btree_base.rs:1926 1227=10 17769=ef 26482=a7 35296=b7 40963=20 56802=61 86471=fe
+s06 tree_store/btree_base.rs:283 49170=20
+s07 tree_store/btree_base.rs:686 65546=02
+s08 tree_store/btree_cursor.rs:167 38429+4096=00
+s09 tree_store/btree_iters.rs:35 61447=20
+s10 tree_store/table_tree_base.rs:366 65564=ee
+s11 tree_store/table_tree_base.rs:369 38934=df 43745=bf 65073=fe 65866=01 94335=01
+s12 tree_store/table_tree_base.rs:407 24808=40 34640=c5 55847=45 65584=0f 67458=ef 67887=ef 74240=72
+s13 tree_store/table_tree_base.rs:434 42653=df 65568=ec 97433=f7
+s14 tree_store/table_tree_base.rs:439 7671=df 65770=28
+s15 tree_store/table_tree_base.rs:48 65764+4096=00

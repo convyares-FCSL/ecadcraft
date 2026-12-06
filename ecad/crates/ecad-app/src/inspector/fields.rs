@@ -1,0 +1,142 @@
+//! A property row of the Properties copy ([`crate::settings::sheets::PropsShared`]) drawn for the inspector:
+//! the grey label, then an input box when it is set here (a value read from elsewhere shows as
+//! its grey placeholder, with where it comes from at the right), or grey text when it cannot be
+//! set. Edits go to the copy's `edits`, run by the app after the frame, exactly as before.
+
+use ecad_electrical::properties::Row;
+use ecad_electrical::properties::{Button, Target};
+use ecad_text_macros::tr;
+use ecad_widgets::tokens::ui_type;
+use eframe::egui::{self, RichText};
+
+use crate::inspector::widgets as w;
+use crate::settings::sheets::PropsShared;
+
+/// Draw `row` of a section of `kind` editing `target`. `hint` is the grey word at the box's
+/// right (`auto`, `from page`); empty for none.
+pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, kind: &str, row: &Row, label: &str, hint: &str) {
+    let name = format!("ecad.props.{kind}.{}", row.key);
+    let error = sh.errors.get(&row.key).cloned();
+    let writable = sh.writable && row.editable && target.is_some();
+    if !writable {
+        // The fixed English Core gives for a page at the top level is shown in the language shown.
+        let value = if row.value == ecad_electrical::properties::TOP_LEVEL { crate::text::label(&row.value) } else { &row.value };
+        let r = w::read(ui, label, value, &name);
+        r.on_hover_text(if sh.writable {
+            tr!("inspector.fields.read_from_the_drawing")
+        } else {
+            tr!("inspector.checks_tab.the_project_is_read_only")
+        });
+        return;
+    }
+    let mut commit: Option<String> = None;
+    w::row(ui, label, |ui| {
+        let id = ui.make_persistent_id(&name);
+        let shown = if row.varies || row.inherited { String::new() } else { row.value.clone() };
+        let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
+        let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
+        let menu = !row.choices.is_empty();
+        let r = ui
+            .scope(|ui| {
+                if menu {
+                    ui.set_max_width(ui.available_width() - 26.0);
+                }
+                w::input(ui, &mut buf, placeholder, hint, &name, error.is_some())
+            })
+            .inner;
+        if r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(id));
+        }
+        if r.lost_focus() {
+            // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
+            if crate::shell::keys::take_escape(ui.ctx()) {
+                ui.data_mut(|d| d.remove::<String>(id));
+            } else if buf != shown {
+                commit = Some(buf.clone());
+            }
+        }
+        if menu {
+            ui.menu_button(RichText::new("\u{25be}").color(w::text_2()), |ui| {
+                for c in &row.choices {
+                    if ui.button(c).clicked() {
+                        commit = Some(c.clone());
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr!("inspector.fields.choose"));
+        }
+    });
+    // An unset function or location offers the selected symbol's
+    // context as **Use +CP1**.
+    if let Some((code, from)) = &row.proposal {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(w::LABEL_W);
+            let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_code", code = code.to_string())).on_hover_text(from.as_str());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, format!("ecad.inspector.{}.use", row.key)));
+            if r.clicked() {
+                commit = Some(code.clone());
+            }
+        });
+    }
+    if let (Some(v), Some(tg)) = (commit, target) {
+        let value = if v.trim().is_empty() { None } else { Some(v) };
+        sh.edits.push((tg.clone(), row.key.clone(), value));
+    }
+    if let Some(e) = error {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(w::LABEL_W);
+            ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+        });
+        tag_clash(ui, sh, target, row, &e);
+    }
+}
+
+/// A taken tag offers Swap first, then the same device, then the next
+/// free tag. Nothing is written until a button is clicked.
+fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, e: &crate::AppError) {
+    if row.key != "tag" {
+        return;
+    }
+    let (Some(tg), Some(t)) = (target, e.tag_taken()) else { return };
+    let typed = t.tag.clone();
+    let next = t.next.clone();
+    let same_kind = t.same_kind();
+    let noun = if matches!(tg, Target::Cable(_)) { "cable" } else { "device" };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(w::LABEL_W);
+        if same_kind {
+            if w::button(ui, tr!("devices.panel.swap"), true, None).accessible_name("ecad.tagclash.swap").clicked() {
+                sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
+            }
+            if w::button(ui, &tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string()), false, None)
+                .accessible_name("ecad.tagclash.merge")
+                .clicked()
+            {
+                sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
+            }
+        }
+        let label =
+            next.as_deref().map_or_else(|| tr!("devices.panel.use_the_next_free").to_string(), |n| tr!("devices.panel.use_n", n = n.to_string()));
+        if w::button(ui, &label, false, None).accessible_name("ecad.tagclash.next").clicked() {
+            sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
+        }
+    });
+}
+
+/// A section's buttons, each pressed one pushed to the copy's `buttons`.
+pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) {
+    if list.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for b in list {
+            if w::button(ui, b.label(), false, None).clicked() {
+                sh.buttons.push(b.clone());
+            }
+        }
+    });
+}

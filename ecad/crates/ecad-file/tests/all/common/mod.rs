@@ -1,72 +1,103 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
-//! non-ASCII property keys, embedded definitions (two instances of one, a second version),
-//! conductors, cables, settings, a named version, undo and redo.
+//! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
+//! device of every device type with each field set, conductors, cables, settings, a named version,
+//! undo and redo.
 
 #![allow(dead_code)]
 
 use ecad_model::*;
 
-pub const SEED: u64 = 0x5EED_0001;
-pub const PROJECT: ProjectId = ProjectId(0x0123_4567_89ab_cdef_0011_2233_4455_6677);
-pub const LIBRARY: LibraryId = LibraryId(0x00aa_00bb_00cc_00dd_00ee_00ff_0011_0022);
-pub const WRITER: &str = "ecad-file tests";
+pub(crate) const SEED: u64 = 0x5EED_0001;
+pub(crate) const PROJECT: ProjectId = ProjectId(0x0123_4567_89ab_cdef_0011_2233_4455_6677);
+pub(crate) const LIBRARY: LibraryId = LibraryId(0x00aa_00bb_00cc_00dd_00ee_00ff_0011_0022);
+pub(crate) const WRITER: &str = "ecad-file tests";
 
-pub struct Fixture {
+pub(crate) struct Fixture {
     pub ledger: Ledger,
     pub ids: IdAllocator,
     pub page: PageId,
     pub layer: LayerId,
     pub d1: DefinitionId,
     pub d2: DefinitionId,
-    pub c1: ComponentId,
-    pub c2: ComponentId,
-    pub c3: ComponentId,
-    pub t: Vec<TerminalId>,
+    pub c1: DeviceId,
+    pub c2: DeviceId,
+    pub c3: DeviceId,
+    pub t: Vec<ConnectionPointId>,
     pub time: u64,
 }
 
-pub fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+pub(crate) fn style(layer: LayerId) -> Style {
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
-pub fn coil(graphics_scale: f64) -> Definition {
+pub(crate) fn coil(graphics_scale: f64) -> Definition {
     Definition {
         bridges: Vec::new(),
-        name: "Coil".into(),
+        name: "Coil".parse().unwrap(),
         origin: None,
         graphics: vec![
             Primitive::Polyline { vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)], closed: true },
             Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
         ],
-        terminals: vec![
-            TerminalDef { key: "A1".into(), label: Some("A1".into()), at: Pt::new(0.0, 10.0) },
-            TerminalDef { key: "A2".into(), label: Some("A2".into()), at: Pt::new(0.0, -10.0) },
+        connection_points: vec![
+            ConnectionPointDef {
+                key: "A1".parse().unwrap(),
+                label: Some("A1".parse().unwrap()),
+                at: Pt::new(0.0, 10.0),
+                accepts: Default::default(),
+            },
+            ConnectionPointDef {
+                key: "A2".parse().unwrap(),
+                label: Some("A2".parse().unwrap()),
+                at: Pt::new(0.0, -10.0),
+                accepts: Default::default(),
+            },
         ],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 
 /// A definition as embedded from library `LIBRARY`, version `seq`.
-pub fn from_library(mut d: Definition, def: DefinitionId, seq: u64) -> Definition {
+pub(crate) fn from_library(mut d: Definition, def: DefinitionId, seq: u64) -> Definition {
     let hash = ecad_file::definition_hash(&d).unwrap();
     d.origin = Some(Origin { library: LIBRARY, definition: def, library_seq: seq, content_hash: hash });
     d
 }
 
 impl Fixture {
-    pub fn commit(&mut self, label: &str, ops: Vec<Op>) {
+    pub(crate) fn commit(&mut self, label: &str, ops: Vec<Op>) {
         self.time += 1000;
         self.ledger.commit_at(Author::User, label, ops, Some(self.time)).unwrap();
     }
 
     /// Place an instance of `def` as component with two terminals; returns (component, terminals).
-    pub fn place(&mut self, def: DefinitionId, at: Pt, rotation: f64) -> (ComponentId, [TerminalId; 2]) {
-        let (c, t1, t2, item, rep): (ComponentId, TerminalId, TerminalId, ItemId, RepresentationId) =
+    pub(crate) fn place(&mut self, def: DefinitionId, at: Pt, rotation: f64) -> (DeviceId, [ConnectionPointId; 2]) {
+        let (c, t1, t2, item, rep): (DeviceId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
             (self.ids.fresh(), self.ids.fresh(), self.ids.fresh(), self.ids.fresh(), self.ids.fresh());
         let ops = vec![
-            Op::CreateComponent { id: c, component: Component { properties: Default::default(), definition: Some(def) } },
-            Op::AddTerminal { id: t1, terminal: Terminal { component: c, label: Some("A1".into()), key: Some("A1".into()) } },
-            Op::AddTerminal { id: t2, terminal: Terminal { component: c, label: Some("A2".into()), key: Some("A2".into()) } },
+            Op::CreateDevice { id: c, device: Device { definition: Some(def), ..Device::default() } },
+            Op::AddConnectionPoint {
+                id: t1,
+                connection_point: ConnectionPoint {
+                    owner: c.into(),
+                    label: Some("A1".parse().unwrap()),
+                    key: Some("A1".parse().unwrap()),
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
+            },
+            Op::AddConnectionPoint {
+                id: t2,
+                connection_point: ConnectionPoint {
+                    owner: c.into(),
+                    label: Some("A2".parse().unwrap()),
+                    key: Some("A2".parse().unwrap()),
+                    accepts: Default::default(),
+                    protective_earth: false,
+                    role: None,
+                },
+            },
             Op::AddItem {
                 id: item,
                 item: Item {
@@ -74,17 +105,17 @@ impl Fixture {
                     style: style(self.layer),
                     kind: ItemKind::Symbol(SymbolInstance {
                         definition: def,
-                        placement: Placement { origin: at, rotation, mirror: false, scale: 1.0 },
+                        placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(rotation), mirror: false, scale: 1.0 },
                     }),
                 },
             },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
-                    subject: Subject::Component(c),
+                    subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
-                    role: "main".into(),
+                    role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                     items: vec![item],
                     connection_points: Default::default(),
                 },
@@ -95,7 +126,7 @@ impl Fixture {
     }
 }
 
-pub fn fixture() -> Fixture {
+pub(crate) fn fixture() -> Fixture {
     let mut ids = IdAllocator::seeded(SEED ^ 0xA11C);
     let (page, layer, d1, d2): (PageId, LayerId, DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let mut f = Fixture {
@@ -105,20 +136,20 @@ pub fn fixture() -> Fixture {
         layer,
         d1,
         d2,
-        c1: ComponentId(0),
-        c2: ComponentId(0),
-        c3: ComponentId(0),
+        c1: DeviceId(0),
+        c2: DeviceId(0),
+        c3: DeviceId(0),
         t: Vec::new(),
         time: 1_760_000_000_000,
     };
     f.commit(
         "New project",
         vec![
-            Op::AddPage { id: page, page: Page::new("1"), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::SetProjectSettings {
                 before: ProjectSettings::default(),
-                after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
+                after: ProjectSettings { length_unit: LengthUnit::Millimetre, wiring: supplied(), ..ProjectSettings::default() },
             },
         ],
     );
@@ -146,7 +177,7 @@ pub fn fixture() -> Fixture {
                 kind: ItemKind::Primitive(Primitive::Text {
                     at: Pt::new(-2.5, 1e21),
                     height: 2.5,
-                    rotation: std::f64::consts::FRAC_PI_2,
+                    rotation: ecad_model::geometry::units::Radians(std::f64::consts::FRAC_PI_2),
                     value: "K1 \"quoted\" \\ tab\t ünï 😀".into(),
                     halign: Default::default(),
                     valign: Default::default(),
@@ -165,57 +196,561 @@ pub fn fixture() -> Fixture {
     f.c2 = c2;
     f.c3 = c3;
     f.t = vec![t1[0], t1[1], t2[0], t2[1], t3[0], t3[1]];
-    let (w, route, rep): (ConductorId, ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    // A route between the two points: the rewrite keeps the wire made with it.
+    let (w, net, conductor, route, item, rep): (WireId, NetId, ConductorId, RouteId, ItemId, RepresentationId) =
+        (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let points = vec![Pt::new(90.0, 0.0), Pt::new(120.0, 0.0), Pt::new(150.0, 10.0)];
     f.commit(
         "WIRE",
         vec![
-            Op::CreateConductor { id: w, conductor: Conductor::default() },
+            Op::AddRoute { id: route, route: Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
             Op::AddItem {
-                id: route,
-                item: Item {
-                    page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Polyline {
-                        vertices: vec![Pt::new(90.0, 0.0), Pt::new(120.0, 0.0), Pt::new(150.0, 10.0)],
-                        closed: false,
-                    }),
-                },
+                id: item,
+                item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false }) },
             },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
-                    subject: Subject::Conductor(w),
+                    subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
-                    role: "route".into(),
-                    items: vec![route],
+                    role: ecad_model::Role::Route,
+                    items: vec![item],
                     connection_points: Default::default(),
                 },
             },
-            Op::AttachEnd { conductor: w, end: End::A, before: None, after: Some(t1[0]) },
-            Op::AttachEnd { conductor: w, end: End::B, before: None, after: Some(t2[0]) },
+            Op::CreateWire { id: w, wire: Wire::new(net, conductor, t1[0], t2[0]) },
         ],
     );
     let cable: CableId = f.ids.fresh();
     f.commit(
         "Cable",
-        vec![
-            Op::CreateCable { id: cable, cable: Cable::default() },
-            Op::AddCableMember { cable, index: 0, member: CableMember { conductor: w, core: Some("1".into()) } },
-        ],
+        vec![Op::CreateCable { id: cable, cable: Cable { cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())], ..Cable::default() } }],
     );
+    let ops = device_types(&mut f);
+    f.commit("Device types", ops);
+    let ops = panel(&mut f);
+    f.commit("Panel layout", ops);
+    let ops = underlay(&mut f);
+    f.commit("Underlay", ops);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
-    for (key, value) in [("tag", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
-        f.commit(
-            "Set property",
-            vec![Op::SetProperty { object: ObjectRef::Component(c1), key: key.into(), before: None, after: Some(value.into()) }],
-        );
+    for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
+        f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
     }
     let at = f.ledger.head();
-    f.commit("Name version", vec![Op::NameVersion { name: "review-1".into(), at, description: None }]);
+    f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
     f.ledger.undo_at(Author::User, Some(f.time)).unwrap();
     f.time += 1000;
     f.ledger.redo_at(Author::Agent("assistant".into()), Some(f.time)).unwrap();
     f
+}
+
+/// One device of every device type (and of every power-supply, protection and switching kind), each field set;
+/// `the_fixture_holds_every_device_group_and_kind` checks it holds them all.
+/// A device's type is the model's own `DeviceType`, stored as it is (no mirror in the records):
+/// these literals list every field with no `..`, so a field added to a device type does not
+/// compile until it is named here, and the pinned head hash then shows the format changed.
+fn device_types(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Current, KiloAmps, MilliAmps, Percent, RatedVoltage, VoltAmps, Volts, Watts};
+    use ecad_model::naming::text::Text;
+    use ecad_model::objects::devices::*;
+    use ecad_model::objects::plc::*;
+    let v = |volts: f64, current: Current| Some(RatedVoltage { volts: Volts(volts), current });
+    let contacts = || {
+        ContactSet::new(vec![
+            ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true },
+            ContactEntry {
+                poles: ContactPoles::Labels([ContactLabel::new("21").unwrap(), ContactLabel::new("22").unwrap()]),
+                kind: PoleKind::Nc,
+                power: false,
+            },
+        ])
+    };
+    let fuse =
+        || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
+    let rack: DeviceId = f.ids.fresh();
+    let types = vec![
+        (
+            rack,
+            DeviceType::PlcRack(PlcRack {
+                network: Some(Text::new("plant").unwrap()),
+                address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
+                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                address_style: Some(AddressStyle::ByteBit),
+                supply: None,
+                backplane_budget: None,
+                power: None,
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::PlcModule(PlcModule {
+                rack: Some(rack),
+                slot: Some(2),
+                function: ModuleFunction::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
+                attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
+                address: AddressPin { start: Some(4), size: Some(8) },
+                supply: v(24.0, Current::Dc),
+                backplane_current: None,
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::PowerSupply(PowerSupply::Psu(Psu {
+                input: v(230.0, Current::Ac),
+                output: v(24.0, Current::Dc),
+                output_current: Some(Amps(5.0)),
+                output_power: Some(Watts(120.0)),
+                input_current: None,
+                efficiency: None,
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::PowerSupply(PowerSupply::Transformer(Transformer {
+                input: v(400.0, Current::Ac),
+                output: v(230.0, Current::Ac),
+                rated_power: Some(VoltAmps(630.0)),
+                rated_frequency: None,
+                impedance_voltage: None,
+            })),
+        ),
+        (f.ids.fresh(), DeviceType::Protection(Protection::Fuse(fuse()))),
+        (f.ids.fresh(), DeviceType::Protection(Protection::FuseTerminalBlock(fuse()))),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Mcb(Breaker {
+                rated_current: Some(Amps(16.0)),
+                curve: Some(TripCurve::C),
+                breaking: Some(KiloAmps(6.0)),
+                poles: Some(Poles::Three),
+                rated_voltage: None,
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Rcd(Rcd {
+                rated_current: Some(Amps(40.0)),
+                residual: Some(MilliAmps(30.0)),
+                residual_type: None,
+                conditional_short_circuit: None,
+                poles: Some(Poles::Four),
+                rated_voltage: None,
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Rcbo(Rcbo {
+                rated_current: Some(Amps(20.0)),
+                curve: Some(TripCurve::B),
+                residual: Some(MilliAmps(30.0)),
+                residual_type: None,
+                breaking: Some(KiloAmps(10.0)),
+                poles: Some(Poles::OneN),
+                rated_voltage: None,
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 2, outputs: [(1, fuse()), (2, fuse())].into_iter().collect() })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Switching(Switching {
+                operator: Operator::Coil(Control { voltage: v(24.0, Current::Dc), power: Some(Watts(3.5)) }),
+                ac3_current: Some(Amps(12.0)),
+                ac3_power: Some(Watts(5500.0)),
+                operational_voltage: None,
+                thermal_current: None,
+                insulation_voltage: None,
+                contacts: contacts(),
+                contact_table: Some(ContactTable::At { dx: 12.5, dy: -4.0 }),
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Switching(Switching {
+                operator: Operator::SolidState(Control { voltage: v(24.0, Current::Dc), power: None }),
+                ac3_current: None,
+                ac3_power: None,
+                operational_voltage: Some(Volts(230.0)),
+                thermal_current: Some(Amps(25.0)),
+                insulation_voltage: None,
+                contacts: contacts(),
+                contact_table: None,
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Switching(Switching {
+                operator: Operator::Manual,
+                ac3_current: Some(Amps(32.0)),
+                ac3_power: None,
+                operational_voltage: Some(Volts(400.0)),
+                thermal_current: None,
+                insulation_voltage: Some(Volts(690.0)),
+                contacts: contacts(),
+                contact_table: Some(ContactTable::Off),
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Sensor(Sensor {
+                sensing: Sensing::Proximity,
+                output: Output::Pnp,
+                supply: v(24.0, Current::Dc),
+                contacts: contacts(),
+                output_current: None,
+                no_load_current: None,
+                ip_rating: None,
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Motor(Motor {
+                phases: Phases::Three,
+                rated_power: Some(Watts(7500.0)),
+                rated_voltage: Some(ecad_model::geometry::units::Volts(400.0)),
+                rated_current: Some(Amps(15.2)),
+                rated_frequency: Some(ecad_model::geometry::units::Hertz(50.0)),
+                rated_speed: None,
+                power_factor: Some(0.85),
+                efficiency: Some(Percent(91.0)),
+                efficiency_class: None,
+                connection: None,
+                duty: None,
+                insulation_class: None,
+                ip_rating: None,
+                starting: Some(Starting::StarDelta),
+            }),
+        ),
+        (f.ids.fresh(), DeviceType::Load(Load { rated_power: Some(Watts(2000.0)), rated_voltage: None, rated_current: None, phases: None })),
+        (
+            f.ids.fresh(),
+            DeviceType::Indicator(Indicator {
+                signal: SignalType::Flashing,
+                colour: Some(IndicatorColour::Green),
+                rated_voltage: v(24.0, Current::Dc),
+                power: Some(Watts(1.2)),
+                rated_current: None,
+                ip_rating: None,
+            }),
+        ),
+        (f.ids.fresh(), DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect() })),
+        (
+            f.ids.fresh(),
+            DeviceType::Connector(Box::new(Connector {
+                family: ConnectorFamily::Dsub,
+                pins: Some(std::num::NonZeroU8::new(9).unwrap()),
+                pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
+                socket: HalfPart {
+                    description: Some(Description::new("socket").unwrap()),
+                    manufacturer: Some(PartText::new("maker").unwrap()),
+                    part_number: Some(PartText::new("S-9").unwrap()),
+                },
+                plug: HalfPart {
+                    description: Some(Description::new("plug").unwrap()),
+                    manufacturer: Some(PartText::new("maker").unwrap()),
+                    part_number: Some(PartText::new("P-9").unwrap()),
+                },
+                mating: true,
+                ignored: [ConnectorCheck::Size].into_iter().collect(),
+                rated_current: None,
+                rated_voltage: None,
+                ip_rating: None,
+                cross_section_max: None,
+            })),
+        ),
+        (f.ids.fresh(), DeviceType::General),
+    ];
+    types.into_iter().map(|(id, device_type)| Op::CreateDevice { id, device: Device { device_type, ..Device::default() } }).collect()
+}
+
+/// Write `ledger`'s whole history as a new project file in memory and open it again from its
+/// bytes (the real format, no disk). The ledger is marked persisted.
+pub(crate) fn reopened(ledger: &mut Ledger) -> ecad_file::Opened {
+    ecad_file::Project::open(ecad_file::Store::from_bytes(written(ledger)).unwrap(), SEED, WRITER).unwrap()
+}
+
+/// The bytes of a new project file in memory holding `ledger`'s whole history.
+pub(crate) fn written(ledger: &mut Ledger) -> Vec<u8> {
+    let backend = ecad_store::MemoryBackend::new();
+    let store = ecad_file::Store::with_backend(backend.clone()).unwrap();
+    let (p, _) = ecad_file::Project::create(store, PROJECT, ledger, Some(1_760_000_000_000), WRITER, 16).unwrap();
+    drop(p);
+    ledger.mark_persisted(ledger.head()).unwrap();
+    backend.bytes()
+}
+
+/// The default wiring with a supply on L1 (400/230 V 3~ 50 Hz) and on 24V (DC).
+fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
+    use ecad_model::connectivity::supply::Supply;
+    use ecad_model::geometry::units::{Hertz, Volts};
+    let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
+    for p in &mut w.potentials {
+        p.supply = match p.name.as_str() {
+            "L1" => Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) }),
+            "24V" => Some(Supply::Dc { nominal: Volts(24.0) }),
+            _ => None,
+        };
+    }
+    w
+}
+
+/// The bytes of the fixture's kept DXF.
+pub(crate) const DXF: &[u8] = b"0
+SECTION
+2
+ENTITIES
+0
+LINE
+8
+0
+10
+0
+20
+0
+11
+100
+21
+50
+0
+ENDSEC
+0
+EOF
+";
+
+/// A drawing from 3D on the first page, with its kept DXF and a drawing map of the panel's enclosure: every field
+/// written out.
+fn underlay(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::underlay::*;
+    let doc = f.ledger.document();
+    let e = *doc.enclosures().keys().next().expect("the panel's enclosure");
+    let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
+    f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
+    let map = DrawingMap {
+        made_by: Some("A 3D program 1.0".parse().unwrap()),
+        built_from: AssetHash([9; 32]),
+        enclosure: e,
+        sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: Some([[10.0, 10.0], [410.0, 250.0]]) },
+        views: vec![MapView {
+            name: "Front".parse().unwrap(),
+            looks_at: LooksAt::Plate,
+            devices: vec![MapDevice {
+                id: f.c1,
+                tag: Some("-K1".parse().unwrap()),
+                outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
+            }],
+            scale: Some(0.2),
+        }],
+    };
+    vec![Op::CreateUnderlay {
+        id: f.ids.fresh(),
+        underlay: Box::new(Underlay {
+            page: f.page,
+            enclosure: Some(e),
+            source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
+            map_source: Some("C:/Panels/+CP1.map.json".parse().unwrap()),
+            dxf: hash,
+            map: Some(map),
+            at: Pt::new(10.0, 10.0),
+            scale: 0.5,
+            crop: true,
+        }),
+    }]
+}
+
+/// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the
+/// first device and its footprint on the rail: every panel record with every field written out.
+fn panel(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Celsius, Mm, Percent, Watts};
+    use ecad_model::objects::panel::*;
+    let (loc, e, page, rail, duct, cut, dim, fp): (
+        LocationId,
+        EnclosureId,
+        PageId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        RepresentationId,
+    ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let part = || PartFields {
+        part_number: Some("NSYS3D8625".parse().unwrap()),
+        manufacturer: Some("Maker".parse().unwrap()),
+        article_number: Some("A-1".parse().unwrap()),
+    };
+    let doc = f.ledger.document();
+    let before = doc.project().clone();
+    let mut after = before.clone();
+    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A device of the device-types commit: tests delete c1 and c2 with their drawings.
+    let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
+    let device = doc.devices()[&placed].clone();
+    // A diversity group and the 24V potential fed by that device: every power field of the project.
+    // One of its points marked as an output: a connection point's role and the op that sets it.
+    let (role_point, point_before) = doc
+        .connection_points()
+        .iter()
+        .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
+        .map(|(t, x)| (*t, x.clone()))
+        .expect("a device's point");
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), ..point_before.clone() };
+    let settings_before = doc.settings().clone();
+    let mut settings = settings_before.clone();
+    settings
+        .power
+        .groups
+        .push(ecad_model::objects::power::DiversityGroup { name: "Valves".parse().unwrap(), on: ecad_model::objects::power::OnAtOnce::Count(4) });
+    if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
+        p.fed_by = Some(placed);
+    }
+    let sized = Device {
+        datasheet: Box::new(Datasheet {
+            size: Some(Size3::new(45.0, 90.0, 75.0)),
+            mounting: Some(Mounting::Rail),
+            cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
+            pitch: None,
+            power: ecad_model::objects::power::PowerValues {
+                dissipation: Some(Watts(12.0)),
+                peak_current: Some(Amps(1.2)),
+                derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
+                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
+                diversity_group: Some("Valves".parse().unwrap()),
+                ..Default::default()
+            },
+        }),
+        ..device.clone()
+    };
+    // A second device with a heater, a supply current and a peak limit; a group counted by a factor; a
+    // heat-transfer entry the enclosure then uses, with its inside limit and a free-standing installation:
+    // the power shapes the first ops leave out.
+    let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
+    let other_before = doc.devices()[&other].clone();
+    let mut other_after = other_before.clone();
+    other_after.datasheet.power = ecad_model::objects::power::PowerValues {
+        supply_current: Some(Amps(0.2)),
+        peak_limit: Some(Amps(3.0)),
+        climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
+        ..Default::default()
+    };
+    let mut settings_factor = settings.clone();
+    settings_factor.power.groups.push(ecad_model::objects::power::DiversityGroup {
+        name: "Lamps".parse().unwrap(),
+        on: ecad_model::objects::power::OnAtOnce::Factor(Percent(70.0)),
+    });
+    let steel = ecad_model::objects::styles::StyleRef::Own(0x5ee1);
+    let steel_record = ecad_model::objects::styles::StyleRecord::new(
+        "Test steel (made up)",
+        ecad_model::objects::styles::StyleBody::HeatTransfer(ecad_model::objects::styles::HeatTransferEntry {
+            k: Some(5.5),
+            source: Some("made up".parse().unwrap()),
+        }),
+    );
+    let enclosure = Enclosure {
+        location: loc,
+        size: Size3::new(600.0, 800.0, 250.0),
+        plate: Size2::new(530.0, 730.0),
+        door: Some(Size2::new(600.0, 800.0)),
+        part: part(),
+        heat: Some(ecad_model::objects::power::EnclosureHeat {
+            ambient: Some(Celsius(35.0)),
+            transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
+            heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+            ..Default::default()
+        }),
+    };
+    let mut enclosure_entry = enclosure.clone();
+    if let Some(h) = enclosure_entry.heat.as_mut() {
+        h.transfer = Some(ecad_model::objects::power::HeatTransfer::Entry(steel.clone()));
+        h.inside_limit = Some(Celsius(40.0));
+        h.installation = ecad_model::objects::power::Installation {
+            stand: ecad_model::objects::power::Stand::FreeStanding,
+            left: ecad_model::objects::power::SideFit::Against,
+            right: ecad_model::objects::power::SideFit::Free,
+        };
+    }
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
+    let index = doc.page_order().len();
+    vec![
+        Op::ModifyProject { before, after },
+        Op::SetProjectSettings { before: settings_before, after: settings.clone() },
+        Op::SetProjectSettings { before: settings, after: settings_factor },
+        Op::ModifyDevice { id: other, before: other_before, after: other_after },
+        Op::SetStyle {
+            layer: ecad_model::objects::styles::StyleLayer::Project,
+            catalogue: ecad_model::objects::styles::StyleCatalogue::HeatTransfer,
+            id: steel,
+            before: None,
+            after: Some(steel_record),
+        },
+        Op::ModifyConnectionPoint { id: role_point, before: point_before, after: point_after },
+        Op::CreateEnclosure { id: e, enclosure: enclosure.clone() },
+        Op::ModifyEnclosure { id: e, before: enclosure, after: enclosure_entry },
+        Op::AddPage {
+            id: page,
+            page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
+            index,
+        },
+        Op::CreatePanelItem {
+            id: rail,
+            item: at(PanelItemKind::Rail {
+                from: FacePt::new(20.0, 600.0),
+                length: Mm(500.0),
+                axis: Axis::Horizontal,
+                profile: RailProfile::Ts35x15,
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: duct,
+            item: at(PanelItemKind::Trunking {
+                from: FacePt::new(20.0, 500.5),
+                length: Mm(640.0),
+                axis: Axis::Vertical,
+                width: Mm(60.0),
+                depth: Mm(80.0),
+                style: TrunkingStyle::Closed,
+                fill_limit: Some(Percent(50.0)),
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: cut,
+            item: PanelItem {
+                enclosure: e,
+                face: Face::Door,
+                kind: PanelItemKind::CutOut {
+                    at: FacePt::new(300.0, 400.0),
+                    shape: CutOutShape::Round { diameter: Mm(22.5) },
+                    note: Some(CutOutNote::new("Fan").unwrap()),
+                },
+            },
+        },
+        Op::CreatePanelItem {
+            id: dim,
+            item: at(PanelItemKind::Dimension {
+                a: Anchor::Face { face: Face::Plate, point: ItemPoint::BottomLeft },
+                b: Anchor::Footprint { rep: fp, point: ItemPoint::Centre },
+                axis: Axis::Horizontal,
+                offset: Mm(-15.0),
+            }),
+        },
+        Op::ModifyDevice { id: placed, before: device, after: sized },
+        Op::LinkRepresentation {
+            id: fp,
+            rep: Representation {
+                subject: Subject::Device(placed),
+                page,
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),
+                role: Role::Footprint,
+                items: Vec::new(),
+                connection_points: Default::default(),
+            },
+        },
+    ]
 }

@@ -1,0 +1,239 @@
+//! The right panel on a panel layout page: the Enclosure section with nothing selected, a rail's and a trunking
+//! run's sections when one is selected, each edit one transaction; and a device's Datasheet values fold.
+
+use crate::pages::project_panel::{doc, head, new_app};
+use ecad_app::inspector::panel_page::{self, ENCLOSURE, RAIL, TRUNKING};
+use ecad_app::inspector::section_name;
+use ecad_app::shell::app::App;
+use eframe::egui::{self, Key, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use serde_json::{Value, json};
+
+type H = Harness<'static, App>;
+
+fn shell() -> H {
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
+    h.run_steps(5);
+    h
+}
+
+fn run(h: &mut H, cmd: &str, params: Value) -> Value {
+    let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+    h.run_steps(3);
+    v
+}
+
+/// Type into the field named `label` (replacing its text) and press Enter.
+fn type_into(h: &mut H, label: &str, text: &str) {
+    h.get_by_label(label).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.get_by_label(label).type_text(text);
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}
+
+/// +CP1's panel layout page open with one device of +CP1.
+fn panel_page() -> (H, String) {
+    let mut h = shell();
+    let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
+    run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
+    let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
+    (h, page)
+}
+
+/// Select every handle of panel item `item` on the open page.
+fn select_item(h: &mut H, item: &str) {
+    let id = ecad_model::PanelItemId::parse(item).unwrap();
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let handles = p
+        .read(&mut t.cad.session, |p, _| {
+            let page = p.active_page().unwrap();
+            p.pages[&page].map.panel_handles(ecad_engine::panel::draw::PanelObject::Item(id))
+        })
+        .unwrap();
+    assert!(!handles.is_empty());
+    h.state_mut().cad.session.set_selection(handles);
+    h.run_steps(4);
+}
+
+#[test]
+fn the_enclosure_section_edits_its_size_door_and_scale_one_transaction_each() {
+    let (mut h, _) = panel_page();
+    assert!(h.query_by_label(&section_name(ENCLOSURE)).is_some(), "Enclosure with nothing selected");
+    assert_eq!(h.query_by_label(panel_page::LOCATION).map(|_| ()), Some(()));
+    let before = head(&mut h);
+    type_into(&mut h, &format!("{}.0", panel_page::SIZE), "700");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let d = doc(&mut h);
+    let e = d.enclosures().values().next().unwrap();
+    assert_eq!(e.size.width.0, 700.0);
+    // The door off, then the scale.
+    h.get_by_label(panel_page::DOOR).click();
+    h.run_steps(4);
+    assert!(doc(&mut h).enclosures().values().next().unwrap().door.is_none(), "the door taken away");
+    assert_eq!(head(&mut h), before + 2);
+    // A size that does not read is refused in words and writes nothing.
+    type_into(&mut h, &format!("{}.1", panel_page::SIZE), "tall");
+    assert_eq!(head(&mut h), before + 2, "nothing written");
+    assert!(h.state().settings.panel_tab.error.is_some(), "the refusal is shown");
+}
+
+#[test]
+fn a_selected_rail_and_trunking_run_show_their_sections() {
+    let (mut h, _) = panel_page();
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &rail);
+    assert!(h.query_by_label(&section_name(RAIL)).is_some(), "the Rail section");
+    let before = head(&mut h);
+    type_into(&mut h, "ecad.panel.rail.length", "400");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let d = doc(&mut h);
+    let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&rail).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Rail { length, .. } if length.0 == 400.0));
+
+    let run_id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &run_id);
+    assert!(h.query_by_label(&section_name(TRUNKING)).is_some(), "the Trunking section");
+    assert!(h.query_by_label(panel_page::FILL).is_some(), "its fill");
+    h.get_by_label("ecad.panel.trunking.type.closed").click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&run_id).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Trunking { style: ecad_model::objects::panel::TrunkingStyle::Closed, .. }));
+}
+
+#[test]
+fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
+    let mut h = shell();
+    let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
+    run(&mut h, "setprop", json!({"device": k["device"], "key": "size", "value": "45x90x75"}));
+    run(&mut h, "setprop", json!({"device": k["device"], "key": "mounting", "value": "rail"}));
+    let d = doc(&mut h);
+    let id = ecad_model::DeviceId::parse(k["device"].as_str().unwrap()).unwrap();
+    let devices = std::collections::BTreeSet::from([id]);
+    let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &devices, None);
+    let sheet: Vec<(&str, &str)> = s
+        .rows
+        .iter()
+        .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
+        .map(|r| (r.key.as_str(), r.value.as_str()))
+        .collect();
+    // A coil: its own current is its control power, so no supply current; a load, so a diversity group.
+    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("dissipation", ""), ("climate", ""), ("diversity_group", "")]);
+}
+
+/// A power supply's fold shows the power rows that apply to a source (follows "Current" in
+/// `docs/user/power.md`), each as `setprop` takes it.
+#[test]
+fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
+    let mut h = shell();
+    let g = run(&mut h, "place", json!({"symbol": "psu", "at": [100, 100]}));
+    for (k, v) in [("peak_limit", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")] {
+        run(&mut h, "setprop", json!({"device": g["device"], "key": k, "value": v}));
+    }
+    let id = ecad_model::DeviceId::parse(g["device"].as_str().unwrap()).unwrap();
+    let rows = |h: &mut H| -> Vec<(String, String)> {
+        let d = doc(h);
+        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([id]), None);
+        s.rows
+            .iter()
+            .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
+            .skip(3)
+            .map(|r| (r.key.clone(), r.value.clone()))
+            .collect()
+    };
+    let want =
+        [("dissipation", ""), ("supply_current", ""), ("peak_current", ""), ("peak_limit", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
+    assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
+    run(&mut h, "setprop", json!({"device": g["device"], "key": "dissipation", "value": "12 W"}));
+    assert_eq!(rows(&mut h)[0], ("dissipation".to_string(), "12".to_string()));
+}
+
+/// A value that is not a number is refused in words and writes nothing; it is never taken as 0.
+#[test]
+fn a_rail_start_that_is_not_a_number_is_refused_not_taken_as_zero() {
+    let (mut h, _) = panel_page();
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &rail);
+    let before = head(&mut h);
+    type_into(&mut h, "ecad.panel.rail.from.0", "abc");
+    assert_eq!(head(&mut h), before, "nothing written");
+    let error = h.state().settings.panel_tab.error.clone().unwrap_or_default();
+    assert!(error.contains("is a number in mm"), "{error}");
+    let d = doc(&mut h);
+    let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&rail).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Rail { from, .. } if from.x.0 == 20.0 && from.y.0 == 600.0));
+}
+
+/// A trunking run's Size is a choice of the standard's sizes; picking one is one transaction.
+#[test]
+fn a_trunking_size_is_picked_from_the_standards_sizes() {
+    let (mut h, _) = panel_page();
+    let id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &id);
+    let sizes = ecad_electrical::defaults::panel::sizes(&doc(&mut h));
+    assert!(sizes.len() > 1, "{sizes:?}");
+    let (w, d) = sizes[1];
+    let before = head(&mut h);
+    h.get_by_label("ecad.panel.trunking.size").click();
+    h.run_steps(3);
+    h.get_by_label(&format!("{w} \u{d7} {d}")).click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let doc = doc(&mut h);
+    let it = &doc.panel_items()[&ecad_model::PanelItemId::parse(&id).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Trunking { width, depth, .. } if width.0 == w && depth.0 == d));
+}
+
+/// The panel layout rows reach Checks (Project) once there is something to say: devices placed past a short
+/// rail's end, overlapping it and with no size; a placed device of +CP1 is in +CP1, so no row says otherwise.
+#[test]
+fn checks_lists_the_panel_rows_of_placed_devices() {
+    use ecad_electrical::checks::Kind;
+    let (mut h, page) = panel_page();
+    let k2 = run(&mut h, "place", json!({"symbol": "coil", "at": [160, 100]}));
+    run(&mut h, "setprop", json!({"device": k2["device"], "key": "location", "value": "+CP1"}));
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
+    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.run_steps(6);
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
+    let devices: Vec<String> = doc(&mut h).devices().keys().map(|k| k.hex()).collect();
+    for (i, d) in devices.iter().enumerate() {
+        run(&mut h, "placefootprint", json!({"device": d, "page": page, "at": [30 + i * 5, 600], "rail": rail}));
+    }
+    h.run_steps(6);
+    let kinds: Vec<Kind> = h.state().panel.checks.rows().iter().map(|r| r.check.kind).collect();
+    for k in [Kind::RailFull, Kind::RailOverlap, Kind::NoSize] {
+        assert!(kinds.contains(&k), "{k:?} in {kinds:?}");
+    }
+    assert!(!kinds.contains(&Kind::LocationUnused), "placed on +CP1's page, they are in +CP1: {kinds:?}");
+}
+
+/// The Enclosure section's W × H × D boxes each have room for their value: `600  800  250 mm`, nothing cut off.
+#[test]
+fn the_enclosure_size_boxes_show_their_whole_values() {
+    let (mut h, _) = panel_page();
+    let e = doc(&mut h).enclosures().values().next().unwrap().clone();
+    let values = [e.size.width.0, e.size.height.0, e.size.depth.0];
+    for (k, v) in values.iter().enumerate() {
+        let field = h.get_by_label(&format!("{}.{k}", panel_page::SIZE)).rect();
+        let text = format!("{v}");
+        let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
+        let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
+        assert!(field.width() >= need, "box {k} is {} wide for {text} ({need})", field.width());
+    }
+}
