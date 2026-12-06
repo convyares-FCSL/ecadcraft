@@ -60,6 +60,8 @@ command ids use the same words.
   WebAssembly glue in `ecad/plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
   no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
   denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
+- `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
+  nothing beyond `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call `tr!` depend on it.
 
 ## 3. Layer purposes
 
@@ -277,6 +279,13 @@ As in [`layout.md`](layout.md), and:
 - The window's own state (shell layout, each page's zoom, a cable's traditional or fan view) is kept outside the
   `.ecad` file and is never a transaction.
 - Sheet text sizes are cap heights. Print is mono by default, with the colour code in the wire label.
+- On-screen text is read by **stable message id** from JSON catalogs in `ecad-app/locales/` (`en.json` is the
+  source; `fr.json` and `de.json` beside it), through `tr!`, which checks each id and its placeholders while the
+  app compiles. New messages go in one `locales/pending/` file per pull request; `cargo xtask i18n fold-pending`
+  folds them in by hand on `dev`. Each translation's status (draft or checked) is kept in a sidecar file, with the
+  English it was made from, so a changed English shows the translation as stale. ECAD keeps its own catalogs in
+  this repository; CADCraft keeps its TSV catalogs, and ECAD's translations reach CADCraft's lookup through its
+  overlay hook.
 
 ## 19. Views and update maps
 

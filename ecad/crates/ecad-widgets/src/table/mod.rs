@@ -24,7 +24,7 @@ pub(crate) mod view_model;
 
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
-pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width};
+pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width, Words};
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
 
@@ -371,7 +371,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows shown, as CSV (the toolbar's Export CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
-        export::csv(src, src.columns(), &keys)
+        export::csv(src, src.columns(), &keys, self.view.words())
     }
 
     /// The toolbar: search, chips, group, export, the row count.
@@ -406,6 +406,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if !self.built {
             self.update(src, Changed::All);
         }
+        self.view.set_words(src, Words::shown(ui.ctx()));
         if self.toolbar {
             self.show_toolbar(ui, src, &mut out);
         }
@@ -452,6 +453,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
         let s = crate::SHELL;
         let cols = src.columns().to_vec();
+        // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
+        // so a longer heading in another language is not cut off.
+        let heading = |c: &Column| {
+            let title = crate::i18n::t(ui.ctx(), c.title);
+            let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(s.text_2));
+            (g.size().x + 2.0 * space::M + size::ICON).ceil()
+        };
+        let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut builder = egui_extras::TableBuilder::new(ui)
             .id_salt(self.id)
@@ -460,10 +469,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
-        for c in &cols {
+        for (c, start) in cols.iter().zip(&starts) {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
-                Width::Initial(w) => egui_extras::Column::initial(w).at_least(space::XXL).resizable(true).clip(true),
+                Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
                 Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).clip(true),
             });
         }
@@ -594,7 +603,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("row", k)));
                                     // The label is made only when accessibility asks for it.
-                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k)));
+                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
                                     row_resp = Some(resp);
                                 }
                                 let hovered = row_resp.as_ref().is_some_and(Response::contains_pointer);

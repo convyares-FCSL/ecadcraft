@@ -3,9 +3,9 @@
 use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
-use cadcraft_ui_egui::i18n;
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
+use ecad_text_macros::tr;
 use eframe::egui::{self};
 
 impl App {
@@ -137,13 +137,15 @@ impl App {
         match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
                 let marked = if flagged == 1 {
-                    i18n::t("1 cell marked ?").to_string()
+                    tr!("reports.windows.n1_cell_marked").to_string()
                 } else {
-                    i18n::format("{flagged} cells marked ?", &[("flagged", flagged.to_string())])
+                    tr!("reports.windows.flagged_cells_marked", flagged = flagged.to_string())
                 };
-                let m = i18n::format(
-                    "Wrote {count} rows to {path} ({marked}).",
-                    &[("count", t.rows.len().to_string()), ("path", path.to_string()), ("marked", marked.to_string())],
+                let m = tr!(
+                    "reports.windows.wrote_count_rows_to_path_marked",
+                    count = t.rows.len().to_string(),
+                    path = path.to_string(),
+                    marked = marked.to_string()
                 );
                 r.note = Some(m.clone());
                 r.export = None;

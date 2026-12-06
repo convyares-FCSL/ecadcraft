@@ -52,7 +52,7 @@ pub mod tool_strip;
 pub mod top_bar;
 pub(crate) mod wheel;
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use cadcraft_ui_egui::Embedding;
@@ -108,8 +108,8 @@ impl ListsView {
     /// Its name in the Project workspace's tab strip.
     pub fn label(self) -> &'static str {
         match self {
-            ListsView::Devices => i18n::t(LISTS_DEVICES),
-            ListsView::TerminalBlocks => i18n::t(LISTS_TERMINAL_STRIPS),
+            ListsView::Devices => crate::text::label(LISTS_DEVICES),
+            ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
             ListsView::Plc => LISTS_PLC,
             ListsView::Wires => i18n::t(LISTS_WIRES),
             ListsView::Cables => i18n::t(LISTS_CABLES),
@@ -204,7 +204,7 @@ pub struct Shell {
 
 impl std::fmt::Debug for Shell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(i18n::t("Shell")).field("state", &self.state).finish_non_exhaustive()
+        f.debug_struct(tr!("shell.shell")).field("state", &self.state).finish_non_exhaustive()
     }
 }
 
@@ -351,7 +351,7 @@ impl App {
         (self.developer.open, self.shell.state.text_panel) = (open, open);
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
-        let slots = layout(ui.max_rect(), &self.shell.state);
+        let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);

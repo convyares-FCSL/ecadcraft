@@ -14,7 +14,7 @@
 //! selected row once per change count, never per frame.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use std::collections::BTreeMap;
 
@@ -109,14 +109,14 @@ impl CatalogueSource {
     /// An empty source of `catalogue`.
     pub fn new(catalogue: &'static Catalogue) -> Self {
         let mut cols = vec![
-            Column::read(NAME.0, i18n::t("Name"), Width::Initial(170.0)),
-            Column::read(LAYER.0, i18n::t("Layer"), Width::Initial(110.0)).groupable(),
+            Column::read(NAME.0, tr!("history.panel.name"), Width::Initial(170.0)),
+            Column::read(LAYER.0, tr!("settings.style_catalogues.layer"), Width::Initial(110.0)).groupable(),
         ];
         for (i, f) in catalogue.fields.iter().enumerate() {
             let id = FIRST_FIELD.saturating_add(u16::try_from(i).unwrap_or(u16::MAX - FIRST_FIELD));
             cols.push(Column::read(id, f.label, Width::Initial(95.0)));
         }
-        cols.push(Column::read(Self::used_col(catalogue).0, i18n::t("Used by"), Width::Remainder));
+        cols.push(Column::read(Self::used_col(catalogue).0, tr!("settings.style_catalogues.used_by"), Width::Remainder));
         Self { catalogue, cols, keys: Vec::new(), rows: Vec::new(), used: None }
     }
 
@@ -209,7 +209,7 @@ impl TableSource for CatalogueSource {
         }
     }
 
-    fn row_label(&self, key: u16) -> String {
+    fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(usize::from(key)).map(|r| format!("{} {} ({})", self.catalogue.catalogue, r.name, r.layer.badge())).unwrap_or_default()
     }
 
@@ -288,16 +288,16 @@ pub fn detail(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Detail {
 /// `31 objects use 24 V DC. Colour BU → RD.`: what a change does, said first.
 pub fn consequence(cat: &Catalogue, d: &Detail, field: &str, from: &str, to: &str) -> String {
     let noun = match cat.catalogue {
-        ecad_model::StyleCatalogue::Text => i18n::t("texts' owners"),
-        ecad_model::StyleCatalogue::Location => i18n::t("location boxes"),
+        ecad_model::StyleCatalogue::Text => tr!("settings.style_catalogues.texts_owners"),
+        ecad_model::StyleCatalogue::Location => tr!("settings.style_catalogues.location_boxes"),
         ecad_model::StyleCatalogue::Frame => "pages",
         ecad_model::StyleCatalogue::Wire => "wires",
         _ => "objects",
     };
     let label = cat.field(field).map_or(field, |f| f.label);
     let who = match d.users.0 {
-        1 => i18n::format("1 of the {noun} uses {name}", &[("noun", noun.to_string()), ("name", d.name.to_string())]),
-        n => i18n::format("{n} {noun} use {name}", &[("n", n.to_string()), ("noun", noun.to_string()), ("name", d.name.to_string())]),
+        1 => tr!("settings.style_catalogues.n1_of_the_noun_uses_name", noun = noun.to_string(), name = d.name.to_string()),
+        n => tr!("settings.style_catalogues.n_noun_use_name", n = n.to_string(), noun = noun.to_string(), name = d.name.to_string()),
     };
     format!("{who}. {label} {from} → {to}.")
 }
@@ -355,8 +355,8 @@ pub(crate) fn show_detail(
     ui.add_space(ecad_widgets::tokens::space::S);
     if d.has_standard {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(i18n::t("Change at")).small());
-            for (on, word) in [(false, i18n::t("Project")), (true, i18n::t("Standard"))] {
+            ui.label(RichText::new(tr!("settings.style_catalogues.change_at")).small());
+            for (on, word) in [(false, tr!("inspector.checks_tab.project")), (true, tr!("library.browser.standard"))] {
                 let name = format!("{DETAIL}.level.{}", word.to_lowercase());
                 let r = ui.selectable_label(st.at_standard == on, word);
                 r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, writable, st.at_standard == on, &name));
@@ -366,21 +366,17 @@ pub(crate) fn show_detail(
             }
         });
     } else {
-        ui.label(RichText::new(i18n::t("Standard level: make a standard to change it.")).small().weak());
+        ui.label(RichText::new(tr!("settings.style_catalogues.standard_level_make_a_standard_to")).small().weak());
     }
     egui::Grid::new(("ecad.standards.style.fields", cat.catalogue)).num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
         for f in &d.fields {
             ui.label(RichText::new(f.label).small());
-            let chain = i18n::format(
-                "Built-in {builtin}{standard}{project}",
-                &[
-                    ("builtin", f.builtin.to_string()),
-                    (
-                        "standard",
-                        (f.standard.as_ref().map_or(String::new(), |v| i18n::format(" → Standard {v}", &[("v", v.to_string())]))).to_string(),
-                    ),
-                    ("project", (f.project.as_ref().map_or(String::new(), |v| i18n::format(" → Project {v}", &[("v", v.to_string())]))).to_string()),
-                ],
+            let chain = tr!(
+                "settings.style_catalogues.built_in_builtin_standard_project",
+                builtin = f.builtin.to_string(),
+                standard =
+                    (f.standard.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.standard_v", v = v.to_string()))).to_string(),
+                project = (f.project.as_ref().map_or(String::new(), |v| tr!("settings.style_catalogues.project_v", v = v.to_string()))).to_string()
             );
             ui.label(RichText::new(chain).small().weak());
             let name = format!("{DETAIL}.field.{}", f.key);
@@ -394,7 +390,7 @@ pub(crate) fn show_detail(
             let at_level = if level == StyleLayer::Standard { &f.standard } else { &f.project };
             ui.horizontal(|ui| {
                 let apply = editing && st.edit.trim() != f.current;
-                if ui.add_enabled(writable && apply, egui::Button::new(i18n::t("Apply")).small()).widget_info_named(APPLY).clicked() {
+                if ui.add_enabled(writable && apply, egui::Button::new(tr!("settings.standards.apply")).small()).widget_info_named(APPLY).clicked() {
                     let value = FieldParam::of_text(st.edit.trim());
                     let fields = BTreeMap::from([(f.key.to_string(), Some(value))]);
                     out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
@@ -402,7 +398,7 @@ pub(crate) fn show_detail(
                 }
                 if at_level.is_some() {
                     let reset = format!("{DETAIL}.reset.{}.{}", level.word(), f.key);
-                    let r = ui.add_enabled(writable, egui::Button::new(i18n::t("Reset")).small());
+                    let r = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset")).small());
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, &reset));
                     if r.clicked() {
                         let fields = BTreeMap::from([(f.key.to_string(), None)]);
@@ -415,31 +411,33 @@ pub(crate) fn show_detail(
     });
     ui.add_space(ecad_widgets::tokens::space::S);
     ui.label(
-        RichText::new(i18n::format(
-            "Used by {users} ({users2})",
-            &[
-                ("users", d.users.0.to_string()),
-                ("users2", (if d.users.1.is_empty() { i18n::t("none of their own") } else { &d.users.1 }).to_string()),
-            ],
+        RichText::new(tr!(
+            "settings.style_catalogues.used_by_users_users2",
+            users = d.users.0.to_string(),
+            users2 = (if d.users.1.is_empty() { tr!("settings.style_catalogues.none_of_their_own") } else { &d.users.1 }).to_string()
         ))
         .small(),
     );
     // New style from this, Rename, Delete…, Promote.
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(writable, egui::Button::new(i18n::t("New style from this")).small()).widget_info_named(NEW).clicked() {
-            st.name = Some((true, i18n::format("{name} copy", &[("name", d.name.to_string())])));
+        if ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.new_style_from_this")).small()).widget_info_named(NEW).clicked()
+        {
+            st.name = Some((true, tr!("settings.style_catalogues.name_copy", name = d.name.to_string())));
         }
         let own = !d.id.is_builtin();
-        if own && ui.add_enabled(writable, egui::Button::new(i18n::t("Rename")).small()).widget_info_named(RENAME).clicked() {
+        if own && ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename")).small()).widget_info_named(RENAME).clicked() {
             st.name = Some((false, d.name.clone()));
         }
-        if own && ui.add_enabled(writable, egui::Button::new(i18n::t("Delete…")).small()).widget_info_named(DELETE).clicked() {
+        if own && ui.add_enabled(writable, egui::Button::new(tr!("settings.pages.delete")).small()).widget_info_named(DELETE).clicked() {
             st.replace = Some(others.first().map(|o| o.0.clone()).unwrap_or_default());
         }
         if own
             && d.has_standard
             && d.layer == Layer::Project
-            && ui.add_enabled(writable, egui::Button::new(i18n::t("Promote to standard")).small()).widget_info_named(PROMOTE).clicked()
+            && ui
+                .add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard")).small())
+                .widget_info_named(PROMOTE)
+                .clicked()
         {
             out.push(run::<Promote>(&PromoteParams { key: None, catalogue: Some(cat.catalogue), id: Some(d.id.text()), name: None }));
         }
@@ -451,7 +449,7 @@ pub(crate) fn show_detail(
         ui.horizontal(|ui| {
             let name = format!("{DETAIL}.name");
             let r = TextEntry::new(text, &name).width(NAME_WIDTH).show(ui);
-            go = ui.small_button(if is_new { i18n::t("Add") } else { i18n::t("Rename") }).clicked()
+            go = ui.small_button(if is_new { tr!("plc.card_editor.add") } else { tr!("commands.actions.rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.small_button(i18n::t("Cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
@@ -471,9 +469,9 @@ pub(crate) fn show_detail(
         let users = d.users.1.clone();
         ui.label(
             RichText::new(if users.is_empty() {
-                i18n::format("Delete {name}?", &[("name", d.name.to_string())])
+                tr!("settings.style_catalogues.delete_name", name = d.name.to_string())
             } else {
-                i18n::format("{users} use {name}. Replace with:", &[("users", users.to_string()), ("name", d.name.to_string())])
+                tr!("settings.style_catalogues.users_use_name_replace_with", users = users.to_string(), name = d.name.to_string())
             })
             .small(),
         );

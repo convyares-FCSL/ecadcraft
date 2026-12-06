@@ -3,9 +3,9 @@
 use crate::AppError;
 use crate::pages::preview::Preview;
 use crate::shell::app::*;
-use cadcraft_ui_egui::i18n;
 use ecad_engine::ProjectError;
 use ecad_model::PageId;
+use ecad_text_macros::tr;
 use eframe::egui::{self};
 
 impl App {
@@ -15,7 +15,7 @@ impl App {
         let rv = p.read(&mut self.cad.session, |p, _| p.display.revision_view.clone()).ok().flatten();
         let Some(rv) = rv else { return };
         let mut v = Preview::new(page, None, None);
-        v.revision = Some((rv.doc.clone(), i18n::format("Rev {rev}", &[("rev", rv.rev.to_string())])));
+        v.revision = Some((rv.doc.clone(), tr!("pages.page_preview.rev_rev", rev = rv.rev.to_string())));
         if let Some(r) = self.cad.canvas.rect {
             v.place(r);
         }
@@ -30,8 +30,8 @@ impl App {
             return;
         }
         if self.panel.active == Some(page) {
-            self.panel.note = Some(i18n::t(crate::pages::project_panel::ALREADY_SHOWN).into());
-            self.cad.session.echo(i18n::t(crate::pages::project_panel::ALREADY_SHOWN));
+            self.panel.note = Some(crate::text::label(crate::pages::project_panel::ALREADY_SHOWN).into());
+            self.cad.session.echo(crate::text::label(crate::pages::project_panel::ALREADY_SHOWN));
             return;
         }
         let mut v = Preview::new(page, None, None);
@@ -84,7 +84,7 @@ impl App {
         let Some(v) = &mut self.dialogs.preview else { return };
         if !v.update(&project, &mut self.cad.session) {
             self.dialogs.preview = None;
-            self.cad.session.echo(i18n::t("The previewed page no longer exists."));
+            self.cad.session.echo(tr!("pages.page_preview.the_previewed_page_no_longer_exists"));
             return;
         }
         if self.panel.active == Some(v.page) && v.revision.is_none() {

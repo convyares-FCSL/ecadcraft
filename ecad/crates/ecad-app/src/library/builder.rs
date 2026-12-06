@@ -7,9 +7,9 @@
 //!
 //! The draft is drawn and edited here; nothing reaches the project until Save.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::geometry::units::Radians;
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
+use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
@@ -86,16 +86,16 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => i18n::t("Select"),
-            Tool::Line => i18n::t("Line"),
-            Tool::Polyline => i18n::t("Polyline"),
-            Tool::Rectangle => i18n::t("Rectangle"),
-            Tool::Circle => i18n::t("Circle"),
-            Tool::Arc => i18n::t("Arc"),
-            Tool::Text => i18n::t("Text"),
-            Tool::Point => i18n::t("Connection point"),
-            Tool::Slot => i18n::t("Text slot"),
-            Tool::Origin => i18n::t("Origin"),
+            Tool::Select => tr!("commands.actions.select"),
+            Tool::Line => tr!("commands.actions.line"),
+            Tool::Polyline => tr!("commands.actions.polyline"),
+            Tool::Rectangle => tr!("commands.actions.rectangle"),
+            Tool::Circle => tr!("commands.actions.circle"),
+            Tool::Arc => tr!("commands.actions.arc"),
+            Tool::Text => tr!("commands.actions.text"),
+            Tool::Point => tr!("library.builder.connection_point"),
+            Tool::Slot => tr!("library.builder.text_slot"),
+            Tool::Origin => tr!("library.builder.origin"),
         }
     }
 
@@ -217,7 +217,7 @@ impl Builder {
     /// Pick a tool: what was being drawn is dropped.
     pub fn set_tool(&mut self, tool: Tool) {
         if self.draft.fixed_drawing() && (tool.is_draw() || tool == Tool::Text || tool == Tool::Point || tool == Tool::Origin) {
-            self.at_cursor = Some((i18n::t("A promoted drawing keeps its shapes and points; add slots and details here.").into(), Pt::new(0.0, 0.0)));
+            self.at_cursor = Some((tr!("library.builder.a_promoted_drawing_keeps_its_shapes").into(), Pt::new(0.0, 0.0)));
             return;
         }
         self.tool = tool;
@@ -256,39 +256,37 @@ impl Builder {
         let n = self.pending.len();
         match self.tool {
             Tool::Select => match self.selected {
-                Some(Picked::Slot(_)) => i18n::t("Drag to move the slot; R turns it 90°, H and V step its alignment; Delete removes it.").into(),
-                Some(_) => i18n::t("Drag to move it; Delete removes it.").into(),
-                None => i18n::t("Click a shape, point or slot to select it.").into(),
+                Some(Picked::Slot(_)) => tr!("library.builder.drag_to_move_the_slot_r").into(),
+                Some(_) => tr!("library.builder.drag_to_move_it_delete_removes").into(),
+                None => tr!("library.builder.click_a_shape_point_or_slot").into(),
             },
-            Tool::Line if n == 0 => i18n::t("Line: click where it starts.").into(),
-            Tool::Line => i18n::t("Line: click where it ends (Esc stops).").into(),
-            Tool::Polyline if n == 0 => i18n::t("Polyline: click where it starts.").into(),
-            Tool::Polyline => i18n::t("Polyline: click the next corner; Enter or right-click finishes.").into(),
-            Tool::Rectangle if n == 0 => i18n::t("Rectangle: click a corner.").into(),
-            Tool::Rectangle => i18n::t("Rectangle: click the opposite corner.").into(),
-            Tool::Circle if n == 0 => i18n::t("Circle: click its centre.").into(),
-            Tool::Circle => i18n::t("Circle: click a point on it.").into(),
-            Tool::Arc if n == 0 => i18n::t("Arc: click its centre.").into(),
-            Tool::Arc if n == 1 => i18n::t("Arc: click where it starts.").into(),
-            Tool::Arc => i18n::t("Arc: click where it ends (counter-clockwise).").into(),
-            Tool::Text => i18n::t("Text: click where it starts, then type.").into(),
+            Tool::Line if n == 0 => tr!("library.builder.line_click_where_it_starts").into(),
+            Tool::Line => tr!("library.builder.line_click_where_it_ends_esc").into(),
+            Tool::Polyline if n == 0 => tr!("library.builder.polyline_click_where_it_starts").into(),
+            Tool::Polyline => tr!("library.builder.polyline_click_the_next_corner_enter").into(),
+            Tool::Rectangle if n == 0 => tr!("library.builder.rectangle_click_a_corner").into(),
+            Tool::Rectangle => tr!("library.builder.rectangle_click_the_opposite_corner").into(),
+            Tool::Circle if n == 0 => tr!("library.builder.circle_click_its_centre").into(),
+            Tool::Circle => tr!("library.builder.circle_click_a_point_on_it").into(),
+            Tool::Arc if n == 0 => tr!("library.builder.arc_click_its_centre").into(),
+            Tool::Arc if n == 1 => tr!("library.builder.arc_click_where_it_starts").into(),
+            Tool::Arc => tr!("library.builder.arc_click_where_it_ends_counter").into(),
+            Tool::Text => tr!("library.builder.text_click_where_it_starts_then").into(),
             Tool::Point => match &self.entry {
                 Some((Entry::Label(i), _)) => {
                     let key = self.draft.shape.points.get(*i).map_or(String::new(), |p| p.key.to_string());
-                    i18n::format("Adds point {key}. Label? (Enter keeps none)", &[("key", key.to_string())])
+                    tr!("library.builder.adds_point_key_label_enter_keeps", key = key.to_string())
                 }
-                _ => i18n::format(
-                    "Adds point {draft}. Click on the {grid} mm grid.",
-                    &[
-                        ("draft", self.draft.next_point_key().to_string()),
-                        ("grid", draft::fmt_mm(ecad_electrical::symbols::graphics::POINT_GRID_MM).to_string()),
-                    ],
+                _ => tr!(
+                    "library.builder.adds_point_draft_click_on_the",
+                    draft = self.draft.next_point_key().to_string(),
+                    grid = draft::fmt_mm(ecad_electrical::symbols::graphics::POINT_GRID_MM).to_string()
                 ),
             },
             Tool::Slot => {
-                i18n::format("Text slot: click where the {slot_text} goes.", &[("slot_text", (draft::slot_label(&self.slot_text)).to_string())])
+                tr!("library.builder.text_slot_click_where_the_slot", slot_text = (draft::slot_label(&self.slot_text)).to_string())
             }
-            Tool::Origin => i18n::t("Origin: click the symbol's base point.").into(),
+            Tool::Origin => tr!("library.builder.origin_click_the_symbol_s_base").into(),
         }
     }
 
@@ -966,21 +964,23 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     // The card at the top left: what is being made, where from, and Back.
     let (title, crumb) = match &b.draft.source {
         draft::Source::Edit { version, builtin, .. } => (
-            i18n::format("Editing {draft}", &[("draft", b.draft.shown_name().to_string())]),
+            tr!("library.builder.editing_draft", draft = b.draft.shown_name().to_string()),
             if *builtin {
-                i18n::t("A built-in: your edit is saved as a project copy that remembers where it came from.").to_string()
+                tr!("library.builder.a_built_in_your_edit_is").to_string()
             } else {
-                i18n::format("Library ▸ {draft} v{version}", &[("draft", b.draft.shown_name().to_string()), ("version", version.to_string())])
+                tr!("library.builder.library_draft_v_version", draft = b.draft.shown_name().to_string(), version = version.to_string())
             },
         ),
         draft::Source::Make { page_number, .. } => (
-            i18n::t("Make symbol from a selection").to_string(),
-            i18n::format("From page {page_number}. Nothing is applied until you save.", &[("page_number", page_number.to_string())]),
+            tr!("library.builder.make_symbol_from_a_selection").to_string(),
+            tr!("library.builder.from_page_page_number_nothing_is", page_number = page_number.to_string()),
         ),
         draft::Source::Promote { tag, .. } => {
-            (i18n::t("Make symbol").to_string(), i18n::format("From the drawing of {tag}; its IDs and wires are kept.", &[("tag", tag.to_string())]))
+            (tr!("commands.actions.make_symbol").to_string(), tr!("library.builder.from_the_drawing_of_tag_its", tag = tag.to_string()))
         }
-        draft::Source::New => (i18n::t("New symbol").to_string(), i18n::format("Library ▸ {draft}", &[("draft", b.draft.shown_name().to_string())])),
+        draft::Source::New => {
+            (tr!("commands.actions.new_symbol").to_string(), tr!("library.builder.library_draft", draft = b.draft.shown_name().to_string()))
+        }
     };
     let back = matches!(b.draft.source, draft::Source::Make { .. } | draft::Source::Promote { .. })
         || matches!(&b.draft.source, draft::Source::Edit { rep: Some(_), .. });
@@ -1002,8 +1002,11 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                     );
                     if back {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let r =
-                                ui.add(ecad_widgets::prim::Button::new(i18n::t("Back to the page")).kind(ecad_widgets::prim::Kind::Quiet).small());
+                            let r = ui.add(
+                                ecad_widgets::prim::Button::new(tr!("library.builder.back_to_the_page"))
+                                    .kind(ecad_widgets::prim::Kind::Quiet)
+                                    .small(),
+                            );
                             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, BACK));
                             if r.clicked() {
                                 acts.push(Act::Back);
@@ -1019,7 +1022,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     });
     let head = Rect::from_min_size(pos2(card.left(), card_resp.inner.bottom() + space::XS), vec2(card.width(), 0.0));
     // The grid's words at the top right.
-    let words = i18n::format("Grid {GRID_MM} mm · drawn at print size, so 1 square is {GRID_MM} mm on paper", &[("GRID_MM", GRID_MM.to_string())]);
+    let words = tr!("library.builder.grid_grid_mm_mm_drawn_at", GRID_MM = GRID_MM.to_string());
     let g = p.layout_no_wrap(words, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::SMALL.size), c32(shell.text_2));
     let pill = Rect::from_min_size(
         pos2(rect.right() - space::L - g.size().x - 2.0 * space::M, rect.top() + space::L),
@@ -1051,12 +1054,12 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         let r = p.text(
             rect.center() + vec2(0.0, HINT_CARD.y),
             Align2::CENTER_CENTER,
-            i18n::t(EMPTY_HINT),
+            crate::text::label(EMPTY_HINT),
             ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::LEAD.size),
             c32(shell.text_3),
         );
         ui.interact(r, egui::Id::unique(HINT), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, i18n::t(EMPTY_HINT)));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(EMPTY_HINT)));
     }
 
     // Typing in place: a text, or a point's label.
@@ -1066,7 +1069,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     });
     let entry_q = entry_at.map(|at| b.to_screen(rect, at) + vec2(RING_PX, -ENTRY_RISE));
     if let (Some((e, text)), Some(q)) = (&mut b.entry, entry_q) {
-        let placeholder = if matches!(e, Entry::Label(_)) { i18n::t("Label?") } else { i18n::t("Text") };
+        let placeholder = if matches!(e, Entry::Label(_)) { tr!("library.builder.label") } else { tr!("commands.actions.text") };
         let mut done = None;
         egui::Area::new(egui::Id::unique(ENTRY)).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
             let r = TextEntry::new(text, ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
@@ -1097,11 +1100,11 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let what = match &o {
-                        Offer::Point { .. } => i18n::t("Connection point").to_string(),
-                        Offer::Slot { text, .. } => i18n::format("Tag slot for \"{text}\"", &[("text", text.to_string())]),
+                        Offer::Point { .. } => tr!("library.builder.connection_point").to_string(),
+                        Offer::Slot { text, .. } => tr!("library.builder.tag_slot_for_text", text = text.to_string()),
                     };
                     ui.label(egui::RichText::new(what).small());
-                    let a = ui.add(ecad_widgets::prim::Button::new(i18n::t("Accept")).small());
+                    let a = ui.add(ecad_widgets::prim::Button::new(tr!("library.builder.accept")).small());
                     a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.offer.{i}.accept")));
                     if a.clicked() {
                         if let Err(e) = b.draft.accept(i) {
@@ -1109,7 +1112,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                         }
                         b.selected = None;
                     }
-                    let s = ui.add(ecad_widgets::prim::Button::new(i18n::t("Skip")).kind(ecad_widgets::prim::Kind::Quiet).small());
+                    let s = ui.add(ecad_widgets::prim::Button::new(tr!("library.builder.skip")).kind(ecad_widgets::prim::Kind::Quiet).small());
                     s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.offer.{i}.skip")));
                     if s.clicked() {
                         b.draft.delete(Picked::Offer(i));
@@ -1126,19 +1129,16 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(card.width() - 20.0);
-                ui.label(i18n::format(
-                    "This copy shows v{shown}; v{newest_seq} is newer.",
-                    &[("shown", a.shown.to_string()), ("newest_seq", a.newest_seq.to_string())],
-                ));
+                ui.label(tr!("library.builder.this_copy_shows_v_shown_v", shown = a.shown.to_string(), newest_seq = a.newest_seq.to_string()));
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
-                    let n = ui.add(ecad_widgets::prim::Button::new(&i18n::format("Edit v{newest_seq}", &[("newest_seq", a.newest_seq.to_string())])));
+                    let n = ui.add(ecad_widgets::prim::Button::new(&tr!("library.builder.edit_v_newest_seq", newest_seq = a.newest_seq.to_string())));
                     n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VERSION_NEWEST));
                     if n.clicked() {
                         acts.push(Act::EditVersion(a.newest));
                     }
                     let s = ui.add(
-                        ecad_widgets::prim::Button::new(&i18n::format("Edit v{shown}", &[("shown", a.shown.to_string())]))
+                        ecad_widgets::prim::Button::new(&tr!("library.builder.edit_v_shown", shown = a.shown.to_string()))
                             .kind(ecad_widgets::prim::Kind::Quiet),
                     );
                     s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VERSION_SHOWN));
@@ -1179,7 +1179,14 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
     let mut y = rect.top() + space::S;
     let tools = [Tool::Select, b.draw_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin];
-    let words = [i18n::t("Select"), i18n::t("Draw"), i18n::t("Text"), i18n::t("Point"), i18n::t("Slot"), i18n::t("Origin")];
+    let words = [
+        tr!("commands.actions.select"),
+        tr!("commands.actions.draw"),
+        tr!("commands.actions.text"),
+        tr!("library.builder.point"),
+        tr!("inspector.layout_tab.slot"),
+        tr!("library.builder.origin"),
+    ];
     let mut over_flyout = false;
     for (i, (sb, tool)) in STRIP.iter().zip(tools).enumerate() {
         if i == 3 {
@@ -1200,11 +1207,8 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
             let (cx, cy) = (r.right() - 3.0, r.bottom() - 3.0);
             ui.painter().add(egui::Shape::convex_polygon(vec![pos2(cx, cy - 4.0), pos2(cx, cy), pos2(cx - 4.0, cy)], c, Stroke::NONE));
         }
-        let resp = resp.on_hover_text(if tool.is_draw() {
-            i18n::format("Draw (D): {tool}", &[("tool", tool.label().to_string())])
-        } else {
-            sb.tip.to_string()
-        });
+        let resp =
+            resp.on_hover_text(if tool.is_draw() { tr!("library.builder.draw_d_tool", tool = tool.label().to_string()) } else { sb.tip.to_string() });
         if resp.clicked() {
             b.set_tool(tool);
             b.flyout = false;
@@ -1220,7 +1224,7 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
                     .show(ui.ctx(), |ui| {
                         egui::Frame::popup(ui.style()).show(ui, |ui| {
                             ui.set_min_width(160.0);
-                            ecad_widgets::prim::read_value(ui, i18n::t("Draw (D) tools"));
+                            ecad_widgets::prim::read_value(ui, tr!("library.builder.draw_d_tools"));
                             for t in Tool::DRAW {
                                 let c = ui.add(ecad_widgets::prim::Button::new(t.label()).kind(ecad_widgets::prim::Kind::Quiet).small());
                                 c.widget_info(|| {
@@ -1243,7 +1247,7 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     }
     // The foot: Snap, Grid and Ortho, as Draw's. The builder always snaps to its grid, so they
     // show as on and say so.
-    let foot = [(i18n::t("Snap"), Icon::Snap), (i18n::t("Grid"), Icon::Grid), (i18n::t("Ortho"), Icon::Ortho)];
+    let foot = [(tr!("library.builder.snap"), Icon::Snap), (tr!("library.builder.grid"), Icon::Grid), (tr!("library.builder.ortho"), Icon::Ortho)];
     let mut y = rect.bottom() - space::S - foot.len() as f32 * (size::TOOL_BUTTON + space::XS) + space::XS;
     ui.painter().hline(
         (rect.left() + space::M)..=(rect.right() - space::M),
@@ -1262,9 +1266,10 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
             ink,
         );
         ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, label, ecad_widgets::style::ui_font(size::TOOL_LABEL), ink);
-        ui.interact(r, egui::Id::unique(("library.builder.foot", label)), egui::Sense::hover()).on_hover_text(i18n::format(
-            "{label}: the builder always draws on its {GRID_MM} mm grid",
-            &[("label", label.to_string()), ("GRID_MM", GRID_MM.to_string())],
+        ui.interact(r, egui::Id::unique(("library.builder.foot", label)), egui::Sense::hover()).on_hover_text(tr!(
+            "library.builder.label_the_builder_always_draws_on",
+            label = label.to_string(),
+            GRID_MM = GRID_MM.to_string()
         ));
     }
 }

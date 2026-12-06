@@ -9,9 +9,9 @@
 //! patched and tinted. Any other commit: nothing. A full rebuild only on first show or a new
 //! project.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Source};
+use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 
@@ -24,14 +24,14 @@ pub(crate) const KEY: ColumnId = ColumnId(4);
 /// The words of a source on a badge.
 pub(crate) fn source_word(s: Source) -> &'static str {
     match s {
-        Source::Builtin => i18n::t("Built-in"),
-        Source::Standard => i18n::t("Standard"),
-        Source::Project => i18n::t("Project"),
-        Source::Page => i18n::t("Page"),
-        Source::Object => i18n::t("Object"),
-        Source::Symbol => i18n::t("Symbol"),
+        Source::Builtin => tr!("settings.standards_list.built_in"),
+        Source::Standard => tr!("library.browser.standard"),
+        Source::Project => tr!("inspector.checks_tab.project"),
+        Source::Page => tr!("cables.detail.page"),
+        Source::Object => tr!("checks.list.object"),
+        Source::Symbol => tr!("commands.actions.symbol"),
         // A project symbol's own value, from its definition.
-        Source::Definition => i18n::t("Definition"),
+        Source::Definition => tr!("settings.standards_list.definition"),
     }
 }
 
@@ -51,6 +51,15 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> S
         ecad_model::registry::Value::Number(x) => ecad_model::geometry::units::number_text(x, ""),
         _ if e.key.ends_with(".prefix") => ecad_electrical::fields::tag_prefix_shown(&r.text()),
         _ => r.text(),
+    }
+}
+
+/// A value as the person reads it: [`value_text`], with a choice's or a switch's word (stored as
+/// written, `yes`, `left`) in the language shown. Not for an edit box, which takes the stored words.
+pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
+    match e.kind {
+        ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        _ => value.to_string(),
     }
 }
 
@@ -85,11 +94,11 @@ impl Default for DefaultsSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(SETTING.0, i18n::t("Setting"), Width::Initial(220.0)),
-                Column::read(GROUP.0, i18n::t("Group"), Width::Initial(130.0)).groupable(),
-                Column::read(VALUE.0, i18n::t("Value"), Width::Remainder),
-                Column::read(FROM.0, i18n::t("From"), Width::Initial(90.0)).groupable(),
-                Column::read(KEY.0, i18n::t("Key"), Width::Initial(210.0)),
+                Column::read(SETTING.0, tr!("settings.standards_list.setting"), Width::Initial(220.0)),
+                Column::read(GROUP.0, tr!("reports.panel.group"), Width::Initial(130.0)).groupable(),
+                Column::read(VALUE.0, tr!("settings.sheets.value"), Width::Remainder),
+                Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(90.0)).groupable(),
+                Column::read(KEY.0, tr!("library.browser.key"), Width::Initial(210.0)),
             ],
             keys: Vec::new(),
             rows: Vec::new(),
@@ -157,17 +166,20 @@ impl TableSource for DefaultsSource {
     fn cell(&self, key: u16, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(usize::from(key)) else { return Cell::Empty };
         match col {
-            SETTING => Cell::Text(r.entry.label.to_string()),
-            GROUP => Cell::read(r.entry.group),
-            VALUE => Cell::Text(r.value.clone()),
+            SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
+            GROUP => Cell::read(crate::text::label(r.entry.group)),
+            VALUE => Cell::Text(value_shown(r.entry, &r.value)),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),
             _ => Cell::Empty,
         }
     }
 
-    fn row_label(&self, key: u16) -> String {
-        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.value, source_word(r.from))).unwrap_or_default()
+    fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
+        self.rows
+            .get(usize::from(key))
+            .map(|r| format!("{}: {} ({})", r.entry.key, value_shown(r.entry, &r.value), source_word(r.from)))
+            .unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {

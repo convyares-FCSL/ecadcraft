@@ -95,8 +95,8 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         let mut toggled = false;
         ui.horizontal_wrapped(|ui| {
             let arrow = if p.dev.open { "v" } else { ">" };
-            let header = ui.add(egui::Button::new(RichText::new(format!("{arrow} {HEADER}")).small()).frame(false));
-            header.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, p.dev.open, HEADER));
+            let header = ui.add(egui::Button::new(RichText::new(format!("{arrow} {}", crate::text::label(HEADER))).small()).frame(false));
+            header.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, p.dev.open, crate::text::label(HEADER)));
             toggled = header.clicked();
             if !p.dev.open {
                 return;
@@ -104,27 +104,29 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
             // The tools, on the header line.
             if p.project {
                 if ui
-                    .selectable_label(p.dev.body == Body::Debugger, RichText::new(i18n::t(DEBUGGER)).small())
-                    .on_hover_text(i18n::t(debugger::HOVER))
+                    .selectable_label(p.dev.body == Body::Debugger, RichText::new(crate::text::label(DEBUGGER)).small())
+                    .on_hover_text(crate::text::label(debugger::HOVER))
                     .clicked()
                 {
                     out.push(Action::ToggleDebugger);
                 }
                 if ui
-                    .selectable_label(p.dev.body == Body::Inspect, RichText::new(i18n::t(INSPECT)).small())
-                    .on_hover_text(i18n::t("A readable summary of the project: pages, devices, cables, counts, file"))
+                    .selectable_label(p.dev.body == Body::Inspect, RichText::new(crate::text::label(INSPECT)).small())
+                    .on_hover_text(tr!("developer.a_readable_summary_of_the_project"))
                     .clicked()
                 {
                     out.push(Action::Inspect);
                 }
-                if p.snapshots && ui.small_button(i18n::t(SNAPSHOT)).on_hover_text(i18n::t(crate::shell::app::SNAPSHOT_NOTE)).clicked() {
+                if p.snapshots
+                    && ui.small_button(crate::text::label(SNAPSHOT)).on_hover_text(crate::text::label(crate::shell::app::SNAPSHOT_NOTE)).clicked()
+                {
                     out.push(Action::Snapshot);
                 }
             }
             let showing = p.dev.body == Body::Primitives;
             if ui
                 .selectable_label(showing, RichText::new(PRIMITIVES).small())
-                .on_hover_text(i18n::t("Every interface primitive in every state"))
+                .on_hover_text(tr!("developer.every_interface_primitive_in_every_state"))
                 .clicked()
             {
                 p.dev.body = if showing { Body::None } else { Body::Primitives };
@@ -140,7 +142,7 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         let mut submit = None;
         ui.horizontal(|ui| {
             let width = ui.available_width() - RUN_BUTTON_WIDTH;
-            let field = TextEntry::new(p.command, FIELD)
+            let field = TextEntry::new(p.command, crate::text::label(FIELD))
                 .id(egui::Id::unique("ecad.command.field"))
                 .placeholder("wire {\"points\":[[0,0],[40,0]]}")
                 .code(true)
@@ -150,7 +152,7 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
             if enter {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             }
-            if (ui.small_button(i18n::t("Run")).clicked() || enter) && (p.running || !p.command.trim().is_empty()) {
+            if (ui.small_button(tr!("developer.run")).clicked() || enter) && (p.running || !p.command.trim().is_empty()) {
                 submit = Some(std::mem::take(p.command));
                 field.request_focus();
             } else if std::mem::take(p.focus) {

@@ -14,28 +14,31 @@ set a value: an empty editable value still has its box, with a placeholder or th
 
 ## On-screen text
 
-Every word the person reads goes through CADCraft's display-time lookup, so a catalog can translate it later.
-The English text is its own key; there is no catalog yet, so the lookup returns the English as written.
+Every word the person reads is a message in ECAD's catalogs, so it can be translated
+([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Appearance
+(`ui.language`).
 
-- **Text:** `i18n::t("Project menu")` in `ecad-app` (`use cadcraft_ui_egui::i18n;`).
-- **Text with values:** `i18n::format("Page {n}: {title}", &[("n", n.to_string()), ("title", title)])`. Values
-  are named, never positional, so a translation can move them; a value is inserted as it is, never looked up.
-- **Counts:** `i18n::count(n, "{n} page", "{n} pages")`, never `page{s}` built from a plural suffix. A count inside
-  a longer sentence is its own value: `i18n::format("Folder {name}: {pages}", &[…, ("pages", i18n::count(…))])`.
-- **Menu entries:** `i18n::menu("Save As…")`.
-- **Consts keep the English:** a `const` holding a label (which tests name) is translated where it is shown:
-  `ui.button(i18n::t(SAVE))`. A const or a static table's field carried to the code that draws it is looked up
-  there (the table translates its column titles, chips and empty text).
+- **Text:** `tr!("devices.panel.title")` in `ecad-app` (`use ecad_text_macros::tr;`). The id must be in
+  `locales/en.json` or a pending file; the build checks it.
+- **Text with values:** `tr!("pages.list.page_n_title", n = n, title = title)`. Values are named, never
+  positional, so a translation can move them; a value is inserted as it is, never looked up.
+- **Counts:** a plural message, `{"one": "{n} page", "other": "{n} pages"}`, read with `tr!("pages.count", n = n)`;
+  never `page{s}` built from a plural suffix. A count inside a longer sentence is its own value:
+  `tr!("pages.folder", name = name, pages = tr!("pages.count", n = n))`.
+- **English kept as data:** a `const` or a table field holding a label (which tests name) keeps its English and
+  is read where it is shown with `crate::text::label(SAVE)` (`format_label`, `count_label`); its English is a
+  message in `en.json`, found by its text.
 - **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
-  translator is held in the egui context: `ecad-app` installs `cadcraft_ui_egui::i18n::t` and `i18n::count` with
-  `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the gallery on its own) the English is shown as written.
-  There is no process-wide translator, so two test harnesses never share one.
-- **Not translated:** ids and command text, values compared or looked up, error text (decided with the first
-  catalog), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
+  translator is held in the egui context: `ecad-app` installs CADCraft's lookup, which reads ECAD's catalogs by
+  English, with `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the
+  gallery on its own) the English is shown as written. There is no process-wide translator, so two test
+  harnesses never share one.
+- **Not translated:** ids and command text, values compared or looked up, error text (not in the catalogs yet, so it
+  shows in English), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
   bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the Agent panel shows.
 
-`cargo xtask layers` refuses English on screen that skips the lookup ([`guards.md`](guards.md), "On-screen text").
+`cargo xtask layers` refuses English on screen that skips the catalogs ([`guards.md`](guards.md), "On-screen text").
 
 ## The gallery
 
@@ -56,7 +59,9 @@ Columns: **Editable**, **Hover**, **Focus**, **Read-only** (the value as read fr
 
 Every box is `size.control_small` high, centred in a `size.control` row, after a label column of
 `size.label_column`, so rows of mixed components line up. `control::row(ui, label, |ui| …)` lays out one row;
-`panel::value_row` does it for a value with its kind.
+`panel::value_row` does it for a value with its kind. A label too long for its column (a longer word in another language) wraps
+onto more lines and the row grows; it is never cut. A single word wider than the column is set a type size
+smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside one.
 
 | Component | For | Use it rather than another when | API |
 | --- | --- | --- | --- |
@@ -82,10 +87,15 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 | Text area | Several lines typed here (a rating table's CSV rows): the entry box, taller, in the code font | `control::TextArea` |
 | Splitter | Resizing two stacked regions: a clearly defined double line across the width (a filled band between two lines) with a grip, a resize cursor and a hover highlight | `ecad_widgets::splitter::horizontal(ui, name)` |
 | Colour cell | A colour in a table cell: the colour bar, then the code | `ecad_widgets::table` `Cell::Colour(bars, code)` |
-| Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button` | `ecad_widgets::table` `Cell::Toggle(on)` |
+| Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button`. The cell holds the `bool`: it sorts by it (off first), and the filter, the row's accessible name and the CSV read it as yes or no in the language shown (`table::Words`) | `ecad_widgets::table` `Cell::Toggle(on)` |
 | Tree cell | A row of a tree flattened into rows (a source under the source that feeds it): indented by depth, a fold chevron when it has rows under it (a click, or Left to fold and Right to unfold on the cursor's row, reports `TableEvent::Button` 0; the chevron shows a focus ring at the cursor), the text in bold. The table keeps no tree: the source leaves out folded rows | `ecad_widgets::table` `Cell::Tree { depth, open, text }` |
 | Choice column | A set column whose value is one of a few words, edited with `control::Select` in the cell: a pick commits at once, Up and Down step through the words, Enter commits, Esc reverts; an empty word shows as "none" | `ecad_widgets::table` `Column::choice(id, title, width, words)` (`Editor::Choice`) |
 | Meter cell | A share against a limit (a source's running ÷ capacity): a thin bar, a tick at the warn level, the percent after it; accent fill, warning above the tick, error over 100 %. Sorts by the share. Larger on a card: `table::cells::meter` | `ecad_widgets::table` `Cell::Meter { value, mark }` |
+
+The UI kit looks its words up (its own, and a column's title or a band's caption) through the translator the
+app installs, which is ECAD's catalog alone (`text::label`): a word already in the language shown is not taken
+for one of CADCraft's English words, as German "Last" (the load) would be for "Last". A column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
+arrow's room), whichever is wider, so a heading is never cut off in a longer language.
 
 A colour shown as a panel value uses the `Decor` swatch; one in a table uses `Cell::Colour`. Both show a bar
 before the code. All four are in the gallery.

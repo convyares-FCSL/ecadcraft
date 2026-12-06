@@ -130,11 +130,16 @@ project's facts and settings, and the revisions are in History (the **Rev** pill
   with the workspace, page and selection as they were. Its list: Project info, Standards, Pages
   and sheets, Libraries, Agent access, Versions and backups; then, for this computer, Appearance
   and Shortcuts.
+- **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
+  computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
+  no restart, and the project is not touched. `ui.language auto|en|fr|de` in the Text panel's Commands tab does
+  the same. The French and German are first drafts that no one has checked yet; any text without a
+  translation shows in English.
 
 ## What is kept outside the project
 
 Kept per person on this computer, never in the `.ecad` file: the window's size and place, the
-panels and each page's zoom, the interface theme, scale and sheet colour, symbol drafts, and which
+panels and each page's zoom, the interface theme, language, scale and sheet colour, symbol drafts, and which
 cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 ## Limits

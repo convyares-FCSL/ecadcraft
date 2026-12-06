@@ -28,7 +28,7 @@ pub(crate) mod standards_list;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -218,8 +218,8 @@ impl App {
         let ws = self.settings.over.unwrap_or(Workspace::Draw);
         let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
         match (ws, page) {
-            (Workspace::Draw, Some(n)) => i18n::format("Back to Draw, page {n}", &[("n", n.to_string())]),
-            (w, _) => i18n::format("Back to {w}", &[("w", w.label().to_string())]),
+            (Workspace::Draw, Some(n)) => tr!("settings.back_to_draw_page_n", n = n.to_string()),
+            (w, _) => tr!("settings.back_to_w", w = w.label().to_string()),
         }
     }
 }
@@ -285,7 +285,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let h = g.size().y;
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, TITLE));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(TITLE)));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
         ui.painter().with_clip_rect(about).text(
             pos2(about.left(), y + 2.0),
@@ -344,10 +344,14 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
     let s = ecad_widgets::SHELL;
     let row_h = 28.0;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
-    // Back to Draw (Esc).
-    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), ecad_widgets::tokens::size::ROW_GROUP));
+    // Back to Draw (Esc). Its words wrap in the room left of the key cap, and the row grows for them.
+    let text_x = list.left() + space::L + 20.0;
+    let room = (list.right() - space::L - KEYCAP.x - space::S - text_x).max(0.0);
+    let words = ui.painter().layout(back.to_string(), bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text), room);
+    let back_h = (words.size().y + space::S).max(ecad_widgets::tokens::size::ROW_GROUP);
+    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), back_h));
     let br = ui.interact(back_r, egui::Id::unique("ecad.settings.back"), egui::Sense::click());
-    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
+    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
     if br.hovered() {
         ui.painter().rect_filled(back_r.shrink2(vec2(space::XS, 0.0)), ecad_widgets::style::corner(4.0), ecad_widgets::color(s.hover));
     }
@@ -358,18 +362,21 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         Icon::ChevronLeft,
         ecad_widgets::color(s.text),
     );
+    ui.painter().galley(pos2(text_x, y - words.size().y / 2.0), words, ecad_widgets::color(s.text));
     let cap = Rect::from_min_size(pos2(list.right() - space::L - KEYCAP.x, y - KEYCAP.y / 2.0), KEYCAP);
-    // One line, cut short with `…` before the key cap when a language's words are longer.
-    let back_x = list.left() + space::L + 20.0;
-    let g = ecad_widgets::table::cells::fitted(ui, back, ui_type::BODY, ecad_widgets::color(s.text), cap.left() - space::S - back_x);
-    ui.painter().galley(pos2(back_x, y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
     ui.painter().rect_stroke(
         cap,
         ecad_widgets::style::corner(3.0),
         egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, i18n::t("Esc"), bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
+    ui.painter().text(
+        cap.center(),
+        egui::Align2::CENTER_CENTER,
+        tr!("commands.actions.esc"),
+        bar::font(ui, ui_type::CAPTION),
+        ecad_widgets::color(s.text_2),
+    );
     let mut yy = back_r.bottom() + space::S;
     ui.painter().hline(list.x_range(), yy - 0.5, line);
     yy += space::M;
@@ -380,7 +387,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
             if i > 0 {
                 yy += space::L;
             }
-            let group = if i == 0 { i18n::t("Settings · this project") } else { i18n::t("Settings · this computer") };
+            let group = if i == 0 { tr!("settings.settings_this_project") } else { tr!("settings.settings_this_computer") };
             bar::text_at(ui, list.left() + space::L, yy + 8.0, group, ui_type::CAPTION, ecad_widgets::color(s.text_3));
             yy += 24.0;
         }
@@ -500,7 +507,7 @@ pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
         bar::font(ui, ui_type::BODY),
         ecad_widgets::color(s.text_3),
     );
-    resp.on_hover_text(i18n::t("Not available yet"));
+    resp.on_hover_text(tr!("inspector.device.not_available_yet"));
 }
 
 /// A dashed rectangle outline.

@@ -4,11 +4,11 @@
 use crate::AppError;
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::PageId;
+use ecad_text_macros::tr;
 use eframe::egui::{self};
 use serde_json::json;
 
@@ -32,7 +32,7 @@ impl App {
         if self.command.hint.is_some() {
             let left = crate::commands::tools::placeholders(text);
             if !left.is_empty() {
-                let e = i18n::format("Replace the placeholders first: {left}", &[("left", left.join(", ").to_string())]);
+                let e = tr!("commands.run.replace_the_placeholders_first_left", left = left.join(", ").to_string());
                 self.cad.session.echo(e.clone());
                 return Some(e);
             }
@@ -46,7 +46,7 @@ impl App {
 
     /// Run one command line through the command path, as the command field does.
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
-        self.cad.session.echo(i18n::format("Command: {text}", &[("text", text.to_string())]));
+        self.cad.session.echo(tr!("commands.run.command_text", text = text.to_string()));
         let r = self.cad.cmdline(text);
         self.after_logic();
         r
@@ -93,7 +93,7 @@ impl App {
     /// An unknown tool, or the command's own refusal (also echoed at the command line).
     pub fn tool(&mut self, id: &str) -> Result<(), AppError> {
         let Some(tool) = crate::commands::tools::find(id) else {
-            let e = i18n::format("unknown ECAD tool {id}", &[("id", id.to_string())]);
+            let e = tr!("commands.run.unknown_ecad_tool_id", id = id.to_string());
             self.cad.session.echo(e.clone());
             return Err(AppError::refused(e));
         };
@@ -158,9 +158,10 @@ impl App {
             "ecad.dev.snapshot" => {
                 let r = self.export_snapshot("manual");
                 self.dialogs.notice = Some(match &r {
-                    Ok(p) => i18n::format(
-                        "Snapshot written to {p}.\n\n{note}",
-                        &[("p", p.display().to_string()), ("note", i18n::t(SNAPSHOT_NOTE).to_string())],
+                    Ok(p) => tr!(
+                        "commands.run.snapshot_written_to_p_note",
+                        p = p.display().to_string(),
+                        note = crate::text::label(SNAPSHOT_NOTE).to_string()
                     ),
                     Err(e) => format!("Snapshot not written: {e}"),
                 });
@@ -203,7 +204,7 @@ impl App {
             Some(tag) => self
                 .cad
                 .session
-                .input(ecad_engine::cad::Input::Keyword(i18n::t("Device").into()))
+                .input(ecad_engine::cad::Input::Keyword(tr!("commands.actions.device").into()))
                 .and_then(|()| self.cad.session.input(ecad_engine::cad::Input::Text(tag.clone())))
                 .map_err(|e| e.to_string()),
             None => Ok(()),
@@ -263,23 +264,36 @@ impl App {
         self.developer.open = true;
         self.developer.body = developer::Body::Inspect;
         let Some(p) = self.project.clone() else {
-            self.developer.inspect = Some(i18n::t("No ECAD project is open.").into());
+            self.developer.inspect = Some(tr!("commands.run.no_ecad_project_is_open").into());
             return;
         };
         let file = self.status().map(|s| status_line(&s)).unwrap_or_default();
         let text = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let mut out = vec![file, i18n::format("Transaction {ledger} (saved through {ledger2}).", &[("ledger", p.ledger.head().to_string()), ("ledger2", p.ledger.persisted().to_string())])];
+            let mut out = vec![
+                file,
+                tr!(
+                    "commands.run.transaction_ledger_saved_through_ledger2",
+                    ledger = p.ledger.head().to_string(),
+                    ledger2 = p.ledger.persisted().to_string()
+                ),
+            ];
             out.push(String::new());
-            out.push(i18n::format("Pages ({count}):", &[("count", (doc.page_order().len()).to_string())]));
+            out.push(tr!("commands.run.pages_count", count = (doc.page_order().len()).to_string()));
             for (i, page) in doc.page_order().iter().enumerate() {
                 let title = doc.pages().get(page).map(|x| x.title.as_str()).unwrap_or_default();
                 let items = doc.items().values().filter(|it| it.page == *page).count();
-                out.push(i18n::format("  {i}  {title}  ({items} items)  {page}", &[("i", format!("{:>3}", i + 1)), ("title", title.to_string()), ("items", items.to_string()), ("page", page.hex().to_string())]));
+                out.push(tr!(
+                    "commands.run.i_title_items_items_page",
+                    i = format!("{:>3}", i + 1),
+                    title = title.to_string(),
+                    items = items.to_string(),
+                    page = page.hex().to_string()
+                ));
             }
             let devices = ecad_electrical::devices::json::devices(doc, None);
             out.push(String::new());
-            out.push(i18n::format("Devices ({count}):", &[("count", devices.len().to_string())]));
+            out.push(tr!("commands.run.devices_count", count = devices.len().to_string()));
             for c in &devices {
                 out.push(format!(
                     "  {:<8} {}  ({})  {}",
@@ -290,15 +304,28 @@ impl App {
                 ));
             }
             out.push(String::new());
-            out.push(i18n::format("Cables ({count}):", &[("count", (doc.cables().len()).to_string())]));
+            out.push(tr!("commands.run.cables_count", count = (doc.cables().len()).to_string()));
             for (k, cable) in doc.cables() {
-                out.push(i18n::format("  {k} {count} members  {k2}", &[("k", format!("{:<8}", ecad_electrical::cables::cable_title(doc, *k))), ("count", cable.cores.len().to_string()), ("k2", k.hex().to_string())]));
+                out.push(tr!(
+                    "commands.run.k_count_members_k2",
+                    k = format!("{:<8}", ecad_electrical::cables::cable_title(doc, *k)),
+                    count = cable.cores.len().to_string(),
+                    k2 = k.hex().to_string()
+                ));
             }
             out.push(String::new());
-            out.push(i18n::format("Counts: {count} components, {count2} connection points, {count3} conductors, {count4} items, {count5} representations, {count6} definitions.", &[("count", (doc.devices().len()).to_string()), ("count2", (doc.connection_points().len()).to_string()), ("count3", (doc.wires().len()).to_string()), ("count4", (doc.items().len()).to_string()), ("count5", (doc.representations().len()).to_string()), ("count6", (doc.definitions().len()).to_string())]));
+            out.push(tr!(
+                "commands.run.counts_count_components_count2_connection",
+                count = (doc.devices().len()).to_string(),
+                count2 = (doc.connection_points().len()).to_string(),
+                count3 = (doc.wires().len()).to_string(),
+                count4 = (doc.items().len()).to_string(),
+                count5 = (doc.representations().len()).to_string(),
+                count6 = (doc.definitions().len()).to_string()
+            ));
             out.join("\n")
         });
-        self.developer.inspect = Some(text.unwrap_or_else(|e| i18n::format("The project could not be read: {e}", &[("e", e.to_string())])));
+        self.developer.inspect = Some(text.unwrap_or_else(|e| tr!("commands.run.the_project_could_not_be_read", e = e.to_string())));
     }
 
     /// Act on what the Developer section asked for.
@@ -505,8 +532,8 @@ impl App {
                         .flatten()
                 });
                 if let Some(tag) = tag {
-                    let half = if side == ecad_electrical::symbols::Side::Socket { i18n::t("Socket") } else { i18n::t("Plug") };
-                    for line in ["connector", tag.as_str(), half, i18n::t("Pins")] {
+                    let half = if side == ecad_electrical::symbols::Side::Socket { tr!("commands.run.socket") } else { tr!("commands.run.plug") };
+                    for line in ["connector", tag.as_str(), half, tr!("commands.run.pins")] {
                         if self.run_line(line).is_some() {
                             break;
                         }
@@ -581,14 +608,16 @@ impl App {
                     self.panel.note = Some(e);
                 }
             }
-            A::NewFolder(parent) => match self.call::<folders::Newfolder>(folders::NewfolderParams { name: i18n::t("New folder").into(), parent }) {
-                Ok(made) => {
-                    self.refresh_panel();
-                    self.panel.folded.remove(&made.folder);
-                    self.panel.start_folder_rename(made.folder);
+            A::NewFolder(parent) => {
+                match self.call::<folders::Newfolder>(folders::NewfolderParams { name: tr!("commands.actions.new_folder").into(), parent }) {
+                    Ok(made) => {
+                        self.refresh_panel();
+                        self.panel.folded.remove(&made.folder);
+                        self.panel.start_folder_rename(made.folder);
+                    }
+                    Err(e) => self.panel.note = Some(e.to_string()),
                 }
-                Err(e) => self.panel.note = Some(e.to_string()),
-            },
+            }
             A::RenameFolder(folder, name) => {
                 match self.run_typed::<folders::Renamefolder>(&folders::RenamefolderParams { folder, name: name.clone() }) {
                     None => self.panel.folder_rename = None,
@@ -727,7 +756,7 @@ impl App {
                     self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
                 }
                 Ok(ecad_engine::history::replies::RestoreReply::Restored { .. }) => {
-                    self.panel.history.refused(i18n::t("The restore was made instead of asked.").to_string());
+                    self.panel.history.refused(tr!("commands.run.the_restore_was_made_instead_of").to_string());
                 }
                 Err(e) => self.panel.history.refused(e.to_string()),
             },
@@ -749,15 +778,11 @@ impl App {
         match self.click::<merging::Merge>(&ask) {
             Ok(MergeReply::Preview(v)) => {
                 let shown = self.branch_info().map(|b| b.name).unwrap_or_else(|| "main".into());
-                let note = (!v.update && v.into != shown).then(|| {
-                    i18n::format(
-                        "This switches to {into} (saving \"{shown}\" first) and merges into it.",
-                        &[("into", v.into.to_string()), ("shown", shown.to_string())],
-                    )
-                });
+                let note = (!v.update && v.into != shown)
+                    .then(|| tr!("commands.run.this_switches_to_into_saving_shown", into = v.into.to_string(), shown = shown.to_string()));
                 self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, *v, note));
             }
-            Ok(_) => self.panel.history.refused(i18n::t("The merge did not answer with its preview.").to_string()),
+            Ok(_) => self.panel.history.refused(tr!("commands.run.the_merge_did_not_answer_with").to_string()),
             Err(e) => self.panel.history.refused(e.to_string()),
         }
     }
@@ -1038,7 +1063,7 @@ impl App {
             .ok()
             .flatten();
         let Some((page, items, at)) = found else {
-            self.dialogs.notice = Some(i18n::t("That cable has no slash drawn; set its cores in the Reports' Cables tab or with setprop.").into());
+            self.dialogs.notice = Some(tr!("commands.run.that_cable_has_no_slash_drawn").into());
             return;
         };
         if self.show_page(page).is_err() {

@@ -11,7 +11,6 @@
 //! prompts: its keywords are typed letters).
 
 use crate::commands::actions::{self, Key as ActionKey};
-use cadcraft_ui_egui::i18n;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use crate::shell::app::App;

@@ -12,12 +12,12 @@
 //! # Update map
 //! None while open: it reads the types, the book and the next number once, on opening.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::styles::page::{self as ptype};
 use ecad_model::GenKind;
 use ecad_model::document::book::Book;
 use ecad_model::objects::styles::page::Holds;
 use ecad_model::{FolderId, PageId, StyleRef};
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Sense, pos2, vec2};
 use serde_json::json;
@@ -230,11 +230,13 @@ impl App {
                 let reply = ecad_engine::commands::reply::new_page(&res);
                 let number = reply.as_ref().map(|r| r.number.clone()).unwrap_or_default();
                 let line = match after_number {
-                    Some(n) => i18n::format(
-                        "Added page {number} ({name}) after {n}.",
-                        &[("number", number.to_string()), ("name", r.name.to_string()), ("n", n.to_string())],
+                    Some(n) => tr!(
+                        "shell.new_page.added_page_number_name_after_n",
+                        number = number.to_string(),
+                        name = r.name.to_string(),
+                        n = n.to_string()
                     ),
-                    None => i18n::format("Added page {number} ({name}).", &[("number", number.to_string()), ("name", r.name.to_string())]),
+                    None => tr!("shell.new_page.added_page_number_name", number = number.to_string(), name = r.name.to_string()),
                 };
                 self.cad.session.echo(line);
                 let page = reply.map(|r| r.page);
@@ -373,7 +375,7 @@ impl App {
                 p.text(
                     pos2(th.right() + space::M, r.center().y),
                     egui::Align2::LEFT_CENTER,
-                    &row.name,
+                    crate::text::label(&row.name),
                     bar::font(ui, ui_type::BODY),
                     ecad_widgets::color(ink),
                 );

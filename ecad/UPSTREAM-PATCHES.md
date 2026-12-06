@@ -45,7 +45,7 @@ upstream changed in them, as it does for the patched files below.
 
 Capabilities X1-X7, X8 (Tool Sets tabs supplied by the embedder), X9 (overlay marks drawn by a
 document's owner), X10 (a section of the Properties palette drawn by the embedder), US2
-(CADCraft's interface font set as a value the embedder extends) and US1 (CADCraft's drawing
+(CADCraft's interface font set as a value the embedder extends), US4 (a catalog overlay the embedder supplies) and US1 (CADCraft's drawing
 embedded in a window the embedder draws). One shape, one marker (`ECAD-SEAM(owner)`), nothing
 ECAD-specific: the interface passes drawings, handles, command ids and provenance. Documents
 without an owner behave exactly as before.
@@ -76,6 +76,7 @@ without an owner behave exactly as before.
 | `crates/ui-egui/src/framework.rs` | US1 | `widget_has_keyboard` is public: an embedder's own keys follow CADCraft's rule (a widget other than the drawing has the keyboard), since the runtime keeps the drawing focused as the window's document canvas; `escape_pressed` is public and `take_escape` is new (the key and the window's cancel, taken so the command line does not act on it too), since the runtime keeps a bare Escape out of egui's input; `close_path_with` is new (the root window's close path with the host's own quit decision), since the runtime keeps the close request out of egui's input and ECAD's quit closes its project before CADCraft's quit asks |
 | `crates/ui-egui/tests/embedded_view.rs` | tests | **new file** (US1): `Embedding::default()` draws CADCraft's window and idle typing starts a command; without chrome only the drawing is drawn, in the rect given; without idle typing `L` + Enter starts nothing while a prompt still takes `10,10`; without canvas menus an idle right-click opens no menu, a quick one is not Enter (the last command is not repeated), it is reported once, and right-click during a command is unchanged |
 | `crates/ui-egui/tests/font_definitions.rs` | tests | **new file** (US2): after `install_fonts` the fonts in use equal `font_definitions` for English and Japanese; the builder's result is an independent value |
+| `crates/ui-egui/src/i18n.rs` | US4 | catalog overlay for an embedder: `Overlay` (language, context, English in; translation or `None` out), `set_overlay` (once per process). `tr`, `tr_menu` and `count` ask the overlay first, then the built-in catalog; with no overlay set, lookups are unchanged. for ECAD's own French and German catalogs, so that its words drawn by CADCraft (prompts, command labels, the ECAD Tool Sets tab) translate too |
 
 Not yet covered by provenance (copies through them are refused by the adapter until added):
 ARRAY, grip copy (`gripcmds.rs`), ROTATE/SCALE through other code paths, PASTEBLOCK,

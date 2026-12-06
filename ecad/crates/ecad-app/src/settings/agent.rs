@@ -15,7 +15,7 @@
 //! work in every state. Under `--control` a change holds for this run, and Remember this choice is
 //! disabled with the reason.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use eframe::egui;
 
 use ecad_widgets::prim::{self, Tone};

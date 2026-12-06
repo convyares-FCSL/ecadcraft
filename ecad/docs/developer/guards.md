@@ -69,12 +69,15 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 ## On-screen text
 
 `ui_text.rs`, run on App and UI kit sources (`ecad-app`, `ecad-widgets`). It prevents English shown on screen
-without the display-time lookup, which would stay English in every language once a catalog is added
-([`ui-components.md`](ui-components.md), "On-screen text"). It refuses:
+without the catalogs, which would stay English in every language ([`localization.md`](localization.md)). It
+refuses:
 
-- a string literal that reads as English (a capital-led word such as `Search`, or two words with a space such as
-  `not drawn`) and is not handed straight to `i18n::t`, `i18n::format`, `i18n::count` or `i18n::menu`;
-- a use of a `const` or `static` that holds such text, outside those calls. A name also given to a non-text const
+- in the app, a string literal that reads as English (a capital-led word such as `Search`, or two words with a
+  space such as `not drawn`) anywhere outside the places below: the app reads a message by its id, `tr!("area.name")`,
+  so a literal handed to `i18n::t` or to `text::label` is refused too;
+- in the UI kit, such a literal not handed straight to its lookup (`i18n::t`, `i18n::format`, `i18n::count`);
+- a use of a `const` or `static` that holds such text, outside `text::label`, `text::format_label` or
+  `text::count_label` in the app, or the UI kit's lookup. A name also given to a non-text const
   anywhere in ECAD is not read (it cannot be told apart by name), nor is a type's own const (`Rect::NOTHING`).
 
 It does not read: `const` and `static` items themselves (their English is the key, which tests name) and `const fn`
@@ -84,10 +87,15 @@ the field looks up; text for agents (`json!`, `not_run(`, `failed(`; sentences a
 like the agent bridge's `Busy`); attributes, raw and byte strings, and the trailing test module.
 
 **Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
-(`println!`, `eprintln!`, `log::`) is not read. Errors belong to their own lane, and how they are translated is
-decided with the first catalog. Words read from a static table's fields (an action's label) are translated where
-they are drawn; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
+(`println!`, `eprintln!`, `log::`) is not read. Error text is not in the catalogs yet and shows in English. Words read from a static table's fields
+(an action's label) are translated where they are drawn, through `text::label`; the guard cannot follow a field. A plain ban, at zero, with no
 allowlist.
+
+**What it cannot see**, and what checks it instead: a const whose name another const shares, a caption in capitals
+(`SHEET`) or a single lower-case word (`none`), a table field, and English that Core crates give the app (page
+type names, property labels). The test `settings::languages::the_screens_shown_in_french_and_german_leave_no_english_message_untranslated`
+opens the main screens in French and German and fails on any word drawn there, painted or a widget, that is an
+English message with a translation of its own ([`localization.md`](localization.md), "Checking the screens").
 
 ## Drawn text
 

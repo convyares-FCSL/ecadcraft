@@ -818,7 +818,7 @@ fn devices_tab_goes_to_a_symbol_and_filters() {
     let pages = {
         use ecad_widgets::table::TableSource;
         let d = &h.state().panel.devices;
-        d.source.cell(coil, ecad_app::devices::list::PAGES).text().into_owned()
+        d.source.cell(coil, ecad_app::devices::list::PAGES).text(&ecad_widgets::table::Words::default()).into_owned()
     };
     assert_eq!(pages, "1/F1, 2/F1");
     let before = head(&mut h);

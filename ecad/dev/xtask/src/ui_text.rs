@@ -1,12 +1,14 @@
-//! On-screen text in ECAD's UI crates (App and UI kit) goes through the display-time lookup, so a
-//! catalog can translate it later: `i18n::t("Search")`, `i18n::format("Page {n}", …)`, `i18n::count`
-//! for plurals and `i18n::menu` for menu text (`docs/developer/ui-components.md`, "On-screen text").
+//! On-screen text in ECAD's UI crates is translated where it is shown (`docs/developer/localization.md`).
+//! In the app (`ecad-app`) a message is read by its id, `tr!("area.name")`, so English never stands in
+//! its code: a const or a table field that keeps English (which tests name) is read through
+//! `text::label`, `text::format_label` or `text::count_label`. The UI kit (`ecad-widgets`) keeps its
+//! English-keyed lookup (`i18n::t(ui.ctx(), "Search")`, `format`, `count`), translated by the app.
 //!
 //! The guard reads string literals that look like English (a capital-led word, or two words with a
-//! space) and refuses those not handed straight to one of those calls. It is a plain ban, at zero,
-//! with no allowlist: an English literal on screen that skips the lookup would stay English in every
-//! language. It also reads the uses of a `const` that holds such text, since a const's English is
-//! translated where it is shown.
+//! space). In the app it refuses every one outside the places below; in the UI kit, those not handed
+//! straight to its lookup. It is a plain ban, at zero, with no allowlist: English on screen that skips
+//! the catalogs would stay English in every language. It also reads the uses of a `const` that holds
+//! such text, which must reach the screen through those calls.
 //!
 //! Not on screen, so not read: `const` and `static` items themselves (they keep the English key,
 //! which tests name); ids and command text (no capital, no space: `ecad.page.next`); a literal
@@ -17,8 +19,12 @@
 
 use std::collections::BTreeSet;
 
-/// The calls that look on-screen text up: a literal handed straight to one passes.
+/// The UI kit's calls that look on-screen text up: a literal or a const handed straight to one passes.
 pub(crate) const LOOKUP_CALLS: &[&str] = &["i18n::t(", "i18n::format(", "i18n::count(", "i18n::menu("];
+
+/// The app's calls that read English kept in a const or a field: a const handed straight to one passes.
+/// A literal never does: the app reads a message by its id (`tr!`).
+pub(crate) const APP_LABEL_CALLS: &[&str] = &["text::label(", "text::format_label(", "text::count_label("];
 
 /// Text on the line before a literal that makes it error text: errors are left to their own lane.
 const ERROR_CONTEXT: &[&str] =
@@ -50,10 +56,10 @@ const DATA_CALLS: &[&str] = &[
 ];
 
 /// A string literal: byte offsets of its opening and closing quote, and its contents.
-struct Literal {
-    start: usize,
-    end: usize,
-    text: String,
+pub(crate) struct Literal {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
 }
 
 /// Whether `s` reads as English: a capital-led word (`Search`, not `GridRows`), or two words with a
@@ -102,7 +108,7 @@ fn word_spans(s: &str) -> Vec<(usize, &str)> {
 
 /// `text` with comments blanked to spaces (offsets and lines kept), and its plain string literals;
 /// raw and byte strings are blanked too.
-fn lex(text: &str) -> (String, Vec<Literal>) {
+pub(crate) fn lex(text: &str) -> (String, Vec<Literal>) {
     let b = text.as_bytes();
     let mut code = b.to_vec();
     let mut lits = Vec::new();
@@ -179,7 +185,7 @@ fn string_end(b: &[u8], open: usize) -> Option<usize> {
 }
 
 /// The byte ranges of `const` and `static` items in `code`, from the keyword to their `;`.
-fn const_items(code: &str) -> Vec<(usize, usize)> {
+pub(crate) fn const_items(code: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut offset = 0;
     for line in code.split_inclusive('\n') {
@@ -222,7 +228,7 @@ fn macro_spans(code: &str, name: &str) -> Vec<(usize, usize)> {
 }
 
 /// The offset of the bracket closing the one at `open`.
-fn close_of(code: &str, open: usize) -> Option<usize> {
+pub(crate) fn close_of(code: &str, open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (i, c) in code[open..].char_indices() {
         match c {
@@ -241,7 +247,7 @@ fn close_of(code: &str, open: usize) -> Option<usize> {
 
 /// The byte ranges of `const fn` bodies in `code`: a const fn cannot call the lookup, so its words are
 /// keys like a const's, looked up where they are shown.
-fn const_fn_spans(code: &str) -> Vec<(usize, usize)> {
+pub(crate) fn const_fn_spans(code: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(at) = code[from..].find("const fn ").map(|n| from + n) {
@@ -260,9 +266,9 @@ fn around(code: &str, at: usize, end: usize) -> (&str, &str) {
     (&code[line_start..at], code.get(end + 1..line_end).unwrap_or_default())
 }
 
-/// Whether the item at `at..=end` is shown without a lookup: not handed to one of [`LOOKUP_CALLS`],
-/// and not in a place the module docs exempt.
-fn unlooked(code: &str, at: usize, end: usize, skip: &[(usize, usize)]) -> bool {
+/// Whether the item at `at..=end` is shown without a lookup: not handed to one of `lookups`, and not in
+/// a place the module docs exempt.
+fn unlooked(code: &str, at: usize, end: usize, skip: &[(usize, usize)], lookups: &[&str]) -> bool {
     if skip.iter().any(|(a, b)| *a <= at && at < *b) {
         return false;
     }
@@ -291,7 +297,7 @@ fn unlooked(code: &str, at: usize, end: usize, skip: &[(usize, usize)]) -> bool 
     if compared || pattern || DATA_CALLS.iter().any(|k| b.ends_with(k)) {
         return false;
     }
-    !handed_to_lookup(code, at)
+    !handed_to_lookup(code, at, lookups)
 }
 
 /// Whether the const use at `at` is a struct field's value (`empty: NOTHING`): the key is carried, and
@@ -306,14 +312,15 @@ fn carried_in_field(code: &str, at: usize) -> bool {
     !head.ends_with(':') && head.ends_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// Whether the item at `at` is an argument of the call it sits in directly, and that call is a lookup.
-fn handed_to_lookup(code: &str, at: usize) -> bool {
+/// Whether the item at `at` is an argument of the call it sits in directly, and that call is one of
+/// `lookups`.
+pub(crate) fn handed_to_lookup(code: &str, at: usize, lookups: &[&str]) -> bool {
     let mut depth = 0i32;
     for (i, c) in code[..at].char_indices().rev() {
         match c {
             ')' | ']' | '}' => depth += 1,
             '(' | '[' | '{' if depth > 0 => depth -= 1,
-            '(' => return LOOKUP_CALLS.iter().any(|k| code[..=i].ends_with(k)),
+            '(' => return lookups.iter().any(|k| code[..=i].ends_with(k)),
             '[' | '{' | ';' => return false,
             _ => {}
         }
@@ -346,8 +353,11 @@ pub(crate) fn english_consts(text: &str) -> Vec<(String, bool)> {
 
 /// The places in one ECAD UI source file (`rel`, `/` separated) that show English without the lookup:
 /// a literal, or a use of one of `names` (consts holding English, from every UI crate), as
-/// `rel:line: text`. The trailing `#[cfg(test)]` module is skipped.
+/// `rel:line: text`. A file of the app (`crates/ecad-app/`) is held to the app's rule. The trailing
+/// `#[cfg(test)]` module is skipped.
 pub(crate) fn screen_text_places(rel: &str, text: &str, names: &BTreeSet<String>) -> Vec<String> {
+    let app = rel.starts_with("crates/ecad-app/");
+    let (literal_lookups, const_lookups): (&[&str], &[&str]) = if app { (&[], APP_LABEL_CALLS) } else { (LOOKUP_CALLS, LOOKUP_CALLS) };
     let text = crate::types_guards::product_part(text);
     let (code, lits) = lex(text);
     let mut skip = const_items(&code);
@@ -355,7 +365,7 @@ pub(crate) fn screen_text_places(rel: &str, text: &str, names: &BTreeSet<String>
     skip.extend(const_fn_spans(&code));
     let mut lines = BTreeSet::new();
     for l in &lits {
-        if reads_as_english(&l.text) && unlooked(&code, l.start, l.end, &skip) {
+        if reads_as_english(&l.text) && unlooked(&code, l.start, l.end, &skip, literal_lookups) {
             lines.insert(code[..l.start].matches('\n').count());
         }
     }
@@ -369,7 +379,7 @@ pub(crate) fn screen_text_places(rel: &str, text: &str, names: &BTreeSet<String>
     }
     let bare = String::from_utf8(bare).unwrap_or_default();
     for (at, word) in identifiers(&bare) {
-        if names.contains(word) && !carried_in_field(&code, at) && unlooked(&code, at, at + word.len() - 1, &skip) {
+        if names.contains(word) && !carried_in_field(&code, at) && unlooked(&code, at, at + word.len() - 1, &skip, const_lookups) {
             lines.insert(code[..at].matches('\n').count());
         }
     }
@@ -431,7 +441,29 @@ mod tests {
         ];
         for (line, refused) in cases {
             let text = format!("fn f() {{\n    {line}\n}}\n");
-            let found = !screen_text_places("a.rs", &text, &names).is_empty();
+            let found = !screen_text_places("crates/ecad-widgets/src/a.rs", &text, &names).is_empty();
+            assert_eq!(found, *refused, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_app_reads_messages_by_id_and_kept_english_through_label() {
+        let names: BTreeSet<String> = ["SAVE".to_string()].into_iter().collect();
+        // (source line, refused)
+        let cases: &[(&str, bool)] = &[
+            (r#"ui.label(tr!("pages.list.search"));"#, false),
+            (r#"ui.label(tr!("pages.list.page_n", n = n));"#, false),
+            (r#"ui.label(i18n::t("Search"));"#, true),
+            (r#"ui.label(crate::text::label("Search"));"#, true),
+            (r#"ui.label(tr!("pages.list.of", what = "Search"));"#, true),
+            (r#"ui.button(crate::text::label(SAVE));"#, false),
+            (r#"ui.button(i18n::t(SAVE));"#, true),
+            (r#"ui.button(SAVE);"#, true),
+            (r#"Table { empty: SAVE, }"#, false),
+        ];
+        for (line, refused) in cases {
+            let text = format!("fn f() {{\n    {line}\n}}\n");
+            let found = !screen_text_places("crates/ecad-app/src/a.rs", &text, &names).is_empty();
             assert_eq!(found, *refused, "{line}");
         }
     }

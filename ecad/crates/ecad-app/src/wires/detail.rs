@@ -1,7 +1,7 @@
 //! Project ▸ Wires: the workspace's right panel for the selected wire.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::reports::kept::WireColumn;
+use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 
 use crate::shell::app::App;
@@ -25,17 +25,14 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let has_category = !rows.text(k, WireColumn::Category.header()).trim().is_empty();
     let (colour_own, size_own) = v.own.get(k).copied().unwrap_or_default();
     let source = |own: bool, value: &str| match (own, has_category && !value.trim().is_empty()) {
-        (true, _) => i18n::t("set here"),
-        (false, true) => i18n::t("from category"),
+        (true, _) => tr!("cables.editor.set_here"),
+        (false, true) => tr!("wires.detail.from_category"),
         (false, false) => "",
     };
     Some(Detail {
         title: number.clone(),
         provisional: v.source.provisional(k),
-        subtitle: i18n::format(
-            "Wire \u{b7} {from} to {to} \u{b7} {page}",
-            &[("from", from.to_string()), ("to", to.to_string()), ("page", page.to_string())],
-        ),
+        subtitle: tr!("wires.detail.wire_from_to_to_page", from = from.to_string(), to = to.to_string(), page = page.to_string()),
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (page.clone(), Go::Place(pg, at))),
         checks,
         editor: false,
@@ -43,43 +40,43 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         core_fixes: Vec::new(),
         sections: vec![
             Section {
-                title: i18n::t("Identity"),
+                title: tr!("cables.editor.identity"),
                 props: vec![
-                    set(i18n::t("Number"), nonempty(&number), number_hint).bold(),
-                    set(i18n::t("Potential"), nonempty(&rows.text(k, WireColumn::Potential.header())), i18n::t("from the drawing")),
-                    read(i18n::t("From"), nonempty(&from)),
-                    read(i18n::t("To"), nonempty(&to)),
+                    set(tr!("wires.detail.number"), nonempty(&number), number_hint).bold(),
+                    set(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())), tr!("wires.detail.from_the_drawing")),
+                    read(tr!("cables.list.from"), nonempty(&from)),
+                    read(tr!("cables.list.to"), nonempty(&to)),
                 ],
                 ..Section::default()
             },
             Section {
-                title: i18n::t("Made as"),
-                hint: i18n::t("from the category").into(),
+                title: tr!("wires.detail.made_as"),
+                hint: tr!("wires.detail.from_the_category").into(),
                 props: vec![
-                    set(i18n::t("Category"), nonempty(&rows.text(k, WireColumn::Category.header())), "").choice(),
+                    set(tr!("library.browser.category"), nonempty(&rows.text(k, WireColumn::Category.header())), "").choice(),
                     set(
-                        i18n::t("Colour"),
+                        tr!("cables.list.colour"),
                         nonempty(&rows.text(k, WireColumn::Colour.header())),
                         source(colour_own, &rows.text(k, WireColumn::Colour.header())),
                     )
                     .swatch(&rows.text(k, WireColumn::Colour.header())),
                     set(
-                        i18n::t("Size"),
+                        tr!("cables.list.size"),
                         nonempty(&rows.text(k, WireColumn::CrossSection.header())),
                         source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
                     )
                     .unit(MM2),
-                    read(i18n::t("Cable"), nonempty(&rows.text(k, WireColumn::Cable.header()))),
+                    read(tr!("cables.list.cable"), nonempty(&rows.text(k, WireColumn::Cable.header()))),
                 ],
                 ..Section::default()
             },
             rating_section(t, v.source.rating(k), &v.source.rating.methods),
             Section {
-                title: i18n::t("Ends"),
+                title: tr!("cables.editor.ends"),
                 props: vec![
-                    later(i18n::t("Ferrules"), i18n::t(CABLE_MANAGER_COMES)),
-                    later(i18n::t("Marker"), i18n::t(CABLE_MANAGER_COMES)),
-                    later(i18n::t("Length"), i18n::t(CABLE_MANAGER_COMES)),
+                    later(tr!("wires.detail.ferrules"), crate::text::label(CABLE_MANAGER_COMES)),
+                    later(tr!("wires.detail.marker"), crate::text::label(CABLE_MANAGER_COMES)),
+                    later(tr!("cables.editor.length"), crate::text::label(CABLE_MANAGER_COMES)),
                 ],
                 ..Section::default()
             },

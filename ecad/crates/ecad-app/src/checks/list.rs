@@ -7,7 +7,7 @@
 //! rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
 //! only on first show, a new project or a changed Show filter.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
@@ -29,11 +29,11 @@ pub const FIX: ColumnId = ColumnId(4);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(SEVERITY.0, i18n::t("Severity"), Width::Initial(72.0)).groupable(),
-        Column::read(MESSAGE.0, i18n::t("Message"), Width::Remainder).groupable(),
-        Column::read(OBJECT.0, i18n::t("Object"), Width::Initial(110.0)),
-        Column::read(PAGE.0, i18n::t("Page"), Width::Initial(64.0)),
-        Column::read(FIX.0, i18n::t("Fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
+        Column::read(SEVERITY.0, tr!("checks.list.severity"), Width::Initial(72.0)).groupable(),
+        Column::read(MESSAGE.0, tr!("checks.list.message"), Width::Remainder).groupable(),
+        Column::read(OBJECT.0, tr!("checks.list.object"), Width::Initial(110.0)),
+        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(64.0)),
+        Column::read(FIX.0, tr!("checks.list.fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
     ]
 }
 
@@ -190,9 +190,9 @@ impl TableSource for ChecksSource {
         let count = count_row(r.check.kind);
         match col {
             SEVERITY => match r.check.severity() {
-                Severity::Error => Cell::Badge(i18n::t("Error").into(), Tone::Error),
-                Severity::Warning => Cell::Badge(i18n::t("Warning").into(), Tone::Warning),
-                Severity::Info => Cell::Badge(i18n::t("Info").into(), Tone::Neutral),
+                Severity::Error => Cell::Badge(tr!("checks.list.error").into(), Tone::Error),
+                Severity::Warning => Cell::Badge(tr!("checks.list.warning").into(), Tone::Warning),
+                Severity::Info => Cell::Badge(tr!("checks.list.info").into(), Tone::Neutral),
             },
             MESSAGE => Cell::Text(if count { r.check.which.clone() } else { r.check.what() }),
             OBJECT if count => Cell::Empty,
@@ -206,7 +206,7 @@ impl TableSource for ChecksSource {
         }
     }
 
-    fn row_label(&self, key: CheckKey) -> String {
+    fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map(cp::row_label).unwrap_or_default()
     }
 

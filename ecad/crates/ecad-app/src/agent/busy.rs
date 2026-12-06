@@ -5,8 +5,6 @@
 //! What ECAD tells an agent is English, never translated: its templates come from a `const fn`
 //! ([`Said::english`]), filled without the display-time lookup.
 
-use cadcraft_ui_egui::i18n;
-
 /// What the designer is doing that holds an agent's write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Busy {
@@ -105,10 +103,10 @@ impl Busy {
     pub fn shown(&self) -> String {
         let reason = match self {
             Busy::Running(id) => return format!(" {id}"),
-            Busy::Dialog(d) => i18n::format(Said::Dialog.english(), &[("title", i18n::t(d.title()).to_string())]),
-            Busy::CadDialog(name) => i18n::format(Said::Dialog.english(), &[("title", name.clone())]),
-            Busy::Dragging => i18n::t(Said::Dragging.english()).to_string(),
-            Busy::Typing => i18n::t(Said::Typing.english()).to_string(),
+            Busy::Dialog(d) => crate::text::format_label(Said::Dialog.english(), &[("title", crate::text::label(d.title()).to_string())]),
+            Busy::CadDialog(name) => crate::text::format_label(Said::Dialog.english(), &[("title", name.clone())]),
+            Busy::Dragging => crate::text::label(Said::Dragging.english()).to_string(),
+            Busy::Typing => crate::text::label(Said::Typing.english()).to_string(),
         };
         format!(" ({reason})")
     }

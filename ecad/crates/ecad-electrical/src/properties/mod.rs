@@ -219,7 +219,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         vec![Row::rw(NUMBER_KEY, "Number", number.clone()), Row::rw("title", "Title", pg.map(|x| x.title.to_string()).unwrap_or_default())];
     let folder = ecad_model::document::book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
     let path = crate::releases::revisions::folder_path(doc, folder);
-    rows.push(Row::ro("folder", "Folder", if path.is_empty() { "(top level)".into() } else { path }));
+    rows.push(Row::ro("folder", "Folder", if path.is_empty() { TOP_LEVEL.into() } else { path }));
     for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
         // Stored as entry keys, shown as codes (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));
@@ -475,6 +475,9 @@ const LOCATION_STYLE_KEY: &str = "location.style";
 /// The device properties in the order the Device tab shows them: Identity (tag, function,
 /// location with its overrides, description), then Parts (maker, part number). The same keys as
 /// [`crate::devices::PROPERTIES`], whose order the Devices list keeps.
+/// A page's folder when it sits at the top level of the book.
+pub const TOP_LEVEL: &str = "(top level)";
+
 pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "maker", "part_number"];
 
 /// The key of the read row giving the selected symbol's type ([`DevicePlace::Identity`]).

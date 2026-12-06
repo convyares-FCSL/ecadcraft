@@ -6,7 +6,7 @@
 //! An unreadable stored value falls back to the default and says so in one line; it never stops
 //! start-up. Hover, selection, open flyouts and scroll positions are not kept.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -39,10 +39,10 @@ impl Workspace {
     /// Its name in the segmented control.
     pub fn label(self) -> &'static str {
         match self {
-            Workspace::Draw => i18n::t("Draw"),
-            Workspace::Lists => i18n::t("Project"),
-            Workspace::Library => i18n::t("Library"),
-            Workspace::Publish => i18n::t("Publish"),
+            Workspace::Draw => tr!("commands.actions.draw"),
+            Workspace::Lists => tr!("inspector.checks_tab.project"),
+            Workspace::Library => tr!("shell.state.library"),
+            Workspace::Publish => tr!("shell.state.publish"),
         }
     }
 
@@ -83,9 +83,9 @@ impl LeftTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            LeftTab::Pages => i18n::t(BOOK),
-            LeftTab::Devices => i18n::t(crate::pages::project_panel::DEVICES_TAB),
-            LeftTab::History => i18n::t(crate::history::panel::HISTORY_TAB),
+            LeftTab::Pages => crate::text::label(BOOK),
+            LeftTab::Devices => crate::text::label(crate::pages::project_panel::DEVICES_TAB),
+            LeftTab::History => crate::text::label(crate::history::panel::HISTORY_TAB),
         }
     }
 }
@@ -221,6 +221,8 @@ pub struct ShellState {
     /// The interface scale (Ctrl+= and Ctrl+-, or CADCraft's Options): the size of every panel,
     /// menu and dialog, 1 being the system's own.
     pub interface_scale: f32,
+    /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
+    pub language: crate::languages::Language,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -251,6 +253,7 @@ impl Default for ShellState {
             sheet: crate::canvas::Sheet::Paper,
             theme: Theme::Dark,
             interface_scale: 1.0,
+            language: crate::languages::Language::Auto,
             builder: false,
             review: false,
             compare: false,
@@ -318,7 +321,7 @@ pub struct Views {
 impl Views {
     /// The views stored under [`VIEWS_KEY`], as [`ShellState::from_stored`].
     pub fn from_stored(stored: Option<&str>) -> (Views, Option<String>) {
-        let (mut v, line): (Views, _) = read(stored, i18n::t("page views"));
+        let (mut v, line): (Views, _) = read(stored, tr!("shell.state.page_views"));
         v.cap();
         (v, line)
     }

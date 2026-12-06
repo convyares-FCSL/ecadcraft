@@ -37,7 +37,7 @@ fn devices_table_follows_the_page_and_edits_a_tag_in_one_transaction() {
     let d = &h.state().panel.devices;
     let listed: Vec<_> = d.list.entries.iter().map(|e| e.id).collect();
     assert_eq!(d.table.view.visible_keys(), listed, "the same rows as the Devices list");
-    assert_eq!(d.source.cell(coil, devices::PAGES).text(), "1/F1, 2/F1");
+    assert_eq!(d.source.cell(coil, devices::PAGES).text(&ecad_widgets::table::Words::default()), "1/F1, 2/F1");
 
     // A row selects its first symbol on its page.
     click(&mut h, "Device -K01: Contactor / relay coil");
@@ -150,7 +150,7 @@ fn checks_table_shows_the_checks_rows() {
     h.run_steps(2);
     let c = &h.state().panel.checks;
     assert!(!c.rows().is_empty());
-    let shown: Vec<String> = c.table.view.visible_keys().iter().map(|k| c.source.row_label(*k)).collect();
+    let shown: Vec<String> = c.table.view.visible_keys().iter().map(|k| c.source.row_label(*k, &ecad_widgets::table::Words::default())).collect();
     let rows: Vec<String> = c.rows().iter().map(ecad_app::checks::panel::row_label).collect();
     assert_eq!(shown, rows);
     // A commit that adds a check patches it in: no rebuild.
@@ -200,9 +200,9 @@ fn terminal_blocks_table_edits_a_label_in_one_transaction() {
         assert_eq!(c.is_set(), set, "only 036's editable fields are inputs: {}", c.title);
     }
     let first = keys[0];
-    let target = v.source.cell(first, connection_points::IN_TARGET).text().into_owned();
+    let target = v.source.cell(first, connection_points::IN_TARGET).text(&ecad_widgets::table::Words::default()).into_owned();
     assert!(target.starts_with("-K0"), "the inside target is read from the wire: {target}");
-    let label = format!("Terminal -X01:{}", v.source.cell(first, connection_points::LABEL).text());
+    let label = format!("Terminal -X01:{}", v.source.cell(first, connection_points::LABEL).text(&ecad_widgets::table::Words::default()));
     let rebuilds = v.rebuilds;
 
     // Edit the first terminal's label: one transaction.
@@ -217,6 +217,9 @@ fn terminal_blocks_table_edits_a_label_in_one_transaction() {
     h.run_steps(3);
     let v = &h.state().dialogs.reports.as_ref().unwrap().connection_points;
     assert_eq!(v.rebuilds, rebuilds, "patched, not rebuilt");
-    assert!(v.table.view.visible_keys().iter().any(|k| v.source.cell(*k, connection_points::LABEL).text() == "L1"), "the row follows");
+    assert!(
+        v.table.view.visible_keys().iter().any(|k| v.source.cell(*k, connection_points::LABEL).text(&ecad_widgets::table::Words::default()) == "L1"),
+        "the row follows"
+    );
     take(&h, &deltas, "039-terminals.png");
 }

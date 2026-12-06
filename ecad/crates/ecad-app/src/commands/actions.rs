@@ -23,7 +23,7 @@
 //!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
 use ecad_engine::pointer::kind::Target;
@@ -416,7 +416,7 @@ pub struct Action {
 
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(i18n::t("Action")).field("id", &self.id).field("command", &self.command).finish_non_exhaustive()
+        f.debug_struct(tr!("commands.actions.action")).field("id", &self.id).field("command", &self.command).finish_non_exhaustive()
     }
 }
 
@@ -455,16 +455,15 @@ fn ok(_: &Context) -> Enabled {
 
 /// Writes need a writable project.
 fn write(c: &Context) -> Enabled {
-    if c.writable { Enabled::Ok } else { Enabled::Greyed { why: i18n::t(READ_ONLY).into(), next: None } }
+    if c.writable { Enabled::Ok } else { Enabled::Greyed { why: crate::text::label(READ_ONLY).into(), next: None } }
 }
 
 /// Only free text is deleted here; generated text is hidden instead.
 fn delete_text(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.kind == ObjectKind::Text && !t.free_text => Enabled::Greyed {
-            why: i18n::format("{name} is generated: hide it instead.", &[("name", t.name.to_string())]),
-            next: Some("text.showhide"),
-        },
+        Some(t) if t.kind == ObjectKind::Text && !t.free_text => {
+            Enabled::Greyed { why: tr!("commands.actions.name_is_generated_hide_it_instead", name = t.name.to_string()), next: Some("text.showhide") }
+        }
         _ => write(c),
     }
 }
@@ -472,10 +471,9 @@ fn delete_text(c: &Context) -> Enabled {
 /// A device has other symbols to go to.
 fn has_other(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.others == 0 => Enabled::Greyed {
-            why: i18n::format("{name} has no symbol on another page.", &[("name", t.name.to_string())]),
-            next: Some("place.symbol"),
-        },
+        Some(t) if t.others == 0 => {
+            Enabled::Greyed { why: tr!("commands.actions.name_has_no_symbol_on_another", name = t.name.to_string()), next: Some("place.symbol") }
+        }
         _ => Enabled::Ok,
     }
 }
@@ -484,7 +482,7 @@ fn has_other(c: &Context) -> Enabled {
 fn has_reference(c: &Context) -> Enabled {
     match c.target {
         Some(t) if t.others == 0 => Enabled::Greyed {
-            why: i18n::format("{name} has no reference to another page.", &[("name", t.name.to_string())]),
+            why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()),
             next: Some("cable.reference"),
         },
         _ => Enabled::Ok,
@@ -496,14 +494,14 @@ pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
 
 /// Never runs: the tool does not exist yet.
 fn coming(_: &Context) -> Enabled {
-    Enabled::Greyed { why: i18n::t(COMING).into(), next: None }
+    Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
 }
 
 /// A cable reference end can be previewed.
 fn is_cable_reference(c: &Context) -> Enabled {
     match c.target {
         Some(t) if t.cable.is_none() => {
-            Enabled::Greyed { why: i18n::t("Only a cable reference has a preview.").into(), next: Some("reference.goto") }
+            Enabled::Greyed { why: tr!("commands.actions.only_a_cable_reference_has_a").into(), next: Some("reference.goto") }
         }
         _ => Enabled::Ok,
     }

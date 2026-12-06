@@ -1,6 +1,6 @@
 //! Project ▸ Terminal blocks: the workspace's right panel for the selected connection point.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 
 use crate::shell::app::App;
@@ -10,14 +10,14 @@ pub(crate) fn side_text(cells: &[ecad_electrical::terminal_strips::strip_model::
     let v: Vec<String> = cells
         .iter()
         .map(|c| {
-            let target = c.target.clone().unwrap_or_else(|| i18n::t("open end").into());
+            let target = c.target.clone().unwrap_or_else(|| tr!("cables.list.open_end").into());
             match &c.wire {
-                Some(w) => i18n::format("{target} \u{b7} wire {w}", &[("target", target.to_string()), ("w", w.to_string())]),
+                Some(w) => tr!("terminal_strips.detail.target_wire_w", target = target.to_string(), w = w.to_string()),
                 None => target,
             }
         })
         .collect();
-    if v.is_empty() { i18n::t("not wired").into() } else { v.join(", ") }
+    if v.is_empty() { tr!("terminal_strips.detail.not_wired").into() } else { v.join(", ") }
 }
 
 pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKey) -> Option<Detail> {
@@ -29,7 +29,7 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
     let strip = r.strips.iter().find(|(c, _)| *c == k.0).map_or_else(|| tag.clone(), |(_, t)| t.clone());
     let mut checks = Vec::new();
     if row.inside.iter().chain(&row.outside).any(|c| c.target.is_none()) {
-        checks.push((i18n::t("An end is open.").to_string(), Tone::Error));
+        checks.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
     }
     let cable = row.outside.iter().find_map(|c| c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_default())).unwrap_or_default();
     let core = row.outside.iter().find_map(|c| c.core.clone()).unwrap_or_default();
@@ -48,35 +48,40 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
         core_fixes: Vec::new(),
         sections: vec![
             Section {
-                title: i18n::t("Identity"),
+                title: tr!("cables.editor.identity"),
                 props: vec![
-                    read(i18n::t("Strip"), strip),
-                    set(i18n::t("Position"), row.label.clone(), i18n::t("set in the table")),
-                    read(i18n::t("Level"), if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() }),
-                    read(i18n::t("State"), row.state()),
+                    read(tr!("terminal_strips.detail.strip"), strip),
+                    set(tr!("inspector.layout_tab.position"), row.label.clone(), tr!("plc.detail.set_in_the_table")),
+                    read(tr!("terminal_strips.detail.level"), if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() }),
+                    read(tr!("plc.list.state"), row.state()),
                 ],
                 ..Section::default()
             },
             Section {
-                title: i18n::t("Part"),
-                hint: i18n::t("from part set").into(),
-                props: vec![read(i18n::t("Type"), row.ty.name)],
+                title: tr!("cables.editor.part"),
+                hint: tr!("terminal_strips.detail.from_part_set").into(),
+                props: vec![read(tr!("cables.editor.type"), row.ty.name)],
                 ..Section::default()
             },
             Section {
-                title: i18n::t("Connections"),
-                hint: i18n::t("read from the drawing").into(),
+                title: tr!("inspector.device.connections"),
+                hint: tr!("devices.detail.read_from_the_drawing").into(),
                 props: vec![
-                    read(i18n::t("Inside"), side_text(&row.inside)),
-                    read(i18n::t("Outside"), outside),
+                    read(tr!("terminal_strips.detail.inside"), side_text(&row.inside)),
+                    read(tr!("terminal_strips.detail.outside"), outside),
                     read(
-                        i18n::t("Jumper bar"),
-                        row.bridge_group.map_or_else(|| "none".to_string(), |g| i18n::format("bridge {g}", &[("g", g.to_string())])),
+                        tr!("inspector.device.jumper_bar"),
+                        row.bridge_group
+                            .map_or_else(|| tr!("properties.none").to_string(), |g| tr!("terminal_strips.detail.bridge_g", g = g.to_string())),
                     ),
                 ],
                 ..Section::default()
             },
-            Section { title: i18n::t("Where it is drawn"), lines: vec![(i18n::t("Schematic").into(), place.clone())], ..Section::default() },
+            Section {
+                title: tr!("cables.editor.where_it_is_drawn"),
+                lines: vec![(tr!("terminal_strips.detail.schematic").into(), place.clone())],
+                ..Section::default()
+            },
         ],
     })
 }
