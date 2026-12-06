@@ -115,7 +115,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     });
     if !texts.is_empty() {
         let set = texts.iter().filter(|r| !r.inherited).count();
-        let summary = if set == 0 { "default".to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
+        let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
         let id = format!("{}-texts", s.kind.word());
         w::section(ui, &mut cx.insp.folded, full, &id, tr!("inspector.device.texts_shown"), &summary, true, |ui| {
             for row in texts {

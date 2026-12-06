@@ -150,7 +150,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             if !device_texts.is_empty() {
                 ui.add_space(space::S);
                 let set = device_texts.iter().filter(|r| !r.inherited).count();
-                let summary = if set == 0 { "default".to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
+                let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
                 let id = egui::Id::unique("ecad.inspector.texts-all");
                 let mut inner: std::collections::BTreeSet<String> = ui.data(|m| m.get_temp(id)).unwrap_or_default();
                 w::section(

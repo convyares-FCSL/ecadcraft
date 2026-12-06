@@ -788,8 +788,8 @@ fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
         };
         let top = frame.top() + 20.0 * k;
         let bottom = tb.top() - 14.0 * k;
-        dashed(Rect::from_min_max(pos2(frame.left() + 15.0 * k, top), pos2(frame.center().x - 15.0 * k, bottom)), "plate");
-        dashed(Rect::from_min_max(pos2(frame.center().x + 15.0 * k, top), pos2(frame.right() - 15.0 * k, bottom)), "door");
+        dashed(Rect::from_min_max(pos2(frame.left() + 15.0 * k, top), pos2(frame.center().x - 15.0 * k, bottom)), tr!("power.list.plate"));
+        dashed(Rect::from_min_max(pos2(frame.center().x + 15.0 * k, top), pos2(frame.right() - 15.0 * k, bottom)), tr!("power.list.door"));
     }
 }
 
