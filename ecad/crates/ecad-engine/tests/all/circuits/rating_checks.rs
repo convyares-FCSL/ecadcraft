@@ -23,7 +23,7 @@
 //!   ΔU = mV/A/m × I × L / 1000; ΔU % = 100 ΔU / U.
 
 use crate::common::pts;
-use crate::common::{H, id};
+use crate::common::{H, id, reopen};
 use crate::plc::contracts::placed;
 use ecad_electrical::circuits;
 use ecad_electrical::devices::ratings::dataset;
@@ -1539,9 +1539,7 @@ fn an_old_file_opens_unchanged_with_no_rating_rows() {
     let path = dir.join("old project.ecad");
     std::fs::copy(&src, &path).unwrap();
     let before = std::fs::read(&path).unwrap();
-    let mut s = cadcraft_engine::Session::empty();
-    let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &path.display().to_string(), 5727).unwrap();
-    let mut h = H { s, project, trail: Vec::new() };
+    let mut h = reopen(&path.display().to_string(), 5727);
     let head = h.head();
     let doc = h.doc();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating rows in an old file");
