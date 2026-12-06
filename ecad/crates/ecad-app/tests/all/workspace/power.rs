@@ -244,7 +244,6 @@ fn a_heat_card_shows_each_line_whole() {
 
 #[test]
 fn the_power_and_potentials_headings_follow_a_change_of_language() {
-    use cadcraft_ui_egui::i18n::{Preference, with_language};
     use ecad_app::power::list::PowerView;
     use ecad_app::settings::potentials::Potentials;
     use ecad_widgets::table::Column;
@@ -255,17 +254,17 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     project(&mut h, &dir);
     show(&mut h, ListsView::Power);
     // French first: the tables are built in French.
-    h.state_mut().cad.ui.interface_language = Preference::parse("fr").unwrap();
+    h.state_mut().language_command("ui.language fr");
     h.run_steps(4);
     h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
     h.run_steps(4);
     h.state_mut().open_potentials();
     h.run_steps(4);
     // Then German: every heading follows, none is kept from the French build.
-    h.state_mut().cad.ui.interface_language = Preference::parse("de").unwrap();
+    h.state_mut().language_command("ui.language de");
     h.run_steps(4);
-    let fresh = with_language("de", PowerView::default);
-    let fresh_potentials = with_language("de", Potentials::default);
+    let fresh = ecad_app::text::scope("de", PowerView::default);
+    let fresh_potentials = ecad_app::text::scope("de", Potentials::default);
     let potentials = titles(h.state().settings.potentials.source.columns());
     assert_eq!(potentials, titles(fresh_potentials.source.columns()), "the potentials' headings in German");
     assert!(potentials.contains(&"Name") && !potentials.contains(&"Nom"), "{potentials:?}");
