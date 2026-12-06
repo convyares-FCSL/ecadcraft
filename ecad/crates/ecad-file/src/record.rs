@@ -31,6 +31,9 @@ use crate::records;
 ///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
 ///   Panel layout: enclosures and panel items (their ops and their `model:enclosure:` and
 ///   `model:panel_item:` chunks), the panel layout page kind, the footprint form and role, and a device's
+///   datasheet values. Power: a device's power values in its datasheet, an enclosure's `heat`, the
+///   `heattransfer` style catalogue, the project's diversity groups (`power.groups`), a potential's
+///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 pub const SCHEMA_VERSION: u64 = 5;
 

@@ -43,6 +43,7 @@ pub fn plan_tagless(
             key: Some(ecad_model::PointKey::def("1")),
             accepts: Default::default(),
             protective_earth: false,
+            role: None,
         },
     });
     ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });

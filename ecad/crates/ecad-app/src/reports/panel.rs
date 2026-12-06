@@ -153,6 +153,9 @@ pub struct Reports {
     pub cables: crate::cables::list::CablesView,
     pub wires_shown: bool,
     pub cables_shown: bool,
+    /// Project ▸ Power, kept in step while shown.
+    pub power: crate::power::list::PowerView,
+    pub power_shown: bool,
     /// Project ▸ Reports' list of reports; the window is its preview,
     /// shown without its own tab row.
     pub list: crate::reports::list::ReportsList,
@@ -205,6 +208,9 @@ impl Reports {
             if self.cables_shown {
                 self.cables.sync_rating(serial, kept);
             }
+        }
+        if self.power_shown {
+            self.power.sync(serial, p);
         }
         // The selected cable's core colours.
         if self.cables_shown {

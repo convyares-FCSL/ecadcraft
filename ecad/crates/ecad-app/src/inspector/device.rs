@@ -215,10 +215,13 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             w::button(ui, i18n::t("From catalogue"), false, Some(i18n::t(NOT_YET)));
         });
     });
-    // Datasheet values: size, mounting, door cut-out (and a strip's pitch), folded.
+    // Datasheet values: size, mounting, door cut-out (and a strip's pitch), then the power values that
+    // apply to its group, folded.
     let sheet: Vec<_> = s.rows.iter().filter(|r| r.place == DevicePlace::Datasheet).collect();
     if !sheet.is_empty() {
-        let summary = sheet.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).unwrap_or_default();
+        let size = sheet.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).filter(|v| !v.is_empty());
+        let heat = sheet.iter().find(|r| r.key == "dissipation").filter(|r| !r.value.is_empty()).map(|r| format!("{} W", r.value));
+        let summary = size.into_iter().chain(heat).collect::<Vec<_>>().join(" \u{b7} ");
         w::section(ui, &mut folded, full, "datasheet", i18n::t("Datasheet values"), &summary, true, |ui| {
             for row in &sheet {
                 fields::prop(ui, sh, target, "device", row, &row.label, "");

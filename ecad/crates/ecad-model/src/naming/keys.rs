@@ -44,7 +44,7 @@ crate::word_enum! {
     /// What part of the project a key belongs to: the one place a key's prefix is read.
     /// Views route property writes by it.
     ///
-    /// The first eighteen are the defaults registry's areas, in its order and with its words (a
+    /// The first nineteen are the defaults registry's areas, in its order and with its words (a
     /// registry key starts with `<word>.`); the rest classify the stored keys outside the registry.
     /// The transitional areas go as their keys become struct fields, leaving the registry
     /// areas and [`Area::Free`].
@@ -69,6 +69,7 @@ crate::word_enum! {
         Front,
         Rating,
         Panel,
+        Power,
         /// A device's, wire's or cable's identity: its tag or wire number and whether it is fixed.
         Identity,
         /// Tag numbering's project state: provisional tags, high-water resets.
@@ -84,7 +85,7 @@ crate::word_enum! {
 
 impl Area {
     /// The defaults registry's areas, in its order.
-    pub const REGISTRY: [Area; 18] = [
+    pub const REGISTRY: [Area; 19] = [
         Area::Text,
         Area::Wiring,
         Area::Wire,
@@ -103,6 +104,7 @@ impl Area {
         Area::Front,
         Area::Rating,
         Area::Panel,
+        Area::Power,
     ];
 
     /// Whether this is one of the registry's areas.

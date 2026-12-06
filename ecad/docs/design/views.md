@@ -52,8 +52,9 @@ Views run in stage order, so a later stage can read an earlier one's result:
 
 1. the indexes that depend only on the document: references, connectors;
 2. the report models;
-3. the pages, the kept frame and the generated pages, then the rating results and the Checks list
-   (whose rating rows follow the rating results and whose cover rows follow the cover);
+3. the pages, the kept frame and the generated pages, then the rating results and the load tree,
+   then the Checks list (whose rating rows follow the rating results, whose Power and Heat rows
+   follow the load tree and whose cover rows follow the cover);
 4. the feeds for the change log: the page tree, the Devices list and the Properties palette.
 
 The feeds keep nothing themselves; they are views because their scope is exactly what the change
@@ -61,8 +62,8 @@ log records.
 
 ## Built on first show
 
-The report models, the rating results and the Checks list are built the first time something
-shows them, and the pipeline skips them until then at no cost (`Lazy`). Their first build runs off
+The report models, the rating results, the load tree and the Checks list are built the first time
+something shows them (the load tree with the Checks list), and the pipeline skips them until then at no cost (`Lazy`). Their first build runs off
 the UI thread on the background pool (`ecad-engine/src/warm.rs`); a result whose project moved on
 while it was built is dropped and started again, and a build that fails leaves the view unbuilt for
 the next try.

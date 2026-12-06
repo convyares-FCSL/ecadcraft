@@ -522,6 +522,10 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             crate::table::Cell::Colour(vec![ecad_model::palette::Color::hex(0x2e7d32), ecad_model::palette::Color::hex(0xf9d825)], "GNYE".into()),
             crate::table::Cell::Toggle(false),
             crate::table::Cell::Toggle(true),
+            crate::table::Cell::Tree { depth: 1, open: Some(true), text: "-G01".into() },
+            crate::table::Cell::Meter { value: 0.31, mark: 0.8 },
+            crate::table::Cell::Meter { value: 0.86, mark: 0.8 },
+            crate::table::Cell::Meter { value: 1.06, mark: 0.8 },
         ] {
             let (r, _) = ui.allocate_exact_size(vec2(space::XXL * 3.0, crate::tokens::size::CONTROL), Sense::hover());
             let _ = crate::table::cells::draw(ui, r, &cell, crate::table::Align::Left, false);

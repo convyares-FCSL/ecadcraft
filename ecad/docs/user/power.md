@@ -1,0 +1,193 @@
+# Power
+
+Power shows whether every supply in the panel is big enough for what it feeds, and whether every
+enclosure can lose the heat its devices make. It works from values you type from datasheets and from
+your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
+on this page is made up to show the arithmetic.
+
+**Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
+Heat** switch at the left of its head, just after the tabs; Current's **Peak** and **Diversity** toggles
+sit with the head's actions at the right. When a part of the head does not fit beside the one before it (a narrow window,
+a wide panel rail, or long words in another language), it moves to the next row: the actions under the
+tabs, then the switch too. Nothing covers a tab or the switch. Filter and Export (the rows shown, as CSV) work as on every Project
+tab.
+
+## What Power reads
+
+- **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
+  kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
+  it.
+- **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
+  a device whose group has no current of its own), peak current (A), peak limit (A, a power supply's
+  boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
+  heater's power (W), and its diversity group. Each is left empty until typed. Allowed: dissipation
+  0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
+  airflow 0.1–10 000 m³/h; heater 0.1–10 000 W. Select one device: the Device tab's **Datasheet values**
+  fold shows the rows that apply to its group (supply current only where it has no current of its own,
+  peak current on loads, motors and power supplies, peak limit and derating on sources, the diversity
+  group on loads) and its summary adds the dissipation (`45 × 90 × 75 · 12 W`). Each row is typed as
+  `setprop` takes it: `fan 100`, `heater 150`, `40C 2.5%/K`.
+- **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
+  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Typed:
+  `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`) makes or changes one;
+  `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` puts devices in it (`"group": null` takes
+  them out); `{"rename": "Valves", "to": "Solenoids"}` renames it and its members follow;
+  `{"remove": "Valves"}` removes it and its members leave it. Each is one step to undo.
+- **An enclosure's heat conditions** (the panel layout makes the enclosure): how it is
+  installed (on a wall or free-standing, each side free or against a neighbour), its ambient and
+  inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
+  enclosure) and, when heated, its minimum ambient and minimum inside temperature.
+
+A PLC card's heat loss is its dissipation, like every other device's.
+
+## Current
+
+Each **source** (a fuse, MCB or RCBO, each output of a fuse bank, a fuse position of a terminal strip, a
+power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+
+- From its outputs, through terminal blocks, connector pins, contacts and RCDs, to every **load** it
+  reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
+  typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
+  own loads are under it, and its input current is a load of the source above.
+- A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
+  point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
+  are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
+  side. Change one with `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave
+  `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
+  device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
+  any of its points feeds nothing until you set them.
+- Return and earth potentials (`0V`, `N`, `PE`) are never walked.
+- A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
+  three-pole breaker) loads each of them.
+- A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
+  **Fed by** device; with none, by the one source that feeds that potential elsewhere.
+
+A load's running current is, in order: its typed current; its power over the supply of its potential
+(`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
+over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
+is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
+how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
+its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is the sum of its own
+loads (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
+load data.
+
+**Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
+multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
+**Peak** is running plus the largest single start (a load's peak current minus its
+running); with the project's starts set to `all`, every start adds. A peak is only compared with a typed
+peak limit.
+
+The wires and cables on a traced net carry these currents in their ratings when no load is typed on
+them (see "Current from Power" in `circuits.md`).
+
+**Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
+current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+A source with a datasheet derating gives less above its start temperature, at the inside temperature
+of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
+temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
+derated to nothing with a load on it is **over**.
+
+Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
+reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
+
+**Power ▸ Current** shows one row per source, each under the source that feeds it (a chevron folds a
+source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
+capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
+and the error colour over 100 %) and Check (`ok`, `above 80 %`, `over`, `peak over`, `no capacity`,
+`no load data`). The **Peak** toggle hides the Peak column; **Diversity** off counts every group all on.
+Both are the window's, not the project's. Clicking a column sorts by it and lists every row flat; a third
+click on it, or a click on Source, brings the tree back. The foot counts the sources, those above the warn
+level and over, and the loads that have no data. A selected row stays selected as the project changes, as
+long as its source is there. Select a row: the right panel lists its rows from the Checks list, then its
+**Capacity** (rated, derated with the
+temperature it was taken at, peak limit, capacity), **Load** (running, peak with the largest start, spare,
+the warn level), **Feeds** (each load with its current and where it came from, its diversity group, and
+each branch) and **Diversity** (each group under it, how many are on at once, and the current it saves).
+
+Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
+check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
+and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
+peak out.
+
+## Heat
+
+Each enclosure's heat in is weighed against what it can lose at its inside limit. **Every device whose
+location is the enclosure's location counts**, placed on the layout or not, so Heat works before the
+layout is drawn.
+
+- A device's heat is its dissipation at rated load, scaled by how loaded it is: a power supply's
+  **linear** (`× load`); a protective device's, a contact's or a terminal block's **square**
+  (`× load²`); everything else **fixed**. A power supply with no dissipation and an efficiency typed
+  loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
+  having no dissipation typed.
+- The **free surface** is the faces in free air: every face, less the back when on a wall, less the
+  floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
+  with both sides free has 2.16 m².
+- **Heat transfer** is an entry of the **heat-transfer** table (W/m²K times the free surface) or W/K
+  typed for the whole enclosure. The table starts empty: add entries from your enclosure maker's data,
+  `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k":
+  "5.5", "source": "made up"}}`. A 5.5 W/m²K entry on 2.16 m² gives 11.88 W/K.
+- Each **fan** (a device with an airflow typed) removes 0.335 W/K per m³/h, the heat capacity of air near
+  20 °C: 100 m³/h removes 33.5 W/K.
+- The enclosure **can lose** its W/K together times (inside limit − ambient): (11.88 + 33.5) × (40 − 35)
+  = 226.9 W. Its mean inside air is ambient + heat in ÷ W/K; the top of a cabinet runs warmer.
+- A **location box** at the enclosure's location shows that inside temperature read only, as **Computed
+  inside** (`36.7 from Heat`), under its **Panel temperature**. Wire ratings still use the panel
+  temperature (the box's own, else the project's); when the computed one is higher, the box's section says
+  so in a warning, so you can type it there.
+- When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
+  devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
+
+**Power ▸ Heat** shows one card per enclosure: its location, size and installation; heat in against
+what it can lose (`Heat in 120 W of 227 W it can lose`, or `Heat in 120 W; no heat transfer chosen`),
+and its inside temperature against its limit (`Inside 38.2 °C of 40 °C`, or `Inside not known; limit
+40 °C`), each with a bar. A card is as wide as its words need, so no line is cut. Headings and words
+follow the interface language when it changes. A card's edge is the
+warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
+table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
+Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).
+With no enclosure it says how to make one; with cards but no row (a filter, or an enclosure with no
+device) it says `No heat sources yet`.
+Tab reaches the cards; Enter or Space selects one. The foot counts the selected card's devices, those not
+placed, its heat and the devices with no dissipation typed (only where the enclosure has heat data, as
+Checks counts them), or every card's with none selected. The right panel on a selected card lists its rows
+from the Checks list, then its **Enclosure** (size, free surface, and each face counted on a line of
+its own), **Conditions** (ambient, inside limit, heat transfer and its loss per kelvin in W/K; `default`
+beside a value it has none of its own for),
+**Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
+**Result** (heat in, can lose, inside). Change the conditions with `enclosure` (below).
+
+Typed: a device's values are `setprop` keys (`dissipation`, `climate` `fan 100` or `heater 150`, and the
+others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:
+`enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40,
+"transfer": "Test steel (made up)"}` (`installation` is `wall` or `free_standing`, each side `free` or
+`against`; `transfer` is an entry's name or ID, or `"11.9 W/K"` for the whole enclosure), and
+`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
+none follows the project's defaults. `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
+temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
+`heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
+heat), the faces counted, its fans and its heaters.
+
+## Checks
+
+Supplies over or near their capacity or peak limit, loads fed twice, missing data, potentials no supply
+reaches, sources that feed each other in a loop (the looping draw is left out), a power supply with no
+supply side, and enclosures over or near what they can lose are rows of the
+Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
+Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
+transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+potential's **Open potentials** (Settings ▸ Pages and sheets ▸ Potentials).
+
+## Limits
+
+- No trip curves, selectivity or short-circuit currents.
+- Fans and heaters only: no air conditioners or heat exchangers.
+- A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
+- Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
+  voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
+  secondary voltage, both as for one phase.
+- A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not
+  used, and a Checks row names it.
+- No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.
+- A terminal strip's heat is its dissipation scaled by the load² of its most-loaded fuse position, for the
+  whole strip: it overstates a strip whose positions carry different currents.

@@ -267,9 +267,13 @@ fn codes(doc: &Document, key: &str) -> Vec<String> {
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), Vertices
-/// and Devices inside.
-pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Registry, b: ecad_model::AidId) -> Section {
+/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
+/// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
+/// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
+/// `tree` is the kept load tree, if there is one (else it is traced here).
+pub fn box_section(
+    doc: &Document, registry: &ecad_model::registry::data::Registry, b: ecad_model::AidId, tree: Option<&crate::circuits::load_tree::LoadTree>,
+) -> Section {
     use crate::locations::designations::{self as d, Aspect};
     let shape = doc.representations_of(Subject::Aid(b)).find_map(|(rid, r)| crate::locations::box_of_rep(doc, rid, r));
     let values = crate::locations::box_values(doc, b);
@@ -282,6 +286,15 @@ pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Regist
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
+    let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
+    if let Some(t) = computed {
+        rows.push(Row::ro(
+            COMPUTED_INSIDE_KEY,
+            "Computed inside (\u{b0}C)",
+            format!("{} from Heat", crate::devices::ratings::dataset::fmt_num(round1(t))),
+        ));
+    }
+    let note = computed.and_then(|t| hotter_note(doc, values, t));
     rows.push(box_style_row(doc, registry, b));
     let location = shape.as_ref().map_or(location, |s| crate::locations::label_of(s).0);
     if let Some(s) = &shape {
@@ -295,9 +308,57 @@ pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Regist
         kind: SectionKind::Box,
         target: Some(Target::Aids(vec![b])),
         rows,
-        note: None,
+        note,
         buttons: Vec::new(),
     }
+}
+
+/// The key of a location box's read-only Computed inside row (not a setprop key).
+pub const COMPUTED_INSIDE_KEY: &str = "computed_inside";
+
+fn round1(t: f64) -> f64 {
+    (t * 10.0).round() / 10.0
+}
+
+/// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
+/// before derating), if it has one. `tree` is the kept load tree, if there is one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<f64> {
+    let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
+    let budgets = match tree {
+        Some(t) => {
+            let opts = crate::circuits::budget::Options { diversity: true, all_start: crate::defaults::power::all_start(doc) };
+            crate::panel::heat::budgets_with(doc, &crate::circuits::budget::budget(doc, t, opts, &|_| None))
+        }
+        None => crate::panel::heat::budgets(doc),
+    };
+    budgets.into_iter().find(|x| x.enclosure == e)?.inside()
+}
+
+/// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
+pub fn box_shows_heat(doc: &Document, b: ecad_model::AidId) -> bool {
+    let l = crate::locations::box_values(doc, b).and_then(|x| x.location);
+    l.is_some_and(|l| doc.enclosures().values().any(|e| e.location == l))
+}
+
+/// The warning when the computed inside temperature `t` is above the panel temperature the ratings use
+/// (the box's own, else the project's).
+fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64) -> Option<String> {
+    let fmt = crate::devices::ratings::dataset::fmt_num;
+    let (used, whose) = match values.and_then(|x| x.panel_temperature) {
+        Some(p) => (p.0, "typed here"),
+        None => (
+            ecad_model::registry::resolve(doc, &crate::defaults::rating::PANEL_TEMPERATURE, ecad_model::registry::Scope::project()).number(),
+            "the project's",
+        ),
+    };
+    (t > used).then(|| {
+        format!(
+            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Wire ratings use {} \u{b0}C; type the computed one to rate at it.",
+            fmt(round1(t)),
+            fmt(used),
+            fmt(used)
+        )
+    })
 }
 
 /// A box's Panel temperature row, in °C: its own, else the project's (faint).
@@ -335,8 +396,9 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`.
-fn datasheet_rows(d: &ecad_model::Device) -> Vec<Row> {
+/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`; then its power values, those that
+/// apply to its group ([`power_rows`]).
+fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
     use ecad_model::objects::panel::{CutOutShape, Mounting};
     let n = |v: f64| {
@@ -358,7 +420,53 @@ fn datasheet_rows(d: &ecad_model::Device) -> Vec<Row> {
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
+    rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+}
+
+/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current where
+/// its group has no current of its own; Peak current on loads, motors and power supplies; Peak limit
+/// and Derating on sources; Diversity group (the project's groups offered) on loads.
+fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
+    use ecad_model::DeviceType as T;
+    use ecad_model::objects::devices::Operator;
+    use ecad_model::objects::power::Climate;
+    let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
+    let p = &d.datasheet.power;
+    let own_current = match &d.device_type {
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => true,
+        T::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::PlcModule(_) | T::General => false,
+    };
+    let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
+    let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
+    let load = crate::circuits::load_tree::is_load(doc, id);
+    let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
+    if !own_current {
+        rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
+    }
+    if draws {
+        rows.push(Row::rw("peak_current", "Peak current (A)", p.peak_current.map(|a| n(a.0)).unwrap_or_default()));
+    }
+    if source {
+        rows.push(Row::rw("peak_limit", "Peak limit (A)", p.peak_limit.map(|a| n(a.0)).unwrap_or_default()));
+        let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
+        rows.push(Row::rw("derating", "Derating", derating));
+    }
+    let climate = match p.climate {
+        Some(Climate::Fan { airflow }) => format!("fan {}", n(airflow)),
+        Some(Climate::Heater { power }) => format!("heater {}", n(power.0)),
+        None => String::new(),
+    };
+    let mut c = Row::rw("climate", "Cooling or heating", climate);
+    c.choices = vec!["fan 100".into(), "heater 100".into()];
+    rows.push(c);
+    if load {
+        let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
+        g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
+        rows.push(g);
+    }
+    rows
 }
 
 /// The registry key of the project's location box style.
@@ -414,8 +522,8 @@ pub fn device_section(
             override_rows(doc, c, &mut rows);
         }
     }
-    if one && let Some(c) = devices.iter().next().and_then(|c| doc.devices().get(c)) {
-        rows.extend(datasheet_rows(c));
+    if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
+        rows.extend(datasheet_rows(doc, id, c));
     }
     let title = if one {
         let c = devices.iter().next().copied();

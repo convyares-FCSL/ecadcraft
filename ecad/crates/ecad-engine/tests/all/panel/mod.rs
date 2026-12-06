@@ -2,6 +2,7 @@
 //! drawn from the records.
 
 mod bom;
+mod box_inside;
 mod draw;
 mod edits;
 mod forms;

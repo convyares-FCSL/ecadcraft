@@ -123,7 +123,7 @@ pub(super) fn wire_core_stale(doc: &Document, w: WireId) -> Option<&'static str>
 }
 
 /// The connection points `route` lands on, and those of each route it ends on (a T, one level).
-pub(super) fn route_points(doc: &Document, route: &ecad_model::Route) -> Vec<ConnectionPointId> {
+pub(crate) fn route_points(doc: &Document, route: &ecad_model::Route) -> Vec<ConnectionPointId> {
     let mut out: Vec<ConnectionPointId> = route.points_landed().collect();
     for on in route.ends.iter().filter_map(|e| e.route()) {
         if let Some(r) = doc.routes().get(&on) {

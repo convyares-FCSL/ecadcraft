@@ -231,6 +231,9 @@ pub struct ConnectionPoint {
     /// Whether it is a protective earth point; left out when not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protective_earth: bool,
+    /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<m::PointRole>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -523,6 +526,9 @@ pub struct ProjectSettings {
     /// Left out at the default `auto`.
     #[serde(default, skip_serializing_if = "ContactMirror::is_auto")]
     pub contact_mirror: ContactMirror,
+    /// The diversity groups, the model's strict record; left out while empty.
+    #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
+    pub power: m::objects::power::PowerSettings,
 }
 
 /// Where contact mirror tables go by default.
@@ -568,6 +574,12 @@ pub struct PotentialDef {
     pub numbered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<m::connectivity::supply::Supply>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<m::connectivity::wiring::PotentialKind>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fed_by: Option<DeviceId>,
 }
 
 /// Wiring settings. `colour_style` is left out at its default; the label height, rule
@@ -619,7 +631,14 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
             potentials: w
                 .potentials
                 .iter()
-                .map(|p| PotentialDef { name: p.name.clone(), prefix: p.prefix.clone(), numbered: p.numbered, supply: p.supply })
+                .map(|p| PotentialDef {
+                    name: p.name.clone(),
+                    prefix: p.prefix.clone(),
+                    numbered: p.numbered,
+                    supply: p.supply,
+                    kind: p.kind,
+                    fed_by: p.fed_by,
+                })
                 .collect(),
             colour_style: w.colour_style,
             label_height: w.label_height,
@@ -670,7 +689,14 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
             potentials: w
                 .potentials
                 .into_iter()
-                .map(|p| m::connectivity::wiring::PotentialDef { name: p.name, prefix: p.prefix, numbered: p.numbered, supply: p.supply })
+                .map(|p| m::connectivity::wiring::PotentialDef {
+                    name: p.name,
+                    prefix: p.prefix,
+                    numbered: p.numbered,
+                    supply: p.supply,
+                    kind: p.kind,
+                    fed_by: p.fed_by,
+                })
                 .collect(),
             colour_style: w.colour_style,
             label_height: w.label_height,
@@ -841,6 +867,11 @@ pub enum Op {
     RemoveConnectionPoint {
         id: ConnectionPointId,
         connection_point: ConnectionPoint,
+    },
+    ModifyConnectionPoint {
+        id: ConnectionPointId,
+        before: ConnectionPoint,
+        after: ConnectionPoint,
     },
     LinkRepresentation {
         id: RepresentationId,
@@ -1149,7 +1180,14 @@ impl From<&m::Device> for Device {
 
 impl From<&m::ConnectionPoint> for ConnectionPoint {
     fn from(t: &m::ConnectionPoint) -> Self {
-        ConnectionPoint { owner: t.owner, label: t.label.clone(), key: t.key.clone(), accepts: t.accepts, protective_earth: t.protective_earth }
+        ConnectionPoint {
+            owner: t.owner,
+            label: t.label.clone(),
+            key: t.key.clone(),
+            accepts: t.accepts,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1338,6 +1376,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ContactMirror::Right => ContactMirror::Right,
                 m::ContactMirror::Off => ContactMirror::Off,
             },
+            power: s.power.clone(),
         }
     }
 }
@@ -1371,6 +1410,7 @@ impl From<&m::Op> for Op {
             m::Op::SetDeviceDefinition { id, before, after } => Op::SetDeviceDefinition { id: *id, before: *before, after: *after },
             m::Op::AddConnectionPoint { id, connection_point } => Op::AddConnectionPoint { id: *id, connection_point: connection_point.into() },
             m::Op::RemoveConnectionPoint { id, connection_point } => Op::RemoveConnectionPoint { id: *id, connection_point: connection_point.into() },
+            m::Op::ModifyConnectionPoint { id, before, after } => Op::ModifyConnectionPoint { id: *id, before: before.into(), after: after.into() },
             m::Op::LinkRepresentation { id, rep } => Op::LinkRepresentation { id: *id, rep: rep.into() },
             m::Op::ModifyRepresentation { id, before, after } => Op::ModifyRepresentation { id: *id, before: before.into(), after: after.into() },
             m::Op::UnlinkRepresentation { id, rep } => Op::UnlinkRepresentation { id: *id, rep: rep.into() },
@@ -1525,7 +1565,7 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth }
+        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
     }
 }
 
@@ -1640,6 +1680,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ContactMirror::Right => m::ContactMirror::Right,
                 ContactMirror::Off => m::ContactMirror::Off,
             },
+            power: s.power,
         }
     }
 }
@@ -1673,6 +1714,7 @@ impl TryFrom<Op> for m::Op {
             Op::SetDeviceDefinition { id, before, after } => m::Op::SetDeviceDefinition { id, before, after },
             Op::AddConnectionPoint { id, connection_point } => m::Op::AddConnectionPoint { id, connection_point: connection_point.into() },
             Op::RemoveConnectionPoint { id, connection_point } => m::Op::RemoveConnectionPoint { id, connection_point: connection_point.into() },
+            Op::ModifyConnectionPoint { id, before, after } => m::Op::ModifyConnectionPoint { id, before: before.into(), after: after.into() },
             Op::LinkRepresentation { id, rep } => m::Op::LinkRepresentation { id, rep: rep.into() },
             Op::ModifyRepresentation { id, before, after } => m::Op::ModifyRepresentation { id, before: before.into(), after: after.into() },
             Op::UnlinkRepresentation { id, rep } => m::Op::UnlinkRepresentation { id, rep: rep.into() },

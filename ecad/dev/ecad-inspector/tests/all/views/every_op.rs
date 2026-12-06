@@ -94,6 +94,7 @@ fn every_op_ledger() -> Ledger {
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     // More connection points of the device, for the wires' other ends.
     let (terminal_block2, terminal_block3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
@@ -104,6 +105,7 @@ fn every_op_ledger() -> Ledger {
         key: None,
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
     let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
@@ -276,9 +278,21 @@ EOF
         },
         Op::AddConnectionPoint {
             id: ids.fresh(),
-            connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::RemoveConnectionPoint { id: term, connection_point: point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: term,
+            before: point_v.clone(),
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), ..point_v.clone() },
+        },
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: rep_sym, rep: rep_sym_v.clone() },
@@ -415,7 +429,12 @@ fn every_op_kind_renders_raw_and_readable() {
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");
     // The op names follow the code (no "Terminal" op is left).
-    assert!(readable_ops.contains("AddConnectionPoint") && readable_ops.contains("RemoveConnectionPoint"), "{readable_ops:?}");
+    assert!(
+        readable_ops.contains("AddConnectionPoint")
+            && readable_ops.contains("RemoveConnectionPoint")
+            && readable_ops.contains("ModifyConnectionPoint"),
+        "{readable_ops:?}"
+    );
     assert!(!readable_ops.iter().any(|o| o.contains("Terminal")), "{readable_ops:?}");
 
     // The History log: every transaction's record, as the row expand shows it.

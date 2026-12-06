@@ -329,13 +329,13 @@ fn update_map_rechecks_only_what_a_device_protects() {
     let mut touch = circuits::kept::Touch::default();
     touch.collect(&before, &ops);
     touch.collect(&after, &ops);
-    let changed = k.update(&after, &touch);
+    let changed = k.update(&after, &touch, None);
     assert_eq!(changed.len(), k.protected_by(f.q01), "{changed:?}");
     assert_eq!(k.retraced, 0);
     // An unrelated op re-checks nothing.
     let mut none = circuits::kept::Touch::default();
     none.collect(&after, &[]);
-    assert!(k.update(&after, &none).is_empty());
+    assert!(k.update(&after, &none, None).is_empty());
 }
 
 // ------------------------------------------------------------------------------- rows field cap
@@ -415,7 +415,7 @@ fn a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there() {
     touch.collect(&before, &ops);
     touch.collect(&after, &ops);
     assert!(!touch.all_results);
-    let changed = k.update(&after, &touch);
+    let changed = k.update(&after, &touch, None);
     assert_eq!(changed.into_iter().collect::<Vec<_>>(), vec![circuits::RatedSubject::Wire(f.l2)]);
     assert_eq!(k.retraced, 0);
     // A device's own location reaches its wires only.
@@ -428,7 +428,7 @@ fn a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there() {
     touch.collect(&later, &ops);
     assert!(!touch.all_results);
     let on_q01: Vec<WireId> = later.connection_points_of(f.q01).flat_map(|(t, _)| later.ends_at(t)).map(|(w, _)| w).collect();
-    for s in k.update(&later, &touch) {
+    for s in k.update(&later, &touch, None) {
         assert!(matches!(s, circuits::RatedSubject::Wire(c) if on_q01.contains(&c)), "{s:?}");
     }
     // A box temperature a file holds out of range: a row, not silence.

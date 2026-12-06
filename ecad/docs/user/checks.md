@@ -122,6 +122,8 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Rating table values out of order | `rating-table-odd` | Note |
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
+| Cable cores on different supplies | `rating-supply-mixed` | Note |
+| Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |
 
 What the rating checks calculate is in [circuits.md](circuits.md).
@@ -232,6 +234,41 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
+
+### Power and heat
+
+[Power](power.md) adds rows for each supply and each enclosure with heat conditions, worked out again
+after each change that can reach them. A project with no supply that has loads and no enclosure with heat
+conditions has none. Each says its own sentence: `-G01 runs 10.6 A; it gives 10 A`, `+CAB1 makes 320 W; it
+can lose 226.9 W at 40 °C`.
+
+| Check | Kind | Severity |
+| --- | --- | --- |
+| Supply runs over its capacity | `power-over` | Error |
+| Supply above its warn level | `power-above-warn` | Warning |
+| Supply peak over its limit | `power-peak-over` | Warning |
+| Load fed by two sources | `power-two-sources` | Warning |
+| Supply with loads but no rated current | `power-no-capacity` | Note |
+| Loads with no current data | `power-no-load-data` | Note (one count row) |
+| Motor with no rated current | `power-motor-no-current` | Note |
+| Potential with no supply typed | `power-no-supply` | Note |
+| Potential nets reach no supply | `power-potential-unfed` | Note |
+| Supplies feed each other in a loop | `power-loop` | Warning |
+| Power value out of range, not used | `power-value-ignored` | Note |
+| Supply trace stopped at its bound | `power-trace-bounded` | Note |
+| Power supply with no supply side | `power-no-supply-side` | Note |
+| Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
+| Enclosure makes more heat than it can lose | `heat-over` | Error |
+| Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure heater too small | `heat-heater-short` | Warning |
+| Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
+| Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |
+| Devices with no dissipation typed | `heat-no-loss` | Note (one row per enclosure) |
+
+A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
+transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
+that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
 
 ## Typed
 

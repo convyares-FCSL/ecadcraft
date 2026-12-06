@@ -186,6 +186,7 @@ pub(crate) fn base() -> Base {
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     // More connection points of the device, for the wires' other ends.
     let (terminal_block2, terminal_block3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
@@ -195,6 +196,7 @@ pub(crate) fn base() -> Base {
         key: None,
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     let sym = ids.fresh();
     let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
@@ -376,9 +378,21 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::AddConnectionPoint {
             id: b.ids.fresh(),
-            connection_point: ConnectionPoint { owner: b.comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: b.comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::RemoveConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: b.term,
+            before: b.point_v.clone(),
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Output), ..b.point_v.clone() },
+        },
         Op::LinkRepresentation { id: b.ids.fresh(), rep: b.rep_wire_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
@@ -484,6 +498,12 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::ModifyDevice { id: missing_comp, before: Device::default(), after: Device::default() },
         Op::AddConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
         Op::RemoveConnectionPoint { id: b.ids.fresh(), connection_point: b.point_v.clone() },
+        Op::ModifyConnectionPoint { id: b.ids.fresh(), before: b.point_v.clone(), after: b.point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: b.term,
+            before: b.point_v.clone(),
+            after: ConnectionPoint { accepts: ecad_model::Accepts::new(1).unwrap(), ..b.point_v.clone() },
+        },
         Op::LinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_sym_v.clone(), after: b.rep_wire_v.clone() },
         Op::UnlinkRepresentation { id: b.ids.fresh(), rep: b.rep_sym_v.clone() },
@@ -671,7 +691,14 @@ fn a_later_op_sees_what_an_earlier_op_created() {
         Op::CreateDevice { id: comp, device: Device::default() },
         Op::AddConnectionPoint {
             id: term,
-            connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.terminal_block3) },
         Op::ModifyCable {
@@ -1054,6 +1081,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     },
                 }
             }
@@ -1066,6 +1094,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     }),
                 },
                 None => Op::AddConnectionPoint {
@@ -1076,6 +1105,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     },
                 },
             },

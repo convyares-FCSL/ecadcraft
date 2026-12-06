@@ -40,6 +40,7 @@ fn areas_cover_the_keys() {
         "front",
         "rating",
         "panel",
+        "power",
     ];
     let words: Vec<&str> = Area::REGISTRY.iter().map(|a| a.word()).collect();
     assert_eq!(words, old, "Area::REGISTRY");
@@ -319,7 +320,7 @@ fn the_connectors_view_follows_the_document() {
         }
         views.finish(&doc, &tx.ops, pending);
         note_view::<_, Inputs<'_>>(&alone, &NoteCx { doc: &doc, phase: Phase::After, effects: &effects }, &mut scope);
-        let pages = alone.update(&doc, scope, &Inputs { engine: views.inputs(), frame_page: None, rating: None }).pages;
+        let pages = alone.update(&doc, scope, &Inputs { engine: views.inputs(), frame_page: None, rating: None, power: None }).pages;
         let what = format!("transaction {} {:?}", tx.seq, tx.label);
         assert_eq!(views.connectors(), &connectors::Index::build(&doc), "{what}: a fresh build");
         let want: BTreeSet<PageId> = tx

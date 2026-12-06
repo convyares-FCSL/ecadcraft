@@ -619,6 +619,10 @@ fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: Defi
                     key: Some(key),
                     accepts: nd.accepts,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
+                    role: crate::symbols::seeds_role(
+                        doc.devices().get(&c).map(|d| &d.device_type),
+                        &nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
+                    ),
                 },
             });
             if !r.connection_points.is_empty() {
@@ -1228,6 +1232,7 @@ pub fn plan_place(
                         key: Some(td.label.as_ref().map_or_else(|| td.key.clone(), |l| PointKey::Def(l.to_string()))),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1266,7 +1271,7 @@ pub fn plan_place(
                         description: crate::devices::description_of(&description),
                         rating_note,
                         definition: Some(def_id),
-                        device_type,
+                        device_type: device_type.clone(),
                         ..Device::default()
                     },
                     &given,
@@ -1283,6 +1288,10 @@ pub fn plan_place(
                         key: Some(td.key.clone()),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        role: crate::symbols::seeds_role(
+                            Some(&device_type),
+                            &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
+                        ),
                     },
                 });
                 points.push((td.at, t));

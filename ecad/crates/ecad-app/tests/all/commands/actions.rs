@@ -175,6 +175,12 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    // Power and the potentials table.
+    "power",
+    "heat",
+    "powergroup",
+    "renamepotential",
+    "pointrole",
     // Panel layout.
     "enclosure",
     "rail",

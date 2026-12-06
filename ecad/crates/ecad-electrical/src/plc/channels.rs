@@ -247,6 +247,7 @@ pub fn plan_cell(
                 key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         });
         cps.insert(t, at);

@@ -5,6 +5,7 @@ mod devices;
 mod every_op;
 mod panel;
 mod plc;
+mod power;
 mod project_lists;
 mod underlay;
 mod unknown_meta;

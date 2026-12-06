@@ -4,7 +4,8 @@
 //!
 //! # Update map
 //! Before the commit, on the state before, and after it, on the state after: what each effect
-//! reaches ([`Touch::note`]). The update re-evaluates that ([`Kept::update`]); [`Kept::last`] and
+//! reaches ([`Touch::note`]). The update re-evaluates that, and the wires and cables on every net
+//! whose current from Power changed (the load tree's view, updated first) ([`Kept::update`]); [`Kept::last`] and
 //! [`RatingView::reached`] then tell the Checks list, the next stage, which rating rows to work out
 //! again. The outcome is empty. Until first show the view is not kept and notes nothing.
 
@@ -23,9 +24,9 @@ pub struct RatingView {
 }
 
 impl RatingView {
-    /// Every result, from scratch (first show).
-    pub fn build(doc: &Document) -> Self {
-        RatingView { kept: Kept::build(doc), reached: false }
+    /// Every result, from scratch (first show), with the current from Power of the kept load tree.
+    pub fn build(doc: &Document, power: &super::power_view::PowerView) -> Self {
+        RatingView { kept: Kept::build_with(doc, power.loads().clone()), reached: false }
     }
 
     /// The kept results.
@@ -72,11 +73,13 @@ impl<'i> DerivedView<Inputs<'i>> for RatingView {
         scope.touch.note(cx.doc, effect);
     }
 
-    fn update(&mut self, doc: &Document, scope: RatingScope, _cx: &Inputs<'i>) -> Outcome {
+    fn update(&mut self, doc: &Document, scope: RatingScope, cx: &Inputs<'i>) -> Outcome {
         let RatingScope { touch, begun } = scope;
-        self.reached = begun && touch.any();
         if begun {
-            self.kept.update(doc, &touch);
+            let changed = self.kept.update(doc, &touch, cx.power.map(|p| p.loads().clone()));
+            self.reached = touch.any() || !changed.is_empty();
+        } else {
+            self.reached = false;
         }
         Outcome::default()
     }

@@ -100,6 +100,11 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::ClearPageSheet(_) => i18n::t(cp::CLEAR_PAGE_SHEET),
             // The pairs are in `cable_manager::pair`.
             Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
+            Fix::ShowPower(_) => i18n::t("Show in Power"),
+            Fix::ShowHeat(_) => i18n::t("Show in Heat"),
+            Fix::ChooseHeatTransfer(_) => i18n::t("Choose heat transfer"),
+            Fix::OpenPowerStandards => i18n::t("Open Standards \u{25b8} Power"),
+            Fix::OpenPotentials => i18n::t("Open potentials"),
         }
         .to_string(),
     ]

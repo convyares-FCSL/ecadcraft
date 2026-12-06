@@ -452,6 +452,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::AddConnectionPoint {
@@ -462,6 +463,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::CreateWire { id: w, wire: Wire::new(ids.fresh(), ids.fresh(), a, b) },

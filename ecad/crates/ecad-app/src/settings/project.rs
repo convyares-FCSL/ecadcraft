@@ -34,7 +34,9 @@ const OTHER_VALUE_MIN: f32 = 60.0;
 const REMOVE_WIDTH: f32 = 30.0;
 
 /// Pages and sheets' two tabs.
-pub(crate) const TABS: [&str; 2] = ["Page types", "Text styles"];
+/// The tabs' element name: each tab is this, a dot, its words in lower case.
+pub(crate) const TABS_NAME: &str = "ecad.settings.pages.tabs";
+pub(crate) const TABS: [&str; 3] = ["Page types", "Text styles", "Potentials"];
 /// Said where a project is needed.
 pub(crate) const NO_PROJECT: &str = "No project is open.";
 /// Save and Cancel (the popouts' names).
@@ -320,20 +322,36 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
 }
 
 /// Settings ▸ Pages and sheets: the Project settings popout (sheet, references, tags, revisions,
-/// numbering, wires) on its first tab, the text styles on the second.
+/// numbering, wires) on its first tab, the text styles on the second, the potentials on the third.
 pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
-    let text = t.settings.section == crate::settings::Section::TextStyles;
-    let mut i = usize::from(text);
-    ecad_widgets::prim::segmented(ui, &mut i, &TABS);
-    if i != usize::from(text) {
-        t.settings.section = if i == 1 { crate::settings::Section::TextStyles } else { crate::settings::Section::Pages };
+    use crate::settings::Section;
+    let now = match t.settings.section {
+        Section::TextStyles => 1,
+        Section::Potentials => 2,
+        _ => 0,
+    };
+    let mut i = now;
+    ecad_widgets::prim::Segmented::new(&mut i, &TABS.map(i18n::t)).name(TABS_NAME).show(ui);
+    if i != now {
+        t.settings.section = [Section::Pages, Section::TextStyles, Section::Potentials].get(i).copied().unwrap_or(Section::Pages);
     }
     ui.add_space(space::M);
-    // The page type table; the sheet and numbering rows are folded
-    // under it.
-    if !text {
-        crate::settings::pages::show(t, ui);
-        return;
+    match i {
+        // The page type table; the sheet and numbering rows are folded under it.
+        0 => {
+            crate::settings::pages::show(t, ui);
+            return;
+        }
+        2 => {
+            if !t.project_open() {
+                ecad_widgets::prim::read_value(ui, i18n::t(NO_PROJECT));
+                return;
+            }
+            ui.set_max_width(900.0);
+            egui::ScrollArea::vertical().id_salt("settings.potentials.scroll").auto_shrink([false, false]).show(ui, |ui| t.potentials_section(ui));
+            return;
+        }
+        _ => {}
     }
     ui.set_max_width(900.0);
     ecad_widgets::prim::read_value(ui, i18n::t("Each kind of text: its height, weight and font, and whether it is shown. Also listed in Standards."));

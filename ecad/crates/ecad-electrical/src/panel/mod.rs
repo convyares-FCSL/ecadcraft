@@ -30,6 +30,7 @@ pub mod drawing_map;
 pub mod exchange;
 pub mod fill;
 pub mod geometry;
+pub mod heat;
 pub mod layout;
 pub mod pick;
 pub mod underlay;
@@ -175,7 +176,7 @@ pub struct FootprintSize {
 pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
     let placeholder = FootprintSize { size: crate::defaults::panel::placeholder(doc), placeholder: true };
     let Some(dev) = doc.devices().get(&d) else { return placeholder };
-    let sheet = *dev.datasheet;
+    let sheet = &*dev.datasheet;
     match (&dev.device_type, sheet.pitch, sheet.size) {
         (DeviceType::TerminalStrip(_), Some(pitch), Some(size)) => {
             let n = crate::terminal_strips::terminal_blocks::positions(doc, d).len().max(1);

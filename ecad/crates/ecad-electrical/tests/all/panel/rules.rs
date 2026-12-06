@@ -88,8 +88,14 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
 /// A wire of `size` mm² between a point of `a` and a point of `b` (or of `a` alone).
 fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
     doc.edit_parts(|p| {
-        let point =
-            |owner: DeviceId| ConnectionPoint { owner: owner.into(), label: None, key: None, accepts: Default::default(), protective_earth: false };
+        let point = |owner: DeviceId| ConnectionPoint {
+            owner: owner.into(),
+            label: None,
+            key: None,
+            accepts: Default::default(),
+            protective_earth: false,
+            role: None,
+        };
         let (ta, tb) = (ConnectionPointId(w * 2), ConnectionPointId(w * 2 + 1));
         p.connection_points.insert(ta, point(a));
         p.connection_points.insert(tb, point(b));

@@ -1,0 +1,10 @@
+# Power: load budgets and enclosure heat.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Each is a single engineering choice, not a value from a standard's or a maker's table.
+
+[values]
+"power.warn_level" = 80.0
+"power.ambient" = 35.0
+"power.inside_limit" = 40.0
+"power.starts" = "one"

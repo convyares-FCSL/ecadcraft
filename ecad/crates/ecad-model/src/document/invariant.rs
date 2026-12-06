@@ -426,9 +426,13 @@ impl Document {
     }
 
     /// I24: every device's user values name a field the project defines
-    /// and are of its kind; every device link joins two different devices that exist, once.
+    /// and are of its kind; every device link joins two different devices that exist, once; the
+    /// project's diversity groups are well formed.
     fn check_project(&self) -> Result<()> {
         if let Some(p) = self.project.problem() {
+            return bad(p);
+        }
+        if let Some(p) = self.settings.power.problem() {
             return bad(p);
         }
         for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {

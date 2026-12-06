@@ -132,8 +132,12 @@ fn record_and_definition_hashes_are_pinned() {
         // and manual too); a potential's supply (L1 and 24V), a motor's rated voltage and frequency,
         // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
-        // a footprint; an underlay with its drawing map.
-        ("head", "51071d947755b15201712940aded8f6c8a274027d6a723dd3b2731b933adf10a"),
+        // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
+        // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
+        // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
+        // enclosure using it with its inside limit and a free-standing installation; an underlay with its
+        // drawing map.
+        ("head", "79d00f0c4375a69b6361a6a6ffdbf2f76295e4d2caa374a6c97d9eef7b7df0ff"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -151,7 +155,7 @@ fn record_and_definition_hashes_are_pinned() {
 // field. Version 3: the fixture's device types. Version 4: each device type's data, with the
 // fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
-// format changes not yet released (the panel layout and underlay records among them) join version 5 and move its hashes.
+// format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -162,8 +166,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "51071d947755b15201712940aded8f6c8a274027d6a723dd3b2731b933adf10a",
-        snapshot: Some("0f764d88377eb20017b425dd86a97f140815f57b0d93d34e1453e1504be299c2"),
+        records: "79d00f0c4375a69b6361a6a6ffdbf2f76295e4d2caa374a6c97d9eef7b7df0ff",
+        snapshot: Some("554ecb87df6c709fc3c0c43290a846af2d5fa9de346893274da1c39cabdf9a8b"),
     },
 ];
 
