@@ -298,8 +298,11 @@ fn screenshots_of_the_panel_history_and_outline() {
     let mut t = App::new(None).unwrap();
     let port = crate::common::free_port();
     t.agent.control_flag(port);
-    let mut h =
-        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(eframe::egui::vec2(1920.0, 1080.0)).renderer(crate::window::common::Collect(deltas.clone())).build_ui_state(
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(eframe::egui::vec2(1920.0, 1080.0))
+        .renderer(crate::window::common::Collect(deltas.clone()))
+        .build_ui_state(
             |ui, t: &mut App| {
                 t.logic(&ui.ctx().clone());
                 t.ui(ui);

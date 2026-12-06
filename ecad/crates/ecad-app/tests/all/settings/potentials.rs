@@ -20,13 +20,14 @@ struct Bare {
 fn bare(rows: Vec<PotentialSetting>) -> Harness<'static, Bare> {
     let mut p = Potentials::default();
     p.refresh(1, || Some(rows));
-    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1200.0, 800.0)).build_ui_state(
-        |ui, s: &mut Bare| {
-            let asks = s.p.show(ui, true);
-            s.asks.extend(asks);
-        },
-        Bare { p, asks: Vec::new() },
-    );
+    let mut h =
+        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1200.0, 800.0)).build_ui_state(
+            |ui, s: &mut Bare| {
+                let asks = s.p.show(ui, true);
+                s.asks.extend(asks);
+            },
+            Bare { p, asks: Vec::new() },
+        );
     h.run_steps(3);
     h
 }
