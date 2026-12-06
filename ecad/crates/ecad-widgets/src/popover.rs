@@ -156,7 +156,7 @@ impl Popover {
         k.ids = focus.ids;
         k.fresh = false;
         k.rect = Some(shown.response.rect);
-        let esc = ctx.input(|i| i.key_pressed(Key::Escape));
+        let esc = crate::keys::escape_pressed(ctx);
         let outside = ctx.input(|i| {
             i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| !shown.response.rect.contains(p) && !self.anchor.contains(p))
         });
