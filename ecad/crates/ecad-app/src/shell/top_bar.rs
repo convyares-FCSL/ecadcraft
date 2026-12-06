@@ -217,7 +217,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         let cx = rect.center().x.clamp(left + w / 2.0, right - w / 2.0);
         let search = Rect::from_center_size(pos2(cx, y), vec2(w, size::SEARCH_FIELD));
         crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
-            ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
+            ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
                 .placeholder(crate::text::label(SEARCH_HINT))
                 .width(w)
                 .show(ui);
