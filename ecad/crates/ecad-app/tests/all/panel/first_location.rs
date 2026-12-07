@@ -1,6 +1,6 @@
 //! From a project with no locations to a panel layout page by clicks only: + Page ▸ Panel layout says there are
-//! no locations yet and offers to add one, which opens Settings ▸ Project info with the location row ready to
-//! type in; Enter adds it (as **+ Add**'s row does), and + Page ▸ Panel layout ▸ `+CP1` adds its page. A
+//! no locations yet and offers to add one, which opens Devices ▸ Structure with the entry line ready to type in;
+//! Enter adds it (as the ribbon's Add ▸ Location does), and + Page ▸ Panel layout ▸ `+CP1` adds its page. A
 //! location box is drawn by two clicks in a project with no locations.
 
 use crate::pages::project_panel::{click, doc, head, new_app};
@@ -14,6 +14,9 @@ type H = Harness<'static, App>;
 fn has(h: &H, label: &str) -> bool {
     h.query_by_label(label).is_some()
 }
+
+/// Devices ▸ Structure's entry line, where a new code is typed.
+const ENTRY: &str = "ecad.structure.entry";
 
 #[test]
 fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
@@ -41,26 +44,26 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     click(&mut h, "ecad.newpage.location.new");
     h.run_steps(4);
 
-    // **New location…** opens Settings with the location row ready to type in.
+    // **New location…** opens Devices ▸ Structure with the entry line ready to type in.
     let head0 = head(&mut h);
-    assert!(has(&h, "ecad.designation.l.new"), "the new row is open");
-    h.get_by_label("ecad.designation.l.new").type_text("+CP1");
+    assert!(h.state().structure_shown() && has(&h, ENTRY), "the entry line is open");
+    h.get_by_label(ENTRY).type_text("+CP1");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
     let codes = |h: &mut H| doc(h).project().locations.iter().map(|l| l.code.to_string()).collect::<Vec<_>>();
     assert_eq!(codes(&mut h), vec!["+CP1".to_string()], "added: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     assert_eq!(head(&mut h), head0 + 1);
-    // **+ Add** opens the same row.
-    click(&mut h, "ecad.designation.l.add");
+    // The ribbon's Add ▸ Location opens the same line.
+    click(&mut h, "Location");
     h.run_steps(2);
-    h.get_by_label("ecad.designation.l.new").type_text("+CP2");
+    h.get_by_label(ENTRY).type_text("+CP2");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
     assert_eq!(codes(&mut h), vec!["+CP1".to_string(), "+CP2".to_string()]);
 
-    h.key_press(Key::Escape);
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.run_steps(4);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
     click(&mut h, "ecad.newpage.type.panel");
@@ -103,7 +106,7 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     assert_eq!(doc(&mut h).project().locations.len(), 1, "its location joins the list");
 }
 
-/// In a window of 1280 × 800, **New location…** scrolls Project info to the new location row: it is on screen, focused.
+/// In a window of 1280 × 800, **New location…** shows Structure's entry line on screen, focused.
 #[test]
 fn new_location_scrolls_the_new_row_into_view() {
     let height = 800.0;
@@ -123,15 +126,17 @@ fn new_location_scrolls_the_new_row_into_view() {
     click(&mut h, "ecad.newpage.type.panel");
     click(&mut h, "ecad.newpage.location.new");
     h.run_steps(6);
-    let row = h.get_by_label("ecad.designation.l.new").rect();
+    let entry = h.get_by_label(ENTRY);
+    let row = entry.rect();
+    assert!(entry.is_focused(), "focused");
     let status = h.state().shell.slots.expect("laid out").status;
-    assert!(row.min.y >= 0.0 && row.max.y <= status.top(), "the new row is on screen, above the status bar: {row:?}");
+    assert!(row.min.y >= 0.0 && row.max.y <= status.top(), "the entry line is on screen, above the status bar: {row:?}");
 }
 
-/// In a short window (1456 × 760, the Locations list at the bottom of Project info), **+ Add** scrolls the
-/// page so its new row is in view above Save and Cancel, as **New location…** does.
+/// In a short window (1456 × 760), the ribbon's Add ▸ Location opens Structure's entry line in view above the
+/// status bar, focused, as **New location…** does.
 #[test]
-fn add_scrolls_the_new_location_row_into_view() {
+fn add_location_opens_the_entry_line_in_view() {
     let mut h = Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
         .with_size(vec2(1456.0, 760.0))
@@ -144,28 +149,13 @@ fn add_scrolls_the_new_location_row_into_view() {
             new_app(),
         );
     h.run_steps(5);
-    h.state_mut().open_settings(ecad_app::settings::Section::Project);
+    h.state_mut().open_structure(None);
     h.run_steps(4);
-    // Scrolled until + Add is at the bottom of the page, nothing under it in view.
-    let bottom = h.state().shell.slots.expect("laid out").status.top() - 60.0;
-    for _ in 0..200 {
-        if h.get_by_label("ecad.designation.l.add").rect().max.y <= bottom {
-            break;
-        }
-        h.event(eframe::egui::Event::PointerMoved(eframe::egui::pos2(500.0, 400.0)));
-        h.event(eframe::egui::Event::MouseWheel {
-            unit: eframe::egui::MouseWheelUnit::Point,
-            delta: vec2(0.0, -4.0),
-            phase: eframe::egui::TouchPhase::Move,
-            source: eframe::egui::MouseWheelSource::Wheel,
-            modifiers: eframe::egui::Modifiers::NONE,
-        });
-        h.run_steps(1);
-    }
-    h.run_steps(4);
-    click(&mut h, "ecad.designation.l.add");
+    click(&mut h, "Location");
     h.run_steps(6);
-    let row = h.get_by_label("ecad.designation.l.new").rect();
-    // The page ends a margin and the Save / Cancel bar above the status bar.
-    assert!(row.min.y >= 0.0 && row.max.y <= bottom, "the new row is in view: {row:?}, page bottom {bottom}");
+    let entry = h.get_by_label(ENTRY);
+    let row = entry.rect();
+    assert!(entry.is_focused(), "focused");
+    let bottom = h.state().shell.slots.expect("laid out").status.top();
+    assert!(row.min.y >= 0.0 && row.max.y <= bottom, "the entry line is in view: {row:?}, bar at {bottom}");
 }

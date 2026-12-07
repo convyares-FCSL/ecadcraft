@@ -39,7 +39,6 @@ pub const RESULT: &str = "ecad.underlay.result";
 pub const PLACE_PATH: &str = "ecad.underlay.path";
 pub const PLACE: &str = "ecad.underlay.place";
 pub const STATUS: &str = "ecad.underlay.status";
-pub const RELOAD: &str = "ecad.underlay.reload";
 pub const SOURCE: &str = "ecad.underlay.source";
 pub const MAP: &str = "ecad.underlay.map";
 pub const BUILT_FROM: &str = "ecad.underlay.built_from";

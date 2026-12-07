@@ -311,6 +311,11 @@ pub struct FieldStore {
 }
 
 impl FieldStore {
+    /// The refusal of the last value written, while it is shown.
+    pub fn refusal(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
     /// The text of field (`n`, `key`) of `owner`, following the stored `value` while it is not being typed in.
     fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
         if self.owner != Some(owner) {

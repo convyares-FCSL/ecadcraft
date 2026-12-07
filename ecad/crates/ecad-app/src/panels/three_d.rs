@@ -22,8 +22,9 @@ use crate::shell::app::App;
 use crate::shell::{Tab, Workspace};
 use crate::text::label;
 
-const EXPORT_PATH: &str = "ecad.panels.3d.export_path";
-const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
+/// The card's two files: where Export for 3D writes, and the drawing Place drawing reads.
+pub const EXPORT_PATH: &str = "ecad.panels.3d.export_path";
+pub const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
 const CARD: &str = "ecad.panels.3d.card";
 const CARD_W: f32 = 640.0;
 
