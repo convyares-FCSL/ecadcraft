@@ -239,10 +239,14 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
             h.state_mut().set_left_tab(tab);
         }
     } else if label == ecad_app::checks::panel::CHECKS_TAB {
-        // The rail's Checks button opens it (pressed while open on Checks it would close).
+        // The Checks card's head opens it on a page (pressed while open on Checks it would close); beside a
+        // table, where Properties is the one card, the bottom bar's Checks pill does.
         let s = h.state().shell_state();
         if s.right_collapsed || s.right_tab != ecad_app::shell::RightTab::Checks {
-            h.get_by_label(&ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks)).click();
+            match h.query_by_label(&ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks)) {
+                Some(head) => head.click(),
+                None => h.get_by_label_contains(ecad_app::shell::title_bar::CHECKS_PILL).click(),
+            }
         }
     } else {
         h.get_by_label(label).click();

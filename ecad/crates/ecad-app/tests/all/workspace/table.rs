@@ -164,11 +164,11 @@ fn checks_table_shows_the_checks_rows() {
     take(&h, &deltas, "039-checks.png");
 }
 
-/// Reports ▸ Terminals shows the strip's plan rows; only the editable fields (position, label, rating) are
-/// inputs; inside columns right-aligned, outside left-aligned; a label edit is one `terminalblocklabel`
-/// transaction, and patches only that strip's rows.
+/// Terminals shows the strip's plan rows; only the terminal is an input; the From side right-aligned, the To side
+/// left-aligned; a terminal typed in place is one `terminalblocklabel` transaction, and patches only that strip's
+/// rows.
 #[test]
-fn terminal_blocks_table_edits_a_label_in_one_transaction() {
+fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = build(new_app(), Some(deltas.clone()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
@@ -196,29 +196,34 @@ fn terminal_blocks_table_edits_a_label_in_one_transaction() {
         if let Some(a) = want {
             assert_eq!(c.align, a, "{}", c.title);
         }
-        let set = matches!(c.id, connection_points::POSITION | connection_points::LABEL | connection_points::RATING);
-        assert_eq!(c.is_set(), set, "only 036's editable fields are inputs: {}", c.title);
+        // The terminal is typed in place; its label and rating are the drawing's (Carl, 2026-12-06).
+        let set = c.id == connection_points::POSITION;
+        assert_eq!(c.is_set(), set, "only the terminal is an input: {}", c.title);
     }
     let first = keys[0];
     let target = v.source.cell(first, connection_points::IN_TARGET).text(&ecad_widgets::table::Words::default()).into_owned();
     assert!(target.starts_with("-K0"), "the inside target is read from the wire: {target}");
-    let label = format!("Terminal -X01:{}", v.source.cell(first, connection_points::LABEL).text(&ecad_widgets::table::Words::default()));
+    let label = v.source.row_label(first, &ecad_widgets::table::Words::default());
     let rebuilds = v.rebuilds;
 
-    // Edit the first terminal's label: one transaction.
+    // Type the first terminal's position in place: one transaction.
     h.get_by_label(&label).click();
     h.run_steps(2);
-    h.state_mut().dialogs.reports.as_mut().unwrap().connection_points.table.cursor_col = Some(connection_points::LABEL);
+    h.state_mut().dialogs.reports.as_mut().unwrap().connection_points.table.cursor_col = Some(connection_points::POSITION);
     let before = head(&mut h);
-    edit(&mut h, "Edit Label", "L1");
+    edit(&mut h, "Edit Terminal", "7");
     assert_eq!(head(&mut h), before + 1, "one transaction: {:?}", h.state().dialogs.reports.as_ref().unwrap().connection_points.table.refusal);
     let (label, _) = crate::pages::project_panel::last_ops(&mut h);
-    assert_eq!(label, "Terminal label", "terminalblocklabel's transaction");
+    assert_eq!(label, "Relabel position", "terminalblocklabel's transaction for a position");
     h.run_steps(3);
     let v = &h.state().dialogs.reports.as_ref().unwrap().connection_points;
     assert_eq!(v.rebuilds, rebuilds, "patched, not rebuilt");
     assert!(
-        v.table.view.visible_keys().iter().any(|k| v.source.cell(*k, connection_points::LABEL).text(&ecad_widgets::table::Words::default()) == "L1"),
+        v.table.view.visible_keys().iter().any(|k| v
+            .source
+            .cell(*k, connection_points::POSITION)
+            .text(&ecad_widgets::table::Words::default())
+            .contains('7')),
         "the row follows"
     );
     take(&h, &deltas, "039-terminals.png");

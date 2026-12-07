@@ -190,9 +190,9 @@ impl App {
                 }
                 r.power.set_mode(usize::from(self.shell.state.tab() == crate::shell::Tab::Heat));
             }
-            if tab == ListsView::TerminalBlocks && (r.tab != crate::reports::panel::Tab::TerminalBlocks || r.strip.is_some()) {
+            // Terminals shows the strip its list has selected (set while it draws): only the tab is set here.
+            if tab == ListsView::TerminalBlocks && r.tab != crate::reports::panel::Tab::TerminalBlocks {
                 r.tab = crate::reports::panel::Tab::TerminalBlocks;
-                r.strip = None;
                 r.invalidate();
             }
         }

@@ -171,23 +171,29 @@ impl App {
         }
     }
 
-    /// Reports on the Terminals tab for `strip` (Properties' **Show plan**).
+    /// Terminals ▸ Strips with `strip` selected: its plan under the list (Properties' **Show plan**).
     pub fn show_plan(&mut self, strip: Option<ecad_model::DeviceId>) {
-        self.reports_view();
+        self.open_reports();
+        self.show_list(shell::ListsView::TerminalBlocks);
         if let Some(r) = &mut self.dialogs.reports {
             r.tab = crate::reports::panel::Tab::TerminalBlocks;
+            // Terminals ▸ Strips shows the strip its list has selected (the first when none is).
+            match strip {
+                Some(c) => r.strip_list.table.selection.set([c]),
+                None => r.strip_list.table.selection.set([]),
+            }
             r.strip = strip;
             r.cores_of = None;
             r.invalidate();
         }
     }
 
-    /// Reports on the Cables tab with `cable`'s cores (Properties' **Show cores**).
+    /// Wiring ▸ Cables with `cable` selected: its cores in the Cores panel (Properties' **Show cores**).
     pub fn show_cores(&mut self, cable: ecad_model::CableId) {
-        self.reports_view();
+        self.open_reports();
+        self.show_list(shell::ListsView::Cables);
         if let Some(r) = &mut self.dialogs.reports {
-            r.tab = crate::reports::panel::Tab::Cables;
-            r.cores_of = Some(cable);
+            r.cables.pending_select = Some(cable);
             r.invalidate();
         }
     }
