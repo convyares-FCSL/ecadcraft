@@ -40,11 +40,6 @@ pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 /// The element names.
 pub const TABLE: &str = "ecad.project.power.table";
 pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
-/// The names of the head's old switch and toggles, which `tests/all/workspace/power.rs` still asks
-/// for: they go when those tests are brought to the ribbon's Power and Heat tabs and its buttons.
-pub const MODE: &str = "ecad.project.power.mode";
-pub const TOGGLE_PEAK: &str = "ecad.project.power.toggle.peak";
-pub const TOGGLE_DIVERSITY: &str = "ecad.project.power.toggle.diversity";
 /// A card's element name: this, a dot, its location code.
 pub const CARD: &str = "ecad.project.power.heat.card";
 

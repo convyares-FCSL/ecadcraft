@@ -1,6 +1,6 @@
-//! Project ▸ Power: the source tree from the demo, the right panel on a source, the toggles,
-//! Heat's empty state, the Checks' Show in Power fix, and Standards ▸ Heat transfer; the switch at the
-//! head's left, Heat's table empty under a card, and the Heat panel's values each with their room.
+//! Calculations: the source tree from the demo, the right panel on a source, the ribbon's Peak and Diversity,
+//! Heat's empty state, the Checks' Show in Power fix, and Standards ▸ Heat transfer; the ribbon's Power and Heat
+//! tabs choosing the view, Heat's table empty under a card, and the Heat panel's values each with their room.
 
 use ecad_app::shell::ListsView;
 use ecad_widgets::table::{Cell, TableSource};
@@ -8,6 +8,19 @@ use egui_kittest::kittest::Queryable;
 
 use crate::canvas::mouse::Deltas;
 use crate::pages::project_workspace::{harness, project, show};
+
+/// The ribbon's control named `label` with `role` (a table may have a column of the same name).
+fn ribbon(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, label: &str, role: egui::accesskit::Role) -> egui::Rect {
+    use egui_kittest::kittest::NodeT;
+    h.query_all_by_label(label).find(|n| n.accesskit_node().role() == role).unwrap_or_else(|| panic!("the ribbon's {label}")).rect()
+}
+
+/// Click the ribbon's Power or Heat tab, which chooses the view.
+fn tab(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, label: &str) {
+    let at = ribbon(h, label, egui::accesskit::Role::Tab).center();
+    crate::common::click(h, at);
+    h.run_steps(4);
+}
 
 #[test]
 fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
@@ -33,8 +46,8 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
         assert!(matches!(p.current.cell(q02, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
         assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK), "Peak is on by default");
     }
-    assert!(h.query_by_label(ecad_app::power::list::TOGGLE_PEAK).is_some(), "the Peak toggle");
-    assert!(h.query_by_label(ecad_app::power::list::TOGGLE_DIVERSITY).is_some(), "the Diversity toggle");
+    ribbon(&h, "Peak", egui::accesskit::Role::Button);
+    ribbon(&h, "Diversity", egui::accesskit::Role::Button);
     // The copy follows the project, not the frame.
     let copies = h.state().dialogs.reports.as_ref().unwrap().power.copies;
     h.run_steps(4);
@@ -46,14 +59,14 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     for title in ["Load", "Feeds"] {
         assert!(h.query_all_by_label(title).next().is_some(), "{title} in the panel");
     }
-    assert!(h.query_all_by_label_contains("Peak limit").next().is_some(), "the Capacity section's rows");
+    assert!(h.query_all_by_label_contains("Boost").next().is_some(), "the Capacity section's typed boost");
     // Peak off drops its column.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;
     h.run_steps(4);
     assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK));
     // Heat: the demo has no enclosure.
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
-    h.run_steps(4);
+    tab(&mut h, "Heat");
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 1, "the Heat tab shows Heat");
     assert!(h.state().dialogs.reports.as_ref().unwrap().power.cards.is_empty());
     // Show in Power (the Checks fix) selects -Q02's row in Current.
     let device = h.state().dialogs.reports.as_ref().unwrap().power.current.lines[q02].key.device;
@@ -72,7 +85,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
 }
 
 #[test]
-fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_left() {
+fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     let dir = std::env::temp_dir().join(format!("ecad-power-heat-{}", std::process::id()));
@@ -83,12 +96,10 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
     h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
     h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
     show(&mut h, ListsView::Power);
-    // The switch sits at the head's left, just after its title, not among the actions at the right.
-    let main = h.state().shell.slots.expect("laid out").main;
-    let switch = h.get_by_label(&format!("{}.current", ecad_app::power::list::MODE)).rect();
-    assert!(switch.left() > main.left() && switch.right() < main.center().x, "the switch at {switch:?}, the main view {main:?}");
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
-    h.run_steps(4);
+    // The ribbon's Power and Heat tabs choose the view.
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 0, "Power first");
+    tab(&mut h, "Heat");
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 1, "the Heat tab shows Heat");
     {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         assert_eq!(p.cards.len(), 1, "+CP1's card");
@@ -100,7 +111,7 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
     h.state_mut().dialogs.reports.as_mut().unwrap().power.card = Some(0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Surface: ").next().is_some(), "the Enclosure section");
-    assert!(h.query_all_by_label_contains("The size is set on the panel layout page").next().is_some(), "where the size is set, as a note");
+    assert!(h.query_by_label("W x H x D (mm)").is_some(), "its size, typed here");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -171,7 +182,7 @@ fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area:
 }
 
 #[test]
-fn the_head_never_covers_the_tabs_or_the_switch_at_any_width() {
+fn the_head_never_covers_the_tabs_at_any_width() {
     use cadcraft_ui_egui::i18n::Preference;
     let mut h = narrow(820.0);
     let dir = std::env::temp_dir().join(format!("ecad-power-head-{}", std::process::id()));
@@ -188,13 +199,8 @@ fn the_head_never_covers_the_tabs_or_the_switch_at_any_width() {
             show(&mut h, tab);
             h.run_steps(4);
             // The workspace's ribbon tabs pick the table.
-            let mut keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
+            let keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
             assert_eq!(keep.len(), h.state().shell_state().workspace.tabs().len(), "{width} {language}: every tab is drawn");
-            if tab == ListsView::Power {
-                for seg in ["current", "heat"] {
-                    keep.push(h.get_by_label(&format!("{}.{seg}", ecad_app::power::list::MODE)).rect());
-                }
-            }
             let screen = h.ctx.content_rect();
             assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {language} {tab:?}: the tabs and switch are on screen: {keep:?}");
             // Every other node is checked: the actions, the panels, the inspector's rail.
@@ -228,8 +234,7 @@ fn a_heat_card_shows_each_line_whole() {
     h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
     h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
     show(&mut h, ListsView::Power);
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
-    h.run_steps(5);
+    tab(&mut h, "Heat");
     // +CP1 has no heat transfer chosen: its second line is the longest words a card shows.
     let card = h.get_by_label(&format!("{}.+CP1", ecad_app::power::list::CARD)).rect();
     let cut = cut_text(&h, card);
@@ -257,7 +262,7 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     // French first: the tables are built in French.
     h.state_mut().language_command("ui.language fr");
     h.run_steps(4);
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Heat);
     h.run_steps(4);
     h.state_mut().open_potentials();
     h.run_steps(4);
@@ -268,13 +273,14 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     let fresh_potentials = ecad_app::text::scope("de", Potentials::default);
     let potentials = titles(h.state().settings.potentials.source.columns());
     assert_eq!(potentials, titles(fresh_potentials.source.columns()), "the potentials' headings in German");
-    assert!(potentials.contains(&"Name") && !potentials.contains(&"Nom"), "{potentials:?}");
+    let french = ecad_app::text::scope("fr", Potentials::default);
+    assert_ne!(potentials, titles(french.source.columns()), "none kept from the French build: {potentials:?}");
     h.state_mut().close_settings();
     show(&mut h, ListsView::Power);
     h.run_steps(4);
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;
     assert_eq!(titles(p.heat.columns()), titles(fresh.heat.columns()), "the heat sources' headings in German");
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 0;
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Power);
     h.run_steps(4);
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;
     let current = titles(p.current.columns());
