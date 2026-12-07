@@ -115,22 +115,21 @@ every cable traditional.
 
 ## The cable manager
 
-**Project ▸ Cables** lists every cable, drawn or not, and builds cables before they are drawn.
+**Wiring ▸ Cables** lists every cable, drawn or not, and builds cables before they are drawn. Its commands
+are on the ribbon.
 
-1. **+ Cable** adds a new `-W` row, badge `not drawn`, and opens the **Details** pane with the
-   cursor in **Tag**. The foot counts the cables not drawn.
-2. In Details set **Cable type**, **Cores** (`4G`, `7`, `BN,BK,GY,BU,GNYE`), **Shield**,
-   **Length**, and each end's planned **Function**, **Location** and **Gland**. Each value is one
-   undo step; a bad value turns the box red with the reason, and nothing is written. From and To
-   show the plan (`+FIELD (planned)`).
-3. **Add a core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
-   is refused, naming them.
-4. **Assign in the drawing…** (Details, the **+ Cable** menu, or the Checks row) switches to Draw
-   on the page whose location matches the planned cabinet end and starts the slash with that cable
-   picked. The crossed wires become its cores in order (`-> 3 wires onto -W03 (1, 2, 3)`); more
-   wires than free cores is refused. Esc writes nothing.
-5. **Remove** (foot) removes a cable that is not drawn. A drawn cable is refused with the pages it
-   is drawn on (`-W01 is drawn on 2/D1. Delete it on its page.`).
+1. **Add cable** adds a new `-W` row, badge `not drawn`, selected, with its Properties open.
+2. In Properties set **Tag**, **Cable type** (which gives its cores), **Length**, **Shield**, and each
+   end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
+   turns the box red with the reason, and nothing is written. From and To show the plan
+   (`+FIELD (planned)`).
+3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
+   is refused, naming them. Typed, `cableedit` still sets the cores (`4G`, `7`, `BN,BK,GY,BU,GNYE`).
+4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
+   cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
+   in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
+5. **Remove** removes a cable that is not drawn. A drawn cable is refused with the pages it is drawn on
+   (`-W01 is drawn on 2/D1. Delete it on its page.`).
 
 **Glands.** Each end's gland comes from the cable's own **Gland** box, else its cable type's gland
 (**Settings ▸ Standards ▸ Cable types**), shown as `from type` or `set here`. The list's

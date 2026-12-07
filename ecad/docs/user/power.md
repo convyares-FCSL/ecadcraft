@@ -185,7 +185,7 @@ supply side, and enclosures over or near what they can lose are rows of the
 Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
 Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
 transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
-potential's **Open potentials** (Settings ▸ Pages and sheets ▸ Potentials).
+potential's **Open potentials** (Wiring ▸ Potentials).
 
 ## Limits
 

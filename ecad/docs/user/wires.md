@@ -78,16 +78,14 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
-**Settings ▸ Pages and sheets ▸ Potentials** (the third tab, beside Page types and Text styles) shows the
-table as
-**Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
-`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each, not with the section's Save: select
+**Wiring ▸ Potentials** shows the table as **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
+`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**. **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+**Merge** and **Cancel**. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
 or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
-project cannot be changed here (a release, or writes off), the table is read only and Add potential and
-Remove say why. A Checks row about a potential's supply offers **Open
+project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
+potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
 
 Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is

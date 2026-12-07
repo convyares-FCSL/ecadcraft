@@ -140,9 +140,8 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 
 ## Project info and project settings
 
-The project menu (the project name, top left) has one entry for each place: **Settings** holds the
-project's facts and settings, and the revisions are in History (the **Rev** pill in the status bar) and in
-**Settings ▸ Versions and backups**.
+The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
+the revisions are in **Publish ▸ Revisions** and in History.
 
 - **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
