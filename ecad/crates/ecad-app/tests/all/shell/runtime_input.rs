@@ -126,6 +126,18 @@ fn cancels(h: &H, mark: u64) -> usize {
     h.state().cad.session.log_since(mark).iter().filter(|l| l.contains("*Cancel*")).count()
 }
 
+/// A real click on the ribbon's control named `label` (the left cards' heads share View ▸ Panels' names).
+fn click_ribbon(h: &mut H, label: &str) {
+    let ribbon = h.state().shell.slots.expect("laid out").ribbon;
+    let at = h
+        .query_all_by_label(label)
+        .map(|n| n.rect())
+        .find(|r| ribbon.contains(r.center()))
+        .unwrap_or_else(|| panic!("the ribbon's {label}"))
+        .center();
+    click_at(h, at, PointerButton::Primary);
+}
+
 /// View ▸ Panels' button for the left panel `tab`.
 fn panel(tab: LeftTab) -> String {
     match tab {
@@ -268,8 +280,8 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
     assert!(doc(&mut h).devices().contains_key(&k1), "Ctrl+Z brings it back");
     // After a click on a panel button and back over the page: W and Del act once.
     click_label(&mut h, "View");
-    click_label(&mut h, &panel(LeftTab::Devices));
-    click_label(&mut h, &panel(LeftTab::Pages));
+    click_ribbon(&mut h, &panel(LeftTab::Devices));
+    click_ribbon(&mut h, &panel(LeftTab::Pages));
     over_main(&mut h);
     let mark = h.state().cad.session.log_mark();
     keys(&mut h, Modifiers::NONE, Key::W);

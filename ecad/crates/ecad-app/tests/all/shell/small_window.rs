@@ -94,24 +94,26 @@ fn the_ribbon_folds_its_groups_in_a_narrow_window() {
     let name = ribbon::group_name(modify);
     let folded = h.get_by_label(&name);
     assert!(h.ctx.content_rect().contains_rect(folded.rect()), "its caption button is in the window");
+    // (The cards' grips are named "Move …" too: the list brings one more.)
+    let before = h.query_all_by_label_contains("Move").count();
     folded.click();
     h.run_steps(3);
-    assert!(h.query_by_label_contains("Move").is_some(), "the folded group's list holds its buttons");
+    assert!(h.query_all_by_label_contains("Move").count() > before, "the folded group's list holds its buttons");
 }
 
-/// Settings in a short window: a section taller than the window (Text styles) scrolls to its
-/// foot, where its OK button is.
+/// Settings in a short window: a section taller than the window (Text styles) keeps its foot, where its OK
+/// button is, inside Settings' panel; its fields scroll above it.
 #[test]
 fn settings_scrolls_to_its_foot_in_a_short_window() {
     let mut h = window(1280.0, 420.0);
     h.state_mut().shell.settings_open = true;
     h.state_mut().settings.section = ecad_app::settings::Section::TextStyles;
     h.run_steps(5);
-    let screen = h.ctx.content_rect();
+    let panel = rect(&h, ecad_app::settings::TITLE);
     let ok = rect(&h, "ecad.projectprops.ok");
-    assert!(ok.bottom() > screen.bottom(), "the section is taller than the window: {ok:?}");
-    let body = Pos2::new(screen.center().x, screen.center().y);
+    assert!(panel.contains_rect(ok), "its foot is in the panel: {ok:?} in {panel:?}");
+    let body = Pos2::new(panel.center().x, panel.center().y);
     wheel(&mut h, body, -40);
     let ok = rect(&h, "ecad.projectprops.ok");
-    assert!(ok.bottom() <= screen.bottom(), "its foot is reachable: {ok:?}");
+    assert!(panel.contains_rect(ok), "and stays there while the fields scroll: {ok:?}");
 }

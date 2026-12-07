@@ -76,7 +76,6 @@ use crate::shell::state::RightTab;
 /// The widest a value box in the Properties panel grows.
 const VALUE_WIDTH: f32 = 240.0;
 /// Accessible labels.
-pub const COLLAPSE: &str = "Collapse the details panel";
 pub const TITLE: &str = "PROPERTIES";
 /// The header's Row button: the device's row in Project ▸ Devices.
 pub const ROW: &str = "Row";

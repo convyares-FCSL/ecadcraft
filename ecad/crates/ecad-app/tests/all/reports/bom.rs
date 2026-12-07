@@ -87,7 +87,14 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
 fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
     let mut h = fixture(None);
     let n = head(&mut h);
-    click(&mut h, panel::ADD_ITEM);
+    // Devices ▸ Parts list's ribbon Item (the table has an Item column too).
+    {
+        use egui_kittest::kittest::NodeT;
+        let item =
+            h.query_all_by_label("Item").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the ribbon's Item");
+        item.click();
+        h.run_steps(3);
+    }
     for line in ["DIN rail 35x7.5", "2", "Metres", "", "", ""] {
         let e = h.state_mut().submit_command(line);
         assert!(e.is_none(), "{line}: {e:?}");
@@ -98,9 +105,18 @@ fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
     let t = table(&h);
     let i = t.rows.iter().position(|r| r[3].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
     assert_eq!((t.rows[i][0].text.as_str(), t.rows[i][1].text.as_str(), t.rows[i][2].text.as_str()), ("+CP1", "2 m", ""));
-    // Its row: no page; the CSV export has a Unit column and a plain Qty.
-    // A row's label is its first two cells.
-    click(&mut h, "+CP1: 2 m");
+    // Its row, picked and opened with Enter, says it is on no page; the CSV export has a Unit column and a
+    // plain Qty.
+    h.query_all_by_role(eframe::egui::accesskit::Role::Row)
+        .find(|n| {
+            use egui_kittest::kittest::NodeT;
+            n.accesskit_node().label().is_some_and(|l| l.contains("DIN rail 35x7.5"))
+        })
+        .expect("the item's row")
+        .click();
+    h.run_steps(2);
+    h.key_press(eframe::egui::Key::Enter);
+    h.run_steps(3);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().note.as_deref(), Some(panel::ITEM_NO_PAGE));
     let csv = h.state().dialogs.reports.as_ref().unwrap().shown_table();
     assert_eq!(&csv.headers[..4], ["Location", "Qty", "Unit", "Tags"]);

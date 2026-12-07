@@ -34,10 +34,8 @@ pub const IMPORT: &str = "Import";
 pub const EXPORT: &str = "Export";
 /// Add to project: a generated page of the open area's kind (never added by itself).
 pub const ADD_TO_PROJECT: &str = "Add to project";
-pub const OPEN_BESIDE: &str = "Open beside the page";
 /// Project ▸ Cables opens as a list; Details opens the selected cable below it.
 pub const DETAILS: &str = "Details";
-pub const CLOSE_BESIDE: &str = "Close the page beside";
 /// Why the report generator's buttons are greyed (it is not built yet).
 pub(crate) const REPORTS_COME: &str = "The report generator comes later.";
 

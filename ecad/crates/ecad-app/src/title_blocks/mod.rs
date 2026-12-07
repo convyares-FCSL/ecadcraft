@@ -48,8 +48,6 @@ use crate::shell::app::App;
 /// Element names.
 pub(crate) const LIST: &str = "library.tb.list";
 pub const CANVAS: &str = "library.tb.canvas";
-pub const SAMPLE: &str = "library.tb.sample";
-pub const FRAME: &str = "library.tb.frame";
 pub(crate) const USED_BY: &str = "library.tb.usedby";
 pub(crate) const RELOAD: &str = "library.tb.banner.reload";
 pub(crate) const KEEP: &str = "library.tb.banner.keep";

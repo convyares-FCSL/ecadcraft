@@ -81,9 +81,9 @@ fn the_device_tab_has_its_header_status_and_folding_sections() {
     assert_eq!(d.tag, "-K01");
     assert_eq!(d.description, "Pump contactor");
     assert!(d.symbol_words.starts_with("coil"), "{}", d.symbol_words);
-    // Header: the tag, then its words, a Row button and collapse.
+    // Header: the tag, then its words and a Row button (no collapse: the card's head folds it).
     assert!(h.query_by_label(inspector::HEAD_TITLE).is_some() && h.query_by_label(inspector::HEAD_SUB).is_some());
-    assert!(h.query_by_label(inspector::ROW).is_some() && h.query_by_label(inspector::COLLAPSE).is_some());
+    assert!(h.query_by_label(inspector::ROW).is_some(), "the Row button");
     // The status of its own checks, then the five sections in the boards' order.
     assert!(h.query_by_label(inspector::OWN_CHECKS).is_some());
     let ys: Vec<f32> =

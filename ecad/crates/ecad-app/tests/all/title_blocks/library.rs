@@ -97,10 +97,10 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     h.run_steps(3);
     save(&h, &deltas, "055-editor.png");
     // Sample off shows the binding names.
-    click(&mut h, title_blocks::SAMPLE);
+    click(&mut h, "Sample values");
     assert!(!h.state().library.tb.sample);
     save(&h, &deltas, "055-editor-sample-off.png");
-    click(&mut h, title_blocks::SAMPLE);
+    click(&mut h, "Sample values");
     // Nothing selected: the consequence line, then Save, one transaction.
     h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
     h.run_steps(3);

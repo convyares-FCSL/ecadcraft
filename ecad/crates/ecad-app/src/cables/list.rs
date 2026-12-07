@@ -29,9 +29,6 @@ pub(crate) const GLANDS: ColumnId = ColumnId(6);
 pub(crate) const USED: ColumnId = ColumnId(7);
 pub(crate) const CHECKS: ColumnId = ColumnId(8);
 
-/// The details pane's split handle (accessible name) and where its size is remembered.
-pub const SPLIT: &str = "ecad.lists.cables.split";
-
 pub fn columns() -> Vec<Column> {
     vec![
         Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),

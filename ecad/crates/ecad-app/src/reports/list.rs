@@ -243,9 +243,29 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     }
     ui.add_space(space::XS);
     let p = &mut r.list.parts;
-    for e in p.table.show(ui, &p.source) {
-        if let ecad_widgets::table::TableEvent::Export(csv) = e {
-            crate::workspace::copy_csv(ui, csv);
+    let mut open = None;
+    // The table takes the room that is left, as the workspaces' other tables do.
+    let room = ui.available_size();
+    let events = ui
+        .allocate_ui(room, |ui| {
+            ui.set_min_height(room.y);
+            p.table.show(ui, &p.source)
+        })
+        .inner;
+    for e in events {
+        match e {
+            ecad_widgets::table::TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+            ecad_widgets::table::TableEvent::Open(k) => open = Some(k),
+            _ => {}
+        }
+    }
+    // A row opened (double-click or Enter): its first device on its page; an item is on no page, which is said.
+    if let Some(k) = open {
+        if r.items.get(k).copied().flatten().is_some() {
+            r.note = Some(crate::text::label(crate::reports::panel::ITEM_NO_PAGE).to_string());
+        } else if let Some(i) = r.shown.iter().position(|x| *x == k) {
+            t.goto_report_row(Tab::Bom, i);
+            return;
         }
     }
     match out {

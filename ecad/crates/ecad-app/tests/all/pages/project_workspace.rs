@@ -98,16 +98,16 @@ fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
         h.run_steps(4);
         assert_eq!(h.state().shell.lists, v);
     }
-    // The head's actions: Export and Open beside the page on a table tab; Import greyed.
+    // The ribbon's Data and Editors: Export, Import (greyed), and Split, which opens the page beside the table
+    // and, pressed again, closes it.
     show(&mut h, ListsView::Cables);
     assert!(h.query_all_by_label(frame::EXPORT).count() >= 1);
-    assert!(h.query_by_label(frame::OPEN_BESIDE).is_some());
     assert!(h.query_all_by_label(frame::IMPORT).count() >= 1);
-    h.get_by_label(frame::OPEN_BESIDE).click();
+    h.get_by_label("Split").click();
     h.run_steps(4);
     assert!(h.state().shell.state.companion.is_some(), "the page opens beside the table");
     assert!(slots(&h).companion.is_some());
-    h.get_by_label(frame::CLOSE_BESIDE).click();
+    h.get_by_label("Split").click();
     h.run_steps(4);
     assert!(h.state().shell.state.companion.is_none());
     // The counts come from the models: the demo's wires and cables.
@@ -151,7 +151,8 @@ fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
     show(&mut h, ListsView::TerminalBlocks);
     let t = &h.state().dialogs.reports.as_ref().unwrap().connection_points;
     assert_eq!(t.table.view.group_by(), Some(ecad_app::terminal_strips::plan::STRIP));
-    assert_eq!(t.table.bands.len(), 3, "inside | the strip | outside");
+    // No Inside / Outside captions over the columns: neither side is always the panel or the field (Carl).
+    assert!(t.table.bands.is_empty(), "no side bands: {:?}", t.table.bands.len());
     assert!(!ecad_app::terminal_strips::plan::columns().iter().any(|c| c.id == ecad_app::terminal_strips::plan::STRIP), "the strip is a group");
     let _ = std::fs::remove_dir_all(&dir);
 }
