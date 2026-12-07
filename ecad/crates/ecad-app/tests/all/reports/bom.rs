@@ -105,16 +105,18 @@ fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
     let t = table(&h);
     let i = t.rows.iter().position(|r| r[3].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
     assert_eq!((t.rows[i][0].text.as_str(), t.rows[i][1].text.as_str(), t.rows[i][2].text.as_str()), ("+CP1", "2 m", ""));
-    // Its row, picked and opened with Enter, says it is on no page; the CSV export has a Unit column and a
-    // plain Qty.
-    h.query_all_by_role(eframe::egui::accesskit::Role::Row)
+    // Its row, picked (a click inside it, off the column borders) and opened with Enter, says it is on no page; the CSV export
+    // has a Unit column and a plain Qty.
+    let row = h
+        .query_all_by_role(eframe::egui::accesskit::Role::Row)
         .find(|n| {
             use egui_kittest::kittest::NodeT;
             n.accesskit_node().label().is_some_and(|l| l.contains("DIN rail 35x7.5"))
         })
         .expect("the item's row")
-        .click();
-    h.run_steps(2);
+        .rect();
+    let at = eframe::egui::pos2(row.left() + 24.0, row.center().y);
+    crate::common::click(&mut h, at);
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(3);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().note.as_deref(), Some(panel::ITEM_NO_PAGE));
