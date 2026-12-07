@@ -102,7 +102,8 @@ impl App {
                     },
                     on,
                 };
-                let folder = p.path.clone().and_then(|path| std::path::Path::new(&path).parent().map(|f| f.display().to_string())).unwrap_or_default();
+                let folder =
+                    p.path.clone().and_then(|path| std::path::Path::new(&path).parent().map(|f| f.display().to_string())).unwrap_or_default();
                 (current, folder)
             })
             .unwrap_or_default();

@@ -41,8 +41,6 @@ const SEARCH_W: f32 = 260.0;
 /// The picked project's page picture, and a button row.
 const PICTURE: egui::Vec2 = vec2(420.0, 296.0);
 const STEP_H: f32 = 34.0;
-/// A guide's card in Learn.
-const GUIDE: egui::Vec2 = vec2(300.0, 76.0);
 /// A sample card.
 const SAMPLE: egui::Vec2 = vec2(290.0, 252.0);
 /// The recent table's columns, as parts of its width: name, folder, changed, pages, checks.
@@ -144,7 +142,8 @@ impl App {
 
     /// Open the New project dialog (Home, and File ▸ New project).
     pub fn ask_new_project(&mut self) {
-        self.shell.home.new = Some(NewDraft { name: label(crate::shell::app::PROJECT_NAME).to_string(), folder: self.in_default_folder(""), focused: false });
+        self.shell.home.new =
+            Some(NewDraft { name: label(crate::shell::app::PROJECT_NAME).to_string(), folder: self.in_default_folder(""), focused: false });
     }
 
     /// Keep the recent list: the project's file goes first when it is opened, saved under
@@ -307,7 +306,8 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         header(t, ui, head, over, &mut todo);
         side_list(t, ui, side, &mut todo);
         let inner = body.shrink2(vec2(space::XL, 1.0));
-        let mut page = ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.body").max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+        let mut page =
+            ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.body").max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         page.set_clip_rect(inner);
         // Help scrolls its list and its text each on its own; the other views scroll as a whole.
         if t.shell.home.view == View::Learn {
@@ -332,8 +332,10 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
     let mark = Rect::from_center_size(pos2(rect.left() + space::XL + size::ICON / 2.0, rect.center().y), vec2(size::ICON, size::ICON));
     ecad_widgets::icons::paint(ui.painter(), mark, Icon::Home, ecad_widgets::color(s.text_2));
     bar::text_at(ui, mark.right() + space::M, rect.center().y, label(title_bar::HOME), ui_type::TITLE, ecad_widgets::color(s.text));
-    let tools = Rect::from_min_max(pos2(rect.right() - SEARCH_W - size::CONTROL - 3.0 * space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
-    let mut row = ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.head").max_rect(tools).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    let tools =
+        Rect::from_min_max(pos2(rect.right() - SEARCH_W - size::CONTROL - 3.0 * space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
+    let mut row =
+        ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.head").max_rect(tools).layout(egui::Layout::right_to_left(egui::Align::Center)));
     let back = tr!("shell.home.back_to_project");
     if over && row.add(prim::IconButton::new(Icon::Close, back)).on_hover_text(back).clicked() {
         todo.push(Do::Back);
@@ -437,7 +439,14 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, label("Recover")));
     r.on_hover_text(title_bar::not_in_release(tr!("shell.home.why_recover")));
     bar::text_at(ui, recover.left(), recover.center().y, label("Recover"), ui_type::SMALL, col(s.text_3));
-    bar::text_at(ui, recover.left(), recover.bottom() + ui_type::SMALL.line / 2.0 + space::XXS, tr!("shell.home.standard_iec"), ui_type::SMALL, col(s.text_3));
+    bar::text_at(
+        ui,
+        recover.left(),
+        recover.bottom() + ui_type::SMALL.line / 2.0 + space::XXS,
+        tr!("shell.home.standard_iec"),
+        ui_type::SMALL,
+        col(s.text_3),
+    );
 }
 
 /// A line of text in the content, read by screen readers.
@@ -490,7 +499,8 @@ fn about_view(t: &mut App, ui: &mut egui::Ui) {
     words(ui, "ECAD", ui_type::OBJECT, s.text);
     words(ui, tr!("shell.home.about_what"), ui_type::BODY, s.text_2);
     ui.add_space(space::L);
-    let language = crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
+    let language =
+        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let folder = t.in_default_folder("");
     let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string()).to_string();
     for (name, value) in [
@@ -528,7 +538,8 @@ fn placeholder(ui: &egui::Ui, rect: Rect) {
     ui.painter().rect_stroke(block, 0.0, rule, StrokeKind::Inside);
     ui.painter().hline(block.x_range(), block.center().y, rule);
     ui.painter().vline(block.left() + block.width() * 0.6, block.y_range(), rule);
-    let mark = Rect::from_center_size(pos2(sheet.center().x, sheet.top() + (block.top() - sheet.top()) / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
+    let mark =
+        Rect::from_center_size(pos2(sheet.center().x, sheet.top() + (block.top() - sheet.top()) / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
     ecad_widgets::icons::paint(ui.painter(), mark, Icon::Pages, col(s.text_3));
 }
 
@@ -569,7 +580,8 @@ fn pick_up_card(t: &mut App, ui: &mut egui::Ui, w: f32, p: &PickUp, todo: &mut V
     y += ui_type::BODY.line / 2.0 + space::XS;
     let chips = Rect::from_min_size(pos2(x, y), vec2(room, size::CONTROL_SMALL));
     // A child that takes no room in the card's column.
-    let mut chip_ui = ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.chips").max_rect(chips).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    let mut chip_ui =
+        ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.chips").max_rect(chips).layout(egui::Layout::left_to_right(egui::Align::Center)));
     match p.checks {
         None => {}
         Some((0, 0)) => {
@@ -617,7 +629,9 @@ fn next_step(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, fact: &str, 
     let col = ecad_widgets::color;
     let enabled = why.is_none();
     let r = ui.interact(rect, egui::Id::unique(("ecad.home.step", text)), if enabled { Sense::click() } else { Sense::hover() });
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, if fact.is_empty() { text.to_string() } else { format!("{text}, {fact}") }));
+    r.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, if fact.is_empty() { text.to_string() } else { format!("{text}, {fact}") })
+    });
     let hot = enabled && (r.hovered() || r.has_focus());
     let (ground, edge, ink, ink_2) = match (main && enabled, enabled) {
         (true, _) => (s.accent, s.accent, s.on_accent, s.on_accent),
@@ -658,14 +672,25 @@ fn recent_table(t: &mut App, ui: &mut egui::Ui, w: f32, picked: Option<&str>, to
     };
     let (head, _) = ui.allocate_exact_size(vec2(w, size::ROW_LIST), Sense::hover());
     ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(line::HAIRLINE_PX, col(s.line_strong)));
-    let titles =
-        [tr!("history.panel.name"), tr!("devices.renumber_dialog.folder"), tr!("shell.home.changed"), tr!("developer.debugger.pages"), tr!("cables.list.checks")];
+    let titles = [
+        tr!("history.panel.name"),
+        tr!("devices.renumber_dialog.folder"),
+        tr!("shell.home.changed"),
+        tr!("developer.debugger.pages"),
+        tr!("cables.list.checks"),
+    ];
     for (i, title) in titles.iter().enumerate() {
         cell(ui, head, i, title, ui_type::CAPTION, s.text_2);
     }
     let find = t.shell.home.search.trim().to_lowercase();
-    let recent: Vec<Recent> =
-        t.shell.views.recent.iter().filter(|r| find.is_empty() || r.name.to_lowercase().contains(&find) || r.path.to_lowercase().contains(&find)).cloned().collect();
+    let recent: Vec<Recent> = t
+        .shell
+        .views
+        .recent
+        .iter()
+        .filter(|r| find.is_empty() || r.name.to_lowercase().contains(&find) || r.path.to_lowercase().contains(&find))
+        .cloned()
+        .collect();
     if recent.is_empty() {
         ui.add_space(space::S);
         words(ui, if find.is_empty() { tr!("shell.home.no_recent") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
@@ -676,7 +701,8 @@ fn recent_table(t: &mut App, ui: &mut egui::Ui, w: f32, picked: Option<&str>, to
         let (row, _) = ui.allocate_exact_size(vec2(w, size::ROW_TABLE), Sense::hover());
         let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&r.path));
         let folder = folder_of(&r.path);
-        let (changed, pages, checks) = (changed_words(r.changed_ms), tr!("library.review.n_page", n = r.pages as u64).to_string(), checks_words(r.checks));
+        let (changed, pages, checks) =
+            (changed_words(r.changed_ms), tr!("library.review.n_page", n = r.pages as u64).to_string(), checks_words(r.checks));
         let resp = ui.interact(row, egui::Id::unique(("ecad.home.recent", r.path.as_str())), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("{}, {folder}, {changed}, {pages}, {checks}", r.name)));
         if on {
@@ -710,11 +736,19 @@ fn sample(ui: &mut egui::Ui, name: &str, sub: &str, why: Option<&str>) -> bool {
     let r = ui.interact(rect, egui::Id::unique(("ecad.home.sample", name)), if enabled { Sense::click() } else { Sense::hover() });
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name}, {sub}")));
     frame(ui, rect, r.has_focus(), enabled && r.hovered());
-    let sheet = Rect::from_min_max(rect.min + vec2(space::L, space::L), pos2(rect.right() - space::L, rect.bottom() - 2.0 * ui_type::BODY.line - space::XL));
+    let sheet =
+        Rect::from_min_max(rect.min + vec2(space::L, space::L), pos2(rect.right() - space::L, rect.bottom() - 2.0 * ui_type::BODY.line - space::XL));
     placeholder(ui, sheet);
     let ink = if enabled { s.text } else { s.text_3 };
     bar::text_at(ui, sheet.left(), sheet.bottom() + space::M + ui_type::BODY.line / 2.0, name, ui_type::BODY_EMPHASIS, col(ink));
-    bar::text_at(ui, sheet.left(), sheet.bottom() + space::M + ui_type::BODY.line * 1.5, sub, ui_type::SMALL, col(if enabled { s.text_2 } else { s.text_3 }));
+    bar::text_at(
+        ui,
+        sheet.left(),
+        sheet.bottom() + space::M + ui_type::BODY.line * 1.5,
+        sub,
+        ui_type::SMALL,
+        col(if enabled { s.text_2 } else { s.text_3 }),
+    );
     match why {
         Some(why) => {
             r.on_disabled_hover_text(why);
@@ -727,7 +761,8 @@ fn sample(ui: &mut egui::Ui, name: &str, sub: &str, why: Option<&str>) -> bool {
 /// The New project dialog: name, folder, the standard and language in use, and what to start from.
 pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     // A new project starts on the built-in standard, in the language shown.
-    let language = crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
+    let language =
+        crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let Some(d) = &mut t.shell.home.new else { return };
     let unnamed = d.name.trim().is_empty().then_some(tr!("history.panel.name"));
     let title = label(title_bar::NEW);

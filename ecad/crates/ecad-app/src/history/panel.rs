@@ -404,7 +404,7 @@ impl HistoryPanel {
     /// `writable`: a project that can be changed; `read_only`: its file cannot be written.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool, read_only: bool, header: &crate::pages::project_panel::Header) -> Vec<Action> {
         let mut out = Vec::new();
-        let (next_version, next_branch, unsaved, cur_name, has_file) = self.defaults.clone();
+        let (_, next_branch, unsaved, cur_name, has_file) = self.defaults.clone();
         let s = ecad_widgets::SHELL;
         let r = ui.max_rect();
         // F2 renames the branch shown.
@@ -433,7 +433,7 @@ impl HistoryPanel {
             self.revision_card(ui, header, &mut out);
             drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
-            drawn += self.versions(ui, writable, &next_version, &mut out);
+            drawn += self.versions(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
         self.wanted_h = above + shown.content_size.y;
@@ -814,8 +814,7 @@ impl HistoryPanel {
     /// Versions: named versions and issued revisions, newest first, each with Compare (a
     /// placeholder); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
     /// rows drawn.
-    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, next_version: &str, out: &mut Vec<Action>) -> usize {
-        let _ = (writable, next_version);
+    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
         let (open, _) = self.section(ui, "versions", tr!("history.panel.checkpoints_title"), None);
         if !open {
             return 0;

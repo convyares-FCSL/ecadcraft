@@ -346,7 +346,11 @@ impl PanelsView {
                             length: Some(length.0),
                             fill: u.as_ref().filter(|u| u.length > 0.0).map(|u| u.used / u.length),
                             holds: u.as_ref().map(|u| format!("{} {}", u.devices, label("devices"))).unwrap_or_default(),
-                            state: u.as_ref().filter(|u| u.past_end > 0.0).map(|u| format!("{} mm {}", num(u.past_end), label("past its end"))).unwrap_or_default(),
+                            state: u
+                                .as_ref()
+                                .filter(|u| u.past_end > 0.0)
+                                .map(|u| format!("{} mm {}", num(u.past_end), label("past its end")))
+                                .unwrap_or_default(),
                             warn: u.as_ref().is_some_and(|u| u.past_end > 0.0),
                         });
                         if let Some(rect) = rect {
@@ -415,7 +419,14 @@ impl PanelsView {
                 picture.shapes.push(Shape { face: f.place.face, rect: [r.x0, r.y0, r.x1, r.y1], kind: ShapeKind::Device, text: tag(f.device) });
             }
             for d in panel::to_place(doc, e) {
-                devices.push(Item { kind: label("Device"), name: tag(d), what: size_words(d), state: label("To place").to_string(), warn: true, ..Item::default() });
+                devices.push(Item {
+                    kind: label("Device"),
+                    name: tag(d),
+                    what: size_words(d),
+                    state: label("To place").to_string(),
+                    warn: true,
+                    ..Item::default()
+                });
             }
             devices.sort_by(|a, b| ecad_widgets::table::natural_cmp(&a.name, &b.name));
             items.extend(devices);
@@ -430,7 +441,8 @@ impl PanelsView {
         let s = ecad_widgets::SHELL;
         let (rect, _) = ui.allocate_exact_size(vec2(width, PICTURE_H), egui::Sense::hover());
         let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong));
-        let faces: Vec<(Face, (f64, f64))> = std::iter::once((Face::Plate, self.picture.plate)).chain(self.picture.door.map(|d| (Face::Door, d))).collect();
+        let faces: Vec<(Face, (f64, f64))> =
+            std::iter::once((Face::Plate, self.picture.plate)).chain(self.picture.door.map(|d| (Face::Door, d))).collect();
         // The faces stand side by side at the left, at one scale; what is still to place is listed beside them.
         let title_h = space::XL;
         let tall = faces.iter().map(|(_, (_, h))| *h).fold(1.0, f64::max);
@@ -461,19 +473,42 @@ impl PanelsView {
                 let r = Rect::from_two_pos(at(sh.rect[0], sh.rect[1]), at(sh.rect[2], sh.rect[3])).intersect(drawn);
                 match sh.kind {
                     ShapeKind::Trunking => {
-                        p.rect(r, 0.0, ecad_widgets::color(s.hover), egui::Stroke::new(line.width, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+                        p.rect(
+                            r,
+                            0.0,
+                            ecad_widgets::color(s.hover),
+                            egui::Stroke::new(line.width, ecad_widgets::color(s.line)),
+                            egui::StrokeKind::Inside,
+                        );
                     }
                     ShapeKind::Rail => {
                         p.rect(r, 0.0, ecad_widgets::color(s.raised), line, egui::StrokeKind::Inside);
                     }
                     ShapeKind::CutOut => {
-                        p.rect(r, 0.0, ecad_widgets::color(s.panel), egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)), egui::StrokeKind::Inside);
+                        p.rect(
+                            r,
+                            0.0,
+                            ecad_widgets::color(s.panel),
+                            egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)),
+                            egui::StrokeKind::Inside,
+                        );
                     }
                     ShapeKind::Round => {
-                        p.circle(r.center(), r.width().min(r.height()) / 2.0, ecad_widgets::color(s.panel), egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)));
+                        p.circle(
+                            r.center(),
+                            r.width().min(r.height()) / 2.0,
+                            ecad_widgets::color(s.panel),
+                            egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)),
+                        );
                     }
                     ShapeKind::Device => {
-                        p.rect(r, 0.0, ecad_widgets::color(s.accent_soft), egui::Stroke::new(line.width, ecad_widgets::color(s.accent)), egui::StrokeKind::Inside);
+                        p.rect(
+                            r,
+                            0.0,
+                            ecad_widgets::color(s.accent_soft),
+                            egui::Stroke::new(line.width, ecad_widgets::color(s.accent)),
+                            egui::StrokeKind::Inside,
+                        );
                         let g = p.layout_no_wrap(sh.text.clone(), font.clone(), ecad_widgets::color(s.text));
                         if g.size().x <= r.width() && g.size().y <= r.height() {
                             p.galley(r.center() - g.size() / 2.0, g, ecad_widgets::color(s.text));
@@ -487,7 +522,11 @@ impl PanelsView {
         let p = ui.painter();
         let line_h = ecad_widgets::tokens::ui_type::SMALL.line + space::XS;
         let mut y = rect.top();
-        let head = if waiting.is_empty() { label("Every device of this location is placed.").to_string() } else { format!("{} \u{b7} {}", label("To place"), waiting.len()) };
+        let head = if waiting.is_empty() {
+            label("Every device of this location is placed.").to_string()
+        } else {
+            format!("{} \u{b7} {}", label("To place"), waiting.len())
+        };
         p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, head, font.clone(), ecad_widgets::color(s.text_2));
         y += title_h;
         let fits = (((rect.bottom() - y) / line_h).floor() as usize).max(1);
@@ -501,14 +540,17 @@ impl PanelsView {
             y += line_h;
         }
         let words = format!("{}: {} {}", label("Detail"), self.picture.shapes.len(), label("items drawn"));
-        ui.interact(rect, egui::Id::unique("ecad.panels.detail.picture"), egui::Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &words));
+        ui.interact(rect, egui::Id::unique("ecad.panels.detail.picture"), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &words));
     }
 }
 
 impl App {
     /// Whether Panels ▸ Panels is shown.
     pub fn panels_shown(&self) -> bool {
-        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Panels && self.shell.state.tab() == crate::shell::Tab::PanelsManager
+        self.project_open()
+            && self.shell.state.workspace == crate::shell::Workspace::Panels
+            && self.shell.state.tab() == crate::shell::Tab::PanelsManager
     }
 
     /// Bring Panels ▸ Panels' copy up to date.
@@ -536,7 +578,11 @@ impl App {
                 view.table.update(&view.enclosures, Changed::All);
                 // The first enclosure is picked when nothing is.
                 if view.picked().is_none()
-                    && let Some(k) = view.enclosures.rows.iter().position(|r| r.enclosure.is_some()).or(if view.enclosures.rows.is_empty() { None } else { Some(0) })
+                    && let Some(k) = view.enclosures.rows.iter().position(|r| r.enclosure.is_some()).or(if view.enclosures.rows.is_empty() {
+                        None
+                    } else {
+                        Some(0)
+                    })
                 {
                     view.table.selection.set([k]);
                 }
@@ -580,7 +626,11 @@ impl App {
                                         TableEvent::Open(k) => open_page = v.enclosures.rows.get(k).and_then(|r| r.page.as_ref().map(|p| p.0)),
                                         TableEvent::GoTo { key, col } => {
                                             let r = v.enclosures.rows.get(key);
-                                            open_page = if col == FROM_3D { r.and_then(|r| r.from_3d.as_ref().map(|p| p.0)) } else { r.and_then(|r| r.page.as_ref().map(|p| p.0)) };
+                                            open_page = if col == FROM_3D {
+                                                r.and_then(|r| r.from_3d.as_ref().map(|p| p.0))
+                                            } else {
+                                                r.and_then(|r| r.page.as_ref().map(|p| p.0))
+                                            };
                                         }
                                         TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                                         _ => {}
@@ -589,18 +639,25 @@ impl App {
                             });
                         }
                         PANEL_DETAIL => {
-                            let centre = picked.as_ref().map(|r| if r.enclosure.is_some() { format!("{} \u{b7} {} mm", r.code, r.size) } else { r.code.clone() }).unwrap_or_default();
+                            let centre = picked
+                                .as_ref()
+                                .map(|r| if r.enclosure.is_some() { format!("{} \u{b7} {} mm", r.code, r.size) } else { r.code.clone() })
+                                .unwrap_or_default();
                             if !v.stack.head(ui, PANEL_DETAIL, label("Detail"), &centre, "") {
                                 return;
                             }
                             match picked.as_ref() {
                                 None => {
-                                    ui.label(egui::RichText::new(label("Pick a location to see its enclosure.")).color(ecad_widgets::color(s.text_3)));
+                                    ui.label(
+                                        egui::RichText::new(label("Pick a location to see its enclosure.")).color(ecad_widgets::color(s.text_3)),
+                                    );
                                 }
                                 Some(r) if r.enclosure.is_none() => {
                                     ui.label(
-                                        egui::RichText::new(label("This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size."))
-                                            .color(ecad_widgets::color(s.text_3)),
+                                        egui::RichText::new(label(
+                                            "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
+                                        ))
+                                        .color(ecad_widgets::color(s.text_3)),
                                     );
                                 }
                                 Some(_) => v.draw_picture(ui, inside),
@@ -671,7 +728,8 @@ impl App {
 }
 
 /// A panel layout page's scales, as `pageprops` takes them.
-const SCALES: &[(&str, &str)] = &[("1:1", "1:1"), ("1:2", "1:2"), ("1:2.5", "1:2.5"), ("1:4", "1:4"), ("1:5", "1:5"), ("1:10", "1:10"), ("1:20", "1:20")];
+const SCALES: &[(&str, &str)] =
+    &[("1:1", "1:1"), ("1:2", "1:2"), ("1:2.5", "1:2.5"), ("1:4", "1:4"), ("1:5", "1:5"), ("1:10", "1:10"), ("1:20", "1:20")];
 
 /// Whether an enclosure has a door, as a selector's choices.
 const DOORS: &[(&str, &str)] = &[("door", "Has a door"), ("none", "No door")];
@@ -732,7 +790,13 @@ pub(crate) fn enclosure_detail(
         sections.push(Section {
             title: label("Page"),
             hint: String::new(),
-            fields: vec![FieldEdit { label: ecad_text_macros::tr!("publish.scale").into(), on: FieldOn::PanelPage(id, pg), key: "scale", value: scale.word().to_string(), choices: SCALES }],
+            fields: vec![FieldEdit {
+                label: ecad_text_macros::tr!("publish.scale").into(),
+                on: FieldOn::PanelPage(id, pg),
+                key: "scale",
+                value: scale.word().to_string(),
+                choices: SCALES,
+            }],
             ..Section::default()
         });
     }

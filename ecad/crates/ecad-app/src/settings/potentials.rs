@@ -438,7 +438,9 @@ impl App {
 
     /// Whether Wiring ▸ Potentials is shown.
     pub fn potentials_shown(&self) -> bool {
-        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Wiring && self.shell.state.tab() == crate::shell::Tab::Potentials
+        self.project_open()
+            && self.shell.state.workspace == crate::shell::Workspace::Wiring
+            && self.shell.state.tab() == crate::shell::Tab::Potentials
     }
 
     /// The potential picked in Wiring ▸ Potentials, as Properties shows it: a grouping, its Identity and what
@@ -503,7 +505,12 @@ impl App {
                     .map(|p| {
                         let mine: Vec<usize> = rows.keys.iter().copied().filter(|k| text(*k, WireColumn::Potential) == p.name.as_str()).collect();
                         let first = |c: WireColumn| mine.iter().map(|k| text(*k, c)).find(|t| !t.trim().is_empty() && t != "?").unwrap_or_default();
-                        OnIt { wires: mine.len(), wire_type: first(WireColumn::Category), colour: first(WireColumn::Colour), size: first(WireColumn::CrossSection) }
+                        OnIt {
+                            wires: mine.len(),
+                            wire_type: first(WireColumn::Category),
+                            colour: first(WireColumn::Colour),
+                            size: first(WireColumn::CrossSection),
+                        }
                     })
                     .collect()
             }

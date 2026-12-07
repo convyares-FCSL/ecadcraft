@@ -10,7 +10,6 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
-use crate::library::browser;
 use crate::shell::bar;
 use crate::title_blocks::draft::{self, Draft};
 use crate::title_blocks::list::{Drops, PALETTE};

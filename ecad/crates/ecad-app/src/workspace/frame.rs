@@ -92,13 +92,6 @@ pub fn layout(main: Rect, rows: HeadRows) -> (Rect, Rect, Rect) {
     (head, body, foot)
 }
 
-/// Where the Reports tab hosts today's Reports window: its preview, under the list of reports.
-pub(crate) fn reports_preview(main: Rect, rows: HeadRows) -> Rect {
-    let (_, body, _) = layout(main, rows);
-    let top = (body.top() + crate::reports::list::LIST_H).min(body.bottom());
-    Rect::from_min_max(pos2(body.left(), top), body.max)
-}
-
 /// A quiet button.
 fn button(ui: &mut egui::Ui, label: &str) -> bool {
     ui.add(prim::Button::new(label).small()).clicked()
@@ -204,7 +197,6 @@ impl App {
             }
         }
         let counts = self.project_counts();
-        let companion = self.shell.state.companion.is_some();
         // The tabs (and Power's Current | Heat switch after them) at the left; the actions at the
         // right in what is left of the row, or in a row of their own under the tabs when they do not
         // fit beside them. Nothing is drawn over the tabs or the switch, at any label length.
@@ -242,7 +234,7 @@ impl App {
         let (head_acts, acts_w) = in_rect(ui, acts_rect, "ecad.project.head.actions", |ui| {
             let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.set_min_height(acts_rect.height());
-                self.head_actions(ui, tab, companion)
+                self.head_actions(ui, tab)
             });
             (r.inner, r.response.rect.width())
         });
@@ -512,7 +504,7 @@ impl App {
     }
 
     /// The head's actions at the right (laid out right to left).
-    fn head_actions(&mut self, ui: &mut egui::Ui, tab: ListsView, companion: bool) -> Vec<HeadAction> {
+    fn head_actions(&mut self, ui: &mut egui::Ui, tab: ListsView) -> Vec<HeadAction> {
         let mut out = Vec::new();
         if tab == ListsView::Reports {
             return out;
@@ -520,7 +512,6 @@ impl App {
         if tab == ListsView::Cables && button(ui, crate::text::label(DETAILS)) {
             out.push(HeadAction::Details);
         }
-        let _ = companion;
         // The table's counts at the far right, a warning in its tone.
         let (_, _, counts) = self.project_foot(tab);
         counts_at_right(ui, &counts);
@@ -726,10 +717,8 @@ impl App {
             ListsView::Devices => {
                 let d = &self.panel.devices;
                 let n = d.list.entries.len();
-                let no_part = d.list.entries.iter().filter(|e| e.properties.get(3).is_none_or(|p| p.as_deref().is_none_or(str::is_empty))).count();
-                let mut v = vec![(tr!("workspace.frame.n_device", n = n as u64), Tone::Neutral)];
                 // How many have no part is the No part chip's count: not said twice.
-                let _ = no_part;
+                let v = vec![(tr!("workspace.frame.n_device", n = n as u64), Tone::Neutral)];
                 (true, tr!("workspace.frame.comes_from_the_part_set_the"), v)
             }
             ListsView::TerminalBlocks => {

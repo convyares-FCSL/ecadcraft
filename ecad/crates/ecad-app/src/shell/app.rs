@@ -755,8 +755,8 @@ impl App {
         let serial = self.seen.project_serial;
         // Terminals' Properties edits a picked strip as a device, so the device list is kept there too.
         // PLC's does the same for a picked node and its head device, and Calculations names loads by tag.
-        let terminals =
-            self.table_shown().is_some() && matches!(self.shell.lists, crate::shell::ListsView::TerminalBlocks | crate::shell::ListsView::Plc | crate::shell::ListsView::Power);
+        let terminals = self.table_shown().is_some()
+            && matches!(self.shell.lists, crate::shell::ListsView::TerminalBlocks | crate::shell::ListsView::Plc | crate::shell::ListsView::Power);
         let devices_shown = self.panel.tab == crate::pages::project_panel::Tab::Devices || self.lists_shows_devices() || terminals;
         let selection = if devices_shown { self.cad.session.selection() } else { Vec::new() };
         let panel = &mut self.panel;

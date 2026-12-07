@@ -1,7 +1,6 @@
-//! Settings ▸ Project info ▸ Functions and locations shows
-//! the project's list with the counts `designations` gives, and its edits are immediate commands.
+//! Devices ▸ Structure shows the project's locations and functions with the counts `designations` gives,
+//! follows commits that touch the lists, and its ribbon's Remove unused is one immediate command.
 
-use ecad_app::settings::Section;
 use ecad_app::shell::app::App;
 use ecad_electrical::locations::designations::{self, Aspect};
 use eframe::egui::vec2;
@@ -38,32 +37,38 @@ fn ok(h: &mut H, line: &str) {
     h.run_steps(2);
 }
 
+fn codes(h: &H, a: Aspect) -> Vec<String> {
+    h.state().shell.structure.entries(a).iter().map(|r| r.code.clone()).collect()
+}
+
 #[test]
-fn the_settings_card_lists_entries_and_acts_at_once() {
+fn the_structure_lists_entries_and_acts_at_once() {
     let mut h = window();
     ok(&mut h, r#"place {"symbol": "coil", "at": [60, 150]}"#);
     let c = doc(&mut h).devices().iter().find(|(_, x)| !x.tag.is_none()).map(|(id, _)| *id).unwrap();
     ok(&mut h, &format!(r#"setlocation {{"device": "{}", "value": "+CP1"}}"#, c.hex()));
     ok(&mut h, r#"designationadd {"aspect": "location", "code": "+SPARE"}"#);
     ok(&mut h, r#"projectprops {"location": "+CP1"}"#);
-    h.state_mut().open_settings(Section::Project);
+    h.state_mut().open_structure(None);
     h.run_steps(4);
-    assert!(h.query_by_label(ecad_app::settings::designations::CARD).is_some(), "the card is shown");
-    for name in ["ecad.designation.l.+CP1.code", "ecad.designation.l.+CP1.count", "ecad.designation.l.+CP1.default", "ecad.designation.l.+SPARE.code"]
-    {
-        assert!(h.query_by_label(name).is_some(), "{name}");
-    }
-    assert!(h.query_by_label("ecad.designation.l.+SPARE.default").is_none(), "only the project's default is marked");
+    assert!(h.state().structure_shown());
+    let locations = codes(&h, Aspect::Location);
+    assert!(locations.contains(&"+CP1".to_string()) && locations.contains(&"+SPARE".to_string()), "{locations:?}");
+    let rows = h.state().shell.structure.entries(Aspect::Location);
+    let cp1 = rows.iter().find(|r| r.code == "+CP1").unwrap();
+    assert!(cp1.devices > 0 && cp1.default, "the used entry with its count, the project's default");
+    assert!(!rows.iter().find(|r| r.code == "+SPARE").unwrap().default, "only the project's default is marked");
     // A commit elsewhere that touches the list is read again: a new entry appears.
     ok(&mut h, r#"designationadd {"aspect": "function", "code": "=F1"}"#);
     h.run_steps(2);
-    assert!(h.query_by_label("ecad.designation.f.=F1.code").is_some(), "the new entry is listed");
-    // Remove unused: one transaction for both unused entries, at once (no Save).
-    h.get_by_label("ecad.designation.l.remove_unused").click();
+    assert!(codes(&h, Aspect::Function).contains(&"=F1".to_string()), "the new entry is listed");
+    // Remove unused, on the ribbon, acts on the list last clicked in: one transaction, at once (no Save).
+    h.state_mut().shell.structure.pick(0, 0);
+    h.get_by_label("Remove unused").click();
     h.run_steps(4);
     let d = doc(&mut h);
     assert!(designations::find(&d, Aspect::Location, "+SPARE").is_none(), "removed at once");
     assert!(designations::find(&d, Aspect::Location, "+CP1").is_some(), "a used entry stays");
-    assert!(designations::find(&d, Aspect::Function, "=F1").is_some(), "the location list's button removes locations only");
-    assert!(h.query_by_label("ecad.designation.l.+SPARE.code").is_none());
+    assert!(designations::find(&d, Aspect::Function, "=F1").is_some(), "the locations list's button removes locations only");
+    assert!(!codes(&h, Aspect::Location).contains(&"+SPARE".to_string()));
 }

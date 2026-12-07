@@ -242,8 +242,7 @@ impl TableSource for TerminalStripPlanSource {
     fn cell(&self, key: BlockKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let (tag, row, first, marker, lanes, place) = match r {
-            PlanRow::Gap { tag, mark, words } => {
-                let _ = mark;
+            PlanRow::Gap { tag, words, .. } => {
                 return match col {
                     STRIP => Cell::read(tag.clone()),
                     ACCESSORY => Cell::read(words.clone()),

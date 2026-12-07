@@ -380,7 +380,6 @@ fn look_check_other_screens() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-
 /// Look check: Home with no project open, over an open project, and its New project dialog.
 #[test]
 fn look_check_home() {
@@ -459,10 +458,10 @@ fn look_check_calculations() {
         }
     }
     let _ = h.state_mut().cad.run("enclosure", serde_json::json!({"location": "+CP1", "size": "600x800x250"}));
-    let _ = h.state_mut().cad.run(
-        "enclosure",
-        serde_json::json!({"location": "+CP1", "installation": "wall", "ambient": 30, "inside_limit": 40, "transfer": "4.5 W/K"}),
-    );
+    let _ = h
+        .state_mut()
+        .cad
+        .run("enclosure", serde_json::json!({"location": "+CP1", "installation": "wall", "ambient": 30, "inside_limit": 40, "transfer": "4.5 W/K"}));
     h.run_steps(4);
     h.state_mut().shell.state.set_tab(Tab::Heat);
     h.run_steps(8);
@@ -677,7 +676,9 @@ fn look_check_panels() {
     let x = run!("panelexport", json!({"location": "+CP1"}));
     println!("look panels: export {}", x.to_string().chars().take(600).collect::<String>());
     let line = |a: (f64, f64), b: (f64, f64)| format!("0\nLINE\n8\nVISIBLE\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a.0, a.1, b.0, b.1);
-    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| [line((x0, y0), (x1, y0)), line((x1, y0), (x1, y1)), line((x1, y1), (x0, y1)), line((x0, y1), (x0, y0))].concat();
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        [line((x0, y0), (x1, y0)), line((x1, y0), (x1, y1)), line((x1, y1), (x0, y1)), line((x0, y1), (x0, y0))].concat()
+    };
     let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
     dxf += &rect(20.0, 20.0, 140.0, 180.0);
     dxf += &rect(30.0, 30.0, 130.0, 170.0);
@@ -686,7 +687,9 @@ fn look_check_panels() {
     for (i, id) in ids.iter().take(4).enumerate() {
         let x0 = 40.0 + 14.0 * i as f64;
         dxf += &rect(x0, 130.0, x0 + 12.0, 150.0);
-        devices.push(json!({"id": format!("cmp-{id}"), "tag": format!("-K0{}", i + 1), "outline": [[x0, 130], [x0 + 12.0, 130], [x0 + 12.0, 150], [x0, 150]]}));
+        devices.push(
+            json!({"id": format!("cmp-{id}"), "tag": format!("-K0{}", i + 1), "outline": [[x0, 130], [x0 + 12.0, 130], [x0 + 12.0, 150], [x0, 150]]}),
+        );
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let map = json!({

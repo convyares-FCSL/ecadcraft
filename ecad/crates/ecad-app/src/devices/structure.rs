@@ -168,6 +168,11 @@ impl StructureView {
         }
     }
 
+    /// The entries `a`'s list shows, in its order.
+    pub fn entries(&self, a: Aspect) -> &[DesignationRow] {
+        &self.lists[at(a)].rows
+    }
+
     /// The picked entry of the list last clicked in.
     pub(crate) fn picked(&self) -> Option<(Aspect, &DesignationRow)> {
         self.picked_in(self.focus).map(|r| (ASPECTS[self.focus], r))
@@ -185,7 +190,9 @@ fn edit(a: Aspect, key: &str) -> EditParams {
 impl App {
     /// Whether Devices ▸ Structure is shown.
     pub fn structure_shown(&self) -> bool {
-        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Devices && self.shell.state.tab() == crate::shell::Tab::Structure
+        self.project_open()
+            && self.shell.state.workspace == crate::shell::Workspace::Devices
+            && self.shell.state.tab() == crate::shell::Tab::Structure
     }
 
     /// Go to Devices \u{25b8} Structure (leaving Settings and Home); with `add`, ready to type a new entry of
@@ -226,7 +233,7 @@ impl App {
                 Some(_) => Ok(()),
             },
             StructureRun::RemoveUnused => {
-                if v.lists.iter().any(|l| l.rows.iter().any(|r| r.unused)) {
+                if v.lists[v.focus].rows.iter().any(|r| r.unused) {
                     Ok(())
                 } else {
                     Err(label("Every entry is used.").to_string())
@@ -257,7 +264,9 @@ impl App {
             StructureRun::Remove => v
                 .picked()
                 .and_then(|(a, r)| line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(r.key.clone()), code: None, unused: None })),
-            StructureRun::RemoveUnused => line::<Designationremove>(&RemoveParams { aspect: None, key: None, code: None, unused: Some(true) }),
+            StructureRun::RemoveUnused => {
+                line::<Designationremove>(&RemoveParams { aspect: Some(ASPECTS[v.focus]), key: None, code: None, unused: Some(true) })
+            }
         };
         if let Some(l) = ask {
             self.structure_ask(&l);
@@ -287,7 +296,10 @@ impl App {
                         .map(|(e, enc)| {
                             let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
                             let page = panel::page_of(doc, e).map(|pg| (pg, numbers.get(&pg).cloned().unwrap_or_default()));
-                            (panel::checks::code(doc, enc), Housing { size: format!("{} \u{d7} {} \u{d7} {}", n(enc.size.width), n(enc.size.height), n(enc.size.depth)), page })
+                            (
+                                panel::checks::code(doc, enc),
+                                Housing { size: format!("{} \u{d7} {} \u{d7} {}", n(enc.size.width), n(enc.size.height), n(enc.size.depth)), page },
+                            )
                         })
                         .collect::<BTreeMap<_, _>>()
                 })
@@ -358,7 +370,9 @@ impl App {
                             if std::mem::take(&mut v.focus_entry) {
                                 r.request_focus();
                             }
-                            ui.label(egui::RichText::new(words).font(crate::shell::bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.text_3)));
+                            ui.label(
+                                egui::RichText::new(words).font(crate::shell::bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.text_3)),
+                            );
                             done = r.lost_focus();
                         });
                         ui.add_space(space::S);
@@ -397,7 +411,11 @@ impl App {
                                     }
                                 }
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {
-                                    go = v.lists[i].rows.get(key).and_then(|r| v.lists[i].housing.get(&r.code)).and_then(|h| h.page.as_ref().map(|p| p.0));
+                                    go = v.lists[i]
+                                        .rows
+                                        .get(key)
+                                        .and_then(|r| v.lists[i].housing.get(&r.code))
+                                        .and_then(|h| h.page.as_ref().map(|p| p.0));
                                 }
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                                 TableEvent::Button { .. } => {}
@@ -432,7 +450,10 @@ impl App {
         let mut sections = vec![Section {
             title: ecad_text_macros::tr!("cables.editor.identity"),
             hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
-            props: vec![set(label("Code"), r.code.clone(), "").bold(), set(label("Description"), r.description.clone().unwrap_or_else(|| DASH.into()), "")],
+            props: vec![
+                set(label("Code"), r.code.clone(), "").bold(),
+                set(label("Description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
+            ],
             ..Section::default()
         }];
         let housing = v.lists[0].housing.get(&r.code).filter(|_| a == Aspect::Location);

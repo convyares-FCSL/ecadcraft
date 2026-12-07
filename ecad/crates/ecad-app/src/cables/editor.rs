@@ -175,7 +175,10 @@ impl Ask {
 impl Editor {
     /// The ask that adds the next core the cable offers.
     pub(crate) fn add_core(&self) -> Ask {
-        Ask::edit(CableField::Cores, CablenewParams { cores: Some(Some(TextOrNumber::Text(self.copy.next_offer.clone()))), ..CablenewParams::default() })
+        Ask::edit(
+            CableField::Cores,
+            CablenewParams { cores: Some(Some(TextOrNumber::Text(self.copy.next_offer.clone()))), ..CablenewParams::default() },
+        )
     }
 }
 

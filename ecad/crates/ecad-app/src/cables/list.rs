@@ -32,7 +32,6 @@ pub(crate) const CHECKS: ColumnId = ColumnId(8);
 /// The details pane's split handle (accessible name) and where its size is remembered.
 pub const SPLIT: &str = "ecad.lists.cables.split";
 
-
 pub fn columns() -> Vec<Column> {
     vec![
         Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
@@ -122,7 +121,19 @@ pub const ASSIGN_HEADER: &str = "Assign in the drawing";
 
 impl Default for CablesSource {
     fn default() -> Self {
-        Self { cols: columns(), rows: ReportRows::default(), ids: Vec::new(), rating: Default::default(), open: Vec::new(), info: Vec::new(), find: String::new(), matches: Vec::new(), page: 0, per_page: CABLES_PER_PAGE, shown: Vec::new() }
+        Self {
+            cols: columns(),
+            rows: ReportRows::default(),
+            ids: Vec::new(),
+            rating: Default::default(),
+            open: Vec::new(),
+            info: Vec::new(),
+            find: String::new(),
+            matches: Vec::new(),
+            page: 0,
+            per_page: CABLES_PER_PAGE,
+            shown: Vec::new(),
+        }
     }
 }
 
@@ -710,9 +721,7 @@ pub const FILTER: &str = "ecad.cables.filter";
 /// are shown a page at a time (ten at first, set in the panel's menu). Each has the workspaces' panel
 /// head ([`crate::workspace::panels::Stack`]); a cable is added, assigned, turned and gone to from the
 /// ribbon. Returns where to go (a go-to cell, or a double click on a cable).
-pub(crate) fn show_panels(
-    t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui,
-) -> Option<(ecad_model::PageId, ecad_model::Pt)> {
+pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui) -> Option<(ecad_model::PageId, ecad_model::Pt)> {
     use crate::workspace::panels::Stack;
     use ecad_widgets::tokens::{size, space};
     use eframe::egui;
@@ -742,7 +751,10 @@ pub(crate) fn show_panels(
                         "",
                         FILTER_W + space::M,
                         |ui| {
-                            ecad_widgets::control::TextEntry::new(&mut v.source.find, FILTER).placeholder(tr!("workspace.frame.filter_cables")).width(FILTER_W).show(ui);
+                            ecad_widgets::control::TextEntry::new(&mut v.source.find, FILTER)
+                                .placeholder(tr!("workspace.frame.filter_cables"))
+                                .width(FILTER_W)
+                                .show(ui);
                         },
                         |ui| {
                             // How many cables a page holds: fewer leaves more room for the cores.
@@ -784,7 +796,8 @@ pub(crate) fn show_panels(
                         let per = v.source.per_page.max(1);
                         let mut page = v.source.page;
                         let (a, b) = (page * per + 1, ((page + 1) * per).min(n));
-                        let range = tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = n.to_string(), per = per.to_string());
+                        let range =
+                            tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = n.to_string(), per = per.to_string());
                         ui.add_space(space::S);
                         if ecad_widgets::panel::pager(ui, &mut page, pages, tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
                             v.source.page = page;
@@ -847,7 +860,8 @@ pub(crate) fn show_panels(
                     if pages > 1 {
                         let mut page = v.cores.page;
                         let (a, b) = (page * per + 1, ((page + 1) * per).min(cores));
-                        let range = tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = cores.to_string(), per = per.to_string());
+                        let range =
+                            tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = cores.to_string(), per = per.to_string());
                         ui.add_space(space::S);
                         if ecad_widgets::panel::pager(ui, &mut page, pages, tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
                             v.cores.set_page(page);

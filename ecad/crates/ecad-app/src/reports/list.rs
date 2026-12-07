@@ -35,12 +35,6 @@ pub(crate) const REPORTS: [Report; 5] = [
     Report { name: "Wire list", reads: "Wires", grouped: "Wire number", exports: "CSV", tab: Some(Tab::Wires) },
 ];
 
-/// The height of the line over the parts list (its name, how it is shown, its page), px.
-pub(crate) const LIST_H: f32 = PREVIEW_LINE;
-pub(crate) const PREVIEW_LINE: f32 = 40.0;
-/// The preview line's words for the PLC overview.
-pub(crate) const PLC_PREVIEW: &str = "The rack overview is Project \u{25b8} PLC: open it there.";
-
 pub(crate) const REPORT: ColumnId = ColumnId(0);
 pub(crate) const READS: ColumnId = ColumnId(1);
 pub(crate) const GROUPED: ColumnId = ColumnId(2);
@@ -307,9 +301,4 @@ impl crate::shell::app::App {
             }
         }
     }
-}
-
-/// Whether the preview (the hosted Reports window) shows: a report with a Reports tab.
-pub(crate) fn preview_shown(t: &crate::shell::app::App) -> bool {
-    t.dialogs.reports.as_ref().and_then(|r| r.list.selected()).is_some_and(|p| p.tab.is_some())
 }

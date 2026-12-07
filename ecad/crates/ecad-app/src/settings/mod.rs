@@ -5,19 +5,16 @@
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
 //! The list: Back to Draw (Esc); for this project Project info, Standards, Pages and
-//! sheets, Libraries, Agent access, Versions and backups; for this computer Appearance and
-//! Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
+//! sheets, Agent access; for this computer Appearance and Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
 //! [`standards`] (every default with its origin and chain), [`agent`] (the
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
-//! [`later`] (Libraries, Versions and backups, Shortcuts: what exists today, and what comes).
+//! [`later`] (Shortcuts: the keys, read only).
 
 pub mod agent;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
 pub(crate) mod later;
-/// The Revisions… button in Settings ▸ Versions and backups.
-pub use later::REVISIONS;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
@@ -64,9 +61,7 @@ pub enum Section {
     TextStyles,
     /// Pages and sheets on its Potentials tab.
     Potentials,
-    Libraries,
     AgentAccess,
-    Versions,
     /// Appearance.
     Display,
     /// Appearance, at its developer switch.
@@ -76,8 +71,7 @@ pub enum Section {
 
 impl Section {
     /// The list, in display order: for this project, then for this computer.
-    pub const ALL: [Section; 6] =
-        [Section::Project, Section::Standards, Section::Pages, Section::AgentAccess, Section::Display, Section::Shortcuts];
+    pub const ALL: [Section; 6] = [Section::Project, Section::Standards, Section::Pages, Section::AgentAccess, Section::Display, Section::Shortcuts];
     /// How many of [`Section::ALL`] are for this project.
     pub const PROJECT_COUNT: usize = 4;
 
@@ -86,8 +80,6 @@ impl Section {
         match self {
             Section::TextStyles | Section::Potentials => Section::Pages,
             Section::Developer => Section::Display,
-            // Not in the list any more: what they held is in Library and in Project info.
-            Section::Libraries | Section::Versions => Section::Project,
             s => s,
         }
     }
@@ -98,9 +90,7 @@ impl Section {
             Section::Standards => tr!("settings.standards"),
             Section::Project => tr!("settings.project_info"),
             Section::Pages | Section::TextStyles | Section::Potentials => tr!("settings.pages_and_sheets"),
-            Section::Libraries => tr!("settings.later.libraries"),
             Section::AgentAccess => tr!("developer.agent_access"),
-            Section::Versions => tr!("settings.checkpoints_and_backups"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
             Section::Shortcuts => tr!("settings.shortcuts"),
         }
@@ -114,9 +104,7 @@ impl Section {
             Section::Pages => crate::text::label(pages::ABOUT),
             Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
             Section::Potentials => tr!("settings.the_project_s_potentials_their_wire"),
-            Section::Libraries => tr!("settings.where_this_project_s_symbols_come"),
             Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
-            Section::Versions => tr!("settings.revisions_checkpoints_and_backups_of"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
@@ -130,9 +118,7 @@ impl Section {
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
             Section::Potentials => "settings.potentials",
-            Section::Libraries => "settings.libraries",
             Section::AgentAccess => "settings.agent_access",
-            Section::Versions => "settings.versions",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
             Section::Shortcuts => "settings.shortcuts",
@@ -323,13 +309,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
             Section::Pages | Section::TextStyles | Section::Potentials => project::pages(t, ui),
-            Section::Libraries | Section::Versions => project::show(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
-            if matches!(sec, Section::Standards | Section::Project | Section::Pages | Section::Libraries | Section::Versions) {
+            if matches!(sec, Section::Standards | Section::Project | Section::Pages) {
                 section(t, ui);
             } else {
                 egui::ScrollArea::vertical().id_salt(("ecad.settings.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| section(t, ui));
@@ -476,12 +461,13 @@ pub(crate) fn folding_card(ui: &mut egui::Ui, title: &str, note: &str, add: impl
                 ecad_widgets::color(s.text_3),
             );
             if open {
-                egui::Frame::new()
-                    .inner_margin(egui::Margin { left: space::L as i8, right: space::L as i8, top: 0, bottom: space::L as i8 })
-                    .show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin { left: space::L as i8, right: space::L as i8, top: 0, bottom: space::L as i8 }).show(
+                    ui,
+                    |ui| {
                         ui.set_width(ui.available_width());
                         add(ui);
-                    });
+                    },
+                );
             }
         });
     ui.data_mut(|d| d.insert_temp(id, open));

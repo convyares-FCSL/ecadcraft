@@ -41,7 +41,7 @@ The ribbon acts on the list you last clicked in.
 - **Merge into** opens a line to type the code of the entry to merge the picked one into (it moves every
   user, then removes the entry).
 - **Remove** removes the picked entry, only when nothing uses it; **Remove unused** removes every entry
-  nothing uses, in one step.
+  of that list nothing uses, in one step.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not
   merged into another location (merge the other way, or delete the enclosure first).
 - **Properties** shows the picked entry: its code and description, a location's enclosure, and the devices

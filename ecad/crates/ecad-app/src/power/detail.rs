@@ -38,16 +38,10 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     let l = v.current.lines.get(k)?;
     let b = v.budget.sources.get(&l.key)?;
     let r = &l.row;
-    let go = t
-        .panel
-        .devices
-        .source
-        .row(l.key.device)
-        .filter(|d| !d.entry.symbols.is_empty())
-        .map(|d| {
-            let place = d.entry.symbols.first().map_or_else(|| tr!("cables.detail.page").to_string(), |s| s.place.clone());
-            (place, Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect()))
-        });
+    let go = t.panel.devices.source.row(l.key.device).filter(|d| !d.entry.symbols.is_empty()).map(|d| {
+        let place = d.entry.symbols.first().map_or_else(|| tr!("cables.detail.page").to_string(), |s| s.place.clone());
+        (place, Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect()))
+    });
     let checks = v.rows_on(ecad_electrical::checks::Object::Device(l.key.device));
     let mut capacity =
         vec![read(tr!("wires.rating.rated"), b.rated.map_or_else(|| DASH.into(), a)).hint_text(tr!("power.detail.from_the_device_s_rating"))];

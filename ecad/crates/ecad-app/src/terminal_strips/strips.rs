@@ -213,19 +213,17 @@ pub(crate) fn detail(t: &crate::shell::app::App, c: DeviceId) -> Option<crate::w
         go,
         editor: true,
         group: true,
-        sections: vec![
-            Section {
-                title: tr!("terminal_strips.strips.holds"),
-                props: vec![
-                    read(tr!("properties.positions"), r.positions.to_string()),
-                    read(tr!("terminal_strips.strips.levels"), r.levels.to_string()),
-                    read(tr!("terminal_strips.strips.links"), r.links.to_string()),
-                    read(tr!("reports.panel.accessories"), r.accessories.to_string()),
-                    read(tr!("reports.headers.spare"), r.spare.to_string()),
-                ],
-                ..Section::default()
-            },
-        ],
+        sections: vec![Section {
+            title: tr!("terminal_strips.strips.holds"),
+            props: vec![
+                read(tr!("properties.positions"), r.positions.to_string()),
+                read(tr!("terminal_strips.strips.levels"), r.levels.to_string()),
+                read(tr!("terminal_strips.strips.links"), r.links.to_string()),
+                read(tr!("reports.panel.accessories"), r.accessories.to_string()),
+                read(tr!("reports.headers.spare"), r.spare.to_string()),
+            ],
+            ..Section::default()
+        }],
         ..Detail::default()
     })
 }

@@ -357,7 +357,10 @@ pub(crate) struct Detail {
 /// A panel's subtitle, the same on every object: what kind of thing it is, then what it is and where,
 /// leaving out what is empty (`Device · Pump contactor · +CP1`).
 pub(crate) fn kind_line(kind: &str, rest: &[&str]) -> String {
-    std::iter::once(kind).chain(rest.iter().copied().filter(|t| !t.trim().is_empty() && *t != crate::reports::report::DASH)).collect::<Vec<_>>().join(" \u{b7} ")
+    std::iter::once(kind)
+        .chain(rest.iter().copied().filter(|t| !t.trim().is_empty() && *t != crate::reports::report::DASH))
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
 }
 
 pub(crate) fn nonempty(s: &str) -> String {
@@ -872,8 +875,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                         let words = c.what();
                         panel::status_pill(ui, tone, &words, &words);
                         if c.page.is_some()
-                            && ecad_widgets::control::link(ui, &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }))
-                                .clicked()
+                            && ecad_widgets::control::link(
+                                ui,
+                                &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }),
+                            )
+                            .clicked()
                         {
                             out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
                         }

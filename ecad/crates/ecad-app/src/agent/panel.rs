@@ -260,7 +260,9 @@ fn now_section(t: &App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentV
                 if ui.add(prim::Button::new(label).small()).clicked() {
                     acts.push(Act::Session(what, None));
                 }
-                let stop = ui.add(prim::Button::new(crate::text::label("Stop")).kind(Kind::Quiet).small()).on_hover_text(crate::text::label(controls::DISCONNECT));
+                let stop = ui
+                    .add(prim::Button::new(crate::text::label("Stop")).kind(Kind::Quiet).small())
+                    .on_hover_text(crate::text::label(controls::DISCONNECT));
                 if stop.clicked() {
                     acts.push(Act::Session(SessionDo::Disconnect, None));
                 }
@@ -419,8 +421,7 @@ impl App {
     /// Whether the Agent panel is open: the right rail's Agent tab in Draw and Lists, drawn over the
     /// right column in Library and Publish.
     pub fn agent_panel_open(&self) -> bool {
-        use crate::shell::{RightTab, Workspace};
-        let _ = Workspace::Draw;
+        use crate::shell::RightTab;
         if self.shell.state.own_right() {
             self.shell.state.agent_over
         } else {
@@ -430,7 +431,7 @@ impl App {
 
     /// Open or close the Agent panel (`ui.agentpanel on|off`).
     pub fn set_agent_panel(&mut self, on: bool) {
-        use crate::shell::{RightTab, Workspace};
+        use crate::shell::RightTab;
         if on {
             if self.shell.state.own_right() {
                 self.shell.state.agent_over = true;

@@ -228,7 +228,12 @@ fn guide_text(ui: &mut egui::Ui, text: &str) {
                 continue;
             }
             let cells: Vec<&str> = lead.trim_matches('|').split('|').map(str::trim).collect();
-            let row = cells.iter().enumerate().map(|(i, c)| if i == 0 && !c.contains("**") { format!("**{c}**") } else { (*c).to_string() }).collect::<Vec<_>>().join("  \u{b7}  ");
+            let row = cells
+                .iter()
+                .enumerate()
+                .map(|(i, c)| if i == 0 && !c.contains("**") { format!("**{c}**") } else { (*c).to_string() })
+                .collect::<Vec<_>>()
+                .join("  \u{b7}  ");
             para(ui, &row, ui_type::BODY, space::M, false);
             ui.add_space(space::XS);
         } else if lead.is_empty() {

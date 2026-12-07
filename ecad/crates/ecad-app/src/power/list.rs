@@ -456,16 +456,15 @@ impl PowerView {
                 .collect();
             let pages: BTreeMap<EnclosureId, ecad_model::PageId> =
                 heat.iter().filter_map(|b| ecad_electrical::panel::page_of(doc, b.enclosure).map(|p| (b.enclosure, p))).collect();
-            let transfers: BTreeMap<EnclosureId, String> =
-                cards
-                    .iter()
-                    .filter_map(|(id, row)| {
-                        let t = row.transfer.as_ref()?;
-                        // A value typed for the whole enclosure reads back as that value.
-                        let typed = row.ua.filter(|_| t == "typed").map(|ua| format!("{} W/K", ecad_model::geometry::units::number_text(ua, "")));
-                        Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
-                    })
-                    .collect();
+            let transfers: BTreeMap<EnclosureId, String> = cards
+                .iter()
+                .filter_map(|(id, row)| {
+                    let t = row.transfer.as_ref()?;
+                    // A value typed for the whole enclosure reads back as that value.
+                    let typed = row.ua.filter(|_| t == "typed").map(|ua| format!("{} W/K", ecad_model::geometry::units::number_text(ua, "")));
+                    Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
+                })
+                .collect();
             (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
@@ -747,7 +746,8 @@ impl PowerView {
                 (Some(u), Some(lose)) => {
                     let watts = tr!("power.list.heat_w_of_lose_w", heat = c.heat_in.round().to_string(), lose = lose.round().to_string());
                     let words_w = cell_w(ui, &watts);
-                    let bar = egui::Rect::from_min_max(row(1.0).min, egui::pos2((row(1.0).right() - words_w).max(row(1.0).left()), row(1.0).bottom()));
+                    let bar =
+                        egui::Rect::from_min_max(row(1.0).min, egui::pos2((row(1.0).right() - words_w).max(row(1.0).left()), row(1.0).bottom()));
                     ecad_widgets::table::cells::meter(ui, bar, u / 100.0, 1.0, space::S);
                     let at = egui::Rect::from_min_max(egui::pos2(bar.right(), row(1.0).top()), row(1.0).max);
                     ecad_widgets::table::cells::text(ui, at, &watts, ecad_widgets::color(s.text), Align::Left);

@@ -37,7 +37,11 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
         checks.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
     }
     let runs = if drawn {
-        format!("{} \u{2192} {}", nonempty(&rows.text(k, CableColumn::FromLocation.header())), nonempty(&rows.text(k, CableColumn::ToLocation.header())))
+        format!(
+            "{} \u{2192} {}",
+            nonempty(&rows.text(k, CableColumn::FromLocation.header())),
+            nonempty(&rows.text(k, CableColumn::ToLocation.header()))
+        )
     } else {
         tr!("cables.detail.not_drawn").to_string()
     };

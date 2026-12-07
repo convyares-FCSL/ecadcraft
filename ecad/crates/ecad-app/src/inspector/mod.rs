@@ -65,7 +65,7 @@ use ecad_model::look::TextKind;
 use ecad_model::registry::{Entry, Kind, Level, Scope, Source};
 use ecad_model::{ObjectRef, PageId, RepresentationId, Subject};
 use ecad_widgets::control::{Select, TextEntry};
-use ecad_widgets::tokens::{Icon, size, space, ui_type};
+use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use crate::shell::Slots;
@@ -78,8 +78,6 @@ const VALUE_WIDTH: f32 = 240.0;
 /// Accessible labels.
 pub const COLLAPSE: &str = "Collapse the details panel";
 pub const TITLE: &str = "PROPERTIES";
-/// The right panel's title in the Library.
-pub(crate) const LIBRARY_TITLE: &str = "DETAILS";
 /// The header's Row button: the device's row in Project ▸ Devices.
 pub const ROW: &str = "Row";
 /// The header's words (accessible names).

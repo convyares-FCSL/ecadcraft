@@ -167,7 +167,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     report_bug(ui, bug, bug_text);
     right = bug.left() - space::S;
     let help = square(right - BUTTON, BUTTON);
-    let help_clicked = bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.title_bar.help_f1")).clicked();
+    let help_clicked =
+        bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.title_bar.help_f1")).clicked();
     let gear = square(help.left() - space::XXS - BUTTON, BUTTON);
     if bar::icon_button(ui, gear, Icon::Gear, crate::text::label(PREFERENCES), size::ICON, true)
         .on_hover_text(crate::text::label(PREFERENCES))

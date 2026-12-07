@@ -23,8 +23,20 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                 title: tr!("page_types.network"),
                 fields: match io.node() {
                     Some(c) => vec![
-                        FieldEdit { label: tr!("page_types.network").into(), on: FieldOn::Device(c), key: "plc.network", value: network, choices: &[] },
-                        FieldEdit { label: tr!("plc.detail.address").into(), on: FieldOn::Device(c), key: "plc.network.address", value: address, choices: &[] },
+                        FieldEdit {
+                            label: tr!("page_types.network").into(),
+                            on: FieldOn::Device(c),
+                            key: "plc.network",
+                            value: network,
+                            choices: &[],
+                        },
+                        FieldEdit {
+                            label: tr!("plc.detail.address").into(),
+                            on: FieldOn::Device(c),
+                            key: "plc.network.address",
+                            value: address,
+                            choices: &[],
+                        },
                     ],
                     None => Vec::new(),
                 },

@@ -84,7 +84,8 @@ impl Default for RevisionsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.publish.revisions", "revisions");
         table.toolbar = false;
-        let col = |i: usize, title: &'static str, w: Width, set: bool| if set { Column::set(i as u16, title, w) } else { Column::read(i as u16, title, w) };
+        let col =
+            |i: usize, title: &'static str, w: Width, set: bool| if set { Column::set(i as u16, title, w) } else { Column::read(i as u16, title, w) };
         Self {
             rows: Rows {
                 cols: vec![
@@ -130,7 +131,9 @@ impl RevisionsView {
 impl App {
     /// Whether Publish ▸ Revisions is shown.
     pub fn revisions_shown(&self) -> bool {
-        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Publish && self.shell.state.tab() == crate::shell::Tab::Revisions
+        self.project_open()
+            && self.shell.state.workspace == crate::shell::Workspace::Publish
+            && self.shell.state.tab() == crate::shell::Tab::Revisions
     }
 
     /// Go to Publish ▸ Revisions (leaving Settings and Home).
@@ -194,7 +197,9 @@ impl App {
             RevisionRun::Tab => self.open_revisions_tab(),
             RevisionRun::Reopen => {
                 if let Some(rev) = v.picked_issued().and_then(|r| r.fields.first().cloned()) {
-                    let refused = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(&ecad_engine::pages::commands::sheets::OpenrevisionParams { rev });
+                    let refused = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
+                        &ecad_engine::pages::commands::sheets::OpenrevisionParams { rev },
+                    );
                     self.shell.revisions.error = refused;
                     self.refresh_panel();
                 }
@@ -255,7 +260,8 @@ impl App {
                                 }
                             }
                             TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {
-                                open_folder = key.checked_sub(1).and_then(|i| v.rows.issued.get(i)).and_then(|r| r.folder.clone().filter(|_| r.folder_exists));
+                                open_folder =
+                                    key.checked_sub(1).and_then(|i| v.rows.issued.get(i)).and_then(|r| r.folder.clone().filter(|_| r.folder_exists));
                             }
                             TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                             _ => {}
@@ -298,7 +304,12 @@ impl App {
                 props: vec![prop(label("Rev"), 0).bold(), prop(label("Date"), 1), prop(label("Description"), 2)],
                 ..Section::default()
             },
-            Section { title: label("People"), hint, props: vec![prop(label("Drawn"), 3), prop(label("Checked"), 4), prop(label("Approved"), 5)], ..Section::default() },
+            Section {
+                title: label("People"),
+                hint,
+                props: vec![prop(label("Drawn"), 3), prop(label("Checked"), 4), prop(label("Approved"), 5)],
+                ..Section::default()
+            },
         ];
         // The project's own revision columns.
         let extra: Vec<(String, String)> = match issued {

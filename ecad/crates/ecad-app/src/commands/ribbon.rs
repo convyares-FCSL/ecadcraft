@@ -582,21 +582,10 @@ const ROWS: Group =
 const SHOW: Group = g(
     "Show",
     3,
-    &[
-        b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)),
-        b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)),
-    ],
+    &[b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)), b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))],
     &[],
 );
-const DATA: Group = g(
-    "Data",
-    2,
-    &[
-        off("Import", Icon::Folder, WHY_IMPORT),
-        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-    ],
-    &[],
-);
+const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
 /// Why the tables' Import is greyed.
 const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g("Go to", 1, &[off("Its page", Icon::GoTo, WHY_LIST), off("On panel", Icon::Rectangle, WHY_LIST)], &[]);
@@ -690,14 +679,7 @@ const WHY_RENUMBER_WIRES: &str = "Renumbering wires comes later; renumber on the
 const WIRES: &[Group] = &[
     g("Number", 4, &[off("Renumber", Icon::Number, WHY_RENUMBER_WIRES)], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g(
-        "Data",
-        2,
-        &[
-            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-        ],
-        &[],
-    ),
+    g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,
     g("Go to", 1, &[b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::WirePage)), off("On panel", Icon::Rectangle, WHY_LIST)], &[]),
     EDITORS,
@@ -726,15 +708,7 @@ const CABLES: &[Group] = &[
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g(
-        "Data",
-        1,
-        &[
-            off("Import", Icon::Folder, WHY_IMPORT),
-            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-        ],
-        &[],
-    ),
+    g("Data", 1, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,
     EDITORS,
 ];
@@ -770,7 +744,12 @@ const POWER: &[Group] = &[
         ],
         &[],
     ),
-    g("Go", 3, &[b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))), off("In Panels", Icon::Rectangle, WHY_CALC_SOON)], &[]),
+    g(
+        "Go",
+        3,
+        &[b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))), off("In Panels", Icon::Rectangle, WHY_CALC_SOON)],
+        &[],
+    ),
     g(
         "Data",
         2,
@@ -822,14 +801,7 @@ const PLC: &[Group] = &[
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g(
-        "Data",
-        1,
-        &[
-            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-        ],
-        &[],
-    ),
+    g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
     REPORT_GROUP,
     EDITORS,
 ];
@@ -890,7 +862,12 @@ const THREE_D: &[Group] = &[
         ],
         &[ToolGroup::Text, ToolGroup::Draw],
     ),
-    g("Modify", 2, &[b("Move", Icon::Move, Some("M"), Run::Action("edit.move")), b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties))], &[]),
+    g(
+        "Modify",
+        2,
+        &[b("Move", Icon::Move, Some("M"), Run::Action("edit.move")), b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties))],
+        &[],
+    ),
     g(
         "This panel",
         1,
@@ -1001,12 +978,7 @@ const WHY_ECADLIB: &str = "Shared libraries come later.";
 
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
-    g(
-        "New",
-        3,
-        &[b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")), off("Open .ecadlib", Icon::Folder, WHY_ECADLIB)],
-        &[],
-    ),
+    g("New", 3, &[b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")), off("Open .ecadlib", Icon::Folder, WHY_ECADLIB)], &[]),
     g(
         "Symbol",
         2,

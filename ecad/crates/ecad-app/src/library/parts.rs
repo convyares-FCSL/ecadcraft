@@ -130,7 +130,8 @@ impl PartsView {
         let mut without = 0;
         for (id, d) in doc.devices() {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
-            let size = d.datasheet.size.map(|s| format!("{} \u{d7} {} \u{d7} {}", num(s.width.0), num(s.height.0), num(s.depth.0))).unwrap_or_default();
+            let size =
+                d.datasheet.size.map(|s| format!("{} \u{d7} {} \u{d7} {}", num(s.width.0), num(s.height.0), num(s.depth.0))).unwrap_or_default();
             let description = d.description.as_ref().map(ToString::to_string);
             if !add(d.manufacturer.as_ref().map(ToString::to_string), d.part_number.as_ref().map(ToString::to_string), description, &tag, size) {
                 without += 1;
@@ -142,7 +143,13 @@ impl PartsView {
         }
         for enc in doc.enclosures().values() {
             let code = ecad_electrical::panel::checks::code(doc, enc);
-            add(enc.part.manufacturer.as_ref().map(ToString::to_string), enc.part.part_number.as_ref().map(ToString::to_string), Some(ecad_electrical::panel::enclosure_description(enc)), &code, String::new());
+            add(
+                enc.part.manufacturer.as_ref().map(ToString::to_string),
+                enc.part.part_number.as_ref().map(ToString::to_string),
+                Some(ecad_electrical::panel::enclosure_description(enc)),
+                &code,
+                String::new(),
+            );
         }
         let mut rows: Vec<Part> = parts.into_values().collect();
         for r in &mut rows {

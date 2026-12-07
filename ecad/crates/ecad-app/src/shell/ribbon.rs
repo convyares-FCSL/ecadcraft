@@ -730,9 +730,8 @@ impl App {
                     None => Err(tr!("shell.ribbon.pick_a_wire_first").to_string()),
                 }
             }),
-            ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
-                if self.publish.excluded.is_empty() { Err(tr!("shell.ribbon.every_page_is_ticked").to_string()) } else { Ok(()) }
-            }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open)
+                .and_then(|()| if self.publish.excluded.is_empty() { Err(tr!("shell.ribbon.every_page_is_ticked").to_string()) } else { Ok(()) }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),

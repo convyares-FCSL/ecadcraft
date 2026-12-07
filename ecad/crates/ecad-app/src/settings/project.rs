@@ -69,7 +69,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let mut to_structure = false;
-    let mut designation_ask: crate::settings::designations::Ask = None;
     let sheet = match t.shell.state.sheet {
         crate::canvas::Sheet::Paper => tr!("publish.paper"),
         crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
@@ -133,17 +132,12 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
             );
             ui.add_space(space::L);
-            crate::settings::folding_card(
-                ui,
-                tr!("settings.project.people_and_approval"),
-                crate::text::label("comes later"),
-                |ui| {
-                    later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
-                    later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
-                    later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
-                    later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
-                },
-            );
+            crate::settings::folding_card(ui, tr!("settings.project.people_and_approval"), crate::text::label("comes later"), |ui| {
+                later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
+                later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
+                later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
+                later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
+            });
             ui.add_space(space::L);
             card(
                 ui,
@@ -179,7 +173,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     if ui.add(ecad_widgets::prim::Button::new(crate::text::label("Open Devices \u{25b8} Structure")).small()).clicked() {
                         to_structure = true;
                     }
-                    let _ = &mut designation_ask;
                 },
             );
         });
@@ -294,10 +287,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if let Some(o) = out {
         t.project_props_out(o);
     }
-    // The card's edits are immediate commands.
-    if let Some(cmd) = designation_ask {
-        let _ = t.run_line(&cmd);
-    }
 }
 
 /// The title block preview: two rows of cells, label above value, on paper. A cell
@@ -362,13 +351,10 @@ pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
         t.settings.section = [Section::Pages, Section::TextStyles].get(i).copied().unwrap_or(Section::Pages);
     }
     ui.add_space(space::M);
-    match i {
-        // The page type table; the sheet and numbering rows are folded under it.
-        0 => {
-            crate::settings::pages::show(t, ui);
-            return;
-        }
-        _ => {}
+    // The page type table; the sheet and numbering rows are folded under it.
+    if i == 0 {
+        crate::settings::pages::show(t, ui);
+        return;
     }
     ui.set_max_width(900.0);
     ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));

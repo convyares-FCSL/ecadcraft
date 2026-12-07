@@ -605,7 +605,9 @@ impl App {
         let mut dxf = self.publish.dxf;
         // PDF, DXF and Printer as tabs: the one shown is underlined in the accent.
         let mut x = head.left() + space::L;
-        for (i, (words, why)) in [("PDF", None), ("DXF", None), (tr!("publish.printer"), Some(tr!("publish.printing_to_a_printer_comes_later")))].into_iter().enumerate() {
+        for (i, (words, why)) in
+            [("PDF", None), ("DXF", None), (tr!("publish.printer"), Some(tr!("publish.printing_to_a_printer_comes_later")))].into_iter().enumerate()
+        {
             let w = bar::text_width(ui, words, ui_type::BODY_EMPHASIS) + 2.0 * space::M;
             let r = Rect::from_min_max(pos2(x, head.top()), pos2(x + w, head.bottom()));
             x = r.right() + space::XS;
@@ -726,9 +728,11 @@ impl App {
                                 .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
-                        for words in
-                            [tr!("publish.revision_clouds_since_the_last_release"), tr!("publish.watermark"), tr!("publish.bookmarks_and_cross_reference_links")]
-                        {
+                        for words in [
+                            tr!("publish.revision_clouds_since_the_last_release"),
+                            tr!("publish.watermark"),
+                            tr!("publish.bookmarks_and_cross_reference_links"),
+                        ] {
                             let mut off = false;
                             ecad_widgets::control::switch_row(ui, &mut off, words, false).on_disabled_hover_text(tr!("publish.comes_later"));
                         }
@@ -739,12 +743,13 @@ impl App {
                 );
                 if !dxf {
                     ui.add_space(space::S);
-                    egui::CollapsingHeader::new(egui::RichText::new(tr!("developer.debugger.file")).strong().color(c32(s.text))).default_open(true).show(
-                        ui,
-                        |ui| {
+                    egui::CollapsingHeader::new(egui::RichText::new(tr!("developer.debugger.file")).strong().color(c32(s.text)))
+                        .default_open(true)
+                        .show(ui, |ui| {
                             // The one path, shown as its folder and its name; either typed puts it together again.
                             let at = d.path.rfind(['/', '\\']).map_or(0, |i| i + 1);
-                            let (mut dir, mut name) = (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
+                            let (mut dir, mut name) =
+                                (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
                             kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
                                 TextEntry::new(&mut dir, PATH).show(ui);
                             });
@@ -761,8 +766,7 @@ impl App {
                             if joined != d.path {
                                 d.path = joined;
                             }
-                        },
-                    );
+                        });
                 }
                 ui.add_space(space::S);
                 let title =

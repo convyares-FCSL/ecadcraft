@@ -152,8 +152,7 @@ impl App {
             return;
         }
         if self.library.builder.is_none() {
-            let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
-            let acts = browser::details(ui, &self.library.browser, &self.library.listing, writable, page.as_deref());
+            let acts = browser::details(ui, &self.library.browser, &self.library.listing);
             self.browser_acts(acts);
             return;
         }
@@ -294,7 +293,9 @@ impl App {
         let ed = &self.library.tb;
         let builtin = ed.draft.as_ref().is_some_and(|d| d.builtin);
         match run {
-            LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => Err(crate::text::label("Pick a symbol first.").to_string()),
+            LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
+                Err(crate::text::label("Pick a symbol first.").to_string())
+            }
             LibraryRun::Edit if !writable => read_only(),
             LibraryRun::Place if self.panel.active.is_none() => Err(tr!("shell.ribbon.open_a_project").to_string()),
             LibraryRun::Edit | LibraryRun::Place => Ok(()),

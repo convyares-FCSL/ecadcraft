@@ -32,15 +32,12 @@ const TILE_TEXT_INSET: f32 = 10.0;
 const TILE_TEXT_H: f32 = 36.0;
 /// The preview's height in the details.
 const PREVIEW_H: f32 = 170.0;
-/// A swatch row's width.
-const SWATCH_W: f32 = 100.0;
 
 /// Element names.
 pub(crate) const BROWSER: &str = "library.browser";
 pub const NEW: &str = "library.browser.new";
 pub const SEARCH: &str = "library.browser.search";
 pub const PLACE: &str = "library.browser.place";
-pub(crate) const EDIT: &str = "library.browser.edit";
 pub(crate) const RESUME: &str = "library.browser.resume";
 pub(crate) const FORGET: &str = "library.browser.forget";
 pub const PLACED_NEXT: &str = "library.browser.placed-next";
@@ -53,8 +50,7 @@ pub(crate) const TREE_W: f32 = 236.0;
 /// A tile's size.
 pub const TILE_W: f32 = 164.0;
 pub const TILE_H: f32 = 150.0;
-/// The tab row's and the filter row's heights.
-pub(crate) const TABS_H: f32 = 44.0;
+/// The filter row's height.
 pub(crate) const FILTERS_H: f32 = 40.0;
 /// The search field's width in the filter row.
 const SEARCH_W: f32 = 280.0;
@@ -723,7 +719,7 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
 }
 
 /// The selected symbol in the right panel.
-pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, page: Option<&str>) -> Vec<Act> {
+pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
     let Some(e) = b.selected.and_then(|t| list.get(t)) else {
@@ -749,7 +745,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     let kind = crate::workspace::detail::kind_line(crate::text::label("Symbol"), &[source, &from]);
     ui.label(egui::RichText::new(kind).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_2)));
     if matches!(e.tile, Tile::Builtin(_)) {
-        ui.label(egui::RichText::new(tr!("library.browser.read_only_editing_makes_a_project")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
+        ui.label(
+            egui::RichText::new(tr!("library.browser.read_only_editing_makes_a_project")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)),
+        );
     }
     ui.add_space(space::M);
     // Sections fold like the other panels' (the same head).
@@ -794,8 +792,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         });
     }
     ui.add_space(space::M);
-    ui.horizontal(|ui| match e.tile {
-        Tile::Draft(n) => {
+    ui.horizontal(|ui| {
+        // Place and Edit are in the ribbon; a draft is resumed or discarded here.
+        if let Tile::Draft(n) = e.tile {
             let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.resume")).kind(ecad_widgets::prim::Kind::Primary).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RESUME));
             if r.clicked() {
@@ -807,10 +806,6 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
                 acts.push(Act::Forget(n));
             }
         }
-        // Place and Edit are in the ribbon.
-        _ => {}
     });
-    let _ = page;
-    let _ = writable;
     acts
 }
