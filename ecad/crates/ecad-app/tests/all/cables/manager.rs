@@ -72,8 +72,8 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     let before = doc(&mut h).cables().len();
-    // + Cable: a cable at once, selected, its details open, no dialog.
-    h.get_by_label(ecad_app::workspace::frame::ADD_NAME).click();
+    // The ribbon's Add cable: a cable at once, selected, its details open, no dialog.
+    h.get_by_label("Add cable").click();
     h.run_steps(8);
     let d = doc(&mut h);
     assert_eq!(d.cables().len(), before + 1);
@@ -81,12 +81,11 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     assert!(d.cables()[&k].cores.is_empty());
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.details, "its details are open");
     assert!(h.query_all_by_label_contains("not drawn").next().is_some(), "the not drawn badge");
-    assert!(h.query_all_by_label_contains("1 not drawn").next().is_some(), "the footer counts it");
+    // (The old footer's "n not drawn" count is gone: each row says it, nothing is said twice.)
     assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the Tag box");
-    // The rail says Cable; Cable | Checks tabs; the Rating
-    // section is shown with its note when there is nothing to rate.
+    // The rail says Cable (Properties has one shape: no tabs of its own); the Rating section is shown with
+    // its note when there is nothing to rate.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Cable");
-    assert!(h.query_all_by_label_contains(ecad_app::workspace::detail::CABLE_TABS).next().is_some(), "the Cable / Checks tabs");
     assert!(h.query_all_by_label_contains("Set a cable type to rate").next().is_some(), "the Rating note");
     assert!(h.query_all_by_label_contains("ecad.project.detail.cable.drawn").next().is_some(), "Not drawn yet");
     // Typing a length commits one cableedit on Enter.
@@ -98,15 +97,17 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.key_press(Key::Enter);
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"));
-    // A bad value is refused: nothing written, the words shown.
-    let n = h.get_by_label("ecad.project.detail.cable.cores");
+    // A bad value is refused: nothing written, the words shown. (Cores follow the cable type: no box.)
+    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_none());
+    let n = h.get_by_label("ecad.project.detail.cable.length");
     n.focus();
     h.run_steps(1);
-    h.get_by_label("ecad.project.detail.cable.cores").type_text("4Q");
+    h.event(eframe::egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: eframe::egui::Modifiers::COMMAND });
+    h.get_by_label("ecad.project.detail.cable.length").type_text("x");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert!(!doc(&mut h).cables()[&k].properties.contains_key("cores"));
+    assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"), "the length is kept");
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.edit.error.is_some(), "the refusal is shown");
     // A planned end and a shield, through the commands the boxes run.
     ok(
@@ -119,14 +120,18 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.run_steps(8);
     assert!(h.query_all_by_label_contains("+FIELD (planned)").next().is_some(), "the list shows the planned end");
     shot(&h, &deltas, "059-undrawn-details.png");
-    // The chevron's menu: New cable, then the cables not drawn.
-    h.get_by_label(ecad_app::workspace::frame::ADD_MENU).click();
-    h.run_steps(4);
-    assert!(h.query_all_by_label_contains(ecad_app::cables::list::NEW_CABLE).next().is_some());
-    assert!(h.query_all_by_label_contains(ecad_app::cables::list::ASSIGN_HEADER).next().is_some());
     shot(&h, &deltas, "059-list.png");
+    // The ribbon's Assign, for the cable not drawn: the slash starts in the drawing with it picked; Esc
+    // writes nothing.
+    let at = head(&mut h);
+    h.get_by_label("Assign").click();
+    h.run_steps(8);
+    assert!(h.state().slash_running(), "Cable slash runs");
     h.key_press(Key::Escape);
-    h.run_steps(3);
+    h.run_steps(4);
+    assert_eq!(head(&mut h), at, "Esc writes nothing");
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
     // Remove: a cable not drawn goes at once; undo brings it back.
     h.state_mut().cable_ask(k, ecad_app::cables::editor::Ask::Remove);
     h.run_steps(4);
@@ -245,7 +250,7 @@ fn plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
     let dir = demo_in_temp(&mut h, "tx");
     let before: Vec<CableId> = doc(&mut h).cables().keys().copied().collect();
     let after = one_exact(&mut h, "Create cable", |h| {
-        h.get_by_label(ecad_app::workspace::frame::ADD_NAME).click();
+        h.get_by_label("Add cable").click();
         h.run_steps(8);
         let made = h.state().dialogs.reports.as_ref().and_then(|r| r.cables.selected().and_then(|i| r.cables.ids.get(i).copied()));
         assert!(made.is_some_and(|k| !before.contains(&k)), "the new cable is selected at once");

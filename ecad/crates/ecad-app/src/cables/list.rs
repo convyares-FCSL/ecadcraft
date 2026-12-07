@@ -114,10 +114,6 @@ pub struct RowInfo {
 
 /// The empty list's words.
 pub const EMPTY: &str = "No cables yet. + Cable builds one; a slash across wires draws one.";
-/// The toolbar's button and its menu.
-pub const ADD: &str = "+ Cable";
-pub const NEW_CABLE: &str = "New cable";
-pub const ASSIGN_HEADER: &str = "Assign in the drawing";
 
 impl Default for CablesSource {
     fn default() -> Self {

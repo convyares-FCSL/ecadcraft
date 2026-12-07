@@ -282,7 +282,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let h = g.size().y;
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(TITLE)));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, sec.label()));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
         ui.painter().with_clip_rect(about).text(
             pos2(about.left(), y + 2.0),

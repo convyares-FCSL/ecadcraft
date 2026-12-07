@@ -257,16 +257,20 @@ pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
     click(h, "Close");
 }
 
-/// The File menu's entry `label`: the control of that name the menu brings (the title bar may have one of the
-/// same name, such as the Settings gear).
-pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
+/// Click `opener`, then the control named `label` that it brings: the window may already show another of that
+/// name (the title bar's Settings gear beside the File menu's Settings; a left card's head beside View ▸ Panels).
+pub(crate) fn brought(h: &mut Harness<'static, App>, opener: &str, label: &str) {
     use egui_kittest::kittest::NodeT;
     let before: Vec<_> = h.query_all_by_label(label).map(|n| n.accesskit_node().id()).collect();
-    click(h, ecad_app::shell::title_bar::FILE_MENU);
-    let entry =
-        h.query_all_by_label(label).find(|n| !before.contains(&n.accesskit_node().id())).unwrap_or_else(|| panic!("the File menu has {label}"));
+    click(h, opener);
+    let entry = h.query_all_by_label(label).find(|n| !before.contains(&n.accesskit_node().id())).unwrap_or_else(|| panic!("{opener} brings {label}"));
     entry.click();
     h.run_steps(3);
+}
+
+/// The File menu's entry `label`.
+pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
+    brought(h, ecad_app::shell::title_bar::FILE_MENU, label);
 }
 
 /// Settings opened from the File menu, at `section`.

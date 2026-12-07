@@ -44,8 +44,8 @@ fn click(h: &mut H, label: &str) {
     h.run_steps(3);
 }
 
-/// Settings (boards 5.01, 5.02) sits between the two bars, lists its sections in the board's
-/// order, shows the project pill as active and no workspace, and a workspace closes it.
+/// Settings floats over the window under the title bar, lists its sections in order, keeps the ribbon from answering
+/// under it, and another workspace closes it.
 #[test]
 fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     use ecad_app::settings::Section;
@@ -54,52 +54,57 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     h.state_mut().open_settings(Section::Project);
     h.run_steps(3);
     let labels: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
-    assert_eq!(
-        labels,
-        ["Project info", "Standards", "Pages and sheets", "Libraries", "Agent access", "Versions and backups", "Appearance", "Shortcuts"]
-    );
+    assert_eq!(labels, ["Project info", "Standards", "Pages and sheets", "Agent access", "Appearance", "Shortcuts"]);
     for s in Section::ALL {
         assert!(h.query_by_label(s.name()).is_some(), "{}", s.name());
     }
+    // Settings floats over the window under the title bar, centred across it, as Home does.
+    let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
+    let window = h.ctx.content_rect();
     let slots = h.state().shell.slots.expect("laid out");
-    let title = h.get_by_label(ecad_app::settings::TITLE).rect();
-    assert!(title.top() > slots.ribbon.bottom() && title.bottom() < slots.status.top(), "between the bars: {title:?}");
+    assert!(window.contains_rect(panel) && panel.top() >= slots.title_bar.bottom(), "under the title bar: {panel:?}");
+    assert!((panel.center().x - window.center().x).abs() < 2.0, "centred: {panel:?}");
     assert!(h.query_by_label(ecad_app::shell::title_bar::FILE_MENU).is_some(), "the top bar is still there");
     assert!(h.query_by_label("Workspace Draw").is_some(), "the workspace tile is still there");
     // Pages and sheets holds the text styles on its second tab.
     h.state_mut().open_settings(Section::TextStyles);
     h.run_steps(2);
     assert_eq!(h.state().settings.section.item(), Section::Pages);
-    // A workspace chosen in the switcher leaves Settings.
+    // The ribbon under the panel does not answer: its tile opens no switcher while Settings is open.
     click(&mut h, "Workspace Draw");
-    click(&mut h, "Library");
-    h.run_steps(2);
+    assert!(h.query_by_label(Workspace::Library.label()).is_none() && h.state().shell.settings_open, "the ribbon is under the panel");
+    // Another workspace, however chosen (here as an agent's ui command would), leaves Settings.
+    h.state_mut().set_workspace(Workspace::Library);
+    h.run_steps(3);
     assert!(!h.state().shell.settings_open, "Library closes Settings");
     assert_eq!(h.state().shell.state.workspace, Workspace::Library);
 }
 
-/// Library: five tabs, only Symbols with data; the Source filter; no inspector rail.
+/// Library: its tabs on the ribbon (Symbols, Parts, Title blocks), each choosing what the browser shows; the
+/// Source filter; Properties beside the browser.
 #[test]
 fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
+    use ecad_app::shell::Tab;
     use egui_kittest::kittest::Queryable;
     let mut h = window(None);
     h.state_mut().set_workspace(Workspace::Library);
     h.run_steps(3);
-    for t in browser::LibraryTab::ALL {
-        assert!(h.query_by_label(&t.name()).is_some(), "{}", t.name());
+    for t in [Tab::Symbols, Tab::Parts, Tab::TitleBlocks] {
+        assert!(h.query_by_label(t.label()).is_some(), "the ribbon's {} tab", t.label());
     }
+    assert!(h.query_by_label("Symbol").is_some(), "Symbols' ribbon makes a new symbol");
     let slots = h.state().shell.slots.expect("laid out");
-    assert_eq!(slots.rail.width(), 0.0, "no inspector rail in the Library");
-    assert_eq!(slots.right.width(), ecad_app::shell::layout::RIGHT_W_WIDE);
+    assert!(slots.right.width() > 0.0 && slots.main.right() <= slots.right.left(), "Properties beside the browser, clear of it");
     let builtin = h.state().library.listing.builtin_count();
     assert_eq!(h.state().library.listing.shown(&h.state().library.browser).len(), builtin, "no project symbols yet");
     h.state_mut().library.browser.source = browser::SourceFilter::Project;
     h.run_steps(2);
     assert!(h.state().library.listing.shown(&h.state().library.browser).is_empty(), "Source: Project shows none");
     h.state_mut().library.browser.source = browser::SourceFilter::All;
-    click(&mut h, &browser::LibraryTab::Parts.name());
+    click(&mut h, ecad_app::shell::Tab::Parts.label());
     assert_eq!(h.state().library.browser.tab, browser::LibraryTab::Parts);
-    assert!(h.query_by_label(browser::NEW).is_some(), "New symbol stays on every tab");
+    click(&mut h, ecad_app::shell::Tab::TitleBlocks.label());
+    assert_eq!(h.state().library.browser.tab, browser::LibraryTab::TitleBlocks);
 }
 
 /// Publish: its own right column, no rail; unticking a page leaves it out of Print
@@ -131,7 +136,8 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     assert_eq!(d.scope, ecad_app::reports::panel::ScopeKind::Pages);
     assert!(d.sheets < all, "{} of {all}", d.sheets);
     assert_eq!(h.state().publish.books, books + 1, "one rebuild for the tick");
-    click(&mut h, ecad_app::publish::SELECT_ALL);
+    // The ribbon's Tick all.
+    click(&mut h, "Tick all");
     assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.scope), Some(ecad_app::reports::panel::ScopeKind::All));
     let _ = std::fs::remove_dir_all(&dir);
 }

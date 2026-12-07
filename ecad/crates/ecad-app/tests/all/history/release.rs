@@ -49,13 +49,12 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let w01 = crate::pages::project_panel::doc(&mut h).cables_tagged("-W01")[0];
     ok(&mut h, &format!(r#"setprop {{"cable": "{}", "key": "unused.GNYE", "value": "yes"}}"#, w01.hex()));
 
-    // Publish ▸ Release opens the dialog (the bottom bar's revision opens History, and Publish shows
-    // the print choices): Rev A, its fields empty, Release disabled until Description and Drawn are
-    // filled.
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    // Publish ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev A, its fields empty, Release
+    // disabled until Description and Drawn are filled.
+    h.state_mut().open_revisions_tab();
     h.run_steps(3);
     assert!(h.state().dialogs.release.is_none(), "entering Publish opens no dialog");
-    click(&mut h, ecad_app::publish::RELEASE);
+    click(&mut h, "Release");
     h.run_steps(2);
     assert!(h.state().dialogs.release.is_some(), "the dialog is open");
     let d = h.state().dialogs.release.clone().unwrap();

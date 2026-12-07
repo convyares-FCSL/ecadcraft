@@ -43,12 +43,10 @@ const TICK_PX: f32 = 1.8;
 pub const SET_FULL: &str = "publish.set.full_booklet";
 /// A page tile: `publish.page.<hex>`; its tick `publish.page.<hex>.include`.
 pub const PAGE: &str = "publish.page";
-pub const SELECT_ALL: &str = "publish.select_all";
 pub const EXPORT: &str = "publish.export";
 /// The height the result line adds to the footer (two lines of small text).
 const RESULT_H: f32 = 32.0;
 pub(crate) const PRINT: &str = "publish.print";
-pub const RELEASE: &str = "publish.release";
 pub const PATH: &str = "ecad.printbook.path";
 /// The PDF file's name field, and the Printer tab.
 pub const FILE_NAME: &str = "ecad.printbook.name";

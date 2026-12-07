@@ -45,8 +45,6 @@ pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
 pub(crate) const CABLE_MANAGER_COMES: &str = "Comes with the cable manager.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
-/// The Details pane's tabs and their accessible name.
-pub const CABLE_TABS: &str = "ecad.project.detail.cable.tabs";
 /// A cross-section's unit.
 pub(crate) const MM2: &str = "mm\u{b2}";
 

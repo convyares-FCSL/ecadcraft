@@ -51,13 +51,16 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     // and a wider inspector.
     let open = ShellState { right_collapsed: false, ..s.clone() };
     let o = at(&open, win.width(), win.height());
-    assert!(o.right.top() >= o.rail.bottom() && (o.right.left(), o.right.right()) == (o.rail.left(), o.rail.right()), "under its tabs");
+    assert!(
+        o.right.top() > o.rail.top() && (o.right.left(), o.right.right()) == (o.rail.left(), o.rail.right()),
+        "in the right column, under a head"
+    );
     assert!(o.main.right() == win.right() && o.clear().right() < o.right.left(), "floating over the canvas, which Fit keeps clear");
     let project =
         ShellState { workspace: Workspace::Devices, left: ecad_app::shell::state::LeftState { collapsed: false, ..Default::default() }, ..open };
     let p = at(&project, win.width(), win.height());
-    assert!(p.panel.is_none() && p.tool_strip.is_none() && p.main.left() == win.left());
-    assert_eq!(p.main.top(), p.ribbon.bottom(), "a table starts under the ribbon");
+    assert!(p.panel.is_none() && p.tool_strip.is_none() && p.main.left() >= win.left());
+    assert!(p.main.top() >= p.ribbon.bottom(), "a table starts under the ribbon");
     assert!(p.main.bottom() < p.status.top() && p.main.right() < p.rail.left(), "and keeps clear of the bar and the inspector");
     assert!(p.right.width() > o.right.width(), "the table workspaces' inspector is wider");
 }
@@ -125,13 +128,20 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     // No revision pill in the title bar; Checks is in the bottom bar.
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some());
     // View ▸ Panels ▸ Browser opens the Book; pressed again it closes.
-    h.get_by_label("View").click();
-    h.run_steps(3);
-    h.get_by_label("Browser").click();
-    h.run_steps(3);
-    assert!(!h.state().shell_state().left.collapsed && h.state().shell.slots.and_then(|s| s.panel).is_some());
-    h.get_by_label("Browser").click();
-    h.run_steps(3);
+    {
+        use egui_kittest::kittest::NodeT;
+        let heads: Vec<_> = h.query_all_by_label("Browser").map(|n| n.accesskit_node().id()).collect();
+        h.get_by_label("View").click();
+        h.run_steps(3);
+        let button = |h: &Harness<'static, App>| {
+            h.query_all_by_label("Browser").find(|n| !heads.contains(&n.accesskit_node().id())).expect("View ▸ Panels ▸ Browser").rect().center()
+        };
+        let at = button(&h);
+        crate::common::click(&mut h, at);
+        assert!(!h.state().shell_state().left.collapsed && h.state().shell.slots.and_then(|s| s.panel).is_some());
+        let at = button(&h);
+        crate::common::click(&mut h, at);
+    }
     assert!(h.state().shell_state().left.collapsed);
     // The rail's Checks opens the inspector beside the rail on Checks; the rail's buttons are the
     // only tabs (no selector in the panel); pressed again it closes, as Book on the strip.

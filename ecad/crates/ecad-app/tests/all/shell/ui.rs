@@ -132,7 +132,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     ctrl_workspace(&mut h, Workspace::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
-    assert!(h.query_by_label(ecad_app::library::browser::NEW).is_some(), "Library ▸ the browser");
+    assert!(h.query_by_label(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
     ctrl_workspace(&mut h, Workspace::Publish);
     assert!(h.state().dialogs.print_book.is_some());
     ctrl_workspace(&mut h, Workspace::Draw);
@@ -223,12 +223,16 @@ fn nothing_from_the_old_panels_is_lost() {
     }
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
+    // (Settings is also the title bar's gear: the menu brings one more of it.)
+    let publish = ecad_app::shell::Workspace::Publish.label();
+    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
+    let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, title_bar::FILE_MENU);
-    for label in [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, ecad_app::shell::SETTINGS, "Standards"] {
-        assert!(h.query_by_label(label).is_some(), "project menu: {label}");
+    for (label, n) in entries.iter().zip(before) {
+        assert_eq!(h.query_all_by_label(label).count(), n + 1, "project menu: {label}");
     }
-    // One entry each: Settings holds Project info and the project's settings, History the revisions.
-    for gone in ["Project info", "Project settings", "Revisions"] {
+    // One entry each: Settings holds Project info, the project's settings and Standards, Publish the revisions.
+    for gone in ["Project info", "Project settings", "Revisions", "Standards"] {
         assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }
     h.key_press(Key::Escape);
@@ -240,9 +244,11 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(h.query_by_label(label).is_some(), "Pages: {label}");
     }
     // The panels: View ▸ Panels.
+    let panels = ["Browser", "Devices", "History", "Properties", "Checks (F8)"];
+    let before: Vec<usize> = panels.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, "View");
-    for label in ["Browser", "Devices", "History", "Properties", "Checks (F8)"] {
-        assert!(h.query_by_label(label).is_some(), "panel: {label}");
+    for (label, n) in panels.iter().zip(before) {
+        assert!(h.query_all_by_label(label).count() > n, "View ▸ Panels: {label}");
     }
     click(&mut h, "Schematic");
     let checks = ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks);

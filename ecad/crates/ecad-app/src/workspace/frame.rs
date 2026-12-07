@@ -782,10 +782,6 @@ enum HeadAction {
     Details,
 }
 
-/// The accessible names of + Cable's chevron and menu.
-pub const ADD_NAME: &str = "ecad.lists.cables.add";
-pub const ADD_MENU: &str = "ecad.lists.cables.add.menu";
-
 /// The tabs' labels, for tests.
 pub fn tab_labels() -> Vec<&'static str> {
     TABS.iter().map(|v| v.label()).collect()
