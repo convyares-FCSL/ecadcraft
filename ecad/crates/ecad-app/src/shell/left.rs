@@ -78,8 +78,6 @@ impl App {
     }
 }
 
-/// Accessible label of the panel's close button.
-pub const CLOSE: &str = "Close the panel";
 /// The Book header's Renumber pages.
 pub(crate) const RENUMBER: &str = "ecad.book.renumber";
 /// Book's view switch.
@@ -206,7 +204,10 @@ pub(crate) fn card_layer(
             }
         }
         if let Some(b) = body {
-            content(t, ui, b);
+            // The body draws in a child that does not grow the card's area: a page click just beside the
+            // card (in its shadow) reaches the page.
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(b));
+            content(t, &mut inner, b);
             // Beside a table the card is full height: nothing to drag.
             if t.shell.state.workspace.shows_page(t.shell.state.tab()) {
                 resize_bar(t, ui, card, b);

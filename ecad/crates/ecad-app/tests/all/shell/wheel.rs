@@ -202,7 +202,7 @@ fn while_wire_runs_right_click_finishes_the_segment_and_the_intent_line_replaces
     assert_eq!(h.state().shell.tools.intent.reads, reads, "no reads while nothing moves");
     // First point, then a typed @10,0 shows in the line and Enter applies it.
     let page = h.state().shell.page_rect.unwrap();
-    let start = page.left_top() + vec2(200.0, 200.0);
+    let start = crate::common::off_cards(&h, page.left_top() + vec2(200.0, 200.0));
     pointer(&mut h, start, PointerButton::Primary, true);
     pointer(&mut h, start, PointerButton::Primary, false);
     h.event(Event::Text("@10,0".into()));
@@ -234,7 +234,7 @@ fn a_refused_click_shows_what_why_and_show_it() {
     // Connect asks for a wire near its end: a click on empty paper is refused.
     h.state_mut().cad.session.start("connect").unwrap();
     h.run_steps(2);
-    let empty = main.left_top() + vec2(60.0, 60.0);
+    let empty = crate::common::off_cards(&h, main.left_top() + vec2(60.0, 60.0));
     pointer(&mut h, empty, PointerButton::Primary, true);
     pointer(&mut h, empty, PointerButton::Primary, false);
     let line = h.state().intent_text();

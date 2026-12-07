@@ -378,8 +378,13 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // On a page the canvas runs under the ribbon and the bottom bar to the window's edges; a table, the
     // Library and Publish keep clear of them.
     // With the developer switch CADCraft's own interface fills the main view, its tabs and command line
-    // at the foot: it keeps clear of the bars as a table does.
+    // at the foot: it keeps clear of the bars and of the card columns, as a table does.
     let under = draw && !state.cad_chrome;
+    let (x, view_right) = if draw && state.cad_chrome {
+        (left_col.map_or(x, |c| c.right() + inset), right_col.map_or(view_right, |c| c.left() - inset).max(x))
+    } else {
+        (x, view_right)
+    };
     let view_bottom = if under { window.bottom() } else { bottom };
     // The Library's symbol review is taller.
     let drawer_body = if state.workspace == Workspace::Library { DRAWER_BODY_LIBRARY } else { DRAWER_BODY };

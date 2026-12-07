@@ -250,6 +250,13 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
+/// Close the open left card from its "…" menu.
+pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
+    let name = h.state().shell_state().left.tab.label();
+    click(h, &format!("{name} card menu"));
+    click(h, "Close");
+}
+
 /// The File menu's entry `label`: the control of that name the menu brings (the title bar may have one of the
 /// same name, such as the Settings gear).
 pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
@@ -541,8 +548,8 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     assert_eq!(active(&mut h), Some(field));
     assert_eq!(h.state().cad.session.docs.len(), 1);
 
-    // Close the panel.
-    click(&mut h, ecad_app::shell::left::CLOSE);
+    // Close the card from its "…" menu.
+    close_left_card(&mut h);
     assert!(h.state().shell_state().left.collapsed && h.query_by_label("Page 1: Supply").is_none());
     let collapsed = take(&h, &deltas, "016-collapsed.png");
     h.state_mut().toggle_panel(LeftTab::Pages);

@@ -50,16 +50,16 @@ fn a_left_card_stays_open_while_drawing_and_closes_from_its_menu() {
     h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(3);
     assert!(h.state().shell.slots.is_some_and(|s| s.panel_floats), "Devices opens floating");
+    // Just beside the card (in its shadow) is the page: a click there reaches it.
+    let card = h.state().shell.slots.and_then(|s| s.panel).unwrap();
+    let beside = pos2(card.right() + 4.0, card.center().y);
+    assert!(h.state().over_shown_page(&h.ctx, beside), "the page starts at the card's edge");
     // A press on the drawing leaves it open.
     let main = h.state().shell.slots.map(|s| s.main).unwrap();
     press(&mut h, main.center() + vec2(200.0, 0.0));
     assert!(!h.state().shell_state().left.collapsed, "open until closed");
     // The card's "…" menu closes it.
-    let name = LeftTab::Devices.label();
-    h.get_by_label(&format!("{name} card menu")).click();
-    h.run_steps(3);
-    h.get_by_label("Close").click();
-    h.run_steps(3);
+    crate::pages::project_panel::close_left_card(&mut h);
     assert!(h.state().shell_state().left.collapsed);
 }
 
