@@ -5,7 +5,7 @@
 use ecad_app::canvas::Sheet;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::{RightTab, ShellState, Theme};
-use ecad_app::shell::{status_bar, top_bar};
+use ecad_app::shell::status_bar;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -22,12 +22,14 @@ fn background(h: &Harness<'static, App>) -> Option<eframe::egui::Color32> {
 }
 
 #[test]
-fn the_light_switch_turns_the_shell_light_and_is_remembered() {
+fn the_theme_chosen_in_settings_turns_the_shell_light_and_is_remembered() {
     let mut h = harness();
     assert_eq!(h.state().shell_state().theme, Theme::Dark, "dark by default");
     assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::Dark);
-    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::GRAPHITE.panel);
-    h.get_by_label(top_bar::THEME_LIGHT).click();
+    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::SLATE.panel);
+    h.state_mut().open_settings(ecad_app::settings::Section::Display);
+    h.run_steps(3);
+    h.get_by_label("Light").click();
     h.run_steps(3);
     assert_eq!(h.state().shell_state().theme, Theme::Light);
     assert_eq!(ecad_widgets::theme(), ecad_widgets::Theme::Light);
@@ -37,9 +39,9 @@ fn the_light_switch_turns_the_shell_light_and_is_remembered() {
     let stored = h.state().shell_state().to_stored();
     assert_eq!(ShellState::from_stored(Some(&stored)).0.theme, Theme::Light, "kept with the shell state");
     assert_eq!(ShellState::from_stored(Some("{}")).0.theme, Theme::Dark);
-    h.get_by_label(top_bar::THEME_DARK).click();
+    h.get_by_label("Dark").click();
     h.run_steps(3);
-    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::GRAPHITE.panel);
+    assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::SLATE.panel);
     assert!(h.ctx.style_of(eframe::egui::Theme::Dark).visuals.dark_mode);
 }
 

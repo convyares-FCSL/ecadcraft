@@ -55,10 +55,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     match (&cx.insp.device, view.sections.first()) {
         (Some(_), Some(s)) if s.kind == SectionKind::Device => device(ui, cx, s, out),
         _ => {
-            if view.sections.first().is_some_and(|s| s.kind == SectionKind::Page) {
-                ui.add_space(space::S);
-                ui.label(w::rich(ui, tr!("inspector.device.nothing_selected_this_page_s_details"), ui_type::SMALL, w::text_3()));
-            }
             for s in &view.sections {
                 generic(ui, cx, s);
             }
@@ -99,8 +95,12 @@ pub(crate) fn text_label(row: &Row) -> String {
 /// Any section: its rows, note and buttons in one folding section; its texts' shown settings in
 /// a second one, folded.
 fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
-    // The page is named in the header already.
-    let summary = if s.kind == SectionKind::Page { String::new() } else { s.shown_title().to_string() };
+    // This page: its number and title at the right, as the Browser writes them.
+    let summary = match (&cx.insp.page_words, s.kind) {
+        (Some(p), SectionKind::Page) => format!("{} \u{b7} {}", crate::shell::left::two_digits(&p.0), p.1),
+        (None, SectionKind::Page) => String::new(),
+        _ => s.shown_title().to_string(),
+    };
     let full = cx.full;
     let sh = &mut *cx.sh;
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().partition(|r| is_text(r));
@@ -203,7 +203,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     // Parts.
     let parts = insp.parts.clone();
     let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
-    w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts"), &summary, false, |ui| {
+    w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
         if !parts.is_empty() {
             ui.scope(|ui| {
                 for p in &parts {
@@ -333,6 +333,9 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     ui.add_space(space::XS);
 }
 
+/// The go-to mark's side on a "Where it is drawn" row.
+const GO_ICON: f32 = 14.0;
+
 /// A row of "Where it is drawn"; returns the symbol to go to when clicked.
 fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize) -> Option<ecad_model::RepresentationId> {
     let s = ecad_widgets::SHELL;
@@ -357,7 +360,16 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
         w::font(ui, ui_type::BODY),
         if spare { w::text_3() } else { w::text_2() },
     );
-    p.text(pos2(rect.right() - space::M, rect.center().y), egui::Align2::RIGHT_CENTER, &r.place, w::font(ui, ui_type::BODY), w::text_2());
+    // A symbol that can be gone to shows the go-to mark at the right, the place before it.
+    let mut right = rect.right() - space::M;
+    if r.rep.is_some() {
+        let icon = Rect::from_center_size(pos2(right - GO_ICON / 2.0, rect.center().y), vec2(GO_ICON, GO_ICON));
+        let ink = if resp.hovered() { w::text() } else { w::text_3() };
+        ecad_widgets::icons::paint(ui.painter(), icon, ecad_widgets::tokens::Icon::GoTo, ink);
+        right = icon.left() - space::S;
+    }
+    let p = ui.painter();
+    p.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, &r.place, w::font(ui, ui_type::BODY), w::text_2());
     let resp = if r.rep.is_some() { resp.on_hover_text(tr!("inspector.checks_tab.go_to_it")) } else { resp };
     if resp.clicked() { r.rep } else { None }
 }

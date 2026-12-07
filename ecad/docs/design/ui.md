@@ -11,10 +11,14 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
 
 - **The drawing comes first.** Nothing permanent sits over the sheet. Panels open beside it, or float over it
   only until you start drawing.
-- **One bar at each edge.** The top bar is for the project and the app; the bottom bar is for status, pages and
-  the view. Nothing is stacked into two bars.
-- **Draw is the only workspace with the tool strip.** Project, Library and Publish are project-wide or
-  external, so they use the full width.
+- **The suite's shell.** The title bar is for the project and the app; under it the ribbon (the workspace tile,
+  the workspace's tabs, its tools in captioned groups) floats over the backdrop, and on a page over the
+  canvas, which runs up to the title bar. The bottom bar is for status, pages and the view. (This replaces
+  "one bar at each edge" and the tool strip, owner decision for 0.2.6.)
+- **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
+  Terminals, PLC, Wiring, Calculations; Output: Publish; Library), each with its own ribbon tabs and every one
+  ending with View. The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other
+  page in Draw.
 - **Every titled section in a side panel folds**, and a folded section shows a one-line summary of what is set.
 - **Grey text is read from the drawing; an input box is something you set here.** A read value never looks
   like an input, and clicking it goes to where it is set.
@@ -50,11 +54,11 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 
 | Slot | Size | Holds |
 | --- | --- | --- |
-| Top bar | 40 px | Project name and menu, the workspace switch (Draw, Project, Library, Publish), search (Ctrl+K), the agent icon (opens the Agent panel), the theme switch, help |
-| Tool strip | 56 px, Draw and the symbol builder only | Panels, tool groups, Snap / Grid / Ortho |
-| Panel slot | 248 px (Book, Devices), 280 px (History) | One panel at a time, beside the strip |
-| Canvas | the rest | The sheet, fitted with frame and title block visible |
-| Right panel | 320 px in Draw, wider in the other workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
+| Title bar | 34 px | ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
+| Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+K) at the right, the tools in captioned groups; floats over the backdrop |
+| Panel slot | 248 px (Book, Devices), 280 px (History) | One panel at a time, at the left edge, on a page |
+| Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
+| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
 - **Pin or let it close.** Each panel header has a pin. A pinned panel docks and the drawing moves over for it;
@@ -65,8 +69,8 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 - **The sheet colour** (Paper, Follow, Dark) changes the screen only. PDFs and prints always use paper colours.
 - **Settings is a place you visit, not a workspace.** It opens from the project menu over the window, keeps the
   same top and bottom bars, and Esc goes back.
-- **Workspaces change only the main view and the tool strip.** Everything else stays where it is, so nothing is
-  relearned on switching (Ctrl+1 to Ctrl+4). A go-to from a row, a check or a reference switches for you, and
+- **Workspaces change only the main view and the ribbon.** Everything else stays where it is, so nothing is
+  relearned on switching (Ctrl+1 to Ctrl+9). A go-to from a row, a check or a reference switches for you, and
   Back (Alt+Left) returns.
 - **The window's own state is not the project's.** Which workspace and panels are open, and each page's zoom,
   are kept in the app's own storage per user, never in the `.ecad` file: a view is how one person looks at a
@@ -81,11 +85,13 @@ appears inside the main view; it is never on by default.
 
 ## Tools start new things; the wheel acts on existing things
 
-The tool strip, top to bottom: the panels (Book, Devices, History); then the tool groups Select, Draw, Text |
-Device, Terminal, PLC | Wire, Cable | Location; at the foot, Snap, Grid and Ortho. A group starts its
-last-used tool on a click and opens its flyout on hover. A group with a key (V, D, T, W, C) picks its
-last-used tool, and pressing the key again steps to the next. A tool that has no command yet stays in place,
-greyed, with its hover saying why.
+The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon.rs`). In Draw the first tab
+is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
+follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
+last-used tool, and the group's caption opens the rest of it, every tool the old flyouts listed. Snap, Grid
+and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
+button, in a set order, and nothing is cut. A tool that has no command yet stays in place, greyed, with its
+hover saying why; one the design shows that is not built says "Not in this release" and why.
 
 Everything done to an existing object is on its **wheel**: a right-click on the page while no tool runs opens
 the wheel for the kind of thing under the cursor. Slots mean the same on every wheel: bottom deletes, right goes
@@ -103,7 +109,7 @@ tool group's flyout, in a wheel slot, on a key, and under which words Ctrl+K fin
 (`ecad-app` `commands/actions.rs`). A test checks that every action names a registered command, and that every
 command a person can reach appears in an action or in an explicit list of commands that are for programs only.
 
-The tool strip, the wheel, keys, Ctrl+K, the command line, MCP and the control channel all run the same
+The ribbon, the wheel, keys, Ctrl+K, the command line, MCP and the control channel all run the same
 commands, so a person and an agent get the same result and the same refusal. MCP exposes commands, not
 actions. See [`interaction.md`](interaction.md) for how an interactive tool commits.
 
@@ -111,7 +117,7 @@ actions. See [`interaction.md`](interaction.md) for how an interactive tool comm
 
 Every manager (Devices, Terminals, PLC, Wires, Cables, Reports, the Checks list) is a column set and a data
 source on one table component (`ecad-widgets` `table/`), never a panel of its own. The same table appears full
-width in the Project workspace and, with **Open beside the page**, beside the page in Draw.
+width in its data workspace (Devices, Terminals, PLC, Wiring, Calculations, Publish ▸ Reports) and, with **Open beside the page**, beside the page in Draw.
 
 - **A row and its object are the same thing.** Rows are keyed by the object's ID, so selection, sorting and the
   change tint survive updates, and selecting a row selects the object on the page and back. There is nothing to

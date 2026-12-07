@@ -176,7 +176,7 @@ impl App {
     }
 
     /// The issued rows' release folders, read from disk now.
-    fn fill_folders(&mut self, r: &mut crate::settings::sheets::Revisions) {
+    pub(crate) fn fill_folders(&mut self, r: &mut crate::settings::sheets::Revisions) {
         if let Some(p) = self.project.clone() {
             let _ = p.read(&mut self.cad.session, |p, _| crate::history::release_dialog::fill_folders(&mut r.issued, p));
         }

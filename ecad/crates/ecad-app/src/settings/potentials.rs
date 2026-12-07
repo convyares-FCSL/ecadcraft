@@ -24,6 +24,22 @@ pub const NUMBERED: ColumnId = ColumnId(2);
 pub const SUPPLY: ColumnId = ColumnId(3);
 pub const KIND: ColumnId = ColumnId(4);
 pub const FED_BY: ColumnId = ColumnId(5);
+/// Read from the wires on the potential: their wire type, colour and size, and how many there are.
+pub(crate) const WIRE_TYPE: ColumnId = ColumnId(6);
+pub(crate) const COLOUR: ColumnId = ColumnId(7);
+pub(crate) const SIZE: ColumnId = ColumnId(8);
+pub(crate) const WIRES: ColumnId = ColumnId(9);
+/// How its wires are drawn on screen: placed, nothing keeps it yet.
+pub(crate) const LINE: ColumnId = ColumnId(10);
+
+/// What the wire list says of one potential's wires.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OnIt {
+    pub wires: usize,
+    pub wire_type: String,
+    pub colour: String,
+    pub size: String,
+}
 
 /// The element names.
 pub const TABLE: &str = "ecad.projectsettings.potentials";
@@ -41,6 +57,8 @@ pub struct PotentialsSource {
     keys: Vec<usize>,
     /// The project can be changed here: cells are fields, else read text.
     pub writable: bool,
+    /// Each row's wires, read from the wire list.
+    pub on_it: Vec<OnIt>,
 }
 
 /// Kind's words, the empty one for none.
@@ -61,6 +79,22 @@ impl TableSource for PotentialsSource {
     }
     fn cell(&self, k: usize, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(k) else { return Cell::Empty };
+        // What the wire list says of its wires is read, whoever may write.
+        let on = self.on_it.get(k);
+        let dash = || Cell::Read { text: crate::reports::report::DASH.into(), go: false };
+        match col {
+            WIRE_TYPE => return on.filter(|o| !o.wire_type.is_empty()).map_or_else(dash, |o| Cell::Read { text: o.wire_type.clone(), go: false }),
+            COLOUR => {
+                return match on.and_then(|o| crate::workspace::detail::swatch(&o.colour).map(|c| (c, o.colour.clone()))) {
+                    Some(((solid, dashes), code)) => Cell::Colour(std::iter::once(solid).chain(dashes).collect(), code),
+                    None => dash(),
+                };
+            }
+            SIZE => return on.and_then(|o| o.size.trim().parse::<f64>().ok()).map_or_else(dash, |mm2| Cell::Number(mm2, "mm\u{b2}")),
+            WIRES => return Cell::Number(on.map_or(0.0, |o| o.wires as f64), ""),
+            LINE => return dash(),
+            _ => {}
+        }
         if !self.writable {
             let text = match col {
                 NAME => r.name.to_string(),
@@ -99,6 +133,13 @@ pub struct Potentials {
     /// A rename refused because the new name is a potential already: from, to.
     pub merge: Option<(String, String)>,
     seen: Option<u64>,
+    /// Shown as Wiring ▸ Potentials: its head and its Add and Remove are the workspace's (a panel head, the
+    /// ribbon), which ask through the two flags.
+    pub(crate) hosted: bool,
+    pub(crate) ask_add: bool,
+    pub(crate) ask_remove: bool,
+    /// The workspace panel's head.
+    pub(crate) stack: crate::workspace::panels::Stack,
 }
 
 impl Default for Potentials {
@@ -115,6 +156,10 @@ impl Default for Potentials {
             refusal: None,
             merge: None,
             seen: None,
+            hosted: false,
+            ask_add: false,
+            ask_remove: false,
+            stack: crate::workspace::panels::Stack::new(1),
         }
     }
 }
@@ -122,12 +167,17 @@ impl Default for Potentials {
 /// The columns, their titles in the language shown now.
 fn columns() -> Vec<Column> {
     vec![
-        Column::set(NAME.0, tr!("history.panel.name"), Width::Initial(90.0)),
+        Column::set(NAME.0, tr!("wires.detail.potential"), Width::Initial(110.0)),
+        Column::choice(KIND.0, tr!("settings.text_styles.kind"), Width::Initial(90.0), KINDS),
+        Column::set(SUPPLY.0, tr!("settings.potentials.voltage"), Width::Initial(140.0)),
+        Column::read(WIRE_TYPE.0, tr!("settings.potentials.wire_type"), Width::Initial(130.0)),
+        Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(100.0)),
+        Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)),
+        Column::read(LINE.0, tr!("settings.potentials.line_on_screen"), Width::Initial(120.0)),
+        Column::set(FED_BY.0, tr!("settings.potentials.fed_by"), Width::Initial(140.0)),
+        Column::read(WIRES.0, tr!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
         Column::set(PREFIX.0, tr!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
-        Column::read(NUMBERED.0, tr!("settings.potentials.numbered"), Width::Initial(90.0)),
-        Column::set(SUPPLY.0, tr!("settings.potentials.supply"), Width::Initial(180.0)),
-        Column::choice(KIND.0, tr!("settings.text_styles.kind"), Width::Initial(80.0), KINDS),
-        Column::set(FED_BY.0, tr!("settings.potentials.fed_by"), Width::Remainder),
+        Column::read(NUMBERED.0, tr!("settings.potentials.numbered"), Width::Remainder),
     ]
 }
 
@@ -208,46 +258,50 @@ impl Potentials {
         if !writable {
             self.adding = None;
         }
-        ui.horizontal(|ui| {
-            ecad_widgets::panel::section_header(ui, true, tr!("settings.potentials.potentials"), "");
-        });
-        ui.horizontal(|ui| {
-            let add = if writable {
-                ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
-            } else {
-                ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().disabled(why)
-            };
-            let r = ui.add(add);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
-            if r.clicked() {
-                self.adding = Some(String::new());
-                self.focus_new = true;
-                self.refusal = None;
-            }
-            let selected = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied());
-            let remove = ecad_widgets::prim::Button::new(tr!("cables.editor.remove")).small();
-            let remove = match selected {
-                _ if !writable => remove.disabled(why),
-                None => remove.disabled(tr!("settings.potentials.select_a_potential_to_remove")),
-                Some(_) => remove,
-            };
-            let r = ui.add(remove);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && selected.is_some(), REMOVE));
-            if let Some(k) = selected.filter(|_| writable && r.clicked()) {
-                self.table.selection.set([]);
-                {
-                    match self.table_line(|rows| {
-                        if k < rows.len() {
-                            rows.remove(k);
-                        }
-                        Ok(())
-                    }) {
-                        Ok(line) => out.push(Ask::Table(line)),
-                        Err(e) => self.refusal = Some(e.to_string()),
-                    }
+        let selected = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied());
+        // Add and Remove: this section's own buttons in Settings, the ribbon's in Wiring.
+        let (mut add, mut remove) = (std::mem::take(&mut self.ask_add) && writable, std::mem::take(&mut self.ask_remove) && writable);
+        if !self.hosted {
+            ui.horizontal(|ui| {
+                ecad_widgets::panel::section_header(ui, true, tr!("settings.potentials.potentials"), "");
+            });
+            ui.horizontal(|ui| {
+                let button = if writable {
+                    ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
+                } else {
+                    ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().disabled(why)
+                };
+                let r = ui.add(button);
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
+                add |= r.clicked();
+                let button = ecad_widgets::prim::Button::new(tr!("cables.editor.remove")).small();
+                let button = match selected {
+                    _ if !writable => button.disabled(why),
+                    None => button.disabled(tr!("settings.potentials.select_a_potential_to_remove")),
+                    Some(_) => button,
+                };
+                let r = ui.add(button);
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && selected.is_some(), REMOVE));
+                remove |= writable && r.clicked();
+            });
+        }
+        if add {
+            self.adding = Some(String::new());
+            self.focus_new = true;
+            self.refusal = None;
+        }
+        if let Some(k) = selected.filter(|_| remove) {
+            self.table.selection.set([]);
+            match self.table_line(|rows| {
+                if k < rows.len() {
+                    rows.remove(k);
                 }
+                Ok(())
+            }) {
+                Ok(line) => out.push(Ask::Table(line)),
+                Err(e) => self.refusal = Some(e.to_string()),
             }
-        });
+        }
         if let Some(name) = &mut self.adding {
             let mut done = None;
             ui.horizontal(|ui| {
@@ -306,7 +360,9 @@ impl Potentials {
             ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
         }
         ui.add_space(space::XS);
-        let h = (self.source.rows.len().max(1) as f32 + 2.0) * ecad_widgets::tokens::size::ROW_TABLE;
+        // In Wiring the table takes the panel's room; in Settings it is as tall as its rows.
+        let rows_h = (self.source.rows.len().max(1) as f32 + 2.0) * ecad_widgets::tokens::size::ROW_TABLE;
+        let h = if self.hosted { ui.available_height().max(rows_h) } else { rows_h };
         let events = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| self.table.show(ui, &self.source)).inner;
         for e in events {
             match e {
@@ -349,12 +405,114 @@ impl Potentials {
 }
 
 impl App {
-    /// The Potentials table, on its own tab of Pages and sheets.
-    pub(crate) fn potentials_section(&mut self, ui: &mut egui::Ui) {
+    /// Wiring ▸ Potentials: the same table as one panel on the backdrop, with the workspaces' panel head;
+    /// Add and Remove are in the ribbon.
+    pub(crate) fn potentials_view(&mut self, ui: &mut egui::Ui, main: egui::Rect) {
+        use crate::workspace::panels::Stack;
+        if !self.project_open() {
+            return;
+        }
+        // The wire list is read for each potential's wires.
+        self.open_reports();
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            (r.io_shown, r.wires_shown, r.cables_shown, r.power_shown) = (false, true, false, false);
+        }
+        crate::shell::in_rect(ui, main, "ecad.wiring.potentials", |ui| {
+            let inside = Stack::inside(ui);
+            let room = (ui.available_height() - 2.0 * (space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
+            Stack::frame().show(ui, |ui| {
+                ui.set_width(inside);
+                ui.set_min_height(room);
+                let n = self.settings.potentials.source.rows.len();
+                let summary = tr!("settings.potentials.n_potential", n = n as u64);
+                let mut stack = self.settings.potentials.stack.clone();
+                let open = stack.head(ui, 0, tr!("settings.potentials.potentials"), "", &summary);
+                self.settings.potentials.stack = stack;
+                if open {
+                    self.settings.potentials.hosted = true;
+                    self.potentials_table(ui);
+                }
+            });
+        });
+    }
+
+    /// Whether Wiring ▸ Potentials is shown.
+    pub fn potentials_shown(&self) -> bool {
+        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Wiring && self.shell.state.tab() == crate::shell::Tab::Potentials
+    }
+
+    /// The potential picked in Wiring ▸ Potentials, as Properties shows it: a grouping, its Identity and what
+    /// it holds. Every value is set in the table.
+    pub(crate) fn potential_detail(&self) -> Option<crate::workspace::detail::Detail> {
+        use crate::workspace::detail::{Detail, Section, kind_line, nonempty, read, set};
+        let p = &self.settings.potentials;
+        let k = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied())?;
+        let r = p.source.rows.get(k)?;
+        let on = p.source.on_it.get(k).cloned().unwrap_or_default();
+        let voltage = r.supply.map(|s| s.to_string()).unwrap_or_default();
+        let yes_no = if r.numbered { tr!("widgets.table.yes") } else { tr!("widgets.table.no") };
+        Some(Detail {
+            title: r.name.to_string(),
+            subtitle: kind_line(tr!("wires.detail.potential"), &[&kind_word(r.kind), &voltage, &tr!("shell.wheel.n_wire", n = on.wires as u64)]),
+            group: true,
+            sections: vec![
+                Section {
+                    title: tr!("cables.editor.identity"),
+                    hint: tr!("plc.detail.set_in_the_table").into(),
+                    props: vec![
+                        set(tr!("history.panel.name"), r.name.to_string(), "").bold(),
+                        set(tr!("settings.text_styles.kind"), nonempty(&kind_word(r.kind)), "").choice(),
+                        set(tr!("settings.potentials.voltage"), nonempty(&voltage), ""),
+                        set(tr!("devices.renumber_dialog.prefix"), nonempty(&r.prefix.as_ref().map(ToString::to_string).unwrap_or_default()), ""),
+                        set(tr!("settings.potentials.numbered"), yes_no, ""),
+                    ],
+                    ..Section::default()
+                },
+                Section {
+                    title: tr!("terminal_strips.strips.holds"),
+                    hint: tr!("devices.detail.read_from_the_drawing").into(),
+                    props: vec![
+                        read(tr!("devices.renumber_dialog.wires"), on.wires.to_string()),
+                        read(tr!("settings.potentials.wire_type"), nonempty(&on.wire_type)),
+                        read(tr!("cables.list.colour"), nonempty(&on.colour)).swatch(&on.colour),
+                        read(tr!("cables.list.size"), nonempty(&on.size)).unit(crate::workspace::detail::MM2),
+                        read(tr!("settings.potentials.fed_by"), nonempty(r.fed_by.as_deref().unwrap_or_default())),
+                    ],
+                    ..Section::default()
+                },
+            ],
+            ..Detail::default()
+        })
+    }
+
+    /// The potentials table, its copy brought up to date and its asks run.
+    fn potentials_table(&mut self, ui: &mut egui::Ui) {
         let Some(p) = self.project.clone() else { return };
         let Ok(count) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
         let mut view = std::mem::take(&mut self.settings.potentials);
         view.refresh(count, || self.call::<Wiresettings>(WiresettingsParams::default()).ok().map(|w| w.potentials));
+        // What the wire list says of each potential's wires.
+        let on_it: Vec<OnIt> = match self.dialogs.reports.as_ref() {
+            Some(r) => {
+                use ecad_electrical::reports::kept::WireColumn;
+                let rows = &r.wires.source.rows;
+                let text = |k: usize, c: WireColumn| rows.text(k, c.header());
+                view.source
+                    .rows
+                    .iter()
+                    .map(|p| {
+                        let mine: Vec<usize> = rows.keys.iter().copied().filter(|k| text(*k, WireColumn::Potential) == p.name.as_str()).collect();
+                        let first = |c: WireColumn| mine.iter().map(|k| text(*k, c)).find(|t| !t.trim().is_empty() && t != "?").unwrap_or_default();
+                        OnIt { wires: mine.len(), wire_type: first(WireColumn::Category), colour: first(WireColumn::Colour), size: first(WireColumn::CrossSection) }
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        if on_it != view.source.on_it {
+            view.source.on_it = on_it;
+            view.table.update(&view.source, Changed::All);
+        }
         let writable = self.project_writable();
         let asks = view.show(ui, writable);
         for a in asks {

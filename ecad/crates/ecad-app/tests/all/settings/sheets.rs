@@ -49,7 +49,7 @@ fn show_properties(h: &mut Harness<'static, App>) {
     // The section is the shell's right panel, which a 1280 px window shows as its
     // rail, so the window is widened.
     if h.state().props.lock().unwrap().frames == 0 {
-        h.set_size(eframe::egui::vec2(1920.0, 800.0));
+        h.set_size(eframe::egui::vec2(1920.0, 940.0));
         h.run_steps(3);
     }
 }
@@ -59,6 +59,9 @@ fn show_properties(h: &mut Harness<'static, App>) {
 fn sheets_folders_properties_and_revisions_by_the_ui() {
     let deltas: Deltas = Default::default();
     let mut h = build(new_app(), Some(deltas.clone()));
+    // Tall enough that Settings ▸ Project's OK row is above the floating bottom bar.
+    h.set_size(egui::vec2(1280.0, 880.0));
+    h.run_steps(2);
     let (supply, field, spare) = fixture_p(&mut h);
     click(&mut h, "Page 1: Supply");
     h.state_mut().cad.run("zoom", serde_json::json!({"mode": "extents"})).unwrap();

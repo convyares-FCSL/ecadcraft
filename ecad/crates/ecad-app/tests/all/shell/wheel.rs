@@ -170,7 +170,7 @@ fn a_greyed_slot_says_why_releasing_outside_cancels_and_no_wheel_over_hosted_vie
     pointer(&mut h, at + vec2(400.0, 0.0), PointerButton::Secondary, false);
     assert!(h.state().wheel_target().is_none());
     // Lists, Library and Publish hide the page: it does not answer.
-    for w in [Workspace::Lists, Workspace::Library, Workspace::Publish] {
+    for w in [Workspace::Devices, Workspace::Library, Workspace::Publish] {
         h.state_mut().set_workspace(w);
         h.run_steps(4);
         pointer(&mut h, at, PointerButton::Secondary, true);
@@ -228,7 +228,7 @@ fn while_wire_runs_right_click_finishes_the_segment_and_the_intent_line_replaces
 #[test]
 fn a_refused_click_shows_what_why_and_show_it() {
     let F { mut h, .. } = fixture();
-    let main = h.state().shell.slots.unwrap().main;
+    let main = h.state().shell.slots.unwrap().clear();
     h.event(Event::PointerMoved(main.center()));
     h.run_steps(2);
     // Connect asks for a wire near its end: a click on empty paper is refused.
@@ -383,13 +383,17 @@ fn a_tool_key_starts_its_tool_and_types_nothing() {
 }
 
 #[test]
-fn the_tool_strip_lists_only_tools_that_exist_and_steps_with_its_key() {
+fn the_draw_tools_list_only_tools_that_exist_and_step_with_their_key() {
     let mut h = shell();
-    let draw = tool_strip::GROUPS.iter().find(|g| g.letter() == Some('D')).unwrap();
-    h.get_by_label(draw.label).hover();
-    h.run_steps(2);
+    // Draw's tools are listed under Annotate on the ribbon.
+    let annotate = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
+        .iter()
+        .find(|g| g.caption == "Annotate")
+        .unwrap();
+    h.get_by_label(&ecad_app::shell::ribbon::group_name(annotate)).click();
+    h.run_steps(3);
     for name in ["Line", "Polyline", "Rectangle", "Circle", "Arc"] {
-        assert!(h.query_by_label(name).is_some(), "Draw lists {name}");
+        assert!(h.query_all_by_label(name).count() >= 1, "Draw lists {name}");
     }
     h.get_by_label("Polyline").click();
     h.run_steps(2);

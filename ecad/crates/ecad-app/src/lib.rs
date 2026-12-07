@@ -37,6 +37,7 @@ pub mod inspector;
 pub mod languages;
 pub mod library;
 pub mod pages;
+pub mod panels;
 pub mod plc;
 pub mod power;
 pub mod publish;

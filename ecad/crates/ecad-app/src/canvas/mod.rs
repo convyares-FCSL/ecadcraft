@@ -256,12 +256,13 @@ fn first_open_zoom(t: &mut App, st: &mut State, rect: Rect) {
     let page = t.seen.props_seen.as_ref().and_then(|k| k.2);
     let stored: usize = t.shell.views.projects.values().map(|p| p.pages.len()).sum();
     let switched = page != st.seen_page;
-    let first = switched && st.seen_page.is_some() && stored == st.stored_views.saturating_add(1);
+    let first = switched && stored == st.stored_views.saturating_add(1);
     st.seen_page = page;
     st.stored_views = stored;
     if !first || rect.height() <= 0.0 {
         return;
     }
+    let rect = t.shell.slots.map_or(rect, |s| s.clear_of_ribbon(rect));
     t.fit_sheet_in(rect);
 }
 

@@ -49,6 +49,56 @@ pub fn input_draw(ui: &Ui, rect: Rect, t: &str, align: Align, focused: bool) {
     ui.painter().galley(at, g, color(s.text));
 }
 
+/// A terminal's body width and its ring's radius, px.
+const TERMINAL_W: f32 = 44.0;
+const RING: f32 = 3.5;
+
+/// A terminal of a strip in `rect`: the body (its label in bold, its level's number at its left), a
+/// ring each side or, for PE, a green and yellow bar each side, and the rail above the strip's first
+/// terminal and below its last. The levels of one position join into one block.
+pub fn terminal(ui: &Ui, rect: Rect, t: &crate::table::TerminalCell) {
+    let s = crate::SHELL;
+    let p = ui.painter();
+    let x = rect.center().x;
+    // The strip runs as one column through its rows, from the rail above its first terminal to the
+    // rail below its last; each position is a box in it with its label.
+    let top = if t.first { rect.top() + space::S } else { rect.top() };
+    let bottom = if t.last { rect.bottom() - space::S } else { rect.bottom() };
+    let band = Rect::from_min_max(pos2(x - TERMINAL_W / 2.0, top), pos2(x + TERMINAL_W / 2.0, bottom));
+    p.rect_filled(band, 0.0, color(s.bg));
+    p.vline(band.left(), band.y_range(), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)));
+    p.vline(band.right(), band.y_range(), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)));
+    let rail = |y: f32| Rect::from_center_size(pos2(x, y), vec2(TERMINAL_W + 2.0 * space::L, space::XS));
+    if t.first {
+        p.rect_filled(rail(rect.top() + space::XS), corner(1.0), color(s.line_strong));
+    }
+    if t.last {
+        p.rect_filled(rail(rect.bottom() - space::XS), corner(1.0), color(s.line_strong));
+    }
+    let c = rect.center().y;
+    let boxed = Rect::from_center_size(pos2(x, c), vec2(TERMINAL_W - 2.0 * space::S, (rect.height() - space::M).max(space::L)));
+    let edge = if t.faint { s.line } else { s.line_strong };
+    p.rect(boxed, corner(radius::CHIP / 2.0), color(s.raised), Stroke::new(line::HAIRLINE_PX, color(edge)), StrokeKind::Inside);
+    // A ring each side, or for PE a green and yellow bar each side.
+    for side in [-1.0f32, 1.0] {
+        let at = pos2(x + side * (TERMINAL_W / 2.0 + space::M), c);
+        if let Some((a, b)) = t.pe {
+            let bar = Rect::from_center_size(at, vec2(space::XS, rect.height() * 0.6));
+            p.rect_filled(bar.with_max_y(bar.center().y), 0.0, color(a));
+            p.rect_filled(bar.with_min_y(bar.center().y), 0.0, color(b));
+        } else {
+            p.circle_stroke(at, RING, Stroke::new(line::HAIRLINE_PX, color(if t.faint { s.text_3 } else { s.text_2 })));
+        }
+    }
+    let ink = if t.faint { s.text_3 } else { s.text };
+    let g = fitted(ui, &t.label, ui_type::BODY_EMPHASIS, color(ink), boxed.width() - space::XS);
+    p.galley(pos2(x - g.size().x / 2.0, c - g.size().y / 2.0), g, color(ink));
+    if let Some(level) = &t.level {
+        let g = fitted(ui, level, ui_type::SMALL, color(s.text_3), rect.width() / 2.0 - TERMINAL_W / 2.0 - space::L);
+        p.galley(pos2(band.left() - space::L - space::M - g.size().x, c - g.size().y / 2.0), g, color(s.text_3));
+    }
+}
+
 /// Link lanes: a vertical line per lane through the rows it spans, a dot on the rows it joins.
 pub fn lanes(ui: &Ui, rect: Rect, l: &LaneCell) {
     let ink = color(crate::SHELL.connect);
@@ -164,9 +214,17 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             if t.is_empty() {
                 return None;
             }
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
-            child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            return prim::read_value(&mut child, t).clicked().then_some(Hit::Go);
+            // The go-to mark at the cell's right says the value takes you to it.
+            let mark = Rect::from_center_size(
+                pos2(rect.right() - space::M - crate::tokens::size::ICON / 2.0, rect.center().y),
+                vec2(crate::tokens::size::ICON - 2.0, crate::tokens::size::ICON - 2.0),
+            );
+            let room = rect.with_max_x(mark.left() - space::XS);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
+            child.set_clip_rect(room.intersect(ui.clip_rect()));
+            let hit = prim::read_value(&mut child, t).clicked();
+            crate::icons::paint(ui.painter(), mark, crate::tokens::Icon::GoTo, color(s.text_3));
+            return hit.then_some(Hit::Go);
         }
         Cell::Provisional(t) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
@@ -209,7 +267,19 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
                 return Some(Hit::Button(0));
             }
         }
+        Cell::Check(on) => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
+            let mut v = *on;
+            // The box alone is drawn; its name for a screen reader is given here.
+            let r = prim::Checkbox::new(&mut v, "").show(&mut child);
+            let name = crate::i18n::t(ui.ctx(), "Tick").to_string();
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, &name));
+            if r.changed() {
+                return Some(Hit::Button(0));
+            }
+        }
         Cell::Lanes(l) => lanes(ui, rect, l),
+        Cell::Terminal(t) => terminal(ui, rect, t),
         Cell::Tree { depth, open, text: t } => {
             if tree(ui, rect, *depth, *open, t, id, focused) {
                 return Some(Hit::Button(0));

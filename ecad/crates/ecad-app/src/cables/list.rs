@@ -31,10 +31,7 @@ pub(crate) const CHECKS: ColumnId = ColumnId(8);
 
 /// The details pane's split handle (accessible name) and where its size is remembered.
 pub const SPLIT: &str = "ecad.lists.cables.split";
-const SPLIT_KEY: &str = "ecad.lists.cables.details_split";
 
-/// The two views of the selected cable.
-pub(crate) const VIEWS: [&str; 2] = ["Cable view", "Cores only"];
 
 pub fn columns() -> Vec<Column> {
     vec![
@@ -44,7 +41,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(LENGTH.0, tr!("cables.editor.length"), Width::Initial(80.0)),
         Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(390.0)),
         Column::read(TO.0, tr!("cables.list.to"), Width::Initial(390.0)),
-        Column::read(GLANDS.0, tr!("cables.list.glands"), Width::Initial(120.0)).unsorted(),
+        Column::read(GLANDS.0, tr!("cables.list.glands"), Width::Initial(120.0)),
         Column::read(USED.0, tr!("cables.list.cores_used"), Width::Initial(110.0)),
         Column::read(CHECKS.0, tr!("cables.list.checks"), Width::Remainder),
     ]
@@ -62,6 +59,47 @@ pub struct CablesSource {
     pub open: Vec<Vec<ecad_electrical::styles::cable::OpenCore>>,
     /// Each row's drawn state and planned ends, from the cable rows.
     pub info: Vec<RowInfo>,
+    /// What the rows are narrowed to (tag, type or an end holds it), the rows that match, the page of
+    /// them shown and how many a page holds.
+    pub find: String,
+    matches: Vec<usize>,
+    pub page: usize,
+    pub per_page: usize,
+    shown: Vec<usize>,
+}
+
+/// The cables a page of the table holds at first, and the choices in the panel's menu.
+pub const CABLES_PER_PAGE: usize = 10;
+pub const PER_PAGE_CHOICES: [usize; 4] = [5, 10, 15, 20];
+
+impl CablesSource {
+    /// Work out the rows that match the filter and the page of them shown.
+    pub fn refresh(&mut self) {
+        let find = self.find.trim().to_lowercase();
+        let hit = |k: &usize| {
+            find.is_empty()
+                || [CableColumn::Tag, CableColumn::Type, CableColumn::From, CableColumn::To]
+                    .iter()
+                    .any(|c| self.rows.text(*k, c.header()).to_lowercase().contains(&find))
+        };
+        self.matches = self.rows.keys.iter().copied().filter(hit).collect();
+        let per = self.per_page.max(1);
+        self.page = self.page.min(self.matches.len().saturating_sub(1) / per);
+        self.shown = self.matches.iter().copied().skip(self.page * per).take(per).collect();
+    }
+
+    /// How many rows match the filter, and how many pages they make.
+    pub fn matched(&self) -> (usize, usize) {
+        (self.matches.len(), self.matches.len().div_ceil(self.per_page.max(1)).max(1))
+    }
+
+    /// Show the page row `k` is on.
+    pub fn show_row(&mut self, k: usize) {
+        if let Some(at) = self.matches.iter().position(|m| *m == k) {
+            self.page = at / self.per_page.max(1);
+            self.refresh();
+        }
+    }
 }
 
 /// What a row shows beyond the report's columns.
@@ -84,7 +122,7 @@ pub const ASSIGN_HEADER: &str = "Assign in the drawing";
 
 impl Default for CablesSource {
     fn default() -> Self {
-        Self { cols: columns(), rows: ReportRows::default(), ids: Vec::new(), rating: Default::default(), open: Vec::new(), info: Vec::new() }
+        Self { cols: columns(), rows: ReportRows::default(), ids: Vec::new(), rating: Default::default(), open: Vec::new(), info: Vec::new(), find: String::new(), matches: Vec::new(), page: 0, per_page: CABLES_PER_PAGE, shown: Vec::new() }
     }
 }
 
@@ -179,7 +217,7 @@ impl TableSource for CablesSource {
         &self.cols
     }
     fn keys(&self) -> &[usize] {
-        &self.rows.keys
+        &self.shown
     }
     fn contains(&self, key: usize) -> bool {
         key < self.rows.rows.len()
@@ -199,6 +237,9 @@ pub const STATUS: ColumnId = ColumnId(5);
 pub const SIZE: ColumnId = ColumnId(6);
 pub(crate) const FIELD_WIRE: ColumnId = ColumnId(7);
 pub(crate) const UNUSED: ColumnId = ColumnId(8);
+/// The group a core belongs to (a pair, a screened group, the power or the signal cores of a mixed
+/// cable): placed, nothing keeps it yet.
+pub(crate) const GROUP: ColumnId = ColumnId(9);
 /// The Not used tick: a plain toggle in the core table (the column's header names it), the
 /// shared `Cell::Toggle`; its accessible name.
 pub const NOT_USED_TOGGLE: &str = "Toggle";
@@ -218,12 +259,29 @@ pub struct CoresSource {
     pub states: Vec<ecad_electrical::cables::cores::CoreState>,
     /// Whether the selected cable is drawn.
     pub drawn: bool,
+    /// The page of cores shown, how many a page holds (as many as the panel has room for), and its rows.
+    pub page: usize,
+    pub per_page: usize,
+    shown: Vec<usize>,
 }
 
 impl CoresSource {
     /// Row `k`'s core colour (its label when that is a colour code, else the cable type's).
     pub fn colour(&self, k: usize) -> Option<String> {
         crate::cables::view::core_colour(&self.rows.text(k, CoreColumn::Core.header()), k, &self.colours)
+    }
+
+    /// The rows of the page shown.
+    pub fn shown(&self) -> &[usize] {
+        &self.shown
+    }
+
+    /// Show page `page` of the cores (the last one when there are fewer).
+    pub fn set_page(&mut self, page: usize) {
+        let per = self.per_page.max(1);
+        let pages = self.rows.keys.len().div_ceil(per).max(1);
+        self.page = page.min(pages - 1);
+        self.shown = self.rows.keys.iter().copied().skip(self.page * per).take(per).collect();
     }
 
     /// Row `k`'s state against the offer.
@@ -251,14 +309,15 @@ impl Default for CoresSource {
         Self {
             cols: vec![
                 Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
-                Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(110.0)).unsorted(),
-                Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)).unsorted(),
-                Column::read(CABINET.0, tr!("cables.editor.cabinet_end"), Width::Initial(300.0)),
+                Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(110.0)),
+                Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)),
+                Column::read(GROUP.0, crate::text::label("Group"), Width::Initial(90.0)),
+                Column::read(CABINET.0, tr!("cables.editor.cabinet_end"), Width::Initial(280.0)),
                 Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
-                Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(300.0)),
+                Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(280.0)),
                 Column::read(FIELD_WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(STATUS.0, tr!("cables.list.status"), Width::Initial(150.0)),
-                Column::read(UNUSED.0, tr!("cables.list.not_used"), Width::Remainder).unsorted(),
+                Column::read(UNUSED.0, tr!("cables.list.not_used"), Width::Remainder),
             ],
             rows: ReportRows::default(),
             colours: Vec::new(),
@@ -267,6 +326,9 @@ impl Default for CoresSource {
             unused: Default::default(),
             states: Vec::new(),
             drawn: true,
+            page: 0,
+            per_page: 10,
+            shown: Vec::new(),
         }
     }
 }
@@ -288,6 +350,7 @@ impl ReportColumns for CoresSource {
         match (col, self.state(k)) {
             // The colour's bar, then its code.
             (COLOUR, _) => self.colour(k).map_or_else(dash, |c| Cell::Colour(crate::cables::view::bars(&c), c)),
+            (GROUP, _) => dash(),
             (SIZE, _) if self.size.is_empty() => dash(),
             (SIZE, _) => Cell::Text(tr!("cables.list.size_mm", size = self.size.to_string())),
             // An unwired offered core has no cabinet end (it is open, not "spare").
@@ -315,7 +378,7 @@ impl TableSource for CoresSource {
         &self.cols
     }
     fn keys(&self) -> &[usize] {
-        &self.rows.keys
+        &self.shown
     }
     fn contains(&self, key: usize) -> bool {
         key < self.rows.rows.len()
@@ -337,6 +400,8 @@ pub struct CablesView {
     pub core_table: Table<usize>,
     /// The cable whose cores are shown, and the copy it was read at.
     cores_of: Option<(CableId, (u64, u64))>,
+    /// The cable whose page of cores is shown.
+    cores_shown_for: Option<CableId>,
     seen: Option<(u64, u64)>,
     pub copies: u64,
     /// Cable view (0) or Cores only (1), the ends swapped, and the
@@ -353,6 +418,8 @@ pub struct CablesView {
     pub undrawn: Vec<(CableId, String)>,
     /// The Details pane's tab, Cable (0) or Checks (1), and the
     /// selected cable's Checks rows with their place (`2/E3`), read with its copy.
+    /// The three panels: their order and which are folded.
+    pub(crate) stack: crate::workspace::panels::Stack,
     pub detail_tab: usize,
     pub cable_checks: Vec<(ecad_electrical::checks::Check, String)>,
     checks_of: Option<(CableId, u64)>,
@@ -374,6 +441,7 @@ impl Default for CablesView {
             cores: CoresSource::default(),
             core_table,
             cores_of: None,
+            cores_shown_for: None,
             seen: None,
             copies: 0,
             view: 0,
@@ -383,6 +451,7 @@ impl Default for CablesView {
             edit: Default::default(),
             pending_select: None,
             undrawn: Vec::new(),
+            stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
             cable_checks: Vec::new(),
             checks_of: None,
@@ -410,6 +479,13 @@ impl CablesView {
             self.undrawn = rows.iter().filter(|r| !r.drawn).map(|r| (r.cable, undrawn_line(r))).collect();
             self.undrawn.sort_by(|a, b| a.1.cmp(&b.1));
             self.copies += 1;
+            self.source.refresh();
+            if let Some(k) = self.pending_select.and_then(|want| self.ids.iter().position(|c| *c == want)) {
+                // A new cable is shown on its page.
+                self.source.find.clear();
+                self.source.refresh();
+                self.source.show_row(k);
+            }
             self.table.update(&self.source, Changed::All);
             if let Some(want) = self.pending_select
                 && let Some(k) = self.ids.iter().position(|c| *c == want)
@@ -440,6 +516,9 @@ impl CablesView {
                     self.cores.states = Vec::new();
                 }
             }
+            // Another cable, or its cores read again: the page it was on, from its first row when it is new.
+            self.cores.set_page(if selected == self.cores_shown_for { self.cores.page } else { 0 });
+            self.cores_shown_for = selected;
             self.core_table.update(&self.cores, Changed::All);
         }
     }
@@ -578,6 +657,12 @@ impl CablesView {
         self.core_table.reset();
     }
 
+    /// Every cable as CSV, whatever page is shown.
+    pub fn csv(&self) -> String {
+        use ecad_widgets::table::TableSource;
+        ecad_widgets::table::export::csv(&self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
+    }
+
     /// The selected cable's row.
     pub fn selected(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
@@ -590,20 +675,6 @@ impl CablesView {
         let lengths = self.source.rows.headers.contains(&CableColumn::Length.header());
         let no_length = keys.iter().filter(|k| !lengths || self.source.rows.text(**k, CableColumn::Length.header()).is_empty()).count();
         (keys.len(), flagged, no_length)
-    }
-
-    /// The cable table. Returns where to go. A double-click opens the details.
-    pub(crate) fn show_cables(&mut self, ui: &mut eframe::egui::Ui) -> Option<(ecad_model::PageId, ecad_model::Pt)> {
-        let mut go = None;
-        for e in self.table.show(ui, &self.source) {
-            match e {
-                TableEvent::Open(_) => self.details = true,
-                TableEvent::GoTo { key, .. } => go = self.gos.get(key).copied().flatten(),
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                _ => {}
-            }
-        }
-        go
     }
 
     /// The selected cable's core table. Returns a Not used tick asked for: the core's label and
@@ -623,75 +694,177 @@ impl CablesView {
     }
 }
 
-/// The Cables tab: the cable table, the selected cable's line and its drawing, then
-/// its cores. Returns where to go.
-pub(crate) fn show_tab(t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui) -> Option<(ecad_model::PageId, ecad_model::Pt)> {
-    use ecad_widgets::tokens::{size, space, ui_type};
-    use eframe::egui::{self, vec2};
+/// The three panels, in their first order.
+pub(crate) const PANEL_CABLES: usize = 0;
+pub(crate) const PANEL_DRAWN: usize = 1;
+pub(crate) const PANEL_CORES: usize = 2;
+/// The cable filter's width in its panel's head.
+const FILTER_W: f32 = 260.0;
+/// The room the pager takes under a table, and the names of the cables filter.
+const PAGER_H: f32 = 40.0;
+pub const FILTER: &str = "ecad.cables.filter";
+
+/// Wiring ▸ Cables as three panels, table over drawing over table: **Cables** (every cable, to pick
+/// one and read its length, glands, cores used and checks), the picked cable **drawn end to end**,
+/// and its **Cores**, which take the room that is left, where what is missing is filled in. The cables
+/// are shown a page at a time (ten at first, set in the panel's menu). Each has the workspaces' panel
+/// head ([`crate::workspace::panels::Stack`]); a cable is added, assigned, turned and gone to from the
+/// ribbon. Returns where to go (a go-to cell, or a double click on a cable).
+pub(crate) fn show_panels(
+    t: &mut crate::shell::app::App, ui: &mut eframe::egui::Ui,
+) -> Option<(ecad_model::PageId, ecad_model::Pt)> {
+    use crate::workspace::panels::Stack;
+    use ecad_widgets::tokens::{size, space};
+    use eframe::egui;
     let s = ecad_widgets::SHELL;
-    let r = t.dialogs.reports.as_mut()?;
+    let mut go = None;
+    let Some(r) = t.dialogs.reports.as_mut() else { return go };
     let v = &mut r.cables;
-    let full = ui.available_rect_before_wrap();
-    // A plain list until Details (or a double-click) opens the selected cable
-    // below it; Esc or Details again closes it. The split is remembered per user.
-    if v.details && crate::shell::keys::escape_pressed(ui.ctx()) {
-        v.details = false;
-    }
-    if !v.details || v.selected().is_none() {
-        let go = ui.allocate_ui(full.size(), |ui| v.show_cables(ui)).inner;
-        return go;
-    }
-    let split_id = egui::Id::unique(SPLIT_KEY);
-    let frac: f32 = ui.data_mut(|d| d.get_persisted(split_id)).unwrap_or(0.35_f32).clamp(0.15, 0.8);
-    let table_h = (full.height() * frac).max(3.0 * size::ROW_TABLE);
-    let mut go = ui
-        .allocate_ui(vec2(full.width(), table_h), |ui| {
-            ui.set_min_height(table_h);
-            v.show_cables(ui)
-        })
-        .inner;
-    // The split handle (the shared splitter): drag to resize the list against the details.
-    let resp = ecad_widgets::splitter::horizontal(ui, SPLIT);
-    if resp.dragged() {
-        let f = ((table_h + resp.drag_delta().y) / full.height().max(1.0)).clamp(0.15, 0.8);
-        ui.data_mut(|d| d.insert_persisted(split_id, f));
-    }
-    let Some(k) = v.selected() else { return go };
-    let rows = &v.source.rows;
-    let tag = rows.text(k, CableColumn::Tag.header());
-    let words = [rows.text(k, CableColumn::Type.header()), rows.text(k, CableColumn::Length.header())]
-        .into_iter()
-        .filter(|w| !w.is_empty() && w != "?")
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ");
-    ui.add_space(space::M);
-    ui.horizontal(|ui| {
-        ui.add_space(space::L);
-        ui.label(egui::RichText::new(&tag).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE)).color(ecad_widgets::color(s.accent_text)));
-        ui.label(egui::RichText::new(&words).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_2)));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_space(space::L);
-            if let Some(target) = v.gos.get(k).copied().flatten()
-                && ui.add(ecad_widgets::prim::Button::new(tr!("cables.list.go_to_its_page")).small()).clicked()
-            {
-                go = Some(target);
+    let inside = Stack::inside(ui);
+    let text = |v: &CablesView, k: usize, c: CableColumn| v.source.rows.text(k, c.header());
+    let picked = v.selected();
+    let cable = picked.and_then(|k| v.ids.get(k).copied());
+    let mut tick = None;
+    for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
+        let below = v.stack.below(panel);
+        let shown = Stack::frame().show(ui, |ui| {
+            ui.set_width(inside);
+            match panel {
+                // ---- Every cable: the table takes the room the other two leave.
+                PANEL_CABLES => {
+                    // The filter sits in the head's row; the counts are in the table itself.
+                    let (was_find, was_per) = (v.source.find.clone(), v.source.per_page);
+                    let open = v.stack.head_with(
+                        ui,
+                        PANEL_CABLES,
+                        crate::text::label("Cables"),
+                        "",
+                        "",
+                        FILTER_W + space::M,
+                        |ui| {
+                            ecad_widgets::control::TextEntry::new(&mut v.source.find, FILTER).placeholder(tr!("workspace.frame.filter_cables")).width(FILTER_W).show(ui);
+                        },
+                        |ui| {
+                            // How many cables a page holds: fewer leaves more room for the cores.
+                            for n in PER_PAGE_CHOICES {
+                                if ui.selectable_label(v.source.per_page == n, tr!("cables.list.n_a_page", n = n.to_string())).clicked() {
+                                    v.source.per_page = n;
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                        },
+                    );
+                    if was_find != v.source.find || was_per != v.source.per_page {
+                        if was_find != v.source.find {
+                            v.source.page = 0;
+                        }
+                        v.source.refresh();
+                        v.table.update(&v.source, Changed::All);
+                    }
+                    if !open {
+                        return;
+                    }
+                    // As tall as the page's rows: the cores take the room that is left.
+                    let rows = v.source.keys().len().max(1);
+                    let wanted = (rows + 1) as f32 * size::ROW_TABLE + space::XS;
+                    let h = wanted;
+                    ui.allocate_ui(egui::vec2(inside, h), |ui| {
+                        ui.set_min_height(h);
+                        for e in v.table.show(ui, &v.source) {
+                            match e {
+                                TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
+                                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                _ => {}
+                            }
+                        }
+                    });
+                    let (n, pages) = v.source.matched();
+                    if pages > 1 {
+                        let per = v.source.per_page.max(1);
+                        let mut page = v.source.page;
+                        let (a, b) = (page * per + 1, ((page + 1) * per).min(n));
+                        let range = tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = n.to_string(), per = per.to_string());
+                        ui.add_space(space::S);
+                        if ecad_widgets::panel::pager(ui, &mut page, pages, tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
+                            v.source.page = page;
+                            v.source.refresh();
+                            v.table.update(&v.source, Changed::All);
+                        }
+                    }
+                }
+                // ---- The picked cable, drawn end to end.
+                PANEL_DRAWN => {
+                    let centre = picked.map(|k| {
+                        let words: Vec<String> = [text(v, k, CableColumn::Tag), text(v, k, CableColumn::Type), text(v, k, CableColumn::Length)]
+                            .into_iter()
+                            .filter(|w| !w.is_empty() && w != "?")
+                            .collect();
+                        words.join(" \u{b7} ")
+                    });
+                    let centre = centre.unwrap_or_default();
+                    if !v.stack.head(ui, PANEL_DRAWN, tr!("cables.list.detail"), &centre, "") {
+                        return;
+                    }
+                    let Some(k) = picked else {
+                        ui.label(egui::RichText::new(tr!("cables.list.pick_a_cable")).color(ecad_widgets::color(s.text_3)));
+                        return;
+                    };
+                    // Swap ends, Its page and Assign are in the ribbon.
+                    let d = v.drawing(k);
+                    crate::cables::view::show(ui, &d, v.swapped);
+                }
+                // ---- Its cores, ten a page.
+                _ => {
+                    let cores = v.cores.rows.keys.len();
+                    let open_ends = v.cores.rows.keys.iter().filter(|k| v.cores.is_open(**k)).count();
+                    let words = if picked.is_none() {
+                        String::new()
+                    } else if open_ends > 0 {
+                        format!("{} \u{b7} {}", tr!("cables.list.n_core", n = cores as u64), tr!("cables.list.n_open", n = open_ends.to_string()))
+                    } else {
+                        tr!("cables.list.n_core", n = cores as u64).to_string()
+                    };
+                    let name = picked.map(|k| text(v, k, CableColumn::Tag)).unwrap_or_default();
+                    if !v.stack.head(ui, PANEL_CORES, crate::text::label("Cores"), &name, &words) {
+                        return;
+                    }
+                    // The room that is left, less the pager's line when the cores do not all fit.
+                    let room = (ui.available_height() - below - space::M).max(4.0 * size::ROW_TABLE);
+                    let fit = |h: f32| (((h - space::XS) / size::ROW_TABLE).floor() as usize).saturating_sub(1).max(3);
+                    let per = if cores > fit(room) { fit(room - PAGER_H) } else { fit(room) };
+                    if per != v.cores.per_page {
+                        v.cores.per_page = per;
+                        v.cores.set_page(v.cores.page);
+                        v.core_table.update(&v.cores, Changed::All);
+                    }
+                    let pages = cores.div_ceil(per).max(1);
+                    let h = if pages > 1 { room - PAGER_H } else { room };
+                    ui.allocate_ui(egui::vec2(inside, h), |ui| {
+                        ui.set_min_height(h);
+                        tick = v.show_cores(ui);
+                    });
+                    if pages > 1 {
+                        let mut page = v.cores.page;
+                        let (a, b) = (page * per + 1, ((page + 1) * per).min(cores));
+                        let range = tr!("cables.list.rows_a_b_of_n_per", a = a.to_string(), b = b.to_string(), n = cores.to_string(), per = per.to_string());
+                        ui.add_space(space::S);
+                        if ecad_widgets::panel::pager(ui, &mut page, pages, tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
+                            v.cores.set_page(page);
+                            v.core_table.update(&v.cores, Changed::All);
+                        }
+                    }
+                }
             }
-            if ui.add(ecad_widgets::prim::Button::new(tr!("cables.list.swap_ends")).small()).clicked() {
-                v.swapped = !v.swapped;
-            }
-            ecad_widgets::prim::segmented(ui, &mut v.view, &VIEWS);
         });
-    });
-    ui.add_space(space::S);
-    // The cable drawn end to end, unless Cores only.
-    if v.view == 0 {
-        let d = v.drawing(k);
-        crate::cables::view::show(ui, &d, v.swapped);
+        v.stack.drawn(panel, shown.response.rect);
+        if at + 1 < v.stack.order.len() {
+            ui.add_space(space::M);
+        }
     }
-    ui.add_space(space::M);
-    let cable = v.ids.get(k).copied();
+    v.stack.drag_line(ui);
     // A core is open unless ticked Not used; the tick is one `setprop`.
-    if let (Some((label, on)), Some(cable)) = (v.show_cores(ui), cable) {
+    if let (Some((label, on)), Some(cable)) = (tick, cable) {
         let key = ecad_electrical::styles::cable::unused_key(&label);
         let value = if on { serde_json::json!("yes") } else { serde_json::Value::Null };
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));

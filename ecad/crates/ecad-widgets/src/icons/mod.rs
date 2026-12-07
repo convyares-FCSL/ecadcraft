@@ -1,11 +1,12 @@
 //! The shell's icons, drawn in code from lines, arcs and circles on a 16 px grid
 //! with a 1.5 px stroke (`crate::tokens::line::ICON_STROKE_PX`). One function per icon, in
-//! [`tools`], [`workspaces`] and [`shell`]. Each icon is original and drawn here; none is traced
+//! [`tools`], [`workspaces`], [`shell`] and [`app`]. Each icon is original and drawn here; none is traced
 //! from any product, and CADCraft's icon set is not reused (the two evolve apart).
 //!
 //! egui strokes have no cap style; ends are butt-ended at 1.5 px, which reads the same as round
 //! at this size.
 
+pub(crate) mod app;
 pub(crate) mod shell;
 pub(crate) mod tools;
 pub(crate) mod workspaces;
@@ -96,6 +97,19 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::LocationBox => tools::location_box(&mut pen),
         Icon::DeviceGrid => shell::device_grid(&mut pen),
         Icon::Share => shell::share(&mut pen),
+        Icon::Home => app::home(&mut pen),
+        Icon::Save => app::save(&mut pen),
+        Icon::Undo => app::undo(&mut pen),
+        Icon::Redo => app::redo(&mut pen),
+        Icon::Gear => app::gear(&mut pen),
+        Icon::Bug => app::bug(&mut pen),
+        Icon::Power => app::power(&mut pen),
+        Icon::Minimize => app::minimize(&mut pen),
+        Icon::Maximize => app::maximize(&mut pen),
+        Icon::Restore => app::restore(&mut pen),
+        Icon::Filter => app::filter(&mut pen),
+        Icon::Table => app::table(&mut pen),
+        Icon::Cube => app::cube(&mut pen),
     }
     pen.out
 }

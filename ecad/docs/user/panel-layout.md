@@ -6,6 +6,23 @@ where it sits. One enclosure belongs to one location (`+CP1`).
 
 Words used here are in the [glossary](../reference/glossary.md).
 
+## Panels ▸ Panels
+
+The **Panels** workspace's first tab lists every location, in three panels:
+
+- **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
+  placed and still to place, its rails and the fullest one, its trunking and the fullest run, its heat (once
+  Calculations has worked it out), its layout page and its drawing from 3D. Double-click a row, or click its
+  page number, to open the page.
+- **Detail:** the picked enclosure's plate and door as they are laid out, with the devices still to place listed
+  beside them.
+- **Contents:** its rails, trunking, cut-outs and devices, each with its type or size, face, length, fill, what
+  it holds and its state (`Placed`, `To place`, `Placed, no size`).
+
+The ribbon acts on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
+**Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
+**Properties** shows the enclosure. Rails, trunking and devices are drawn on the layout page.
+
 ## What a panel layout page shows
 
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
@@ -148,9 +165,9 @@ door after the door is taken away is listed too (`-S01 is on the door, which +CP
 
 ## The right panel
 
-With nothing selected on a panel layout page the right panel shows the **Enclosure** section: the location, the
-enclosure's W × H × D, the plate's W × H, **Door** (on or off, and its W × H), the page's **Scale** and the
-enclosure's part number, maker and article number. Select a rail, trunking run or cut-out to see its section:
+With nothing selected on a panel layout page the right panel shows the enclosure, as it does in Panels ▸ Panels
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Parts (BOM)** (its one part line: manufacturer and part number) and **Page** (the
+page's **Scale**). Select a rail, trunking run or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of

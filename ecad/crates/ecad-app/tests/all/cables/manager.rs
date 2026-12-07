@@ -12,7 +12,6 @@ use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
 use ecad_app::cables::editor::Ask;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::Workspace;
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::Side;
 use ecad_electrical::cables::commands::cables::CablenewParams;
@@ -50,7 +49,6 @@ fn demo(h: &mut H, dir: &std::path::Path) {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
 }
@@ -212,7 +210,6 @@ fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
     dir

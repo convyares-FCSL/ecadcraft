@@ -574,10 +574,7 @@ impl App {
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::OpenPotentials => self.open_potentials(),
-            A::ProjectDevices => {
-                self.shell.lists = shell::ListsView::Devices;
-                self.set_workspace(shell::Workspace::Lists);
-            }
+            A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);
                 self.publish_view(shell::PublishTab::PrintBook);

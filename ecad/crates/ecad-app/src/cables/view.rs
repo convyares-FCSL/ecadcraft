@@ -154,14 +154,17 @@ fn core_line(p: &egui::Painter, points: &[Pos2], solid: Color32, dashes: Option<
     }
 }
 
-/// The row pitch of the drawing.
-const PITCH: f32 = 34.0;
+/// The row pitch of the drawing, the head over the rows (an end's name) and the foot under them (the
+/// gland's size, an open end's words).
+const HEAD: f32 = 26.0;
+const FOOT: f32 = 32.0;
+const PITCH: f32 = 26.0;
 /// An end box's width.
 const END_W: f32 = 300.0;
 
 /// The height the drawing takes for `n` cores.
 pub(crate) fn height(n: usize) -> f32 {
-    (n.max(1) as f32) * PITCH + 120.0
+    (n.max(1) as f32) * PITCH + HEAD + FOOT
 }
 
 /// Draw `d` in the width available; `swapped` draws the field end at the left.
@@ -170,24 +173,17 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     let (area, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height(d.cores.len())), Sense::hover());
     let info = tr!("cables.view.tag_drawn_end_to_end_count", tag = d.tag.to_string(), count = d.cores.len().to_string());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &info));
-    let area = area.shrink2(vec2(space::L, space::XS));
     let p = ui.painter().clone();
-    p.rect_stroke(
-        area,
-        ecad_widgets::style::corner(radius::CARD),
-        Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
-        egui::StrokeKind::Inside,
-    );
     let small = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
     let body = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY);
     let emph = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
     let n = d.cores.len().max(1);
     let end_w = END_W.min(area.width() / 4.5);
-    let top = area.top() + space::XL;
-    let rows_top = top + 48.0;
-    let end_h = 48.0 + n as f32 * PITCH + space::S;
-    let left = Rect::from_min_size(pos2(area.left() + space::XL, top), vec2(end_w, end_h));
-    let right = Rect::from_min_size(pos2(area.right() - space::XL - end_w, top), vec2(end_w, end_h));
+    let top = area.top();
+    let rows_top = top + HEAD;
+    let end_h = HEAD + n as f32 * PITCH + space::XS;
+    let left = Rect::from_min_size(pos2(area.left(), top), vec2(end_w, end_h));
+    let right = Rect::from_min_size(pos2(area.right() - end_w, top), vec2(end_w, end_h));
     let (l_title, r_title, l_sub, r_sub) = if swapped {
         (&d.to, &d.from, tr!("cables.editor.field_end"), tr!("cables.editor.cabinet_end"))
     } else {
@@ -206,14 +202,9 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         );
         let title = if title.is_empty() { "\u{2014}".to_string() } else { title.replace(' ', " \u{b7} ").replace("\u{b7} (planned)", "(planned)") };
         let ink = if d.not_drawn { s.text_3 } else { s.text };
-        p.text(r.left_top() + vec2(space::L, space::M), egui::Align2::LEFT_TOP, title, emph.clone(), ecad_widgets::color(ink));
-        p.text(
-            r.left_top() + vec2(space::L, space::M + ui_type::BODY.line + 2.0),
-            egui::Align2::LEFT_TOP,
-            sub,
-            small.clone(),
-            ecad_widgets::color(s.text_3),
-        );
+        // One line: the end's name, then which end it is.
+        let named = p.text(pos2(r.left() + space::L, r.top() + HEAD / 2.0), egui::Align2::LEFT_CENTER, title, emph.clone(), ecad_widgets::color(ink));
+        p.text(pos2(named.right() + space::M, r.top() + HEAD / 2.0), egui::Align2::LEFT_CENTER, sub, small.clone(), ecad_widgets::color(s.text_3));
     }
     // The glands: a bar outside each end, the size under it (2.7 gives it; a dash until then).
     let bar_h = n as f32 * PITCH + space::S;
@@ -225,7 +216,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         let words = if g.is_empty() { tr!("cables.view.gland").to_string() } else { tr!("cables.view.gland_g", g = g.to_string()) };
         p.text(pos2(b.center().x, b.bottom() + space::S), egui::Align2::CENTER_TOP, words, small.clone(), ecad_widgets::color(s.text_3));
     }
-    // The cable body between the glands, with its words over it.
+    // The cable body between the glands (its name is in the panel's head).
     let jacket = Rect::from_min_max(pos2(l_bar.right() + 110.0, rows_top - space::S), pos2(r_bar.left() - 110.0, rows_top + bar_h));
     // The cable token, as cables are drawn on the canvas.
     let accent = ecad_widgets::color(s.cable);
@@ -237,9 +228,6 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
             Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent),
             egui::StrokeKind::Inside,
         );
-        let tag = if d.not_drawn { tr!("cables.view.tag_not_drawn", tag = d.tag.to_string()) } else { d.tag.clone() };
-        let words = if d.words.is_empty() { tag } else { format!("{tag} \u{b7} {}", d.words) };
-        p.text(pos2(jacket.center().x, jacket.top() - space::S), egui::Align2::CENTER_BOTTOM, words, small.clone(), accent);
     }
     // The cores.
     let red = ecad_widgets::color(s.error);

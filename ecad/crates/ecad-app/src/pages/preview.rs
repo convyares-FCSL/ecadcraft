@@ -208,6 +208,27 @@ impl Preview {
         }
     }
 
+    /// Paint the page fitted in `rect` (Home's picture of the last page): no window, no pan or zoom.
+    pub(crate) fn paint_in(&mut self, ui: &egui::Ui, rect: Rect) {
+        let ppp = ui.ctx().pixels_per_point();
+        let size = [((rect.width() * ppp).round() as u32).clamp(16, 4096), ((rect.height() * ppp).round() as u32).clamp(16, 4096)];
+        if size != self.size {
+            self.size = size;
+            if let Some(d) = &self.drawing {
+                self.view = PreviewView::extents(d, size[0], size[1]);
+            }
+        }
+        self.redraw(ui.ctx());
+        match &self.texture {
+            Some(tex) => {
+                ui.painter().image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), ecad_widgets::style::NO_TINT);
+            }
+            None => {
+                ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(self.sheet.sheet));
+            }
+        }
+    }
+
     /// Screen position of drawing point `at` in the image at `rect`.
     pub fn to_screen(&self, rect: Rect, at: Pt) -> egui::Pos2 {
         let k = (rect.height() as f64 / self.view.height.max(1e-9)) as f32;

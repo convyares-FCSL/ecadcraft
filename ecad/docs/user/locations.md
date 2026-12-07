@@ -30,18 +30,24 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 
 ## The project's list
 
-**Settings ▸ Project info** lists the functions and the locations with their device counts; `● default`
-marks the project's default.
+**Devices ▸ Structure** shows the two lists side by side, **Locations** and **Functions**: each entry's
+code, description, how many devices and pages have it, and what uses it; a location also shows its enclosure
+and its layout page. `Default` marks the project's default, which is set in Settings ▸ Project info.
+The ribbon acts on the list you last clicked in.
 
-- **+ Add** opens a new row under the list, focused and scrolled into view: type the code and press Enter.
-
+- **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code and press Enter.
 - Click a code and type a new one (`+CP1` → `+CP10`): every tag, box label and BOM row follows at once.
-  A code another entry already has shows red with **Merge into …**.
-- The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),
-  **Remove** (only when nothing uses it).
-- **Remove unused (n)** removes every entry nothing uses, in one step.
+  A description is typed the same way.
+- **Merge into** opens a line to type the code of the entry to merge the picked one into (it moves every
+  user, then removes the entry).
+- **Remove** removes the picked entry, only when nothing uses it; **Remove unused** removes every entry
+  nothing uses, in one step.
 - A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not
   merged into another location (merge the other way, or delete the enclosure first).
+- **Properties** shows the picked entry: its code and description, a location's enclosure, and the devices
+  that have it.
+
+The lists are flat: a location inside another is not kept.
 
 ## Location boxes and function boxes
 

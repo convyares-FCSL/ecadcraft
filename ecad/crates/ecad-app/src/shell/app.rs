@@ -189,6 +189,8 @@ pub struct App {
     pub panel: ProjectPanel,
     /// The symbol search window, opened from the ECAD tab's Find Symbol.
     pub search: crate::library::search::SymbolSearch,
+    /// The ribbon's open list and switcher.
+    pub ribbon: crate::shell::ribbon::RibbonState,
     /// The Library workspace (the browser, or the symbol builder).
     pub library: library::Library,
     /// The Publish workspace.
@@ -234,6 +236,10 @@ pub struct Files {
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
+    /// The name and folder Home's New project dialog asked for, taken by the next new project.
+    pub(crate) pending_new: Option<(String, String)>,
+    /// The file Home asked to open (a recent project or a sample), taken by the next Open.
+    pub(crate) pending_open: Option<String>,
 }
 
 /// What follows the close that New or Open started.
@@ -370,6 +376,9 @@ impl App {
         // them at once need (the desktop builds them on the background pool: `App::start`).
         let mut t = Self::start::<dyn StartMarks>(snapshots, None, None)?;
         t.warm.set_inline(true);
+        if !t.project_open() && t.dialogs.recovery.is_none() {
+            t.new_project()?;
+        }
         Ok(t)
     }
 
@@ -384,7 +393,8 @@ impl App {
         Ok(t)
     }
 
-    /// [`App::with_file`] when `project` is given, otherwise [`App::new`], marking
+    /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows
+    /// (after offering unsaved work of an untitled project a session left). Marks
     /// [`StartMarks::shell_built`] after CADCraft's app is built and [`StartMarks::project_open`]
     /// after the project is open when `timing` is given (ecad-desktop's start-up timing).
     ///
@@ -402,7 +412,9 @@ impl App {
                     t.dialogs.notice = Some(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
                 }
             }
-            None => t.start_untitled()?,
+            None => {
+                t.offer_untitled();
+            }
         }
         if let Some(timing) = timing {
             timing.project_open();
@@ -434,6 +446,7 @@ impl App {
             release_asked: None,
             panel: ProjectPanel::default(),
             search: crate::library::search::SymbolSearch::default(),
+            ribbon: crate::shell::ribbon::RibbonState::default(),
             library: library::Library::default(),
             publish: publish::Publish::default(),
             props,
@@ -451,6 +464,8 @@ impl App {
                 home: crate::shell::host::host().home.clone(),
                 list_projects: crate::shell::host::host().list_projects,
                 after_close: None,
+                pending_new: None,
+                pending_open: None,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY },
@@ -738,7 +753,11 @@ impl App {
             return;
         };
         let serial = self.seen.project_serial;
-        let devices_shown = self.panel.tab == crate::pages::project_panel::Tab::Devices || self.lists_shows_devices();
+        // Terminals' Properties edits a picked strip as a device, so the device list is kept there too.
+        // PLC's does the same for a picked node and its head device, and Calculations names loads by tag.
+        let terminals =
+            self.table_shown().is_some() && matches!(self.shell.lists, crate::shell::ListsView::TerminalBlocks | crate::shell::ListsView::Plc | crate::shell::ListsView::Power);
+        let devices_shown = self.panel.tab == crate::pages::project_panel::Tab::Devices || self.lists_shows_devices() || terminals;
         let selection = if devices_shown { self.cad.session.selection() } else { Vec::new() };
         let panel = &mut self.panel;
         let panel_revision = &mut self.branch.panel_revision;

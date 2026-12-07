@@ -29,10 +29,31 @@ pub const PART: ColumnId = ColumnId(6);
 pub const STATE: ColumnId = ColumnId(7);
 /// How many part lines the device's part set has.
 pub const PARTS: ColumnId = ColumnId(8);
+/// The main part's maker.
+pub const MAKER: ColumnId = ColumnId(9);
+/// Whether the device is left out of the BOM (a virtual item): no data yet.
+pub const EXCLUDE: ColumnId = ColumnId(10);
+
+/// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
+pub const LOSS: ColumnId = ColumnId(11);
+pub const CURRENT: ColumnId = ColumnId(12);
+pub const PANEL: ColumnId = ColumnId(13);
 
 /// The chips.
 pub(crate) const PROVISIONAL: &str = "Provisional";
 pub(crate) const NOT_PLACED: &str = "Not on a page yet";
+pub(crate) const NO_PART: &str = "No part";
+pub(crate) const NOT_IN_PANEL: &str = "Not in panel";
+
+/// Where a device stands in its location's panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InPanel {
+    /// Its location has no enclosure, or it is mounted elsewhere.
+    #[default]
+    NoPanel,
+    Placed,
+    ToPlace,
+}
 
 /// The property a set column writes.
 pub fn property(col: ColumnId) -> Option<&'static str> {
@@ -58,12 +79,17 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 pub fn columns() -> Vec<Column> {
     vec![
         Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(420.0)),
-        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(96.0)).groupable(),
-        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(170.0)).groupable(),
-        Column::read(PART.0, tr!("devices.list.main_part_order_code"), Width::Initial(200.0)).groupable(),
+        Column::set(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(210.0)),
+        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(90.0)).groupable(),
+        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(130.0)).groupable(),
+        Column::read(MAKER.0, tr!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, tr!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, tr!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(200.0)).groupable(),
+        Column::read(EXCLUDE.0, tr!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
+        Column::read(CURRENT.0, crate::text::label("Current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(LOSS.0, crate::text::label("Loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(PANEL.0, crate::text::label("Panel"), Width::Initial(90.0)).groupable(),
+        Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, tr!("devices.list.on_page"), Width::Remainder),
     ]
 }
@@ -81,6 +107,10 @@ pub struct DeviceRow {
     pub location: String,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
+    /// Its datasheet's dissipation, watts, and the current it draws, amperes.
+    pub loss: Option<f64>,
+    pub current: Option<f64>,
+    pub panel: InPanel,
 }
 
 /// The devices as a table source, in the Devices list's order.
@@ -107,7 +137,23 @@ fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical:
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
     let main = e.properties.get(3).is_some_and(|p| p.as_deref().is_some_and(|p| !p.trim().is_empty()));
-    DeviceRow { entry: e.clone(), location: location(doc, e.id, cache), parts: if set > 0 { set } else { usize::from(main) } }
+    let power = doc.devices().get(&e.id).map(|d| d.datasheet.power.clone()).unwrap_or_default();
+    // Placed when it has a footprint; to place when its location's enclosure is waiting for it.
+    let panel = if ecad_electrical::panel::footprint_of(doc, e.id).is_some() {
+        InPanel::Placed
+    } else if ecad_electrical::panel::enclosures(doc).any(|(enc, _)| ecad_electrical::panel::to_place(doc, enc).contains(&e.id)) {
+        InPanel::ToPlace
+    } else {
+        InPanel::NoPanel
+    };
+    DeviceRow {
+        entry: e.clone(),
+        location: location(doc, e.id, cache),
+        parts: if set > 0 { set } else { usize::from(main) },
+        loss: power.dissipation.map(|w| w.0),
+        current: power.supply_current.map(|a| a.0),
+        panel,
+    }
 }
 
 impl DevicesSource {
@@ -189,12 +235,21 @@ impl TableSource for DevicesSource {
             }
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
-            // The main part's order code; the maker is in the right panel.
+            // The main part's maker and order code; a device with no part says so quietly.
+            MAKER => Cell::read(prop(2)),
+            EXCLUDE => Cell::Check(false),
             PART => {
                 let part = prop(3);
-                if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Warning) } else { Cell::read(part) }
+                if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Neutral) } else { Cell::read(part) }
             }
             PARTS => Cell::Number(r.parts as f64, ""),
+            LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
+            CURRENT => r.current.map_or_else(|| Cell::read(crate::reports::report::DASH), |a| Cell::Number(a, "A")),
+            PANEL => match r.panel {
+                InPanel::Placed => Cell::read(crate::text::label("Placed")),
+                InPanel::ToPlace => Cell::Badge(crate::text::label("To place").into(), Tone::Warning),
+                InPanel::NoPanel => Cell::read(crate::reports::report::DASH),
+            },
             STATE => {
                 if e.tag_state.is_provisional() {
                     Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional)
@@ -216,15 +271,18 @@ impl TableSource for DevicesSource {
 
     fn chips(&self) -> &[&'static str] {
         // Names the table translates where it draws them.
-        const CHIPS: &[&str] = &[PROVISIONAL, NOT_PLACED];
+        const CHIPS: &[&str] = &[PROVISIONAL, NOT_PLACED, NO_PART, NOT_IN_PANEL];
         CHIPS
     }
 
     fn chip(&self, key: DeviceId, chip: usize) -> bool {
-        let Some(e) = self.rows.get(&key).map(|r| &r.entry) else { return false };
+        let Some(r) = self.rows.get(&key) else { return false };
+        let e = &r.entry;
         match chip {
             0 => e.tag_state.is_provisional(),
             1 => e.symbols.is_empty(),
+            2 => e.properties.get(3).cloned().flatten().is_none_or(|p| p.trim().is_empty()),
+            3 => r.panel == InPanel::ToPlace,
             _ => true,
         }
     }

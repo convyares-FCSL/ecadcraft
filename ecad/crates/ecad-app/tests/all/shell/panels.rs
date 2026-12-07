@@ -8,7 +8,7 @@ use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::pages::project_panel;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::{LeftTab, ShellState};
-use ecad_app::shell::{layout, left, tool_strip};
+use ecad_app::shell::{layout, left};
 use eframe::egui::{self, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -24,18 +24,18 @@ fn a_pinned_panel_docks_and_an_unpinned_one_floats_over_the_drawing() {
     s.left.collapsed = false;
     let docked = at(&s);
     assert!(!docked.panel_floats);
-    assert_eq!(docked.main.left(), 56.0 + 248.0, "the drawing moves over for a pinned panel");
+    assert_eq!(Some(docked.main.left()), docked.panel.map(|p| p.right()), "the drawing moves over for a pinned panel");
     // Devices is not pinned: it floats over the drawing, which stays where it was.
     s.left.tab = LeftTab::Devices;
     let float = at(&s);
     assert!(float.panel_floats);
-    assert_eq!(float.panel.map(|r| (r.left(), r.width())), Some((56.0, 248.0)));
-    assert_eq!(float.main.left(), 56.0, "the drawing does not move");
+    assert_eq!(float.panel.map(|r| r.left()), Some(float.main.left()), "over the drawing's left edge");
+    assert_eq!(float.main.left(), at(&ShellState::default()).main.left(), "the drawing does not move");
     // One pinned at a time: pinning History unpins Book.
     s.left.tab = LeftTab::History;
     s.left.pinned = Some(LeftTab::History);
     let h = at(&s);
-    assert!(!h.panel_floats && h.main.left() == 56.0 + 280.0);
+    assert!(!h.panel_floats && Some(h.main.left()) == h.panel.map(|p| p.right()));
     s.left.tab = LeftTab::Pages;
     assert!(at(&s).panel_floats, "Book floats once History is the pinned one");
 }
@@ -55,7 +55,7 @@ fn press(h: &mut Harness<'static, App>, at: egui::Pos2) {
 #[test]
 fn the_pin_docks_the_panel_and_an_unpinned_panel_closes_when_drawing_starts() {
     let mut h = harness();
-    h.get_by_label(&tool_strip::panel_label(LeftTab::Devices)).click();
+    h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(3);
     assert!(h.state().shell.slots.is_some_and(|s| s.panel_floats), "Devices opens floating");
     // A press on the drawing closes it.
@@ -63,7 +63,7 @@ fn the_pin_docks_the_panel_and_an_unpinned_panel_closes_when_drawing_starts() {
     press(&mut h, main.center() + vec2(200.0, 0.0));
     assert!(h.state().shell_state().left.collapsed, "closed when drawing starts");
     // Pinned, it docks and stays open.
-    h.get_by_label(&tool_strip::panel_label(LeftTab::Devices)).click();
+    h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(3);
     h.get_by_label(left::PIN).click();
     h.run_steps(3);
@@ -122,7 +122,7 @@ fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
     let mut h = harness();
     let order = book(&mut h);
     h.state_mut().show_page(order[1]).unwrap();
-    h.get_by_label(&tool_strip::panel_label(LeftTab::Pages)).click();
+    h.state_mut().toggle_panel(LeftTab::Pages);
     h.run_steps(4);
     assert!(h.state().panel.thumbnails, "thumbnails by default");
     assert!(h.query_by_label(&project_panel::add_in_label("PLC")).is_some(), "each group has its +");
@@ -161,7 +161,7 @@ fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
 fn devices_groups_by_location_with_not_on_a_page_yet_first() {
     let mut h = harness();
     crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[50,50],"tag":"-K1"}"#);
-    h.get_by_label(&tool_strip::panel_label(LeftTab::Devices)).click();
+    h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(4);
     for g in ecad_app::devices::panel::Grouping::ALL {
         assert!(h.query_by_label(&format!("Group by {}", g.label())).is_some(), "{g:?}");
@@ -182,7 +182,7 @@ fn devices_group_by_their_stored_location_not_their_page() {
     let mut h = harness();
     crate::pages::project_panel::ok(&mut h, r#"pageprops {"location":"+CAB1"}"#);
     crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[50,50],"tag":"-K1","location":"keep"}"#);
-    h.get_by_label(&tool_strip::panel_label(LeftTab::Devices)).click();
+    h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(4);
     assert!(h.query_by_label_contains("Group No location").is_some(), "unset: the page only proposes");
     let d = crate::pages::project_panel::doc(&mut h);
@@ -214,7 +214,7 @@ fn history_shows_a_few_changes_then_the_rest_on_request() {
         let y = 150 + 10 * i;
         crate::pages::project_panel::ok(&mut h, &format!(r#"wire {{"points":[[0,{y}],[30,{y}]]}}"#));
     }
-    h.get_by_label(&tool_strip::panel_label(LeftTab::History)).click();
+    h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
     assert_eq!(h.query_all_by_label_contains("Step ").count(), ecad_app::history::panel::FIRST_CHANGES);
     h.get_by_label(ecad_app::history::panel::EARLIER).click();
@@ -226,7 +226,7 @@ fn history_shows_a_few_changes_then_the_rest_on_request() {
 fn history_shows_the_revision_branches_changes_and_versions() {
     let mut h = harness();
     crate::pages::project_panel::ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
-    h.get_by_label(&tool_strip::panel_label(LeftTab::History)).click();
+    h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
     for s in ["Section Branches", "Section Changes", "Section Versions"] {
         assert!(h.query_by_label(s).is_some(), "{s}");

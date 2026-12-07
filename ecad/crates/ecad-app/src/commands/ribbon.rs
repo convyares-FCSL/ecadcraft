@@ -1,0 +1,1085 @@
+//! The ribbon's contents: for each workspace's tab, its captioned groups of buttons. Like the action
+//! table ([`crate::commands::actions`]) this is data and defines no command: a button names an
+//! action, a tool group (its last-used tool, as the tool strip's group button did), a shell command
+//! the window runs ([`ShellRun`]), or is drawn in its place greyed with its reason ([`Run::Off`]).
+//! A test checks every action named is in the action table.
+//!
+//! A group's caption opens the rest of the group: every button, and every tool of the tool groups it
+//! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
+//! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
+
+use ecad_widgets::Icon;
+
+use crate::commands::actions::ToolGroup;
+use crate::shell::{LeftTab, Tab, Workspace};
+
+/// What a ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Run {
+    /// Run an action of the action table, by id, as its flyout item does.
+    Action(&'static str),
+    /// Start the tool group's last-used tool (its flyout is in the caption's list).
+    Group(ToolGroup),
+    /// Something the window does.
+    Shell(ShellRun),
+    /// Drawn in place, greyed: not in this release, and why.
+    Off(&'static str),
+}
+
+/// What the window does for a [`Run::Shell`] button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellRun {
+    /// Open or close a left panel.
+    Panel(LeftTab),
+    /// Flip one of CADCraft's drawing modes: `snap`, `grid` or `ortho`.
+    Mode(&'static str),
+    /// Open or close the inspector on its Device tab.
+    Properties,
+    /// The inspector's Checks.
+    Checks,
+    /// Fit the page.
+    Fit,
+    /// Open or close the companion half beside the page (Reports in Draw).
+    Split,
+    /// A page after the one shown.
+    NewPage,
+    NewFolder,
+    /// Rename the page shown in its Book row.
+    RenamePage,
+    /// Delete the page shown.
+    DeletePage,
+    /// Move the page shown one place up or down in the book.
+    MovePage(bool),
+    RenumberPages,
+    /// Settings ▸ Pages and sheets.
+    SheetSettings,
+    /// Library ▸ Title blocks.
+    TitleBlocks,
+    /// Calculations ▸ Power or Heat.
+    Calculations(Tab),
+    /// Renumber the project's devices.
+    Renumber,
+    /// The shown table's rows to the clipboard as CSV.
+    TableExport,
+    /// Add to project: a generated page of the shown table's kind.
+    TableAddPage,
+    /// The shown table's column chooser.
+    TableColumns,
+    /// One of PLC's own actions.
+    Plc(PlcRun),
+    /// One of Calculations' own actions.
+    Calc(CalcRun),
+    /// One of Publish's own actions.
+    Publish(PublishRun),
+    /// Go to where the picked wire is drawn.
+    WirePage,
+    /// One of Wiring ▸ Cables' own actions.
+    Cable(CableRun),
+    /// Wiring ▸ Potentials: add a potential (`true`), or remove the picked one.
+    Potential(bool),
+    /// Group the shown table by its next groupable column, then by none.
+    TableGroup,
+    /// One of Panels' own actions.
+    Panels(PanelsRun),
+    /// One of the Library's own actions.
+    Library(LibraryRun),
+    /// One of Publish \u{25b8} Revisions' own actions.
+    Revision(RevisionRun),
+    /// One of Devices \u{25b8} Parts list's own actions.
+    Parts(PartsRun),
+    /// One of Devices \u{25b8} Structure's own actions.
+    Structure(StructureRun),
+}
+
+/// What a Devices \u{25b8} Structure ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StructureRun {
+    AddLocation,
+    AddFunction,
+    /// Remove the picked entry, when nothing uses it.
+    Remove,
+    /// Remove every entry nothing uses.
+    RemoveUnused,
+    /// Merge the picked entry into another, by its code.
+    Merge,
+}
+
+/// Why the parts list cannot be seen on its sheet from here.
+const WHY_ON_SHEET: &str = "The list on its sheet comes later; Add to project makes its page in the book.";
+
+/// What a Devices \u{25b8} Parts list ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartsRun {
+    /// Group by part, or back by location.
+    Group,
+    /// Add an item that is on no page.
+    Item,
+    /// Write the list as CSV.
+    Export,
+}
+
+/// What a Publish \u{25b8} Revisions ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevisionRun {
+    /// Issue the pending revision without a release (the Revisions window asks first).
+    Issue,
+    /// Show the picked issued revision read-only.
+    Reopen,
+    /// Open the picked revision's release folder.
+    OpenFolder,
+    /// Go to Publish's Revisions tab.
+    Tab,
+}
+
+/// What a Library ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibraryRun {
+    /// Edit the picked symbol (a built-in one as a project copy).
+    Edit,
+    /// Place the picked symbol on the page that was open.
+    Place,
+    /// The title block editor's tool, by its place in its list.
+    Tool(u8),
+    /// Show sample values in the title block.
+    Sample,
+    /// Snap to the title block's millimetre grid.
+    Snap,
+    /// The title block's frame and zones.
+    Frame,
+    /// A new title block.
+    NewBlock,
+    /// A title block from a DXF.
+    ImportDxf,
+}
+
+/// What a Panels ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelsRun {
+    /// Go to Panels ▸ Panels.
+    Manager,
+    /// Give the picked location an enclosure at the standard's size.
+    Enclosure,
+    /// Make the picked enclosure's layout page.
+    Page,
+    /// Open the picked enclosure's layout page.
+    OnItsPage,
+    /// Go to Panels ▸ 3D.
+    Drawing,
+    /// Open the layout page of the enclosure meant.
+    Layout,
+    /// Write the enclosure meant for a 3D program.
+    Export,
+    /// Place the drawing a 3D program made.
+    Place,
+    /// Read the drawing shown again from its files.
+    Update,
+}
+
+/// What a Cables ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CableRun {
+    /// A new cable.
+    New,
+    /// Assign the picked cable, which is not drawn yet, in the drawing.
+    Assign,
+    /// Draw the picked cable with its ends the other way round.
+    Swap,
+    /// Go to the page the picked cable is drawn on.
+    GoPage,
+    /// Add the next core the picked cable's type offers.
+    AddCore,
+    /// Remove the picked cable.
+    Remove,
+}
+
+/// What a Publish ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishRun {
+    /// Tick every page of the set.
+    TickAll,
+    /// Open Release for the pending revision.
+    Release,
+    /// Export the ticked pages as PDF, or as DXF, as the right side's Export does.
+    ExportPdf,
+    ExportDxf,
+}
+
+/// What a Calculations ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalcRun {
+    /// Show the Peak column and count peaks against the limit.
+    Peak,
+    /// Count groups of loads that are never all on at once.
+    Diversity,
+    /// Show only the sources above the warn level.
+    AboveWarn,
+    /// Go to the page the picked source is drawn on.
+    GoPage,
+    /// Go to the picked enclosure's panel layout page.
+    GoPanel,
+}
+
+/// What a PLC ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlcRun {
+    /// Place a CPU or a bus coupler: a new node.
+    AddNode,
+    /// Add a slot in the node's first free place, from the catalogue.
+    AddSlot,
+    /// Draw the picked slot on a page of its own, and go to the page it is drawn on.
+    MakePage,
+    GoPage,
+    /// Fill tags and descriptions from an I/O list file.
+    ImportIo,
+    /// Write the tag table for the PLC project.
+    ExportTags,
+    /// Make tags for the picked slot's channels.
+    MakeTags,
+}
+
+/// One button.
+#[derive(Debug, Clone, Copy)]
+pub struct Button {
+    /// Its label, English (looked up where it is drawn).
+    pub label: &'static str,
+    pub icon: Icon,
+    /// Its key cap, if it has a key.
+    pub key: Option<&'static str>,
+    pub run: Run,
+}
+
+/// One captioned group.
+#[derive(Debug, Clone, Copy)]
+pub struct Group {
+    pub caption: &'static str,
+    pub buttons: &'static [Button],
+    /// Tool groups whose tools the caption's list adds.
+    pub tools: &'static [ToolGroup],
+    /// Folding order when the ribbon is too narrow: lowest folds first.
+    pub fold: u8,
+}
+
+/// The type of the page shown, which names Draw's first tab and picks its groups.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PageType {
+    #[default]
+    Schematic,
+    SingleLine,
+    /// A generated page (a parts list, a terminal plan): nothing draws.
+    Report,
+    /// A panel layout page (shown in Panels ▸ Layout).
+    Panel,
+}
+
+impl PageType {
+    /// Draw's first tab's name on this page type.
+    pub fn tab_label(self) -> &'static str {
+        match self {
+            PageType::Schematic => "Schematic",
+            PageType::SingleLine => "Single-line",
+            PageType::Report => "Report",
+            PageType::Panel => "Layout",
+        }
+    }
+}
+
+const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
+    Button { label, icon, key, run }
+}
+const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
+    Button { label, icon, key: None, run: Run::Off(why) }
+}
+const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
+    Group { caption, buttons, tools, fold }
+}
+
+/// Why the tools the design shows and ECAD cannot do yet are greyed.
+pub const WHY_POTENTIAL: &str = "Draw a potential: set it from a wire's wheel instead.";
+pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
+pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
+pub const WHY_NOT_USED: &str = "Marking a connection point not used comes later.";
+pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
+pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
+pub const WHY_SHOW: &str = "Showing this on the page comes later.";
+pub const WHY_FILTERS: &str = "Selection filters come later.";
+pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
+pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
+pub const WHY_PRESETS: &str = "Layout presets come later.";
+pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
+pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
+pub const WHY_PANELS: &str = "The Panels manager comes later.";
+pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
+pub const WHY_RAILS: &str = "Rails and trunking as devices come later.";
+pub const WHY_LIST: &str = "This list's own tools come later; the table's head has its actions.";
+pub const WHY_STRUCTURE: &str = "The structure tree comes later.";
+pub const WHY_NETWORK: &str = "Networks, their connections and addresses come with the network step of this release.";
+pub const WHY_COMPARE: &str = "Comparing two revisions comes later.";
+pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
+
+const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
+const DETACH: Button = off("Detach", Icon::Share, WHY_WINDOWS);
+const NEW_WINDOW: Button = off("New window", Icon::NewPage, WHY_WINDOWS);
+const EDITORS: Group = g("Editors", 1, &[SPLIT, DETACH, NEW_WINDOW], &[]);
+
+const MODIFY: Group = g(
+    "Modify",
+    0,
+    &[
+        b("Move", Icon::Move, Some("M"), Run::Action("edit.move")),
+        off("Grab", Icon::Connect, WHY_GRAB),
+        b("Rotate", Icon::Rotate, Some("R"), Run::Action("edit.rotate")),
+        b("Mirror X", Icon::Mirror, Some("X"), Run::Action("edit.mirror")),
+        off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
+        b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties)),
+    ],
+    &[],
+);
+
+/// Draw ▸ Schematic.
+const SCHEMATIC: &[Group] = &[
+    g(
+        "Place",
+        4,
+        &[
+            b("Device", Icon::Pin, Some("A"), Run::Group(ToolGroup::Device)),
+            b("Terminal", Icon::TerminalBlockPin, Some("N"), Run::Group(ToolGroup::TerminalBlock)),
+            b("PLC card", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
+            b("Connector", Icon::Connector, None, Run::Action("place.connector")),
+        ],
+        &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
+    ),
+    g(
+        "Connect",
+        3,
+        &[
+            b("Wire", Icon::WireBend, Some("W"), Run::Action("wire.tool")),
+            b("Bridge", Icon::Wire, Some("B"), Run::Action("wire.bridge")),
+            b("Cable", Icon::CableBundle, Some("C"), Run::Group(ToolGroup::Cable)),
+            off("Potential", Icon::Line, WHY_POTENTIAL),
+            b("Continue", Icon::GoTo, Some("H"), Run::Action("wire.continuation")),
+        ],
+        &[ToolGroup::Wire, ToolGroup::Cable],
+    ),
+    g(
+        "Annotate",
+        2,
+        &[
+            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Location", Icon::LocationBox, Some("L"), Run::Group(ToolGroup::Location)),
+            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+        ],
+        &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
+    ),
+    MODIFY,
+    g("Number", 1, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), off("Not used", Icon::Close, WHY_NOT_USED)], &[]),
+];
+
+/// Draw ▸ Single-line: drawn like a schematic page until single-line comes.
+const SINGLE_LINE: &[Group] = &[
+    g(
+        "Place",
+        4,
+        &[
+            b("Device", Icon::Pin, Some("A"), Run::Group(ToolGroup::Device)),
+            off("From schematic", Icon::Connect, WHY_SINGLE_LINE),
+            off("Busbar", Icon::Line, WHY_SINGLE_LINE),
+        ],
+        &[ToolGroup::Device],
+    ),
+    g(
+        "Connect",
+        3,
+        &[b("Line", Icon::WireBend, Some("W"), Run::Action("wire.tool")), b("Continue", Icon::GoTo, Some("H"), Run::Action("wire.continuation"))],
+        &[ToolGroup::Wire],
+    ),
+    g(
+        "Annotate",
+        2,
+        &[
+            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Location", Icon::LocationBox, Some("L"), Run::Group(ToolGroup::Location)),
+        ],
+        &[ToolGroup::Text, ToolGroup::Location],
+    ),
+    MODIFY,
+    g("Representation", 1, &[off("To schematic", Icon::GoTo, WHY_SINGLE_LINE), off("Its row", Icon::Table, WHY_SINGLE_LINE)], &[]),
+];
+
+/// Draw ▸ Report: a generated page; nothing draws.
+const REPORT: &[Group] = &[
+    g("Manager", 3, &[off("Its manager", Icon::Table, WHY_GENERATED), off("Row of this line", Icon::GoTo, WHY_GENERATED)], &[]),
+    g(
+        "Show",
+        2,
+        &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
+        &[],
+    ),
+    g("Sheet", 1, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks)), off("Insert in book", Icon::Plus, WHY_GENERATED)], &[]),
+    g("Data", 0, &[off("Export CSV", Icon::Share, WHY_GENERATED), off("Export Excel", Icon::Share, WHY_GENERATED)], &[]),
+];
+
+/// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
+const LAYOUT: &[Group] = &[
+    g(
+        "Mount",
+        4,
+        &[
+            b("Rail", Icon::Line, Some("I"), Run::Group(ToolGroup::Rail)),
+            b("Trunking", Icon::Rectangle, Some("U"), Run::Group(ToolGroup::Trunking)),
+            b("Cut-out", Icon::Circle, Some("O"), Run::Group(ToolGroup::CutOut)),
+        ],
+        &[ToolGroup::Rail, ToolGroup::Trunking, ToolGroup::CutOut],
+    ),
+    g(
+        "Place",
+        3,
+        &[b("From list", Icon::Pin, None, Run::Action("panel.place")), b("By tag", Icon::Pin, None, Run::Action("panel.place_tag"))],
+        &[ToolGroup::PanelDevice],
+    ),
+    g(
+        "Annotate",
+        2,
+        &[
+            b("Dimension", Icon::Polyline, Some("J"), Run::Group(ToolGroup::Dimension)),
+            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+        ],
+        &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
+    ),
+    g(
+        "Modify",
+        0,
+        &[
+            b("Move", Icon::Move, Some("M"), Run::Action("panel.move")),
+            b("Rotate", Icon::Rotate, Some("R"), Run::Action("panel.rotate")),
+            b("Mirror X", Icon::Mirror, Some("X"), Run::Action("edit.mirror")),
+            off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
+            b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties)),
+        ],
+        &[],
+    ),
+    g(
+        "This panel",
+        1,
+        &[
+            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
+            b("Other views", Icon::GoTo, None, Run::Action("footprint.goto")),
+        ],
+        &[],
+    ),
+];
+
+/// Draw ▸ Pages.
+const PAGES: &[Group] = &[
+    g(
+        "New",
+        4,
+        &[b("Page", Icon::Plus, Some("S"), Run::Shell(ShellRun::NewPage)), b("Folder", Icon::Folder, None, Run::Shell(ShellRun::NewFolder))],
+        &[],
+    ),
+    g(
+        "This page",
+        3,
+        &[
+            b("Rename", Icon::Edit, None, Run::Shell(ShellRun::RenamePage)),
+            off("Duplicate", Icon::Duplicate, WHY_DUPLICATE_PAGE),
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::DeletePage)),
+        ],
+        &[],
+    ),
+    g(
+        "Order",
+        2,
+        &[
+            b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::MovePage(false))),
+            b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::MovePage(true))),
+            b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberPages)),
+        ],
+        &[],
+    ),
+    g(
+        "Sheet",
+        1,
+        &[
+            b("Sheet and frame", Icon::NewPage, None, Run::Shell(ShellRun::SheetSettings)),
+            b("Title block", Icon::Table, None, Run::Shell(ShellRun::TitleBlocks)),
+        ],
+        &[],
+    ),
+];
+
+/// Draw ▸ Check.
+const CHECK: &[Group] = &[
+    g(
+        "Checks",
+        4,
+        &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::Checks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
+        &[],
+    ),
+    g("Go", 3, &[off("Next", Icon::ChevronRight, WHY_CHECK_STEP), off("Previous", Icon::ChevronLeft, WHY_CHECK_STEP)], &[]),
+    g(
+        "Show",
+        2,
+        &[off("Potential", Icon::Line, WHY_SHOW), off("Open ends", Icon::Eye, WHY_SHOW), off("Representations", Icon::Connect, WHY_SHOW)],
+        &[],
+    ),
+    g(
+        "Power",
+        1,
+        &[
+            b("Loads", Icon::Power, None, Run::Shell(ShellRun::Calculations(Tab::Power))),
+            b("Heat", Icon::Power, None, Run::Shell(ShellRun::Calculations(Tab::Heat))),
+        ],
+        &[],
+    ),
+];
+
+/// Every workspace's View tab.
+const VIEW: &[Group] = &[
+    g(
+        "Display",
+        4,
+        &[
+            b("Grid", Icon::Grid, None, Run::Shell(ShellRun::Mode("grid"))),
+            b("Snap", Icon::Snap, None, Run::Shell(ShellRun::Mode("snap"))),
+            b("Ortho", Icon::Ortho, None, Run::Shell(ShellRun::Mode("ortho"))),
+        ],
+        &[],
+    ),
+    g(
+        "Panels",
+        3,
+        &[
+            b("Browser", Icon::Book, None, Run::Shell(ShellRun::Panel(LeftTab::Pages))),
+            b("Devices", Icon::DeviceGrid, None, Run::Shell(ShellRun::Panel(LeftTab::Devices))),
+            b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
+            b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
+            b("Checks", Icon::Checks, Some("F8"), Run::Shell(ShellRun::Checks)),
+            off("Filters", Icon::Filter, WHY_FILTERS),
+        ],
+        &[],
+    ),
+    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("F"), Run::Shell(ShellRun::Fit))], &[]),
+    EDITORS,
+    g(
+        "Layout",
+        0,
+        &[
+            off("Drawing", Icon::Pencil, WHY_PRESETS),
+            off("Data", Icon::Table, WHY_PRESETS),
+            off("Panel", Icon::Rectangle, WHY_PRESETS),
+            off("Check", Icon::Checks, WHY_PRESETS),
+            off("Issue", Icon::Share, WHY_PRESETS),
+        ],
+        &[],
+    ),
+];
+
+/// A table workspace's row tools: drawn in place, the table's head keeps their actions for now.
+const ROWS: Group =
+    g("Rows", 4, &[off("Add", Icon::Plus, WHY_LIST), off("Duplicate", Icon::Duplicate, WHY_LIST), off("Delete", Icon::Delete, WHY_LIST)], &[]);
+const SHOW: Group = g(
+    "Show",
+    3,
+    &[
+        b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)),
+        b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)),
+    ],
+    &[],
+);
+const DATA: Group = g(
+    "Data",
+    2,
+    &[
+        off("Import", Icon::Folder, WHY_IMPORT),
+        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+    ],
+    &[],
+);
+/// Why the tables' Import is greyed.
+const WHY_IMPORT: &str = "Importing a list comes later.";
+const GO_TO: Group = g("Go to", 1, &[off("Its page", Icon::GoTo, WHY_LIST), off("On panel", Icon::Rectangle, WHY_LIST)], &[]);
+/// A table as a page of the book: this is its report.
+const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage))], &[]);
+const TABLE: &[Group] = &[ROWS, SHOW, DATA, REPORT_GROUP, GO_TO, EDITORS];
+
+/// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
+pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
+    match (workspace, tab) {
+        (_, Tab::View) => VIEW,
+        (Workspace::Draw, Tab::Page) => match page {
+            PageType::Schematic => SCHEMATIC,
+            PageType::SingleLine => SINGLE_LINE,
+            PageType::Report => REPORT,
+            PageType::Panel => LAYOUT,
+        },
+        (Workspace::Draw, Tab::Pages) => PAGES,
+        (Workspace::Draw, Tab::Check) => CHECK,
+        (Workspace::Panels, Tab::Layout) => LAYOUT,
+        (Workspace::Panels, Tab::PanelsManager) => PANELS_MANAGER,
+        (Workspace::Panels, Tab::ThreeD) => THREE_D,
+        (Workspace::Devices, Tab::Structure) => STRUCTURE,
+        (Workspace::Devices, Tab::PartsList) => PARTS_LIST,
+        (Workspace::Wiring, Tab::Wires) => WIRES,
+        (Workspace::Wiring, Tab::Cables) => CABLES,
+        (Workspace::Wiring, Tab::Potentials) => POTENTIALS,
+        (Workspace::Plc, Tab::Network) => NETWORK,
+        (Workspace::Plc, Tab::Cards) => PLC,
+        (Workspace::Calculations, Tab::Power) => POWER,
+        (Workspace::Calculations, Tab::Heat) => HEAT,
+        (Workspace::Publish, Tab::Output) => OUTPUT,
+        (Workspace::Publish, Tab::Revisions) => REVISIONS,
+        (Workspace::Library, Tab::Parts) => LIBRARY_PARTS,
+        (Workspace::Library, Tab::TitleBlocks) => TITLE_BLOCKS,
+        (Workspace::Library, _) => LIBRARY,
+        (Workspace::Terminals, Tab::Strips) => TERMINALS,
+        _ => TABLE,
+    }
+}
+
+/// Why the terminal editing buttons are greyed.
+const WHY_TERMINALS: &str = "Editing strips and positions from here comes later; position numbers are typed in the table.";
+
+/// Terminals ▸ Strips: the strip, its positions, its links and accessories, then the tables' own.
+const TERMINALS: &[Group] = &[
+    g("Strip", 5, &[off("New strip", Icon::Plus, WHY_TERMINALS), off("Renumber", Icon::Number, WHY_TERMINALS)], &[]),
+    g(
+        "Positions",
+        4,
+        &[
+            off("Insert", Icon::Plus, WHY_TERMINALS),
+            off("Delete", Icon::Delete, WHY_TERMINALS),
+            off("Move up", Icon::ChevronUp, WHY_TERMINALS),
+            off("Move down", Icon::ChevronDown, WHY_TERMINALS),
+            off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
+            off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
+        ],
+        &[],
+    ),
+    g("Connect", 3, &[off("Link", Icon::Connect, WHY_TERMINALS), off("Accessory", Icon::Pin, WHY_TERMINALS)], &[]),
+    SHOW,
+    DATA,
+    GO_TO,
+    EDITORS,
+];
+
+/// Why comparing with the PLC project is greyed.
+pub const WHY_PLC_SYNC: &str = "Nothing is kept of the PLC project yet, so there is nothing to compare with.";
+/// Why a node's addresses and a channel's not used are greyed.
+const WHY_PLC_SOON: &str = "This comes with the next PLC step of this release.";
+
+/// Devices ▸ Parts list: put it in the book, then the tables' own.
+const PARTS_LIST: &[Group] = &[
+    g("Rows", 4, &[b("Item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]),
+    g(
+        "Show",
+        3,
+        &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group))), off("On the sheet", Icon::NewPage, WHY_ON_SHEET)],
+        &[],
+    ),
+    g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export)))], &[]),
+    REPORT_GROUP,
+    EDITORS,
+];
+
+/// Why renumbering wires is greyed.
+const WHY_RENUMBER_WIRES: &str = "Renumbering wires comes later; renumber on the page.";
+
+/// Wiring ▸ Wires: wires are drawn, not added here, so the ribbon numbers, shows, exports and goes.
+const WIRES: &[Group] = &[
+    g("Number", 4, &[off("Renumber", Icon::Number, WHY_RENUMBER_WIRES)], &[]),
+    g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
+    g(
+        "Data",
+        2,
+        &[
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
+    REPORT_GROUP,
+    g("Go to", 1, &[b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::WirePage)), off("On panel", Icon::Rectangle, WHY_LIST)], &[]),
+    EDITORS,
+];
+
+/// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
+const CABLES: &[Group] = &[
+    g(
+        "Cable",
+        4,
+        &[
+            b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::New))),
+            b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
+            b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
+            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Cable(CableRun::Remove))),
+        ],
+        &[],
+    ),
+    g(
+        "Detail",
+        3,
+        &[
+            b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap))),
+            b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Cable(CableRun::GoPage))),
+        ],
+        &[],
+    ),
+    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
+    g(
+        "Data",
+        1,
+        &[
+            off("Import", Icon::Folder, WHY_IMPORT),
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
+    REPORT_GROUP,
+    EDITORS,
+];
+
+/// Wiring ▸ Potentials: add and remove; its cells are typed in the table.
+const POTENTIALS: &[Group] = &[
+    g(
+        "Potential",
+        2,
+        &[
+            b("Add potential", Icon::Plus, None, Run::Shell(ShellRun::Potential(true))),
+            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Potential(false))),
+        ],
+        &[],
+    ),
+    EDITORS,
+];
+
+/// Why a Calculations button is greyed.
+const WHY_CALC_SOON: &str = "This comes with the next Calculations step of this release.";
+
+/// Calculations ▸ Power: the sources, what the table counts and shows, where to go, then the tables' own.
+const POWER: &[Group] = &[
+    g("Sources", 5, &[off("Supply", Icon::Power, WHY_CALC_SOON), off("Feeds", Icon::CableBundle, WHY_CALC_SOON)], &[]),
+    g(
+        "Show",
+        4,
+        &[
+            b("Peak", Icon::Eye, None, Run::Shell(ShellRun::Calc(CalcRun::Peak))),
+            b("Diversity", Icon::Number, None, Run::Shell(ShellRun::Calc(CalcRun::Diversity))),
+            b("Above warn", Icon::Filter, None, Run::Shell(ShellRun::Calc(CalcRun::AboveWarn))),
+            off("By panel", Icon::Rectangle, WHY_CALC_SOON),
+        ],
+        &[],
+    ),
+    g("Go", 3, &[b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))), off("In Panels", Icon::Rectangle, WHY_CALC_SOON)], &[]),
+    g(
+        "Data",
+        2,
+        &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
+        &[],
+    ),
+    EDITORS,
+];
+
+/// Calculations ▸ Heat: where to go, then the tables' own.
+const HEAT: &[Group] = &[
+    g("Go", 3, &[b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::GoPanel)))], &[]),
+    g(
+        "Data",
+        2,
+        &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
+        &[],
+    ),
+    EDITORS,
+];
+
+/// PLC: the node, its slots, their channels, the PLC project's tags, then the tables' own.
+const PLC: &[Group] = &[
+    g("Node", 6, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode))), off("Addresses", Icon::Number, WHY_PLC_SOON)], &[]),
+    g(
+        "Slots",
+        5,
+        &[
+            b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
+            b("Make its page", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::MakePage))),
+            b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
+        ],
+        &[],
+    ),
+    g(
+        "Channels",
+        4,
+        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make tags", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeTags)))],
+        &[],
+    ),
+    g(
+        "PLC project",
+        3,
+        &[
+            b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
+            b("Export tags", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportTags))),
+            off("Compare", Icon::History, WHY_PLC_SYNC),
+        ],
+        &[],
+    ),
+    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
+    g(
+        "Data",
+        1,
+        &[
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
+        ],
+        &[],
+    ),
+    REPORT_GROUP,
+    EDITORS,
+];
+
+/// Why a location is not added here.
+const WHY_LOCATION: &str = "A location is made when a device is given one; adding one here comes with Devices \u{25b8} Structure.";
+/// Why a drawing from 3D takes no dimension yet.
+const WHY_DIMENSION_3D: &str = "A dimension measures an enclosure's face, a run or a placed device; measuring a drawing from 3D comes later.";
+/// Why the tags of a drawing from 3D have no switch.
+const WHY_TAGS_3D: &str = "The tags come from the drawing's map and follow the project; hiding them comes later.";
+
+/// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
+/// the layout page.
+const PANELS_MANAGER: &[Group] = &[
+    g(
+        "Locations",
+        3,
+        &[off("Location", Icon::Plus, WHY_LOCATION), b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure)))],
+        &[],
+    ),
+    g(
+        "Pages",
+        2,
+        &[
+            b("Panel page", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Page))),
+            b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::OnItsPage))),
+            b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
+        ],
+        &[],
+    ),
+    REPORT_GROUP,
+    EDITORS,
+];
+
+/// Panels ▸ 3D: the files that carry a panel to a 3D program and back, then the tools that annotate the
+/// drawing that came back.
+const THREE_D: &[Group] = &[
+    g(
+        "SolidCraft",
+        4,
+        &[
+            b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
+            b("Place drawing", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Place))),
+            b("Update drawing", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::Update))),
+            off("Send", Icon::Share, WHY_SOLIDCRAFT),
+            off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
+        ],
+        &[],
+    ),
+    g(
+        "Annotate",
+        3,
+        &[
+            off("Tags", Icon::Text, WHY_TAGS_3D),
+            off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
+            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
+        ],
+        &[ToolGroup::Text, ToolGroup::Draw],
+    ),
+    g("Modify", 2, &[b("Move", Icon::Move, Some("M"), Run::Action("edit.move")), b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties))], &[]),
+    g(
+        "This panel",
+        1,
+        &[
+            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            b("Layout page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::Layout))),
+        ],
+        &[],
+    ),
+    g("Shapes", 0, &[off("Part shapes", Icon::Cube, WHY_SOLIDCRAFT), off("Boxes from sizes", Icon::Rectangle, WHY_SOLIDCRAFT)], &[]),
+];
+
+/// Devices \u{25b8} Structure: the two lists' own commands, on the list last clicked in.
+const STRUCTURE: &[Group] = &[
+    g(
+        "Add",
+        3,
+        &[
+            b("Location", Icon::Plus, None, Run::Shell(ShellRun::Structure(StructureRun::AddLocation))),
+            b("Function", Icon::Plus, None, Run::Shell(ShellRun::Structure(StructureRun::AddFunction))),
+        ],
+        &[],
+    ),
+    g(
+        "Entry",
+        2,
+        &[
+            b("Merge into", Icon::Connect, None, Run::Shell(ShellRun::Structure(StructureRun::Merge))),
+            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::Remove))),
+            b("Remove unused", Icon::Delete, None, Run::Shell(ShellRun::Structure(StructureRun::RemoveUnused))),
+        ],
+        &[],
+    ),
+    EDITORS,
+];
+
+/// PLC ▸ Network: the node, the networks and their connections, then the tables' own.
+const NETWORK: &[Group] = &[
+    g("Node", 4, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode)))], &[]),
+    g(
+        "Network",
+        3,
+        &[off("Add network", Icon::Plus, WHY_NETWORK), off("Connect", Icon::Connect, WHY_NETWORK), off("Addresses", Icon::Number, WHY_NETWORK)],
+        &[],
+    ),
+    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
+    g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    EDITORS,
+];
+
+/// Why Publish's set and changed-pages buttons are greyed.
+const WHY_SETS: &str = "Output sets come later: each remembers its pages and settings.";
+/// Why Print is greyed.
+const WHY_PRINTER: &str = "Printing to a printer comes later.";
+
+const OUTPUT: &[Group] = &[
+    g("Sets", 4, &[off("New set", Icon::Plus, WHY_SETS), off("Duplicate", Icon::Duplicate, WHY_SETS)], &[]),
+    g(
+        "Pages",
+        3,
+        &[b("Tick all", Icon::Checks, None, Run::Shell(ShellRun::Publish(PublishRun::TickAll))), off("Changed only", Icon::Filter, WHY_SETS)],
+        &[],
+    ),
+    g(
+        "Export",
+        2,
+        &[
+            b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
+            b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
+            off("Print", Icon::Share, WHY_PRINTER),
+        ],
+        &[],
+    ),
+    // Release and Compare are Publish \u{25b8} Revisions'.
+    g("Revision", 1, &[b("Revisions", Icon::History, None, Run::Shell(ShellRun::Revision(RevisionRun::Tab)))], &[]),
+];
+
+/// Publish \u{25b8} Revisions: the pending revision is typed in its row; these act on it or on the picked one.
+const REVISIONS: &[Group] = &[
+    g(
+        "Pending",
+        3,
+        &[
+            b("Release", Icon::Checks, None, Run::Shell(ShellRun::Publish(PublishRun::Release))),
+            b("Issue", Icon::Number, None, Run::Shell(ShellRun::Revision(RevisionRun::Issue))),
+        ],
+        &[],
+    ),
+    g(
+        "Issued",
+        2,
+        &[
+            b("Reopen", Icon::Eye, None, Run::Shell(ShellRun::Revision(RevisionRun::Reopen))),
+            b("Open folder", Icon::Folder, None, Run::Shell(ShellRun::Revision(RevisionRun::OpenFolder))),
+        ],
+        &[],
+    ),
+    g(
+        "History",
+        1,
+        &[b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))), off("Compare", Icon::History, WHY_COMPARE)],
+        &[],
+    ),
+];
+
+/// Why a shared library cannot be opened.
+const WHY_ECADLIB: &str = "Shared libraries come later.";
+
+/// Library \u{25b8} Symbols.
+const LIBRARY: &[Group] = &[
+    g(
+        "New",
+        3,
+        &[b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")), off("Open .ecadlib", Icon::Folder, WHY_ECADLIB)],
+        &[],
+    ),
+    g(
+        "Symbol",
+        2,
+        &[
+            b("Edit", Icon::Edit, None, Run::Shell(ShellRun::Library(LibraryRun::Edit))),
+            b("Place", Icon::Pin, None, Run::Shell(ShellRun::Library(LibraryRun::Place))),
+        ],
+        &[],
+    ),
+    g("Find", 1, &[b("Find symbol", Icon::Search, None, Run::Action("find.symbol"))], &[]),
+];
+
+/// Library \u{25b8} Parts: read from the project until the catalogue comes.
+const LIBRARY_PARTS: &[Group] = &[g("New", 1, &[off("Part", Icon::Plus, WHY_LIBRARY)], &[])];
+
+/// Library \u{25b8} Title blocks: the editor's tools.
+const TITLE_BLOCKS: &[Group] = &[
+    g(
+        "New",
+        4,
+        &[
+            b("Title block", Icon::Plus, None, Run::Shell(ShellRun::Library(LibraryRun::NewBlock))),
+            b("Import DXF", Icon::Folder, None, Run::Shell(ShellRun::Library(LibraryRun::ImportDxf))),
+        ],
+        &[],
+    ),
+    g(
+        "Draw",
+        3,
+        &[
+            b("Select", Icon::Select, Some("V"), Run::Shell(ShellRun::Library(LibraryRun::Tool(0)))),
+            b("Line", Icon::Pencil, Some("L"), Run::Shell(ShellRun::Library(LibraryRun::Tool(1)))),
+            b("Text", Icon::Text, Some("T"), Run::Shell(ShellRun::Library(LibraryRun::Tool(2)))),
+            b("Field", Icon::Table, Some("F"), Run::Shell(ShellRun::Library(LibraryRun::Tool(3)))),
+            b("Logo", Icon::Folder, Some("G"), Run::Shell(ShellRun::Library(LibraryRun::Tool(4)))),
+        ],
+        &[],
+    ),
+    g(
+        "Show",
+        2,
+        &[
+            b("Sample values", Icon::Eye, None, Run::Shell(ShellRun::Library(LibraryRun::Sample))),
+            b("Snap 1 mm", Icon::Snap, None, Run::Shell(ShellRun::Library(LibraryRun::Snap))),
+        ],
+        &[],
+    ),
+    g("Sheet", 1, &[b("Frame", Icon::NewPage, None, Run::Shell(ShellRun::Library(LibraryRun::Frame)))], &[]),
+];
+
+/// Every group of every tab, for the tests.
+pub fn all() -> impl Iterator<Item = &'static Group> {
+    [
+        SCHEMATIC,
+        SINGLE_LINE,
+        REPORT,
+        LAYOUT,
+        PAGES,
+        CHECK,
+        VIEW,
+        TABLE,
+        TERMINALS,
+        PLC,
+        PANELS_MANAGER,
+        THREE_D,
+        STRUCTURE,
+        NETWORK,
+        OUTPUT,
+        REVISIONS,
+        LIBRARY,
+        LIBRARY_PARTS,
+        TITLE_BLOCKS,
+    ]
+    .into_iter()
+    .flatten()
+}

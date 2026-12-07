@@ -7,7 +7,7 @@ use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, Target};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::ui_type;
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 use crate::inspector::widgets as w;
 use crate::settings::sheets::PropsShared;
@@ -36,14 +36,13 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
         let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
         let menu = !row.choices.is_empty();
-        let r = ui
-            .scope(|ui| {
-                if menu {
-                    ui.set_max_width(ui.available_width() - 26.0);
-                }
-                w::input(ui, &mut buf, placeholder, hint, &name, error.is_some())
-            })
-            .inner;
+        // One of a list as well as typed: the chevron sits inside the box, at its right.
+        let (r, chevron) = if menu {
+            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, &name), error.is_some(), tr!("inspector.fields.choose"));
+            (r, Some(c))
+        } else {
+            (w::input(ui, &mut buf, placeholder, hint, &name, error.is_some()), None)
+        };
         if r.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
         } else {
@@ -57,17 +56,16 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
                 commit = Some(buf.clone());
             }
         }
-        if menu {
-            ui.menu_button(RichText::new("\u{25be}").color(w::text_2()), |ui| {
-                for c in &row.choices {
-                    if ui.button(c).clicked() {
-                        commit = Some(c.clone());
+        if let Some(c) = chevron {
+            let c = c.on_hover_text(tr!("inspector.fields.choose"));
+            egui::Popup::menu(&c).show(|ui| {
+                for v in &row.choices {
+                    if ui.button(v).clicked() {
+                        commit = Some(v.clone());
                         ui.close();
                     }
                 }
-            })
-            .response
-            .on_hover_text(tr!("inspector.fields.choose"));
+            });
         }
     });
     // An unset function or location offers the selected symbol's

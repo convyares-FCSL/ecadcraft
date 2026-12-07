@@ -33,7 +33,7 @@ pub fn columns() -> Vec<Column> {
         Column::read(MESSAGE.0, tr!("checks.list.message"), Width::Remainder).groupable(),
         Column::read(OBJECT.0, tr!("checks.list.object"), Width::Initial(110.0)),
         Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(64.0)),
-        Column::read(FIX.0, tr!("checks.list.fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
+        Column::read(FIX.0, tr!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
     ]
 }
 

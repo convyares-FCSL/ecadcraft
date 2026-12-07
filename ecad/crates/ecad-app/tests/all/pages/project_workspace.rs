@@ -5,7 +5,7 @@
 //! preview. Screenshots when `ECAD_TESTER_SHOTS` names a folder.
 
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::{RightTab, Workspace};
+use ecad_app::shell::state::RightTab;
 use ecad_app::shell::{ListsView, Slots};
 use ecad_app::workspace::frame;
 use ecad_widgets::table::TableSource;
@@ -69,7 +69,6 @@ pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
 }
 
 pub(crate) fn show(h: &mut H, v: ListsView) {
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
 }
@@ -79,7 +78,7 @@ fn slots(h: &H) -> Slots {
 }
 
 #[test]
-fn the_tabs_are_in_the_strips_order_with_one_head_and_foot() {
+fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
     assert_eq!(frame::tab_labels(), ["Devices", "Terminals", "PLC", "Wires", "Cables", "Power", "Reports"]);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
@@ -87,20 +86,23 @@ fn the_tabs_are_in_the_strips_order_with_one_head_and_foot() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Devices);
-    let main = slots(&h).main;
-    // Each tab is a button in the head, and clicking it shows its view.
+    // Each table is its workspace's ribbon tab: clicking the tab shows its view.
     for v in frame::TABS {
-        let tab = h.get_by_label(v.label());
-        assert!(main.contains(tab.rect().center()), "{} in the head", v.label());
-        tab.click();
+        let (w, tab) = v.home();
+        h.state_mut().set_workspace(w);
+        h.run_steps(3);
+        let ribbon = slots(&h).ribbon;
+        let t = h.get_by_label(tab.label());
+        assert!(ribbon.contains(t.rect().center()), "{} on the ribbon", tab.label());
+        t.click();
         h.run_steps(4);
         assert_eq!(h.state().shell.lists, v);
     }
     // The head's actions: Export and Open beside the page on a table tab; Import greyed.
     show(&mut h, ListsView::Cables);
-    assert!(h.query_by_label(frame::EXPORT).is_some());
+    assert!(h.query_all_by_label(frame::EXPORT).count() >= 1);
     assert!(h.query_by_label(frame::OPEN_BESIDE).is_some());
-    assert!(h.query_by_label(frame::IMPORT).is_some());
+    assert!(h.query_all_by_label(frame::IMPORT).count() >= 1);
     h.get_by_label(frame::OPEN_BESIDE).click();
     h.run_steps(4);
     assert!(h.state().shell.state.companion.is_some(), "the page opens beside the table");
@@ -169,8 +171,8 @@ fn the_plc_cards_are_drawn_at_their_token_sizes() {
     assert!(tile.height() >= strip::TILE_MIN_HEIGHT, "{tile:?}");
     let v = &h.state().dialogs.reports.as_ref().unwrap().io;
     let card = &v.strip[1];
-    assert!(!card.kind.is_empty() && !card.under.is_empty(), "type at the head's right, addresses under the squares: {card:?}");
-    assert!(card.links.iter().flatten().any(|l| l.text.ends_with("in use")), "{:?}", card.links);
+    assert!(!card.kind.is_empty(), "what the slot is, under its description: {card:?}");
+    assert!(card.go.is_some(), "its mark goes to its page, or makes it: {card:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

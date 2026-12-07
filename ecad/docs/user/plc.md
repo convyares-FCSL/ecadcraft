@@ -5,7 +5,8 @@ numbered **slots**, and each card has **channels**. Every channel has an address
 description, a PLC tag and a safe state. The rack overview, the I/O list and the PLC pages are read off
 the project; nothing on them is stored.
 
-Words used here are in the [glossary](../reference/glossary.md).
+Words used here are in the [glossary](../reference/glossary.md). The PLC workspace calls a rack a **node** and
+the card in a slot a **slot**; the commands and their echoes still say rack and card.
 
 ## Racks and cards
 
@@ -60,23 +61,43 @@ A typed address wins and shows `*` in lists. Fixing a whole rack's addresses kee
 when cards move. The first input and output byte, bytes per analogue channel and per IO-Link port are
 project defaults (Settings ▸ Standards ▸ **PLC**).
 
-## Project ▸ PLC
+## The PLC workspace
 
-The Project workspace's **PLC** tab is the signal list.
+The **PLC** workspace (Ctrl+4) has two tabs, **PLC** and **Network**. The PLC tab is three panels, from the
+node down to its channels. Each panel has a grip at its head's left (drag it up or down to reorder the
+panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
-- **The rack strip**: one tile per slot, the rack first and the next free slot last. A tile shows the
-  slot, the tag, what the card is (`16 outputs`), the address range, one square per channel (in use,
-  free, reserved, or with a check) and where it is drawn, or **Make its page** when it is not drawn yet.
-  More than one rack shows one chip per rack.
-- **The card header** of the selected tile: its channel counts and page, **Export tags**, a go-to for
-  its page, and **…** ▸ **Make tags**.
-- **The table**: **This card** or **All cards**. **Description**, **Address**, **Pins**, **Tag** and
-  **Safe** are inputs; **Drives** shows the end device the channel reaches through terminal blocks and
-  connectors; click it to go there.
-- **The right panel** edits the card: **Type**, **ID**, **Description**, **Rack**, **Slot**,
-  **Function**, **Location**; **Addresses** (**Start**, typed as `%Q4.0` or `4`, empty for automatic;
-  **Rule**); **Detailed page** (go to it, or draw the missing channels); **Parts** (the main part's maker
-  and part number, **+ Accessory**).
+- **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
+  then **Add a node**. Pick a node to see its slots. An arrow at each end pages along when there are many.
+- **Slots**: one card per slot of the picked node, the head in slot 0 first and the next free slot last.
+  A card shows the slot, the tag, its description, what it is (`16 outputs, relay`) and one square per
+  channel, eight a row: filled when in use, outlined when free, tinted when reserved, red when it has a
+  check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
+  the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
+  in two rows. The head line says how many slots are in use of those the node has.
+- **Channels**: every channel of the picked slot, free ones too. **Address**, **Tag**, **Description** and
+  **Safe state** are set here (a safe state of on or off is a tick); **Type** and **Signal** come from the
+  slot; **Drives** shows the end device the channel reaches through terminal blocks and connectors, and
+  **Page** goes to where the channel is drawn. Rows that do not fit go on further pages, chosen under the
+  table. **Min**, **Max**, **Unit**, **Safety** and **Not used** are placed but hold nothing yet.
+
+**Properties** follows the level picked last:
+
+- A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
+  here), the address rule and what it holds.
+- A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **Type**,
+  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic), **Parts (BOM)** and
+  **Symbol** (how many of its channels are drawn, a go-to, and **Draw the missing channel**).
+- A **channel** has no panel of its own: it is a row of its slot, set in the Channels table, and Properties
+  shows the slot.
+
+The ribbon's **PLC** tab has **Add node**; **Add slot**, **Make its page** and **Go to its page** for the
+picked slot; **Make tags**; **Import I/O list** and **Export tags**; **Columns**, **Export** and **Add to
+project**.
+
+The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
+location, network, address, slots). A node holds one network connection; ports, cables between nodes and
+further connections are not there yet.
 
 A channel with a wire is **used**; with no wire but a description, **reserved**; with neither,
 **spare**.

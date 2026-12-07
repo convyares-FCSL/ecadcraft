@@ -126,9 +126,14 @@ fn cancels(h: &H, mark: u64) -> usize {
     h.state().cad.session.log_since(mark).iter().filter(|l| l.contains("*Cancel*")).count()
 }
 
-/// The tool strip's button for the left panel `tab`.
+/// View ▸ Panels' button for the left panel `tab`.
 fn panel(tab: LeftTab) -> String {
-    ecad_app::shell::tool_strip::panel_label(tab)
+    match tab {
+        LeftTab::Pages => "Browser",
+        LeftTab::Devices => "Devices",
+        LeftTab::History => "History",
+    }
+    .to_string()
 }
 
 fn over_main(h: &mut H) {
@@ -262,6 +267,7 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
     keys(&mut h, Modifiers::COMMAND, Key::Z);
     assert!(doc(&mut h).devices().contains_key(&k1), "Ctrl+Z brings it back");
     // After a click on a panel button and back over the page: W and Del act once.
+    click_label(&mut h, "View");
     click_label(&mut h, &panel(LeftTab::Devices));
     click_label(&mut h, &panel(LeftTab::Pages));
     over_main(&mut h);
@@ -330,7 +336,6 @@ fn esc_in_a_device_tag_field_cancels_the_edit_and_not_the_running_command() {
     keys(&mut h, Modifiers::NONE, Key::W);
     esc_cancels_the_tag_edit(&mut h, k1, "ecad.props.device.tag", "the inspector");
     // Lists ▸ Devices: the device list's Tag field.
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.state_mut().panel.devices.selected = Some(k1);
     h.state_mut().panel.devices.table.selection.set([k1]);

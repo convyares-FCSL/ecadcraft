@@ -447,7 +447,7 @@ fn tag_of(item: &BlockItem) -> String {
 pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
-    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top() + browser::TABS_H), main.max);
+    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top() + crate::title_blocks::list::HEAD_H), main.max);
     let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - FOOTER_H), body.max);
     let area = Rect::from_min_max(body.min, pos2(body.right(), footer.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));

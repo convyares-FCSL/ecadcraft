@@ -17,6 +17,8 @@
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
+pub mod revisions;
+
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,6 +50,9 @@ const RESULT_H: f32 = 32.0;
 pub(crate) const PRINT: &str = "publish.print";
 pub const RELEASE: &str = "publish.release";
 pub const PATH: &str = "ecad.printbook.path";
+/// The PDF file's name field, and the Printer tab.
+pub const FILE_NAME: &str = "ecad.printbook.name";
+pub(crate) const PRINTER_TAB: &str = "publish.format.printer";
 pub const COLOUR: &str = "publish.colour";
 /// The output format choice, and its two segments: PDF or DXF.
 pub const FORMAT: &str = "publish.format";
@@ -357,58 +362,19 @@ impl App {
             bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 35.0, &sub, ui_type::SMALL, c32(s.text_3));
             y = r.bottom() + space::XS;
         }
-        // The foot: Release (the dialog) for the pending revision.
-        let foot = Rect::from_min_max(pos2(sets.left(), sets.bottom() - 96.0), sets.max);
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, line);
-        let pending = if open {
-            self.project
-                .clone()
-                .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::releases::revisions::pending_rev(p.ledger.document())).ok())
-        } else {
-            None
-        };
-        let mut release = false;
-        crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.foot", |ui| {
-            ui.label(egui::RichText::new(tr!("agent.busy.release")).font(bar::font(ui, ui_type::CAPTION)).color(c32(s.text_3)));
-            ui.label(egui::RichText::new(tr!("publish.released_revisions_are_in_draw_history")).small().color(c32(s.text_2)));
-            let words = pending.as_ref().map_or_else(|| tr!("publish.release").to_string(), |r| tr!("publish.release_rev_r", r = r.to_string()));
-            let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(&words).small());
-            b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, RELEASE));
-            release = b.clicked();
-        });
-        if release {
-            self.open_release(None);
-        }
-
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
         let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
-        let mut select_all = false;
         crate::shell::in_rect(ui, chead.shrink2(vec2(space::L, space::S)), "publish.head", |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
                 ui.label(
                     egui::RichText::new(tr!("publish.included_pages_in_book_order_untick", included = included.to_string())).color(c32(s.text_2)),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = ui.add_enabled(open && included < total, ecad_widgets::prim::Button::new(tr!("publish.select_all")).small());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, SELECT_ALL));
-                    select_all = b.clicked();
-                    ui.add_space(space::S);
-                    ui.add(
-                        ecad_widgets::prim::Button::new(tr!("publish.changed_since_the_last_release"))
-                            .small()
-                            .disabled(tr!("publish.comes_with_output_sets")),
-                    );
-                    ui.add(ecad_widgets::prim::Button::new(tr!("publish.book_order")).small().disabled(tr!("publish.pages_print_in_book_order")));
-                });
             });
         });
-        if select_all {
-            self.publish.select_all();
-        }
         let body = Rect::from_min_max(pos2(centre.left(), chead.bottom()), centre.max);
         if !open {
             crate::shell::in_rect(ui, body.shrink(space::XL), "publish.empty", |ui| {
@@ -493,7 +459,7 @@ impl App {
                             if !on {
                                 p.rect_filled(pic, 0.0, egui::Color32::from_black_alpha(150));
                             }
-                            // Tick (include) at the top left, the place in the output at the top right.
+                            // Tick (include) at the top left.
                             let tick = Rect::from_min_size(
                                 pic.min + egui::Vec2::splat(ecad_widgets::tokens::space::S),
                                 egui::Vec2::splat(ecad_widgets::tokens::size::ICON),
@@ -515,11 +481,6 @@ impl App {
                             }
                             if tr.clicked() {
                                 toggles.push(*id);
-                            }
-                            if let Some(n) = book.position.get(id) {
-                                let at = pos2(pic.right() - 16.0, pic.top() + 16.0);
-                                p.circle_filled(at, 11.0, c32(s.accent));
-                                p.text(at, Align2::CENTER_CENTER, n.to_string(), bar::font(ui, ui_type::CAPTION), c32(s.on_accent));
                             }
                             let label_y = pic.bottom() + 14.0;
                             let ink = c32(if on { s.text } else { s.text_3 });
@@ -574,6 +535,64 @@ impl App {
         self.call::<ecad_engine::export::commands::Exportdxf>(params).map_err(|e| crate::AppError::refused(e.to_string()))
     }
 
+    /// Whether Export can run now for PDF (`dxf` false) or DXF, and if not, why: it needs a page
+    /// ticked and somewhere to write.
+    pub(crate) fn publish_can_export(&self, dxf: bool) -> Result<(), String> {
+        let Some(d) = &self.dialogs.print_book else { return Err(tr!("publish.no_project_is_open").to_string()) };
+        if d.sheets == 0 {
+            return Err(tr!("publish.no_page_matches").to_string());
+        }
+        let nowhere = if dxf { self.publish.dxf_folder.trim().is_empty() } else { d.path.trim().is_empty() };
+        if nowhere { Err(tr!("publish.type_where_to_write").to_string()) } else { Ok(()) }
+    }
+
+    /// Export the ticked pages as PDF, or as DXF: the right side's Export button and the ribbon's
+    /// PDF and DXF. The right side shows that format and the result.
+    pub(crate) fn publish_export(&mut self, dxf: bool) {
+        if self.publish.dxf != dxf {
+            self.publish.dxf = dxf;
+            if let Some(d) = &mut self.dialogs.print_book {
+                d.error = None;
+            }
+        }
+        let export = true;
+        if export && dxf {
+            match self.export_dxf_from_publish() {
+                Ok(v) => {
+                    // The reply's own words, as the command line and agents see them.
+                    let mut note = v.message;
+                    if !v.unknown.is_empty() {
+                        note.push(' ');
+                        note.push_str(&tr!("publish.no_page_is_numbered_numbers", numbers = v.unknown.join(", ")));
+                    }
+                    for n in &v.notes {
+                        note.push(' ');
+                        note.push_str(n);
+                    }
+                    self.publish.note = Some(note);
+                    if let Some(d) = &mut self.dialogs.print_book {
+                        d.error = None;
+                    }
+                }
+                Err(e) => {
+                    self.publish.note = None;
+                    if let Some(d) = &mut self.dialogs.print_book {
+                        d.error = Some(e.to_string());
+                    }
+                }
+            }
+        } else if export {
+            self.publish.note = match self.print_from_dialog() {
+                Ok(v) => Some(tr!(
+                    "publish.wrote_path",
+                    path = (v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or(tr!("publish.the_pdf"))).to_string()
+                )),
+                Err(_) => None,
+            };
+            self.publish.counted = None;
+        }
+    }
+
     /// Publish's right column: PDF, Printer or DXF, the paper or the DXF settings, what goes on
     /// every page, the selected page as it will print, and Export PDF or Export DXF.
     pub(crate) fn publish_right(&mut self, ui: &mut egui::Ui, rect: Rect) {
@@ -584,20 +603,35 @@ impl App {
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut dxf = self.publish.dxf;
-        crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "publish.right.head", |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(tr!("publish.settings")).strong().color(c32(s.text)));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(
-                        ecad_widgets::prim::Button::new(tr!("publish.printer")).small().disabled(tr!("publish.printing_to_a_printer_comes_later")),
-                    );
-                    // Its segments are named FORMAT_PDF and FORMAT_DXF.
-                    let mut format = usize::from(dxf);
-                    ecad_widgets::prim::Segmented::new(&mut format, &["PDF", "DXF"]).name(FORMAT).show(ui);
-                    dxf = format == 1;
-                });
-            });
-        });
+        // PDF, DXF and Printer as tabs: the one shown is underlined in the accent.
+        let mut x = head.left() + space::L;
+        for (i, (words, why)) in [("PDF", None), ("DXF", None), (tr!("publish.printer"), Some(tr!("publish.printing_to_a_printer_comes_later")))].into_iter().enumerate() {
+            let w = bar::text_width(ui, words, ui_type::BODY_EMPHASIS) + 2.0 * space::M;
+            let r = Rect::from_min_max(pos2(x, head.top()), pos2(x + w, head.bottom()));
+            x = r.right() + space::XS;
+            let on = why.is_none() && (i == 1) == dxf;
+            let name = if why.is_some() { PRINTER_TAB.to_string() } else { format!("{FORMAT}.{}", words.to_lowercase()) };
+            let resp = ui.interact(r, egui::Id::unique(("publish.format", i)), if why.is_none() { Sense::click() } else { Sense::hover() });
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, why.is_none(), on, &name));
+            let ink = if why.is_some() {
+                s.text_3
+            } else if on {
+                s.text
+            } else {
+                s.text_2
+            };
+            bar::text_at(ui, r.left() + space::M, r.center().y, words, if on { ui_type::BODY_EMPHASIS } else { ui_type::BODY }, c32(ink));
+            if on {
+                ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, c32(s.accent)));
+            }
+            match why {
+                Some(why) => {
+                    resp.on_hover_text(why);
+                }
+                None if resp.clicked() => dxf = i == 1,
+                None => {}
+            }
+        }
         let pending = self
             .project
             .clone()
@@ -676,12 +710,8 @@ impl App {
                                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                                 d.mono = i == 1;
                             });
-                            kv(ui, "", &mut |ui| {
-                                ui.checkbox(&mut d.lineweights, tr!("publish.line_weights"))
-                                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
-                            });
-                            kv(ui, tr!("developer.debugger.file"), &mut |ui| {
-                                TextEntry::new(&mut d.path, PATH).show(ui);
+                            kv(ui, tr!("publish.line_weights"), &mut |ui| {
+                                ecad_widgets::control::Toggle::new(&mut d.lineweights, LINEWEIGHTS).show(ui);
                             });
                         },
                     );
@@ -696,19 +726,44 @@ impl App {
                                 .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
-                        ui.add_enabled_ui(false, |ui| {
+                        for words in
+                            [tr!("publish.revision_clouds_since_the_last_release"), tr!("publish.watermark"), tr!("publish.bookmarks_and_cross_reference_links")]
+                        {
                             let mut off = false;
-                            ui.checkbox(&mut off, tr!("publish.revision_clouds_since_the_last_release"))
-                                .on_disabled_hover_text(tr!("publish.comes_later"));
-                            ui.checkbox(&mut off, tr!("publish.watermark")).on_disabled_hover_text(tr!("publish.comes_later"));
-                            ui.checkbox(&mut off, tr!("publish.bookmarks_and_cross_reference_links"))
-                                .on_disabled_hover_text(tr!("publish.comes_later"));
-                        });
+                            ecad_widgets::control::switch_row(ui, &mut off, words, false).on_disabled_hover_text(tr!("publish.comes_later"));
+                        }
                         kv(ui, tr!("commands.tools.numbering"), &mut |ui| {
                             ui.label(egui::RichText::new(tr!("publish.book")).color(c32(s.text_2)));
                         });
                     },
                 );
+                if !dxf {
+                    ui.add_space(space::S);
+                    egui::CollapsingHeader::new(egui::RichText::new(tr!("developer.debugger.file")).strong().color(c32(s.text))).default_open(true).show(
+                        ui,
+                        |ui| {
+                            // The one path, shown as its folder and its name; either typed puts it together again.
+                            let at = d.path.rfind(['/', '\\']).map_or(0, |i| i + 1);
+                            let (mut dir, mut name) = (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
+                            kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
+                                TextEntry::new(&mut dir, PATH).show(ui);
+                            });
+                            kv(ui, "", &mut |ui| {
+                                ui.add(ecad_widgets::prim::Button::new(tr!("publish.choose")).small().disabled(tr!("publish.choose_later")));
+                            });
+                            kv(ui, tr!("history.panel.name"), &mut |ui| {
+                                TextEntry::new(&mut name, FILE_NAME).show(ui);
+                            });
+                            if !dir.is_empty() && !dir.ends_with(['/', '\\']) {
+                                dir.push(std::path::MAIN_SEPARATOR);
+                            }
+                            let joined = format!("{dir}{name}");
+                            if joined != d.path {
+                                d.path = joined;
+                            }
+                        },
+                    );
+                }
                 ui.add_space(space::S);
                 let title =
                     tr!("publish.as_it_will_print_w", w = (preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}"))).to_string());
@@ -777,40 +832,8 @@ impl App {
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
         }
-        if export && dxf {
-            match self.export_dxf_from_publish() {
-                Ok(v) => {
-                    // The reply's own words, as the command line and agents see them.
-                    let mut note = v.message;
-                    if !v.unknown.is_empty() {
-                        note.push(' ');
-                        note.push_str(&tr!("publish.no_page_is_numbered_numbers", numbers = v.unknown.join(", ")));
-                    }
-                    for n in &v.notes {
-                        note.push(' ');
-                        note.push_str(n);
-                    }
-                    self.publish.note = Some(note);
-                    if let Some(d) = &mut self.dialogs.print_book {
-                        d.error = None;
-                    }
-                }
-                Err(e) => {
-                    self.publish.note = None;
-                    if let Some(d) = &mut self.dialogs.print_book {
-                        d.error = Some(e.to_string());
-                    }
-                }
-            }
-        } else if export {
-            self.publish.note = match self.print_from_dialog() {
-                Ok(v) => Some(tr!(
-                    "publish.wrote_path",
-                    path = (v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or(tr!("publish.the_pdf"))).to_string()
-                )),
-                Err(_) => None,
-            };
-            self.publish.counted = None;
+        if export {
+            self.publish_export(dxf);
         }
     }
 }

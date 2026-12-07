@@ -22,12 +22,14 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         Vec::new()
     };
     Some(Detail {
+        group: false,
         title: crate::text::label(rep.name).to_string(),
         provisional: false,
         subtitle: tr!("reports.detail.report_generated_on_demand").into(),
         go: None,
         checks,
         editor: false,
+        slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
         sections: vec![
@@ -41,19 +43,9 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
                 ..Section::default()
             },
             Section {
-                title: tr!("reports.detail.columns"),
-                hint: tr!("reports.detail.as_the_preview_shows_them").into(),
-                lines: columns,
-                later: vec![(tr!("reports.detail.choose_columns"), crate::text::label(crate::workspace::frame::REPORTS_COME))],
-                ..Section::default()
-            },
-            Section {
                 title: tr!("reports.detail.output"),
-                props: vec![
-                    later(tr!("reports.detail.in_the_book"), crate::text::label(crate::workspace::frame::REPORTS_COME)),
-                    later(tr!("reports.detail.layout"), crate::text::label(crate::workspace::frame::REPORTS_COME)),
-                    later(tr!("reports.detail.updates"), crate::text::label(crate::workspace::frame::REPORTS_COME)),
-                ],
+                // Its place in the book, its layout and when it updates: one row until they are built.
+                props: vec![later(tr!("reports.detail.in_the_book"), crate::text::label(crate::workspace::frame::REPORTS_COME))],
                 note: Some(tr!("reports.detail.export_csv_from_the_preview")),
                 ..Section::default()
             },

@@ -49,7 +49,7 @@ fn click(h: &mut H, label: &str) {
 #[test]
 fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     use ecad_app::settings::Section;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     let mut h = window(None);
     h.state_mut().open_settings(Section::Project);
     h.run_steps(3);
@@ -63,15 +63,15 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     }
     let slots = h.state().shell.slots.expect("laid out");
     let title = h.get_by_label(ecad_app::settings::TITLE).rect();
-    assert!(title.top() > slots.top_bar.bottom() && title.bottom() < slots.status.top(), "between the bars: {title:?}");
-    assert!(h.query_by_label(ecad_app::shell::top_bar::PROJECT_MENU).is_some(), "the top bar is still there");
-    let draw = h.get_by_label("Draw").accesskit_node().is_selected();
-    assert_ne!(draw, Some(true), "no workspace is lit while Settings is open");
+    assert!(title.top() > slots.ribbon.bottom() && title.bottom() < slots.status.top(), "between the bars: {title:?}");
+    assert!(h.query_by_label(ecad_app::shell::title_bar::FILE_MENU).is_some(), "the top bar is still there");
+    assert!(h.query_by_label("Workspace Draw").is_some(), "the workspace tile is still there");
     // Pages and sheets holds the text styles on its second tab.
     h.state_mut().open_settings(Section::TextStyles);
     h.run_steps(2);
     assert_eq!(h.state().settings.section.item(), Section::Pages);
-    // A workspace chosen in the top bar leaves Settings.
+    // A workspace chosen in the switcher leaves Settings.
+    click(&mut h, "Workspace Draw");
     click(&mut h, "Library");
     h.run_steps(2);
     assert!(!h.state().shell.settings_open, "Library closes Settings");

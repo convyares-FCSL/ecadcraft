@@ -21,6 +21,7 @@
 
 pub mod detail;
 pub mod frame;
+pub(crate) mod panels;
 
 use crate::pages::project_panel::Action;
 
@@ -60,6 +61,12 @@ pub enum ListAction {
     /// list, Export tags, the path row's OK, and unfold the free channels.
     AddRack,
     ImportTags,
+    /// Make tags for the picked slot's channels, and the page of a slot not drawn yet.
+    MakeTags,
+    MakePage,
+    /// Add a slot in the node's first free place, and go to the picked slot's page.
+    AddSlot,
+    GoSlotPage,
     ExportTags,
     PathOk,
     Unfold,

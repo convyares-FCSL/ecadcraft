@@ -83,10 +83,10 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
     h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
     h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
     show(&mut h, ListsView::Power);
-    // The switch sits at the head's left, just after the tabs, not among the actions at the right.
-    let tabs = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect().right()).fold(f32::MIN, f32::max);
+    // The switch sits at the head's left, just after its title, not among the actions at the right.
+    let main = h.state().shell.slots.expect("laid out").main;
     let switch = h.get_by_label(&format!("{}.current", ecad_app::power::list::MODE)).rect();
-    assert!(switch.left() > tabs && switch.left() - tabs < 3.0 * ecad_widgets::tokens::space::L, "the switch at {switch:?}, the tabs end at {tabs}");
+    assert!(switch.left() > main.left() && switch.right() < main.center().x, "the switch at {switch:?}, the main view {main:?}");
     h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
     h.run_steps(4);
     {
@@ -187,8 +187,9 @@ fn the_head_never_covers_the_tabs_or_the_switch_at_any_width() {
         for tab in [ListsView::Power, ListsView::Devices] {
             show(&mut h, tab);
             h.run_steps(4);
+            // The workspace's ribbon tabs pick the table.
             let mut keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
-            assert_eq!(keep.len(), ecad_app::workspace::frame::TABS.len(), "{width} {language}: every tab is drawn");
+            assert_eq!(keep.len(), h.state().shell_state().workspace.tabs().len(), "{width} {language}: every tab is drawn");
             if tab == ListsView::Power {
                 for seg in ["current", "heat"] {
                     keep.push(h.get_by_label(&format!("{}.{seg}", ecad_app::power::list::MODE)).rect());

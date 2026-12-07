@@ -191,6 +191,8 @@ pub fn show(ui: &mut Ui, state: &mut Showcase) {
                     keycap(ui, k);
                 }
             });
+            heading(ui, crate::i18n::t(ui.ctx(), "Ribbon"));
+            ribbon(ui);
             heading(ui, crate::i18n::t(ui.ctx(), "Rows"));
             let rows = [
                 (crate::i18n::t(ui.ctx(), "Group row"), RowSpec { kind: RowKind::Group, ..Default::default() }),
@@ -223,6 +225,40 @@ pub fn show(ui: &mut Ui, state: &mut Showcase) {
 pub const STATES: [&str; 6] = ["Editable", "Hover", "Focus", "Read-only", "Disabled", "Empty"];
 
 /// One cell of the component table: the state's caption over the component, a column wide.
+/// The ribbon's pieces in each state: a tab open, plain and hovered; a button plain, hovered, focused,
+/// lit, greyed, and in one row.
+fn ribbon(ui: &mut Ui) {
+    use crate::ribbon::{RibbonButton, RibbonTab};
+    let t = |ui: &Ui, s: &'static str| crate::i18n::t(ui.ctx(), s);
+    ui.horizontal(|ui| {
+        for (i, (label, on, look)) in
+            [(t(ui, "Schematic"), true, Look::Auto), (t(ui, "Pages"), false, Look::Auto), (t(ui, "Check"), false, Look::Hover)]
+                .into_iter()
+                .enumerate()
+        {
+            let tab = RibbonTab::new(label, on).look(look);
+            let (r, _) = ui.allocate_exact_size(vec2(tab.width(ui), crate::tokens::size::CONTROL_SMALL), Sense::hover());
+            tab.show_at(ui, r, ui.scope_id().with(("showcase.tab", i)));
+        }
+    });
+    ui.horizontal(|ui| {
+        let w = t(ui, "Wire");
+        let buttons = [
+            RibbonButton::new(Icon::WireBend, w).key(Some("W")),
+            RibbonButton::new(Icon::WireBend, w).key(Some("W")).look(Look::Hover),
+            RibbonButton::new(Icon::WireBend, w).key(Some("W")).look(Look::Focus),
+            RibbonButton::new(Icon::WireBend, w).key(Some("W")).on(true),
+            RibbonButton::new(Icon::Mirror, t(ui, "Mirror Y")).enabled(false),
+            RibbonButton::new(Icon::Rotate, t(ui, "Rotate")).key(Some("R")).one_row(true),
+        ];
+        for (i, b) in buttons.into_iter().enumerate() {
+            let h = if i == 5 { 32.0 } else { 56.0 };
+            let (r, _) = ui.allocate_exact_size(vec2(b.width(ui), h), Sense::hover());
+            b.show_at(ui, r, ui.scope_id().with(("showcase.button", i)));
+        }
+    });
+}
+
 fn cell(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.allocate_ui(vec2(COLUMN, crate::tokens::size::CONTROL), |ui| {
         ui.set_width(COLUMN);
@@ -522,10 +558,26 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             crate::table::Cell::Colour(vec![ecad_model::palette::Color::hex(0x2e7d32), ecad_model::palette::Color::hex(0xf9d825)], "GNYE".into()),
             crate::table::Cell::Toggle(false),
             crate::table::Cell::Toggle(true),
+            // A tick in a table (a channel's Not used).
+            crate::table::Cell::Check(false),
+            crate::table::Cell::Check(true),
             crate::table::Cell::Tree { depth: 1, open: Some(true), text: "-G01".into() },
             crate::table::Cell::Meter { value: 0.31, mark: 0.8 },
             crate::table::Cell::Meter { value: 0.86, mark: 0.8 },
             crate::table::Cell::Meter { value: 1.06, mark: 0.8 },
+            // A strip's terminals: the first (rail above), a PE one, a level of a multi-level position.
+            crate::table::Cell::Terminal(crate::table::TerminalCell { label: "1".into(), first: true, editable: true, ..Default::default() }),
+            crate::table::Cell::Terminal(crate::table::TerminalCell {
+                label: "PE".into(),
+                pe: Some((ecad_model::palette::Color::hex(0x2e7d32), ecad_model::palette::Color::hex(0xf9d825))),
+                ..Default::default()
+            }),
+            crate::table::Cell::Terminal(crate::table::TerminalCell {
+                label: "1.L".into(),
+                level: Some("1.1".into()),
+                joins_next: true,
+                ..Default::default()
+            }),
         ] {
             let (r, _) = ui.allocate_exact_size(vec2(space::XXL * 3.0, crate::tokens::size::CONTROL), Sense::hover());
             let _ = crate::table::cells::draw(ui, r, &cell, crate::table::Align::Left, false);
@@ -537,6 +589,64 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             crate::splitter::horizontal(ui, crate::i18n::t(ui.ctx(), "Splitter"))
         });
     });
+    // A table's group strip: the picker over it, then the tiles (a drawn one selected, one with more marks
+    // than it shows, one not drawn yet, a free place), between the paging arrows.
+    {
+        use crate::table::strip::{self, Arrows, GoKind, Mark, Pick, Tile};
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Group strip"));
+        let arrows = Arrows { earlier: crate::i18n::t(ui.ctx(), "Earlier"), later: crate::i18n::t(ui.ctx(), "Later") };
+        let picks = [
+            Pick { name: "pick.1".into(), title: "-A01".into(), kind: "CPU".into(), line: "+CAB1 \u{b7} 192.168.1.10".into() },
+            Pick { name: "pick.2".into(), title: "-A20".into(), kind: "IM".into(), line: "+FIELD".into() },
+        ];
+        let add = Pick { name: "pick.add".into(), title: crate::i18n::t(ui.ctx(), "Add").to_string(), ..Pick::default() };
+        let _ = strip::picker(ui, egui::Id::unique("ecad.showcase.picker"), &picks, Some(0), &add, true, arrows);
+        ui.add_space(space::S);
+        let tile = |name: &str, head: &str, title: &str, line: &str, kind: &str, marks: Vec<Mark>, go: Option<GoKind>| Tile {
+            name: name.into(),
+            head: head.into(),
+            title: title.into(),
+            lines: if line.is_empty() { Vec::new() } else { vec![line.into()] },
+            kind: kind.into(),
+            marks,
+            mark_name: format!("{name}.mark."),
+            go: go.map(|k| (name.to_string(), k)),
+            go_enabled: true,
+            dashed: title.is_empty(),
+            ..Tile::default()
+        };
+        let mut used = vec![Mark::On; 9];
+        used.extend([Mark::Soft, Mark::Alert]);
+        used.extend(vec![Mark::Off; 5]);
+        let tiles = [
+            tile("tile.1", "Slot 1", "-A02", "Outputs", "16 outputs, relay", used, Some(GoKind::GoTo)),
+            tile("tile.2", "Slot 2", "-A03", "Inputs", "32 inputs, 24 V", vec![Mark::Off; 32], Some(GoKind::Make)),
+            tile("tile.3", "Slot 3", "", "", "", Vec::new(), None),
+        ];
+        let _ = strip::show(ui, egui::Id::unique("ecad.showcase.strip"), &tiles, Some(0), 1, arrows);
+    }
+    ui.add_space(space::M);
+    // The pager of a list too long for its room, and the work-in-progress watermark over what has no data yet.
+    ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Pager"));
+        let id = egui::Id::unique("ecad.showcase.pager");
+        let mut page: usize = ui.data(|d| d.get_temp(id)).unwrap_or(0);
+        let range = format!("{}\u{2013}{} of 48", page * 10 + 1, (page * 10 + 10).min(48));
+        if crate::panel::pager(ui, &mut page, 5, "\u{2039} Prev", "Next \u{203a}", &range) {
+            ui.data_mut(|d| d.insert_temp(id, page));
+        }
+    });
+    {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Work in progress"));
+        let (r, _) = ui.allocate_exact_size(vec2(space::XXL * 12.0, space::XXL * 3.0), Sense::hover());
+        ui.painter().rect_stroke(
+            r,
+            crate::style::corner(crate::tokens::radius::CHIP),
+            egui::Stroke::new(crate::tokens::line::HAIRLINE_PX, crate::color(crate::SHELL.line)),
+            egui::StrokeKind::Inside,
+        );
+        crate::panel::wip_watermark(ui, r, "WIP", crate::i18n::t(ui.ctx(), "Work in progress"));
+    }
     ui.add_space(space::M);
     let mut open = true;
     let _ = crate::panel::section_header(ui, open, crate::i18n::t(ui.ctx(), "Section header"), "18.8 A \u{2265} 4 A");

@@ -203,8 +203,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     click(&mut h, panel::CHECKS_TAB);
     // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
     // Four wiring rows (-M01:PE's among them), the count of devices without a part number, two function
@@ -273,7 +272,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(h.state().cad.session.pending_window.is_none());
     h.run_steps(3);
     // Back to Lists ▸ Check list for the rows.
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     click(&mut h, &panel::row_label(&pe));
 

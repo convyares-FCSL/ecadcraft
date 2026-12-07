@@ -136,6 +136,13 @@ pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint
     ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show(ui)
 }
 
+/// [`input`] that is also one of a list: the chevron inside the box at its right, named `choose`.
+/// Returns the editor's response and the chevron's.
+pub(crate) fn input_choice(ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str), invalid: bool, choose: &str) -> (Response, Response) {
+    let (placeholder, hint, name) = field;
+    ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show_choice(ui, choose)
+}
+
 /// A segmented control as wide as the row (`ecad_widgets::prim::Segmented`). `enabled` false shows it
 /// read from the drawing (no clicks); `why` is its tooltip. Each segment is named
 /// `<name>.<its text in lower case>`. Returns the segment clicked, also the selected one.

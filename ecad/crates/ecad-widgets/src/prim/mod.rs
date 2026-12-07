@@ -32,7 +32,7 @@ pub use field::{Field, FieldKind, field};
 pub use kit::{
     Checkbox, GridRows, ListRow, PropertyGrid, Radio, SearchField, SectionHeader, SectionResponse, body, caption, heading, note, property_row,
 };
-pub use label::{Chip, ChipResponse, badge, chip, keycap, pill};
+pub use label::{Chip, ChipResponse, KeycapSize, badge, chip, keycap, keycap_width, paint_keycap, pill};
 pub use mark::{Mark, mark};
 pub use row::{RowKind, RowSpec, provisional, read_value, row};
 pub use segmented::{Segmented, SegmentedResponse, segmented};

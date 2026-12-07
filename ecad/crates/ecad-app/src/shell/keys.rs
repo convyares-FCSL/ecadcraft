@@ -1,6 +1,6 @@
 //! The shell's keys: the tool group keys V D T W C
 //! (only some groups keep a key), `]` (collapse or expand the inspector),
-//! Ctrl+1–4, Ctrl+K, Ctrl+/, PgUp/PgDn, F, Alt+Left/Right and Esc; and, from the action table
+//! Ctrl+1 to Ctrl+9 (the workspaces), Ctrl+K, Ctrl+/, PgUp/PgDn, F, Alt+Left/Right and Esc; and, from the action table
 //! ([`crate::commands::actions`]), Del, F2, R, X, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+Z and
 //! Ctrl+Y. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
 //! CADCraft would step its drawings with them, and the page window shows only the page picked.
@@ -44,15 +44,34 @@ pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
     cadcraft_ui_egui::framework::take_escape(ctx)
 }
 
+/// The function keys that work everywhere, Home included, taken before the drawing engine sees them
+/// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
+/// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD).
+pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
+    let take = |k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, k)));
+    if take(Key::F12) && t.project_open() {
+        let shown = t.home_shown();
+        t.set_home(!shown);
+    }
+    if take(Key::F10) && t.project_open() {
+        t.set_home(false);
+        let open = t.agent_panel_open();
+        t.set_agent_panel(!open);
+    }
+    if take(Key::F1) {
+        t.open_help();
+    }
+}
+
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     let typing = cadcraft_ui_egui::framework::widget_has_keyboard(ctx);
     let take = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
-    for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4].into_iter().enumerate() {
+    for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9].into_iter().enumerate() {
         if take(Modifiers::COMMAND, k)
             && let Some(w) = Workspace::from_index(i)
         {
-            t.set_workspace(w);
+            t.choose_workspace(w);
         }
     }
     if take(Modifiers::COMMAND, Key::Slash) {
@@ -85,7 +104,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         b.keys(ctx);
         return;
     }
-    let draw = t.shell.state.workspace == Workspace::Draw;
+    let draw = t.shell.state.workspace.shows_page(t.shell.state.tab());
     if draw && take(Modifiers::NONE, Key::PageUp) {
         t.step_page(false);
     }

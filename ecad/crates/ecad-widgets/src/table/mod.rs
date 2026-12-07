@@ -24,7 +24,7 @@ pub(crate) mod view_model;
 
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
-pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width, Words};
+pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, TableSource, TerminalCell, Width, Words};
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
 
@@ -121,6 +121,11 @@ pub struct Table<K: Ord> {
     /// Captions over runs of columns (the terminal plan: inside | the strip | outside),
     /// drawn in a band above the column titles: the caption and its first and last column.
     pub bands: Vec<Band>,
+    /// The column chooser is open: a tick per column, which ones the table shows. Opened from the
+    /// ribbon's Columns or a right-click on a column title; what is hidden is remembered per person.
+    pub columns_open: bool,
+    /// The Columns button at the header row's right end, as last drawn: the chooser drops from it.
+    chooser_button: Option<Rect>,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -132,6 +137,65 @@ pub struct Band {
 }
 
 impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
+    /// The columns the person hid, kept per table across sessions.
+    fn hidden(&self, ctx: &egui::Context) -> Vec<u16> {
+        ctx.data_mut(|d| d.get_persisted::<Vec<u16>>(self.id.with("hidden"))).unwrap_or_default()
+    }
+
+    /// The column chooser, dropping from the Columns button at the header row's right end: a tick
+    /// per titled column; at least one stays shown. Closes with Esc, a click outside, Done or the
+    /// button again.
+    fn chooser<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, area: Rect) {
+        let s = crate::SHELL;
+        let key = self.id.with("hidden");
+        let mut hidden = self.hidden(ui.ctx());
+        let titled: Vec<&Column> = src.columns().iter().filter(|c| !c.title.is_empty()).collect();
+        let shown = titled.iter().filter(|c| !hidden.contains(&c.id.0)).count();
+        let name = crate::i18n::t(ui.ctx(), "Columns");
+        let resp = egui::Area::new(self.id.with("chooser"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::RIGHT_TOP)
+            .fixed_pos(self.chooser_button.map_or(pos2(area.right() - space::S, area.top() + space::S), |b| pos2(b.right(), b.bottom() + space::XS)))
+            .show(ui.ctx(), |ui| {
+                egui::Frame::NONE
+                    .fill(color(s.panel))
+                    .stroke(Stroke::new(line::HAIRLINE_PX, color(s.line_strong)))
+                    .corner_radius(crate::style::corner(crate::tokens::radius::TILE))
+                    .inner_margin(space::M)
+                    .show(ui, |ui| {
+                        ui.set_min_width(space::XXL * 5.0);
+                        ui.label(egui::RichText::new(name).strong().color(color(s.text)));
+                        ui.add_space(space::XS);
+                        for c in &titled {
+                            let mut on = !hidden.contains(&c.id.0);
+                            let last = on && shown <= 1;
+                            let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { c.title } else { c.long });
+                            if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
+                                if on {
+                                    hidden.retain(|h| *h != c.id.0);
+                                } else {
+                                    hidden.push(c.id.0);
+                                }
+                                ui.data_mut(|d| d.insert_persisted(key, hidden.clone()));
+                            }
+                        }
+                        ui.add_space(space::XS);
+                        if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Done")).small()).clicked() {
+                            self.columns_open = false;
+                        }
+                    });
+            })
+            .response;
+        resp.widget_info(|| WidgetInfo::labeled(Role::Dialog, true, name));
+        // A press outside it closes it (not one on its own Columns button, which toggles it).
+        let on_button = |p: egui::Pos2| self.chooser_button.is_some_and(|b| b.contains(p));
+        let clicked_out =
+            ui.input(|i| i.pointer.any_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| !resp.rect.contains(p) && !on_button(p));
+        if clicked_out || ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.columns_open = false;
+        }
+    }
+
     /// A table; `salt` keeps its id apart from other tables'.
     pub fn new(salt: &'static str, name: &'static str) -> Self {
         Self {
@@ -151,6 +215,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             now: 0.0,
             rows_drawn: 0,
             bands: Vec::new(),
+            columns_open: false,
+            chooser_button: None,
         }
     }
 
@@ -222,6 +288,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     pub fn start_edit<S: TableSource<Key = K>>(&mut self, src: &S, key: K, col: ColumnId) -> bool {
         let set = src.columns().iter().any(|c| c.id == col && c.is_set());
         match src.cell(key, col) {
+            Cell::Terminal(t) if set && t.editable => {
+                self.edit = Some(CellEdit::new(key, col, t.label));
+                self.refusal = None;
+                self.cursor_col = Some(col);
+                true
+            }
             Cell::Input(v) if set => {
                 self.edit = Some(CellEdit::new(key, col, v));
                 self.refusal = None;
@@ -246,7 +318,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 if n == start && pos <= after {
                     continue;
                 }
-                if matches!(src.cell(*k, c.id), Cell::Input(_)) {
+                if matches!(src.cell(*k, c.id), Cell::Input(_)) || matches!(src.cell(*k, c.id), Cell::Terminal(t) if t.editable) {
                     return Some((*k, c.id));
                 }
             }
@@ -330,9 +402,21 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The source's filter chips, as the toolbar draws them.
     pub fn chip_row<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S) {
+        if src.chips().is_empty() {
+            return;
+        }
+        // All first: on while no chip filters, and a click takes every chip off.
+        let all = format!("{} {}", crate::i18n::t(ui.ctx(), "All"), self.view.row_count());
+        if Chip::new(&all).selected(!self.view.any_chip()).show(ui).response.clicked() {
+            for i in 0..src.chips().len() {
+                self.view.set_chip(src, i, false);
+            }
+        }
+        // Each chip says how many rows it holds.
         for (i, chip) in src.chips().iter().enumerate() {
             let on = self.view.chip_on(i);
-            if Chip::new(crate::i18n::t(ui.ctx(), chip)).selected(on).show(ui).response.clicked() {
+            let words = format!("{} {}", crate::i18n::t(ui.ctx(), chip), self.view.chip_count(i));
+            if Chip::new(&words).selected(on).show(ui).response.clicked() {
                 self.view.set_chip(src, i, !on);
             }
         }
@@ -421,6 +505,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
         // The table keeps keyboard focus between clicks (Tab and the arrows stay with it).
         let area = ui.available_rect_before_wrap();
+        if self.columns_open {
+            self.chooser(ui, src, area);
+        }
         let focus = ui.interact(area, self.id, Sense::focusable_noninteractive());
         let focused = focus.has_focus();
         if focused {
@@ -452,7 +539,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
         let s = crate::SHELL;
-        let cols = src.columns().to_vec();
+        // The columns the person shows (the chooser hides the others); widths are kept per set shown.
+        let hidden = self.hidden(ui.ctx());
+        let cols: Vec<Column> = src.columns().iter().filter(|c| !hidden.contains(&c.id.0)).cloned().collect();
         // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
         // so a longer heading in another language is not cut off.
         let heading = |c: &Column| {
@@ -463,7 +552,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut builder = egui_extras::TableBuilder::new(ui)
-            .id_salt(self.id)
+            .id_salt((self.id, &hidden))
             .striped(false)
             .resizable(true)
             .auto_shrink([false, false])
@@ -473,7 +562,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
                 Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
-                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).clip(true),
+                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(true).clip(true),
             });
         }
         if let Some(k) = self.scroll_to.take()
@@ -483,6 +572,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         let sort = self.view.sort();
         let mut sort_click = None;
+        let mut open_chooser = false;
+        let mut close_chooser = false;
+        let mut button_at: Option<Rect> = None;
+        let open_now = self.columns_open;
+        let last_col = cols.len().saturating_sub(1);
         // Band captions over runs of columns, in a row above the titles.
         let pos = |id: ColumnId| cols.iter().position(|c| c.id == id);
         let bands: Vec<(&'static str, usize, usize)> =
@@ -512,7 +606,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                     }
                     let rect = Rect::from_min_max(pos2(full.left(), full.bottom() - size::ROW_TABLE), full.max);
                     let title = crate::i18n::t(ui.ctx(), c.title);
-                    let r = ui.interact(rect, self.id.with(("head", c.id)), if c.sortable { Sense::click() } else { Sense::hover() });
+                    let r = ui.interact(rect, self.id.with(("head", c.id)), Sense::click());
+                    if r.secondary_clicked() {
+                        open_chooser = true;
+                    }
                     r.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, title));
                     let ink = if r.hovered() && c.sortable { s.text } else { s.text_2 };
                     let arrow = sort.filter(|(id, _)| *id == c.id).map(|(_, d)| d);
@@ -537,9 +634,36 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                     if r.clicked() {
                         sort_click = Some(c.id);
                     }
+                    // The Columns button in the header row's free end (the last column's right).
+                    if ci == last_col {
+                        let b = Rect::from_center_size(
+                            pos2(rect.right() - space::M - size::ICON / 2.0, rect.center().y),
+                            vec2(size::ICON + space::S, size::ICON + space::S),
+                        );
+                        let name = crate::i18n::t(ui.ctx(), "Columns");
+                        let br = ui.interact(b, self.id.with("columns.button"), Sense::click());
+                        br.widget_info(|| WidgetInfo::selected(Role::Button, true, open_now, name));
+                        if br.hovered() || open_now {
+                            ui.painter().rect_filled(
+                                b,
+                                crate::style::corner(crate::tokens::radius::BUTTON),
+                                color(if open_now { s.active } else { s.hover }),
+                            );
+                        }
+                        icons::paint(ui.painter(), b.shrink(space::XS), Icon::Table, color(if br.hovered() || open_now { s.text } else { s.text_3 }));
+                        let br = br.on_hover_text(name);
+                        if br.clicked() {
+                            open_chooser = !open_now;
+                            if open_now {
+                                close_chooser = true;
+                            }
+                        }
+                        button_at = Some(b);
+                    }
                 });
             }
         });
+        self.chooser_button = button_at;
         let rows = self.view.rows();
         let grouped = self.view.group_by().is_some();
         let mut drawn = 0usize;
@@ -558,31 +682,68 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 let Some(r) = rows.get(row.index()) else { return };
                 match r {
                     Row::Group { label, count, open } => {
+                        let name = if label.is_empty() { "(none)" } else { label.as_str() };
+                        // A source that says more about its group gives a title, words and a summary.
+                        let head = src.group_head(label);
+                        let text = match &head {
+                            Some(h) => [h.title.as_str(), h.words.as_str(), h.right.as_str()]
+                                .iter()
+                                .filter(|t| !t.is_empty())
+                                .copied()
+                                .collect::<Vec<_>>()
+                                .join(" \u{b7} "),
+                            None => format!("{name} \u{b7} {count}"),
+                        };
+                        // Each column paints its own slice of the one header line (a column cannot paint
+                        // past its own clip), so a long header runs across the row.
+                        let mut start: Option<f32> = None;
                         for (i, _) in cols.iter().enumerate() {
                             row.col(|ui| {
                                 let rect = ui.max_rect();
                                 ui.painter().rect_filled(rect, 0.0, color(s.raised));
+                                let x0 = *start.get_or_insert(rect.left());
+                                let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
+                                let icon = Rect::from_center_size(
+                                    pos2(full.left() + space::M + size::ICON / 2.0, rect.center().y),
+                                    vec2(size::ICON, size::ICON),
+                                );
                                 if i == 0 {
-                                    let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
-                                    let name = if label.is_empty() { "(none)" } else { label.as_str() };
-                                    let text = format!("{name} ({count})");
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("group", label.as_str())));
                                     let o = *open;
                                     resp.widget_info(|| WidgetInfo::selected(Role::Button, true, o, &text));
-                                    let icon = Rect::from_center_size(
-                                        pos2(rect.left() + space::M + size::ICON / 2.0, rect.center().y),
-                                        vec2(size::ICON, size::ICON),
-                                    );
                                     icons::paint(ui.painter(), icon, if *open { Icon::ChevronDown } else { Icon::ChevronRight }, color(s.text_2));
-                                    let g = cells::fitted(ui, &text, ui_type::CAPTION, color(s.text_2), total - size::ICON - 3.0 * space::M);
-                                    let gy = g.size().y;
-                                    ui.painter().with_clip_rect(full).galley(
-                                        pos2(icon.right() + space::S, rect.center().y - gy / 2.0),
-                                        g,
-                                        color(s.text_2),
-                                    );
                                     if resp.clicked() {
                                         toggle = Some(label.clone());
+                                    }
+                                }
+                                let painter = ui.painter();
+                                match &head {
+                                    Some(h) => {
+                                        // The title in bold, its words after it, the summary at the right.
+                                        let mut x = icon.right() + space::S;
+                                        for (t, style, ink) in [(&h.title, ui_type::BODY_EMPHASIS, s.text), (&h.words, ui_type::BODY, s.text_2)] {
+                                            if t.is_empty() {
+                                                continue;
+                                            }
+                                            let g = cells::fitted(ui, t, style, color(ink), (full.right() - x - space::M).max(0.0));
+                                            let w = g.size().x;
+                                            painter.galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(ink));
+                                            x += w + space::L;
+                                        }
+                                        if !h.right.is_empty() {
+                                            let g =
+                                                cells::fitted(ui, &h.right, ui_type::SMALL, color(s.text_3), (full.right() - x - space::L).max(0.0));
+                                            painter.galley(
+                                                pos2(full.right() - space::L - g.size().x, rect.center().y - g.size().y / 2.0),
+                                                g,
+                                                color(s.text_3),
+                                            );
+                                        }
+                                    }
+                                    None => {
+                                        let g = cells::fitted(ui, &text, ui_type::CAPTION, color(s.text_2), total - size::ICON - 3.0 * space::M);
+                                        let gy = g.size().y;
+                                        painter.galley(pos2(icon.right() + space::S, rect.center().y - gy / 2.0), g, color(s.text_2));
                                     }
                                 }
                             });
@@ -696,6 +857,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         });
         self.rows_drawn = drawn;
 
+        if open_chooser {
+            self.columns_open = true;
+        }
+        if close_chooser {
+            self.columns_open = false;
+        }
         if let Some(c) = sort_click {
             let next = match sort {
                 Some((id, Dir::Asc)) if id == c => Some((c, Dir::Desc)),

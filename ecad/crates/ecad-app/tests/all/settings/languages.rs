@@ -102,7 +102,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         }
         h.hover_at(egui::pos2(900.0, 500.0));
         h.run_steps(2);
-        h.get_by_label(&shown(ecad_app::shell::top_bar::PROJECT_MENU)).click();
+        h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
         h.run_steps(3);
         seen.push(("project menu", english_left(&mut h, language)));
         h.state_mut().open_new_page_picker(None, false, None, None);

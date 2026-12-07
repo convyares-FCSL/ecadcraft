@@ -70,6 +70,7 @@ use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use crate::shell::Slots;
 use crate::shell::app::App;
+use crate::shell::cards::Card;
 use crate::shell::state::RightTab;
 
 /// The widest a value box in the Properties panel grows.
@@ -112,8 +113,7 @@ impl App {
     /// The header's Row button: Project ▸ Devices with the device's row selected.
     pub fn show_device_row(&mut self, c: ecad_model::DeviceId) {
         self.panel.devices.selected = Some(c);
-        self.shell.lists = crate::shell::ListsView::Devices;
-        self.set_workspace(crate::shell::Workspace::Lists);
+        self.show_list(crate::shell::ListsView::Devices);
     }
 }
 
@@ -138,7 +138,8 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
         return (d.tag.clone(), sub.join(" \u{b7} "), d.component);
     }
     if let Some(p) = &insp.page_words {
-        return (tr!("inspector.page_p", p = p.0.to_string()), p.1.clone(), None);
+        let title = tr!("inspector.page_number_title", p = crate::shell::left::two_digits(&p.0), title = p.1.clone());
+        return (title, tr!("inspector.nothing_selected").to_string(), None);
     }
     match sh.view.sections.first() {
         Some(s) => (s.title.trim_start_matches(tr!("inspector.ecad")).to_string(), String::new(), None),
@@ -146,23 +147,53 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
     }
 }
 
-/// Draw the right panel (or its rail, or the Text panel over it).
+/// Draw the inspector: Page, Layout and Checks as floating cards, each in its own layer wherever it
+/// sits ([`crate::shell::cards`]); the open one shows Properties (or the Text panel over it) under its
+/// header. The Agent tab opens in Page's card.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    let s = ecad_widgets::SHELL;
-    // The rail, always shown at the right edge (the strip's mirror).
-    crate::shell::fill(ui, slots.rail, s.panel);
-    ui.painter().vline(
-        slots.rail.left() + 0.5,
-        slots.rail.y_range(),
-        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
-    );
-    rail(t, ui, slots.rail, !slots.right_rail);
-    if slots.right_rail {
-        return;
+    let open = !slots.right_rail && slots.right.height() > 0.0;
+    let shown = if t.shell.state.right_tab == RightTab::Agent { RightTab::Device } else { t.shell.state.right_tab };
+    let problems = t.checks_count().0;
+    let mut pick = None;
+    for tab in RightTab::ALL {
+        let body = (open && tab == shown).then_some(slots.right);
+        // Beside a table the one card is Properties.
+        let name = match tab {
+            RightTab::Device
+                if t.table_shown().is_some()
+                    || t.potentials_shown()
+                    || t.panels_shown()
+                    || t.structure_shown()
+                    || t.revisions_shown()
+                    || t.shell.state.workspace == crate::shell::Workspace::Library =>
+            {
+                tr!("commands.actions.properties").to_string()
+            }
+            RightTab::Device if t.shell.state.right_tab == RightTab::Agent => crate::text::label(crate::agent::panel::TITLE).to_string(),
+            RightTab::Device => shows_word(t).to_string(),
+            _ => tab.label().to_string(),
+        };
+        let summary = if tab == RightTab::Checks && problems > 0 { problems.to_string() } else { String::new() };
+        // The header's name for tests and screen readers, as the rail's buttons had.
+        let label = rail_label(tab);
+        let head = crate::shell::left::CardHead { card: Card::of_right(tab), name: &name, summary: &summary, label: Some(&label), items: Vec::new() };
+        if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, _| body_of(t, ui, slots)) {
+            pick = Some(tab);
+        }
     }
-    let rect = slots.right;
-    crate::shell::fill(ui, rect, s.panel);
-    ui.painter().vline(rect.left() + 0.5, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    if let Some(tab) = pick {
+        t.toggle_inspector(tab);
+    }
+}
+
+/// The open card's body: Properties, the Text panel, the Agent panel, or the Library's details.
+fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
+    let s = ecad_widgets::SHELL;
+    // What the open card's content asks for; views that do not say take the room there is.
+    let card = Card::of_right(t.shell.state.right_tab).index();
+    t.shell.state.card_want[card] = 0.0;
+    let mut content_h = None;
+    let rect = slots.right.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
     if t.shell.state.text_panel {
         crate::shell::text_panel::show(t, ui, rect);
         return;
@@ -174,27 +205,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
-        let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
-        let collapse = crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::XS)), "ecad.shell.right.head", |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(crate::text::label(LIBRARY_TITLE))
-                        .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE))
-                        .color(ecad_widgets::color(s.text)),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, crate::text::label(COLLAPSE)))
-                        .on_hover_text(tr!("inspector.collapse"))
-                        .clicked()
-                })
-                .inner
-            })
-            .inner
-        });
-        if collapse {
-            t.shell.state.right_collapsed = true;
-        }
-        let body = Rect::from_min_max(pos2(rect.left() + space::L, head.bottom()), pos2(rect.right() - space::M, rect.bottom()));
+        // The card's own head says Properties: the body is the picked symbol or title block item.
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
         crate::shell::in_rect(ui, body, crate::library::details::DETAILS, |ui| {
             egui::ScrollArea::vertical().id_salt("library.details.scroll").auto_shrink([false, false]).show(ui, |ui| t.library_right(ui));
         });
@@ -202,7 +214,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
     // Project workspace: the selected row with its own head, its
     // properties and its own checks (`lists::detail`); the Checks tab stays the check list.
-    if t.shell.state.workspace == crate::shell::Workspace::Lists && t.shell.state.right_tab != RightTab::Checks {
+    // A panel layout page with nothing selected shows its enclosure the same way.
+    let enclosure_page = t.shell.state.right_tab == RightTab::Device && t.sync_panel_page_enclosure();
+    if (t.table_shown().is_some() || t.potentials_shown() || t.panels_shown() || t.structure_shown() || t.revisions_shown() || enclosure_page)
+        && t.shell.state.right_tab != RightTab::Checks
+    {
         // The inspector keeps following the page's selection meanwhile.
         if t.project_open() {
             sync(t);
@@ -265,7 +281,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
     // The header: what is selected, its Row button and collapse.
-    let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
+    // Layout follows the Page card, which names what is shown: no second header.
+    let head_h = if t.shell.state.right_tab == RightTab::Layout && placing.is_none() && generated.is_none() { 0.0 } else { HEAD_H };
+    let head = Rect::from_min_size(rect.min, vec2(rect.width(), head_h));
     let (title, sub, device) = match &placing {
         Some(p) => {
             let (title, sub) = p.head();
@@ -290,10 +308,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         },
     };
     let accent = placing.is_some();
-    let (collapse, row) = crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "ecad.shell.right.head", |ui| {
-        header(ui, &title, &sub, device.is_some(), accent)
-    });
-    ui.painter().hline(rect.x_range(), head.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    let mut row = false;
+    if head_h > 0.0 {
+        row = crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "ecad.shell.right.head", |ui| {
+            header(ui, &title, &sub, device.is_some(), accent)
+        });
+        ui.painter().hline(
+            rect.x_range(),
+            head.bottom() - 0.5,
+            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+        );
+    }
     let body = Rect::from_min_max(pos2(rect.left() + space::L, head.bottom()), pos2(rect.right() - space::L, rect.bottom()));
     let full = rect.x_range();
     let mut acts = Vec::new();
@@ -301,32 +326,47 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     match t.shell.state.right_tab {
         _ if generated.is_some() => {
             if let Some(v) = &generated {
-                crate::shell::in_rect(ui, body, "ecad.shell.right.page", |ui| {
-                    egui::ScrollArea::vertical().id_salt("ecad.shell.right.page.scroll").auto_shrink([false, false]).show(ui, |ui| {
-                        page::show(t, ui, v, writable, full);
-                        ui.add_space(space::XL);
-                    });
-                });
+                content_h = Some(crate::shell::in_rect(ui, body, "ecad.shell.right.page", |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("ecad.shell.right.page.scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            page::show(t, ui, v, writable, full);
+                            ui.add_space(space::XL);
+                        })
+                        .content_size
+                        .y
+                }));
             }
         }
         _ if panel_view.is_some() => {
             if let Some(v) = &panel_view {
-                crate::shell::in_rect(ui, body, "ecad.shell.right.panel", |ui| {
-                    egui::ScrollArea::vertical().id_salt("ecad.shell.right.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
-                        panel_page::show(t, ui, v, writable, full);
-                        ui.add_space(space::XL);
-                    });
-                });
+                content_h = Some(crate::shell::in_rect(ui, body, "ecad.shell.right.panel", |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("ecad.shell.right.panel.scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            panel_page::show(t, ui, v, writable, full);
+                            ui.add_space(space::XL);
+                        })
+                        .content_size
+                        .y
+                }));
             }
         }
         _ if underlay_view.is_some() => {
             if let Some(v) = &underlay_view {
-                crate::shell::in_rect(ui, body, "ecad.shell.right.underlay", |ui| {
-                    egui::ScrollArea::vertical().id_salt("ecad.shell.right.underlay.scroll").auto_shrink([false, false]).show(ui, |ui| {
-                        underlay_page::show(t, ui, v, writable, full);
-                        ui.add_space(space::XL);
-                    });
-                });
+                content_h = Some(crate::shell::in_rect(ui, body, "ecad.shell.right.underlay", |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("ecad.shell.right.underlay.scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            underlay_page::show(t, ui, v, writable, full);
+                            ui.add_space(space::XL);
+                        })
+                        .content_size
+                        .y
+                }));
             }
         }
         RightTab::Checks => {
@@ -347,29 +387,34 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         tab => {
             let mut cx =
                 Cx { sh: &mut sh, insp: &mut t.settings.inspector, checks: t.panel.checks.rows(), writable, fixes, full, panel_out: Vec::new() };
-            crate::shell::in_rect(ui, body, "ecad.shell.right.body", |ui| {
-                egui::ScrollArea::vertical().id_salt(("ecad.shell.right.scroll", tab.label())).auto_shrink([false, false]).show(ui, |ui| {
-                    if let Some(p) = &placing {
-                        placing_view::show(ui, &mut cx, p, &standard);
-                    } else if slash {
-                        slash_pick = slash_picker::show(ui, &picker);
-                    } else if tab == RightTab::Layout {
-                        layout_tab::show(ui, &mut cx, &mut acts);
-                    } else {
-                        device::show(ui, &mut cx, &mut acts);
-                    }
-                    ui.add_space(space::XL);
-                });
-            });
+            content_h = Some(crate::shell::in_rect(ui, body, "ecad.shell.right.body", |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt(("ecad.shell.right.scroll", tab.label()))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if let Some(p) = &placing {
+                            placing_view::show(ui, &mut cx, p, &standard);
+                        } else if slash {
+                            slash_pick = slash_picker::show(ui, &picker);
+                        } else if tab == RightTab::Layout {
+                            layout_tab::show(ui, &mut cx, &mut acts);
+                        } else {
+                            device::show(ui, &mut cx, &mut acts);
+                        }
+                        ui.add_space(space::XL);
+                    })
+                    .content_size
+                    .y
+            }));
             panel_acts = std::mem::take(&mut cx.panel_out);
         }
     }
     drop(sh);
+    if let Some(h) = content_h {
+        t.shell.state.card_want[card] = head_h + h;
+    }
     if let Some(i) = slash_pick {
         t.slash_pick(i);
-    }
-    if collapse {
-        t.shell.state.right_collapsed = true;
     }
     if row && let Some(c) = device {
         t.show_device_row(c);
@@ -382,13 +427,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
 }
 
-/// The header: the tag (or what is selected) and its words; the Row button and collapse at the
-/// right; `accent` draws the title in the accent colour (a device not placed yet). Returns
-/// (collapse, row) pressed.
-fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) -> (bool, bool) {
-    let mut out = (false, false);
+/// The header: the tag (or what is selected) and its words, and a device's Row button at the right;
+/// `accent` draws the title in the accent colour (a device not placed yet). The card's chevron and
+/// "…" menu close it. Returns whether Row was pressed.
+fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) -> bool {
+    let mut out = false;
     ui.horizontal_top(|ui| {
-        let right_w = if row { 96.0 } else { 36.0 };
+        let right_w = if row { 64.0 } else { 0.0 };
         let text_w = (ui.available_width() - right_w).max(60.0);
         ui.vertical(|ui| {
             ui.set_width(text_w);
@@ -400,18 +445,14 @@ fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) ->
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEAD_SUB));
             }
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            out.0 = ui
-                .add(ecad_widgets::prim::IconButton::new(Icon::Collapse, crate::text::label(COLLAPSE)))
-                .on_hover_text(tr!("inspector.collapse"))
-                .clicked();
-            if row {
+        if row {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 let b = ui
                     .add(ecad_widgets::prim::Button::new(crate::text::label(ROW)).small())
                     .on_hover_text(tr!("inspector.open_its_row_in_project_devices"));
-                out.1 = b.clicked();
-            }
-        });
+                out = b.clicked();
+            });
+        }
     });
     out
 }
@@ -423,7 +464,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
     // In the Project workspace the panel shows the
     // selected row of the tab shown: `Cable` on Cables, `Wire` on Wires, `Device` on Devices,
     // else `Properties`.
-    if t.shell.state.workspace == crate::shell::Workspace::Lists {
+    if t.table_shown().is_some() {
         return match t.shell.lists {
             crate::shell::ListsView::Cables => tr!("cables.list.cable"),
             crate::shell::ListsView::Wires => tr!("cables.list.wire"),
@@ -447,64 +488,6 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => RightTab::Device.label(),
-    }
-}
-
-/// The collapsed rail: one labelled button per tab, each with a ‹ mark; Checks carries a dot
-/// when there are problems. A press expands the panel on that tab.
-fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
-    let s = ecad_widgets::SHELL;
-    let problems = t.checks_count().0 > 0;
-    let bw = crate::shell::tool_strip::button_width(rect.width());
-    let x = rect.center().x - bw / 2.0;
-    let mut y = rect.top() + space::S;
-    let mut pick = None;
-    // The Agent tab joins the rail while agent access is on, a finished session's record is kept,
-    // or the panel is open (the agent icon opens it in every state).
-    let agent = t.agent.tab_shown() || (open && t.shell.state.right_tab == RightTab::Agent);
-    let tabs = RightTab::ALL.into_iter().chain(agent.then_some(RightTab::Agent));
-    for tab in tabs {
-        let r = Rect::from_min_size(pos2(x, y), vec2(bw, size::TOOL_BUTTON));
-        y += size::TOOL_BUTTON + 2.0;
-        // Lit while the inspector is open on it, as the strip's open panel button.
-        let on = open && tab == t.shell.state.right_tab;
-        let resp = crate::shell::bar::hit(ui, r, &rail_label(tab), on, false, true);
-        let ink = if resp.hovered() || on { ecad_widgets::color(s.text) } else { ecad_widgets::color(s.text_2) };
-        let icon = match tab {
-            RightTab::Device => Icon::Place,
-            RightTab::Layout => Icon::Rotate,
-            RightTab::Checks => Icon::Checks,
-            RightTab::Agent => Icon::Agent,
-        };
-        let icon_rect = Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
-        ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, if on { ecad_widgets::color(s.accent_text) } else { ink });
-        let word = if tab == RightTab::Device { shows_word(t) } else { tab.label() };
-        ui.painter().text(
-            pos2(r.center().x, r.bottom() - 9.0),
-            egui::Align2::CENTER_CENTER,
-            word,
-            crate::shell::tool_strip::label_font(ui, word, r.width()),
-            ink,
-        );
-        let mark = Rect::from_center_size(
-            pos2(r.left() + ecad_widgets::tokens::space::XS, icon_rect.center().y),
-            egui::Vec2::splat(ecad_widgets::tokens::space::M),
-        );
-        // ‹ opens towards the canvas; › while open (the strip's marks, mirrored).
-        let chevron = if on { Icon::ChevronRight } else { Icon::ChevronLeft };
-        ecad_widgets::icons::paint(ui.painter(), mark, chevron, ecad_widgets::color(s.text_3));
-        if tab == RightTab::Checks && problems {
-            ui.painter().circle_filled(pos2(icon_rect.right() + 2.0, icon_rect.top() + 1.0), 3.5, ecad_widgets::color(s.error));
-        }
-        if tab == RightTab::Agent {
-            crate::agent::controls::paint_mark(ui, icon_rect, &t.agent.state(), t.agent_mark_phase(ui.ctx()));
-        }
-        if resp.clicked() {
-            pick = Some(tab);
-        }
-    }
-    if let Some(tab) = pick {
-        t.toggle_inspector(tab);
     }
 }
 

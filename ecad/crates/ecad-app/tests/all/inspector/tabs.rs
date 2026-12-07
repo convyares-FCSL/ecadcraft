@@ -73,6 +73,9 @@ fn select_coil(h: &mut H, tab: RightTab) {
 #[test]
 fn the_device_tab_has_its_header_status_and_folding_sections() {
     let (mut h, dir, _one) = harness(None);
+    // Tall enough that Properties shows Where it is drawn without scrolling.
+    h.set_size(eframe::egui::vec2(1920.0, 1300.0));
+    h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
     let d = h.state().settings.inspector.device.clone().expect("the device's details");
     assert_eq!(d.tag, "-K01");
@@ -109,7 +112,7 @@ fn the_device_tab_has_its_header_status_and_folding_sections() {
     // Row opens the device's row in Project ▸ Devices.
     h.get_by_label(inspector::ROW).click();
     h.run_steps(3);
-    assert_eq!(h.state().shell_state().workspace, ecad_app::shell::Workspace::Lists);
+    assert_eq!(h.state().shell_state().workspace, ecad_app::shell::Workspace::Devices);
     assert_eq!(h.state().panel.devices.selected, d.component);
     let _ = std::fs::remove_dir_all(&dir);
 }

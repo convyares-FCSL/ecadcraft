@@ -157,6 +157,9 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
         Aspect::Location => tr!("settings.designations.locations"),
     };
     ui.horizontal(|ui| {
+        // A wide row of the list above must not push Add out of view: the row ends inside what is shown.
+        let room = ui.clip_rect().right() - ui.cursor().left() - 2.0 * space::L;
+        ui.set_max_width(room.max(0.0).min(ui.available_width()));
         ui.label(egui::RichText::new(title).strong().color(ecad_widgets::color(ecad_widgets::SHELL.text)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(tr!("settings.designations.add")).small());

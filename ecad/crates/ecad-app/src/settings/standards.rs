@@ -514,6 +514,9 @@ fn standard_cards(ui: &mut egui::Ui) {
 }
 
 fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
+    // The same head as Properties has beside every table.
+    ui.label(RichText::new(tr!("commands.actions.properties")).font(bar::font(ui, ui_type::BODY_EMPHASIS)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
+    ui.separator();
     let Some(row) = t.settings.standards.focus else {
         ecad_widgets::prim::read_value(ui, tr!("settings.standards.choose_a_default_to_see_where"));
         return;
@@ -526,10 +529,15 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         v.edit_for = Some(row);
         v.error = None;
     }
-    ui.label(RichText::new(crate::text::label(entry.label)).strong());
-    ui.label(RichText::new(entry.key).monospace().small());
-    ui.label(RichText::new(crate::text::label(entry.group)).small());
+    ui.label(RichText::new(crate::text::label(entry.label)).font(bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
+    ui.label(
+        RichText::new(crate::workspace::detail::kind_line(crate::text::label("Default"), &[crate::text::label(entry.group), entry.key]))
+            .font(bar::font(ui, ui_type::SMALL))
+            .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+    );
     ui.add_space(ecad_widgets::tokens::space::M);
+    ui.label(RichText::new(crate::text::label("Where its value comes from")).font(bar::font(ui, ui_type::BODY_EMPHASIS)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
+    ui.add_space(ecad_widgets::tokens::space::S);
     // The chain, broadest first, the level in use marked.
     egui::Grid::new("ecad.standards.chain").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
         for (s, val) in &d.chain {

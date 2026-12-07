@@ -34,6 +34,11 @@ pub(crate) const OUTLINE_MM: f32 = 0.6;
 /// Its dashes and gaps, mm.
 const DASH_MM: f32 = 1.5;
 const GAP_MM: f32 = 1.0;
+/// The outline on screen: a thin line with short dashes, the same at every zoom, so a close view is not
+/// covered by it.
+const OUTLINE_PX: f32 = 1.5;
+const DASH_PX: f32 = 6.0;
+const GAP_PX: f32 = 4.0;
 /// How far the outline stands off the object's extents, mm.
 const MARGIN_MM: f64 = 1.5;
 /// Most objects outlined for one transaction (a large agent call outlines the first ones).
@@ -152,8 +157,8 @@ impl App {
             };
             let mut top: Option<egui::Pos2> = None;
             for b in &o.boxes {
-                let width = (OUTLINE_MM * xf.scale as f32).max(line::HAIRLINE_PX);
-                let (dash, gap) = ((DASH_MM * xf.scale as f32).max(3.0), (GAP_MM * xf.scale as f32).max(2.0));
+                let _ = (OUTLINE_MM, DASH_MM, GAP_MM, line::HAIRLINE_PX);
+                let (width, dash, gap) = (OUTLINE_PX, DASH_PX, GAP_PX);
                 // Only the part on screen is dashed: one dash costs a mesh, so a box from a
                 // hostile far point (1e308 mm) would ask for more dashes than memory holds.
                 let Some(shown) = on_screen(egui::Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max)), rect.expand(width + dash)) else {
@@ -241,7 +246,9 @@ pub(crate) fn boxes_of(p: &ecad_engine::Project, pages: &ecad_engine::PagesRef<'
 /// The outline's name chip above its top-left corner: the name on a ground of its colour.
 fn chip(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, name: &str, c: Color, label: &str) {
     let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::CAPTION);
-    let g = painter.layout_no_wrap(name.to_string(), font, ecad_widgets::color(ecad_widgets::tokens::WHITE));
+    // An agent's outline says it is its last change; a selected change's says only whose it is.
+    let words = if label == CHIP { format!("{name} \u{b7} {}", crate::text::label("last change")) } else { name.to_string() };
+    let g = painter.layout_no_wrap(words, font, ecad_widgets::color(ecad_widgets::tokens::WHITE));
     let size = g.size() + egui::vec2(2.0 * space::S, 2.0 * space::XXS);
     let r = egui::Rect::from_min_size(egui::pos2(at.x, at.y - size.y - space::XXS), size);
     painter.rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BADGE), ecad_widgets::color(c));

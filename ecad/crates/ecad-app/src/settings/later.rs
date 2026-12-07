@@ -16,28 +16,40 @@ pub(crate) const LIBRARIES: &str = "settings.libraries.sources";
 
 /// The keys, read only (the shell's keys and the action table's; [`crate::shell::keys`]).
 pub(crate) const KEYS: &[(&str, &str)] = &[
-    ("V", "Select"),
-    ("D", "Draw"),
-    ("T", "Text"),
-    ("W", "Wire"),
-    ("C", "Cable"),
-    ("]", "Collapse or expand the inspector"),
-    ("Ctrl 1–4", "Draw, Project, Library, Publish"),
-    ("Ctrl K", "Search"),
+    ("F1", "Help"),
+    ("F10", "Agent panel"),
+    ("F12", "Home"),
+    ("F8", "Checks"),
+    ("Ctrl 1\u{2013}9", "Workspaces: Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Publish"),
+    ("Ctrl K", "Search commands"),
     ("Ctrl /", "Commands panel"),
+    ("]", "Collapse or expand Properties"),
     ("PgUp, PgDn", "Previous and next page"),
+    ("Alt \u{2190}, Alt \u{2192}", "Back and forward"),
     ("F", "Fit the sheet"),
-    ("Alt ←, Alt →", "Back and forward"),
-    ("Del", "Delete"),
-    ("F2", "Edit the selected device's tag (in the Book and History: rename)"),
+    ("Ctrl =, Ctrl -", "Interface larger or smaller"),
+    ("Esc", "Cancel, or leave Settings"),
+    ("V", "Select"),
+    ("A", "Device"),
+    ("N", "Terminal"),
+    ("W", "Wire"),
+    ("B", "Bridge"),
+    ("C", "Cable"),
+    ("H", "Continue on another page"),
+    ("T", "Text"),
+    ("L", "Location box"),
+    ("M", "Move"),
     ("R", "Rotate"),
     ("X", "Mirror"),
+    ("E", "Edit"),
+    ("F2", "Edit the selected device's tag (in the Book and History: rename)"),
+    ("Del", "Delete"),
     ("Ctrl C, Ctrl V", "Copy and paste"),
     ("Ctrl D", "Duplicate"),
     ("Ctrl Z, Ctrl Y", "Undo and redo"),
-    ("Ctrl =, Ctrl -", "Interface larger or smaller"),
-    ("Esc", "Cancel, or leave Settings"),
 ];
+/// The key column's width in Shortcuts: the widest key cap, so no cap sits on its words.
+const KEY_W: f32 = 132.0;
 
 /// Settings ▸ Libraries: the sources the Library reads, with their counts.
 pub(crate) fn libraries(t: &mut App, ui: &mut egui::Ui) {
@@ -89,10 +101,10 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(space::L);
     card(
         ui,
-        tr!("settings.later.named_versions_and_backups"),
+        tr!("settings.checkpoints_and_backups"),
         |_| {},
         |ui| {
-            later_box(ui, tr!("settings.later.named_versions_and_automatic_backups_come"), 32.0);
+            later_box(ui, tr!("settings.later.automatic_backups_come_later"), 32.0);
         },
     );
     // The Revisions dialog is a window over the drawing: Settings, which covers the window, closes first.
@@ -102,9 +114,10 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// Settings ▸ Shortcuts: the keys, read only.
+/// Settings ▸ Shortcuts: the keys, read only, in two columns: each key in a column of its own, then what it
+/// does.
 pub(crate) fn shortcuts(ui: &mut egui::Ui) {
-    ui.set_max_width(760.0);
+    ui.set_max_width(1100.0);
     card(
         ui,
         tr!("settings.later.keys"),
@@ -114,11 +127,29 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
             );
         },
         |ui| {
-            for (k, what) in KEYS {
-                row(ui, crate::text::label(what), |ui| {
-                    ecad_widgets::prim::keycap(ui, k);
-                });
-            }
+            let half = KEYS.len().div_ceil(2);
+            let col_w = (ui.available_width() - space::XL) / 2.0;
+            ui.horizontal_top(|ui| {
+                for part in [&KEYS[..half], &KEYS[half..]] {
+                    ui.vertical(|ui| {
+                        ui.set_width(col_w);
+                        for (k, what) in part {
+                            ui.horizontal(|ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(KEY_W, ecad_widgets::tokens::size::ROW_TABLE),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.set_min_width(KEY_W);
+                                        ecad_widgets::prim::keycap(ui, k);
+                                    },
+                                );
+                                ui.add(egui::Label::new(egui::RichText::new(crate::text::label(what)).color(ecad_widgets::color(ecad_widgets::SHELL.text))).wrap());
+                            });
+                        }
+                    });
+                    ui.add_space(space::XL);
+                }
+            });
         },
     );
 }

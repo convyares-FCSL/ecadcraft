@@ -1,0 +1,481 @@
+//! Devices ▸ Structure: the project's locations (`+CP1`) and functions (`=PUMP`), each list a panel on the
+//! backdrop, side by side. A code and a description are typed in their cells (a rename updates the drawing
+//! at once; `u` undoes it); Add, Remove, Remove unused and Merge are the ribbon's, and act on the list last
+//! clicked in. Properties shows the picked entry: what it is, its enclosure (a location), and what has it.
+//!
+//! The lists are flat: an entry inside another is not kept by the project.
+//!
+//! **Update map:** the rows are Settings' own kept copy ([`crate::settings::designations::rows`]), read again
+//! only after a commit that could change them; a location's enclosure is read when the change count moves.
+
+use std::collections::BTreeMap;
+
+use ecad_electrical::locations::commands::designations::{
+    AddParams, DesignationRow, Designationadd, Designationedit, Designationmerge, Designationremove, EditParams, MergeParams, RemoveParams,
+};
+use ecad_electrical::locations::designations::Aspect;
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::tokens::{space, ui_type};
+use eframe::egui::{self, Rect};
+
+use crate::commands::ribbon::StructureRun;
+use crate::reports::report::DASH;
+use crate::shell::app::App;
+use crate::text::label;
+use crate::workspace::panels::Stack;
+
+const CODE: ColumnId = ColumnId(0);
+const DESCRIPTION: ColumnId = ColumnId(1);
+const DEVICES: ColumnId = ColumnId(2);
+const PAGES: ColumnId = ColumnId(3);
+const ENCLOSURE: ColumnId = ColumnId(4);
+const LAYOUT: ColumnId = ColumnId(5);
+const USED: ColumnId = ColumnId(6);
+
+/// A location's enclosure: its size in words and its layout page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Housing {
+    size: String,
+    page: Option<(ecad_model::PageId, String)>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct List {
+    cols: Vec<Column>,
+    pub(crate) rows: Vec<DesignationRow>,
+    keys: Vec<usize>,
+    /// By code, for locations.
+    housing: BTreeMap<String, Housing>,
+    writable: bool,
+}
+
+impl TableSource for List {
+    type Key = usize;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[usize] {
+        &self.keys
+    }
+    fn cell(&self, k: usize, col: ColumnId) -> Cell {
+        let Some(r) = self.rows.get(k) else { return Cell::Empty };
+        let dash = || Cell::Read { text: DASH.into(), go: false };
+        let typed = |text: String| if self.writable { Cell::Input(text) } else { Cell::Read { text, go: false } };
+        let h = self.housing.get(&r.code);
+        match col {
+            CODE => typed(r.code.clone()),
+            DESCRIPTION => typed(r.description.clone().unwrap_or_default()),
+            DEVICES => Cell::Number(r.devices as f64, ""),
+            PAGES => Cell::Number(r.pages as f64, ""),
+            ENCLOSURE => h.map_or_else(dash, |h| Cell::Read { text: h.size.clone(), go: false }),
+            LAYOUT => h.and_then(|h| h.page.as_ref()).map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
+            USED if r.default => Cell::Badge(label("Default").into(), ecad_widgets::prim::Tone::Neutral),
+            USED if r.unused => Cell::Badge(label("Not used").into(), ecad_widgets::prim::Tone::Warning),
+            USED => Cell::Read { text: r.uses.clone(), go: false },
+            _ => Cell::Empty,
+        }
+    }
+}
+
+/// What the ribbon asked to type: a new entry's code, or the code to merge the picked entry into.
+#[derive(Debug, Clone, PartialEq)]
+enum Typing {
+    Add(Aspect, String),
+    Merge(Aspect, String, String),
+}
+
+/// Devices ▸ Structure's state.
+#[derive(Debug)]
+pub struct StructureView {
+    lists: [List; 2],
+    tables: [Table<usize>; 2],
+    stacks: [Stack; 2],
+    /// The list last clicked in: the ribbon acts on it.
+    focus: usize,
+    typing: Option<Typing>,
+    focus_entry: bool,
+    error: Option<String>,
+    seen: Option<u64>,
+}
+
+fn at(a: Aspect) -> usize {
+    match a {
+        Aspect::Location => 0,
+        Aspect::Function => 1,
+    }
+}
+
+const ASPECTS: [Aspect; 2] = [Aspect::Location, Aspect::Function];
+
+impl Default for StructureView {
+    fn default() -> Self {
+        let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, label(title), Width::Initial(w));
+        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, label(title), w);
+        let mut locations = Table::new("ecad.structure.locations", "locations");
+        locations.toolbar = false;
+        locations.empty = "No locations yet. Add one, or give a device a location.";
+        let mut functions = Table::new("ecad.structure.functions", "functions");
+        functions.toolbar = false;
+        functions.empty = "No functions yet. Add one, or give a device a function.";
+        Self {
+            lists: [
+                List {
+                    cols: vec![
+                        set(CODE, "Code", 110.0),
+                        set(DESCRIPTION, "Description", 160.0),
+                        read(DEVICES, "Devices", Width::Initial(70.0)),
+                        read(PAGES, "Pages", Width::Initial(60.0)),
+                        read(ENCLOSURE, "Enclosure", Width::Initial(130.0)),
+                        read(LAYOUT, "Layout page", Width::Initial(90.0)),
+                        read(USED, "Used by", Width::Remainder),
+                    ],
+                    ..List::default()
+                },
+                List {
+                    cols: vec![
+                        set(CODE, "Code", 110.0),
+                        set(DESCRIPTION, "Description", 220.0),
+                        read(DEVICES, "Devices", Width::Initial(80.0)),
+                        read(PAGES, "Pages", Width::Initial(70.0)),
+                        read(USED, "Used by", Width::Remainder),
+                    ],
+                    ..List::default()
+                },
+            ],
+            tables: [locations, functions],
+            stacks: [Stack::new(1), Stack::new(1)],
+            focus: 0,
+            typing: None,
+            focus_entry: false,
+            error: None,
+            seen: None,
+        }
+    }
+}
+
+impl StructureView {
+    fn picked_in(&self, i: usize) -> Option<&DesignationRow> {
+        let t = &self.tables[i];
+        let k = t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied())?;
+        self.lists[i].rows.get(k)
+    }
+
+    /// Pick row `row` of list `list` (0 locations, 1 functions), as a click on it does.
+    pub fn pick(&mut self, list: usize, row: usize) {
+        if let Some(t) = self.tables.get_mut(list) {
+            t.selection.set([row]);
+            self.focus = list;
+        }
+    }
+
+    /// The picked entry of the list last clicked in.
+    pub(crate) fn picked(&self) -> Option<(Aspect, &DesignationRow)> {
+        self.picked_in(self.focus).map(|r| (ASPECTS[self.focus], r))
+    }
+}
+
+fn line<C: ecad_electrical::commands::run::Request>(params: &C::Params) -> Option<String> {
+    ecad_engine::commands::line::<C>(params).ok()
+}
+
+fn edit(a: Aspect, key: &str) -> EditParams {
+    EditParams { aspect: a, key: Some(key.to_string()), code: None, to: None, new_code: None, description: None }
+}
+
+impl App {
+    /// Whether Devices ▸ Structure is shown.
+    pub fn structure_shown(&self) -> bool {
+        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Devices && self.shell.state.tab() == crate::shell::Tab::Structure
+    }
+
+    /// Go to Devices \u{25b8} Structure (leaving Settings and Home); with `add`, ready to type a new entry of
+    /// that list.
+    pub fn open_structure(&mut self, add: Option<Aspect>) {
+        self.close_settings();
+        self.set_home(false);
+        self.set_workspace(crate::shell::Workspace::Devices);
+        self.shell.state.set_tab(crate::shell::Tab::Structure);
+        if let Some(a) = add {
+            let v = &mut self.shell.structure;
+            v.focus = at(a);
+            v.typing = Some(Typing::Add(a, String::new()));
+            v.focus_entry = true;
+        }
+    }
+
+    /// Whether a Structure ribbon button can run now, and why not.
+    pub(crate) fn structure_run_enabled(&mut self, run: StructureRun) -> Result<(), String> {
+        if !self.project_open() {
+            return Err(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string());
+        }
+        if !self.writable() {
+            return Err(label(crate::commands::actions::READ_ONLY).to_string());
+        }
+        let v = &self.shell.structure;
+        let pick = || Err(label("Pick a location or a function first.").to_string());
+        match run {
+            StructureRun::AddLocation | StructureRun::AddFunction => Ok(()),
+            StructureRun::Remove => match v.picked() {
+                None => pick(),
+                Some((_, r)) if !r.unused => Err(format!("{} {}", label("Still used by"), r.uses)),
+                Some(_) => Ok(()),
+            },
+            StructureRun::Merge => match v.picked() {
+                None => pick(),
+                Some(_) if v.lists[v.focus].rows.len() < 2 => Err(label("There is no other entry to merge it into.").to_string()),
+                Some(_) => Ok(()),
+            },
+            StructureRun::RemoveUnused => {
+                if v.lists.iter().any(|l| l.rows.iter().any(|r| r.unused)) {
+                    Ok(())
+                } else {
+                    Err(label("Every entry is used.").to_string())
+                }
+            }
+        }
+    }
+
+    /// Run a Structure ribbon button.
+    pub(crate) fn structure_run(&mut self, run: StructureRun) {
+        let v = &mut self.shell.structure;
+        v.error = None;
+        let ask = match run {
+            StructureRun::AddLocation | StructureRun::AddFunction => {
+                let a = if run == StructureRun::AddLocation { Aspect::Location } else { Aspect::Function };
+                v.focus = at(a);
+                v.typing = Some(Typing::Add(a, String::new()));
+                v.focus_entry = true;
+                None
+            }
+            StructureRun::Merge => {
+                if let Some((a, r)) = v.picked().map(|(a, r)| (a, r.clone())) {
+                    v.typing = Some(Typing::Merge(a, r.key, String::new()));
+                    v.focus_entry = true;
+                }
+                None
+            }
+            StructureRun::Remove => v
+                .picked()
+                .and_then(|(a, r)| line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(r.key.clone()), code: None, unused: None })),
+            StructureRun::RemoveUnused => line::<Designationremove>(&RemoveParams { aspect: None, key: None, code: None, unused: Some(true) }),
+        };
+        if let Some(l) = ask {
+            self.structure_ask(&l);
+        }
+    }
+
+    fn structure_ask(&mut self, line: &str) {
+        let refused = self.run_line_refusal(line).map(|e| e.to_string());
+        self.shell.structure.error = refused;
+    }
+
+    /// Bring the two lists up to date.
+    fn structure_sync(&mut self, ctx: &egui::Context) {
+        let rows = crate::settings::designations::rows(self, ctx);
+        let writable = self.writable();
+        let Some(p) = self.project.clone() else { return };
+        let at_now = p.read(&mut self.cad.session, |p, _| p.change_count()).ok();
+        let numbers: BTreeMap<ecad_model::PageId, String> = self.panel.rows().iter().map(|r| (r.id, r.number.clone())).collect();
+        let mut v = std::mem::take(&mut self.shell.structure);
+        let stale = v.seen != at_now || v.lists[0].writable != writable;
+        if stale {
+            let housing = p
+                .read(&mut self.cad.session, |p, _| {
+                    use ecad_electrical::panel;
+                    let doc = p.ledger.document();
+                    panel::enclosures(doc)
+                        .map(|(e, enc)| {
+                            let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
+                            let page = panel::page_of(doc, e).map(|pg| (pg, numbers.get(&pg).cloned().unwrap_or_default()));
+                            (panel::checks::code(doc, enc), Housing { size: format!("{} \u{d7} {} \u{d7} {}", n(enc.size.width), n(enc.size.height), n(enc.size.depth)), page })
+                        })
+                        .collect::<BTreeMap<_, _>>()
+                })
+                .unwrap_or_default();
+            v.lists[0].housing = housing;
+        }
+        for (i, a) in ASPECTS.into_iter().enumerate() {
+            let fresh = rows.entries(a);
+            if stale || v.lists[i].rows.as_slice() != fresh {
+                v.lists[i].rows = fresh.to_vec();
+                v.lists[i].keys = (0..fresh.len()).collect();
+                v.lists[i].writable = writable;
+                v.tables[i].update(&v.lists[i], Changed::All);
+            }
+        }
+        v.seen = at_now;
+        self.shell.structure = v;
+    }
+
+    /// Devices ▸ Structure: the two lists side by side.
+    pub(crate) fn structure_view(&mut self, ui: &mut egui::Ui, main: Rect) {
+        if !self.project_open() {
+            return;
+        }
+        self.structure_sync(ui.ctx());
+        let s = ecad_widgets::SHELL;
+        crate::shell::fill(ui, main, s.backdrop);
+        let half = (main.width() - space::M) / 2.0;
+        let mut asks: Vec<String> = Vec::new();
+        let mut go = None;
+        for (i, a) in ASPECTS.into_iter().enumerate() {
+            let rect = Rect::from_min_size(egui::pos2(main.left() + i as f32 * (half + space::M), main.top()), egui::vec2(half, main.height()));
+            crate::shell::in_rect(ui, rect, ["ecad.structure.locations", "ecad.structure.functions"][i], |ui| {
+                let v = &mut self.shell.structure;
+                let inside = Stack::inside(ui);
+                let room = (ui.available_height() - 2.0 * (space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
+                let shown = Stack::frame().show(ui, |ui| {
+                    ui.set_width(inside);
+                    ui.set_min_height(room);
+                    let (title, noun) = match a {
+                        Aspect::Location => (label("Locations"), label("locations")),
+                        Aspect::Function => (label("Functions"), label("functions")),
+                    };
+                    let unused = v.lists[i].rows.iter().filter(|r| r.unused).count();
+                    let summary = if unused > 0 {
+                        format!("{} {noun} \u{b7} {unused} {}", v.lists[i].rows.len(), label("not used"))
+                    } else {
+                        format!("{} {noun}", v.lists[i].rows.len())
+                    };
+                    if !v.stacks[i].head(ui, 0, title, "", &summary) {
+                        return;
+                    }
+                    // What the ribbon asked to type, over this list.
+                    let mut done = false;
+                    if let Some(typing) = v.typing.as_mut().filter(|t| matches!(t, Typing::Add(x, _) | Typing::Merge(x, ..) if *x == a)) {
+                        let (words, buf) = match typing {
+                            Typing::Add(_, buf) => (label("New code, then Enter").to_string(), buf),
+                            Typing::Merge(_, key, buf) => {
+                                let from = v.lists[i].rows.iter().find(|r| r.key == *key).map_or_else(String::new, |r| r.code.clone());
+                                (format!("{} {from} {}", label("Merge"), label("into the code typed here, then Enter")), buf)
+                            }
+                        };
+                        ui.horizontal(|ui| {
+                            let r = ecad_widgets::control::TextEntry::new(buf, "ecad.structure.entry")
+                                .placeholder(ecad_electrical::locations::designations::example(a))
+                                .width(140.0)
+                                .show(ui);
+                            if std::mem::take(&mut v.focus_entry) {
+                                r.request_focus();
+                            }
+                            ui.label(egui::RichText::new(words).font(crate::shell::bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.text_3)));
+                            done = r.lost_focus();
+                        });
+                        ui.add_space(space::S);
+                    }
+                    if done {
+                        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        match v.typing.take() {
+                            Some(Typing::Add(a, buf)) if enter && !buf.trim().is_empty() => {
+                                asks.extend(line::<Designationadd>(&AddParams { aspect: a, code: buf.trim().to_string(), description: None }));
+                            }
+                            Some(Typing::Merge(a, from, buf)) if enter && !buf.trim().is_empty() => {
+                                asks.extend(line::<Designationmerge>(&MergeParams { aspect: a, from, into: buf.trim().to_string() }));
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(e) = v.error.as_ref().filter(|_| v.focus == i) {
+                        ui.label(egui::RichText::new(e).font(crate::shell::bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.error)));
+                        ui.add_space(space::S);
+                    }
+                    let h = ui.available_height().max(4.0 * ecad_widgets::tokens::size::ROW_TABLE);
+                    ui.allocate_ui(egui::vec2(inside, h), |ui| {
+                        ui.set_min_height(h);
+                        for e in v.tables[i].show(ui, &v.lists[i]) {
+                            match e {
+                                TableEvent::Selected(_) => v.focus = i,
+                                TableEvent::Commit { key, col, value } => {
+                                    v.focus = i;
+                                    let Some(r) = v.lists[i].rows.get(key) else { continue };
+                                    let typed = value.trim().to_string();
+                                    if col == CODE && !typed.is_empty() && typed != r.code {
+                                        asks.extend(line::<Designationedit>(&EditParams { code: Some(typed), ..edit(a, &r.key) }));
+                                    } else if col == DESCRIPTION && typed != r.description.clone().unwrap_or_default() {
+                                        let description = Some(Some(typed).filter(|d| !d.is_empty()));
+                                        asks.extend(line::<Designationedit>(&EditParams { description, ..edit(a, &r.key) }));
+                                    }
+                                }
+                                TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {
+                                    go = v.lists[i].rows.get(key).and_then(|r| v.lists[i].housing.get(&r.code)).and_then(|h| h.page.as_ref().map(|p| p.0));
+                                }
+                                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                TableEvent::Button { .. } => {}
+                            }
+                        }
+                    });
+                });
+                // A click anywhere in the panel makes it the one the ribbon acts on.
+                if ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(shown.response.rect) {
+                    v.focus = i;
+                }
+            });
+        }
+        for l in asks {
+            self.structure_ask(&l);
+        }
+        if let Some(page) = go {
+            let _ = self.show_page(page);
+        }
+    }
+
+    /// The picked entry, as Properties shows it: a grouping, its Identity and what has it.
+    pub(crate) fn structure_detail(&self) -> Option<crate::workspace::detail::Detail> {
+        use crate::workspace::detail::{Detail, Go, Section, kind_line, read, set};
+        let v = &self.shell.structure;
+        let (a, r) = v.picked()?;
+        let kind = match a {
+            Aspect::Location => label("Location"),
+            Aspect::Function => label("Function"),
+        };
+        let devices = format!("{} {}", r.devices, label("devices"));
+        let mut sections = vec![Section {
+            title: ecad_text_macros::tr!("cables.editor.identity"),
+            hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
+            props: vec![set(label("Code"), r.code.clone(), "").bold(), set(label("Description"), r.description.clone().unwrap_or_else(|| DASH.into()), "")],
+            ..Section::default()
+        }];
+        let housing = v.lists[0].housing.get(&r.code).filter(|_| a == Aspect::Location);
+        if a == Aspect::Location {
+            sections.push(Section {
+                title: ecad_text_macros::tr!("inspector.panel_page.enclosure"),
+                hint: housing.map_or_else(|| label("none").to_string(), |h| h.size.clone()),
+                props: match housing {
+                    Some(h) => vec![
+                        read(label("Size"), format!("{} mm", h.size)),
+                        read(label("Layout page"), h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone())),
+                    ],
+                    None => Vec::new(),
+                },
+                note: housing.is_none().then_some(label("No enclosure. Panels \u{25b8} Panels gives this location one.")),
+                ..Section::default()
+            });
+        }
+        // What has it: the devices by tag, from the Devices table's rows.
+        let mut tags: Vec<String> = ecad_widgets::table::TableSource::keys(&self.panel.devices.source)
+            .iter()
+            .filter_map(|k| self.panel.devices.source.row(*k))
+            .filter(|d| match a {
+                Aspect::Location => d.location.split_whitespace().next() == Some(r.code.as_str()),
+                Aspect::Function => d.entry.properties.get(5).cloned().flatten().is_some_and(|f| f == r.code),
+            })
+            .filter_map(|d| d.entry.shown())
+            .collect();
+        tags.sort_by(|x, y| ecad_widgets::table::natural_cmp(x, y));
+        sections.push(Section {
+            title: label("Holds"),
+            hint: devices.clone(),
+            lines: tags.into_iter().map(|t| (t, String::new())).collect(),
+            props: vec![read(label("Pages"), r.pages.to_string()), read(label("Location boxes"), r.boxes.to_string())],
+            ..Section::default()
+        });
+        Some(Detail {
+            group: true,
+            title: r.code.clone(),
+            subtitle: kind_line(kind, &[r.description.as_deref().unwrap_or(""), &devices]),
+            go: housing.and_then(|h| h.page.as_ref()).map(|(pg, _)| (label("Layout").to_string(), Go::Place(*pg, ecad_model::Pt::default()))),
+            sections,
+            ..Detail::default()
+        })
+    }
+}

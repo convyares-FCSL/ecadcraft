@@ -163,3 +163,27 @@ type is not in the project.
   sharp.
 - The **Gland** box is free text, not a list of sizes.
 - **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
+
+## The Cables workspace
+
+**Wiring ▸ Cables** is three panels: a table, a drawing, a table. Each panel has the workspaces' head: a
+grip at its left (drag it up or down to reorder the panels), its name with a fold arrow, and **…** at its
+right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
+
+- **Cables**: every cable as a table (Cable, Type, Cores, Length, From, To, Glands, Cores used, Checks), with
+  its filter in the head (it narrows by tag, type or end). Pick a row. The table shows a page at a time,
+  ten cables at first, with **Prev**, the page numbers and **Next** under it; **…** ▸ **5**, **10**, **15**
+  or **20 a page** sets how many, and fewer leaves more room for the cores.
+- **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
+  through to its connection point, and an open end in red.
+- **Cores**: the picked cable's cores as a table (core, colour, size, **Group**, each end and the wire there,
+  status, **Not used**). **Group** is placed for pairs and mixed cables and holds nothing yet. It takes the room that is left and pages when a cable has more cores than fit. This is
+  where what is missing shows; a core left open on purpose is ticked **Not used**.
+
+The ribbon: **Add cable** (a new cable, picked at once); **Assign** (assign the picked cable, when it is not
+drawn yet, in the drawing); **Swap ends** (draw the picked cable the other way round) and **Its page**;
+**Columns**; **Import** (greyed, not built yet) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
+this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type,
+length, shield), **Parts (BOM)** (its manufacturer, part number and description), **Rating**, **Ends** and
+where it is drawn. Its cores come from its cable type; **Add core** and **Remove** are in the ribbon. The
+head has one check line; when there are more, **Checks** at the foot lists them with their go-tos.

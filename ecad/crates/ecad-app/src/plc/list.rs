@@ -55,15 +55,126 @@ pub const TAG: ColumnId = ColumnId(12);
 pub const SAFE: ColumnId = ColumnId(13);
 pub(crate) const DRIVES: ColumnId = ColumnId(14);
 pub const PAGE: ColumnId = ColumnId(15);
-pub(crate) const TEST: ColumnId = ColumnId(17);
+/// The signal the channel carries (`4–20 mA`), read from its slot.
+pub(crate) const SIGNAL: ColumnId = ColumnId(20);
+/// What the signal means in the plant: the value at its low end, at its high end, and their unit
+/// (`0`, `1000`, `bar`): no data yet.
+pub(crate) const SCALE_MIN: ColumnId = ColumnId(21);
+pub(crate) const SCALE_MAX: ColumnId = ColumnId(22);
+pub(crate) const SCALE_UNIT: ColumnId = ColumnId(23);
+/// Whether the channel is a safety channel (its slot's default, or its own): no data yet.
+pub(crate) const SAFETY: ColumnId = ColumnId(19);
+/// Whether the channel is marked not used: no data yet.
+pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
 /// Element names.
 pub(crate) const CARD_HEAD: &str = "ecad.plc.cardhead";
-pub(crate) const EXPORT_TAGS: &str = "ecad.plc.exporttags";
-pub(crate) const GO_PAGE: &str = "ecad.plc.gopage";
-pub(crate) const MORE_FREE: &str = "ecad.plc.morefree";
-pub(crate) const ADD_RACK: &str = "ecad.plc.addrack";
-pub(crate) const MAKE_TAGS: &str = "ecad.plc.maketags";
+pub(crate) const ADD_NODE: &str = "ecad.plc.addnode";
+pub(crate) const NODES: &str = "ecad.plc.nodes";
+/// A node as the Network view lists it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NodeRow {
+    pub tag: String,
+    /// What its head is (`CPU`).
+    pub kind: String,
+    /// Where it is and what it is for (`+CAB1 · =CTRL`).
+    pub place: String,
+    pub network: String,
+    pub address: String,
+    /// `06 / 32`.
+    pub slots: String,
+}
+
+const NET_NODE: ColumnId = ColumnId(0);
+const NET_KIND: ColumnId = ColumnId(1);
+const NET_PLACE: ColumnId = ColumnId(2);
+const NET_NETWORK: ColumnId = ColumnId(3);
+const NET_ADDRESS: ColumnId = ColumnId(4);
+const NET_SLOTS: ColumnId = ColumnId(5);
+/// Its name on the network, the port it is connected by, the cable there and the page it is drawn on: no data yet.
+const NET_NAME: ColumnId = ColumnId(6);
+const NET_PORT: ColumnId = ColumnId(7);
+const NET_CABLE: ColumnId = ColumnId(8);
+const NET_PAGE: ColumnId = ColumnId(9);
+
+/// The nodes as a table source, one row per node.
+#[derive(Debug, Default)]
+pub struct NetSource {
+    cols: Vec<Column>,
+    keys: Vec<usize>,
+    pub rows: Vec<NodeRow>,
+}
+
+impl NetSource {
+    fn set(&mut self, rows: Vec<NodeRow>) -> bool {
+        if self.cols.is_empty() {
+            self.cols = vec![
+                Column::read(NET_NODE.0, crate::text::label("Node"), Width::Initial(96.0)),
+                Column::read(NET_KIND.0, tr!("cables.editor.type"), Width::Initial(96.0)),
+                Column::read(NET_PLACE.0, tr!("cables.editor.location"), Width::Initial(160.0)),
+                Column::read(NET_NETWORK.0, tr!("page_types.network"), Width::Initial(160.0)),
+                Column::read(NET_ADDRESS.0, tr!("plc.detail.address"), Width::Initial(140.0)),
+                Column::read(NET_NAME.0, tr!("plc.list.name_on_the_network"), Width::Initial(160.0)),
+                Column::read(NET_PORT.0, tr!("developer.port"), Width::Initial(72.0)),
+                Column::read(NET_CABLE.0, tr!("cables.list.cable"), Width::Initial(80.0)),
+                Column::read(NET_PAGE.0, tr!("cables.detail.page"), Width::Initial(72.0)),
+                Column::read(NET_SLOTS.0, tr!("plc.list.slots"), Width::Remainder),
+            ];
+        }
+        let changed = rows != self.rows;
+        self.keys = (0..rows.len()).collect();
+        self.rows = rows;
+        changed
+    }
+}
+
+impl TableSource for NetSource {
+    type Key = usize;
+
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+
+    fn keys(&self) -> &[usize] {
+        &self.keys
+    }
+
+    fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        let Some(r) = self.rows.get(key) else { return Cell::Empty };
+        let dash = |v: &String| if v.is_empty() { "\u{2014}".to_string() } else { v.clone() };
+        match col {
+            NET_NODE => Cell::Text(r.tag.clone()),
+            NET_KIND => Cell::read(r.kind.clone()),
+            NET_PLACE => Cell::read(dash(&r.place)),
+            NET_NETWORK => Cell::read(dash(&r.network)),
+            NET_ADDRESS => Cell::read(dash(&r.address)),
+            NET_SLOTS => Cell::read(r.slots.clone()),
+            NET_NAME | NET_PORT | NET_CABLE | NET_PAGE => Cell::read("\u{2014}"),
+            _ => Cell::Empty,
+        }
+    }
+}
+
+/// What Properties shows: the level last picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Focus {
+    Node,
+    #[default]
+    Slot,
+    Channel,
+}
+
+/// The three panels: node, slots, channels.
+const NODE: usize = 0;
+const SLOTS: usize = 1;
+const CHANNELS: usize = 2;
+/// The Network view's two panels: the drawing and the table of nodes.
+const TOPOLOGY: usize = 3;
+const NODES_TABLE: usize = 4;
+/// A panel grip's width, px.
+const GRIP_W: f32 = 14.0;
+/// The room the pager takes under the channel table, px.
+const PAGER_PX: f32 = 36.0;
 /// A table row's height, px (a 30 px row; the header is one row too).
 const TABLE_ROW_PX: f32 = 30.0;
 /// The free channel's Tag placeholder.
@@ -71,15 +182,10 @@ pub const FREE: &str = ecad_electrical::plc::iolist::FREE;
 
 /// Element names.
 pub const STRIP: &str = "ecad.plc.strip";
-pub const SCOPE: &str = "ecad.plc.table.scope";
 /// The strip's line when the project has no PLC cards.
 pub const NO_CARDS: &str = "No PLC cards yet. Place a card body (Place \u{25b8} search \"card\").";
 /// The tooltip of a greyed write link.
 pub const WRITES_OFF: &str = "Writes are off.";
-/// The scope switch's words.
-pub(crate) const THIS_CARD: &str = "This card";
-pub(crate) const ALL_CARDS: &str = "All cards";
-
 /// The columns (without the PLC column):
 /// one card's signal columns `Ch, Address, Tag, Description, Type, Safe, Drives, Page, Test`;
 /// every card (`all`) keeps the same columns plus Tag and Safe. Address, Tag, Description, Safe and
@@ -109,10 +215,15 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(TAG.0, tr!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(200.0)),
         Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)),
-        Column::set(SAFE.0, tr!("plc.detail.safe"), Width::Initial(60.0)),
+        Column::read(SIGNAL.0, tr!("plc.detail.signal"), Width::Initial(84.0)),
+        Column::read(SCALE_MIN.0, tr!("plc.list.min"), Width::Initial(56.0)),
+        Column::read(SCALE_MAX.0, tr!("plc.list.max"), Width::Initial(56.0)),
+        Column::read(SCALE_UNIT.0, tr!("reports.headers.unit"), Width::Initial(48.0)),
+        Column::set(SAFE.0, tr!("plc.list.safe_state"), Width::Initial(84.0)),
+        Column::read(SAFETY.0, tr!("plc.list.safety"), Width::Initial(64.0)),
+        Column::read(NOT_USED.0, tr!("cables.list.not_used"), Width::Initial(72.0)),
         Column::read(DRIVES.0, tr!("plc.detail.drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(56.0)),
-        Column::read(TEST.0, tr!("plc.detail.test"), Width::Remainder),
+        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Remainder),
     ]
 }
 
@@ -132,6 +243,12 @@ pub struct IoSource {
     pub folded: usize,
     pub unfold: bool,
     shown: std::collections::HashSet<IoKey>,
+    /// The rows of one page (0: every row on one), the page shown from 0, and how many rows there are.
+    pub per_page: usize,
+    pub page: usize,
+    pub total: usize,
+    /// Each slot's signal by channel index (`4–20 mA`), read with its rows.
+    signals: HashMap<DeviceId, Vec<&'static str>>,
 }
 
 impl Default for IoSource {
@@ -144,8 +261,12 @@ impl Default for IoSource {
             only: None,
             writable: false,
             folded: 0,
-            unfold: false,
+            unfold: true,
             shown: std::collections::HashSet::new(),
+            per_page: 0,
+            page: 0,
+            total: 0,
+            signals: HashMap::new(),
         }
     }
 }
@@ -193,6 +314,14 @@ impl IoSource {
         } else {
             self.keys = all;
         }
+        // One page of them when they do not fit the room.
+        self.total = self.keys.len();
+        if self.per_page > 0 && self.total > self.per_page {
+            self.page = self.page.min((self.total - 1) / self.per_page);
+            self.keys = self.keys.iter().copied().skip(self.page * self.per_page).take(self.per_page).collect();
+        } else {
+            self.page = 0;
+        }
         self.shown = self.keys.iter().copied().collect();
     }
 
@@ -236,14 +365,18 @@ impl TableSource for IoSource {
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
-        // A free channel shows Ch, Address, `free` in Tag, and an
-        // empty Description (typing either reserves it).
-        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT) {
+        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `free` in Tag, an empty
+        // Description (typing it reserves the channel) and its ticks.
+        if self.only.is_some() && self.is_free(key) && !matches!(col, CHANNEL | ADDRESS | TAG | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL) {
             return Cell::Empty;
         }
         match col {
-            TAG if r.tag.is_none() && self.is_free(key) => input(FREE.into()),
+            TAG if r.tag.is_none() && self.is_free(key) => Cell::read(FREE),
             TAG => input(r.tag.clone().unwrap_or_default()),
+            // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
+            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| matches!(s, "on" | "off")) => {
+                Cell::Check(r.safe_shown().is_some_and(|(s, _)| s == "on"))
+            }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
                 None => Cell::read("\u{2014}"),
@@ -255,7 +388,9 @@ impl TableSource for IoSource {
                 Cell::Read { text: signals::drives_words(&r.targets), go }
             }
             PAGE => Cell::Read { text: r.place.clone().unwrap_or_else(|| "none".into()), go: r.page.is_some() },
-            TEST => Cell::read(r.test.words()),
+            NOT_USED | SAFETY => Cell::Check(false),
+            SIGNAL => Cell::read(self.signals.get(&key.0).and_then(|v| v.get(key.1 as usize)).copied().unwrap_or_default()),
+            SCALE_MIN | SCALE_MAX | SCALE_UNIT => Cell::read("\u{2014}"),
             CARD => Cell::read(r.card_tag.clone()),
             RACK => Cell::read(r.rack.clone().unwrap_or_default()),
             SLOT => Cell::read(r.slot.map(|s| s.to_string()).unwrap_or_default()),
@@ -304,22 +439,24 @@ fn mark_of(s: Square) -> Mark {
     }
 }
 
+/// The signal of each channel of slot `c`, by index.
+fn signals_of(doc: &Document, c: DeviceId) -> Vec<&'static str> {
+    match doc.devices().get(&c).map(|d| &d.device_type) {
+        Some(ecad_model::DeviceType::PlcModule(m)) => (0..m.channel_count()).map(|i| m.signal_of(i).map_or("", |s| s.label())).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The list action that runs `line`, when it could be written.
 fn run(line: Result<String, ecad_electrical::CmdError>) -> Option<ListAction> {
     line.ok().map(ListAction::Run)
 }
 
-/// The legend under the strip.
-pub(crate) const LEGEND: [(Mark, &str); 4] = [(Mark::On, "in use"), (Mark::Off, "free"), (Mark::Soft, "reserved"), (Mark::Alert, "has a check")];
-
 /// What a tile's link part does.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum TileLink {
-    Page(PageId),
-    MakePage(DeviceId),
     Checks(DeviceId),
     Place { slot: u32 },
-    None,
 }
 
 /// A tile as the strip draws it, and what its links do.
@@ -327,102 +464,61 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     let name = format!("ecad.plc.tile.{}", t.element());
     let mut lines = Vec::new();
     let mut acts = Vec::new();
-    let page_links = |out: &mut Vec<Link>, acts: &mut Vec<TileLink>| {
-        // `page 5 →`.
-        let mut words = ecad_electrical::plc::pages_words(numbers);
-        if let Some(last) = words.last_mut() {
-            last.push_str(" \u{2192}");
-        }
-        let many = numbers.len() > 3;
-        for (k, w) in words.into_iter().enumerate() {
-            let p = if many { t.pages.first() } else { t.pages.get(k) };
-            out.push(Link {
-                text: w,
-                tone: Tone::Accent,
-                enabled: true,
-                tip: None,
-                name: format!("{name}.page.{}", numbers.get(k).cloned().unwrap_or_default()),
-            });
-            acts.push(p.map_or(TileLink::None, |p| TileLink::Page(*p)));
-        }
-    };
+    let off = (!writable).then(|| crate::text::label(WRITES_OFF).into());
+    let free = t.kind == TileKind::Free;
+    // Only what can be acted on is a link: add to a free slot, a slot's checks. Where it is drawn, or
+    // making its page, is the mark beside the tag.
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
-                text: tr!("plc.list.add_a_card_from_the_catalogue").into(),
+                text: tr!("plc.list.add_from_the_catalogue").into(),
                 tone: Tone::Accent,
                 enabled: writable,
-                tip: (!writable).then(|| crate::text::label(WRITES_OFF).into()),
+                tip: off,
                 name: format!("{name}.place"),
             }]);
             acts.push(vec![TileLink::Place { slot: t.slot.unwrap_or(0) }]);
         }
-        _ if !t.drawn => {
-            lines.push(vec![Link {
-                text: tr!("plc.list.not_drawn_yet").into(),
-                tone: Tone::Warning,
-                enabled: false,
-                tip: None,
-                name: String::new(),
-            }]);
-            acts.push(vec![TileLink::None]);
-            if let TileKind::Card(c) = t.kind {
-                lines.push(vec![Link {
-                    text: tr!("plc.card_editor.make_its_page").into(),
-                    tone: Tone::Accent,
-                    enabled: writable,
-                    tip: (!writable).then(|| crate::text::label(WRITES_OFF).into()),
-                    name: format!("{name}.makepage"),
-                }]);
-                acts.push(vec![TileLink::MakePage(c)]);
-            }
+        TileKind::Card(c) | TileKind::Rack(c) if t.checks > 0 => {
+            let words =
+                if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
+            lines.push(vec![Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") }]);
+            acts.push(vec![TileLink::Checks(c)]);
         }
-        _ => {
-            let mut parts = Vec::new();
-            let mut a = Vec::new();
-            // How many channels are in use, then the page link.
-            if !t.squares.is_empty() {
-                parts.push(Link { text: t.in_use_words(), tone: Tone::Plain, ..Link::default() });
-                a.push(TileLink::None);
-            }
-            page_links(&mut parts, &mut a);
-            if t.checks > 0 {
-                let words =
-                    if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
-                parts.push(Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") });
-                a.push(match t.kind {
-                    TileKind::Card(c) | TileKind::Rack(c) => TileLink::Checks(c),
-                    TileKind::Free => TileLink::None,
-                });
-            }
-            lines.push(parts);
-            acts.push(a);
-        }
+        TileKind::Card(_) | TileKind::Rack(_) => {}
     }
-    // The kind words at the head's right, the description (else the
-    // type name) under the tag, the addresses under the squares; a free slot says so.
-    let (kind, info, under) = match t.kind {
-        TileKind::Free => (String::new(), vec![tr!("plc.list.head_is_free", head = t.head.to_string())], String::new()),
-        _ if t.squares.is_empty() => (t.kind_words.clone(), vec![t.title.clone(), t.range.clone()], String::new()),
-        _ => (t.kind_words.clone(), vec![t.title.clone()], t.range.clone()),
+    let head = match t.kind {
+        TileKind::Rack(_) => tr!("plc.list.slot_0").into(),
+        TileKind::Card(_) | TileKind::Free => t.head.clone(),
     };
     let tips = match t.card() {
         Some(c) => (0..t.squares.len()).map(|i| tip_words(doc, c, t, i)).collect(),
         None => Vec::new(),
     };
+    // The mark's element name, its words and what it does.
+    let go = match (t.kind, numbers.first()) {
+        (TileKind::Free, _) => None,
+        (TileKind::Card(_), _) if !t.drawn => {
+            Some((format!("{name}.makepage"), tr!("plc.card_editor.make_its_page").to_string(), strip::GoKind::Make))
+        }
+        (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
+        (_, None) => None,
+    };
     let tile = strip::Tile {
         name: name.clone(),
-        head: if t.kind == TileKind::Free { String::new() } else { t.head.clone() },
-        kind,
-        under,
-        title: if t.kind == TileKind::Free { "+".into() } else { t.tag.clone() },
-        faint_title: t.kind == TileKind::Free,
-        lines: info,
+        head,
+        title: if free { String::new() } else { t.tag.clone() },
+        lines: if free { Vec::new() } else { vec![t.title.clone()] },
+        // What it is, unless the line above already says just that (a CPU with no description).
+        kind: if free || t.kind_words == t.title { String::new() } else { t.kind_words.clone() },
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
         tips,
         links: lines,
-        dashed: t.kind == TileKind::Free,
+        dashed: free,
+        go_enabled: go.as_ref().is_none_or(|(_, _, k)| *k == strip::GoKind::GoTo || writable),
+        go_tip: go.as_ref().map(|(_, words, _)| words.clone()).unwrap_or_default(),
+        go: go.map(|(name, _, k)| (name, k)),
     };
     (tile, acts)
 }
@@ -472,6 +568,9 @@ pub struct IoView {
     pending: Option<(IoKey, ColumnId)>,
     /// A row to select once the table shows its card.
     pending_reveal: Option<IoKey>,
+    /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
+    /// its slots draw of what its head supplies (only when the head's supply is stored).
+    pub slots_line: String,
     /// The rack heading: `Rack 1` and its line.
     pub rack_title: String,
     pub rack_line: String,
@@ -492,6 +591,31 @@ pub struct IoView {
     /// The card editor's fields, and its folded sections (the right panel).
     pub card_editor: crate::plc::card_editor::State,
     pub card_folded: BTreeSet<String>,
+    /// The node picker's tiles, one per chip.
+    pub picks: Vec<strip::Pick>,
+    /// The sections folded away: node, slots, channels.
+    pub folded: [bool; 5],
+    /// The slots in two rows (else one).
+    pub two_rows: bool,
+    /// The Network view's rows and table.
+    pub net: NetSource,
+    pub net_table: Table<usize>,
+    /// The level Properties shows.
+    pub focus: Focus,
+    /// The picked slot's values, read for Properties when it is drawn.
+    pub slot_info: Option<crate::plc::card_editor::Info>,
+    /// The shown node's network and its address there (empty: not set).
+    pub node_net: (String, String),
+    /// The panels from the top down, each one's height as last drawn, and where each was drawn.
+    pub order: [usize; 3],
+    /// The Network view's two panels from the top down.
+    pub net_order: [usize; 2],
+    heights: [f32; 5],
+    rects: [eframe::egui::Rect; 5],
+    /// The remembered arrangement was applied.
+    remembered: bool,
+    /// A panel being dragged by its grip, and the pointer's height.
+    panel_drag: Option<(usize, f32)>,
 }
 
 /// The card header's words and targets.
@@ -551,6 +675,7 @@ impl Default for IoView {
             tiles_patched: 0,
             pending: None,
             pending_reveal: None,
+            slots_line: String::new(),
             rack_title: String::new(),
             rack_line: String::new(),
             head: None,
@@ -562,6 +687,20 @@ impl Default for IoView {
             reorder: false,
             card_editor: Default::default(),
             card_folded: BTreeSet::new(),
+            picks: Vec::new(),
+            folded: [false; 5],
+            two_rows: false,
+            net: NetSource::default(),
+            net_table: Table::new("ecad.plc.network", "Network"),
+            focus: Focus::default(),
+            slot_info: None,
+            node_net: Default::default(),
+            order: [NODE, SLOTS, CHANNELS],
+            net_order: [TOPOLOGY, NODES_TABLE],
+            heights: [0.0; 5],
+            rects: [eframe::egui::Rect::NOTHING; 5],
+            remembered: false,
+            panel_drag: None,
         }
     }
 }
@@ -570,6 +709,19 @@ impl IoView {
     /// Forget what was read: the next sync rebuilds.
     pub fn invalidate(&mut self) {
         self.built = None;
+    }
+
+    /// The node shown: the picked chip's head device.
+    pub(crate) fn node(&self) -> Option<DeviceId> {
+        match self.chips.get(self.chip) {
+            Some(Chip::Rack(r, _)) => Some(*r),
+            _ => None,
+        }
+    }
+
+    /// The selected tile's device: a slot's card, or the node's head in slot 0.
+    pub(crate) fn selected_device(&self) -> Option<(usize, TileKind)> {
+        self.selected.and_then(|i| self.tiles.get(i).map(|t| (i, t.kind)))
     }
 
     /// The selected card, if the selected tile is one.
@@ -652,9 +804,10 @@ impl IoView {
         }
         if self.built != Some((serial, o.build_id)) {
             let only = self.source.only();
-            self.source = IoSource { writable, ..IoSource::default() };
+            self.source = IoSource { writable, per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
             for card in iolist::cards_in_order(&o.plc) {
                 self.source.set_card(card.id, iolist::rows_of(doc, &o.plc, card));
+                self.source.signals.insert(card.id, signals_of(doc, card.id));
             }
             self.build_strip(doc, o);
             self.source.set_scope(only);
@@ -684,6 +837,7 @@ impl IoView {
         for c in &o.plc.rows_changed {
             let rows = o.plc.cards.get(c).filter(|x| x.ty.has_channels()).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
             touched.extend(self.source.set_card(*c, rows));
+            self.source.signals.insert(*c, signals_of(doc, *c));
             self.patched += 1;
         }
         // A card gone or no longer listed.
@@ -735,8 +889,100 @@ impl IoView {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| tr!("inspector.checks_tab.project").into());
-        // Rack heading.
+        // The node picker: tag and kind, then its channels.
+        self.picks = self
+            .chips
+            .iter()
+            .map(|c| {
+                let words = c.words();
+                let (title, kind) = match c {
+                    Chip::Rack(..) => words.split_once(' ').map_or((words.clone(), String::new()), |(a, b)| (a.to_string(), b.to_string())),
+                    Chip::NoRack(_) => (tr!("plc.list.no_node").to_string(), String::new()),
+                };
+                // Where it is, what it is for and its address on the network; its channels when none is set.
+                let line = match c {
+                    Chip::Rack(r, _) => [
+                        ecad_electrical::locations::resolve(doc, *r).value,
+                        ecad_electrical::locations::resolve_function(doc, *r).value,
+                        ecad_electrical::plc::edit::station_of(doc, *r).and_then(|s| s.address.as_ref()).map(ToString::to_string),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .filter(|w| !w.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" \u{b7} "),
+                    Chip::NoRack(_) => String::new(),
+                };
+                let line = if line.is_empty() { overview::totals_words(overview::chip_totals(plc, c)) } else { line };
+                strip::Pick { name: format!("ecad.plc.node.{title}"), title, kind, line }
+            })
+            .collect();
+        // The Network view's rows: every node with its place, its network and its address there.
+        let nodes: Vec<NodeRow> = self
+            .chips
+            .iter()
+            .zip(&self.picks)
+            .filter_map(|(c, pick)| match c {
+                Chip::Rack(r, _) => {
+                    let st = ecad_electrical::plc::edit::station_of(doc, *r);
+                    let text = |v: Option<String>| v.unwrap_or_default();
+                    let place = [ecad_electrical::locations::resolve(doc, *r).value, ecad_electrical::locations::resolve_function(doc, *r).value]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" \u{b7} ");
+                    // Its slots in use: the head in slot 0 and its cards.
+                    let used = plc.cards_of(*r).len() + 1;
+                    Some(NodeRow {
+                        tag: pick.title.clone(),
+                        kind: pick.kind.clone(),
+                        place,
+                        network: text(st.and_then(|s| s.network.as_ref().map(ToString::to_string))),
+                        address: text(st.and_then(|s| s.address.as_ref().map(ToString::to_string))),
+                        slots: format!("{used:02} / {}", plc.racks.get(r).map_or(0, |x| x.slots)),
+                    })
+                }
+                Chip::NoRack(_) => None,
+            })
+            .collect();
+        if self.net.set(nodes) {
+            self.net_table.update(&self.net, Changed::All);
+        }
         let chip = self.chips.get(self.chip).cloned();
+        self.node_net = self
+            .node()
+            .and_then(|r| ecad_electrical::plc::edit::station_of(doc, r))
+            .map(|s| {
+                (s.network.as_ref().map(ToString::to_string).unwrap_or_default(), s.address.as_ref().map(ToString::to_string).unwrap_or_default())
+            })
+            .unwrap_or_default();
+        self.slots_line = match &chip {
+            Some(Chip::Rack(r, _)) => {
+                let used = self.tiles.iter().filter(|t| t.kind != TileKind::Free).count();
+                let of = plc.racks.get(r).map_or(0, |x| x.slots);
+                let mut line = tr!("plc.list.slots_used_of", used = format!("{used:02}"), of = of.to_string());
+                if let Some(budget) = ecad_electrical::plc::edit::station_of(doc, *r).and_then(|x| x.backplane_budget) {
+                    let draw: f64 = self
+                        .tiles
+                        .iter()
+                        .filter_map(Tile::card)
+                        .filter_map(|c| match &doc.devices().get(&c)?.device_type {
+                            ecad_model::DeviceType::PlcModule(m) => m.backplane_current.map(|a| a.0),
+                            _ => None,
+                        })
+                        .sum();
+                    line = tr!(
+                        "plc.list.line_power",
+                        line = line.to_string(),
+                        draw = format!("{draw:.0}"),
+                        budget = format!("{:.1}", budget.0 / 1000.0)
+                    );
+                }
+                line
+            }
+            _ => String::new(),
+        };
+        // Rack heading.
         (self.rack_title, self.rack_line) = match &chip {
             Some(Chip::Rack(r, _)) => {
                 let n = plc.racks_by_tag().iter().position(|x| x.id == *r).map_or(1, |k| k + 1);
@@ -783,7 +1029,6 @@ impl IoView {
         } else {
             self.selected_card().and_then(|c| plc.cards.get(&c)).map(|card| {
                 let t = self.selected.and_then(|i| self.tiles.get(i));
-                let slot = card.slot.map(|s| tr!("plc.list.slot_s", s = s.to_string())).unwrap_or_default();
                 let used = t.map_or(0, |t| t.squares.iter().filter(|s| **s != Square::Spare).count());
                 let numbers: Vec<String> = t.map(|t| Self::numbers_of(doc, t)).unwrap_or_default();
                 let drawn = match numbers.as_slice() {
@@ -799,10 +1044,10 @@ impl IoView {
                     card: Some(card.id),
                     rack,
                     title: tr!(
-                        "plc.list.tag_ty_slot",
+                        "plc.list.slot_tag_desc",
+                        slot = card.slot.map(|s| s.to_string()).unwrap_or_else(|| "\u{2014}".into()),
                         tag = card.tag.to_string(),
-                        ty = (overview::type_name(card.ty).to_lowercase()).to_string(),
-                        slot = slot.to_string()
+                        desc = t.map(|t| t.title.clone()).unwrap_or_default()
                     ),
                     words: tr!(
                         "plc.list.channels_channels_used_in_use_drawn",
@@ -888,146 +1133,410 @@ impl IoView {
         }
     }
 
-    /// Draw the rack heading, the strip, the card header and the table (or Compare). Returns what
-    /// it asks for.
+    /// Draw the three panels (node, slots, channels) in the person's order. Returns what they ask for.
     pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> Vec<ListAction> {
         use eframe::egui;
         let mut out = Vec::new();
         let s = ecad_widgets::SHELL;
-        let ty = ecad_widgets::tokens::ui_type::BODY;
-        let small = ecad_widgets::tokens::ui_type::SMALL;
-        // `Rack 1  -A01 to -A06 · 6 of 7 slots used · …`, the legend
-        // and Add a rack at the right; the chips when there is more than one rack.
-        ui.add_space(ecad_widgets::tokens::space::M);
-        ui.horizontal(|ui| {
-            ui.add_space(ecad_widgets::tokens::space::M);
-            if self.chips.len() > 1 {
-                let words: Vec<String> = self.chips.iter().map(Chip::words).collect();
-                let labels: Vec<&str> = words.iter().map(String::as_str).collect();
-                let mut i = self.chip;
-                ecad_widgets::prim::segmented(ui, &mut i, &labels);
-                if i != self.chip {
-                    out.push(ListAction::Chip(i));
-                }
-                ui.add_space(ecad_widgets::tokens::space::M);
-            }
-            let title = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE);
-            ui.label(egui::RichText::new(&self.rack_title).font(title).color(ecad_widgets::color(s.text)));
-            ui.label(egui::RichText::new(&self.rack_line).size(ty.size).color(ecad_widgets::color(s.text_2)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(ecad_widgets::tokens::space::M);
-                let add = ui.push_id(ADD_RACK, |ui| {
-                    ui.add_enabled_ui(self.source.writable, |ui| {
-                        ecad_widgets::prim::button(ui, tr!("plc.list.add_a_rack"), ecad_widgets::prim::Kind::Secondary)
-                    })
-                    .inner
-                });
-                if add.inner.on_disabled_hover_text(crate::text::label(WRITES_OFF)).clicked() {
-                    out.push(ListAction::AddRack);
-                }
-                if !self.tiles.is_empty() {
-                    ui.add_space(ecad_widgets::tokens::space::M);
-                    // The legend's own width, laid left to right at the right edge.
-                    let w = 300.0_f32.min(ui.available_width());
-                    ui.allocate_ui_with_layout(egui::vec2(w, ui.available_height()), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        strip::legend(ui, &LEGEND)
-                    });
+        let gap = ecad_widgets::tokens::space::M;
+        let order = self.order;
+        // A panel's inside width: the room less its margins and its edge.
+        let inside = (ui.available_width() - 2.0 * (ecad_widgets::tokens::space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
+        for (at, panel) in order.into_iter().enumerate() {
+            // The panels under this one keep their height: the channel table takes what is left.
+            let below: f32 = order.iter().skip(at + 1).map(|p| self.heights[*p] + gap).sum();
+            let frame = egui::Frame::new()
+                .fill(ecad_widgets::color(s.panel))
+                .stroke(egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)))
+                .corner_radius(ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE))
+                .inner_margin(ecad_widgets::tokens::space::M);
+            let r = frame.show(ui, |ui| {
+                ui.set_width(inside);
+                match panel {
+                    NODE => self.node_panel(ui, &mut out),
+                    SLOTS => self.slots_panel(ui, &mut out),
+                    _ => self.channels_panel(ui, &mut out, below),
                 }
             });
-        });
-        ui.add_space(ecad_widgets::tokens::space::S);
-        if self.tiles.is_empty() {
-            ui.label(egui::RichText::new(NO_CARDS).color(ecad_widgets::color(s.text_3)));
-        } else {
-            let events = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected);
-            for e in events {
-                match e {
-                    StripEvent::Select(i) => out.push(ListAction::Tile(i)),
-                    StripEvent::Mark { tile, mark, double } => {
-                        out.push(ListAction::Tile(tile));
-                        let Some(c) = self.tiles.get(tile).and_then(Tile::card) else { continue };
-                        let key = (c, u32::try_from(mark).unwrap_or(0));
-                        if double {
-                            match self.source.row(key).and_then(|r| r.page.zip(r.at)) {
-                                Some((pg, at)) => out.push(ListAction::GoTo(pg, at)),
-                                None => {
-                                    let n = self.source.row(key).map_or(mark as u32, |r| r.channel);
-                                    out.push(ListAction::Say(tr!("plc.list.channel_n_is_not_drawn_yet", n = n.to_string())));
-                                }
-                            }
-                        } else {
-                            out.push(ListAction::Reveal(key));
-                        }
-                    }
-                    StripEvent::Link { tile, line, part } => match self.links.get(tile).and_then(|l| l.get(line)).and_then(|l| l.get(part)) {
-                        Some(TileLink::Page(p)) => out.push(ListAction::GoToCard(*p, self.tiles.get(tile).and_then(Tile::card))),
-                        Some(TileLink::MakePage(c)) => out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))),
-                        Some(TileLink::Checks(c)) => out.push(ListAction::ChecksOf(*c)),
-                        Some(TileLink::Place { slot }) => out.push(ListAction::PlaceCard(*slot)),
-                        Some(TileLink::None) | None => {}
-                    },
-                }
+            self.rects[panel] = r.response.rect;
+            self.heights[panel] = r.response.rect.height();
+            if at + 1 < order.len() {
+                ui.add_space(gap);
             }
         }
-        ui.add_space(ecad_widgets::tokens::space::M);
-        let r = ui.available_rect_before_wrap();
-        ui.painter().hline(r.x_range(), r.top(), eframe::egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-        ui.add_space(ecad_widgets::tokens::space::S);
-        // The card header.
-        ui.push_id(CARD_HEAD, |ui| {
-            ui.horizontal(|ui| {
-                ui.add_space(ecad_widgets::tokens::space::M);
-                if let Some(h) = &self.head {
-                    let strong = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
-                    ui.label(egui::RichText::new(&h.title).font(strong).color(ecad_widgets::color(s.text)));
-                    ui.label(egui::RichText::new(&h.words).size(ty.size).color(ecad_widgets::color(s.text_2)));
+        self.drag_line(ui, gap);
+        out
+    }
+
+    /// The Network view: the nodes drawn by the network each is on, over the table of them. One connection
+    /// per node is stored, so the drawing is marked work in progress.
+    pub fn show_network(&mut self, ui: &mut eframe::egui::Ui) -> Vec<ListAction> {
+        use eframe::egui;
+        let mut out = Vec::new();
+        let s = ecad_widgets::SHELL;
+        let gap = ecad_widgets::tokens::space::M;
+        let inside = (ui.available_width() - 2.0 * (gap + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
+        let frame = || {
+            egui::Frame::new()
+                .fill(ecad_widgets::color(s.panel))
+                .stroke(egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)))
+                .corner_radius(ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE))
+                .inner_margin(gap)
+        };
+        // The networks, each a line with its nodes hanging from it; nodes on no network come last.
+        let mut networks: Vec<String> = Vec::new();
+        for r in &self.net.rows {
+            if !networks.contains(&r.network) {
+                networks.push(r.network.clone());
+            }
+        }
+        networks.sort_by_key(|n| n.is_empty());
+        let order = self.net_order;
+        for (at, panel) in order.into_iter().enumerate() {
+            let below: f32 = order.iter().skip(at + 1).map(|p| self.heights[*p] + gap).sum();
+            let r = frame().show(ui, |ui| {
+                ui.set_width(inside);
+                if panel == TOPOLOGY {
+                    self.topology_panel(ui, &networks, &mut out);
+                } else {
+                    self.nodes_panel(ui, &mut out, below);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(ecad_widgets::tokens::space::M);
-                    let Some(h) = self.head.clone() else { return };
-                    if let Some((pg, n)) = &h.page {
-                        let go = ui
-                            .push_id(GO_PAGE, |ui| {
-                                ecad_widgets::prim::button(ui, &tr!("plc.list.page_n", n = n.to_string()), ecad_widgets::prim::Kind::Secondary)
-                            })
-                            .inner;
-                        if go.clicked() {
-                            out.push(ListAction::GoToCard(*pg, h.card));
+            });
+            self.rects[panel] = r.response.rect;
+            self.heights[panel] = r.response.rect.height();
+            if panel == TOPOLOGY && !self.folded[TOPOLOGY] {
+                ecad_widgets::panel::wip_watermark(ui, r.response.rect, tr!("plc.list.wip"), tr!("plc.list.wip_network"));
+            }
+            if at + 1 < order.len() {
+                ui.add_space(gap);
+            }
+        }
+        self.drag_line(ui, gap);
+        out
+    }
+
+    /// Topology: each network a line with its nodes hanging from it.
+    fn topology_panel(&mut self, ui: &mut eframe::egui::Ui, networks: &[String], out: &mut Vec<ListAction>) {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        let gap = ecad_widgets::tokens::space::M;
+        let n = tr!("plc.list.n_node", n = self.net.rows.len() as u64);
+        if !self.panel_head(ui, TOPOLOGY, tr!("plc.list.topology"), "", &n) {
+            return;
+        }
+        if self.net.rows.is_empty() {
+            Self::say(ui, tr!("plc.list.add_a_node_to_see_its_slots"), strip::TILE_MIN_HEIGHT);
+        }
+        for name in networks {
+            let label = if name.is_empty() { tr!("plc.list.no_network").to_string() } else { name.clone() };
+            ui.add_space(ecad_widgets::tokens::space::S);
+            ui.label(
+                egui::RichText::new(label)
+                    .font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS))
+                    .color(ecad_widgets::color(s.text)),
+            );
+            // The network's line, with a drop to each node.
+            let (bus, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), gap), egui::Sense::hover());
+            let ink = egui::Stroke::new(
+                ecad_widgets::tokens::line::EMPHASIS_PX,
+                ecad_widgets::color(if name.is_empty() { s.line_strong } else { s.accent }),
+            );
+            ui.painter().hline(bus.x_range(), bus.top(), ink);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for (i, r) in self.net.rows.iter().enumerate().filter(|(_, r)| &r.network == name) {
+                    let pick = strip::Pick {
+                        name: format!("ecad.plc.network.node.{}", r.tag),
+                        title: r.tag.clone(),
+                        kind: r.kind.clone(),
+                        line: if r.address.is_empty() { r.place.clone() } else { r.address.clone() },
+                    };
+                    let at = ui.cursor().left() + strip::PICK_WIDTH / 2.0;
+                    ui.painter().vline(at, bus.top()..=bus.bottom(), ink);
+                    if strip::pick_tile(ui, &pick, self.chip == i).clicked() {
+                        out.push(ListAction::Chip(i));
+                    }
+                }
+            });
+        }
+        ui.add_space(gap);
+    }
+
+    /// Nodes: the table of them, as high as the room left over `below`.
+    fn nodes_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>, below: f32) {
+        use eframe::egui;
+        if !self.panel_head(ui, NODES_TABLE, tr!("plc.list.nodes"), "", "") {
+            return;
+        }
+        self.net_table.toolbar = false;
+        let h = (ui.available_height() - below).max(4.0 * TABLE_ROW_PX);
+        let events = ui
+            .allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+                ui.set_max_height(h);
+                self.net_table.show(ui, &self.net)
+            })
+            .inner;
+        for e in events {
+            if let TableEvent::Selected(keys) = e
+                && let Some(i) = keys.first()
+            {
+                out.push(ListAction::Chip(*i));
+            }
+        }
+    }
+
+    /// How the panels are arranged now.
+    pub(crate) fn panels(&self) -> crate::shell::state::PlcPanels {
+        crate::shell::state::PlcPanels { order: self.order, net_order: self.net_order, folded: self.folded, two_rows: self.two_rows }
+    }
+
+    /// Arrange the panels as remembered, once: after that the view's own arrangement is what is kept.
+    pub(crate) fn arrange(&mut self, p: crate::shell::state::PlcPanels) {
+        if !std::mem::replace(&mut self.remembered, true) {
+            let p = p.checked();
+            (self.order, self.net_order, self.folded, self.two_rows) = (p.order, p.net_order, p.folded, p.two_rows);
+        }
+    }
+
+    /// The panels that move among themselves with `panel`, from the top down.
+    fn group(&self, panel: usize) -> Vec<usize> {
+        if panel < TOPOLOGY { self.order.to_vec() } else { self.net_order.to_vec() }
+    }
+
+    /// Put `panel`'s group in the order `to`.
+    fn set_group(&mut self, panel: usize, to: &[usize]) {
+        if panel < TOPOLOGY {
+            if let Ok(o) = <[usize; 3]>::try_from(to) {
+                self.order = o;
+            }
+        } else if let Ok(o) = <[usize; 2]>::try_from(to) {
+            self.net_order = o;
+        }
+    }
+
+    /// A panel held by its grip: a line where it would land; Esc lets go of it.
+    fn drag_line(&mut self, ui: &eframe::egui::Ui, gap: f32) {
+        use eframe::egui;
+        let Some((panel, y)) = self.panel_drag else { return };
+        if crate::shell::keys::escape_pressed(ui.ctx()) {
+            self.panel_drag = None;
+            return;
+        }
+        let others: Vec<usize> = self.group(panel).into_iter().filter(|p| *p != panel).collect();
+        let to = others.iter().filter(|p| self.rects[**p].center().y < y).count();
+        let line_y = match others.get(to) {
+            Some(p) => self.rects[*p].top() - gap / 2.0,
+            None => others.last().map_or(y, |p| self.rects[*p].bottom() + gap / 2.0),
+        };
+        ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("ecad.plc.panel.to"))).hline(
+            self.rects[panel].x_range(),
+            line_y,
+            egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent)),
+        );
+    }
+
+    /// A panel's grip at its head's left: drag it up or down to put the panel above or below another.
+    fn grip(&mut self, ui: &mut eframe::egui::Ui, panel: usize) {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(GRIP_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::click_and_drag());
+        let label = tr!("plc.list.move_panel");
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+        let r = r.on_hover_text(tr!("plc.list.move_panel_how"));
+        let held = r.hovered() || r.dragged();
+        let c = rect.center();
+        for (dx, dy) in [(-1.75, -3.5), (-1.75, 0.0), (-1.75, 3.5), (1.75, -3.5), (1.75, 0.0), (1.75, 3.5)] {
+            ui.painter().circle_filled(egui::pos2(c.x + dx, c.y + dy), 0.8, ecad_widgets::color(if held { s.text } else { s.line_strong }));
+        }
+        if held {
+            ui.ctx().set_cursor_icon(if r.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        }
+        if r.dragged()
+            && let Some(p) = r.interact_pointer_pos()
+        {
+            self.panel_drag = Some((panel, p.y));
+            ui.ctx().request_repaint();
+        }
+        if r.drag_stopped()
+            && let Some((panel, y)) = self.panel_drag.take()
+        {
+            let mut others: Vec<usize> = self.group(panel).into_iter().filter(|p| *p != panel).collect();
+            let to = others.iter().filter(|p| self.rects[**p].center().y < y).count();
+            others.insert(to, panel);
+            self.set_group(panel, &others);
+        }
+    }
+
+    /// A panel's head, the same on all three: its grip, its name (a click folds it), `centre` in the
+    /// middle, `summary` at the right, and last its options menu. Returns whether the panel is open.
+    fn panel_head(&mut self, ui: &mut eframe::egui::Ui, panel: usize, title: &str, centre: &str, summary: &str) -> bool {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        ui.horizontal(|ui| {
+            self.grip(ui, panel);
+            let open = !self.folded[panel];
+            let side = ecad_widgets::tokens::size::ICON_BUTTON;
+            let w = (ui.available_width() - side - ecad_widgets::tokens::space::M).max(0.0);
+            let head = ui
+                .allocate_ui(egui::vec2(w, ecad_widgets::tokens::size::CONTROL), |ui| ecad_widgets::panel::section_header(ui, open, title, summary))
+                .inner;
+            head.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+            if !centre.is_empty() {
+                let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
+                let g = ui.painter().layout_no_wrap(centre.to_string(), font, ecad_widgets::color(s.text));
+                ui.painter().galley(head.rect.center() - g.size() / 2.0, g, ecad_widgets::color(s.text));
+            }
+            if head.clicked() {
+                self.folded[panel] = open;
+            }
+            let mut group = self.group(panel);
+            let at = group.iter().position(|p| *p == panel).unwrap_or(0);
+            ui.push_id(("ecad.plc.panel.menu", panel), |ui| {
+                let menu = ui.menu_button("\u{2026}", |ui| {
+                    if panel == SLOTS {
+                        for (two, words) in [(false, tr!("plc.list.one_row")), (true, tr!("plc.list.two_rows"))] {
+                            if ui.selectable_label(self.two_rows == two, words).clicked() {
+                                self.two_rows = two;
+                                ui.close();
+                            }
                         }
+                        ui.separator();
                     }
-                    let ex = ui
-                        .push_id(EXPORT_TAGS, |ui| ecad_widgets::prim::button(ui, tr!("plc.list.export_tags"), ecad_widgets::prim::Kind::Secondary))
-                        .inner;
-                    if ex.clicked() {
-                        out.push(ListAction::ExportTags);
+                    if ui.add_enabled(at > 0, egui::Button::new(crate::text::label("Move up"))).clicked() {
+                        group.swap(at, at - 1);
+                        self.set_group(panel, &group);
+                        ui.close();
                     }
-                    ui.add_space(ecad_widgets::tokens::space::S);
-                    if let Some(c) = h.card {
-                        ui.push_id(MAKE_TAGS, |ui| {
-                            ui.menu_button("\u{2026}", |ui| {
-                                let b = ui.add_enabled(self.source.writable, egui::Button::new(tr!("plc.list.make_tags")));
-                                if b.on_disabled_hover_text(crate::text::label(WRITES_OFF)).clicked() {
-                                    out.extend(run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None })));
-                                    ui.close();
-                                }
-                            });
-                        });
+                    if ui.add_enabled(at + 1 < group.len(), egui::Button::new(crate::text::label("Move down"))).clicked() {
+                        group.swap(at, at + 1);
+                        self.set_group(panel, &group);
+                        ui.close();
                     }
-                    let mut i = usize::from(self.all_cards);
-                    ui.push_id(SCOPE, |ui| {
-                        ecad_widgets::prim::segmented(ui, &mut i, &[crate::text::label(THIS_CARD), crate::text::label(ALL_CARDS)])
-                    });
-                    if (i == 1) != self.all_cards {
-                        out.push(ListAction::Scope(i == 1));
+                    let fold = if open { tr!("plc.list.fold") } else { tr!("plc.list.unfold") };
+                    if ui.button(fold).clicked() {
+                        self.folded[panel] = open;
+                        ui.close();
                     }
                 });
+                menu.response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("plc.list.panel_options", panel = title.to_string())));
             });
-        });
-        // The path row of Import tags or Export tags.
+            open
+        })
+        .inner
+    }
+
+    /// A panel's one line when there is nothing to show in it yet, in its middle.
+    fn say(ui: &mut eframe::egui::Ui, words: &str, height: f32) {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), height),
+            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+            |ui| {
+                ui.label(egui::RichText::new(words).color(ecad_widgets::color(s.text_3)));
+            },
+        );
+    }
+
+    /// Node: the nodes to choose from, and one more to add.
+    fn node_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>) {
+        if !self.panel_head(ui, NODE, crate::text::label("Node"), "", "") {
+            return;
+        }
+        let add = strip::Pick { name: ADD_NODE.into(), title: tr!("plc.list.add_a_node").into(), ..strip::Pick::default() };
+        let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_nodes"), later: tr!("plc.list.later_nodes") };
+        match strip::picker(ui, eframe::egui::Id::unique(NODES), &self.picks, Some(self.chip), &add, self.source.writable, arrows) {
+            Some(strip::PickEvent::Select(i)) => out.push(ListAction::Chip(i)),
+            Some(strip::PickEvent::Add) => out.push(ListAction::AddRack),
+            None => {}
+        }
+        ui.add_space(ecad_widgets::tokens::space::M);
+    }
+
+    /// Slots: the picked node's slots, paged along; one row or two from the options.
+    fn slots_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>) {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        let small = ecad_widgets::tokens::ui_type::SMALL;
+        let line = self.slots_line.clone();
+        if !self.panel_head(ui, SLOTS, tr!("plc.list.slots"), "", &line) {
+            return;
+        }
+        if self.tiles.is_empty() {
+            Self::say(ui, tr!("plc.list.add_a_node_to_see_its_slots"), strip::TILE_MIN_HEIGHT);
+            return;
+        }
+        let arrows = strip::Arrows { earlier: tr!("plc.list.earlier_slots"), later: tr!("plc.list.later_slots") };
+        let shown = strip::show(ui, egui::Id::unique(STRIP), &self.strip, self.selected, if self.two_rows { 2 } else { 1 }, arrows);
+        // `Slots 1 to 9 of 64`, when some are out of view.
+        if let Some((a, b)) = shown.in_view.filter(|(a, b)| b - a + 1 < self.strip.len()) {
+            let words = tr!("plc.list.slots_a_to_b_of_n", a = (a + 1).to_string(), b = (b + 1).to_string(), n = self.strip.len().to_string());
+            ui.vertical_centered(|ui| ui.label(egui::RichText::new(words).size(small.size).color(ecad_widgets::color(s.text_3))));
+        }
+        for e in shown.events {
+            match e {
+                StripEvent::Select(i) => out.push(ListAction::Tile(i)),
+                // The mark beside the tag: to its page, or make the page of a slot not drawn yet.
+                StripEvent::Go(i) => {
+                    let Some(t) = self.tiles.get(i) else { continue };
+                    match (t.kind, t.pages.first()) {
+                        (TileKind::Card(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))),
+                        (_, Some(p)) => out.push(ListAction::GoToCard(*p, t.card())),
+                        (_, None) => {}
+                    }
+                }
+                StripEvent::Mark { tile, mark, double } => {
+                    out.push(ListAction::Tile(tile));
+                    let Some(c) = self.tiles.get(tile).and_then(Tile::card) else { continue };
+                    let key = (c, u32::try_from(mark).unwrap_or(0));
+                    if double {
+                        match self.source.row(key).and_then(|r| r.page.zip(r.at)) {
+                            Some((pg, at)) => out.push(ListAction::GoTo(pg, at)),
+                            None => {
+                                let n = self.source.row(key).map_or(mark as u32, |r| r.channel);
+                                out.push(ListAction::Say(tr!("plc.list.channel_n_is_not_drawn_yet", n = n.to_string())));
+                            }
+                        }
+                    } else {
+                        out.push(ListAction::Reveal(key));
+                    }
+                }
+                StripEvent::Link { tile, line, part } => match self.links.get(tile).and_then(|l| l.get(line)).and_then(|l| l.get(part)) {
+                    Some(TileLink::Checks(c)) => out.push(ListAction::ChecksOf(*c)),
+                    Some(TileLink::Place { slot }) => out.push(ListAction::PlaceCard(*slot)),
+                    None => {}
+                },
+            }
+        }
+    }
+
+    /// Channels: the picked slot's header with the filter and the scope, then its table, as high as the
+    /// room left over `below`.
+    fn channels_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>, below: f32) {
+        use eframe::egui;
+        let s = ecad_widgets::SHELL;
+        let ty = ecad_widgets::tokens::ui_type::BODY;
+        let small = ecad_widgets::tokens::ui_type::SMALL;
+        // The picked slot named in the middle of the head.
+        let centre = self.head.as_ref().filter(|h| h.card.is_some()).map(|h| h.title.clone()).unwrap_or_default();
+        if !ui.push_id(CARD_HEAD, |ui| self.panel_head(ui, CHANNELS, tr!("plc.list.channels"), &centre, "")).inner {
+            return;
+        }
+        // No slot picked above, or one with no channels: say so in the panel's middle.
+        let none = match self.source.only() {
+            None => Some(tr!("plc.list.select_a_slot_to_see_its_channels")),
+            Some(_) if self.source.keys().is_empty() => Some(tr!("plc.list.this_slot_has_no_channels")),
+            Some(_) => None,
+        };
+        if let Some(words) = none {
+            Self::say(ui, words, (ui.available_height() - below).max(3.0 * TABLE_ROW_PX));
+            return;
+        }
+        // The path row of Import an I/O list or Export tags.
         if let Some(row) = self.path_row.as_mut() {
             let mut close = false;
             ui.horizontal(|ui| {
-                ui.add_space(ecad_widgets::tokens::space::M);
                 let label = match row.kind {
                     PathKind::Import => tr!("plc.list.fill_tags_and_descriptions_from"),
                     PathKind::Export { .. } => tr!("plc.list.save_the_tag_table_as"),
@@ -1062,20 +1571,36 @@ impl IoView {
                 self.path_row = None;
             }
         }
-        let folded = self.source.folded;
-        // With channels folded, the table is as tall as its rows, so `6 more free channels.`
-        // sits under the last one; else it takes the room left.
-        let events = if folded > 0 {
-            let rows = self.source.keys().len() as f32 + 1.0;
-            let h = (rows * TABLE_ROW_PX + ecad_widgets::tokens::space::M).min((ui.available_height() - 2.0 * TABLE_ROW_PX).max(TABLE_ROW_PX));
-            ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
-                ui.set_max_height(h);
-                self.table.show(ui, &self.source)
-            })
-            .inner
-        } else {
+        // The table takes the room left over the panels below. Rows that do not fit it go on further
+        // pages, with the pager under the table.
+        let room = (ui.available_height() - below).max(4.0 * TABLE_ROW_PX);
+        let fit = |h: f32| (((h - ecad_widgets::tokens::space::M) / TABLE_ROW_PX).floor() as usize).saturating_sub(1).max(1);
+        let per_page = if self.source.total > fit(room) { fit(room - PAGER_PX) } else { 0 };
+        if per_page != self.source.per_page {
+            self.source.per_page = per_page;
+            self.reorder = true;
+            ui.ctx().request_repaint();
+        }
+        let paged = self.source.per_page > 0 && self.source.total > self.source.per_page;
+        let h = if paged { room - PAGER_PX } else { room };
+        let table = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+            ui.set_max_height(h);
             self.table.show(ui, &self.source)
-        };
+        });
+        let events = table.inner;
+        // Not used, PLC and Test have no data behind them yet.
+        ecad_widgets::panel::wip_watermark(ui, table.response.rect, tr!("plc.list.wip"), tr!("plc.list.wip_channels"));
+        if paged {
+            let (per, total) = (self.source.per_page, self.source.total);
+            let mut page = self.source.page;
+            let (a, b) = (page * per + 1, ((page + 1) * per).min(total));
+            let range = tr!("plc.list.a_b_of_n", a = a.to_string(), b = b.to_string(), n = total.to_string());
+            ui.add_space(ecad_widgets::tokens::space::S);
+            if ecad_widgets::panel::pager(ui, &mut page, total.div_ceil(per), tr!("plc.list.prev"), tr!("plc.list.next"), &range) {
+                self.source.page = page;
+                self.reorder = true;
+            }
+        }
         for e in events {
             match e {
                 TableEvent::Commit { key, col, value } if self.source.writable => {
@@ -1102,29 +1627,22 @@ impl IoView {
                     }
                 }
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
-                TableEvent::Commit { .. } | TableEvent::Selected(_) | TableEvent::Button { .. } => {}
+                // Safe ticked or cleared.
+                TableEvent::Button { key, col, .. } if col == SAFE => {
+                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| s == "on");
+                    if self.source.writable
+                        && let Some(line) = self.source.row(key).and_then(|r| edit_line(r, SAFE, if on { "off" } else { "on" }))
+                    {
+                        self.pending = Some((key, col));
+                        out.push(ListAction::Run(line));
+                    }
+                }
+                // Not used has nothing behind it yet.
+                TableEvent::Button { .. } => out.push(ListAction::Say(tr!("plc.list.not_used_comes_later").to_string())),
+                TableEvent::Selected(_) => self.focus = Focus::Channel,
+                TableEvent::Commit { .. } => {}
             }
         }
-        // `6 more free channels.`: a click unfolds them.
-        if folded > 0 {
-            ui.horizontal(|ui| {
-                ui.add_space(ecad_widgets::tokens::space::M);
-                let words = if folded == 1 {
-                    tr!("plc.list.n1_more_free_channel").to_string()
-                } else {
-                    tr!("plc.list.folded_more_free_channels", folded = folded.to_string())
-                };
-                let r = ui.push_id(MORE_FREE, |ui| {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(words).size(ty.size).color(ecad_widgets::color(s.text_3))).sense(egui::Sense::click()),
-                    )
-                });
-                if r.inner.clicked() {
-                    out.push(ListAction::Unfold);
-                }
-            });
-        }
-        out
     }
 
     /// Act on what [`IoView::show`] asked that the view itself answers (tile, chip, scope, reveal,
@@ -1134,15 +1652,14 @@ impl IoView {
             ListAction::Tile(i) => {
                 let changed = self.selected != Some(i);
                 self.select(i);
-                if changed {
-                    self.source.unfold = false;
-                }
+                self.focus = Focus::Slot;
                 // The card's symbols selected on its first page: the inspector shows the card.
                 let reps = self.symbols.get(i).cloned().unwrap_or_default();
                 (changed && !reps.is_empty()).then_some(ListAction::Panel(crate::pages::project_panel::Action::GotoSymbols(reps)))
             }
             ListAction::Chip(i) => {
                 self.choose_chip(i);
+                self.focus = Focus::Node;
                 None
             }
             ListAction::Scope(all) => {
@@ -1157,6 +1674,22 @@ impl IoView {
                 self.source.unfold = true;
                 self.reorder = true;
                 None
+            }
+            ListAction::MakeTags => {
+                let c = self.selected_card()?;
+                run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None }))
+            }
+            ListAction::AddSlot => {
+                let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;
+                Some(ListAction::PlaceCard(slot))
+            }
+            ListAction::GoSlotPage => {
+                let t = self.selected.and_then(|i| self.tiles.get(i))?;
+                Some(ListAction::GoToCard(*t.pages.first()?, t.card()))
+            }
+            ListAction::MakePage => {
+                let c = self.selected_card()?;
+                run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))
             }
             ListAction::ImportTags => {
                 let path = if self.folder.is_empty() { String::new() } else { format!("{}{}", self.folder, std::path::MAIN_SEPARATOR) };

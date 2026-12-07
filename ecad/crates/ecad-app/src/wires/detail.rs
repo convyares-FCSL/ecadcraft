@@ -30,12 +30,14 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         (false, false) => "",
     };
     Some(Detail {
+        group: false,
         title: number.clone(),
         provisional: v.source.provisional(k),
-        subtitle: tr!("wires.detail.wire_from_to_to_page", from = from.to_string(), to = to.to_string(), page = page.to_string()),
+        subtitle: kind_line(tr!("cables.list.wire"), &[&rows.text(k, WireColumn::Potential.header()), &format!("{from} \u{2192} {to}")]),
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (page.clone(), Go::Place(pg, at))),
         checks,
         editor: false,
+        slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
         sections: vec![

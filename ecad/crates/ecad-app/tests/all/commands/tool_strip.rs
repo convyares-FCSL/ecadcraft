@@ -65,20 +65,38 @@ fn temp(name: &str) -> std::path::PathBuf {
     dir
 }
 
-/// Hover group `label`'s button so its flyout opens.
-fn open_flyout(h: &mut H, label: &str) {
-    let at = h.get_by_label(label).rect().center();
-    hover(h, at);
-    hover(h, at);
-}
-
 /// The running command, if any.
 fn running(h: &H) -> Option<String> {
     h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
-/// Where -H01 (the demo's lamp on page 2) is drawn at the fitted view.
-const LAMP: Pos2 = Pos2::new(396.0, 813.0);
+/// Where -H01 (the demo's lamp on page 2) is drawn: the middle of its symbol on the page shown, found
+/// by selecting it and reading the selection's extent; the selection is cleared again.
+fn lamp(h: &mut H) -> Pos2 {
+    let d = doc(h);
+    let page = h.state().panel.active.expect("a page is shown");
+    let (id, _) = d.devices().iter().find(|(_, dev)| format!("{:?}", dev.tag).contains("H01")).expect("-H01");
+    let reps: Vec<_> =
+        d.representations().iter().filter(|(_, r)| r.page == page && r.subject == ecad_model::Subject::Device(*id)).map(|(k, _)| *k).collect();
+    h.state_mut().goto_symbols(&reps).expect("-H01's symbols are selected");
+    h.run_steps(2);
+    let xf = h.state().cad.canvas.xf.expect("the canvas was laid out");
+    let cad = h.state().cad.session.doc().expect("a drawing");
+    let centre = h
+        .state()
+        .cad
+        .session
+        .selection()
+        .iter()
+        .filter_map(|s| cad.entity(*s).map(|e| ecad_engine::cad::extent_bounds(cad, e)))
+        .map(|b| egui::Rect::from_two_pos(xf.to_screen(b.min), xf.to_screen(b.max)))
+        .reduce(|a, b| a.union(b))
+        .expect("-H01 is drawn")
+        .center();
+    h.state_mut().cad.session.set_selection(Vec::new());
+    h.run_steps(2);
+    centre
+}
 
 #[test]
 fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
@@ -101,24 +119,34 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     let dir = temp("flyouts");
     let mut h = window(None);
     demo(&mut h, &dir);
-    // Every group but Select opens a flyout on hover, with its items and its note.
-    for g in ecad_app::shell::tool_strip::GROUPS.iter().filter(|g| g.group != ToolGroup::Select && g.group.on_strip(false)) {
-        open_flyout(&mut h, g.label);
-        assert!(h.query_by_label(&ecad_app::shell::tool_strip::flyout_label(g)).is_some(), "{} opens its flyout", g.label);
-        for a in g.tools() {
-            assert!(h.query_by_label(a.label).is_some(), "{} lists {}", g.label, a.label);
+    // Every ribbon group of a schematic page that holds tool groups lists their items under its caption.
+    use ecad_app::commands::ribbon::{self, PageType};
+    use ecad_app::shell::{Tab, Workspace};
+    for g in ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().filter(|g| !g.tools.is_empty()) {
+        h.get_by_label(&ecad_app::shell::ribbon::group_name(g)).click();
+        h.run_steps(3);
+        // A tool that is a button of its own is on the ribbon; the others are in the list.
+        for a in g.tools.iter().flat_map(|tg| tg.tools()).filter(|a| !g.buttons.iter().any(|b| b.run == ribbon::Run::Action(a.id))) {
+            assert!(h.query_all_by_label(a.label).count() >= 1, "{} lists {}", g.caption, a.label);
         }
-        hover(&mut h, Pos2::new(900.0, 500.0));
+        h.key_press(eframe::egui::Key::Escape);
+        h.run_steps(2);
     }
-    // A placeholder does nothing when clicked; the Terminal manager link opens Project ▸ Terminals.
-    open_flyout(&mut h, "Location group");
+    // A placeholder does nothing when clicked; the Terminal manager link opens Terminals.
+    let group = |caption: &str| {
+        let g = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().find(|g| g.caption == caption).unwrap();
+        ecad_app::shell::ribbon::group_name(g)
+    };
+    h.get_by_label(&group("Annotate")).click();
+    h.run_steps(3);
     h.get_by_label("Function and location box").click();
     h.run_steps(2);
     assert_eq!(running(&h), None, "a placeholder starts nothing");
-    open_flyout(&mut h, "Terminal group");
+    h.get_by_label(&group("Place")).click();
+    h.run_steps(3);
     h.get_by_label("Terminal manager").click();
     h.run_steps(3);
-    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::state::Workspace::Lists);
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::state::Workspace::Terminals);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -142,10 +170,10 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     assert!(chip.starts_with("Contactor / relay coil as -K"), "{chip}");
     // Choosing restarted the tool: CADCraft's cancel line of the first start is not shown.
     assert!(!h.state().intent_text().contains("Cancel"), "{}", h.state().intent_text());
-    // The intent line sits at the top of the canvas, clear of the title block, and names the symbol.
+    // The intent line sits at the top of the canvas the ribbon leaves clear, and names the symbol.
     let line = h.get_by_label(ecad_app::shell::intent::LINE).rect();
-    let canvas = h.state().shell.page_rect.unwrap();
-    assert!(line.top() < canvas.top() + 30.0, "at the top of the canvas: {line:?}");
+    let clear = h.state().shell.slots.unwrap().clear();
+    assert!(line.top() >= clear.top() && line.top() < clear.top() + 30.0, "at the top of the clear canvas: {line:?}");
     // P opens the picker again; Change does too.
     hover(&mut h, Pos2::new(1100.0, 400.0));
     h.key_press(eframe::egui::Key::P);
@@ -297,8 +325,9 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     let dir = temp("wheel");
     let mut h = window(None);
     demo(&mut h, &dir);
-    pointer(&mut h, LAMP, PointerButton::Secondary, true);
-    pointer(&mut h, LAMP, PointerButton::Secondary, false);
+    let lamp = lamp(&mut h);
+    pointer(&mut h, lamp, PointerButton::Secondary, true);
+    pointer(&mut h, lamp, PointerButton::Secondary, false);
     let t = h.state().wheel_target().cloned().expect("the device wheel");
     assert_eq!(t.kind, ecad_electrical::devices::kinds::ObjectKind::Device);
     // Fixed slots: go-to at the right, its row at the bottom right, delete at the bottom.
@@ -307,7 +336,7 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     assert_eq!(slot(&h, 3), Some("device.row"));
     assert_eq!(slot(&h, 4), Some("device.delete"));
     // The slot under the cursor names itself in a tooltip; the slots carry no text of their own.
-    let top = ecad_widgets::wheel::slot_center(LAMP, 0);
+    let top = ecad_widgets::wheel::slot_center(lamp, 0);
     hover(&mut h, top);
     let label = h.state().shell.tools.wheel.as_ref().and_then(|w| w.specs[0].clone()).map(|s| s.label).unwrap();
     assert_eq!(h.get_all_by_label(&label).count(), 1, "named once: by its tooltip, which is not painted text on the ring");
@@ -320,6 +349,8 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
 fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
     use ecad_app::shell::toggles::{self, Ortho};
     let mut h = window(None);
+    h.get_by_label("View").click();
+    h.run_steps(3);
     let at = h.get_by_label("Ortho").rect().center();
     hover(&mut h, at);
     hover(&mut h, at);
@@ -352,11 +383,17 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
 
-    // 1.09 and 1.10: the Location and Terminal flyouts.
-    for (label, name) in [("Location group", "uiv3-C-1.09-ours.png"), ("Terminal group", "uiv3-C-1.10-ours.png")] {
-        open_flyout(&mut h, label);
+    // 1.09 and 1.10: the lists of the ribbon groups holding Location and Terminal.
+    for (caption, name) in [("Annotate", "uiv3-C-1.09-ours.png"), ("Place", "uiv3-C-1.10-ours.png")] {
+        let g = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
+            .iter()
+            .find(|g| g.caption == caption)
+            .unwrap();
+        h.get_by_label(&ecad_app::shell::ribbon::group_name(g)).click();
+        h.run_steps(3);
         shot(&h, name);
-        hover(&mut h, Pos2::new(900.0, 500.0));
+        h.key_press(eframe::egui::Key::Escape);
+        h.run_steps(2);
     }
 
     // 1.11 and 1.12: placing a contactor coil, the picker folded and then open.
@@ -384,9 +421,10 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     h.run_steps(3);
 
     // 1.14: the wheel over a device, its top slot under the cursor.
-    pointer(&mut h, LAMP, PointerButton::Secondary, true);
-    pointer(&mut h, LAMP, PointerButton::Secondary, false);
-    hover(&mut h, ecad_widgets::wheel::slot_center(LAMP, 0));
+    let lamp = lamp(&mut h);
+    pointer(&mut h, lamp, PointerButton::Secondary, true);
+    pointer(&mut h, lamp, PointerButton::Secondary, false);
+    hover(&mut h, ecad_widgets::wheel::slot_center(lamp, 0));
     shot(&h, "uiv3-C-1.14-ours.png");
     // And the Ortho popout.
     h.key_press(eframe::egui::Key::Escape);
@@ -482,9 +520,8 @@ fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
     assert_eq!(h.state().lit_group(), gi(ToolGroup::TerminalBlock));
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    // Chosen from Wire's flyout, Bridge becomes Wire's last-used tool: Wire lights.
-    open_flyout(&mut h, "Wire (W)");
-    h.get_by_label("Bridge").click();
+    // Chosen from the ribbon, Bridge becomes Wire's last-used tool: Wire lights.
+    h.get_by_label("Bridge (B)").click();
     h.run_steps(2);
     assert_eq!(running(&h).as_deref(), Some("bridge"));
     assert_eq!(h.state().lit_group(), gi(ToolGroup::Wire));

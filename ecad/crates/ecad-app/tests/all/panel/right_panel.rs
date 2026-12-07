@@ -207,8 +207,7 @@ fn checks_lists_the_panel_rows_of_placed_devices() {
     let (mut h, page) = panel_page();
     let k2 = run(&mut h, "place", json!({"symbol": "coil", "at": [160, 100]}));
     run(&mut h, "setprop", json!({"device": k2["device"], "key": "location", "value": "+CP1"}));
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(6);
     let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
     let devices: Vec<String> = doc(&mut h).devices().keys().map(|k| k.hex()).collect();

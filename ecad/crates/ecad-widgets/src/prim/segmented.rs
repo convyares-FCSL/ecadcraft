@@ -92,7 +92,7 @@ impl<'a> Segmented<'a> {
         if visible {
             p.rect(outer, corner(radius::BUTTON), color(s.bg), Stroke::new(line::HAIRLINE_PX, color(s.line)), StrokeKind::Inside);
         }
-        // The chip is the raised surface that stands out from the track: `active` on Graphite,
+        // The chip is the raised surface that stands out from the track: `active` on Slate Dark,
         // `raised` with a hairline edge on the light shell, where `active`
         // is almost the track's own colour.
         let (chip, chip_edge) = match crate::theme() {

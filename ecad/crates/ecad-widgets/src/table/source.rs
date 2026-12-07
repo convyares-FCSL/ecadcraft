@@ -67,12 +67,15 @@ pub struct Column {
     pub sortable: bool,
     /// It can be grouped by (the header's Group menu).
     pub groupable: bool,
+    /// Its name in the column chooser when its title alone is not enough (two Cable columns:
+    /// `From cable`, `To cable`); empty: its title.
+    pub long: &'static str,
 }
 
 impl Column {
     /// A read, sortable, left-aligned column.
     pub fn read(id: u16, title: &'static str, width: Width) -> Self {
-        Self { id: ColumnId(id), title, width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false }
+        Self { id: ColumnId(id), title, width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false, long: "" }
     }
     /// A set (editable) text column.
     pub fn set(id: u16, title: &'static str, width: Width) -> Self {
@@ -84,6 +87,11 @@ impl Column {
     }
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
+        self
+    }
+    /// Its name in the column chooser (see [`Column::long`]).
+    pub fn long(mut self, long: &'static str) -> Self {
+        self.long = long;
         self
     }
     pub fn groupable(mut self) -> Self {
@@ -164,6 +172,9 @@ pub enum Cell {
     /// [`crate::table::TableEvent::Button`] with index 0 (a core's Not used). It sorts by the value (off
     /// first) and reads as [`Words`]' yes or no.
     Toggle(bool),
+    /// Ticked or not, drawn as a check box: a click reports [`crate::table::TableEvent::Button`] with
+    /// index 0 (a channel's Not used). It sorts and reads like [`Cell::Toggle`].
+    Check(bool),
     /// A colour code with its bar (a core's colour: a short bar, then `BN`); a
     /// two-colour code has two bars.
     Colour(Vec<Color>, String),
@@ -190,7 +201,39 @@ pub enum Cell {
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
+    /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
+    /// for PE), the rail above the first and below the last of the strip.
+    Terminal(TerminalCell),
     Empty,
+}
+
+/// What a [`Cell::Terminal`] draws.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerminalCell {
+    /// Its label, in bold on the body (`2`, `1.L`).
+    pub label: String,
+    /// Its level's number at the body's left (`1.2`) on a multi-level position.
+    pub level: Option<String>,
+    /// A protective earth terminal: the two colours of its bars (the drawing's earth colours).
+    pub pe: Option<(Color, Color)>,
+    /// The first and last of its strip: the rail shows above and below.
+    pub first: bool,
+    pub last: bool,
+    /// A level of a multi-level position that is not its last: the body joins the one under it.
+    pub joins_next: bool,
+    /// Not drawn on any page yet (a spare or free one): drawn faint.
+    pub faint: bool,
+    /// Its label can be typed here (in a set column): it edits like an input cell.
+    pub editable: bool,
+}
+
+/// What a group's row says, when its source says more than the group's value and count: its title
+/// in bold, its words after it and a summary at the right.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupHead {
+    pub title: String,
+    pub words: String,
+    pub right: String,
 }
 
 impl Cell {
@@ -214,7 +257,8 @@ impl Cell {
             Cell::Tree { text, .. } => Cow::Borrowed(text),
             Cell::Meter { value, mark } => Cow::Owned(percent_text(*value, *mark)),
             Cell::Colour(_, t) => Cow::Borrowed(t),
-            Cell::Toggle(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
+            Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
+            Cell::Terminal(t) => Cow::Borrowed(&t.label),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
@@ -252,7 +296,8 @@ impl Cell {
             Cell::Tree { depth, open, text } => (depth, open, text).hash(&mut h),
             Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
-            Cell::Toggle(on) => on.hash(&mut h),
+            Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
+            Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
             other => other.text(&Words::default()).hash(&mut h),
         }
         h.finish()
@@ -308,6 +353,11 @@ pub trait TableSource {
 
     /// Row `key`'s cell in column `col` ([`Cell::Empty`] for a key or column it does not know).
     fn cell(&self, key: Self::Key, col: ColumnId) -> Cell;
+
+    /// What group `group`'s row says (its title, words and summary); `None`: its value and count.
+    fn group_head(&self, _group: &str) -> Option<GroupHead> {
+        None
+    }
 
     /// The row's accessible label (tests and the control channel find it by this). The default is
     /// its cells' texts joined, as shown (`words`).

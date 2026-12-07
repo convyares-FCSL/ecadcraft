@@ -22,10 +22,13 @@ use crate::shell::app::App;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selected {
     Device(DeviceId),
+    /// A terminal strip, as a group: its name, description, location and function.
+    Strip(DeviceId),
     ConnectionPoint(crate::terminal_strips::plan::BlockKey),
+    /// A PLC node, as a group: its name, description, location and function, then its network and what it holds.
+    Node(DeviceId),
+    /// A PLC slot's tile: a device with its own Slot and Addresses sections.
     Card(usize),
-    /// A channel row of Project ▸ PLC.
-    Channel(crate::plc::list::IoKey),
     Wire(usize),
     Cable(usize),
     Report(usize),
@@ -56,11 +59,27 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
     let r = t.dialogs.reports.as_ref();
     match t.shell.lists {
         ListsView::Devices => t.panel.devices.selected.map(Selected::Device),
-        ListsView::TerminalBlocks => r.and_then(|r| first(&r.connection_points.table)).map(Selected::ConnectionPoint),
+        // The strip while its list has focus (it edits as a device), else the terminal picked in the plan.
+        ListsView::TerminalBlocks => r.and_then(|r| {
+            let strip = r.strip_list.selected().map(Selected::Strip);
+            if r.strips_focus { strip } else { first(&r.connection_points.table).map(Selected::ConnectionPoint).or(strip) }
+        }),
+        // The level last picked: the node, a slot (slot 0 is the node's head device), or a channel.
         ListsView::Plc => r.and_then(|r| {
-            // A channel row selected shows the channel; else the selected tile's card.
-            let row = first(&r.io.table).filter(|k| r.io.source.row(*k).is_some());
-            row.map(Selected::Channel).or_else(|| r.io.selected.map(Selected::Card))
+            use crate::plc::list::Focus;
+            use ecad_electrical::plc::overview::TileKind;
+            let node = r.io.node().map(Selected::Node);
+            let slot = match r.io.selected_device() {
+                Some((i, TileKind::Card(_))) => Some(Selected::Card(i)),
+                Some((_, TileKind::Rack(c))) => Some(Selected::Device(c)),
+                _ => None,
+            };
+            match r.io.focus {
+                Focus::Node => node,
+                Focus::Slot => slot.or(node),
+                // A channel is a row of its slot, as a core is of its cable: Properties shows the slot.
+                Focus::Channel => slot.or(node),
+            }
         }),
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
@@ -162,6 +181,16 @@ pub(crate) struct Section {
     pub(crate) props: Vec<Prop>,
     /// Plain lines (a part set's lines, the report's columns).
     pub(crate) lines: Vec<(String, String)>,
+    /// Where each line goes, by its place in `lines` (a go-to button at its right); empty: none.
+    pub(crate) line_go: Vec<Option<Go>>,
+    /// Each line's pills after its name (`SLD`, `Parent`), by its place in `lines`; empty: none.
+    pub(crate) line_pills: Vec<Vec<&'static str>>,
+    /// Values typed here, each written with `setprop` when committed.
+    pub(crate) fields: Vec<FieldEdit>,
+    /// Buttons that run a command line (a slot's Draw the missing channel): the label and the line.
+    pub(crate) actions: Vec<(String, String)>,
+    /// A part list: a line to pick a part from, then the picked part's detail.
+    pub(crate) parts: Option<Parts>,
     /// Greyed buttons with their reason.
     pub(crate) later: Vec<(&'static str, &'static str)>,
     pub(crate) note: Option<&'static str>,
@@ -169,9 +198,145 @@ pub(crate) struct Section {
     pub(crate) rating: Option<crate::wires::rating::Panel>,
 }
 
+/// One line of a part list: the main part (line 0, the device's own maker and part number) or a further line.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct PartLine {
+    pub(crate) n: u8,
+    pub(crate) qty: String,
+    pub(crate) description: String,
+    pub(crate) maker: String,
+    pub(crate) part_number: String,
+}
+
+/// What a part list is set on.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum PartsOwner {
+    /// Nothing: the lines are read here (a terminal's part comes from its type).
+    #[default]
+    Read,
+    /// A device: its main part is its own fields, its accessories `partline` lines.
+    Device(DeviceId),
+    /// A cable: its one line is the cable's own maker, part number and description (`cableedit`).
+    Cable(ecad_model::CableId),
+    /// An enclosure: its one line is its own maker and part number (`enclosure`, by its location's code).
+    Enclosure(ecad_model::EnclosureId, String),
+}
+
+/// A part list: its lines and what they are set on.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Parts {
+    pub(crate) owner: PartsOwner,
+    pub(crate) lines: Vec<PartLine>,
+}
+
+/// What a typed field of Properties belongs to, which says the command that writes it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum FieldOn {
+    /// A device: `setprop`.
+    Device(DeviceId),
+    /// The enclosure of the location with this code: `enclosure`.
+    Enclosure(ecad_model::EnclosureId, String),
+    /// An enclosure's panel layout page: `pageprops`. Its fields are kept with the enclosure's.
+    PanelPage(ecad_model::EnclosureId, ecad_model::PageId),
+    /// Whether the enclosure of the location with this code has a door: `enclosure` with its door `none`,
+    /// or the size given here (the enclosure's outer width and height).
+    Door(ecad_model::EnclosureId, String, String),
+}
+
+/// Whose fields the store holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldOwner {
+    Device(DeviceId),
+    Enclosure(ecad_model::EnclosureId),
+    Cable(ecad_model::CableId),
+}
+
+impl FieldOn {
+    fn owner(&self) -> FieldOwner {
+        match self {
+            FieldOn::Device(c) => FieldOwner::Device(*c),
+            FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) => FieldOwner::Enclosure(*e),
+        }
+    }
+
+    /// The command line that sets `key` to `value` (an empty value clears it).
+    fn line(&self, key: &str, value: &str) -> String {
+        let v = value.trim();
+        match self {
+            FieldOn::Device(c) => {
+                let value = if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
+                format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
+            }
+            FieldOn::Enclosure(_, location) => {
+                // A number is written as a number (ambient, inside limit); anything else as typed.
+                let value = match v.parse::<f64>() {
+                    _ if v.is_empty() => serde_json::Value::Null,
+                    Ok(n) => serde_json::json!(n),
+                    Err(_) => serde_json::json!(v),
+                };
+                let mut params = serde_json::Map::new();
+                params.insert("location".into(), serde_json::json!(location));
+                params.insert(key.into(), value);
+                format!("enclosure {}", serde_json::Value::Object(params))
+            }
+            FieldOn::PanelPage(_, page) => format!("pageprops {}", serde_json::json!({"page": page.hex(), key: v})),
+            FieldOn::Door(_, location, front) => {
+                let door = if v == "none" { "none" } else { front.as_str() };
+                format!("enclosure {}", serde_json::json!({"location": location, "door": door}))
+            }
+        }
+    }
+}
+
+/// A value typed in Properties and written when it is committed, with the command of what it is
+/// [`FieldOn`]. With `choices` (each the value written and its English name) it is a selector.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FieldEdit {
+    pub(crate) label: String,
+    pub(crate) on: FieldOn,
+    pub(crate) key: &'static str,
+    pub(crate) value: String,
+    pub(crate) choices: &'static [(&'static str, &'static str)],
+}
+
+/// The texts being typed in Properties' own fields (part lines, a node's network), by line and key, each
+/// with the stored value it started from; and the refusal of the last one written.
+#[derive(Debug, Clone, Default)]
+pub struct FieldStore {
+    owner: Option<FieldOwner>,
+    fields: std::collections::BTreeMap<(u8, &'static str), (String, String)>,
+    pub(crate) error: Option<String>,
+    /// The part line picked in Parts (BOM), by its place in the list.
+    picked: usize,
+    /// The device whose part lines were last read, and the lines.
+    pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+}
+
+impl FieldStore {
+    /// The text of field (`n`, `key`) of `owner`, following the stored `value` while it is not being typed in.
+    fn text(&mut self, owner: FieldOwner, n: u8, key: &'static str, value: &str) -> &mut (String, String) {
+        if self.owner != Some(owner) {
+            self.owner = Some(owner);
+            self.fields.clear();
+            self.error = None;
+            self.picked = 0;
+        }
+        let e = self.fields.entry((n, key)).or_insert_with(|| (value.to_string(), value.to_string()));
+        if e.0 != value {
+            if e.1 == e.0 {
+                e.1 = value.to_string();
+            }
+            e.0 = value.to_string();
+        }
+        e
+    }
+}
+
 /// The panel's contents.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Detail {
+    /// The item is a group (a terminal strip): its editor shows only the group's own fields.
+    pub(crate) group: bool,
     pub(crate) title: String,
     pub(crate) provisional: bool,
     pub(crate) subtitle: String,
@@ -182,9 +347,17 @@ pub(crate) struct Detail {
     pub(crate) core_fixes: Vec<ecad_electrical::checks::Fix>,
     /// The Devices row's property editor goes after the head.
     pub(crate) editor: bool,
+    /// A PLC slot: its Identity is the slot editor's (tag, description, type, node, slot, start).
+    pub(crate) slot: bool,
     /// The cable editor goes after the head, with the cable's drawn ends.
     pub(crate) cable_editor: Option<(ecad_model::CableId, [String; 2])>,
     pub(crate) sections: Vec<Section>,
+}
+
+/// A panel's subtitle, the same on every object: what kind of thing it is, then what it is and where,
+/// leaving out what is empty (`Device · Pump contactor · +CP1`).
+pub(crate) fn kind_line(kind: &str, rest: &[&str]) -> String {
+    std::iter::once(kind).chain(rest.iter().copied().filter(|t| !t.trim().is_empty() && *t != crate::reports::report::DASH)).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 pub(crate) fn nonempty(s: &str) -> String {
@@ -192,12 +365,32 @@ pub(crate) fn nonempty(s: &str) -> String {
 }
 
 fn detail(t: &App) -> Option<Detail> {
+    // Wiring ▸ Potentials has its own table: its picked row is the potential shown.
+    if t.potentials_shown() {
+        return t.potential_detail();
+    }
+    if t.structure_shown() {
+        return t.structure_detail();
+    }
+    if t.revisions_shown() {
+        return t.revision_detail();
+    }
+    // Panels: the picked location's enclosure, or the enclosure of the layout page shown.
+    if t.panels_shown() {
+        let (id, code) = t.panels_picked()?;
+        let enc = t.shell.panels.picked_enclosure.as_ref()?;
+        let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
+        return Some(crate::panels::enclosure_detail(id, &code, enc, None, page));
+    }
+    if let Some(v) = t.panel_page_enclosure() {
+        return Some(crate::panels::enclosure_detail(v.0, &v.1.code, &v.1.enclosure, Some((v.1.page, v.1.scale)), None));
+    }
     match selected_key(t)? {
         Selected::Device(c) => crate::devices::detail::device(t, c),
+        Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
+        Selected::Node(_) => crate::plc::detail::node(t),
         Selected::ConnectionPoint(k) => crate::terminal_strips::detail::connection_point(t, k),
-        // A card is edited by `card_editor` (see `show`).
-        Selected::Card(_) => None,
-        Selected::Channel(k) => crate::plc::detail::channel(t, k),
+        Selected::Card(i) => crate::plc::detail::slot(t, i),
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
         Selected::Report(k) => crate::reports::detail::report(t, k),
@@ -207,7 +400,7 @@ fn detail(t: &App) -> Option<Detail> {
 }
 
 /// One value row: the label, the value (boxed when set here), its hint at the right.
-fn prop_row(ui: &mut egui::Ui, p: &Prop) {
+pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
     let kind = match (p.later.is_some(), p.set) {
         (true, _) => panel::ValueKind::Later,
         (false, true) => panel::ValueKind::Set,
@@ -221,7 +414,7 @@ fn prop_row(ui: &mut egui::Ui, p: &Prop) {
 }
 
 /// A section's head: its title and fold mark, its hint at the right. Returns whether it is open.
-fn section_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str) -> bool {
+pub(crate) fn section_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str) -> bool {
     let open_id = id.with("open");
     let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(true);
     let resp = panel::section_header(ui, open, title, hint);
@@ -237,7 +430,7 @@ fn section_head(ui: &mut egui::Ui, id: egui::Id, title: &str, hint: &str) -> boo
 }
 
 /// One folding section (its head, then its rows); returns what it asked for.
-fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
+fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut FieldStore) -> Vec<Out> {
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
     let id = egui::Id::unique(("ecad.project.detail", sec.title));
@@ -249,16 +442,69 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
         for p in &sec.props {
             prop_row(ui, p);
         }
-        for (a, b) in &sec.lines {
+        for f in &sec.fields {
+            if !f.choices.is_empty() {
+                // A selector: the choice is written as soon as it is made.
+                let names: Vec<&str> = f.choices.iter().map(|(_, english)| crate::text::label(english)).collect();
+                let was = f.choices.iter().position(|(value, _)| *value == f.value).unwrap_or(usize::MAX);
+                let mut now = was;
+                crate::inspector::widgets::row(ui, &f.label, |ui| {
+                    ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Select::new(&mut now, &names, &f.label).show(ui)).inner
+                });
+                if let Some((value, _)) = f.choices.get(now).filter(|_| now != was) {
+                    out.push(Out::Line(f.on.line(f.key, value)));
+                }
+                continue;
+            }
+            let e = store.text(f.on.owner(), FIELD_LINE, f.key, &f.value);
+            let r = crate::inspector::widgets::row(ui, &f.label, |ui| {
+                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextEntry::new(&mut e.1, &f.label).show(ui)).inner
+            });
+            let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            if done && e.1.trim() != e.0.trim() {
+                out.push(Out::Line(f.on.line(f.key, &e.1)));
+            }
+        }
+        if let Some(parts) = &sec.parts {
+            out.extend(parts_rows(ui, parts, store, writable));
+        }
+        if !sec.actions.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = space::XS;
+                for (label, line) in &sec.actions {
+                    if ui.add_enabled(writable, prim::Button::new(label).small()).clicked() {
+                        out.push(Out::Line(line.clone()));
+                    }
+                }
+            });
+        }
+        for (i, (a, b)) in sec.lines.iter().enumerate() {
+            let go = sec.line_go.get(i).cloned().flatten();
+            let pills = sec.line_pills.get(i).cloned().unwrap_or_default();
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(a).size(ui_type::BODY.size).color(ecad_widgets::color(s.text)));
+                for p in pills {
+                    prim::pill(ui, crate::text::label(p), prim::Tone::Neutral);
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // A go-to at the right takes you to the symbol on its page.
+                    if let Some(go) = go {
+                        let name = tr!("workspace.detail.go_to_on", what = a.to_string(), place = b.to_string());
+                        let r = ui
+                            .add(prim::IconButton::new(ecad_widgets::tokens::Icon::GoTo, &name))
+                            .on_hover_text(tr!("inspector.checks_tab.go_to_it"));
+                        if r.clicked() {
+                            out.push(Out::Go(go));
+                        }
+                    }
                     ui.label(egui::RichText::new(b).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
                 });
             });
         }
         if !sec.later.is_empty() {
-            ui.horizontal(|ui| {
+            // One line; they wrap to a second only in a very narrow card.
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = space::XS;
                 for (label, why) in &sec.later {
                     ui.add(prim::Button::new(label).small().disabled(why));
                 }
@@ -271,10 +517,201 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
     out
 }
 
+/// The line number [`FieldStore`] keeps a section's own typed values under (part lines use their own).
+const FIELD_LINE: u8 = u8::MAX;
+/// The room kept beside the head's check line for how many more there are.
+const MORE_W: f32 = 64.0;
+
+/// The command that writes `key` of part line `n` of device `c`: the main part's maker and part number are
+/// the device's own properties; a further line is a part line.
+fn part_cmd(c: DeviceId, n: u8, key: &str, v: &str) -> Option<String> {
+    use ecad_electrical::commands::input::TextOrNumber;
+    use ecad_electrical::reports::commands::bom;
+    if n == 0 {
+        return crate::plc::card_editor::field_line(c, key, v);
+    }
+    let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
+    let mut set = bom::LineParams::default();
+    match key {
+        "maker" => set.maker = value,
+        "part_number" => set.part_number = value,
+        "qty" => set.qty = value,
+        "description" => set.description = value,
+        _ => return None,
+    }
+    ecad_engine::commands::line::<bom::Partline>(&bom::PartlineParams {
+        device: Some(c),
+        line: Some(u64::from(n)),
+        set: Some(set),
+        ..Default::default()
+    })
+    .ok()
+}
+
+/// A part list: one line to pick a part from (`Main · DQ16-R-2A`), then the picked part's detail (a link to
+/// the Library's parts, its type, quantity, manufacturer and part number, and whether it is left out of the
+/// BOM), and the buttons to add one blank or from the catalogue. A list with no owner is read here.
+fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable: bool) -> Vec<Out> {
+    use crate::inspector::widgets as w;
+    use ecad_electrical::reports::commands::bom;
+    use ecad_widgets::control::{Select, TextEntry};
+    let s = ecad_widgets::SHELL;
+    let mut out = Vec::new();
+    // Its rows end where the fields above them do.
+    ui.set_max_width(ui.available_width() - space::M);
+    let can = writable && parts.owner != PartsOwner::Read;
+    let device = match &parts.owner {
+        PartsOwner::Device(c) => Some(*c),
+        _ => None,
+    };
+    let owner = match &parts.owner {
+        PartsOwner::Device(c) => Some(FieldOwner::Device(*c)),
+        PartsOwner::Cable(c) => Some(FieldOwner::Cable(*c)),
+        PartsOwner::Enclosure(e, _) => Some(FieldOwner::Enclosure(*e)),
+        PartsOwner::Read => None,
+    };
+    let kind = |l: &PartLine| if l.n == 0 { crate::text::label(MAIN) } else { tr!("commands.actions.accessory") };
+    let name_of = |l: &PartLine| {
+        [l.part_number.as_str(), l.description.as_str()].into_iter().find(|t| !t.trim().is_empty()).unwrap_or(tr!("cables.editor.part")).to_string()
+    };
+    if !parts.lines.is_empty() {
+        // Typing in another device's parts starts at its first line.
+        if let Some(o) = owner {
+            store.text(o, FIELD_LINE, "parts", "");
+        }
+        store.picked = store.picked.min(parts.lines.len() - 1);
+        let names: Vec<String> = parts.lines.iter().map(|l| format!("{} \u{b7} {}", kind(l), name_of(l))).collect();
+        let options: Vec<&str> = names.iter().map(String::as_str).collect();
+        let w_all = ui.available_width();
+        ui.horizontal(|ui| {
+            ui.allocate_ui(vec2((w_all - space::XL - space::XS).max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
+                Select::new(&mut store.picked, &options, "ecad.project.detail.part").show(ui);
+            });
+            let l = &parts.lines[store.picked.min(parts.lines.len() - 1)];
+            let name = tr!("workspace.detail.part_in_library", part = l.part_number.to_string());
+            let book = ui.add(prim::IconButton::new(ecad_widgets::tokens::Icon::Book, &name));
+            if book.on_hover_text(tr!("workspace.detail.open_the_library_s_parts")).clicked() {
+                out.push(Out::Library);
+            }
+        });
+    }
+    if let Some(l) = parts.lines.get(store.picked) {
+        // Main or accessory: which it is follows from where it is stored, so it is shown, not chosen.
+        let types = [crate::text::label(MAIN), tr!("commands.actions.accessory")];
+        let mut ty = usize::from(l.n != 0);
+        let name = format!("ecad.project.detail.part.{}.type", l.n);
+        w::row(ui, tr!("cables.editor.type"), |ui| ui.add_enabled_ui(false, |ui| Select::new(&mut ty, &types, &name).show(ui)).inner)
+            .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
+        let rows: [(&'static str, &str, &str); 4] = [
+            ("maker", tr!("workspace.detail.manufacturer"), l.maker.as_str()),
+            ("part_number", tr!("cables.editor.part_number"), l.part_number.as_str()),
+            ("description", tr!("cables.editor.description"), l.description.as_str()),
+            ("qty", tr!("reports.headers.qty"), l.qty.as_str()),
+        ];
+        for (key, label, value) in rows {
+            let name = format!("ecad.project.detail.part.{}.{key}", l.n);
+            match owner {
+                // Every value is a field typed here. The main part's description is the device's own; its
+                // quantity is one piece of the device, so that field is shown but not open yet.
+                Some(o) => {
+                    // An enclosure keeps a maker and a part number only.
+                    let no_field = matches!(parts.owner, PartsOwner::Enclosure(..)) && key == "description";
+                    let fixed = (l.n == 0 && key == "qty") || no_field;
+                    let e = store.text(o, l.n, key, value);
+                    let r = w::row(ui, label, |ui| ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, &name).show(ui)).inner);
+                    let r = if fixed { r.on_disabled_hover_text(tr!("workspace.detail.main_qty_later")) } else { r };
+                    let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if done && e.1.trim() != e.0.trim() {
+                        match &parts.owner {
+                            PartsOwner::Device(c) => out.extend(part_cmd(*c, l.n, key, &e.1).map(Out::Line)),
+                            PartsOwner::Cable(c) => out.extend(cable_part_ask(key, &e.1).map(|a| Out::Cable(*c, a))),
+                            PartsOwner::Enclosure(e_id, location) => {
+                                out.push(Out::Line(FieldOn::Enclosure(*e_id, location.clone()).line(key, &e.1)));
+                            }
+                            PartsOwner::Read => {}
+                        }
+                    }
+                }
+                // Read here: the same rows, greyed, so the section looks the same on every object.
+                None => {
+                    let mut shown = value.to_string();
+                    w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, &name).show(ui)).inner);
+                }
+            }
+        }
+        // Left out of the BOM: nothing stores it yet.
+        let mut excluded = false;
+        w::row(ui, tr!("workspace.detail.bom"), |ui| {
+            ui.add_enabled_ui(false, |ui| prim::Checkbox::new(&mut excluded, tr!("workspace.detail.exclude_from_bom")).show(ui)).inner
+        })
+        .on_disabled_hover_text(tr!("workspace.detail.exclude_later"));
+    }
+    if let Some(c) = device {
+        let blank = || {
+            let line = bom::LineParams {
+                description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
+                ..Default::default()
+            };
+            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
+            ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line)
+        };
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XS;
+            if ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.add_blank")).small()).clicked() {
+                out.extend(blank());
+                store.picked = parts.lines.len();
+            }
+            ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
+            // The picked accessory can be taken off; the main part is the device's own.
+            if let Some(l) = parts.lines.get(store.picked).filter(|l| l.n != 0)
+                && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
+            {
+                let p = bom::PartlineParams { device: Some(c), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() };
+                out.extend(ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line));
+                store.picked = 0;
+            }
+        });
+    }
+    // Not a device: the same two buttons in their place, greyed.
+    if device.is_none() && !parts.lines.is_empty() {
+        ui.add_space(space::S);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XS;
+            let why = tr!("workspace.detail.one_part_line_here");
+            ui.add(prim::Button::new(tr!("workspace.detail.add_blank")).small().disabled(why));
+            ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
+        });
+    }
+    if let Some(e) = &store.error {
+        ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
+    }
+    out
+}
+
+/// A cable's part value typed in Parts (BOM), as the cable editor's ask.
+fn cable_part_ask(key: &str, value: &str) -> Option<crate::cables::editor::Ask> {
+    use ecad_electrical::cables::CableField;
+    use ecad_electrical::cables::commands::cables::CablenewParams;
+    let field = match key {
+        "maker" => CableField::Maker,
+        "part_number" => CableField::PartNumber,
+        "description" => CableField::Description,
+        _ => return None,
+    };
+    Some(crate::cables::editor::Ask::edit(field, CablenewParams::one(field, value)))
+}
+
 /// What the panel asks the app for.
 #[derive(Debug, Clone, PartialEq)]
 enum Out {
     Go(Go),
+    /// The Library's parts.
+    Library,
+    /// A command line to run; its refusal shows in the section it came from.
+    Line(String),
+    /// A slot's Identity field, by its key, and the line to run.
+    Slot(&'static str, String),
     Panel(crate::pages::project_panel::Action),
     /// A write from the Rating section.
     Rating(crate::wires::rating::RatingWrite),
@@ -284,10 +721,30 @@ enum Out {
 
 /// Draw the right panel for the Project workspace in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
-    // A card selected in Project ▸ PLC is edited, as.
-    if let Some(Selected::Card(i)) = selected_key(t) {
-        crate::plc::card_editor::show(t, ui, rect, i);
-        return;
+    // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
+    // lines of the device or slot shown.
+    let key = selected_key(t);
+    let slot_info = match key {
+        Some(Selected::Card(i)) => crate::plc::card_editor::info(t, i),
+        _ => None,
+    };
+    let owner = match key {
+        Some(Selected::Device(c)) => Some(c),
+        _ => slot_info.as_ref().and_then(|i| i.card),
+    };
+    let part_lines = owner
+        .zip(t.project.clone())
+        .and_then(|(c, p)| p.read(&mut t.cad.session, |p, _| ecad_electrical::reports::bom::part_set(p.ledger.document(), c)).ok())
+        .unwrap_or_default();
+    t.panel.devices.store.part_lines = (owner, part_lines);
+    let mut slot_edit = None;
+    if let Some(r) = t.dialogs.reports.as_mut() {
+        r.io.slot_info = slot_info;
+        if let Some(info) = r.io.slot_info.clone() {
+            let mut st = std::mem::take(&mut r.io.card_editor);
+            crate::plc::card_editor::begin(&mut st, &info);
+            slot_edit = Some((info, st));
+        }
     }
     let s = ecad_widgets::SHELL;
     let Some(d) = detail(t) else {
@@ -299,15 +756,18 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
     let mut out = Vec::new();
+    let mut store = std::mem::take(&mut t.panel.devices.store);
     let devices = &mut t.panel.devices;
-    // The cable's Cable / Checks tabs, and its Checks rows.
-    let (mut cable_tab, cable_checks) = t.dialogs.reports.as_ref().map_or((0, Vec::new()), |r| (r.cables.detail_tab, r.cables.cable_checks.clone()));
-    let tab_before = cable_tab;
+    // The picked cable's Checks rows, for the Checks section at the foot.
+    let cable_checks = t.dialogs.reports.as_ref().map_or(Vec::new(), |r| r.cables.cable_checks.clone());
     let mut cable_edit = t.dialogs.reports.as_mut().map(|r| &mut r.cables.edit);
     let full = rect.x_range();
     let rule = |ui: &mut egui::Ui| panel::rule(ui, full);
     crate::shell::in_rect(ui, rect.shrink2(vec2(space::L, space::M)), "ecad.project.detail", |ui| {
         egui::ScrollArea::vertical().id_salt("ecad.project.detail.scroll").auto_shrink([false, false]).show(ui, |ui| {
+            // Rows are as wide as the card, less the scroll bar's room: a long one is cut, it never
+            // widens the card.
+            ui.set_max_width(ui.available_width() - space::M);
             // The head: the name, where it is, the go-to.
             ui.horizontal(|ui| {
                 let title_ink = if d.provisional { s.provisional } else { s.text };
@@ -324,56 +784,29 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             });
             ui.label(egui::RichText::new(&d.subtitle).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
             ui.add_space(space::S);
-            // Cable | Checks n.
-            if d.cable_editor.is_some() {
-                let checks_label = if cable_checks.is_empty() {
-                    tr!("cables.list.checks").to_string()
-                } else {
-                    tr!("workspace.detail.checks_count", count = cable_checks.len().to_string())
-                };
-                let labels = [tr!("cables.list.cable"), checks_label.as_str()];
-                prim::Segmented::new(&mut cable_tab, &labels).name(CABLE_TABS).show(ui);
-                ui.add_space(space::S);
-                if cable_tab == 1 {
-                    if cable_checks.is_empty() {
-                        let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
-                        panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
-                    }
-                    for (c, place) in &cable_checks {
-                        let tone = match c.severity() {
-                            ecad_electrical::checks::Severity::Error => Tone::Error,
-                            ecad_electrical::checks::Severity::Warning => Tone::Warning,
-                            ecad_electrical::checks::Severity::Info => Tone::Neutral,
-                        };
-                        let words = c.what();
-                        panel::status_pill(ui, tone, &words, &words);
-                        if c.page.is_some()
-                            && ecad_widgets::control::link(
-                                ui,
-                                &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }),
-                            )
-                            .clicked()
-                        {
-                            out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
+            // One check line: the first (the worst is listed first), and how many more there are.
+            match d.checks.split_first() {
+                None => {
+                    let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
+                    panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
+                }
+                Some(((c, tone), rest)) => {
+                    ui.horizontal(|ui| {
+                        // The line keeps room beside it for the count of the others.
+                        let room = (ui.available_width() - if rest.is_empty() { 0.0 } else { MORE_W }).max(0.0);
+                        ui.allocate_ui_with_layout(
+                            vec2(room, ecad_widgets::tokens::size::CONTROL_SMALL),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| panel::status_pill(ui, *tone, c, c),
+                        );
+                        if !rest.is_empty() {
+                            ui.label(
+                                egui::RichText::new(tr!("workspace.detail.n_more", n = rest.len().to_string()))
+                                    .size(ui_type::SMALL.size)
+                                    .color(ecad_widgets::color(s.text_3)),
+                            );
                         }
-                    }
-                    return;
-                }
-            }
-            // Its own checks.
-            if d.checks.is_empty() {
-                let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
-                panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
-            } else {
-                for (c, tone) in &d.checks {
-                    panel::status_pill(ui, *tone, c, c);
-                }
-            }
-            // Go to the open end, for each open core (the core table's Not
-            // used toggle is right there, so no tick button here).
-            for f in &d.core_fixes {
-                if ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
-                    out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(*f, 1)));
+                    });
                 }
             }
             ui.add_space(space::S);
@@ -384,7 +817,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 let mut mid = Vec::new();
                 let mut middle = |ui: &mut egui::Ui| {
                     for sec in d.sections.iter().filter(|s| !s.title.is_empty()) {
-                        mid.extend(draw_section(ui, sec, writable));
+                        mid.extend(draw_section(ui, sec, writable, &mut store));
                         panel::rule(ui, full);
                     }
                 };
@@ -396,34 +829,94 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             if d.editor {
                 let id = egui::Id::unique("ecad.project.detail.properties");
                 if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
-                    out.extend(devices.show_editor(ui, writable).into_iter().map(Out::Panel));
+                    // Its name, description, location and function; a device's maker and part number are
+                    // in Parts (BOM), like a slot's.
+                    out.extend(devices.show_group_editor(ui, writable).into_iter().map(Out::Panel));
+                }
+                rule(ui);
+            }
+            if let (true, Some((info, st))) = (d.slot, slot_edit.as_mut()) {
+                let id = egui::Id::unique("ecad.project.detail.slot");
+                if section_head(ui, id, tr!("cables.editor.identity"), tr!("cables.editor.set_here")) {
+                    let mut lines = Vec::new();
+                    crate::plc::card_editor::identity(ui, info, st, writable, &mut lines);
+                    out.extend(lines.into_iter().map(|(k, l)| Out::Slot(k, l)));
                 }
                 rule(ui);
             }
             // A cable's sections (the Rating section) were drawn inside the editor, after Part.
             if d.cable_editor.is_none() {
                 for sec in d.sections.iter().filter(|s| !s.title.is_empty()) {
-                    out.extend(draw_section(ui, sec, writable));
+                    out.extend(draw_section(ui, sec, writable, &mut store));
                     rule(ui);
                 }
             }
+            // Checks, at the foot: every check on it, each with its go-to and its fix. The cable's own rows
+            // belong to a cable's panel only.
+            let cable_checks: &[_] = if d.cable_editor.is_some() { &cable_checks } else { &[] };
+            if d.checks.len() > 1 || !cable_checks.is_empty() || !d.core_fixes.is_empty() {
+                let id = egui::Id::unique("ecad.project.detail.checks");
+                let n = d.checks.len().max(cable_checks.len());
+                if section_head(ui, id, tr!("cables.list.checks"), &n.to_string()) {
+                    if cable_checks.is_empty() {
+                        for (c, tone) in &d.checks {
+                            panel::status_pill(ui, *tone, c, c);
+                        }
+                    }
+                    for (c, place) in cable_checks {
+                        let tone = match c.severity() {
+                            ecad_electrical::checks::Severity::Error => Tone::Error,
+                            ecad_electrical::checks::Severity::Warning => Tone::Warning,
+                            ecad_electrical::checks::Severity::Info => Tone::Neutral,
+                        };
+                        let words = c.what();
+                        panel::status_pill(ui, tone, &words, &words);
+                        if c.page.is_some()
+                            && ecad_widgets::control::link(ui, &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }))
+                                .clicked()
+                        {
+                            out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
+                        }
+                    }
+                    for f in &d.core_fixes {
+                        if ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
+                            out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(*f, 1)));
+                        }
+                    }
+                }
+                rule(ui);
+            }
         });
     });
-    if cable_tab != tab_before
-        && let Some(r) = t.dialogs.reports.as_mut()
-    {
-        r.cables.detail_tab = cable_tab;
-    }
+    t.panel.devices.store = store;
+    let mut slot_state = slot_edit.map(|(_, st)| st);
     for o in out {
         match o {
+            Out::Line(line) => {
+                let refusal = t.run_line(&line);
+                t.panel.devices.store.error = refusal;
+            }
+            Out::Slot(key, line) => {
+                let refusal = t.run_line(&line);
+                if let Some(st) = slot_state.as_mut() {
+                    crate::plc::card_editor::ran(st, key, refusal);
+                }
+            }
             Out::Go(Go::Symbols(reps)) => {
                 let _ = t.goto_symbols(&reps);
             }
             Out::Go(Go::Place(pg, at)) => t.goto_place(pg, at),
+            Out::Library => {
+                t.choose_workspace(crate::shell::Workspace::Library);
+                t.shell.state.set_tab(crate::shell::Tab::Parts);
+            }
             Out::Panel(a) => t.panel_action(a),
             Out::Rating(w) => t.rating_write(w),
             Out::Cable(k, a) => t.cable_ask(k, a),
         }
+    }
+    if let (Some(st), Some(r)) = (slot_state, t.dialogs.reports.as_mut()) {
+        r.io.card_editor = st;
     }
 }
 
@@ -439,4 +932,66 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()
     }
+}
+
+/// The main part's row label.
+pub(crate) const MAIN: &str = "Main";
+
+/// The lines of a part list: the main part from the device's own maker, part number and description, then
+/// its further part lines as read from the project.
+pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::reports::bom::PartSetRow]) -> Vec<PartLine> {
+    let (maker, part_number, description) = main;
+    let own = |v: &Option<String>| v.clone().unwrap_or_default();
+    std::iter::once(PartLine { n: 0, qty: "1".into(), description: description.into(), maker: maker.into(), part_number: part_number.into() })
+        .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
+            n: r.n,
+            qty: r.qty.clone(),
+            description: own(&r.description),
+            maker: own(&r.maker),
+            part_number: own(&r.part_number),
+        }))
+        .collect()
+}
+
+/// The Parts (BOM) section every part-like item shows the same way (a device, a terminal, a PLC slot): a
+/// line to pick a part from, then that part's detail. It comes after Identity: what goes into the BOM.
+pub(crate) fn parts_section(parts: Parts) -> Section {
+    Section {
+        title: tr!("devices.detail.parts_bom"),
+        hint: tr!("devices.detail.n_line", n = parts.lines.len() as u64),
+        parts: Some(parts),
+        ..Section::default()
+    }
+}
+
+/// The Symbol section: each symbol with its pills (its page's type, its part), its place and a go-to.
+pub(crate) fn symbol_section(rows: Vec<(String, String, Vec<&'static str>, Option<Go>)>) -> Section {
+    Section {
+        title: tr!("commands.actions.symbol"),
+        hint: rows.len().to_string(),
+        line_pills: rows.iter().map(|r| r.2.clone()).collect(),
+        line_go: rows.iter().map(|r| r.3.clone()).collect(),
+        lines: rows.into_iter().map(|r| (r.0, r.1)).collect(),
+        ..Section::default()
+    }
+}
+
+/// A symbol's pills: its page's type when it is not a schematic page (`SLD`, `Panel`, `Report`), then
+/// its stored part (`Parent` for the head, `Child` for a contact, pole or terminal, `Generic` otherwise).
+pub(crate) fn symbol_pills(page: ecad_electrical::devices::device_list::SymbolPage, part: ecad_model::PartRole) -> Vec<&'static str> {
+    use ecad_electrical::devices::device_list::SymbolPage;
+    use ecad_model::PartRole;
+    let mut v = Vec::new();
+    match page {
+        SymbolPage::SingleLine => v.push("SLD"),
+        SymbolPage::Panel => v.push("Panel"),
+        SymbolPage::Generated => v.push("Report"),
+        SymbolPage::Schematic => {}
+    }
+    v.push(match part {
+        PartRole::Head => "Parent",
+        PartRole::Other => "Generic",
+        _ => "Child",
+    });
+    v
 }

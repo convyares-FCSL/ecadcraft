@@ -160,3 +160,18 @@ nets**.
   but it does not avoid tags or reference texts, so it can cross one.
 - The marker showing which way a T's wire order runs is not drawn yet.
 - No built-in symbol accepts more than two wires on a point yet.
+
+## The Wires table
+
+**Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
+
+- **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
+  `24V · 9` (its name and how many wires); its arrow folds it.
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Cross-section (in mm²),
+  Category, Rating (what the wire may carry, when it has been rated), Ferrules and Length (not kept yet),
+  Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
+- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
+  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Renumber** is
+  greyed here: renumber on the page.
+- **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when
+  it has one, and Ends.

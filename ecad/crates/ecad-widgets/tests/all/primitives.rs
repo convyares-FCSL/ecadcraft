@@ -9,7 +9,7 @@ use ecad_widgets::prim::{
 use ecad_widgets::showcase::{self, Showcase};
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
-use {ecad_widgets::tokens::GRAPHITE, ecad_widgets::tokens::Icon, ecad_widgets::tokens::line};
+use {ecad_widgets::tokens::Icon, ecad_widgets::tokens::SLATE, ecad_widgets::tokens::line};
 
 use crate::common::{harness, strokes_in};
 
@@ -102,7 +102,7 @@ fn a_disabled_button_reports_its_reason() {
 /// A focused field draws the 2 px `accent_text` ring; unfocused, it does not.
 #[test]
 fn a_focused_field_shows_the_focus_ring() {
-    let ring = color(GRAPHITE.accent_text);
+    let ring = color(SLATE.accent_text);
     let mut h = harness(|ui, text: &mut String| drop(Field::new(text, FieldKind::Text, "Tag").show(ui)), String::from("-K01"));
     assert!(!strokes_in(&h, ring).contains(&line::FOCUS_RING_PX), "no ring before focus");
     h.get_by_label("Tag").focus();
@@ -124,7 +124,7 @@ fn an_invalid_field_says_why() {
         },
         ("2,5".to_string(), "-K01".to_string()),
     );
-    let error = color(GRAPHITE.error);
+    let error = color(SLATE.error);
     assert_eq!(strokes_in(&h, error).iter().filter(|w| **w == line::FOCUS_RING_PX).count(), 2);
     assert_eq!(h.get_by_label("Height").accesskit_node().description().as_deref(), Some("Not a number"));
     assert_eq!(h.get_by_label("Tag").accesskit_node().description().as_deref(), Some("Tag already used"));

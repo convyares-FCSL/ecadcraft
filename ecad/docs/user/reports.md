@@ -5,22 +5,23 @@ list and the terminal plans. They are never stored, never edited by hand and sta
 refresh button. A report can be exported as CSV, or added to the book as a report page that prints
 with the drawings.
 
-## Open the reports
+## Where the reports are
 
-Press **Project** in the top bar (Ctrl+2) and choose the **Reports** tab. It lists the reports
-there are, what each reads, how it is grouped and what it exports:
+Each list lives in the workspace of what it lists, as that workspace's own table:
 
-| Report | Reads | Grouped by | Exports |
+| Report | Where | Reads | Exports |
 | --- | --- | --- | --- |
-| Parts list (the BOM) | Devices, part sets | Location or part | CSV |
-| Terminal plans | Terminals, cables | Strip, then position | CSV |
-| Cable list | Cables, cores | Cable tag | CSV |
-| PLC rack overview | PLC cards, channels | Rack, then slot | (open it in Project ▸ PLC) |
-| Wire list | Wires | Wire number | CSV |
+| Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV |
+| Terminal plans | Terminals | Terminals, cables | CSV |
+| Cable list | Wiring ▸ Cables | Cables, cores | CSV |
+| PLC rack overview | PLC | PLC cards, channels | CSV |
+| Wire list | Wiring ▸ Wires | Wires | CSV |
 
-The selected report's preview opens under the list, with the tabs **BOM**, **Wires**, **Cables**
-and **Terminals**. Click a row to go to its device or wire on its page. **Find** filters the rows;
-**Only ?** shows only rows with a missing value.
+**Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
+their counts, and **Columns** (the article number, rating columns, part lines under their device). The
+ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
+(it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
+greyed.
 
 ## Missing values
 

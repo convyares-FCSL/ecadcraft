@@ -8,6 +8,9 @@ use ecad_text_macros::tr;
 
 const DASH: &str = "\u{2014}";
 
+/// How an enclosure stands: the value the `enclosure` command takes and its name.
+const MOUNTINGS: &[(&str, &str)] = &[("wall", "Wall"), ("free_standing", "Free-standing")];
+
 fn a(v: f64) -> String {
     format!("{} A", ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, ""))
 }
@@ -41,19 +44,39 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         .source
         .row(l.key.device)
         .filter(|d| !d.entry.symbols.is_empty())
-        .map(|d| (tr!("cables.detail.page").to_string(), Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect())));
+        .map(|d| {
+            let place = d.entry.symbols.first().map_or_else(|| tr!("cables.detail.page").to_string(), |s| s.place.clone());
+            (place, Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect()))
+        });
     let checks = v.rows_on(ecad_electrical::checks::Object::Device(l.key.device));
     let mut capacity =
         vec![read(tr!("wires.rating.rated"), b.rated.map_or_else(|| DASH.into(), a)).hint_text(tr!("power.detail.from_the_device_s_rating"))];
     if let Some((f, temp)) = b.derate {
         capacity.push(read(tr!("power.detail.derated"), format!("\u{d7} {f}")).hint_text(tr!("power.detail.at_t_c_inside", t = temp.to_string())));
     }
-    capacity.push(read(tr!("power.detail.peak_limit"), b.peak_limit.map_or_else(|| DASH.into(), a)).hint_text(if b.peak_limit.is_some() {
-        tr!("power.detail.boost_from_the_datasheet")
-    } else {
-        tr!("power.detail.not_typed")
-    }));
     capacity.push(read(tr!("power.detail.capacity"), b.capacity.map_or_else(|| DASH.into(), a)).bold());
+    // Typed here: the boost a supply gives for a short time, and how its output falls with heat.
+    let number = |v: f64| ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, "");
+    let datasheet = t.panel.devices.source.row(l.key.device).map(|_| l.key.device);
+    let typed: Vec<FieldEdit> = match datasheet.filter(|_| l.key.output.is_none()) {
+        Some(device) => vec![
+            FieldEdit {
+                label: tr!("power.detail.boost_a").into(),
+                on: FieldOn::Device(device),
+                key: "peak_limit",
+                value: b.peak_limit.map(number).unwrap_or_default(),
+                choices: &[],
+            },
+            FieldEdit {
+                label: tr!("power.detail.derating").into(),
+                on: FieldOn::Device(device),
+                key: "derating",
+                value: v.derating.get(&device).cloned().unwrap_or_default(),
+                choices: &[],
+            },
+        ],
+        None => Vec::new(),
+    };
     let used = b.used().map_or_else(String::new, |u| format!("{} %", (u * 100.0).round()));
     let largest = b
         .loads
@@ -108,10 +131,30 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         })
         .collect();
     let diversity_hint = b.groups.first().map_or_else(String::new, |g| g.name.clone());
+    let warn = load.pop();
     let mut sections = vec![
-        Section { title: tr!("power.detail.capacity"), hint: b.capacity.map_or_else(|| DASH.into(), a), props: capacity, ..Section::default() },
-        Section { title: tr!("wires.rating.load"), hint: format!("{} \u{b7} {used}", a(b.running)), props: load, ..Section::default() },
-        Section { title: tr!("power.detail.feeds"), hint: feeds_hint, lines: feeds, ..Section::default() },
+        Section {
+            title: tr!("power.detail.capacity"),
+            hint: b.capacity.map_or_else(|| DASH.into(), a),
+            props: capacity,
+            fields: typed,
+            later: vec![(tr!("power.detail.boost_time"), tr!("power.detail.boost_time_later"))],
+            ..Section::default()
+        },
+        // Each load and branch by name with what it draws, then the sums.
+        Section {
+            title: tr!("wires.rating.load"),
+            hint: format!("{} \u{b7} {used} \u{b7} {feeds_hint}", a(b.running)),
+            lines: feeds,
+            props: load,
+            ..Section::default()
+        },
+        Section {
+            title: tr!("power.detail.warn_level"),
+            hint: format!("{} % \u{b7} {}", (v.current.warn * 100.0).round(), tr!("power.detail.from_the_project")),
+            props: warn.into_iter().collect(),
+            ..Section::default()
+        },
     ];
     if !groups.is_empty() {
         sections.push(Section {
@@ -123,8 +166,12 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         });
     }
     Some(Detail {
+        group: false,
         title: r.source.clone(),
-        subtitle: format!("{} \u{b7} {}", crate::text::label(&r.r#type), r.potential.as_deref().unwrap_or(DASH)),
+        subtitle: match r.potential.as_deref() {
+            Some(p) => tr!("power.detail.source_type_feeds", kind = crate::text::label(&r.r#type).to_string(), potential = p.to_string()).to_string(),
+            None => tr!("power.detail.source_type", kind = crate::text::label(&r.r#type).to_string()).to_string(),
+        },
         go,
         checks,
         sections,
@@ -141,20 +188,34 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     // Each value keeps its room: no long hint beside it. The faces are lines of their own.
     let faces: Vec<(String, String)> = b.faces.iter().map(|(f, m)| (crate::text::label(f).to_string(), format!("{m:.2} m\u{b2}"))).collect();
     let size = v.size_words(*id);
-    let enclosure = vec![read(tr!("cables.list.size"), size.clone()), read(tr!("power.detail.surface"), format!("{:.2} m\u{b2}", row.area))];
-    let mut conditions = vec![
-        read(tr!("wires.rating.ambient"), format!("{} \u{b0}C", row.ambient)).hint_text(if b.has_heat_data {
-            ""
-        } else {
-            tr!("power.detail.default")
-        }),
-        read(tr!("power.detail.inside_limit"), format!("{} \u{b0}C", row.limit)).hint_text(if b.has_heat_data {
-            ""
-        } else {
-            tr!("power.detail.default")
-        }),
-        read(tr!("power.detail.heat_transfer"), row.transfer.clone().unwrap_or_else(|| tr!("power.detail.none_chosen").into())),
+    let on = FieldOn::Enclosure(*id, row.enclosure.clone());
+    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit { label: label.into(), on: on.clone(), key, value, choices: &[] };
+    let card = v.sizes.get(id);
+    let enclosure = vec![read(tr!("power.detail.surface"), format!("{:.2} m\u{b2}", row.area))];
+    // Typed here and written with the enclosure command: its size, how it stands and its conditions.
+    let mut enclosure_fields = vec![
+        typed(tr!("power.detail.w_h_d_mm"), "size", card.map(|c| c.typed.clone()).unwrap_or_default()),
+        typed(tr!("power.detail.plate_w_h_mm"), "plate", card.map(|c| c.plate.clone()).unwrap_or_default()),
     ];
+    // Whether it has a door, then the door's size: the same two rows as in Panels.
+    if let Some(c) = card {
+        enclosure_fields.extend(crate::panels::door_fields(*id, &row.enclosure, &c.typed, &c.door));
+    }
+    let stand = match card.map(|c| c.stand) {
+        Some(ecad_model::objects::power::Stand::FreeStanding) => "free_standing",
+        _ => "wall",
+    };
+    let number = |n: f64| ecad_model::geometry::units::number_text(n, "");
+    let condition_fields = vec![
+        FieldEdit { label: tr!("power.detail.mounting").into(), on: on.clone(), key: "installation", value: stand.into(), choices: MOUNTINGS },
+        typed(tr!("power.detail.ambient_c"), "ambient", number(row.ambient)),
+        typed(tr!("power.detail.inside_limit_c"), "inside_limit", number(row.limit)),
+        typed(tr!("power.detail.heat_transfer"), "transfer", v.transfers.get(id).cloned().unwrap_or_default()),
+    ];
+    let mut conditions = Vec::new();
+    if !b.has_heat_data {
+        conditions.push(read(tr!("power.detail.ambient_and_limit"), tr!("power.detail.default")));
+    }
     if let Some(u) = row.ua {
         conditions.push(read(tr!("power.detail.loss_per_kelvin"), format!("{u:.2} W/K")));
     }
@@ -167,16 +228,18 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         Section {
             title: tr!("inspector.panel_page.enclosure"),
             hint: size,
+            fields: enclosure_fields,
             props: enclosure,
             lines: faces,
-            note: Some(tr!("power.detail.the_size_is_set_on_the")),
+            note: Some(tr!("power.detail.the_faces_listed_lose_heat")),
             ..Section::default()
         },
         Section {
             title: tr!("power.detail.conditions"),
             hint: tr!("power.detail.ambient_c_limit_limit_c", ambient = row.ambient.to_string(), limit = row.limit.to_string()),
+            fields: condition_fields,
             props: conditions,
-            note: Some(tr!("power.detail.set_with_the_enclosure_command_ambient")),
+            note: Some(tr!("power.detail.transfer_how")),
             ..Section::default()
         },
     ];
@@ -208,9 +271,23 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         ],
         ..Section::default()
     });
+    // An enclosure is a thing that is bought: its one part line is its own manufacturer and part number.
+    sections.push(parts_section(Parts {
+        owner: PartsOwner::Enclosure(*id, row.enclosure.clone()),
+        lines: vec![PartLine {
+            n: 0,
+            qty: "1".into(),
+            description: v.size_words(*id),
+            maker: card.map(|c| c.maker.clone()).unwrap_or_default(),
+            part_number: card.map(|c| c.part_number.clone()).unwrap_or_default(),
+        }],
+    }));
     Some(Detail {
+        group: false,
         title: row.enclosure.clone(),
-        subtitle: tr!("workspace.frame.n_device", n = row.devices as u64),
+        subtitle: kind_line(tr!("inspector.panel_page.enclosure"), &[&v.size_words(*id), &tr!("workspace.frame.n_device", n = row.devices as u64)]),
+        // To its panel layout page.
+        go: v.pages.get(id).map(|pg| (tr!("cables.detail.page").to_string(), Go::Place(*pg, ecad_model::Pt::default()))),
         checks,
         sections,
         ..Detail::default()

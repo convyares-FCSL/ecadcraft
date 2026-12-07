@@ -1,0 +1,746 @@
+//! Panels ▸ Panels: every location with what its enclosure holds, as three panels on the backdrop like the
+//! other data workspaces. **Enclosures** is one row a location (its size, what is placed and still to place,
+//! how full its rails and trunking are, its heat, whether it has a drawing from 3D); **Detail** draws the
+//! picked enclosure's plate and door as they are laid out; **Contents** lists its rails, trunking, cut-outs
+//! and devices. Its commands are the ribbon's; Properties shows the picked enclosure.
+//!
+//! **Update map:** none. The copy is read from the document again when the project's change count moves or
+//! another enclosure is picked.
+
+pub mod three_d;
+
+use ecad_electrical::panel;
+use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
+use ecad_model::{EnclosureId, PageId};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::tokens::{size, space};
+use eframe::egui::{self, Rect, pos2, vec2};
+
+use crate::reports::report::DASH;
+use crate::shell::app::App;
+use crate::text::label;
+use crate::workspace::panels::Stack;
+
+const PANEL_ENCLOSURES: usize = 0;
+const PANEL_DETAIL: usize = 1;
+const PANEL_CONTENTS: usize = 2;
+/// The Detail picture's height.
+const PICTURE_H: f32 = 250.0;
+
+const LOCATION: ColumnId = ColumnId(0);
+const NAME: ColumnId = ColumnId(1);
+const SIZE: ColumnId = ColumnId(2);
+const PLACED: ColumnId = ColumnId(3);
+const TO_PLACE: ColumnId = ColumnId(4);
+const RAILS: ColumnId = ColumnId(5);
+const RAIL_USE: ColumnId = ColumnId(6);
+const TRUNKING: ColumnId = ColumnId(7);
+const TRUNKING_FILL: ColumnId = ColumnId(8);
+const HEAT: ColumnId = ColumnId(9);
+const PAGE: ColumnId = ColumnId(10);
+const FROM_3D: ColumnId = ColumnId(11);
+
+const KIND: ColumnId = ColumnId(0);
+const ITEM: ColumnId = ColumnId(1);
+const WHAT: ColumnId = ColumnId(2);
+const FACE: ColumnId = ColumnId(3);
+const LENGTH: ColumnId = ColumnId(4);
+const FILL: ColumnId = ColumnId(5);
+const HOLDS: ColumnId = ColumnId(6);
+const STATE: ColumnId = ColumnId(7);
+
+/// One location, and its enclosure when it has one.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Row {
+    pub(crate) code: String,
+    pub(crate) name: String,
+    pub(crate) enclosure: Option<EnclosureId>,
+    pub(crate) size: String,
+    pub(crate) placed: usize,
+    pub(crate) to_place: usize,
+    pub(crate) rails: usize,
+    /// The fullest rail, 1 is full.
+    pub(crate) rail_use: Option<f64>,
+    pub(crate) trunking: usize,
+    /// The fullest run against its limit, 1 is at the limit.
+    pub(crate) trunking_fill: Option<f64>,
+    /// Heat in over what it can lose, 1 is all of it.
+    pub(crate) heat: Option<f64>,
+    pub(crate) page: Option<(PageId, String)>,
+    pub(crate) from_3d: Option<(PageId, String)>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Enclosures {
+    cols: Vec<Column>,
+    pub(crate) rows: Vec<Row>,
+    keys: Vec<usize>,
+}
+
+fn dash() -> Cell {
+    Cell::Read { text: DASH.into(), go: false }
+}
+
+impl TableSource for Enclosures {
+    type Key = usize;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[usize] {
+        &self.keys
+    }
+    fn cell(&self, k: usize, col: ColumnId) -> Cell {
+        let Some(r) = self.rows.get(k) else { return Cell::Empty };
+        let none = r.enclosure.is_none();
+        let meter = |v: Option<f64>| v.map_or_else(dash, |value| Cell::Meter { value, mark: 0.8 });
+        match col {
+            LOCATION => Cell::Text(r.code.clone()),
+            NAME => Cell::Read { text: r.name.clone(), go: false },
+            SIZE if none => Cell::Read { text: label("no enclosure").into(), go: false },
+            SIZE => Cell::Text(r.size.clone()),
+            _ if none => dash(),
+            PLACED => Cell::Number(r.placed as f64, ""),
+            TO_PLACE => Cell::Number(r.to_place as f64, ""),
+            RAILS => Cell::Number(r.rails as f64, ""),
+            RAIL_USE => meter(r.rail_use),
+            TRUNKING => Cell::Number(r.trunking as f64, ""),
+            TRUNKING_FILL => meter(r.trunking_fill),
+            HEAT => meter(r.heat),
+            PAGE => r.page.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
+            FROM_3D => r.from_3d.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
+            _ => Cell::Empty,
+        }
+    }
+}
+
+/// One thing in the picked enclosure.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Item {
+    kind: &'static str,
+    name: String,
+    what: String,
+    face: &'static str,
+    length: Option<f64>,
+    fill: Option<f64>,
+    holds: String,
+    state: String,
+    warn: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Contents {
+    cols: Vec<Column>,
+    pub(crate) rows: Vec<Item>,
+    keys: Vec<usize>,
+}
+
+impl TableSource for Contents {
+    type Key = usize;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[usize] {
+        &self.keys
+    }
+    fn cell(&self, k: usize, col: ColumnId) -> Cell {
+        let Some(r) = self.rows.get(k) else { return Cell::Empty };
+        let text = |t: &str| if t.is_empty() { dash() } else { Cell::Read { text: t.to_string(), go: false } };
+        match col {
+            KIND => Cell::Read { text: r.kind.into(), go: false },
+            ITEM => Cell::Text(r.name.clone()),
+            WHAT => text(&r.what),
+            FACE => text(r.face),
+            LENGTH => r.length.map_or_else(dash, |l| Cell::Number(l, "mm")),
+            FILL => r.fill.map_or_else(dash, |value| Cell::Meter { value, mark: 0.8 }),
+            HOLDS => text(&r.holds),
+            STATE if r.warn => Cell::Badge(r.state.clone(), ecad_widgets::prim::Tone::Warning),
+            STATE => text(&r.state),
+            _ => Cell::Empty,
+        }
+    }
+}
+
+/// A rectangle on a face, in face millimetres, and how it is drawn.
+#[derive(Debug, Clone, PartialEq)]
+struct Shape {
+    face: Face,
+    rect: [f64; 4],
+    kind: ShapeKind,
+    text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShapeKind {
+    Rail,
+    Trunking,
+    CutOut,
+    Round,
+    Device,
+}
+
+/// The picked enclosure's faces and what is on them.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Picture {
+    plate: (f64, f64),
+    door: Option<(f64, f64)>,
+    shapes: Vec<Shape>,
+}
+
+/// Panels ▸ Panels' state.
+#[derive(Debug)]
+pub struct PanelsView {
+    pub(crate) enclosures: Enclosures,
+    pub(crate) table: Table<usize>,
+    pub(crate) contents: Contents,
+    contents_table: Table<usize>,
+    picture: Picture,
+    pub(crate) stack: Stack,
+    seen: Option<(u64, Option<usize>)>,
+    /// The picked row's enclosure, as Properties shows it.
+    pub(crate) picked_enclosure: Option<ecad_model::Enclosure>,
+    /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
+    pub(crate) on_page: Option<EnclosureId>,
+    pub(crate) three_d: three_d::ThreeD,
+}
+
+impl Default for PanelsView {
+    fn default() -> Self {
+        let mut table = Table::new("ecad.panels.enclosures", "enclosures");
+        table.toolbar = false;
+        table.empty = "No locations. Give a device a location and it shows here.";
+        let mut contents_table = Table::new("ecad.panels.contents", "contents");
+        contents_table.toolbar = false;
+        contents_table.empty = "Nothing in this enclosure yet.";
+        let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, label(title), Width::Initial(w));
+        Self {
+            enclosures: Enclosures {
+                cols: vec![
+                    read(LOCATION, "Location", 110.0),
+                    read(NAME, "Description", 200.0),
+                    read(SIZE, "Enclosure", 170.0),
+                    read(PLACED, "Placed", 80.0),
+                    read(TO_PLACE, "To place", 90.0),
+                    read(RAILS, "Rails", 70.0),
+                    read(RAIL_USE, "Fullest rail", 150.0),
+                    read(TRUNKING, "Trunking", 90.0),
+                    read(TRUNKING_FILL, "Fullest run", 150.0),
+                    read(HEAT, "Heat", 150.0),
+                    read(PAGE, "Layout page", 110.0),
+                    Column::read(FROM_3D.0, label("Drawing from 3D"), Width::Remainder),
+                ],
+                ..Enclosures::default()
+            },
+            table,
+            contents: Contents {
+                cols: vec![
+                    read(KIND, "Kind", 100.0),
+                    read(ITEM, "Item", 130.0),
+                    read(WHAT, "Type or size", 220.0),
+                    read(FACE, "Face", 90.0),
+                    read(LENGTH, "Length", 100.0),
+                    read(FILL, "Fill", 170.0),
+                    read(HOLDS, "Holds", 130.0),
+                    Column::read(STATE.0, label("State"), Width::Remainder),
+                ],
+                ..Contents::default()
+            },
+            contents_table,
+            picture: Picture::default(),
+            stack: Stack::new(3),
+            seen: None,
+            picked_enclosure: None,
+            on_page: None,
+            three_d: three_d::ThreeD::default(),
+        }
+    }
+}
+
+fn num(v: f64) -> String {
+    ecad_model::geometry::units::number_text(v, "")
+}
+
+fn face_word(f: Face) -> &'static str {
+    match f {
+        Face::Plate => label("Plate"),
+        Face::Door => label("Door"),
+    }
+}
+
+impl PanelsView {
+    /// The picked row.
+    pub(crate) fn picked(&self) -> Option<&Row> {
+        let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
+        self.enclosures.rows.get(k)
+    }
+
+    fn picked_key(&self) -> Option<usize> {
+        self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
+    }
+
+    /// Read every location again.
+    fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<f64>, number: &dyn Fn(PageId) -> String) {
+        let mut rows: Vec<Row> = doc
+            .project()
+            .locations
+            .iter()
+            .map(|l| {
+                let mut row = Row { code: l.code.to_string(), name: l.description().map(ToString::to_string).unwrap_or_default(), ..Row::default() };
+                let Some(e) = panel::enclosure_at(doc, l.id) else { return row };
+                let Some(enc) = doc.enclosures().get(&e) else { return row };
+                row.enclosure = Some(e);
+                row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));
+                row.placed = panel::placed(doc, e).len();
+                row.to_place = panel::to_place(doc, e).len();
+                for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
+                    match it.kind {
+                        PanelItemKind::Rail { .. } => {
+                            row.rails += 1;
+                            if let Some(u) = panel::rail_use(doc, *id).filter(|u| u.length > 0.0) {
+                                row.rail_use = Some(row.rail_use.unwrap_or(0.0).max(u.used / u.length));
+                            }
+                        }
+                        PanelItemKind::Trunking { .. } => row.trunking += 1,
+                        _ => {}
+                    }
+                }
+                for f in panel::fill::fills(doc, e) {
+                    if let Some(p) = f.percent.filter(|_| f.limit > 0.0) {
+                        row.trunking_fill = Some(row.trunking_fill.unwrap_or(0.0).max(f64::from(p) / f.limit));
+                    }
+                }
+                row.heat = heat(e);
+                row.page = panel::page_of(doc, e).map(|p| (p, number(p)));
+                row.from_3d = doc.underlays().values().find(|u| u.enclosure == Some(e)).map(|u| (u.page, number(u.page)));
+                row
+            })
+            .collect();
+        rows.sort_by(|a, b| ecad_widgets::table::natural_cmp(&a.code, &b.code));
+        self.enclosures.keys = (0..rows.len()).collect();
+        self.enclosures.rows = rows;
+    }
+
+    /// Read the picked enclosure's contents and picture.
+    fn read_contents(&mut self, doc: &ecad_model::Document) {
+        let mut items = Vec::new();
+        let mut picture = Picture::default();
+        self.picked_enclosure = self.picked().and_then(|r| r.enclosure).and_then(|e| doc.enclosures().get(&e).cloned());
+        if let Some(e) = self.picked().and_then(|r| r.enclosure)
+            && let Some(enc) = doc.enclosures().get(&e)
+        {
+            picture.plate = (enc.plate.width.0, enc.plate.height.0);
+            picture.door = enc.door.map(|d| (d.width.0, d.height.0));
+            let fills = panel::fill::fills(doc, e);
+            let names = panel::checks::run_numbers(doc, e);
+            let mut cut_outs = 0;
+            for (id, name) in &names {
+                let Some(it) = doc.panel_items().get(id) else { continue };
+                let rect = panel::geometry::item_rect(&it.kind).map(|r| [r.x0, r.y0, r.x1, r.y1]);
+                match &it.kind {
+                    PanelItemKind::Rail { length, profile, .. } => {
+                        let u = panel::rail_use(doc, *id);
+                        items.push(Item {
+                            kind: label("Rail"),
+                            name: name.clone(),
+                            what: panel::profile_text(*profile).into(),
+                            face: face_word(it.face),
+                            length: Some(length.0),
+                            fill: u.as_ref().filter(|u| u.length > 0.0).map(|u| u.used / u.length),
+                            holds: u.as_ref().map(|u| format!("{} {}", u.devices, label("devices"))).unwrap_or_default(),
+                            state: u.as_ref().filter(|u| u.past_end > 0.0).map(|u| format!("{} mm {}", num(u.past_end), label("past its end"))).unwrap_or_default(),
+                            warn: u.as_ref().is_some_and(|u| u.past_end > 0.0),
+                        });
+                        if let Some(rect) = rect {
+                            picture.shapes.push(Shape { face: it.face, rect, kind: ShapeKind::Rail, text: String::new() });
+                        }
+                    }
+                    PanelItemKind::Trunking { length, width, depth, style, .. } => {
+                        use ecad_model::Word;
+                        let f = fills.iter().find(|f| f.run == *id);
+                        let over = f.is_some_and(|f| f.percent.is_some_and(|p| f64::from(p) > f.limit));
+                        items.push(Item {
+                            kind: label("Trunking"),
+                            name: name.clone(),
+                            what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), style.word()),
+                            face: face_word(it.face),
+                            length: Some(length.0),
+                            fill: f.and_then(|f| f.percent.filter(|_| f.limit > 0.0).map(|p| f64::from(p) / f.limit)),
+                            holds: f.map(|f| format!("{} {}", f.wires.len(), label("wires"))).unwrap_or_default(),
+                            state: if over { label("Over its fill limit").to_string() } else { String::new() },
+                            warn: over,
+                        });
+                        if let Some(rect) = rect {
+                            picture.shapes.push(Shape { face: it.face, rect, kind: ShapeKind::Trunking, text: String::new() });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
+                if let PanelItemKind::CutOut { shape, note, .. } = &it.kind {
+                    cut_outs += 1;
+                    items.push(Item {
+                        kind: label("Cut-out"),
+                        name: format!("{} {cut_outs}", label("Cut-out")),
+                        what: panel::cut_out_text(shape),
+                        face: face_word(it.face),
+                        holds: note.as_ref().map(ToString::to_string).unwrap_or_default(),
+                        ..Item::default()
+                    });
+                    if let Some(r) = panel::geometry::item_rect(&it.kind) {
+                        let kind = if matches!(shape, CutOutShape::Round { .. }) { ShapeKind::Round } else { ShapeKind::CutOut };
+                        picture.shapes.push(Shape { face: it.face, rect: [r.x0, r.y0, r.x1, r.y1], kind, text: String::new() });
+                    }
+                }
+            }
+            let tag = |d| ecad_electrical::devices::tags::tag_of(doc, d).map_or_else(|| DASH.to_string(), ToString::to_string);
+            let size_words = |d| {
+                let s = panel::footprint_size(doc, d);
+                if s.placeholder { label("no size").to_string() } else { format!("{} \u{d7} {}", num(s.size.width.0), num(s.size.height.0)) }
+            };
+            let mut devices: Vec<Item> = Vec::new();
+            for f in panel::footprints(doc, e) {
+                let rail = f.place.rail.and_then(|r| names.iter().find(|(i, _)| *i == r)).map(|(_, n)| n.clone()).unwrap_or_default();
+                let no_size = panel::footprint_size(doc, f.device).placeholder;
+                devices.push(Item {
+                    kind: label("Device"),
+                    name: tag(f.device),
+                    what: size_words(f.device),
+                    face: face_word(f.place.face),
+                    holds: rail,
+                    state: if no_size { label("Placed, no size").to_string() } else { label("Placed").to_string() },
+                    warn: no_size,
+                    ..Item::default()
+                });
+                let r = panel::footprint_area(doc, &f);
+                picture.shapes.push(Shape { face: f.place.face, rect: [r.x0, r.y0, r.x1, r.y1], kind: ShapeKind::Device, text: tag(f.device) });
+            }
+            for d in panel::to_place(doc, e) {
+                devices.push(Item { kind: label("Device"), name: tag(d), what: size_words(d), state: label("To place").to_string(), warn: true, ..Item::default() });
+            }
+            devices.sort_by(|a, b| ecad_widgets::table::natural_cmp(&a.name, &b.name));
+            items.extend(devices);
+        }
+        self.contents.keys = (0..items.len()).collect();
+        self.contents.rows = items;
+        self.picture = picture;
+    }
+
+    /// Draw the picked enclosure's plate and door, each fitted into its half.
+    fn draw_picture(&self, ui: &mut egui::Ui, width: f32) {
+        let s = ecad_widgets::SHELL;
+        let (rect, _) = ui.allocate_exact_size(vec2(width, PICTURE_H), egui::Sense::hover());
+        let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong));
+        let faces: Vec<(Face, (f64, f64))> = std::iter::once((Face::Plate, self.picture.plate)).chain(self.picture.door.map(|d| (Face::Door, d))).collect();
+        // The faces stand side by side at the left, at one scale; what is still to place is listed beside them.
+        let title_h = space::XL;
+        let tall = faces.iter().map(|(_, (_, h))| *h).fold(1.0, f64::max);
+        let wide: f64 = faces.iter().map(|(_, (w, _))| *w).sum();
+        let room_w = (rect.width() * 0.6 - space::XL * faces.len() as f32).max(1.0);
+        let k = ((rect.height() - title_h) / tall as f32).min(room_w / wide.max(1.0) as f32);
+        let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+        let mut x = rect.left();
+        for (face, (w, h)) in faces {
+            if w <= 0.0 || h <= 0.0 {
+                continue;
+            }
+            let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(w as f32 * k, rect.height()));
+            let drawn = Rect::from_min_size(pos2(x, rect.top() + title_h), vec2(w as f32 * k, h as f32 * k));
+            x += w as f32 * k + space::XL;
+            let p = ui.painter();
+            p.text(
+                pos2(drawn.left(), cell.top()),
+                egui::Align2::LEFT_TOP,
+                format!("{} \u{b7} {} \u{d7} {} mm", face_word(face), num(w), num(h)),
+                font.clone(),
+                ecad_widgets::color(s.text_2),
+            );
+            p.rect(drawn, 0.0, ecad_widgets::color(s.bg), line, egui::StrokeKind::Inside);
+            // Face millimetres grow upwards from the bottom-left corner.
+            let at = |x: f64, y: f64| pos2(drawn.left() + x as f32 * k, drawn.bottom() - y as f32 * k);
+            for sh in self.picture.shapes.iter().filter(|sh| sh.face == face) {
+                let r = Rect::from_two_pos(at(sh.rect[0], sh.rect[1]), at(sh.rect[2], sh.rect[3])).intersect(drawn);
+                match sh.kind {
+                    ShapeKind::Trunking => {
+                        p.rect(r, 0.0, ecad_widgets::color(s.hover), egui::Stroke::new(line.width, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+                    }
+                    ShapeKind::Rail => {
+                        p.rect(r, 0.0, ecad_widgets::color(s.raised), line, egui::StrokeKind::Inside);
+                    }
+                    ShapeKind::CutOut => {
+                        p.rect(r, 0.0, ecad_widgets::color(s.panel), egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)), egui::StrokeKind::Inside);
+                    }
+                    ShapeKind::Round => {
+                        p.circle(r.center(), r.width().min(r.height()) / 2.0, ecad_widgets::color(s.panel), egui::Stroke::new(line.width, ecad_widgets::color(s.text_3)));
+                    }
+                    ShapeKind::Device => {
+                        p.rect(r, 0.0, ecad_widgets::color(s.accent_soft), egui::Stroke::new(line.width, ecad_widgets::color(s.accent)), egui::StrokeKind::Inside);
+                        let g = p.layout_no_wrap(sh.text.clone(), font.clone(), ecad_widgets::color(s.text));
+                        if g.size().x <= r.width() && g.size().y <= r.height() {
+                            p.galley(r.center() - g.size() / 2.0, g, ecad_widgets::color(s.text));
+                        }
+                    }
+                }
+            }
+        }
+        // Beside the faces: the devices of this location that have no place on them yet.
+        let waiting: Vec<&Item> = self.contents.rows.iter().filter(|i| i.warn && i.face.is_empty()).collect();
+        let p = ui.painter();
+        let line_h = ecad_widgets::tokens::ui_type::SMALL.line + space::XS;
+        let mut y = rect.top();
+        let head = if waiting.is_empty() { label("Every device of this location is placed.").to_string() } else { format!("{} \u{b7} {}", label("To place"), waiting.len()) };
+        p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, head, font.clone(), ecad_widgets::color(s.text_2));
+        y += title_h;
+        let fits = (((rect.bottom() - y) / line_h).floor() as usize).max(1);
+        for (n, i) in waiting.iter().enumerate().take(fits) {
+            let words = if n + 1 == fits && waiting.len() > fits {
+                format!("+ {} {}", waiting.len() - n, label("more, in Contents"))
+            } else {
+                format!("{}   {}", i.name, i.what)
+            };
+            p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, words, font.clone(), ecad_widgets::color(s.text));
+            y += line_h;
+        }
+        let words = format!("{}: {} {}", label("Detail"), self.picture.shapes.len(), label("items drawn"));
+        ui.interact(rect, egui::Id::unique("ecad.panels.detail.picture"), egui::Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &words));
+    }
+}
+
+impl App {
+    /// Whether Panels ▸ Panels is shown.
+    pub fn panels_shown(&self) -> bool {
+        self.project_open() && self.shell.state.workspace == crate::shell::Workspace::Panels && self.shell.state.tab() == crate::shell::Tab::PanelsManager
+    }
+
+    /// Bring Panels ▸ Panels' copy up to date.
+    fn panels_sync(&mut self) {
+        let Some(p) = self.project.clone() else { return };
+        let Ok(at) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
+        let picked = self.shell.panels.picked_key();
+        if self.shell.panels.seen == Some((at, picked)) {
+            return;
+        }
+        let rows_changed = self.shell.panels.seen.map(|(a, _)| a) != Some(at);
+        // Heat is Calculations' result: read from its copy when it has one.
+        let heat: std::collections::BTreeMap<EnclosureId, f64> = self
+            .dialogs
+            .reports
+            .as_ref()
+            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, u / 100.0))).collect())
+            .unwrap_or_default();
+        let numbers: std::collections::BTreeMap<PageId, String> = self.panel.rows().iter().map(|r| (r.id, r.number.clone())).collect();
+        let mut view = std::mem::take(&mut self.shell.panels);
+        let _ = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            if rows_changed {
+                view.read_rows(doc, &|e| heat.get(&e).copied(), &|pg| numbers.get(&pg).cloned().unwrap_or_default());
+                view.table.update(&view.enclosures, Changed::All);
+                // The first enclosure is picked when nothing is.
+                if view.picked().is_none()
+                    && let Some(k) = view.enclosures.rows.iter().position(|r| r.enclosure.is_some()).or(if view.enclosures.rows.is_empty() { None } else { Some(0) })
+                {
+                    view.table.selection.set([k]);
+                }
+            }
+            view.read_contents(doc);
+            view.contents_table.update(&view.contents, Changed::All);
+        });
+        view.seen = Some((at, view.picked_key()));
+        self.shell.panels = view;
+    }
+
+    /// Panels ▸ Panels: the three panels on the backdrop.
+    pub(crate) fn panels_view(&mut self, ui: &mut egui::Ui, main: Rect) {
+        if !self.project_open() {
+            return;
+        }
+        self.panels_sync();
+        let mut open_page = None;
+        crate::shell::in_rect(ui, main, "ecad.panels.manager", |ui| {
+            let v = &mut self.shell.panels;
+            let inside = Stack::inside(ui);
+            let s = ecad_widgets::SHELL;
+            let picked = v.picked().cloned();
+            for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
+                let below = v.stack.below(panel);
+                let shown = Stack::frame().show(ui, |ui| {
+                    ui.set_width(inside);
+                    match panel {
+                        PANEL_ENCLOSURES => {
+                            let with = v.enclosures.rows.iter().filter(|r| r.enclosure.is_some()).count();
+                            let summary = format!("{} {} \u{b7} {with} {}", v.enclosures.rows.len(), label("locations"), label("with an enclosure"));
+                            if !v.stack.head(ui, PANEL_ENCLOSURES, label("Enclosures"), "", &summary) {
+                                return;
+                            }
+                            let rows = v.enclosures.rows.len().clamp(1, 8);
+                            let h = (rows + 1) as f32 * size::ROW_TABLE + space::XS;
+                            ui.allocate_ui(vec2(inside, h), |ui| {
+                                ui.set_min_height(h);
+                                for e in v.table.show(ui, &v.enclosures) {
+                                    match e {
+                                        TableEvent::Open(k) => open_page = v.enclosures.rows.get(k).and_then(|r| r.page.as_ref().map(|p| p.0)),
+                                        TableEvent::GoTo { key, col } => {
+                                            let r = v.enclosures.rows.get(key);
+                                            open_page = if col == FROM_3D { r.and_then(|r| r.from_3d.as_ref().map(|p| p.0)) } else { r.and_then(|r| r.page.as_ref().map(|p| p.0)) };
+                                        }
+                                        TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                        _ => {}
+                                    }
+                                }
+                            });
+                        }
+                        PANEL_DETAIL => {
+                            let centre = picked.as_ref().map(|r| if r.enclosure.is_some() { format!("{} \u{b7} {} mm", r.code, r.size) } else { r.code.clone() }).unwrap_or_default();
+                            if !v.stack.head(ui, PANEL_DETAIL, label("Detail"), &centre, "") {
+                                return;
+                            }
+                            match picked.as_ref() {
+                                None => {
+                                    ui.label(egui::RichText::new(label("Pick a location to see its enclosure.")).color(ecad_widgets::color(s.text_3)));
+                                }
+                                Some(r) if r.enclosure.is_none() => {
+                                    ui.label(
+                                        egui::RichText::new(label("This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size."))
+                                            .color(ecad_widgets::color(s.text_3)),
+                                    );
+                                }
+                                Some(_) => v.draw_picture(ui, inside),
+                            }
+                        }
+                        _ => {
+                            let n = v.contents.rows.len();
+                            let to_place = v.contents.rows.iter().filter(|i| i.warn && i.face.is_empty()).count();
+                            let words = if picked.as_ref().is_none_or(|r| r.enclosure.is_none()) {
+                                String::new()
+                            } else if to_place > 0 {
+                                format!("{n} {} \u{b7} {to_place} {}", label("items"), label("to place"))
+                            } else {
+                                format!("{n} {}", label("items"))
+                            };
+                            let name = picked.as_ref().map(|r| r.code.clone()).unwrap_or_default();
+                            if !v.stack.head(ui, PANEL_CONTENTS, label("Contents"), &name, &words) {
+                                return;
+                            }
+                            let h = (ui.available_height() - below - space::M).max(4.0 * size::ROW_TABLE);
+                            ui.allocate_ui(vec2(inside, h), |ui| {
+                                ui.set_min_height(h);
+                                for e in v.contents_table.show(ui, &v.contents) {
+                                    if let TableEvent::Export(csv) = e {
+                                        crate::workspace::copy_csv(ui, csv);
+                                    }
+                                }
+                            });
+                        }
+                    }
+                });
+                v.stack.drawn(panel, shown.response.rect);
+                if at + 1 < v.stack.order.len() {
+                    ui.add_space(space::M);
+                }
+            }
+            v.stack.drag_line(ui);
+        });
+        if let Some(page) = open_page {
+            let _ = self.show_page(page);
+        }
+    }
+
+    /// Whether Properties shows the enclosure of the layout page shown: Panels ▸ Layout with nothing selected
+    /// on the page. Reads the page's copy.
+    pub(crate) fn sync_panel_page_enclosure(&mut self) -> bool {
+        let on = self.shell.state.workspace == crate::shell::Workspace::Panels
+            && self.shell.state.tab() == crate::shell::Tab::Layout
+            && self.project_open()
+            && self.settings.inspector.device.is_none()
+            && crate::inspector::placing_view::of(self).is_none();
+        let view = if on { crate::inspector::panel_page::current(self).filter(|v| v.item.is_none()) } else { None };
+        self.shell.panels.on_page = view.map(|v| v.id);
+        self.shell.panels.on_page.is_some()
+    }
+
+    /// The layout page's enclosure, when Properties shows it.
+    pub(crate) fn panel_page_enclosure(&self) -> Option<(EnclosureId, &crate::inspector::panel_page::PanelView)> {
+        let id = self.shell.panels.on_page?;
+        self.settings.panel_tab.view.as_ref().filter(|v| v.id == id && v.item.is_none()).map(|v| (id, v))
+    }
+
+    /// The enclosure Properties shows: Panels ▸ Panels' picked row.
+    pub(crate) fn panels_picked(&self) -> Option<(EnclosureId, String)> {
+        let r = self.shell.panels.picked()?;
+        r.enclosure.map(|e| (e, r.code.clone()))
+    }
+}
+
+/// A panel layout page's scales, as `pageprops` takes them.
+const SCALES: &[(&str, &str)] = &[("1:1", "1:1"), ("1:2", "1:2"), ("1:2.5", "1:2.5"), ("1:4", "1:4"), ("1:5", "1:5"), ("1:10", "1:10"), ("1:20", "1:20")];
+
+/// Whether an enclosure has a door, as a selector's choices.
+const DOORS: &[(&str, &str)] = &[("door", "Has a door"), ("none", "No door")];
+
+/// An enclosure's door in Identity: whether it has one, then its size when it does. `typed` is the outer
+/// size as the `enclosure` command takes it (`600x800x250`) and `door` the door's (`none` without one).
+pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) -> Vec<crate::workspace::detail::FieldEdit> {
+    use crate::workspace::detail::{FieldEdit, FieldOn};
+    let front = typed.split('x').take(2).collect::<Vec<_>>().join("x");
+    let has = door != "none";
+    let mut out = vec![FieldEdit {
+        label: ecad_text_macros::tr!("inspector.panel_page.door").into(),
+        on: FieldOn::Door(id, code.to_string(), front),
+        key: "door",
+        value: if has { "door" } else { "none" }.into(),
+        choices: DOORS,
+    }];
+    if has {
+        out.push(FieldEdit {
+            label: ecad_text_macros::tr!("power.detail.door_w_h_mm").into(),
+            on: FieldOn::Enclosure(id, code.to_string()),
+            key: "door",
+            value: door.to_string(),
+            choices: &[],
+        });
+    }
+    out
+}
+
+/// An enclosure as Properties shows it wherever Panels shows one: a bought part, so its Identity (its sizes,
+/// typed here and written with `enclosure`) and its Parts (BOM) line; on its layout page, the page's scale.
+pub(crate) fn enclosure_detail(
+    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<(PageId, ecad_model::objects::panel::Scale)>, go: Option<PageId>,
+) -> crate::workspace::detail::Detail {
+    use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, PartLine, Parts, PartsOwner, Section, kind_line, parts_section, read};
+    use ecad_model::Word;
+    let card = crate::power::list::CardSize::of(enc);
+    let on = FieldOn::Enclosure(id, code.to_string());
+    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit { label: label.into(), on: on.clone(), key, value, choices: &[] };
+    let mut sections = vec![Section {
+        title: ecad_text_macros::tr!("cables.editor.identity"),
+        hint: card.dims.clone(),
+        props: vec![read(ecad_text_macros::tr!("cables.editor.location"), code)],
+        fields: [
+            typed(ecad_text_macros::tr!("power.detail.w_h_d_mm"), "size", card.typed.clone()),
+            typed(ecad_text_macros::tr!("power.detail.plate_w_h_mm"), "plate", card.plate.clone()),
+        ]
+        .into_iter()
+        .chain(door_fields(id, code, &card.typed, &card.door))
+        .collect(),
+        ..Section::default()
+    }];
+    sections.push(parts_section(Parts {
+        owner: PartsOwner::Enclosure(id, code.to_string()),
+        lines: vec![PartLine { n: 0, qty: "1".into(), description: card.words(), maker: card.maker.clone(), part_number: card.part_number.clone() }],
+    }));
+    if let Some((pg, scale)) = page {
+        sections.push(Section {
+            title: label("Page"),
+            hint: String::new(),
+            fields: vec![FieldEdit { label: ecad_text_macros::tr!("publish.scale").into(), on: FieldOn::PanelPage(id, pg), key: "scale", value: scale.word().to_string(), choices: SCALES }],
+            ..Section::default()
+        });
+    }
+    Detail {
+        title: code.to_string(),
+        subtitle: kind_line(ecad_text_macros::tr!("inspector.panel_page.enclosure"), &[&card.words()]),
+        go: go.map(|pg| (ecad_text_macros::tr!("cables.detail.page").to_string(), Go::Place(pg, ecad_model::Pt::default()))),
+        sections,
+        ..Detail::default()
+    }
+}

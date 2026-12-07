@@ -6,24 +6,10 @@ use ecad_widgets::prim::Tone;
 use crate::shell::app::App;
 use crate::workspace::detail::*;
 
-pub(crate) fn side_text(cells: &[ecad_electrical::terminal_strips::strip_model::SideCell]) -> String {
-    let v: Vec<String> = cells
-        .iter()
-        .map(|c| {
-            let target = c.target.clone().unwrap_or_else(|| tr!("cables.list.open_end").into());
-            match &c.wire {
-                Some(w) => tr!("terminal_strips.detail.target_wire_w", target = target.to_string(), w = w.to_string()),
-                None => target,
-            }
-        })
-        .collect();
-    if v.is_empty() { tr!("terminal_strips.detail.not_wired").into() } else { v.join(", ") }
-}
-
 pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKey) -> Option<Detail> {
     let r = t.dialogs.reports.as_ref()?;
     let row = r.connection_points.source.row(k)?;
-    let crate::terminal_strips::plan::PlanRow::Block { tag, row, place, .. } = row else {
+    let crate::terminal_strips::plan::PlanRow::Block { tag, row, place, part, .. } = row else {
         return None;
     };
     let strip = r.strips.iter().find(|(c, _)| *c == k.0).map_or_else(|| tag.clone(), |(_, t)| t.clone());
@@ -31,57 +17,43 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
     if row.inside.iter().chain(&row.outside).any(|c| c.target.is_none()) {
         checks.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
     }
-    let cable = row.outside.iter().find_map(|c| c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_default())).unwrap_or_default();
-    let core = row.outside.iter().find_map(|c| c.core.clone()).unwrap_or_default();
-    let mut outside = side_text(&row.outside);
-    if !cable.is_empty() {
-        outside = format!("{outside} \u{b7} {cable} {core}");
-    }
+    let go = row.go.map(|(pg, at)| Go::Place(pg, at));
+    // The same as a device: Identity, Parts (BOM), Symbol; plus a Terminal section only a terminal has.
     Some(Detail {
+        group: false,
         title: format!("{tag}:{}", row.shown),
         provisional: false,
-        subtitle: format!("{} \u{b7} {strip}", row.ty.name),
-        go: row.go.map(|(pg, at)| (place.clone(), Go::Place(pg, at))),
+        subtitle: kind_line(tr!("commands.actions.terminal"), &[row.ty.name, &strip]),
+        go: go.clone().map(|g| (place.clone(), g)),
         checks,
         editor: false,
+        slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
         sections: vec![
+            // What a terminal is: where it sits on its strip, which deck of it this is, and what kind of
+            // terminal it is, with a line saying what each means. Its state, link and ends are read from
+            // the drawing: they are columns of the table, not Properties.
             Section {
                 title: tr!("cables.editor.identity"),
+                hint: tr!("plc.detail.set_in_the_table").into(),
                 props: vec![
-                    read(tr!("terminal_strips.detail.strip"), strip),
-                    set(tr!("inspector.layout_tab.position"), row.label.clone(), tr!("plc.detail.set_in_the_table")),
-                    read(tr!("terminal_strips.detail.level"), if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() }),
-                    read(tr!("plc.list.state"), row.state()),
+                    set(tr!("inspector.layout_tab.position"), row.label.clone(), "").bold(),
+                    set(tr!("terminal_strips.detail.level"), if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() }, ""),
+                    set(tr!("terminal_strips.detail.terminal_type"), row.ty.name, "").choice(),
                 ],
+                note: Some(tr!("terminal_strips.detail.what_they_are")),
                 ..Section::default()
             },
-            Section {
-                title: tr!("cables.editor.part"),
-                hint: tr!("terminal_strips.detail.from_part_set").into(),
-                props: vec![read(tr!("cables.editor.type"), row.ty.name)],
-                ..Section::default()
-            },
-            Section {
-                title: tr!("inspector.device.connections"),
-                hint: tr!("devices.detail.read_from_the_drawing").into(),
-                props: vec![
-                    read(tr!("terminal_strips.detail.inside"), side_text(&row.inside)),
-                    read(tr!("terminal_strips.detail.outside"), outside),
-                    read(
-                        tr!("inspector.device.jumper_bar"),
-                        row.bridge_group
-                            .map_or_else(|| tr!("properties.none").to_string(), |g| tr!("terminal_strips.detail.bridge_g", g = g.to_string())),
-                    ),
-                ],
-                ..Section::default()
-            },
-            Section {
-                title: tr!("cables.editor.where_it_is_drawn"),
-                lines: vec![(tr!("terminal_strips.detail.schematic").into(), place.clone())],
-                ..Section::default()
-            },
+            // A terminal's part comes from its type: read here.
+            parts_section(Parts { owner: PartsOwner::Read, lines: part_lines(("", part, row.ty.name), &[]) }),
+            symbol_section(vec![(
+                row.ty.name.to_string(),
+                place.clone(),
+                // Its part pill only: the plan row does not carry its page's type yet.
+                symbol_pills(ecad_electrical::devices::device_list::SymbolPage::Schematic, ecad_model::PartRole::TerminalBlock),
+                go,
+            )]),
         ],
     })
 }

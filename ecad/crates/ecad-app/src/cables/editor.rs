@@ -19,16 +19,13 @@ use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, PageId};
 use ecad_widgets::control::{self, Select, TextEntry};
 use ecad_widgets::panel;
-use ecad_widgets::prim::{self, Tone};
+use ecad_widgets::prim::Tone;
 use eframe::egui;
 
 use crate::cables::manager::ASSIGN_IN_DRAWING;
 
 /// The shield segments, in [`Shield::ALL`] order.
 pub const SHIELDS: [&str; 4] = ["None", "Overall", "Pairs", "Both"];
-/// The pane's footer buttons.
-pub(crate) const CHANGE_TYPE: &str = "Change cable type\u{2026}";
-pub(crate) const ADD_CORE: &str = "Add a core";
 pub const REMOVE: &str = "Remove";
 /// Where it is drawn, when it is not.
 pub(crate) const NOT_DRAWN_YET: &str = "Not drawn yet";
@@ -153,7 +150,7 @@ impl Editor {
         self.copy = c;
     }
 
-    fn value(&self, f: CableField) -> (String, &'static str) {
+    pub(crate) fn value(&self, f: CableField) -> (String, &'static str) {
         self.copy.values.get(&f).map_or((String::new(), ""), |(v, h)| (v.clone(), *h))
     }
 }
@@ -172,6 +169,13 @@ impl Ask {
     /// `cableedit` with the fields `set`, changing `field`.
     pub fn edit(field: CableField, set: CablenewParams) -> Ask {
         Ask::Edit(field, Box::new(set))
+    }
+}
+
+impl Editor {
+    /// The ask that adds the next core the cable offers.
+    pub(crate) fn add_core(&self) -> Ask {
+        Ask::edit(CableField::Cores, CablenewParams { cores: Some(Some(TextOrNumber::Text(self.copy.next_offer.clone()))), ..CablenewParams::default() })
     }
 }
 
@@ -236,22 +240,15 @@ fn type_value(c: &Copy, i: usize) -> CablenewParams {
     CablenewParams { cable_type: Some(id), ..CablenewParams::default() }
 }
 
-/// The cable's editable sections and footer, in the Details pane. `ends` are its
-/// drawn ends (`+CAB1 -X01`); `middle` draws the sections that go between Part and Ends (the
-/// Rating section). Returns what was asked for; the caller runs it.
+/// The cable's own sections in Properties: Identity, then `middle` (the panel's Parts (BOM) and Rating),
+/// then Ends and where it is drawn. `ends` are its drawn ends (`+CAB1 -X01`). Returns what was asked for; the caller runs it.
 pub fn show(
     ui: &mut egui::Ui, ed: &mut Editor, ends: [String; 2], writable: bool, rule: &dyn Fn(&mut egui::Ui), middle: &mut dyn FnMut(&mut egui::Ui),
 ) -> Vec<Ask> {
     let mut out = Vec::new();
-    let s = ecad_widgets::SHELL;
-    // Identity.
+    // Identity: its tag, the cable type it is (which gives its cores), how long, how it is shielded.
     panel::section_header(ui, true, tr!("cables.editor.identity"), tr!("cables.editor.set_here"));
     entry(ui, ed, CableField::Tag, tr!("cables.editor.tag"), "ecad.project.detail.cable.tag", writable, &mut out);
-    let runs = if ed.copy.drawn { format!("{} \u{2192} {}", nonempty(&ends[0]), nonempty(&ends[1])) } else { ed.copy.runs.clone() };
-    control::row(ui, tr!("cables.editor.runs"), |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
-    rule(ui);
-    // Part.
-    panel::section_header(ui, true, tr!("cables.editor.part"), tr!("cables.editor.sets_the_cores"));
     let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = ed.copy.type_index;
@@ -261,29 +258,25 @@ pub fn show(
     if ti != ed.copy.type_index {
         out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
     }
-    entry(ui, ed, CableField::Type, tr!("cables.editor.type"), "ecad.project.detail.cable.type", writable, &mut out);
-    entry(ui, ed, CableField::Cores, tr!("cables.editor.cores"), "ecad.project.detail.cable.cores", writable, &mut out);
-    let line = ed.copy.cores_line.clone();
-    control::row(ui, "", |ui| control::read_text(ui, &line, control::Decor::default(), "ecad.project.detail.cable.cores_used"));
+    entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
+    // A selector, not a row of four choices: it fits the panel at any width.
     let mut sh = ed.copy.shield;
-    let hint = ed.copy.shield_hint;
+    let shields: Vec<&str> = SHIELDS.iter().map(|w| crate::text::label(w)).collect();
     control::row(ui, tr!("cables.editor.shield"), |ui| {
-        prim::Segmented::new(&mut sh, &SHIELDS).read_only(!writable).name("ecad.project.detail.cable.shield").show(ui);
-        if !hint.is_empty() {
-            ui.label(egui::RichText::new(hint).size(ecad_widgets::tokens::ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
-        }
+        Select::new(&mut sh, &shields, "ecad.project.detail.cable.shield").hint(ed.copy.shield_hint).read_only(!writable).show(ui)
     });
     if sh != ed.copy.shield
         && let Some(w) = Shield::ALL.get(sh)
     {
         out.push(Ask::edit(CableField::Shield, CablenewParams { shield: Some(Some(*w)), ..CablenewParams::default() }));
     }
-    entry(ui, ed, CableField::Maker, tr!("cables.editor.maker"), "ecad.project.detail.cable.maker", writable, &mut out);
-    entry(ui, ed, CableField::PartNumber, tr!("cables.editor.part_number"), "ecad.project.detail.cable.part_number", writable, &mut out);
-    entry(ui, ed, CableField::Description, tr!("cables.editor.description"), "ecad.project.detail.cable.description", writable, &mut out);
-    entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
+    // What its tag shows on the sheet is not kept yet.
+    control::row(ui, tr!("cables.editor.show_on_sheet"), |ui| {
+        let mut off = false;
+        control::switch_row(ui, &mut off, tr!("cables.editor.tag_and_type"), false).on_disabled_hover_text(tr!("cables.editor.show_on_sheet_later"))
+    });
     rule(ui);
-    // The Rating section (after Part).
+    // Parts (BOM) and Rating, the panel's own sections.
     middle(ui);
     // Ends: each end's drawn end, then its planned function and location.
     panel::section_header(ui, true, tr!("cables.editor.ends"), tr!("cables.editor.planned_and_drawn"));
@@ -344,30 +337,6 @@ pub fn show(
         });
     }
     rule(ui);
-    // The footer.
-    ui.horizontal(|ui| {
-        let button = |label| match writable {
-            true => prim::Button::new(label).small(),
-            false => prim::Button::new(label).small().disabled(crate::text::label(READ_ONLY)),
-        };
-        let r = ui.add(button(crate::text::label(CHANGE_TYPE)));
-        egui::Popup::menu(&r).show(|ui| {
-            for (i, n) in opts.iter().enumerate() {
-                if ui.selectable_label(i == ed.copy.type_index, *n).clicked() && i != ed.copy.type_index {
-                    out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, i)));
-                }
-            }
-        });
-        if ui.add(button(crate::text::label(ADD_CORE))).clicked() {
-            out.push(Ask::edit(
-                CableField::Cores,
-                CablenewParams { cores: Some(Some(TextOrNumber::Text(ed.copy.next_offer.clone()))), ..CablenewParams::default() },
-            ));
-        }
-        if ui.add(button(crate::text::label(REMOVE)).kind(prim::Kind::Danger)).clicked() {
-            out.push(Ask::Remove);
-        }
-    });
     out
 }
 

@@ -1,15 +1,16 @@
-//! Project ▸ Reports, a placeholder layout round today's reports: the list
-//! of reports (what each reads and how it is grouped), and under it the selected report's preview,
-//! which is today's Reports window hosted in place. The report generator
-//! is not built: its layout, place in the book, generation time and settings show a dash or are
-//! greyed, and the PLC rack overview's preview is Project ▸ PLC itself.
+//! Devices ▸ Parts list: the project's parts with how many of each (the BOM), which is the Reports
+//! window's BOM hosted in place under one line (its name, how it is shown, its page).
 //!
-//! **Update map.** The list is fixed (it reads nothing); the preview is the Reports window, which
-//! keeps its own.
+//! Each other report is its workspace's own table (Terminals, PLC, Wiring), put in the book with
+//! that workspace's Add to project. [`REPORTS`] still names them for Properties and for the page
+//! the parts list makes. The report generator is not built: its layout and place in the book show
+//! a dash or are greyed.
+//!
+//! **Update map.** Nothing of its own; the hosted window keeps its own.
 
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, Width};
 use eframe::egui;
 
 use crate::reports::panel::Tab;
@@ -34,8 +35,8 @@ pub(crate) const REPORTS: [Report; 5] = [
     Report { name: "Wire list", reads: "Wires", grouped: "Wire number", exports: "CSV", tab: Some(Tab::Wires) },
 ];
 
-/// The list's height (its header and rows) and the preview's line under it, px.
-pub(crate) const LIST_H: f32 = 6.0 * ecad_widgets::tokens::size::ROW_TABLE + ecad_widgets::tokens::space::XS + PREVIEW_LINE;
+/// The height of the line over the parts list (its name, how it is shown, its page), px.
+pub(crate) const LIST_H: f32 = PREVIEW_LINE;
 pub(crate) const PREVIEW_LINE: f32 = 40.0;
 /// The preview line's words for the PLC overview.
 pub(crate) const PLC_PREVIEW: &str = "The rack overview is Project \u{25b8} PLC: open it there.";
@@ -62,9 +63,9 @@ impl Default for ListSource {
                 Column::read(REPORT.0, tr!("reports.list.report"), Width::Initial(230.0)),
                 Column::read(READS.0, tr!("reports.detail.reads"), Width::Initial(180.0)),
                 Column::read(GROUPED.0, tr!("reports.list.grouped_and_sorted_by"), Width::Initial(220.0)),
-                Column::read(LAYOUT.0, tr!("reports.detail.layout"), Width::Initial(160.0)).unsorted(),
-                Column::read(IN_BOOK.0, tr!("reports.detail.in_the_book"), Width::Initial(180.0)).unsorted(),
-                Column::read(GENERATED.0, tr!("reports.list.last_generated"), Width::Initial(500.0)).unsorted(),
+                Column::read(LAYOUT.0, tr!("reports.detail.layout"), Width::Initial(160.0)),
+                Column::read(IN_BOOK.0, tr!("reports.detail.in_the_book"), Width::Initial(180.0)),
+                Column::read(GENERATED.0, tr!("reports.list.last_generated"), Width::Initial(500.0)),
                 Column::read(EXPORTS.0, tr!("reports.list.also_exports"), Width::Remainder),
             ],
             keys: (0..REPORTS.len()).collect(),
@@ -101,6 +102,8 @@ pub struct ReportsList {
     /// The report picked last frame: a new pick sets Reports' tab; otherwise the list follows
     /// the tab (Show plan, a report opened from elsewhere).
     last: Option<usize>,
+    /// Devices ▸ Parts list's own table.
+    pub parts: PartsTable,
 }
 
 impl Default for ReportsList {
@@ -110,7 +113,7 @@ impl Default for ReportsList {
         let source = ListSource::default();
         table.update(&source, Changed::All);
         table.selection.set([0]);
-        Self { source, table, last: Some(0) }
+        Self { source, table, last: Some(0), parts: PartsTable::default() }
     }
 }
 
@@ -122,74 +125,187 @@ impl ReportsList {
     }
 }
 
-/// The Reports tab: the list, then the preview's line; the preview itself is the Reports window,
-/// hosted under it ([`crate::workspace::frame::reports_preview`]).
+/// The parts list's rows as a table source: the report's own cells, a `?` cell as a warning badge.
+#[derive(Debug, Default)]
+pub struct PartsSource {
+    cols: Vec<Column>,
+    rows: Vec<Vec<ecad_electrical::reports::Cell>>,
+    keys: Vec<usize>,
+}
+
+/// The chip that keeps the rows with a cell marked `?`.
+const MARKED: &str = "Marked ?";
+
+impl TableSource for PartsSource {
+    type Key = usize;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[usize] {
+        &self.keys
+    }
+    fn cell(&self, key: usize, col: ColumnId) -> Cell {
+        match self.rows.get(key).and_then(|r| r.get(usize::from(col.0))) {
+            Some(c) if c.flag.is_some() => Cell::Badge(c.text.clone(), Tone::Warning),
+            Some(c) if col.0 == 0 => Cell::Text(c.text.clone()),
+            Some(c) => Cell::read(c.text.clone()),
+            None => Cell::Empty,
+        }
+    }
+    fn chips(&self) -> &[&'static str] {
+        const CHIPS: &[&str] = &[MARKED];
+        CHIPS
+    }
+    fn chip(&self, key: usize, _: usize) -> bool {
+        self.rows.get(key).is_some_and(|r| r.iter().any(|c| c.flag.is_some()))
+    }
+}
+
+/// Devices ▸ Parts list's table.
+#[derive(Debug)]
+pub struct PartsTable {
+    pub source: PartsSource,
+    pub table: Table<usize>,
+    /// The report copy and its grouping the rows were taken at.
+    seen: Option<(u64, bool)>,
+}
+
+impl Default for PartsTable {
+    fn default() -> Self {
+        let mut table = Table::new("ecad.lists.parts_list", "parts");
+        table.empty = "No parts yet. A device with a part number, or an item, shows here.";
+        Self { source: PartsSource::default(), table, seen: None }
+    }
+}
+
+/// The Parts list tab: the project's parts as a table of the workspace's own. Group, Item and Export are the
+/// ribbon's; the filter, the `?` chip and Columns are in the table's own head row.
 pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
-    use ecad_widgets::tokens::{size, space, ui_type};
-    let s = ecad_widgets::SHELL;
+    use ecad_electrical::reports::Group;
+    use ecad_widgets::tokens::space;
     let Some(r) = t.dialogs.reports.as_mut() else { return };
-    let list_h = 6.0 * size::ROW_TABLE + space::XS;
-    let mut open_plc = false;
-    ui.allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
-        ui.set_min_height(list_h);
-        for e in r.list.table.show(ui, &r.list.source) {
-            if let TableEvent::Open(k) = e
-                && REPORTS.get(k).is_some_and(|x| x.tab.is_none())
-            {
-                open_plc = true;
+    // The parts list is the one report shown here; the others are their workspaces' own tables.
+    if r.tab != Tab::Bom {
+        r.tab = Tab::Bom;
+        r.strip = None;
+        r.sort = None;
+        r.export = None;
+        r.cores_of = None;
+    }
+    r.list.table.selection.set([0]);
+    r.list.last = Some(0);
+    let mut out = None;
+    if r.building {
+        ecad_widgets::prim::note(ui, crate::text::label(crate::checks::panel::RUNNING), Tone::Neutral);
+        return;
+    }
+    // The rows follow the report's copy.
+    let key = (r.copies, r.group == Group::Part);
+    if r.list.parts.seen != Some(key) {
+        let table = r.table().clone();
+        let widths = [150.0, 70.0, 220.0, 320.0, 150.0, 180.0];
+        let p = &mut r.list.parts;
+        p.source.cols = table
+            .headers
+            .iter()
+            .enumerate()
+            .map(|(i, h)| {
+                let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(widths.get(i).copied().unwrap_or(140.0)) };
+                Column::read(i as u16, crate::text::label(h), w)
+            })
+            .collect();
+        p.source.keys = (0..table.rows.len()).collect();
+        p.source.rows = table.rows;
+        p.table.update(&p.source, Changed::All);
+        p.seen = Some(key);
+    }
+    // Columns (what the list carries) sits over the table; the ribbon has the rest.
+    ui.horizontal(|ui| {
+        ui.add_space(space::S);
+        let words = if r.group == Group::Part { tr!("reports.panel.by_part") } else { tr!("reports.panel.by_location") };
+        ecad_widgets::prim::body(ui, &format!("{} \u{b7} {words}", tr!("reports.list.parts_list")), false);
+        r.bom_tools(ui, &mut out, false);
+        if let Some(n) = r.note.clone() {
+            ecad_widgets::prim::note(ui, &n, Tone::Neutral);
+        }
+    });
+    // Export: the ribbon asks; the path is typed here.
+    if let Some(path) = r.export.as_mut() {
+        let (mut go, mut cancel) = (false, false);
+        ui.horizontal(|ui| {
+            ui.add_space(space::S);
+            ecad_widgets::prim::body(ui, tr!("reports.panel.save_as"), true);
+            let e = ecad_widgets::control::TextEntry::new(path, "ecad.reports.export.path").width(520.0).show(ui);
+            go = ui.add(ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
+                || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
+        });
+        if go {
+            out = Some(crate::reports::panel::Out::Export(path.clone()));
+        }
+        if cancel || go {
+            r.export = None;
+        }
+    }
+    ui.add_space(space::XS);
+    let p = &mut r.list.parts;
+    for e in p.table.show(ui, &p.source) {
+        if let ecad_widgets::table::TableEvent::Export(csv) = e {
+            crate::workspace::copy_csv(ui, csv);
+        }
+    }
+    match out {
+        Some(crate::reports::panel::Out::Export(path)) => t.export_report(&path),
+        Some(crate::reports::panel::Out::Run(line)) => {
+            let refusal = t.run_line(&line);
+            if let Some(r) = t.dialogs.reports.as_mut() {
+                r.ran(refusal);
             }
         }
-    });
-    let now = r.list.table.selection.cursor().or_else(|| r.list.table.selection.keys().iter().next().copied());
-    if now != r.list.last {
-        // A new pick: its preview.
-        if let Some(Report { tab: Some(tab), .. }) = now.and_then(|k| REPORTS.get(k))
-            && r.tab != *tab
-        {
-            r.tab = *tab;
-            r.strip = None;
-            r.sort = None;
-            r.export = None;
-            r.cores_of = None;
-        }
-    } else if r.list.selected().and_then(|p| p.tab) != Some(r.tab)
-        && let Some(k) = REPORTS.iter().position(|p| p.tab == Some(r.tab))
-    {
-        // The tab was set elsewhere: the list follows it.
-        r.list.table.selection.set([k]);
+        _ => {}
     }
-    r.list.last = r.list.table.selection.cursor().or_else(|| r.list.table.selection.keys().iter().next().copied());
-    let picked = r.list.selected().copied();
-    // The preview's line.
-    let (line, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), PREVIEW_LINE), egui::Sense::hover());
-    crate::shell::in_rect(ui, line.shrink2(egui::vec2(space::L, 0.0)), "ecad.project.reports.line", |ui| {
-        ui.horizontal_centered(|ui| {
-            let name = picked.map_or("", |p| crate::text::label(p.name));
-            ui.label(egui::RichText::new(name).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS)).color(ecad_widgets::color(s.text)));
-            let words = if picked.is_some_and(|p| p.tab.is_none()) { crate::text::label(PLC_PREVIEW) } else { tr!("reports.list.preview_suffix") };
-            ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(
-                    ecad_widgets::prim::Button::new(tr!("reports.list.open_its_page"))
-                        .small()
-                        .disabled(crate::text::label(crate::workspace::frame::REPORTS_COME)),
-                );
-                let mut i = 0;
-                ui.add_enabled_ui(false, |ui| {
-                    ecad_widgets::prim::segmented(ui, &mut i, &[tr!("reports.list.as_a_table"), tr!("reports.list.on_the_sheet")])
-                })
-                .response
-                .on_disabled_hover_text(crate::text::label(crate::workspace::frame::REPORTS_COME));
-                if picked.is_some_and(|p| p.tab.is_none())
-                    && ui.add(ecad_widgets::prim::Button::new(tr!("reports.list.open_project_plc")).small()).clicked()
-                {
-                    open_plc = true;
+}
+
+impl crate::shell::app::App {
+    /// Whether a Parts list ribbon button can run now, and why not.
+    pub(crate) fn parts_run_enabled(&mut self, run: crate::commands::ribbon::PartsRun) -> Result<(), String> {
+        use crate::commands::ribbon::PartsRun;
+        if !self.project_open() || self.dialogs.reports.is_none() {
+            return Err(tr!("shell.ribbon.open_a_project").to_string());
+        }
+        match run {
+            PartsRun::Item if !self.writable() => Err(crate::text::label(crate::commands::actions::READ_ONLY).to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the list is grouped by part (the ribbon's Group shows as on).
+    pub(crate) fn parts_by_part(&self) -> bool {
+        self.dialogs.reports.as_ref().is_some_and(|r| r.group == ecad_electrical::reports::Group::Part)
+    }
+
+    /// Run a Parts list ribbon button.
+    pub(crate) fn parts_run(&mut self, run: crate::commands::ribbon::PartsRun) {
+        use crate::commands::ribbon::PartsRun;
+        use ecad_electrical::reports::Group;
+        match run {
+            PartsRun::Group => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.group = if r.group == Group::Part { Group::Location } else { Group::Part };
                 }
-            });
-        });
-    });
-    if open_plc {
-        t.show_project_tab(crate::shell::ListsView::Plc);
+            }
+            PartsRun::Export => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.export = Some(format!("{}-{}.csv", r.stem, r.tab.file()));
+                }
+            }
+            PartsRun::Item => {
+                let refusal = self.run_line("bomitem");
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.ran(refusal);
+                }
+            }
+        }
     }
 }
 

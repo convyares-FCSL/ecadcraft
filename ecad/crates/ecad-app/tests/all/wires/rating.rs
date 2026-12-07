@@ -5,7 +5,6 @@
 
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::Workspace;
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -41,7 +40,6 @@ fn harness(deltas: Deltas) -> H {
 }
 
 fn show(h: &mut H, v: ListsView) {
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
 }

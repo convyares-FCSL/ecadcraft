@@ -36,34 +36,48 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     if !drawn {
         checks.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
     }
-    let subtitle = if drawn {
-        tr!(
-            "cables.detail.k_to_k2",
-            k = (nonempty(&rows.text(k, CableColumn::FromLocation.header()))).to_string(),
-            k2 = (nonempty(&rows.text(k, CableColumn::ToLocation.header()))).to_string()
-        )
+    let runs = if drawn {
+        format!("{} \u{2192} {}", nonempty(&rows.text(k, CableColumn::FromLocation.header())), nonempty(&rows.text(k, CableColumn::ToLocation.header())))
     } else {
         tr!("cables.detail.not_drawn").to_string()
     };
+    let subtitle = kind_line(tr!("cables.list.cable"), &[&rows.text(k, CableColumn::Type.header()), &runs]);
+    // The go-to names the page it goes to.
+    let place = v.edit.copy.pages.first().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, words)| words.clone());
     Some(Detail {
+        group: false,
         title: tag.clone(),
         provisional: false,
         subtitle,
-        go: v.gos.get(k).copied().flatten().map(|(pg, at)| (tr!("cables.detail.page").to_string(), Go::Place(pg, at))),
+        go: v.gos.get(k).copied().flatten().map(|(pg, at)| (place, Go::Place(pg, at))),
         checks,
         editor: false,
+        slot: false,
         cable_editor: v.ids.get(k).map(|c| (*c, [from, to])),
         core_fixes,
-        // Identity, Part and Ends are the cable editor's; the Rating section stays its own,
-        // and shows a note when the cable has nothing to rate yet.
-        sections: vec![match v.source.rating(k) {
-            Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
-            None => Section {
-                title: tr!("cables.detail.rating"),
-                hint: tr!("cables.detail.not_rated").into(),
-                note: Some(crate::text::label(RATE_NOTE)),
-                ..Section::default()
+        // Identity and Ends are the cable editor's; Parts (BOM) is the shared section, its one line the
+        // cable's own manufacturer, part number and description; then Rating, with a note when the cable
+        // has nothing to rate yet.
+        sections: vec![
+            parts_section(Parts {
+                owner: v.ids.get(k).map_or(PartsOwner::Read, |c| PartsOwner::Cable(*c)),
+                lines: vec![PartLine {
+                    n: 0,
+                    qty: "1".into(),
+                    description: v.edit.value(ecad_electrical::cables::CableField::Description).0,
+                    maker: v.edit.value(ecad_electrical::cables::CableField::Maker).0,
+                    part_number: v.edit.value(ecad_electrical::cables::CableField::PartNumber).0,
+                }],
+            }),
+            match v.source.rating(k) {
+                Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
+                None => Section {
+                    title: tr!("cables.detail.rating"),
+                    hint: tr!("cables.detail.not_rated").into(),
+                    note: Some(crate::text::label(RATE_NOTE)),
+                    ..Section::default()
+                },
             },
-        }],
+        ],
     })
 }

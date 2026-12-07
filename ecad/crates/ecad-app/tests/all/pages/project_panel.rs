@@ -226,7 +226,7 @@ fn tab_title(h: &Harness<'static, App>) -> String {
 }
 
 pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
-    // The panels' tabs are the strip's panel buttons and the inspector's Checks tab.
+    // The panels' tabs (View ▸ Panels on the ribbon) and the inspector's Checks tab.
     let tab = match label {
         project_panel::PAGES_TAB => Some(LeftTab::Pages),
         project_panel::DEVICES_TAB => Some(LeftTab::Devices),
@@ -235,11 +235,8 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     };
     if let Some(tab) = tab {
         let s = h.state().shell_state();
-        if s.workspace != ecad_app::shell::Workspace::Draw {
-            // Only Draw has the strip; elsewhere the tab is kept for when Draw is shown again.
+        if s.left.collapsed || s.left.tab != tab {
             h.state_mut().set_left_tab(tab);
-        } else if s.left.collapsed || s.left.tab != tab {
-            h.get_by_label(&ecad_app::shell::tool_strip::panel_label(tab)).click();
         }
     } else if label == ecad_app::checks::panel::CHECKS_TAB {
         // The rail's Checks button opens it (pressed while open on Checks it would close).
@@ -256,13 +253,13 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
 /// An entry of the top bar's project menu.
 /// The project menu's entry `label`.
 pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
-    click(h, ecad_app::shell::top_bar::PROJECT_MENU);
+    click(h, ecad_app::shell::title_bar::FILE_MENU);
     click(h, label);
 }
 
 /// Settings opened from the project menu, at `section`.
 pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
-    click(h, ecad_app::shell::top_bar::PROJECT_MENU);
+    click(h, ecad_app::shell::title_bar::FILE_MENU);
     click(h, ecad_app::shell::SETTINGS);
     click(h, section.name());
 }
@@ -543,7 +540,8 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     click(&mut h, ecad_app::shell::left::CLOSE);
     assert!(h.state().shell_state().left.collapsed && h.query_by_label("Page 1: Supply").is_none());
     let collapsed = take(&h, &deltas, "016-collapsed.png");
-    click(&mut h, &ecad_app::shell::tool_strip::panel_label(LeftTab::Pages));
+    h.state_mut().toggle_panel(LeftTab::Pages);
+    h.run_steps(3);
     assert!(!h.state().shell_state().left.collapsed);
 
     if shots().is_some() {
@@ -797,8 +795,7 @@ pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::Dev
     h.run_steps(2);
     // The editable Devices table is Lists ▸ Device list (the left panel's
     // tab is navigation, at 264 px).
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Devices;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Devices);
     h.run_steps(3);
     let c = ecad_model::DeviceId(u128::from_str_radix(&coil, 16).unwrap());
     (c, page1, page2)
@@ -1047,7 +1044,7 @@ fn the_project_menu_screenshot() {
     let deltas: Deltas = Arc::default();
     let mut h = build(new_app(), Some(deltas.clone()));
     fixture_p(&mut h);
-    click(&mut h, ecad_app::shell::top_bar::PROJECT_MENU);
+    click(&mut h, ecad_app::shell::title_bar::FILE_MENU);
     h.run_steps(3);
     take(&h, &deltas, "project-menu.png");
     // One entry each: Settings holds Project info and the project's settings; History (the Rev pill) and

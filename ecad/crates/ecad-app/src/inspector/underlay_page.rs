@@ -196,7 +196,7 @@ fn error_line(ui: &mut egui::Ui, e: &str) {
 
 /// Run the asked command; its message as the result (on the page its reply names, else the page shown), or its
 /// refusal as the error.
-fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
+pub(crate) fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
     let Some((cmd, params)) = todo else { return };
     let r = t.run_value(cmd, params);
     let shown = t.panel.active;
@@ -276,14 +276,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
     w::section(ui, &mut folded, full, UNDERLAY, tr!("inspector.underlay_page.drawing_from_3d"), &summary, false, |ui| {
         let (_, words) = head_words(v);
         w::row(ui, tr!("cables.list.status"), |ui| ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, STATUS));
-        if u.source.is_some() {
-            let why = (!writable).then_some(tr!("inspector.checks_tab.the_project_is_read_only"));
-            let r = w::row(ui, "", |ui| w::button(ui, tr!("title_blocks.canvas.reload"), matches!(v.status, Status::Changed), why));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RELOAD));
-            if r.clicked() && writable {
-                todo = Some(("reloadunderlay", json!({"page": page})));
-            }
-        }
+        // Reading it again is the ribbon's Update drawing.
         let source = u.source.as_ref().map(ToString::to_string).unwrap_or_default();
         if let Some(t) = w::row(ui, tr!("inspector.underlay_page.dxf"), |ui| entry(&mut tab.edits, ui, SOURCE, &source, "", writable)) {
             todo = Some(("modifyunderlay", json!({"page": page, "dxf_path": t})));

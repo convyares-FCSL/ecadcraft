@@ -13,12 +13,9 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
     let prop = |i: usize| e.properties.get(i).cloned().flatten().unwrap_or_default();
     let tag = e.shown().unwrap_or_default();
     let place = e.symbols.first().map(|s| s.place.clone());
-    let symbol = e.symbols.first().map(|s| s.name.clone()).unwrap_or_else(|| crate::reports::report::DASH.into());
-    let subtitle = match &place {
-        Some(p) => tr!("devices.detail.description_drawn_at_p", description = nonempty(&e.description).to_string(), p = p.to_string()),
-        None => tr!("devices.detail.description_not_on_a_page_yet", description = nonempty(&e.description).to_string()),
-    };
-    let go = (!e.symbols.is_empty()).then(|| (tr!("cables.detail.page").to_string(), Go::Symbols(e.symbols.iter().map(|s| s.rep).collect())));
+    let subtitle = kind_line(tr!("commands.actions.device"), &[&e.description, &r.location]);
+    // The go-to names the place it goes to.
+    let go = place.clone().map(|p| (p, Go::Symbols(e.symbols.iter().map(|s| s.rep).collect())));
     let mut checks = Vec::new();
     if e.tag_state.is_provisional() {
         checks.push((tr!("devices.detail.the_tag_is_provisional").to_string(), Tone::Provisional));
@@ -31,48 +28,29 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
     }
     let maker = prop(2);
     let part = prop(3);
-    let main = if part.is_empty() { tr!("devices.detail.no_parts_yet").to_string() } else { part.clone() };
-    let mut lines = vec![(
-        main,
-        if maker.is_empty() { tr!("devices.detail.main_part").to_string() } else { tr!("devices.detail.maker_main_part", maker = maker.to_string()) },
-    )];
-    if r.parts > 1 {
-        lines.push((tr!("devices.detail.n_more_line", n = (r.parts - 1) as u64), tr!("devices.detail.listed_in_project_reports_parts_list").into()));
-    }
-    let drawn = Section {
-        title: tr!("cables.editor.where_it_is_drawn"),
-        hint: String::new(),
-        lines: e.symbols.iter().map(|s| (s.name.clone(), s.place.clone())).collect(),
-        ..Section::default()
-    };
+    // Its symbols: each with its page's type and its part as pills, its place and a go-to.
+    let drawn = symbol_section(
+        e.symbols.iter().map(|s| (s.name.clone(), s.place.clone(), symbol_pills(s.page_type, s.part), Some(Go::Symbols(vec![s.rep])))).collect(),
+    );
     Some(Detail {
+        group: false,
         title: tag,
         provisional: e.tag_state.is_provisional(),
         subtitle,
         go,
         checks,
         editor: true,
+        slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
         sections: vec![
-            Section {
-                title: tr!("commands.actions.symbol"),
-                hint: tr!("devices.detail.read_from_the_drawing").into(),
-                props: vec![read(tr!("commands.actions.symbol"), symbol), read(tr!("cables.editor.location"), nonempty(&r.location))],
-                ..Section::default()
-            },
-            Section {
-                title: tr!("devices.detail.parts"),
-                hint: tr!("devices.detail.n_line", n = r.parts as u64),
-                lines,
-                later: vec![
-                    (tr!("devices.detail.accessory"), crate::text::label(CATALOGUE_COMES)),
-                    (tr!("devices.detail.from_catalogue"), crate::text::label(CATALOGUE_COMES)),
-                    (tr!("devices.detail.save_as_a_kit"), crate::text::label(CATALOGUE_COMES)),
-                ],
-                note: Some(tr!("devices.detail.the_main_part_is_first_and")),
-                ..Section::default()
-            },
+            parts_section(Parts {
+                owner: PartsOwner::Device(c),
+                lines: part_lines(
+                    (&maker, &part, &e.description),
+                    if t.panel.devices.store.part_lines.0 == Some(c) { &t.panel.devices.store.part_lines.1 } else { &[] },
+                ),
+            }),
             drawn,
         ],
     })

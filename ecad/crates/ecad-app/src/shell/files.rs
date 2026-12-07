@@ -46,26 +46,21 @@ impl RecoveryAsk {
 }
 
 impl App {
-    /// At start with no project named: unsaved work left by a project with no file yet is asked
-    /// about first (no project is open meanwhile); otherwise a new project.
-    ///
-    /// # Errors
-    /// As [`App::new_project`].
-    pub(crate) fn start_untitled(&mut self) -> Result<(), AppError> {
+    /// Offer unsaved work of an untitled project a session left, newest first (the others are
+    /// offered at the next start). Returns whether the dialog is up.
+    pub(crate) fn offer_untitled(&mut self) -> bool {
         let settings = crate::shell::host::host().settings.clone();
-        if let Some(dir) = settings.dir() {
-            let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
-            for line in said {
-                self.cad.session.echo(line);
-            }
-            if !found.is_empty() {
-                // One at a time, newest first; the others are offered at the next start.
-                let u = found.remove(0);
-                self.dialogs.recovery = Some(RecoveryAsk::Untitled(Box::new(u)));
-                return Ok(());
-            }
+        let Some(dir) = settings.dir() else { return false };
+        let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
+        for line in said {
+            self.cad.session.echo(line);
         }
-        self.new_project()
+        if found.is_empty() {
+            return false;
+        }
+        let u = found.remove(0);
+        self.dialogs.recovery = Some(RecoveryAsk::Untitled(Box::new(u)));
+        true
     }
 
     /// Unsaved work waiting for Recover or Discard.
@@ -120,12 +115,21 @@ impl App {
         if self.project_open() {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
-        let p = Project::create_with(&mut self.cad.session, crate::text::label(PROJECT_NAME), session_seed(), Persistence::File)?;
+        let asked = self.files.pending_new.take();
+        let name = asked.as_ref().map(|(n, _)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
+        let p = Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?;
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p);
         for line in INTRO {
             self.cad.session.echo(*line);
+        }
+        // New project's dialog named a folder: the project is saved there at once.
+        if let Some((_, folder)) = asked.filter(|(_, f)| !f.trim().is_empty()) {
+            let file = format!("{}{}{}.ecad", folder.trim().trim_end_matches(['/', '\\']), std::path::MAIN_SEPARATOR, name);
+            if let Err(e) = self.save_as_checked(&file, false) {
+                self.dialogs.notice = Some(e.to_string());
+            }
         }
         Ok(())
     }
@@ -173,7 +177,9 @@ impl App {
         self.debugger.reset();
         self.seen.events = self.event_count();
         self.cad.ui.start_tab = false;
-        // A project always opens on Draw.
+        // A project always opens on Draw, never under Home (the Home button shows it).
+        self.shell.home.open = false;
+        self.shell.home.selected = None;
         self.shell.state.workspace = crate::shell::Workspace::Draw;
         self.shell.settings_open = false;
         // Thick and thin cable lines only show with lineweights on, unless the
@@ -303,6 +309,8 @@ impl App {
             || self.cad.closing.is_some();
         if !asking {
             self.files.after_close = None;
+            self.files.pending_new = None;
+            self.files.pending_open = None;
         }
     }
 
@@ -313,7 +321,15 @@ impl App {
                     self.dialogs.notice = Some(e.to_string());
                 }
             }
-            AfterClose::Open => self.request_open(),
+            AfterClose::Open => match self.files.pending_open.take() {
+                // Home's recent list or sample: the file is known, nothing is asked.
+                Some(path) => {
+                    if let Err(e) = self.open_project(&path) {
+                        self.dialogs.notice = Some(e.to_string());
+                    }
+                }
+                None => self.request_open(),
+            },
         }
     }
 

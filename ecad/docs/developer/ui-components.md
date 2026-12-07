@@ -48,7 +48,7 @@ developer page `ui.primitives`, from the Text panel's Commands tab (Ctrl+/). The
 both themes and writes `components-dark.png` and `components-light.png` to `$ECAD_TESTER_SHOTS` when that names a
 folder. The copies here come from that test.
 
-![The components on the Graphite shell](components-dark.png)
+![The components on the Slate Dark shell](components-dark.png)
 
 ![The components on the light shell](components-light.png)
 
@@ -91,6 +91,14 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Tree cell | A row of a tree flattened into rows (a source under the source that feeds it): indented by depth, a fold chevron when it has rows under it (a click, or Left to fold and Right to unfold on the cursor's row, reports `TableEvent::Button` 0; the chevron shows a focus ring at the cursor), the text in bold. The table keeps no tree: the source leaves out folded rows | `ecad_widgets::table` `Cell::Tree { depth, open, text }` |
 | Choice column | A set column whose value is one of a few words, edited with `control::Select` in the cell: a pick commits at once, Up and Down step through the words, Enter commits, Esc reverts; an empty word shows as "none" | `ecad_widgets::table` `Column::choice(id, title, width, words)` (`Editor::Choice`) |
 | Meter cell | A share against a limit (a source's running ÷ capacity): a thin bar, a tick at the warn level, the percent after it; accent fill, warning above the tick, error over 100 %. Sorts by the share. Larger on a card: `table::cells::meter` | `ecad_widgets::table` `Cell::Meter { value, mark }` |
+| Terminal cell | A strip's terminal drawn in a table: its body with its label in bold, a ring each side (green and yellow bars for PE, in the drawing's earth colours), the rail above the strip's first and below its last, a multi-level position's levels joined with the level's number at the left; faint when not drawn yet. Editable in place in a set column when `editable` | `ecad_widgets::table` `Cell::Terminal(TerminalCell)` |
+| Group header line | A group's row that says more than its value and count: its title in bold, its words after it, a summary at the right (a terminal strip: `-X01  Motor terminals … +CP1 · 3 positions · 1 link`) | `TableSource::group_head` returning `GroupHead` |
+| Check cell | A tick in a table, for a yes or no that belongs to the row (a channel's Not used, a safe state of on or off); a click reports the cell's button | `ecad_widgets::table` `Cell::Check(bool)` |
+| Group strip | Tiles over a table, one per group (a PLC node's slots): the place at the head's left, the title and one mark at its right (go to it, or make its page), a description, what it is, and at the foot a grid of marks as wide as the tile, eight a row and at most two rows, a count of the rest in the room of the last two. One row or two; an arrow at each end pages along; a newly selected tile is brought into view | `ecad_widgets::table::strip` `show` (`Tile`, `GoKind`, `Arrows`, `Shown`) |
+| Picker | A row of small tiles between the same paging arrows, to choose what a strip shows, ending in a dashed tile that adds one more; a single tile also stands on its own (a node in a network drawing) | `ecad_widgets::table::strip` `picker`, `pick_tile` (`Pick`, `PickEvent`) |
+| Pager | The pages of a list too long for its room: Prev, the page numbers with the one shown filled, Next, then the range (`1–10 of 48`) | `ecad_widgets::panel::pager` |
+| Work-in-progress watermark | `WIP`, large, slanted and faint in the warning tone over what has no data behind it yet; it takes no room, so the layout under it is the final one | `ecad_widgets::panel::wip_watermark` |
+| Column chooser | A table's columns with a tick each, at the table's top right: hidden ones are remembered per table and person, at least one stays shown. Opened by the ribbon's Columns or a right-click on a column title; a column whose title alone is ambiguous gives a longer name (`From cable`) | `Table::columns_open`, `Column::long` |
 
 The UI kit looks its words up (its own, and a column's title or a band's caption) through the translator the
 app installs, which is ECAD's catalog alone (`text::label`): a word already in the language shown is not taken
@@ -119,6 +127,9 @@ before the code. All four are in the gallery.
 | In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |
 | Code view | Text to read and copy in the code font: a command's reply, a project snapshot | `control::code_view` |
 | Dialog footer | A dialog's buttons: one primary (or danger when it deletes), Cancel secondary | `dialog::action`; widths `Dialog::small` / `medium` (`size.dialog_s`, `size.dialog_m`) |
+| Ribbon button | A ribbon tool: its icon over its label (beside it in one row), its key's mini cap at the icon, lit while its tool runs or its mode is on, greyed in place when it cannot run; its name is its label with its key, `Wire (W)` | `ribbon::RibbonButton` (`show_at` a rect the shell lays out) |
+| Ribbon tab | A ribbon tab: the open one filled with the accent | `ribbon::RibbonTab` |
+| Painted key cap | A key's cap drawn on another control (a ribbon button's key, the switcher's Ctrl+3), regular or mini; the control names the key | `prim::paint_keycap`, `prim::keycap_width` with `prim::KeycapSize` |
 
 Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_ink`. There is one error red
 (`shell.error`) and one warning colour (`shell.warning`).

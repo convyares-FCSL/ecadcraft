@@ -61,7 +61,7 @@ impl Tab {
             Tab::TerminalBlocks => tr!("reports.panel.no_terminal_strips_yet"),
         }
     }
-    fn file(self) -> &'static str {
+    pub(crate) fn file(self) -> &'static str {
         match self {
             Tab::Bom => "bom",
             Tab::Wires => "wires",
@@ -145,6 +145,11 @@ pub struct Reports {
     pub stem: String,
     /// The Terminals tab as the one table's terminal manager.
     pub connection_points: crate::terminal_strips::plan::TerminalStripPlanView,
+    /// Project ▸ Terminals' strip list over the plan; Properties shows the strip while it has focus.
+    pub strip_list: crate::terminal_strips::strips::StripsView,
+    pub strips_focus: bool,
+    /// The plan row selected last frame (picking one moves Properties to the terminal).
+    pub plan_selected: Option<crate::terminal_strips::plan::BlockKey>,
     /// Lists ▸ PLC, kept in step while it is shown.
     pub io: crate::plc::list::IoView,
     pub io_shown: bool,
@@ -221,6 +226,13 @@ impl Reports {
         }
         let reference_style = p.ledger.document().settings().reference_style();
         let style = reference_style as u64;
+        // Project ▸ Terminals' strip list reads the pages too (each strip's plan page).
+        if self.tab == Tab::TerminalBlocks {
+            p.reports();
+            if let Some(o) = p.kept_reports() {
+                self.strip_list.sync(serial, p.ledger.document(), o);
+            }
+        }
         let o = p.reports();
         if self.wires_shown {
             self.wires.sync(serial, o);
@@ -330,7 +342,7 @@ impl Reports {
     }
 
     /// The BOM tab's Columns menu and + Item.
-    fn bom_tools(&mut self, ui: &mut egui::Ui, out: &mut Option<Out>) {
+    pub(crate) fn bom_tools(&mut self, ui: &mut egui::Ui, out: &mut Option<Out>, item: bool) {
         let writable = self.writable;
         let r = ui.add_enabled_ui(writable, |ui| {
             ui.menu_button(tr!("reports.panel.columns"), |ui| {
@@ -369,9 +381,12 @@ impl Reports {
             })
             .response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, COLUMNS));
-            let add = ui.add(Button::new(tr!("reports.panel.item")).small()).accessible_name(ADD_ITEM);
-            if add.clicked() {
-                *out = Some(Out::Run("bomitem".into()));
+            // In the workspace's own table the ribbon adds an item.
+            if item {
+                let add = ui.add(Button::new(tr!("reports.panel.item")).small()).accessible_name(ADD_ITEM);
+                if add.clicked() {
+                    *out = Some(Out::Run("bomitem".into()));
+                }
             }
         });
         if !writable {
@@ -475,7 +490,7 @@ impl Reports {
                         {
                             self.group = if k == 0 { Group::Location } else { Group::Part };
                         }
-                        self.bom_tools(ui, &mut out);
+                        self.bom_tools(ui, &mut out, true);
                     }
                     let find = SearchField::new(&mut self.find, "ecad.reports.find")
                         .placeholder(tr!("reports.panel.find"))

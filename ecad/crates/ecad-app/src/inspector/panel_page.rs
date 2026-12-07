@@ -69,6 +69,8 @@ pub struct PanelView {
     pub page: PageId,
     at: u64,
     selection: Vec<Handle>,
+    /// The enclosure.
+    pub id: ecad_model::EnclosureId,
     /// The enclosure's location code (`+CP1`).
     pub code: String,
     pub enclosure: Enclosure,
@@ -148,7 +150,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         }
         _ => return None,
     };
-    Some(PanelView { page, at, selection: selection.to_vec(), code: panel::checks::code(doc, &enclosure), enclosure, scale, item })
+    Some(PanelView { page, at, selection: selection.to_vec(), id: eid, code: panel::checks::code(doc, &enclosure), enclosure, scale, item })
 }
 
 /// The header's words: `+CP1` and `Enclosure 600 × 800 × 250 mm`, or the item's name and what it is.

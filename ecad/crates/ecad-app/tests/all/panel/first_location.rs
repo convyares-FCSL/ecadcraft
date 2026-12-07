@@ -86,9 +86,7 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
         );
     h.run_steps(5);
     let boxes = doc(&mut h).aids().len();
-    h.get_by_label("Location group").hover();
-    h.run_steps(3);
-    h.get_by_label("Location box").click();
+    h.get_by_label("Location (L)").click();
     h.run_steps(3);
     let prompt = |h: &H| h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
     assert_eq!(prompt(&h), "Location for the box <+CP1>:", "the default shown once");

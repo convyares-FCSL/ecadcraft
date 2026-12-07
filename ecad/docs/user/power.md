@@ -5,12 +5,11 @@ enclosure can lose the heat its devices make. It works from values you type from
 your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
 on this page is made up to show the arithmetic.
 
-**Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
-Heat** switch at the left of its head, just after the tabs; Current's **Peak** and **Diversity** toggles
-sit with the head's actions at the right. When a part of the head does not fit beside the one before it (a narrow window,
-a wide panel rail, or long words in another language), it moves to the next row: the actions under the
-tabs, then the switch too. Nothing covers a tab or the switch. Filter and Export (the rows shown, as CSV) work as on every Project
-tab.
+The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
+table shows. Power's ribbon has **Peak**, **Diversity** and **Above warn** (only the sources above the warn
+level) in **Show**, **On its page** (the page the picked source is drawn on) in **Go**, and **Columns** and
+**Export** (the rows shown, as CSV) in **Data**. **Supply**, **Feeds**, **By panel** and **In Panels** are
+greyed: not built yet. The table's head has the filter and the counts.
 
 ## What Power reads
 
@@ -90,19 +89,20 @@ derated to nothing with a load on it is **over**.
 Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 
-**Power ▸ Current** shows one row per source, each under the source that feeds it (a chevron folds a
-source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
-capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
-and the error colour over 100 %) and Check (`ok`, `above 80 %`, `over`, `peak over`, `no capacity`,
-`no load data`). The **Peak** toggle hides the Peak column; **Diversity** off counts every group all on.
+**Power** shows one row per source, each under the source that feeds it (a chevron folds a
+source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Rating, Load, Peak, **Used** (a bar of load against
+rating with a tick at the warn level, then the percent; it turns the warning colour above the warn level
+and the error colour over 100 %) and Check (a tick when fine, else `above 80 %`, `over`, `peak over`, `no capacity`,
+`no load data`). **Peak** off hides the Peak column; **Diversity** off counts every group all on.
 Both are the window's, not the project's. Clicking a column sorts by it and lists every row flat; a third
-click on it, or a click on Source, brings the tree back. The foot counts the sources, those above the warn
-level and over, and the loads that have no data. A selected row stays selected as the project changes, as
-long as its source is there. Select a row: the right panel lists its rows from the Checks list, then its
+click on it, or a click on Source, brings the tree back. The head counts the sources, those above the warn
+level and over (`none above 80 %` when there are none), and the loads that have no data. A selected row stays selected as the project changes, as
+long as its source is there. Select a row: Properties names it (`Source · Power supply · feeds 24V`), lists its rows from the Checks list, then its
 **Capacity** (rated, derated with the
-temperature it was taken at, peak limit, capacity), **Load** (running, peak with the largest start, spare,
-the warn level), **Feeds** (each load with its current and where it came from, its diversity group, and
-each branch) and **Diversity** (each group under it, how many are on at once, and the current it saves).
+temperature it was taken at, capacity; **Boost (A)** and **Derating**, typed as `40C 2%/K`, are set here for a
+device; how long a boost is held is not kept yet), **Load** (running, peak with the largest start, spare, then
+each load by tag with its current and where it came from, its diversity group, and
+each branch), **Warn level** and **Diversity** (each group under it, how many are on at once, and the current it saves).
 
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
@@ -155,7 +155,16 @@ from the Checks list, then its **Enclosure** (size, free surface, and each face 
 its own), **Conditions** (ambient, inside limit, heat transfer and its loss per kelvin in W/K; `default`
 beside a value it has none of its own for),
 **Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
-**Result** (heat in, can lose, inside). Change the conditions with `enclosure` (below).
+**Result** (heat in, can lose, inside). The size (**W x H x D**, typed as `600x800x250`), **Mounting**,
+**Ambient**, **Inside limit** and **Heat transfer** (an entry's name, or a value for the whole enclosure such
+as `11.9 W/K`) are typed in Properties; each is written with `enclosure` (below). **Plate**, **Door** and
+**Part** are shown greyed: they are set on the panel layout page for now.
+
+A card shows the enclosure's size and how it stands, a bar of its heat in against what it can lose with the
+watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no fan`).
+While the heat transfer is not chosen the lines say so in words. In the table, **Check** says `rated` for a
+device counted at its rated loss because its load is not known. Heat's ribbon has **In Panels** (the picked
+enclosure's panel layout page), **Columns** and **Export**.
 
 Typed: a device's values are `setprop` keys (`dissipation`, `climate` `fan 100` or `heater 150`, and the
 others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:

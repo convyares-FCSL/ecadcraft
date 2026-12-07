@@ -5,7 +5,7 @@
 //! table is documented in the design docs, and a test compares every row of the documented
 //! token tables with these constants, so the doc and the code cannot drift.
 //!
-//! - [`shell`]: the Graphite shell colours, with the contrast of every stated text pair.
+//! - [`shell`]: the Slate Dark shell colours, with the contrast of every stated text pair.
 //! - [`ui_type`]: the UI type ramp (px).
 //! - [`space`], [`size`], [`radius`], [`mod@line`], [`wheel`], [`shadow`]: geometry.
 //! - [`icon`]: the names of the shell's icons (painted by `ecad-widgets`).
@@ -27,7 +27,7 @@ pub mod ui_type;
 pub mod wheel;
 
 pub use icon::Icon;
-pub use shell::{GRAPHITE, LIGHT, Shell};
+pub use shell::{LIGHT, SLATE, Shell};
 
 use ecad_model::palette::Color;
 

@@ -15,7 +15,7 @@ type H = Harness<'static, App>;
 fn window() -> H {
     let mut h = Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
-        .with_size(vec2(1920.0, 1080.0))
+        .with_size(vec2(1920.0, 1200.0))
         .with_step_dt(1.0 / 60.0)
         .build_ui_state(
             |ui, t: &mut App| {

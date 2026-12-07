@@ -1,5 +1,5 @@
 //! egui's style from the tokens: visuals, spacing and text styles for **both** egui
-//! themes from the shell in use ([`crate::set_theme`]: Graphite or light), so the shell has the
+//! themes from the shell in use ([`crate::set_theme`]: Slate Dark or Light), so the shell has the
 //! appearance the person chose whatever the operating system prefers. Run [`apply`] once at start, and again when
 //! the host re-applies its own style (the desktop app does it when CADCraft's theme or language changes, until
 //! the `style` switch keeps CADCraft from touching the style at all).
@@ -77,7 +77,7 @@ pub fn visuals() -> Visuals {
     v.panel_fill = color(s.panel);
     v.text_cursor.stroke = Stroke::new(line::FOCUS_RING_PX, color(s.accent_text));
     // On a light ground egui's weak text (secondary text at 60 %) falls below 4.5:1; the light
-    // shell names it `text_3` instead. Graphite keeps egui's own.
+    // shell names it `text_3` instead. Slate Dark keeps egui's own.
     if crate::theme() == crate::Theme::Light {
         v.weak_text_color = Some(color(s.text_3));
     }

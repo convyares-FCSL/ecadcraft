@@ -1,0 +1,948 @@
+//! The ribbon under the title bar, as the suite's: the workspace tile at the left, then the tabs with
+//! Search commands (Ctrl+K) at the right, the tools in captioned groups and, in two rows, the groups'
+//! captions under them. Its contents are data ([`crate::commands::ribbon`]).
+//!
+//! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
+//!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
+//! - **Tabs:** the workspace's tabs; in Draw the first one is named after the open page's type.
+//! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
+//!   place, greyed, and its hover says why; one the design shows that is not built says "Not in
+//!   this release" and why.
+//! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
+//!   lists, with their keys.
+//! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
+//!   order (in Draw: Modify first, then Number, then Annotate), never cut.
+//! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
+//!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
+
+use ecad_text_macros::tr;
+use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
+use eframe::egui::{self, Rect, pos2, vec2};
+
+use crate::commands::actions::{self, Enabled};
+use crate::commands::ribbon::{self, Button, Group, PageType, Run, ShellRun};
+use crate::shell::app::App;
+use crate::shell::{Tab, Workspace, bar};
+
+/// Accessible labels.
+pub const TILE: &str = "Workspace";
+pub const SEARCH: &str = "Search commands";
+pub const ADD_TAB: &str = "Add a tab";
+
+/// The ribbon's inset from the window's edges and between its cards.
+const INSET: f32 = 4.0;
+/// Room round the ribbon for its shadow.
+const SHADOW_ROOM: f32 = 24.0;
+/// The tools row's height in two rows and in one.
+const TOOLS_H: f32 = 56.0;
+const TOOLS_ONE_ROW_H: f32 = 32.0;
+/// The key cap at a button's icon.
+const CAP_H: f32 = 13.0;
+/// The search field's width and its key cap's.
+const SEARCH_W: f32 = 300.0;
+/// The switcher's width and a row's height.
+const SWITCHER_W: f32 = 460.0;
+const SWITCHER_ROW: f32 = 60.0;
+/// The small tile a workspace's icon sits in.
+const SWITCHER_ICON: f32 = 34.0;
+/// A folded group's button: its caption beside a chevron.
+const FOLDED_PAD: f32 = 10.0;
+/// In one row, the button at a group's right end that opens its list.
+const LIST_W: f32 = 14.0;
+
+/// What a click in the ribbon asks for, done after the frame's drawing.
+enum Ask {
+    Run(Run),
+    Tool(&'static actions::Action),
+    Tab(Tab),
+    Workspace(Workspace),
+}
+
+/// The ribbon's state between frames: the open group list.
+#[derive(Debug, Default)]
+pub struct RibbonState {
+    /// The caption whose list is open, by group caption.
+    pub open: Option<&'static str>,
+    /// The switcher is open.
+    pub switcher: bool,
+    /// The Snap, Grid or Ortho popout open while hovered.
+    pub popout: Option<&'static str>,
+}
+
+/// Draw the ribbon in `rect`.
+pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
+    // The ribbon floats over the backdrop (on a page, over the canvas, which runs up to the title bar):
+    // only its tile and its card take clicks; the backdrop between them stays the canvas's.
+    let area = egui::Area::new(egui::Id::unique("ecad.ribbon"))
+        .order(egui::Order::Middle)
+        .fixed_pos(rect.min)
+        .constrain(false)
+        .movable(false)
+        .interactable(true);
+    area.show(&ui.ctx().clone(), |ui| {
+        ui.set_clip_rect(rect.expand(SHADOW_ROOM));
+        floating(t, ui, rect, one_row);
+    });
+}
+
+/// The ribbon's tile and card, in its floating layer.
+fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
+    let page = t.page_type();
+    let workspace = t.shell.state.workspace;
+    let tab = t.shell.state.tab();
+    let mut asks = Vec::new();
+
+    // One common background: the backdrop (and on a page the canvas) runs under the ribbon up to the
+    // title bar; the ribbon's tile and card float on it.
+    // The tile.
+    let tile = Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET));
+    shadow(ui, tile);
+    if tile_button(ui, tile, workspace, t.ribbon.switcher, one_row) {
+        t.ribbon.switcher = !t.ribbon.switcher;
+    }
+    if t.ribbon.switcher {
+        switcher(ui, tile, workspace, &mut t.ribbon.switcher, &mut asks);
+    }
+
+    // The card holding the tabs and the tools.
+    let card = Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()));
+    shadow(ui, card);
+    ui.allocate_rect(card, egui::Sense::hover());
+    card_frame(ui, card);
+    let tabs_row = Rect::from_min_size(card.min, vec2(card.width(), size::RIBBON_TABS));
+    tabs(ui, tabs_row, workspace, tab, page, &mut asks);
+    // A hairline across the card between the tabs and the tools.
+    ui.painter().hline(
+        card.x_range().shrink(line::HAIRLINE_PX),
+        tabs_row.bottom() - 0.5,
+        egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line)),
+    );
+    let tools_h = if one_row { TOOLS_ONE_ROW_H } else { TOOLS_H };
+    let tools = Rect::from_min_size(pos2(card.left(), tabs_row.bottom()), vec2(card.width(), tools_h));
+    let captions = (!one_row).then(|| Rect::from_min_max(pos2(card.left(), tools.bottom()), pos2(card.right(), card.bottom())));
+    let groups = ribbon::groups(workspace, tab, page);
+    groups_row(t, ui, tools, captions, groups, one_row, &mut asks);
+
+    for ask in asks {
+        match ask {
+            Ask::Run(run) => t.ribbon_run(run),
+            Ask::Tool(a) => t.start_from_ribbon(a),
+            Ask::Tab(tab) => t.shell.state.set_tab(tab),
+            Ask::Workspace(w) => t.choose_workspace(w),
+        }
+    }
+}
+
+/// The one shadow under a floating part of the ribbon.
+fn shadow(ui: &egui::Ui, r: Rect) {
+    ui.painter().add(ecad_widgets::style::shadow().as_shape(r, ecad_widgets::style::corner(radius::TILE)));
+}
+
+/// The card's ground and hairline.
+fn card_frame(ui: &egui::Ui, card: Rect) {
+    let s = ecad_widgets::SHELL;
+    ui.painter().rect(
+        card,
+        ecad_widgets::style::corner(radius::TILE),
+        ecad_widgets::color(s.panel),
+        egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// The workspace tile: its icon, its name and "Workspace ▾"; returns whether it was clicked.
+fn tile_button(ui: &mut egui::Ui, tile: Rect, w: Workspace, open: bool, one_row: bool) -> bool {
+    let s = ecad_widgets::SHELL;
+    let label = format!("{} {}", crate::text::label(TILE), w.label());
+    let r = ui.interact(tile, egui::Id::unique("ecad.ribbon.tile"), egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &label));
+    ui.ctx().accesskit_node_builder(r.id, |n| n.set_expanded(open));
+    let fill = if open {
+        s.active
+    } else if r.hovered() {
+        s.hover
+    } else {
+        s.panel
+    };
+    ui.painter().rect(
+        tile,
+        ecad_widgets::style::corner(radius::TILE),
+        ecad_widgets::color(fill),
+        egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+        egui::StrokeKind::Inside,
+    );
+    // The accent along the top edge and round its two top corners marks it as the workspace's own.
+    let top_r = radius::TILE;
+    let band = Rect::from_min_max(tile.min, pos2(tile.right(), tile.top() + top_r));
+    ui.painter().with_clip_rect(band.intersect(ui.clip_rect())).rect_stroke(
+        tile,
+        ecad_widgets::style::corner(radius::TILE),
+        egui::Stroke::new(line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
+        egui::StrokeKind::Inside,
+    );
+    let c = tile.center();
+    let (icon_y, name_y, sub_y) = if one_row { (c.y - 14.0, c.y + 2.0, c.y + 16.0) } else { (c.y - 20.0, c.y + 2.0, c.y + 20.0) };
+    ecad_widgets::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(c.x, icon_y), vec2(size::TOOL_ICON, size::TOOL_ICON)),
+        w.icon(),
+        ecad_widgets::color(s.text),
+    );
+    ui.painter().text(pos2(c.x, name_y), egui::Align2::CENTER_CENTER, w.label(), bar::font(ui, ui_type::BODY_EMPHASIS), ecad_widgets::color(s.text));
+    let sub = format!("{} ⌄", crate::text::label(TILE));
+    ui.painter().text(pos2(c.x, sub_y), egui::Align2::CENTER_CENTER, sub, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
+    if r.clicked() {
+        ecad_widgets::live::announce(ui.ctx(), &label);
+    }
+    r.clicked()
+}
+
+/// The switcher under the tile: the workspaces in the order of the work, each with what it is for, its
+/// tabs and its key; the one shown is tinted and says so.
+fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, asks: &mut Vec<Ask>) {
+    let s = ecad_widgets::SHELL;
+    let col = ecad_widgets::color;
+    let rows = Workspace::ALL.len() as f32 * SWITCHER_ROW + size::ROW_LIST;
+    let area = egui::Area::new(egui::Id::unique("ecad.ribbon.switcher"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos2(tile.left(), tile.bottom() + space::XS));
+    let resp = area.show(ui.ctx(), |ui| {
+        egui::Frame::popup(ui.style()).fill(col(s.panel)).show(ui, |ui| {
+            ui.set_width(SWITCHER_W);
+            ui.set_min_height(rows);
+            ui.spacing_mut().item_spacing.y = space::XXS;
+            ui.label(egui::RichText::new(crate::text::label(TILE).to_uppercase()).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
+            for (i, w) in Workspace::ALL.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(vec2(SWITCHER_W, SWITCHER_ROW), egui::Sense::click());
+                let on = *w == current;
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, on, w.label()));
+                let fill = if on {
+                    Some(s.accent_soft)
+                } else if resp.hovered() || resp.has_focus() {
+                    Some(s.hover)
+                } else {
+                    None
+                };
+                if let Some(f) = fill {
+                    ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::ROW), col(f));
+                }
+                if on {
+                    ui.painter().vline(r.left() + line::CURRENT_BAR_PX / 2.0, r.y_range(), egui::Stroke::new(line::CURRENT_BAR_PX, col(s.accent)));
+                }
+                // The icon in its own small tile.
+                let boxed = Rect::from_center_size(pos2(r.left() + space::L + SWITCHER_ICON / 2.0, r.center().y), vec2(SWITCHER_ICON, SWITCHER_ICON));
+                ui.painter().rect(
+                    boxed,
+                    ecad_widgets::style::corner(radius::BUTTON),
+                    col(s.raised),
+                    egui::Stroke::new(line::HAIRLINE_PX, col(s.line)),
+                    egui::StrokeKind::Inside,
+                );
+                let icon = Rect::from_center_size(boxed.center(), vec2(size::TOOL_ICON, size::TOOL_ICON));
+                ecad_widgets::icons::paint(ui.painter(), icon, w.icon(), col(if on { s.accent_text } else { s.text }));
+                let x = boxed.right() + space::L;
+                let end = bar::text_at(ui, x, r.top() + 14.0, w.label(), ui_type::BODY_EMPHASIS, col(s.text));
+                if on {
+                    bar::text_at(ui, end + space::M, r.top() + 14.0, crate::text::label("Current"), ui_type::SMALL, col(s.text_3));
+                }
+                bar::text_at(ui, x, r.top() + 31.0, w.purpose(), ui_type::SMALL, col(s.text_2));
+                // Its tabs, as the ribbon names them (View is every workspace's, so it is left out).
+                let tabs: Vec<&str> = w.tabs().iter().filter(|t| **t != Tab::View).map(|t| tab_label(*t, *w, PageType::Schematic)).collect();
+                bar::text_at(ui, x, r.top() + 47.0, &tabs.join(" \u{b7} "), ui_type::SMALL, col(s.text_3));
+                let key = tr!("shell.ribbon.ctrl_n", n = (i + 1).to_string());
+                keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
+                if resp.clicked() {
+                    asks.push(Ask::Workspace(*w));
+                    *open = false;
+                }
+            }
+        });
+    });
+    let clicked_out = ui.ctx().input(|i| i.pointer.any_click())
+        && !resp.response.contains_pointer()
+        && !tile.contains(ui.ctx().pointer_interact_pos().unwrap_or_default());
+    if clicked_out || crate::shell::keys::escape_pressed(ui.ctx()) {
+        *open = false;
+    }
+}
+
+/// The tabs, from the card's left; returns where the search field may start.
+fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType, asks: &mut Vec<Ask>) -> f32 {
+    let mut x = row.left() + space::S;
+    let y = row.center().y + space::XXS;
+    for tab in w.tabs() {
+        let text = tab_label(*tab, w, page);
+        let widget = ecad_widgets::ribbon::RibbonTab::new(text, *tab == current);
+        let width = widget.width(ui);
+        let r = Rect::from_center_size(pos2(x + width / 2.0, y), vec2(width, size::CONTROL_SMALL));
+        if widget.show_at(ui, r, egui::Id::unique(("ecad.ribbon.tab", text))).clicked() {
+            asks.push(Ask::Tab(*tab));
+        }
+        x = r.right() + space::XXS;
+    }
+    // "+" adds a tab of one's own: not built.
+    let plus = Rect::from_center_size(pos2(x + size::CONTROL_SMALL / 2.0, y), vec2(size::CONTROL_SMALL, size::CONTROL_SMALL));
+    bar::icon_button(ui, plus, Icon::Plus, crate::text::label(ADD_TAB), space::L, false)
+        .on_disabled_hover_text(crate::shell::title_bar::not_in_release(tr!("shell.ribbon.add_tab_why")));
+    plus.right() + space::M
+}
+
+/// A tab's name: Draw's first tab is the page type's.
+pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str {
+    match (w, tab) {
+        (Workspace::Draw, Tab::Page) => crate::text::label(page.tab_label()),
+        _ => tab.label(),
+    }
+}
+
+/// Search commands at the right of the tab row (Ctrl+K), when there is room.
+pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
+    let w = SEARCH_W.min(row.right() - space::S - left);
+    if w < SEARCH_W / 2.0 {
+        return;
+    }
+    let field =
+        Rect::from_min_size(pos2(row.right() - space::S - w, row.center().y - size::CONTROL_SMALL / 2.0 + space::XXS), vec2(w, size::CONTROL_SMALL));
+    let was = t.search.query.clone();
+    crate::shell::in_rect(ui, field, "ecad.ribbon.search", |ui| {
+        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
+            .placeholder(crate::text::label(SEARCH))
+            .width(w)
+            .height(size::CONTROL_SMALL)
+            .show(ui);
+    });
+    keycap(ui, pos2(field.right() - space::S, field.center().y), tr!("settings.later.ctrl_k"), true);
+    if t.search.query != was {
+        t.search.open = true;
+    }
+}
+
+/// A key cap whose right edge (`right` true) or left edge is at `at`, centred on `at.y`.
+fn keycap(ui: &egui::Ui, at: egui::Pos2, text: &str, right: bool) -> Rect {
+    use ecad_widgets::prim::KeycapSize;
+    let w = ecad_widgets::prim::keycap_width(ui, text, KeycapSize::Mini);
+    let x = if right { at.x - w } else { at.x };
+    ecad_widgets::prim::paint_keycap(ui, pos2(x, at.y - CAP_H / 2.0), text, KeycapSize::Mini)
+}
+
+/// A button's widget, with its translated label.
+fn widget<'a>(b: &'a Button, one_row: bool) -> ecad_widgets::ribbon::RibbonButton<'a> {
+    ecad_widgets::ribbon::RibbonButton::new(b.icon, crate::text::label(b.label)).key(b.key).one_row(one_row)
+}
+
+/// A button's width: its label (or, in one row, its icon and label) with padding.
+fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
+    widget(b, one_row).width(ui)
+}
+
+/// A group's width unfolded.
+fn group_width(ui: &egui::Ui, g: &Group, one_row: bool) -> f32 {
+    let buttons: f32 = g.buttons.iter().map(|b| button_width(ui, b, one_row)).sum();
+    let caption = bar::text_width(ui, crate::text::label(g.caption), ui_type::CAPTION) + 2.0 * space::M;
+    // In one row the list opens from a narrow button at the group's right end.
+    let list = if one_row { LIST_W } else { 0.0 };
+    buttons.max(caption) + list + 2.0 * space::S
+}
+
+/// A folded group's width: its caption beside a chevron.
+fn folded_width(ui: &egui::Ui, g: &Group) -> f32 {
+    bar::text_width(ui, crate::text::label(g.caption), ui_type::BODY) + size::TOOL_ICON + size::CHEVRON + 2.0 * FOLDED_PAD
+}
+
+/// Which groups fold so the rest fit in `room`: in their `fold` order, lowest first.
+fn folded(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<bool> {
+    let mut folded = vec![false; groups.len()];
+    let width = |f: &[bool]| -> f32 { groups.iter().zip(f).map(|(g, f)| if *f { folded_width(ui, g) } else { group_width(ui, g, one_row) }).sum() };
+    let mut order: Vec<usize> = (0..groups.len()).collect();
+    order.sort_by_key(|i| (groups.get(*i).map_or(0, |g| g.fold), std::cmp::Reverse(*i)));
+    for i in order {
+        if width(&folded) <= room {
+            break;
+        }
+        if let Some(f) = folded.get_mut(i) {
+            *f = true;
+        }
+    }
+    folded
+}
+
+/// The groups in the tools row, and their captions under it in two rows.
+fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect>, groups: &[Group], one_row: bool, asks: &mut Vec<Ask>) {
+    let folded = folded(ui, groups, tools.width() - 2.0 * space::S, one_row);
+    let mut x = tools.left() + space::S;
+    for (g, fold) in groups.iter().zip(folded) {
+        let w = if fold { folded_width(ui, g) } else { group_width(ui, g, one_row) };
+        let area = Rect::from_min_size(pos2(x, tools.top()), vec2(w, tools.height()));
+        let caption = captions.map(|c| Rect::from_min_size(pos2(x, c.top()), vec2(w, c.height())));
+        if fold {
+            folded_group(t, ui, area.union(caption.unwrap_or(area)), g, asks);
+        } else {
+            let mut bx = area.left() + space::S;
+            for b in g.buttons {
+                let bw = button_width(ui, b, one_row);
+                let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
+                if let Some(run) = tool_button(t, ui, r, b, one_row) {
+                    asks.push(Ask::Run(run));
+                }
+                if let Run::Shell(ShellRun::Mode(m)) = b.run {
+                    mode_popout(t, ui, r, m);
+                }
+                bx += bw;
+            }
+            let list_at = caption.unwrap_or(Rect::from_min_size(pos2(area.right() - space::S - LIST_W, area.top()), vec2(LIST_W, area.height())));
+            if let Some(c) = caption {
+                caption_button(t, ui, c, g, asks);
+            } else {
+                list_button(t, ui, list_at, g, asks);
+            }
+        }
+        x += w;
+        // Each group's rule runs from the tabs' hairline to the card's foot.
+        bar::vline(ui, x, tools.top(), captions.map_or(tools.bottom(), |c| c.bottom()) - line::HAIRLINE_PX);
+    }
+}
+
+/// Whether button `b` can run now, and why not.
+fn enabled(t: &mut App, b: &Button) -> Result<(), String> {
+    match b.run {
+        Run::Off(why) => Err(crate::shell::title_bar::not_in_release(crate::text::label(why))),
+        Run::Action(id) => match actions::find(id) {
+            Some(a) => action_enabled(t, a),
+            None => Err(crate::shell::title_bar::not_in_release(crate::text::label(crate::commands::actions::COMING))),
+        },
+        Run::Group(g) => match g.tools().into_iter().find(|a| a.is_tool()) {
+            Some(a) => action_enabled(t, a),
+            None => Err(crate::text::label(crate::commands::actions::COMING).into()),
+        },
+        Run::Shell(s) => t.shell_run_enabled(s),
+    }
+}
+
+/// Whether action `a` can run now (no object picked).
+fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), String> {
+    if !t.project_open() {
+        return Err(tr!("shell.ribbon.open_a_project").into());
+    }
+    let writable = t.writable();
+    match (a.enabled)(&actions::Context { target: None, writable }) {
+        Enabled::Ok => Ok(()),
+        Enabled::Greyed { why, .. } => Err(why),
+    }
+}
+
+/// Whether button `b`'s tool is the one running, or its mode is on.
+fn lit(t: &mut App, b: &Button) -> bool {
+    let running = t.cad.session.running.as_ref().map(|r| r.id.to_ascii_lowercase());
+    let runs = |c: &str| !c.is_empty() && running.as_deref() == Some(c.to_ascii_lowercase().as_str());
+    match b.run {
+        Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
+        Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
+        Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), m),
+        Run::Shell(ShellRun::Panel(tab)) => !t.shell.state.left.collapsed && t.shell.state.left.tab == tab,
+        Run::Shell(ShellRun::Properties) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Device,
+        Run::Shell(ShellRun::Checks) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Checks,
+        Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
+        Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
+        Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
+        Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
+        Run::Shell(ShellRun::Cable(crate::commands::ribbon::CableRun::Swap)) => t.dialogs.reports.as_ref().is_some_and(|r| r.cables.swapped),
+        Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
+            crate::commands::ribbon::CalcRun::Peak => r.power.peak,
+            crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
+            crate::commands::ribbon::CalcRun::AboveWarn => r.power.current.above_only,
+            crate::commands::ribbon::CalcRun::GoPage | crate::commands::ribbon::CalcRun::GoPanel => false,
+        }),
+        _ => false,
+    }
+}
+
+/// One tool button at `r`; returns what it runs when clicked.
+fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: bool) -> Option<Run> {
+    let can = enabled(t, b);
+    let on = lit(t, b);
+    let w = widget(b, one_row).enabled(can.is_ok()).on(on);
+    let name = w.name();
+    let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
+    let resp = match &can {
+        Ok(()) => resp.on_hover_text(&name),
+        Err(why) => resp.on_hover_text(format!(
+            "{name}
+{why}"
+        )),
+    };
+    (resp.clicked() && can.is_ok()).then_some(b.run)
+}
+
+/// Hovering Snap, Grid or Ortho opens its popout, as on the old strip: Ortho's 90°, 45° steps or
+/// free, and the others' settings. It stays while the pointer is over it.
+fn mode_popout(t: &mut App, ui: &mut egui::Ui, r: Rect, mode: &'static str) {
+    let hovered = ui.rect_contains_pointer(r);
+    if hovered {
+        t.ribbon.popout = Some(mode);
+    }
+    if t.ribbon.popout != Some(mode) {
+        return;
+    }
+    let settings = t.cad.session.drafting_settings();
+    let (cmds, over) = crate::shell::toggles::popout(ui, mode, &settings, r);
+    for (cmd, params) in cmds {
+        let _ = t.cad.run(cmd, params);
+    }
+    if !over && !hovered {
+        t.ribbon.popout = None;
+    }
+}
+
+/// A group's caption under its buttons: it opens the group's list.
+fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Vec<Ask>) {
+    let s = ecad_widgets::SHELL;
+    let caption = crate::text::label(g.caption);
+    let has_list = g.buttons.len() > 1 || !g.tools.is_empty();
+    let text = if has_list { format!("{caption} ⌄") } else { caption.to_string() };
+    let resp =
+        ui.interact(r, egui::Id::unique(("ecad.ribbon.caption", g.caption)), if has_list { egui::Sense::click() } else { egui::Sense::hover() });
+    let name = group_name(g);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, has_list, &name));
+    let ink = if resp.hovered() && has_list { s.text } else { s.text_3 };
+    ui.painter().text(
+        r.center() - vec2(0.0, space::XXS),
+        egui::Align2::CENTER_CENTER,
+        text,
+        bar::font(ui, ui_type::CAPTION),
+        ecad_widgets::color(ink),
+    );
+    if resp.clicked() {
+        t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+    }
+    if t.ribbon.open == Some(g.caption) {
+        group_list(t, ui, r, g, asks);
+    }
+}
+
+/// In one row: the group's list opens from a narrow button at its right end.
+fn list_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Vec<Ask>) {
+    let s = ecad_widgets::SHELL;
+    let caption = crate::text::label(g.caption);
+    let resp = ui.interact(r, egui::Id::unique(("ecad.ribbon.caption", g.caption)), egui::Sense::click());
+    let name = group_name(g);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    let ink = if resp.hovered() { s.text } else { s.text_3 };
+    ecad_widgets::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(r.center(), vec2(space::M, space::M)),
+        Icon::ChevronDown,
+        ecad_widgets::color(ink),
+    );
+    if resp.on_hover_text(caption).clicked() {
+        t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+    }
+    if t.ribbon.open == Some(g.caption) {
+        group_list(t, ui, r, g, asks);
+    }
+}
+
+/// A folded group: one button with its first icon and its caption, opening its list.
+fn folded_group(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut Vec<Ask>) {
+    let s = ecad_widgets::SHELL;
+    let caption = crate::text::label(g.caption);
+    let r = r.shrink2(vec2(space::XS, space::S));
+    let resp = ui.interact(r, egui::Id::unique(("ecad.ribbon.caption", g.caption)), egui::Sense::click());
+    let open = t.ribbon.open == Some(g.caption);
+    let name = group_name(g);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &name));
+    if resp.hovered() || open {
+        ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::BUTTON), ecad_widgets::color(if open { s.active } else { s.hover }));
+    }
+    let icon = g.buttons.first().map_or(Icon::ChevronDown, |b| b.icon);
+    let icon_rect = Rect::from_center_size(pos2(r.left() + FOLDED_PAD + size::TOOL_ICON / 2.0, r.center().y), vec2(size::TOOL_ICON, size::TOOL_ICON));
+    ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, ecad_widgets::color(s.text_2));
+    let end = bar::text_at(ui, icon_rect.right() + space::S, r.center().y, caption, ui_type::BODY, ecad_widgets::color(s.text));
+    ecad_widgets::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(end + space::S, r.center().y), vec2(space::M, space::M)),
+        Icon::ChevronDown,
+        ecad_widgets::color(s.text_3),
+    );
+    if resp.clicked() {
+        t.ribbon.open = if open { None } else { Some(g.caption) };
+    }
+    if t.ribbon.open == Some(g.caption) {
+        group_list(t, ui, r, g, asks);
+    }
+}
+
+/// A group caption's accessible name: "Place group".
+pub fn group_name(g: &Group) -> String {
+    tr!("shell.ribbon.caption_group", caption = crate::text::label(g.caption).to_string())
+}
+
+/// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
+fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
+    let s = ecad_widgets::SHELL;
+    let rows: Vec<(Button, Result<(), String>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
+    let tools: Vec<(&'static actions::Action, Result<(), String>)> = g
+        .tools
+        .iter()
+        .flat_map(|tg| tg.tools())
+        .chain(g.tools.iter().filter_map(|tg| tg.link()))
+        .filter(|a| !g.buttons.iter().any(|b| b.run == Run::Action(a.id)))
+        .map(|a| (a, action_enabled(t, a)))
+        .collect();
+    let mut close = false;
+    let area = egui::Area::new(egui::Id::unique(("ecad.ribbon.list", g.caption)))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos2(at.left(), at.bottom() + space::XS));
+    let resp = area.show(ui.ctx(), |ui| {
+        egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
+            ui.set_min_width(size::DIALOG_S / 2.0);
+            ui.label(egui::RichText::new(crate::text::label(g.caption)).font(bar::font(ui, ui_type::CAPTION)).color(ecad_widgets::color(s.text_3)));
+            for (b, can) in &rows {
+                let text = crate::text::label(b.label);
+                let button = match b.key {
+                    Some(k) => egui::Button::new(text).shortcut_text(k),
+                    None => egui::Button::new(text),
+                };
+                let resp = ui.add_enabled(can.is_ok(), button);
+                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.as_str()) } else { resp };
+                if resp.clicked() {
+                    asks.push(Ask::Run(b.run));
+                    close = true;
+                }
+            }
+            if !tools.is_empty() && !rows.is_empty() {
+                ui.separator();
+            }
+            for (a, can) in &tools {
+                let button = match a.key {
+                    Some(k) => egui::Button::new(crate::text::label(a.label)).shortcut_text(k.words()),
+                    None => egui::Button::new(crate::text::label(a.label)),
+                };
+                let resp = ui.add_enabled(can.is_ok(), button);
+                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.as_str()) } else { resp };
+                if resp.clicked() {
+                    asks.push(Ask::Tool(a));
+                    close = true;
+                }
+            }
+        });
+    });
+    let out = ui.ctx().input(|i| i.pointer.any_click())
+        && !resp.response.contains_pointer()
+        && !at.contains(ui.ctx().pointer_interact_pos().unwrap_or_default());
+    if close || out || crate::shell::keys::escape_pressed(ui.ctx()) {
+        t.ribbon.open = None;
+    }
+}
+
+impl Button {
+    /// A key that tells buttons with the same label apart (Draw ▸ Check's two Checks buttons).
+    fn run_key(&self) -> String {
+        format!("{:?}", self.run)
+    }
+}
+
+impl App {
+    /// The type of the page shown.
+    pub fn page_type(&mut self) -> PageType {
+        let (Some(p), Some(page)) = (self.project.clone(), self.panel.active) else { return PageType::Schematic };
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            match doc.pages().get(&page).map(|x| &x.kind) {
+                Some(ecad_model::PageKind::PanelLayout { .. }) => PageType::Panel,
+                Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => PageType::Report,
+                _ => match ecad_electrical::styles::page::type_of(doc, page) {
+                    ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,
+                    ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,
+                    _ => PageType::Schematic,
+                },
+            }
+        })
+        .unwrap_or_default()
+    }
+
+    /// Whether shell button `s` can run now, and why not.
+    fn shell_run_enabled(&mut self, s: ShellRun) -> Result<(), String> {
+        let open = self.project_open();
+        let need = |ok: bool| if ok { Ok(()) } else { Err(tr!("shell.ribbon.open_a_project").to_string()) };
+        match s {
+            ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::Fit | ShellRun::SheetSettings | ShellRun::TitleBlocks | ShellRun::Calculations(_) | ShellRun::TableExport => need(open),
+            ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
+            ShellRun::TableColumns => need(open),
+            ShellRun::TableGroup => need(open).and_then(|()| {
+                if self.shell.lists == crate::shell::ListsView::Devices {
+                    Ok(())
+                } else {
+                    Err(crate::text::label("This table is grouped from its own head.").to_string())
+                }
+            }),
+            ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPage) => need(open).and_then(|()| {
+                if self.dialogs.reports.as_ref().is_some_and(|r| r.power.selected().is_some()) {
+                    Ok(())
+                } else {
+                    Err(tr!("shell.ribbon.pick_a_source_first").to_string())
+                }
+            }),
+            ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPanel) => need(open).and_then(|()| {
+                match self.dialogs.reports.as_ref().map(|r| (r.power.selected_card().is_some(), r.power.picked_page().is_some())) {
+                    Some((true, true)) => Ok(()),
+                    Some((true, false)) => Err(tr!("shell.ribbon.no_panel_page").to_string()),
+                    _ => Err(tr!("shell.ribbon.pick_an_enclosure_first").to_string()),
+                }
+            }),
+            ShellRun::Calc(_) => need(open),
+            ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::Library(r) => self.library_run_enabled(r),
+            ShellRun::Revision(r) => self.revision_run_enabled(r),
+            ShellRun::Parts(r) => self.parts_run_enabled(r),
+            ShellRun::Structure(r) => self.structure_run_enabled(r),
+            ShellRun::Potential(add) => need(open).and_then(|()| {
+                let table = &self.settings.potentials.table;
+                let picked = table.selection.cursor().is_some() || !table.selection.keys().is_empty();
+                if !self.writable() {
+                    Err(crate::text::label(actions::READ_ONLY).to_string())
+                } else if !add && !picked {
+                    Err(tr!("settings.potentials.select_a_potential_to_remove").to_string())
+                } else {
+                    Ok(())
+                }
+            }),
+            ShellRun::Cable(c) => need(open).and_then(|()| {
+                use crate::commands::ribbon::CableRun;
+                let cables = self.dialogs.reports.as_ref().map(|r| &r.cables);
+                let picked = cables.and_then(|v| v.selected().map(|k| (v.source.drawn(k), v.gos.get(k).copied().flatten().is_some())));
+                let read_only = || Err(crate::text::label(actions::READ_ONLY).to_string());
+                match (c, picked) {
+                    (CableRun::New, _) if !self.writable() => read_only(),
+                    (CableRun::New, _) => Ok(()),
+                    (_, None) => Err(tr!("shell.ribbon.pick_a_cable_first").to_string()),
+                    (CableRun::Assign, Some((true, _))) => Err(tr!("shell.ribbon.cable_is_drawn").to_string()),
+                    (CableRun::Assign | CableRun::AddCore | CableRun::Remove, _) if !self.writable() => read_only(),
+                    (CableRun::GoPage, Some((_, false))) => Err(tr!("shell.ribbon.cable_not_drawn").to_string()),
+                    _ => Ok(()),
+                }
+            }),
+            ShellRun::WirePage => need(open).and_then(|()| {
+                let wires = self.dialogs.reports.as_ref().map(|r| &r.wires);
+                match wires.and_then(|w| w.selected().map(|k| w.gos.get(k).copied().flatten().is_some())) {
+                    Some(true) => Ok(()),
+                    Some(false) => Err(tr!("shell.ribbon.wire_not_drawn").to_string()),
+                    None => Err(tr!("shell.ribbon.pick_a_wire_first").to_string()),
+                }
+            }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
+                if self.publish.excluded.is_empty() { Err(tr!("shell.ribbon.every_page_is_ticked").to_string()) } else { Ok(()) }
+            }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
+            ShellRun::Plc(p) => need(open).and_then(|()| match p {
+                crate::commands::ribbon::PlcRun::ExportTags => Ok(()),
+                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_card().is_some()) => Ok(()),
+                crate::commands::ribbon::PlcRun::GoPage => Err(tr!("shell.ribbon.pick_a_slot_first").to_string()),
+                _ if !self.writable() => Err(crate::text::label(actions::READ_ONLY).into()),
+                crate::commands::ribbon::PlcRun::MakePage | crate::commands::ribbon::PlcRun::MakeTags
+                    if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) =>
+                {
+                    Err(tr!("shell.ribbon.pick_a_slot_first").to_string())
+                }
+                _ => Ok(()),
+            }),
+            ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber => {
+                need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(crate::text::label(actions::READ_ONLY).into()) })
+            }
+            ShellRun::RenamePage | ShellRun::DeletePage | ShellRun::MovePage(_) => need(open && self.panel.active.is_some())
+                .and_then(|()| if self.writable() { Ok(()) } else { Err(crate::text::label(actions::READ_ONLY).into()) }),
+        }
+    }
+
+    /// Start action `a` from the ribbon: a tool becomes its group's last-used one, as a flyout choice did.
+    fn start_from_ribbon(&mut self, a: &'static actions::Action) {
+        if a.is_tool()
+            && let Some((g, _)) = a.group
+            && let Some(gi) = crate::shell::tool_strip::GROUPS.iter().position(|x| x.group == g)
+            && let Some(i) = g.tools().iter().position(|x| x.id == a.id)
+            && let Some(slot) = self.shell.tools.last.get_mut(gi)
+        {
+            *slot = i;
+        }
+        self.start_tool(a);
+    }
+
+    /// Run a ribbon button.
+    pub fn ribbon_run(&mut self, run: Run) {
+        use crate::pages::project_panel::Action as P;
+        match run {
+            Run::Off(_) => {}
+            Run::Action(id) => {
+                if let Some(a) = actions::find(id) {
+                    self.start_from_ribbon(a);
+                }
+            }
+            Run::Group(g) => {
+                if let Some(gi) = crate::shell::tool_strip::GROUPS.iter().position(|x| x.group == g) {
+                    let tools = g.tools();
+                    let last = self.shell.tools.last.get(gi).copied().unwrap_or(0).min(tools.len().saturating_sub(1));
+                    if let Some(a) = tools.get(last).copied() {
+                        self.start_tool(a);
+                    }
+                }
+            }
+            Run::Shell(s) => match s {
+                ShellRun::Panel(tab) => self.toggle_panel(tab),
+                ShellRun::Mode(m) => {
+                    let settings = self.cad.session.drafting_settings();
+                    for (cmd, params) in crate::shell::toggles::click(&settings, m) {
+                        let _ = self.cad.run(cmd, params);
+                    }
+                }
+                ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
+                ShellRun::Checks => self.open_inspector(crate::shell::RightTab::Checks),
+                ShellRun::Fit => {
+                    self.fit_sheet();
+                }
+                ShellRun::Split => {
+                    self.shell.state.companion = match self.shell.state.companion {
+                        Some(_) => None,
+                        None => {
+                            self.open_reports();
+                            Some(crate::shell::state::Companion::default())
+                        }
+                    };
+                }
+                ShellRun::NewPage => self.panel_action(P::New),
+                ShellRun::NewFolder => self.panel_action(P::NewFolder(None)),
+                ShellRun::RenamePage => {
+                    if let Some(p) = self.panel.active {
+                        self.panel_action(P::RenameInBox(p));
+                    }
+                }
+                ShellRun::DeletePage => {
+                    if let Some(p) = self.panel.active {
+                        self.panel_action(P::DeletePages(vec![p]));
+                    }
+                }
+                ShellRun::MovePage(down) => {
+                    let (at, n) = {
+                        let rows = self.panel.rows();
+                        (self.panel.active.and_then(|a| rows.iter().position(|r| r.id == a)), rows.len())
+                    };
+                    if let (Some(p), Some(i)) = (self.panel.active, at) {
+                        let to = if down { i + 2 } else { i.max(1) };
+                        self.panel_action(P::Move(p, to.min(n)));
+                    }
+                }
+                ShellRun::RenumberPages => self.panel_action(P::RenumberPages(None)),
+                ShellRun::Renumber => self.panel_action(P::Renumber),
+                ShellRun::TableExport => self.shell.state.table_export = true,
+                ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
+                ShellRun::TableColumns => self.open_columns(),
+                ShellRun::TableGroup => {
+                    // None, then each groupable column in turn, then none again.
+                    use ecad_widgets::table::TableSource;
+                    let d = &mut self.panel.devices;
+                    let cols: Vec<ecad_widgets::table::ColumnId> = d.source.columns().iter().filter(|c| c.groupable).map(|c| c.id).collect();
+                    let next = match d.table.view.group_by() {
+                        None => cols.first().copied(),
+                        Some(g) => cols.iter().position(|c| *c == g).and_then(|i| cols.get(i + 1).copied()),
+                    };
+                    d.table.view.set_group(&d.source, next);
+                }
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
+                ShellRun::WirePage => {
+                    let go = self.dialogs.reports.as_ref().and_then(|r| r.wires.selected().and_then(|k| r.wires.gos.get(k).copied().flatten()));
+                    if let Some((page, at)) = go {
+                        self.goto_place(page, at);
+                    }
+                }
+                ShellRun::Cable(c) => {
+                    use crate::commands::ribbon::CableRun;
+                    let picked = self.dialogs.reports.as_ref().and_then(|r| {
+                        let v = &r.cables;
+                        v.selected().map(|k| (v.ids.get(k).copied(), v.gos.get(k).copied().flatten()))
+                    });
+                    match (c, picked) {
+                        (CableRun::New, _) => self.new_cable(),
+                        (CableRun::Assign, Some((Some(cable), _))) => self.assign_in_drawing(cable),
+                        (CableRun::GoPage, Some((_, Some((page, at))))) => self.goto_place(page, at),
+                        (CableRun::AddCore, Some((Some(cable), _))) => {
+                            let ask = self.dialogs.reports.as_ref().map(|r| r.cables.edit.add_core());
+                            if let Some(ask) = ask {
+                                self.cable_ask(cable, ask);
+                            }
+                        }
+                        (CableRun::Remove, Some((Some(cable), _))) => self.cable_ask(cable, crate::cables::editor::Ask::Remove),
+                        (CableRun::Swap, _) => {
+                            if let Some(r) = self.dialogs.reports.as_mut() {
+                                r.cables.swapped = !r.cables.swapped;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::Library(r) => self.library_run(r),
+                ShellRun::Revision(r) => self.revision_run(r),
+                ShellRun::Parts(r) => self.parts_run(r),
+                ShellRun::Structure(r) => self.structure_run(r),
+                ShellRun::Potential(add) => {
+                    let p = &mut self.settings.potentials;
+                    (p.ask_add, p.ask_remove) = (add, !add);
+                }
+                ShellRun::Calc(c) => {
+                    use crate::commands::ribbon::CalcRun;
+                    let device = self.dialogs.reports.as_ref().and_then(|r| r.power.selected()).map(|l| l.key.device);
+                    if let Some(r) = self.dialogs.reports.as_mut() {
+                        match c {
+                            CalcRun::Peak => r.power.peak = !r.power.peak,
+                            CalcRun::Diversity => r.power.diversity = !r.power.diversity,
+                            CalcRun::AboveWarn => r.power.current.above_only = !r.power.current.above_only,
+                            CalcRun::GoPage | CalcRun::GoPanel => {}
+                        }
+                        r.power.invalidate();
+                    }
+                    if c == CalcRun::GoPanel
+                        && let Some(page) = self.dialogs.reports.as_ref().and_then(|r| r.power.picked_page())
+                    {
+                        let _ = self.show_page(page);
+                    }
+                    if c == CalcRun::GoPage {
+                        let reps: Vec<_> = device
+                            .and_then(|d| self.panel.devices.source.row(d))
+                            .map(|d| d.entry.symbols.iter().map(|s| s.rep).collect())
+                            .unwrap_or_default();
+                        if !reps.is_empty() {
+                            let _ = self.goto_symbols(&reps);
+                        }
+                    }
+                }
+                ShellRun::Plc(p) => {
+                    use crate::commands::ribbon::PlcRun;
+                    use crate::workspace::ListAction;
+                    let a = match p {
+                        PlcRun::AddNode => ListAction::AddRack,
+                        PlcRun::MakePage => ListAction::MakePage,
+                        PlcRun::AddSlot => ListAction::AddSlot,
+                        PlcRun::GoPage => ListAction::GoSlotPage,
+                        PlcRun::ImportIo => ListAction::ImportTags,
+                        PlcRun::ExportTags => ListAction::ExportTags,
+                        PlcRun::MakeTags => ListAction::MakeTags,
+                    };
+                    self.plc_ribbon(a);
+                }
+                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Pages),
+                ShellRun::TitleBlocks => {
+                    self.set_workspace(Workspace::Library);
+                    self.shell.state.set_tab(Tab::TitleBlocks);
+                }
+                ShellRun::Calculations(tab) => {
+                    self.set_workspace(Workspace::Calculations);
+                    self.shell.state.set_tab(tab);
+                }
+            },
+        }
+    }
+}

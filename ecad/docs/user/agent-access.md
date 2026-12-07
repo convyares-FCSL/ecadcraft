@@ -95,20 +95,19 @@ Nothing takes room from the drawing: there is no banner.
 
 ## The Agent panel
 
-The Agent panel is a tab of the right rail (over the right column in Library and Publish). Open it
+The Agent panel is shown in the right-hand card, which is then titled **Agent** (over the right column in
+Publish and in the symbol builder). Open it
 with the agent icon, in any state, Off included; from the command wheel or Ctrl+K (**Agent panel**);
 or with `ui.agentpanel on`. It never opens by itself, and it is closed when ECAD starts, even if it
-was open when ECAD last closed. Its header shows the state; it has the same four
-sections, which fold, in every state and at every width:
+was open when ECAD last closed. Its head names the agent (`claude-code`; `No agent` before any) with its
+state beside it, and one line under it says what it may do and since when (`Agent · Read and change ·
+since 14:02`). It has the same three sections, which fold, in every state and at every width:
 
-- **Status**: the **Agent access** switch, the status (`Listening on port 47823`), the **Port**,
-  and while an agent is connected: the agent, since when (and for how many minutes), whether it may
-  write, other agents reading, **Pause writes** or **Resume**, and **Disconnect**. **Dismiss** for a
-  finished session. **Agent access settings** opens the Settings page. With several agents
-  connected, the panel shows the one that may change the project; when it leaves, the panel shows
-  another one still connected.
-- **What an agent may do**: the two cards, one above the other.
-- **Now**: one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
+- **Status**: the **Agent access** switch and **An agent may**: Read only or Read and change, one beside
+  the other. **Dismiss** for a finished session. **Agent access settings** opens the Settings page, where
+  what listens and the port are. With several agents connected, the panel shows the one that may change
+  the project; when it leaves, the panel shows another one still connected.
+- **Now**: **Pause writes** or **Resume**, and **Stop** (it disconnects the agent), under one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
   `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`. With no agent connected it
   says how to connect one (`ecad-mcp --connect` with the port shown; with access off, turn it on
   first) and has **How to connect an agent**, which names the guide to read. The last refusal is under it, in yellow, while there is
@@ -117,7 +116,8 @@ sections, which fold, in every state and at every width:
   change, or until you dismiss it with **×**.
 - **Changes**: each change of the session, newest first, with its time and its page, and each refusal.
   A change you undid says `undone`. **Undo session (n)** is at its foot. Before any session it says
-  `No changes yet.`
+  `No changes yet.` **Review** and **Merge into main** are shown greyed under it: an agent changes the
+  project itself today, and working on a branch of its own comes later.
 
 Select a change (click it, or Up, Down, Home and End in the list) to outline it on the page. Click its
 `→ page` link, or press Enter, to go to its page and frame it. **Undo to here** on the selected change
@@ -129,8 +129,8 @@ it arrives.
 
 ## The agent's change on the page
 
-The objects of the agent's newest change on the page shown get a dashed green outline with the
-agent's name on a chip; when you select another change in the Agent panel, the outline follows it.
+The objects of the agent's newest change on the page shown get a thin dashed green outline, the same
+weight at every zoom, with a chip that names the agent (`claude-code · last change`); when you select another change in the Agent panel, the outline follows it.
 Your own edits in between leave it. The outline is not part of the drawing: it is never printed, and
 it is not shown over Library or Publish.
 

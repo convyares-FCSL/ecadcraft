@@ -154,6 +154,11 @@ fn main() -> eframe::Result {
     // The window's size and position are remembered between sessions.
     let restoring = window::restores_window();
     let mut options = window::options(restoring);
+    // ECAD draws the title bar, as the suite's apps do: craft-window decides whether the desktop
+    // leaves the frame to the app (Windows and most Linux desktops) or draws it (macOS, tiling
+    // window managers), and CADCRAFT_TITLEBAR=system gives it back to the desktop.
+    let frame = cadcraft_ui_egui::title_bar::decide(false, false).map(|t| t.decision().clone());
+    options.viewport = cadcraft_ui_egui::framework::apply_frame(options.viewport, frame.as_ref());
     options.wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default().with_surface_config(surface);
     // As in CADCraft's desktop app: large command previews outgrow wgpu's default buffer cap.
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
@@ -184,11 +189,13 @@ fn main() -> eframe::Result {
                     });
                 }
             }
-            // The craft-ui runtime CADCraft's interface runs on, before the first pass. The
-            // system draws the window frame (no frame decision). The runtime's close path runs
-            // in `App::logic` with ECAD's quit as its decision: unsaved work is asked about first.
-            cadcraft_ui_egui::framework::install(&cc.egui_ctx, false, None)?;
+            // The craft-ui runtime CADCraft's interface runs on, before the first pass, with the
+            // frame decided above. The runtime's close path runs in `App::logic` with ECAD's quit as
+            // its decision: unsaved work is asked about first.
+            let draws_frame = cadcraft_ui_egui::framework::draws_title_row(frame.as_ref()) && !cc.egui_ctx.os().is_mac();
+            cadcraft_ui_egui::framework::install(&cc.egui_ctx, false, frame)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
+            app.shell.window_buttons = draws_frame;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());
             // The shell's remembered state and page views; `--cad-ui` turns the
             // developer switch on.

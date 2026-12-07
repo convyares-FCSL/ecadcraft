@@ -11,6 +11,7 @@ pub mod browser;
 pub mod builder;
 pub mod details;
 pub mod draft;
+pub mod parts;
 pub mod review;
 pub mod search;
 pub(crate) mod view;
