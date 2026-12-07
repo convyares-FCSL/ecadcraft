@@ -270,7 +270,9 @@ fn opening_a_saved_project_marks_the_shell_then_the_project() {
         let mut t = quiet(None);
         t.mark(Step::Main);
         let app = App::start(None, *project, timed.then_some(&mut t)).unwrap();
-        assert!(app.project_open(), "{project:?}");
+        // A file opens; with none, no project is open and Home shows.
+        assert_eq!(app.project_open(), project.is_some(), "{project:?}");
+        assert_eq!(app.home_shown(), project.is_none(), "{project:?}: Home with no project");
         assert_eq!(app.notice(), None, "{project:?} opened without a notice");
         let steps: Vec<Step> = t.marks().iter().map(|m| m.step).collect();
         let want: &[Step] = if *timed { &[Step::Main, Step::Shell, Step::Project] } else { &[Step::Main] };

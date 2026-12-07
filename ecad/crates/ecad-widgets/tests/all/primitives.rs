@@ -35,7 +35,11 @@ fn every_primitive_in_every_state_is_found_by_its_label() {
         let node = h.get_by_label(&label);
         assert_eq!(node.accesskit_node().description().as_deref(), Some(tone.name()));
     }
-    for label in ["1", "2", "6", "IEC", "project", "Ctrl+K", "Alt+Left", "Esc"] {
+    // (The table's terminal cells in the gallery read "1" and "2" too: the badges are the labels.)
+    for label in ["1", "2"] {
+        h.get_by_role_and_label(Role::Label, label);
+    }
+    for label in ["6", "IEC", "project", "Ctrl+K", "Alt+Left", "Esc"] {
         h.get_by_label(label);
     }
     for label in ["Chip", "Chip hover", "Chip selected", "Closable", "Remove Closable"] {

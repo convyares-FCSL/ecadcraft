@@ -261,7 +261,7 @@ fn now_section(t: &App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentV
                     acts.push(Act::Session(what, None));
                 }
                 let stop = ui
-                    .add(prim::Button::new(crate::text::label("Stop")).kind(Kind::Quiet).small())
+                    .add(prim::Button::new(crate::text::label(controls::STOP)).kind(Kind::Quiet).small())
                     .on_hover_text(crate::text::label(controls::DISCONNECT));
                 if stop.clicked() {
                     acts.push(Act::Session(SessionDo::Disconnect, None));

@@ -1667,7 +1667,8 @@ fn disconnect_ends_the_session_and_releases_the_writer() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.panel_click(ac::DISCONNECT);
+    // The panel's Stop disconnects the agent.
+    live.panel_click(ac::STOP);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert!(m.contains("the designer disconnected this agent; restart the MCP server to connect again"), "{m}");
