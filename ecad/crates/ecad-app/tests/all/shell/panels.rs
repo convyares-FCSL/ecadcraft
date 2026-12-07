@@ -1,5 +1,4 @@
-//! The left panels. Pin or let close
-//! (a pinned panel docks, an unpinned one floats and closes when drawing starts), Book's
+//! The left cards (they float over the drawing and stay open until closed), Book's
 //! thumbnails, ticks and footer, Devices' grouping with "Not on a page yet" first, History's
 //! sections, the page well's hover preview, and the screenshots.
 
@@ -18,26 +17,19 @@ fn at(state: &ShellState) -> layout::Slots {
 }
 
 #[test]
-fn a_pinned_panel_docks_and_an_unpinned_one_floats_over_the_drawing() {
-    let mut s = ShellState::default();
-    assert_eq!(s.left.pinned, Some(LeftTab::Pages), "Book starts pinned");
-    s.left.collapsed = false;
-    let docked = at(&s);
-    assert!(!docked.panel_floats);
-    assert_eq!(Some(docked.main.left()), docked.panel.map(|p| p.right()), "the drawing moves over for a pinned panel");
-    // Devices is not pinned: it floats over the drawing, which stays where it was.
-    s.left.tab = LeftTab::Devices;
-    let float = at(&s);
-    assert!(float.panel_floats);
-    assert_eq!(float.panel.map(|r| r.left()), Some(float.main.left()), "over the drawing's left edge");
-    assert_eq!(float.main.left(), at(&ShellState::default()).main.left(), "the drawing does not move");
-    // One pinned at a time: pinning History unpins Book.
-    s.left.tab = LeftTab::History;
-    s.left.pinned = Some(LeftTab::History);
-    let h = at(&s);
-    assert!(!h.panel_floats && Some(h.main.left()) == h.panel.map(|p| p.right()));
-    s.left.tab = LeftTab::Pages;
-    assert!(at(&s).panel_floats, "Book floats once History is the pinned one");
+fn every_left_card_floats_over_the_drawing_which_never_moves_for_it() {
+    let closed = at(&ShellState::default());
+    for tab in LeftTab::ALL {
+        let mut s = ShellState::default();
+        s.left.collapsed = false;
+        s.left.tab = tab;
+        let open = at(&s);
+        let card = open.panel.unwrap_or_else(|| panic!("{tab:?} is open"));
+        assert!(open.panel_floats, "{tab:?} floats");
+        assert!(open.main.contains_rect(card), "{tab:?} lies over the drawing");
+        assert_eq!(open.main, closed.main, "{tab:?}: the drawing does not move");
+        assert!(card.center().x < open.main.center().x, "{tab:?} at the left");
+    }
 }
 
 fn harness() -> Harness<'static, App> {
@@ -53,27 +45,20 @@ fn press(h: &mut Harness<'static, App>, at: egui::Pos2) {
 }
 
 #[test]
-fn the_pin_docks_the_panel_and_an_unpinned_panel_closes_when_drawing_starts() {
+fn a_left_card_stays_open_while_drawing_and_closes_from_its_menu() {
     let mut h = harness();
     h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(3);
     assert!(h.state().shell.slots.is_some_and(|s| s.panel_floats), "Devices opens floating");
-    // A press on the drawing closes it.
+    // A press on the drawing leaves it open.
     let main = h.state().shell.slots.map(|s| s.main).unwrap();
     press(&mut h, main.center() + vec2(200.0, 0.0));
-    assert!(h.state().shell_state().left.collapsed, "closed when drawing starts");
-    // Pinned, it docks and stays open.
-    h.state_mut().toggle_panel(LeftTab::Devices);
+    assert!(!h.state().shell_state().left.collapsed, "open until closed");
+    // The card's "…" menu closes it.
+    let name = LeftTab::Devices.label();
+    h.get_by_label(&format!("{name} card menu")).click();
     h.run_steps(3);
-    h.get_by_label(left::PIN).click();
-    h.run_steps(3);
-    assert_eq!(h.state().shell_state().left.pinned, Some(LeftTab::Devices));
-    let s = h.state().shell.slots.unwrap();
-    assert!(!s.panel_floats && s.panel.is_some_and(|p| s.main.left() == p.right()), "{s:?}");
-    press(&mut h, s.main.center() + vec2(200.0, 0.0));
-    assert!(!h.state().shell_state().left.collapsed, "a pinned panel stays");
-    // The close button closes it.
-    h.get_by_label(left::CLOSE).click();
+    h.get_by_label("Close").click();
     h.run_steps(3);
     assert!(h.state().shell_state().left.collapsed);
 }
@@ -257,7 +242,7 @@ fn hovering_a_page_in_the_well_shows_its_preview() {
 /// Boards 1.02, 1.03, 1.04 and 1.08 at 1920 × 1080 (written only when `ECAD_TESTER_SHOTS` names a
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_pinned_and_floating_panels_and_the_well_preview() {
+fn screenshots_of_the_left_cards_and_the_well_preview() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3a-shots-{}", std::process::id()));
@@ -292,24 +277,22 @@ fn screenshots_of_pinned_and_floating_panels_and_the_well_preview() {
         h.run_steps(4);
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
-    // Book pinned, two pages ticked.
+    // Book, two pages ticked.
     h.state_mut().set_left_tab(LeftTab::Pages);
     h.state_mut().panel.picked.extend([order[3], order[4]]);
     h.run_steps(3);
     shot(&mut h, "uiv3-A-1.02-ours.png");
     h.state_mut().panel.picked.clear();
-    // Devices floating.
+    // Devices.
     h.state_mut().set_left_tab(LeftTab::Devices);
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.03-ours.png"));
-    // History pinned.
+    // History.
     h.state_mut().set_left_tab(LeftTab::History);
-    h.state_mut().toggle_pin();
     h.run_steps(4);
     shot(&mut h, "uiv3-A-1.04-ours.png");
     // The well's hover preview, another group opened, Book closed.
     h.state_mut().shell.state.left.collapsed = true;
-    h.state_mut().shell.state.left.pinned = Some(LeftTab::Pages);
     h.run_steps(3);
     if h.query_by_label("Group PLC").is_some() {
         h.get_by_label("Group PLC").click();

@@ -611,7 +611,7 @@ fn look_check_panels() {
     h.run_steps(3);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    let mut say = |what: &str, r: Result<serde_json::Value, String>| -> serde_json::Value {
+    let say = |what: &str, r: Result<serde_json::Value, String>| -> serde_json::Value {
         match r {
             Ok(v) => v,
             Err(e) => {

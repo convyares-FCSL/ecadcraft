@@ -1,10 +1,7 @@
-//! The panel slot: beside the tool strip in Draw, one panel at a time, opened by the
-//! strip's Book, Devices and History buttons and closed by its own close button or the same strip
-//! button. Book, Devices and History host today's Project panel tabs unchanged
-//! ([`crate::pages::project_panel`]); each keeps its own width (Book and Devices 248 px, History 280 px)
-//! and drags between 200 and 420 px at its inner edge. Each header has a pin: the pinned panel
-//! docks and the drawing moves over for it; an unpinned one floats over the drawing with a shadow
-//! and closes when drawing starts (a press on the canvas). One panel is pinned at a time.
+//! The left cards on a page: Browser, Devices and History, one open at a time, opened from View ▸ Panels or
+//! their header and closed from the same button or the card's "…" menu. They host the Project panel's tabs
+//! ([`crate::pages::project_panel`]) and float over the drawing, which never moves for them; a card stays
+//! open while drawing until it is closed.
 
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
@@ -83,8 +80,6 @@ impl App {
 
 /// Accessible label of the panel's close button.
 pub const CLOSE: &str = "Close the panel";
-/// Accessible label of the header's pin (pinned docks, unpinned floats).
-pub const PIN: &str = "Pin the panel";
 /// The Book header's Renumber pages.
 pub(crate) const RENUMBER: &str = "ecad.book.renumber";
 /// Book's view switch.
@@ -93,17 +88,7 @@ pub(crate) const BOOK_THUMBS: &str = "Show the pages with thumbnails";
 /// A header button's side.
 const HEAD_BTN: f32 = 26.0;
 
-impl App {
-    /// Pin or unpin the open panel: one panel is pinned at a time, so pinning this one unpins the
-    /// other.
-    pub fn toggle_pin(&mut self) {
-        let left = &mut self.shell.state.left;
-        left.pinned = if left.pinned == Some(left.tab) { None } else { Some(left.tab) };
-    }
-}
-
-/// Draw the panel slot, when a panel is open: docked in the slot when pinned, else floating over
-/// the drawing with a shadow.
+/// Draw the left cards: each header, and the open card's body floating over the drawing with a shadow.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     // The panel's tab follows the shell's (History may have been opened from the Agent panel).
     let shown = match t.panel.tab {

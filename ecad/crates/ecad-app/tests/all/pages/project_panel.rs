@@ -250,17 +250,21 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
-/// An entry of the top bar's project menu.
-/// The project menu's entry `label`.
+/// The File menu's entry `label`: the control of that name the menu brings (the title bar may have one of the
+/// same name, such as the Settings gear).
 pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
+    use egui_kittest::kittest::NodeT;
+    let before: Vec<_> = h.query_all_by_label(label).map(|n| n.accesskit_node().id()).collect();
     click(h, ecad_app::shell::title_bar::FILE_MENU);
-    click(h, label);
+    let entry =
+        h.query_all_by_label(label).find(|n| !before.contains(&n.accesskit_node().id())).unwrap_or_else(|| panic!("the File menu has {label}"));
+    entry.click();
+    h.run_steps(3);
 }
 
-/// Settings opened from the project menu, at `section`.
+/// Settings opened from the File menu, at `section`.
 pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
-    click(h, ecad_app::shell::title_bar::FILE_MENU);
-    click(h, ecad_app::shell::SETTINGS);
+    project_menu(h, ecad_app::shell::SETTINGS);
     click(h, section.name());
 }
 
@@ -279,10 +283,11 @@ pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
     h.run_steps(2);
 }
 
-/// The Revisions dialog, from Settings ▸ Versions and backups.
+/// The Revisions dialog, from Publish ▸ Revisions' Issue on the ribbon.
 pub(crate) fn revisions(h: &mut Harness<'static, App>) {
-    settings_at(h, ecad_app::settings::Section::Versions);
-    click(h, ecad_app::settings::REVISIONS);
+    h.state_mut().open_revisions_tab();
+    h.run_steps(3);
+    click(h, "Issue");
     h.run_steps(2);
 }
 

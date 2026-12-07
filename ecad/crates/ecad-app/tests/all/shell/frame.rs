@@ -36,16 +36,16 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     assert_eq!(d.main, Rect::from_min_max(pos2(win.left(), d.title_bar.bottom()), win.max), "on a page the canvas runs under every bar");
     let clear = d.clear();
     assert!(clear.top() >= d.ribbon.bottom() && clear.bottom() <= d.status.top(), "the part no bar covers");
-    // A panel opens at the left edge; a pinned one (Book) moves the canvas over, the others float.
+    // A left card opens at the left, over the canvas, which does not move for it.
     for tab in [LeftTab::Pages, LeftTab::Devices, LeftTab::History] {
         let mut o = s.clone();
         o.left.tab = tab;
         o.left.collapsed = false;
         let x = at(&o, win.width(), win.height());
         let p = x.panel.expect("the panel is open");
-        assert_eq!(p.left(), win.left(), "{tab:?} at the left edge");
-        let docked = tab == LeftTab::Pages;
-        assert_eq!(x.main.left(), if docked { p.right() } else { win.left() }, "{tab:?}");
+        assert!(p.left() >= win.left() && p.center().x < win.center().x, "{tab:?} at the left");
+        assert!(p.top() >= d.ribbon.bottom(), "{tab:?} under the ribbon");
+        assert_eq!(x.main, d.main, "{tab:?}: the canvas does not move");
     }
     // The inspector opens beside its rail and the canvas gives way; a table workspace has no panel slot
     // and a wider inspector.
@@ -79,12 +79,15 @@ fn both_sides_start_closed_and_the_nine_workspaces_are_named() {
     assert!(s.left.collapsed && s.right_collapsed);
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
-    assert_eq!(labels, ["Draw", "Panels", "Devices", "Terminals", "PLC", "Wiring", "Calculations", "Publish", "Library"]);
-    // A narrow window closes the panel after folding the inspector.
+    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Publish"]);
+    // A window too narrow for the canvas folds the inspector and closes the left card (both float over
+    // the canvas, so a wider one keeps them).
     let mut o = s.clone();
     o.left.collapsed = false;
     o.right_collapsed = false;
-    let n = at(&o, 900.0, 700.0);
+    let wide = at(&o, 900.0, 700.0);
+    assert!(!wide.right_rail && wide.panel.is_some());
+    let n = at(&o, 700.0, 700.0);
     assert!(n.right_rail && n.panel.is_none(), "{:?}", n.panel);
 }
 
@@ -97,7 +100,7 @@ fn the_strip_is_in_the_specs_order_with_five_keys() {
     let keys: String = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).filter_map(|g| g.letter()).collect();
     assert_eq!(keys, "VDTWC", "P and B are dropped");
     let panels: Vec<&str> = tool_strip::PANELS.iter().map(|(t, _)| t.label()).collect();
-    assert_eq!(panels, ["Book", "Devices", "History"]);
+    assert_eq!(panels, ["Browser", "Devices", "History"]);
     let toggles: Vec<&str> = tool_strip::TOGGLES.iter().map(|t| t.0).collect();
     assert_eq!(toggles, ["Snap", "Grid", "Ortho"]);
     assert_eq!((ecad_widgets::tokens::size::TOOL_BUTTON_W, ecad_widgets::tokens::size::TOOL_BUTTON), (54.0, 44.0));

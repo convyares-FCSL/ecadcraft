@@ -283,39 +283,20 @@ pub enum BookView {
     List,
 }
 
-/// The panel slot's state: which panel the strip opened, if any, and which panel is pinned.
+/// The left cards' state: which one is open, if any, and how Book shows its pages.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LeftState {
     pub tab: LeftTab,
     /// No panel is open (the default, both sides closed).
     pub collapsed: bool,
-    /// The width of each tab, in [`LeftTab::index`] order.
-    pub width_per_tab: [f32; 3],
-    /// The one pinned panel: it docks and the drawing
-    /// moves over for it. Any other panel floats over the drawing and closes when drawing starts.
-    /// Pinning another unpins this one. Book starts pinned.
-    pub pinned: Option<LeftTab>,
     /// Book's thumbnails or list.
     pub book_view: BookView,
 }
 
 impl Default for LeftState {
     fn default() -> Self {
-        LeftState {
-            tab: LeftTab::Pages,
-            collapsed: true,
-            width_per_tab: LeftTab::ALL.map(crate::shell::layout::default_width),
-            pinned: Some(LeftTab::Pages),
-            book_view: BookView::Thumbnails,
-        }
-    }
-}
-
-impl LeftState {
-    /// The open panel floats over the drawing (it is not the pinned one).
-    pub fn floats(&self) -> bool {
-        !self.collapsed && self.pinned != Some(self.tab)
+        LeftState { tab: LeftTab::Pages, collapsed: true, book_view: BookView::Thumbnails }
     }
 }
 

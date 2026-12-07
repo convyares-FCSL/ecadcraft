@@ -9,9 +9,8 @@
 //!
 //! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and Properties
 //! to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
-//! where Fit puts the sheet. The panel slot is at the left edge while a panel is open (Book and Devices
-//! 248 px, History 280 px); a pinned panel docks and the canvas moves over for it, an unpinned one
-//! floats over the canvas. The table workspaces, Library and Publish keep clear of the bars and keep a
+//! where Fit puts the sheet. The open left card (Browser, Devices or History) floats over the canvas at the
+//! left, which never moves for it. The table workspaces, Library and Publish keep clear of the bars and keep a
 //! column for the inspector (340 px) or their own right column; they have no panel slot.
 
 //! The symbol builder (Library) has a tool strip at the left edge, and a 380 px right panel. Its review
@@ -22,13 +21,8 @@ use ecad_widgets::tokens::size;
 use eframe::egui::{Pos2, Rect, pos2, vec2};
 
 use crate::shell::cards::{BarPlace, Card, CardPlaces, CardSize, Column, Drop, drop_at};
-use crate::shell::state::{LeftTab, ShellState, Workspace};
+use crate::shell::state::{ShellState, Workspace};
 
-/// The panel slot's default width (Book, Devices), its drag range, and History's default.
-pub(crate) const LEFT_W: f32 = 248.0;
-pub(crate) const LEFT_MIN: f32 = 200.0;
-pub(crate) const LEFT_MAX: f32 = 420.0;
-pub(crate) const HISTORY_W: f32 = 280.0;
 /// The inspector's collapsed rail: the tool strip's width, its mirror image. Both grow past it when a
 /// label in the language shown needs more ([`layout_with`]).
 pub(crate) const RAIL_W: f32 = size::TOOL_STRIP;
@@ -74,7 +68,7 @@ pub struct Slots {
     pub one_row: bool,
     /// The panel slot at the left, while a panel is open (on a page only).
     pub panel: Option<Rect>,
-    /// The open panel is unpinned: it floats over the drawing, which does not move for it.
+    /// The open left card floats over the drawing, which does not move for it.
     pub panel_floats: bool,
     /// The symbol builder's tool strip (Library only).
     pub tool_strip: Option<Rect>,
@@ -151,12 +145,6 @@ fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<
         .collect()
 }
 
-/// The panel slot's width for its tab, kept within the drag range.
-pub(crate) fn left_width(state: &ShellState) -> f32 {
-    let w = state.left.width_per_tab.get(state.left.tab.index()).copied().unwrap_or(LEFT_W);
-    if w.is_finite() { w.clamp(LEFT_MIN, LEFT_MAX) } else { LEFT_W }
-}
-
 /// The inspector's open width in `workspace` (`builder`: the symbol builder is shown).
 pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
@@ -185,22 +173,18 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // A table workspace: the table is a card, Properties beside it (at the left when swapped).
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
-    // An unpinned panel floats over the drawing: it takes no width from the canvas.
-    let panel_floats = state.left.floats();
     // Beside a table Properties is always open (it says to select a row when none is).
     let mut right_rail = !own_right && !table && state.right_collapsed && !state.text_panel;
     let strip_w = if builder { bar_w } else { 0.0 };
     // On a page Properties floats over the canvas; a table keeps the inspector's column clear.
     let column = |_right_rail: bool| if own_right || draw { 0.0 } else { right_w + 2.0 * inset };
-    let main_w = |panel_open: bool, right_rail: bool| {
-        let l = if panel_open && !panel_floats { left_width(state) } else { 0.0 };
-        window.width() - strip_w - l - column(right_rail)
-    };
-    // Collapse order: the inspector to its tabs, then the panel slot closes. The Text panel keeps
+    // The left card floats over the drawing and takes no width from it.
+    let main_w = |right_rail: bool| window.width() - strip_w - column(right_rail);
+    // Collapse order: the inspector to its tabs, then the left card closes. The Text panel keeps
     // the inspector open (it is drawn over it).
-    if main_w(panel_open, right_rail) < MAIN_MIN_W {
+    if main_w(right_rail) < MAIN_MIN_W {
         right_rail = !own_right && !state.text_panel;
-        if main_w(panel_open, right_rail) < MAIN_MIN_W {
+        if main_w(right_rail) < MAIN_MIN_W {
             panel_open = false;
         }
     }
@@ -458,12 +442,4 @@ fn split(view: Rect, state: &ShellState) -> (Rect, Option<Rect>, Option<Rect>) {
     let handle = Rect::from_min_size(pos2(main.right(), view.top()), vec2(SPLIT_HANDLE, view.height()));
     let companion = Rect::from_min_max(pos2(handle.right(), view.top()), view.max);
     (main, Some(handle), Some(companion))
-}
-
-/// The panel slot's default width for `tab`.
-pub(crate) fn default_width(tab: LeftTab) -> f32 {
-    match tab {
-        LeftTab::History => HISTORY_W,
-        LeftTab::Pages | LeftTab::Devices => LEFT_W,
-    }
 }

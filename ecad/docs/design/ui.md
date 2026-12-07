@@ -56,13 +56,13 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | --- | --- | --- |
 | Title bar | 34 px | ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Preferences, Help, Report a bug, the version, the window's buttons |
 | Ribbon | 100 px in two rows, 64 px in one row (a window under 1080 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+K) at the right, the tools in captioned groups; floats over the backdrop |
-| Panel slot | 248 px (Book, Devices), 280 px (History) | One panel at a time, at the left edge, on a page |
+| Left cards | one card wide | Browser, Devices and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
 | Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
-- **Pin or let it close.** Each panel header has a pin. A pinned panel docks and the drawing moves over for it;
-  one panel is pinned at a time. An unpinned panel floats with a shadow and closes when you start drawing.
+- **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for
+  them. A card stays open while you draw until you close it (its header, View ▸ Panels or its "…" menu).
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.

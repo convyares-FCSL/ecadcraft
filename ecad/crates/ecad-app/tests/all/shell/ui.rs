@@ -42,7 +42,7 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
     let mut s = ShellState { workspace: Workspace::Publish, right_collapsed: false, cad_chrome: true, ..ShellState::default() };
     s.left.tab = LeftTab::Devices;
-    s.left.width_per_tab[1] = 333.0;
+    s.left.book_view = ecad_app::shell::state::BookView::List;
     let (back, line) = ShellState::from_stored(Some(&s.to_stored()));
     assert_eq!((back, line), (s, None));
     assert_eq!(ShellState::from_stored(None), (ShellState::default(), None), "nothing stored: no line");
@@ -101,6 +101,14 @@ fn keys(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
     h.run_steps(3);
 }
 
+/// Ctrl and the workspace's number: its place in the switcher.
+fn ctrl_workspace(h: &mut Harness<'static, App>, w: Workspace) {
+    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let i = Workspace::ALL.iter().position(|x| *x == w).unwrap_or_default();
+    keys(h, Modifiers::COMMAND, numbers[i]);
+    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", i + 1);
+}
+
 /// The pointer over the middle of the main view.
 fn over_page(h: &mut Harness<'static, App>) {
     let r = h.state().shell.slots.expect("laid out").main;
@@ -121,13 +129,13 @@ fn workspaces_left_tabs_and_the_text_panel() {
         assert_eq!(h.query_by_label("Device (A)").is_some(), w == Workspace::Draw, "{w:?}");
     }
     // Devices hosts the Device list; Library its browser; Publish Release and Print Book.
-    keys(&mut h, Modifiers::COMMAND, Key::Num3);
+    ctrl_workspace(&mut h, Workspace::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
-    keys(&mut h, Modifiers::COMMAND, Key::Num9);
+    ctrl_workspace(&mut h, Workspace::Library);
     assert!(h.query_by_label(ecad_app::library::browser::NEW).is_some(), "Library ▸ the browser");
-    keys(&mut h, Modifiers::COMMAND, Key::Num8);
+    ctrl_workspace(&mut h, Workspace::Publish);
     assert!(h.state().dialogs.print_book.is_some());
-    keys(&mut h, Modifiers::COMMAND, Key::Num1);
+    ctrl_workspace(&mut h, Workspace::Draw);
 
     // Each left tab shows today's content.
     assert!(h.query_by_label("Page 1: 1").is_some(), "Pages");
@@ -461,7 +469,7 @@ fn hover_tooltips_stay_off_hosted_views() {
         h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>())
     };
     assert!(reference_end(&mut h).is_some(), "Draw: the reference end is described");
-    keys(&mut h, Modifiers::COMMAND, Key::Num2);
+    ctrl_workspace(&mut h, Workspace::Devices);
     h.state_mut().shell.lists = ecad_app::shell::ListsView::Reports;
     h.run_steps(3);
     assert!(reference_end(&mut h).is_none(), "Lists: no tooltip from the hidden page");
@@ -476,7 +484,7 @@ fn hover_tooltips_stay_off_hosted_views() {
 fn lists_shows_the_device_list_at_the_main_views_width() {
     let mut h = shell_harness();
     click(&mut h, project_panel::DEVICES_TAB);
-    keys(&mut h, Modifiers::COMMAND, Key::Num3);
+    ctrl_workspace(&mut h, Workspace::Devices);
     assert_eq!(h.state().shell.lists, ecad_app::shell::ListsView::Devices);
     let main = h.state().shell.slots.unwrap().main;
     let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::FILTER).map(|n| n.rect()).collect();
@@ -484,6 +492,6 @@ fn lists_shows_the_device_list_at_the_main_views_width() {
     assert!(filters.iter().all(|r| main.contains(r.center())), "in the main view");
     assert!(h.state().shell.slots.unwrap().panel.is_none(), "a table workspace has no panel slot");
     assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.hidden), "Reports is not drawn over it");
-    keys(&mut h, Modifiers::COMMAND, Key::Num4);
+    ctrl_workspace(&mut h, Workspace::Terminals);
     assert_eq!(h.state().dialogs.reports.as_ref().map(|r| r.tab), Some(ecad_app::reports::panel::Tab::TerminalBlocks));
 }
