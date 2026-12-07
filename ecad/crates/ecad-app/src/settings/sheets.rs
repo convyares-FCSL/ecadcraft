@@ -372,8 +372,13 @@ impl ProjectProps {
         };
         let info = self.popout == Popout::Info;
         let text_only = part == Part::Text;
-        let max_body = (ui.ctx().content_rect().height() * 0.55).max(200.0);
+        // The fields take at most the room the host leaves above the foot (the refusal and OK and Cancel), so
+        // the foot is always inside the host; never more than about half the window.
+        let foot = size::CONTROL + space::S + if self.error.is_some() { 3.0 * size::CONTROL } else { 0.0 };
+        let max_body = (ui.ctx().content_rect().height() * 0.55).min(ui.available_height() - foot).max(120.0);
         ui.push_id(id, |ui| {
+            // The host's width, read before the fields (a wide field row can grow the ui): the foot keeps to it.
+            let width = ui.available_width();
             // The Text section makes the settings taller than a small window; the
             // fields scroll, OK and Cancel stay in view. The fields take their own height up to
             // `max_body`, not the height the host had last frame: an auto-sized host offers its
@@ -396,7 +401,7 @@ impl ProjectProps {
                 prim::note(ui, e, Tone::Error);
             }
             ui.add_space(space::S);
-            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(width, size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let line = self.line();
                 if !ro {
                     let why = line.as_ref().err().map(ToString::to_string);

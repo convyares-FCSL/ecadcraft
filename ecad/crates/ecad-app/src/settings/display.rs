@@ -52,7 +52,7 @@ impl App {
 
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
-    ui.set_max_width(760.0);
+    ui.set_max_width(ui.available_width().min(760.0));
     // Every sheet colour the shell knows, by its own name (a new one must be named here).
     let sheet = match t.shell.state.sheet {
         crate::canvas::Sheet::Paper => tr!("publish.paper"),

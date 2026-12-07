@@ -1,9 +1,8 @@
-//! Settings ▸ Pages and sheets ▸ Potentials (its own tab): the project's potentials as one table. Each cell writes at
-//! once, one undo step each, outside the section's Save and Cancel: a name by `renamepotential` (the
-//! table row, its wires and the wire type that names it, in one transaction), every other cell by
-//! `wiresettings` with the whole table. **Add potential** writes a new row; **Remove** drops the selected
-//! one. A refusal shows under its cell. Kind is picked from its words. When the project cannot be
-//! changed here the table is read-only and Add and Remove say why.
+//! Wiring ▸ Potentials: the project's potentials as one table. Each cell writes at once, one undo step each: a
+//! name by `renamepotential` (the table row, its wires and the wire type that names it, in one transaction),
+//! every other cell by `wiresettings` with the whole table. The ribbon's **Add potential** opens a line for a
+//! new row's name; its **Remove** drops the selected one. A refusal shows under its cell. Kind is picked from
+//! its words. When the project cannot be changed the table is read-only and the ribbon says why.
 //!
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
@@ -43,10 +42,9 @@ pub struct OnIt {
 
 /// The element names.
 pub const TABLE: &str = "ecad.projectsettings.potentials";
-pub const ADD: &str = "ecad.projectsettings.potentials.add";
-pub const REMOVE: &str = "ecad.projectsettings.potentials.remove";
 pub const MERGE: &str = "ecad.projectsettings.potentials.merge";
-const NEW_NAME: &str = "ecad.projectsettings.potentials.new";
+/// The line a new potential's name is typed in.
+pub const NEW_NAME: &str = "ecad.projectsettings.potentials.new";
 pub const EMPTY: &str = "No potentials. Add one, or set one on a wire.";
 
 /// The potentials table as a table source.
@@ -133,9 +131,7 @@ pub struct Potentials {
     /// A rename refused because the new name is a potential already: from, to.
     pub merge: Option<(String, String)>,
     seen: Option<u64>,
-    /// Shown as Wiring ▸ Potentials: its head and its Add and Remove are the workspace's (a panel head, the
-    /// ribbon), which ask through the two flags.
-    pub(crate) hosted: bool,
+    /// Add and Remove, asked for by the ribbon.
     pub(crate) ask_add: bool,
     pub(crate) ask_remove: bool,
     /// The workspace panel's head.
@@ -156,7 +152,6 @@ impl Default for Potentials {
             refusal: None,
             merge: None,
             seen: None,
-            hosted: false,
             ask_add: false,
             ask_remove: false,
             stack: crate::workspace::panels::Stack::new(1),
@@ -239,11 +234,10 @@ impl Potentials {
         })
     }
 
-    /// The table: its heading row (Add potential, Remove), the merge question, the rows. Returns the
+    /// The table: the new name's line while one is added, the merge question, the rows. Returns the
     /// lines to run.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Ask> {
         let mut out = Vec::new();
-        let why = tr!("cables.editor.this_project_cannot_be_changed_here");
         // The titles in the language shown now: built again when the language changed.
         let cols = columns();
         self.table.empty = crate::text::label(EMPTY);
@@ -259,32 +253,8 @@ impl Potentials {
             self.adding = None;
         }
         let selected = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied());
-        // Add and Remove: this section's own buttons in Settings, the ribbon's in Wiring.
-        let (mut add, mut remove) = (std::mem::take(&mut self.ask_add) && writable, std::mem::take(&mut self.ask_remove) && writable);
-        if !self.hosted {
-            ui.horizontal(|ui| {
-                ecad_widgets::panel::section_header(ui, true, tr!("settings.potentials.potentials"), "");
-            });
-            ui.horizontal(|ui| {
-                let button = if writable {
-                    ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
-                } else {
-                    ecad_widgets::prim::Button::new(tr!("settings.potentials.add_potential")).small().disabled(why)
-                };
-                let r = ui.add(button);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
-                add |= r.clicked();
-                let button = ecad_widgets::prim::Button::new(tr!("cables.editor.remove")).small();
-                let button = match selected {
-                    _ if !writable => button.disabled(why),
-                    None => button.disabled(tr!("settings.potentials.select_a_potential_to_remove")),
-                    Some(_) => button,
-                };
-                let r = ui.add(button);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && selected.is_some(), REMOVE));
-                remove |= writable && r.clicked();
-            });
-        }
+        // Add and Remove are the ribbon's.
+        let (add, remove) = (std::mem::take(&mut self.ask_add) && writable, std::mem::take(&mut self.ask_remove) && writable);
         if add {
             self.adding = Some(String::new());
             self.focus_new = true;
@@ -360,9 +330,9 @@ impl Potentials {
             ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
         }
         ui.add_space(space::XS);
-        // In Wiring the table takes the panel's room; in Settings it is as tall as its rows.
+        // The table takes the panel's room, and at least its rows'.
         let rows_h = (self.source.rows.len().max(1) as f32 + 2.0) * ecad_widgets::tokens::size::ROW_TABLE;
-        let h = if self.hosted { ui.available_height().max(rows_h) } else { rows_h };
+        let h = ui.available_height().max(rows_h);
         let events = ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| self.table.show(ui, &self.source)).inner;
         for e in events {
             match e {
@@ -429,7 +399,6 @@ impl App {
                 let open = stack.head(ui, 0, tr!("settings.potentials.potentials"), "", &summary);
                 self.settings.potentials.stack = stack;
                 if open {
-                    self.settings.potentials.hosted = true;
                     self.potentials_table(ui);
                 }
             });

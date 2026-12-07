@@ -213,8 +213,8 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     type_into(&mut h, "ecad.revisions.pending.drawn", "CVA");
     assert_eq!(head(&mut h), before + 2, "one transaction per field");
     take(&h, &deltas, "019-revisions.png");
-    click(&mut h, "ecad.revisions.issue");
-    click(&mut h, "Issue");
+    // The question's own Issue (the ribbon has one too).
+    crate::pages::project_panel::brought(&mut h, "ecad.revisions.issue", "Issue");
     assert_eq!(head(&mut h), before + 3);
     let (label, ops) = crate::pages::project_panel::last_ops(&mut h);
     assert_eq!(label, "Issue Rev A");
@@ -319,9 +319,9 @@ fn the_project_popouts_keep_their_size() {
             rects.push(rect(&h));
         }
         assert!(rects.iter().all(|x| *x == Some(settled)), "{label}: {settled:?} then {rects:?}");
-        // Project info's Save sits at the foot of Settings, inside the
-        // window; the settings' OK row stays under their fields.
-        assert!(settled.bottom() < tall - 32.0, "{label} ends above the bottom bar: {settled:?}");
+        // OK and Cancel sit at the foot, inside Settings' panel: a click reaches them.
+        let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
+        assert!(panel.contains_rect(settled), "{label}: OK at {settled:?} inside Settings {panel:?}");
         click(&mut h, "ecad.projectprops.cancel");
         assert!(h.state().dialogs.project_props.is_none(), "{label} closed");
         assert!(!h.state().shell.settings_open, "Cancel closes Settings");

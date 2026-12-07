@@ -1,9 +1,12 @@
-//! Settings ▸ Pages and sheets ▸ Potentials: the table shows the project's potentials; Add potential
-//! writes a row in one transaction; a cell asks for its own line (`wiresettings` with the whole table,
-//! `renamepotential` for a name), each one transaction; a bad kind is refused under its cell; a rename
-//! onto an existing name asks before it merges; the table has its own tab, which Open potentials opens.
+//! Wiring ▸ Potentials: the table shows the project's potentials; the ribbon's Add potential writes a row in one
+//! transaction; a cell asks for its own line (`wiresettings` with the whole table, `renamepotential` for a name),
+//! each one transaction; a bad kind is refused under its cell; a rename onto an existing name asks before it
+//! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
-use ecad_app::settings::potentials::{ADD, Ask, KIND, MERGE, NAME, Potentials, SUPPLY};
+use ecad_app::settings::potentials::{Ask, KIND, MERGE, NAME, NEW_NAME, Potentials, SUPPLY};
+
+/// The ribbon's button.
+const ADD: &str = "Add potential";
 use ecad_electrical::wires::commands::nets::PotentialSetting;
 use egui::Key;
 use egui_kittest::Harness;
@@ -56,7 +59,7 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     let before = head(&mut h);
     h.get_by_label(ADD).click();
     h.run_steps(3);
-    h.get_by_label("ecad.projectsettings.potentials.new").type_text("48V");
+    h.get_by_label(NEW_NAME).type_text("48V");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
@@ -99,24 +102,21 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
 #[test]
 fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     let mut h = harness_with(None);
-    // Pages and sheets shows a Potentials tab beside Page types and Text styles, in view.
+    // Pages and sheets has no Potentials tab: they are Wiring's.
     h.state_mut().open_settings(ecad_app::settings::Section::Pages);
     h.run_steps(4);
-    let screen = h.ctx.content_rect();
-    let tab = "ecad.settings.pages.tabs.potentials";
-    assert!(screen.contains_rect(h.get_by_label(tab).rect()), "the Potentials tab is in view");
-    // Open potentials (the Checks fix) goes to that tab.
-    h.state_mut().open_settings(ecad_app::settings::Section::Standards);
-    h.run_steps(2);
+    assert!(h.query_by_label("ecad.settings.pages.tabs.potentials").is_none(), "no Potentials tab in Settings");
+    // Open potentials (the Checks fix) leaves Settings for Wiring ▸ Potentials.
     h.state_mut().open_potentials();
     h.run_steps(6);
-    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Potentials);
+    assert!(!h.state().shell.settings_open && h.state().potentials_shown(), "Wiring ▸ Potentials");
+    let screen = h.ctx.content_rect();
     let add = h.get_by_label(ADD).rect();
     assert!(screen.contains_rect(add), "Add potential at {add:?}, the window {screen:?}");
     // The table with every row is in view.
     h.get_by_label(ADD).click();
     h.run_steps(3);
-    h.get_by_label("ecad.projectsettings.potentials.new").type_text("TRY24");
+    h.get_by_label(NEW_NAME).type_text("TRY24");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);

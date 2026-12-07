@@ -59,8 +59,6 @@ pub enum Section {
     Pages,
     /// Pages and sheets on its Text styles tab.
     TextStyles,
-    /// Pages and sheets on its Potentials tab.
-    Potentials,
     AgentAccess,
     /// Appearance.
     Display,
@@ -78,7 +76,7 @@ impl Section {
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
         match self {
-            Section::TextStyles | Section::Potentials => Section::Pages,
+            Section::TextStyles => Section::Pages,
             Section::Developer => Section::Display,
             s => s,
         }
@@ -89,7 +87,7 @@ impl Section {
         match self {
             Section::Standards => tr!("settings.standards"),
             Section::Project => tr!("settings.project_info"),
-            Section::Pages | Section::TextStyles | Section::Potentials => tr!("settings.pages_and_sheets"),
+            Section::Pages | Section::TextStyles => tr!("settings.pages_and_sheets"),
             Section::AgentAccess => tr!("developer.agent_access"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
             Section::Shortcuts => tr!("settings.shortcuts"),
@@ -103,7 +101,6 @@ impl Section {
             Section::Project => tr!("settings.what_the_project_is_and_who"),
             Section::Pages => crate::text::label(pages::ABOUT),
             Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
-            Section::Potentials => tr!("settings.the_project_s_potentials_their_wire"),
             Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
@@ -117,7 +114,6 @@ impl Section {
             Section::Project => "settings.project",
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
-            Section::Potentials => "settings.potentials",
             Section::AgentAccess => "settings.agent_access",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
@@ -146,7 +142,7 @@ pub struct Settings {
     /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
     /// **New location…** opens Settings with the location row ready to type in.
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
-    /// Pages and sheets' Potentials table.
+    /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
 }
 
@@ -308,7 +304,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
-            Section::Pages | Section::TextStyles | Section::Potentials => project::pages(t, ui),
+            Section::Pages | Section::TextStyles => project::pages(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),

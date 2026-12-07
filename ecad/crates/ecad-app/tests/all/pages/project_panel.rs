@@ -296,10 +296,14 @@ pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
 
 /// The Revisions dialog, from Publish ▸ Revisions' Issue on the ribbon.
 pub(crate) fn revisions(h: &mut Harness<'static, App>) {
+    use egui_kittest::kittest::NodeT;
     h.state_mut().open_revisions_tab();
     h.run_steps(3);
-    click(h, "Issue");
-    h.run_steps(2);
+    // The ribbon's Issue (the table has an Issue column too).
+    let issue =
+        h.query_all_by_label("Issue").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the ribbon's Issue");
+    issue.click();
+    h.run_steps(5);
 }
 
 pub(crate) fn key(h: &mut Harness<'static, App>, key: Key, modifiers: Modifiers) {

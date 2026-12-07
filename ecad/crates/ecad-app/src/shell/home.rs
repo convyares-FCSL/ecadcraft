@@ -504,7 +504,7 @@ fn about_view(t: &mut App, ui: &mut egui::Ui) {
     let folder = t.in_default_folder("");
     let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string()).to_string();
     for (name, value) in [
-        (tr!("shell.home.version"), version.as_str()),
+        (tr!("publish.version"), version.as_str()),
         (tr!("settings.appearance.language"), language),
         (tr!("library.browser.standard"), tr!("shell.home.standard_iec")),
         (tr!("shell.home.projects_folder"), folder.as_str()),

@@ -213,12 +213,17 @@ fn history_shows_the_revision_branches_changes_and_versions() {
     crate::pages::project_panel::ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
     h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
-    for s in ["Section Branches", "Section Changes", "Section Versions"] {
+    for s in ["Section Branches", "Section Changes", "Section Revisions and checkpoints"] {
         assert!(h.query_by_label(s).is_some(), "{s}");
     }
     assert!(h.query_by_label("Branch main").is_some());
     assert!(h.query_all_by_label_contains("Step ").count() > 0, "the changes are listed");
+    // Mark a checkpoint is in the History card's "…" menu.
+    h.get_by_label("History card menu").click();
+    h.run_steps(3);
     assert!(h.query_by_label(ecad_app::history::panel::NAME_THIS).is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
     // Folding a section hides its rows.
     h.get_by_label("Section Changes").click();
     h.run_steps(3);

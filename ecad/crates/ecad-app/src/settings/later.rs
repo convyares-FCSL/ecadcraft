@@ -46,7 +46,7 @@ const KEY_W: f32 = 132.0;
 /// Settings ▸ Shortcuts: the keys, read only, in two columns: each key in a column of its own, then what it
 /// does.
 pub(crate) fn shortcuts(ui: &mut egui::Ui) {
-    ui.set_max_width(1100.0);
+    ui.set_max_width(ui.available_width().min(1100.0));
     card(
         ui,
         tr!("settings.later.keys"),

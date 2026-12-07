@@ -356,7 +356,7 @@ pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
         crate::settings::pages::show(t, ui);
         return;
     }
-    ui.set_max_width(900.0);
+    ui.set_max_width(ui.available_width().min(900.0));
     ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
     ui.add_space(space::S);
     body(t, ui, Popout::Settings, Part::Text);

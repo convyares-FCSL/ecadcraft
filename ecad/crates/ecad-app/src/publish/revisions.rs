@@ -136,6 +136,13 @@ impl App {
             && self.shell.state.tab() == crate::shell::Tab::Revisions
     }
 
+    /// An issued revision was opened: its pages are what it shows, so a workspace with no page goes to Draw.
+    pub(crate) fn show_opened_revision(&mut self) {
+        if !self.shell.state.workspace.shows_page(self.shell.state.tab()) {
+            self.set_workspace(crate::shell::Workspace::Draw);
+        }
+    }
+
     /// Go to Publish ▸ Revisions (leaving Settings and Home).
     pub fn open_revisions_tab(&mut self) {
         self.close_settings();
@@ -200,6 +207,9 @@ impl App {
                     let refused = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
                         &ecad_engine::pages::commands::sheets::OpenrevisionParams { rev },
                     );
+                    if refused.is_none() {
+                        self.show_opened_revision();
+                    }
                     self.shell.revisions.error = refused;
                     self.refresh_panel();
                 }
