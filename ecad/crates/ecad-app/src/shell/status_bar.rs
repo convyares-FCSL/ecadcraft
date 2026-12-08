@@ -44,6 +44,18 @@ const TICK: [egui::Vec2; 3] = [egui::vec2(-5.0, 0.0), egui::vec2(-1.5, 3.5), egu
 
 /// Accessible labels.
 pub const SAVE_STATE: &str = "Save state";
+/// What the bar says for a moment (a result with no place of its own), and for how long, s.
+const SAID: &str = "ecad.status.said";
+const SAID_FOR: f64 = 4.0;
+
+/// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
+/// own on screen (a table copied as CSV).
+pub(crate) fn say(ctx: &egui::Context, words: &str) {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), (words.to_string(), now)));
+    ecad_widgets::live::announce(ctx, words);
+}
+
 /// The issued revision open read-only (its words are its name), beside Back to current.
 pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
 /// The standard: opens Settings ▸ Standards.
@@ -437,6 +449,16 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     if back {
         t.panel_action(crate::pages::project_panel::Action::BackToCurrent);
+    }
+    // A result said for a moment.
+    let now = ui.input(|i| i.time);
+    if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
+        let end = bar::text_at(ui, status_right + space::M, y, &words, ui_type::SMALL, ecad_widgets::color(s.text_2));
+        let shown = Rect::from_min_max(pos2(status_right + space::M, rect.top()), pos2(end, rect.bottom()));
+        ui.interact(shown, egui::Id::unique(SAID).with("shown"), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((SAID_FOR - (now - at)).max(0.0)));
+        status_right = end;
     }
 
     if open_history {

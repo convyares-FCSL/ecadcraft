@@ -94,7 +94,8 @@ properties; nothing is drawn by hand.
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
-- Logos are vector drawings from a DXF, fitted to their box.
+- **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
+  vector drawings from a DXF, fitted to their box.
 
 Checks: **A value is cut in the title block**, **Title block fields this build cannot fill**, **Page
 sheet differs from its frame's; the frame wins** (with **Clear the page's sheet**).

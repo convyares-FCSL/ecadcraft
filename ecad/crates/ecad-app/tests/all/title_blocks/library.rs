@@ -116,3 +116,22 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     click(&mut h, inspector::DISCARD);
     assert!(h.state().library.tb.ask_discard);
 }
+
+/// The Logo tool places by a dragged box: a plain click on the block says so instead of doing nothing.
+#[test]
+fn a_click_with_the_logo_tool_says_to_drag_a_box() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    h.state_mut().library.tb.tool = title_blocks::Tool::Logo;
+    h.run_steps(2);
+    let centre = h.get_by_label(title_blocks::CANVAS).rect().center();
+    crate::common::click(&mut h, centre);
+    h.run_steps(3);
+    let said = h.state().library.tb.notice.clone().expect("a notice");
+    assert!(said.contains(title_blocks::Tool::Logo.label()), "{said}");
+    assert!(h.state().library.tb.dxf.is_none(), "a click opens no prompt");
+    assert!(h.query_all_by_label(&said).next().is_some(), "the notice is shown");
+}

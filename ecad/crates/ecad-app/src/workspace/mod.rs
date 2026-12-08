@@ -92,7 +92,9 @@ pub fn show(ui: &mut eframe::egui::Ui, tab: Tab, lists: Lists<'_>, writable: boo
     }
 }
 
-/// Copy `csv` to the clipboard (Checks and Devices until the shell gives Lists a save path).
+/// Copy `csv` to the clipboard and say so in the bottom bar (a table's own Export CSV).
 pub(crate) fn copy_csv(ui: &eframe::egui::Ui, csv: String) {
+    let rows = csv.lines().count().saturating_sub(1);
     ui.ctx().copy_text(csv);
+    crate::shell::status_bar::say(ui.ctx(), &ecad_text_macros::tr!("workspace.csv_copied", n = rows as u64));
 }

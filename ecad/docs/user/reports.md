@@ -56,8 +56,8 @@ Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
-project's). It is on no page. On the BOM tab, **+ Item** adds one through the command line's
-prompts; a row's right-click **Delete item** removes it. Clicking an item row says
+project's). It is on no page. On the BOM tab, **+ Item** opens the command line and adds one
+through its prompts; a row's right-click **Delete item** removes it. Clicking an item row says
 `Items are on no page.`
 
 Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.

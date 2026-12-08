@@ -95,6 +95,7 @@ fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
         item.click();
         h.run_steps(3);
     }
+    assert!(h.state().shell.state.text_panel, "the command line opens for the item's questions");
     for line in ["DIN rail 35x7.5", "2", "Metres", "", "", ""] {
         let e = h.state_mut().submit_command(line);
         assert!(e.is_none(), "{line}: {e:?}");
@@ -163,4 +164,16 @@ fn the_inspector_lists_a_devices_part_set() {
     h.run_steps(4);
     assert!(h.state().settings.inspector.parts.is_empty());
     assert!(h.query_by_label(ecad_app::inspector::PARTS).is_none());
+}
+
+/// The Parts list's own Export CSV copies the shown rows and says so (bottom bar, screen reader).
+#[test]
+fn export_csv_says_what_it_copied() {
+    let mut h = fixture(None);
+    h.get_by_label("Export CSV").click();
+    h.run_steps(3);
+    let said = ecad_widgets::live::last(&h.ctx).unwrap_or_default();
+    assert!(said.ends_with("copied to the clipboard as CSV"), "{said}");
+    let bar = h.state().shell.slots.expect("laid out").status;
+    assert!(h.query_all_by_label(&said).any(|n| bar.contains(n.rect().center())), "shown in the bottom bar");
 }

@@ -317,6 +317,10 @@ impl crate::shell::app::App {
             }
             PartsRun::Item => {
                 let refusal = self.run_line("bomitem");
+                // Its questions are asked on the command line: open it, so they are seen and answered.
+                if refusal.is_none() && self.cad.session.running.is_some() && !self.shell.state.text_panel {
+                    self.toggle_text_panel();
+                }
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.ran(refusal);
                 }

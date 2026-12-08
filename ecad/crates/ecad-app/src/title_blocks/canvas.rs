@@ -762,6 +762,10 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let tool = if read_only { Tool::Select } else { ed.tool };
     let tol = f64::from(4.0 / k);
 
+    // The Field and Logo tools place by a dragged box: a plain click says so.
+    if resp.clicked() && matches!(tool, Tool::Field | Tool::Logo) {
+        ed.notice = Some(drag_a_box(tool));
+    }
     if resp.drag_started() {
         ed.canvas.drag = match tool {
             Tool::Select => {
@@ -889,6 +893,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                     } else {
                         ed.dxf = Some(DxfAsk { logo_at: Some(r), ..DxfAsk::default() });
                     }
+                } else if released {
+                    ed.notice = Some(drag_a_box(tool));
                 }
             }
         }
@@ -955,4 +961,9 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
             acts.push(Act::Resample);
         }
     }
+}
+
+/// What a Field or Logo click without a box says.
+fn drag_a_box(tool: Tool) -> String {
+    tr!("title_blocks.canvas.drag_a_box_where_it_goes", tool = tool.label().to_string()).to_string()
 }
