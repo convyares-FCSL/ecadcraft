@@ -44,6 +44,8 @@ const TICK: [egui::Vec2; 3] = [egui::vec2(-5.0, 0.0), egui::vec2(-1.5, 3.5), egu
 
 /// Accessible labels.
 pub const SAVE_STATE: &str = "Save state";
+/// The issued revision open read-only (its words are its name), beside Back to current.
+pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
 /// The standard: opens Settings ▸ Standards.
 pub const STANDARD: &str = "Standard: IEC (built in)";
 pub(crate) const SHEET_SIZE: &str = "Sheet size";
@@ -414,7 +416,28 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         cx = bar::text_at(ui, cx + 10.0, y, &c.to_string(), ui_type::SMALL, ecad_widgets::color(s.text_2)) + space::S;
     }
     bar::text_at(ui, cx, y, &label, ui_type::SMALL, ecad_widgets::color(s.text_2));
-    let status_right = pill.right();
+    let mut status_right = pill.right();
+    // An issued revision open read-only: said in every workspace, with the way back.
+    let mut back = false;
+    if let Some(words) = t.panel.revision.clone() {
+        let x = status_right + space::M;
+        let w = bar::text_width(ui, &words, ui_type::SMALL) + 2.0 * space::M + 12.0;
+        let open = pill_at(x, w);
+        bar::pill(ui, open);
+        bar::dot(ui, pos2(open.left() + space::M + 3.0, y), 3.5, ecad_widgets::color(s.warning));
+        bar::text_at(ui, open.left() + space::M + 12.0, y, &words, ui_type::SMALL, ecad_widgets::color(s.text));
+        ui.interact(open, egui::Id::unique(REVISION_OPEN), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        let back_words = crate::text::label(crate::pages::project_panel::BACK_TO_CURRENT);
+        let b = pill_at(open.right() + space::S, bar::text_width(ui, back_words, ui_type::SMALL) + 2.0 * space::M);
+        bar::pill(ui, b);
+        back = bar::hit(ui, b.shrink(1.0), back_words, false, false, true).clicked();
+        bar::text_at(ui, b.left() + space::M, y, back_words, ui_type::SMALL, ecad_widgets::color(s.accent_text));
+        status_right = b.right();
+    }
+    if back {
+        t.panel_action(crate::pages::project_panel::Action::BackToCurrent);
+    }
 
     if open_history {
         t.set_workspace(Workspace::Draw);

@@ -30,8 +30,8 @@ buttons say `Fill in Rev, Description and Drawn first.`
   read-only.` **Issue** issues it as one step; the title block's revision box shows `B` and the
   revision list gains a row.
 - **Release Rev B…** checks, issues and writes the release folder (below).
-- **Reopen** on an issued row opens that revision read-only: a bar names it with **Back to
-  current**, and the Book shows its pages as previews.
+- **Reopen** on an issued row opens that revision read-only and shows its pages in Draw: the bottom bar
+  names it, in every workspace, with **Back to current**, and the Book shows its pages as previews.
 - An issued row's **Folder** cell has **Open** (the folder in the file manager) or **Write…** (write
   its folder again, below).
 
