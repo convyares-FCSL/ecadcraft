@@ -345,6 +345,31 @@ pub fn show(
 
 impl crate::shell::app::App {
     /// Run what the cable editor asked for, on cable `k`.
+    /// The ribbon's Remove: the core picked in Cores when the person last clicked there (the cable's offer
+    /// without it, one `cableedit`), else the cable.
+    pub fn cable_remove(&mut self, k: CableId) {
+        let Some(core) = self.dialogs.reports.as_ref().and_then(|r| r.cables.picked_core()) else {
+            self.cable_ask(k, Ask::Remove);
+            return;
+        };
+        let offer = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::commands::cables::offer_without(p.ledger.document(), k, &core))
+                .ok()
+                .flatten()
+        });
+        let refusal = match offer {
+            Some(o) => self
+                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o) })
+                .err()
+                .map(|e| e.to_string()),
+            None => Some(ecad_text_macros::tr!("cables.editor.core_cannot_be_removed", core = core.clone()).to_string()),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {

@@ -412,6 +412,10 @@ pub struct CablesView {
     /// selected cable's colours as read at a change count.
     pub view: usize,
     pub swapped: bool,
+    /// The person last clicked in Cores (not in the cables): the ribbon's Remove takes the picked core.
+    pub cores_focus: bool,
+    /// Why the picked core could not be removed, shown over the cores.
+    pub core_refusal: Option<String>,
     /// The details pane below the list (closed: a plain list).
     pub details: bool,
     colours_of: Option<(CableId, u64, Option<(CableId, (u64, u64))>)>,
@@ -450,6 +454,8 @@ impl Default for CablesView {
             copies: 0,
             view: 0,
             swapped: false,
+            cores_focus: false,
+            core_refusal: None,
             details: false,
             colours_of: None,
             edit: Default::default(),
@@ -681,6 +687,12 @@ impl CablesView {
         (keys.len(), flagged, no_length)
     }
 
+    /// The core picked in Cores, by its label, while the person last clicked there.
+    pub fn picked_core(&self) -> Option<String> {
+        let k = self.core_table.selection.cursor().or_else(|| self.core_table.selection.keys().iter().next().copied())?;
+        self.cores_focus.then(|| self.cores.rows.text(k, CoreColumn::Core.header()))
+    }
+
     /// The selected cable's core table. Returns a Not used tick asked for: the core's label and
     /// whether it is now not used.
     pub fn show_cores(&mut self, ui: &mut eframe::egui::Ui) -> Option<(String, bool)> {
@@ -690,6 +702,10 @@ impl CablesView {
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                 TableEvent::Button { key, col: UNUSED, .. } => {
                     tick = Some((self.cores.rows.text(key, CoreColumn::Core.header()), !self.cores.is_unused(key)))
+                }
+                TableEvent::Selected(_) => {
+                    self.cores_focus = true;
+                    self.core_refusal = None;
                 }
                 _ => {}
             }
@@ -780,6 +796,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                             match e {
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                TableEvent::Selected(_) => {
+                                    v.cores_focus = false;
+                                    v.core_refusal = None;
+                                }
                                 _ => {}
                             }
                         }
@@ -845,6 +865,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         v.core_table.update(&v.cores, Changed::All);
                     }
                     let pages = cores.div_ceil(per).max(1);
+                    if let Some(why) = &v.core_refusal {
+                        ecad_widgets::live::announce_new(ui.ctx(), "ecad.cables.cores", why);
+                        ecad_widgets::prim::note(ui, why, ecad_widgets::prim::Tone::Error);
+                    }
                     let h = if pages > 1 { room - PAGER_H } else { room };
                     ui.allocate_ui(egui::vec2(inside, h), |ui| {
                         ui.set_min_height(h);

@@ -323,3 +323,58 @@ fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
     assert_eq!(head(&mut h), n, "Esc writes nothing");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The ribbon's Remove takes what the person last clicked: a core picked in Cores leaves the cable's offer
+/// (the cable stays), a middle core of a counted cable is refused in words, and a cable picked in Cables goes.
+#[test]
+fn remove_takes_the_picked_core_and_keeps_the_cable() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "core");
+    ok(&mut h, r#"cablenew {"tag":"-W07","cores":"BN,BK,GY"}"#);
+    ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);
+    let (w07, w08) = {
+        let d = doc(&mut h);
+        (d.cables_tagged("-W07")[0], d.cables_tagged("-W08")[0])
+    };
+    let pick = |h: &mut H, k: CableId| {
+        let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
+        h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+        h.run_steps(6);
+    };
+    // A row by its first cell (a core's label, or a cable's tag).
+    let core_row = |h: &mut H, core: &str| {
+        let row = h
+            .query_all_by_role(Role::Row)
+            .find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(core)))
+            .unwrap_or_else(|| panic!("the core row {core}"));
+        row.click();
+        h.run_steps(4);
+    };
+    let remove = |h: &mut H| {
+        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("the ribbon's Remove").click();
+        h.run_steps(6);
+    };
+    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].properties.get("cores").cloned();
+    // A listed core: the cable stays, the core leaves its offer, in one transaction.
+    pick(&mut h, w07);
+    core_row(&mut h, "BK");
+    let before = head(&mut h);
+    remove(&mut h);
+    assert!(doc(&mut h).cables().contains_key(&w07), "the cable stays");
+    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN,GY"));
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    // A middle core of a counted cable: refused in words, nothing written.
+    pick(&mut h, w08);
+    core_row(&mut h, "2");
+    let before = head(&mut h);
+    remove(&mut h);
+    assert_eq!(head(&mut h), before, "nothing written");
+    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.is_some(), "the refusal is shown");
+    // The cable clicked last, in Cables: Remove takes the cable.
+    core_row(&mut h, "-W08");
+    remove(&mut h);
+    assert!(!doc(&mut h).cables().contains_key(&w08), "the cable goes");
+    let _ = std::fs::remove_dir_all(&dir);
+}

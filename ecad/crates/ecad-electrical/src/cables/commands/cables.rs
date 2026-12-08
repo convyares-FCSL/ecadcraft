@@ -507,6 +507,25 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     v.join(",")
 }
 
+/// The offer of cable `k` without its core `label`, as `cableedit` takes it: a listed core leaves the list
+/// (`BN,BK,GY` → `BN,GY`); of a counted offer (`4G`, `7`) only the highest-numbered core can go (`3G`).
+/// `None` when the offer cannot lose that core so (it would be empty, or a middle core of a count).
+pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Option<String> {
+    let (cores, _, text) = crate::styles::cable::offer(doc, k)?;
+    let t = text.trim();
+    let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
+    let rest = &t[digits.len()..];
+    if let Ok(n) = digits.parse::<usize>()
+        && (rest.is_empty() || rest.eq_ignore_ascii_case("G") || rest.eq_ignore_ascii_case("X"))
+    {
+        let high = cores.iter().filter_map(|c| c.parse::<usize>().ok()).max();
+        let last = label.parse::<usize>().ok().is_some_and(|l| Some(l) == high);
+        return (last && n > 1).then(|| format!("{}{}", n - 1, rest.to_ascii_uppercase()));
+    }
+    let left: Vec<&String> = cores.iter().filter(|c| c.as_str() != label).collect();
+    (left.len() + 1 == cores.len() && !left.is_empty()).then(|| left.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(","))
+}
+
 /// One item of the slash and Add to cable pickers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PickItem {

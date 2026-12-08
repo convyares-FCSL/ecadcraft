@@ -128,7 +128,10 @@ are on the ribbon.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
-5. **Remove** removes a cable that is not drawn. A drawn cable is refused with the pages it is drawn on
+5. **Remove** takes what you clicked last. A core picked in **Cores** leaves the cable's cores, the cable
+   stays: a listed core goes from the list (`BN,BK,GY` → `BN,GY`), and of a counted cable (`4G`) only the
+   last numbered core goes (`3G`); any other core is refused in words over the cores. A cable picked in
+   **Cables** is removed when it is not drawn; a drawn cable is refused with the pages it is drawn on
    (`-W01 is drawn on 2/D1. Delete it on its page.`).
 
 **Glands.** Each end's gland comes from the cable's own **Gland** box, else its cable type's gland

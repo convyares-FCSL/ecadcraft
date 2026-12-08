@@ -891,7 +891,7 @@ impl App {
                                 self.cable_ask(cable, ask);
                             }
                         }
-                        (CableRun::Remove, Some((Some(cable), _))) => self.cable_ask(cable, crate::cables::editor::Ask::Remove),
+                        (CableRun::Remove, Some((Some(cable), _))) => self.cable_remove(cable),
                         (CableRun::Swap, _) => {
                             if let Some(r) = self.dialogs.reports.as_mut() {
                                 r.cables.swapped = !r.cables.swapped;
