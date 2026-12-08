@@ -87,6 +87,7 @@
     "panels.this_location_has_no_enclosure_enclosure": "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
     "commands.ribbon.layout_tab": "Layout",
     "cables.list.no_cables_yet_add_cable": "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one.",
-    "cables.editor.core_cannot_be_removed": "Core {core} cannot be removed on its own: only the last core of a counted cable (4G) or a core of a listed one goes. Set the cable type or the cores instead."
+    "cables.editor.core_cannot_be_removed": "Core {core} cannot be removed on its own: only the last core of a counted cable (4G) or a core of a listed one goes. Set the cable type or the cores instead.",
+    "cables.editor.make_a_cable_type": "No cable types yet: make one in Settings ▸ Standards ▸ Cable types"
   }
 }

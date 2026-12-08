@@ -396,3 +396,23 @@ fn assign_never_slashes_on_a_panel_layout_page() {
     assert_eq!(h.state().panel.active, Some(page1), "the schematic page, not +CP1's layout page");
     assert!(h.state().slash_running(), "Cable slash runs");
 }
+
+/// With no cable type in the project, a cable's Properties says where one is made, and the link opens
+/// Settings ▸ Standards on the cable types.
+#[test]
+fn no_cable_type_yet_links_to_where_one_is_made() {
+    let mut h = harness(Deltas::default());
+    ok(&mut h, r#"cablenew {"tag":"-W11","cores":"3G"}"#);
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
+    let k = doc(&mut h).cables_tagged("-W11")[0];
+    let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+    h.run_steps(6);
+    let link = "No cable types yet: make one in Settings ▸ Standards ▸ Cable types";
+    h.get_by_label(link).click();
+    h.run_steps(4);
+    assert!(h.state().shell.settings_open, "Settings opens");
+    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Standards);
+    assert!(h.query_by_label("ecad.standards.catalogue.cable").is_some(), "on the cable types");
+}

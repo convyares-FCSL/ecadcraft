@@ -163,6 +163,8 @@ pub enum Ask {
     Remove,
     Assign,
     Go(PageId),
+    /// Open Settings ▸ Standards on the cable types, where a cable type is made.
+    CableTypes,
 }
 
 impl Ask {
@@ -258,6 +260,10 @@ pub fn show(
     control::row(ui, tr!("cables.editor.cable_type"), |ui| {
         Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
     });
+    // No cable type in the project yet: say where one is made.
+    if ed.copy.types.is_empty() && control::link(ui, tr!("cables.editor.make_a_cable_type")).clicked() {
+        out.push(Ask::CableTypes);
+    }
     if ti != ed.copy.type_index {
         out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
     }
@@ -396,6 +402,7 @@ impl crate::shell::app::App {
                 }
             }
             Ask::Assign => self.assign_in_drawing(k),
+            Ask::CableTypes => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
             Ask::Go(page) => {
                 let _ = self.show_page(page);
             }

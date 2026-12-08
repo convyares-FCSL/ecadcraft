@@ -119,7 +119,8 @@ every cable traditional.
 are on the ribbon.
 
 1. **Add cable** adds a new `-W` row, badge `not drawn`, selected, with its Properties open.
-2. In Properties set **Tag**, **Cable type** (which gives its cores), **Length**, **Shield**, and each
+2. In Properties set **Tag**, **Cable type** (which gives its cores; with none in the project yet, its link opens
+   **Settings ▸ Standards ▸ Cable types**, where one is made), **Length**, **Shield**, and each
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
