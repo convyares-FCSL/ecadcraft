@@ -92,7 +92,7 @@ impl App {
                     Ok(())
                 }
                 browser::Act::Place(Tile::Builtin(k)) => {
-                    self.set_workspace(Workspace::Draw);
+                    self.to_a_drawing_page();
                     self.start_pick(crate::library::search::Pick::Symbol(k))
                 }
                 browser::Act::Edit(Tile::Project(l)) => {

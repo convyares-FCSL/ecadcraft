@@ -447,8 +447,33 @@ impl App {
     }
 
     /// Place a project symbol: Draw, and Place Symbol with its key typed.
-    pub fn place_project_symbol(&mut self, key: &str) {
+    /// Draw on a page a symbol is placed on: the last page Draw showed, else the book's first; a panel layout
+    /// or a report page gives way to the book's first schematic or single-line page.
+    pub(crate) fn to_a_drawing_page(&mut self) {
+        use crate::commands::ribbon::PageType;
+        self.choose_workspace(crate::shell::Workspace::Draw);
+        if matches!(self.page_type(), PageType::Panel | PageType::Report) {
+            let first = self.project.clone().and_then(|p| {
+                p.read(&mut self.cad.session, |p, _| {
+                    let doc = p.ledger.document();
+                    doc.page_order().iter().copied().find(|pg| {
+                        matches!(doc.pages().get(pg).map(|x| &x.kind), Some(ecad_model::PageKind::Schematic))
+                            && ecad_electrical::styles::page::type_of(doc, *pg)
+                                != ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into())
+                    })
+                })
+                .ok()
+                .flatten()
+            });
+            if let Some(page) = first {
+                let _ = self.show_page(page);
+            }
+        }
         self.set_workspace(crate::shell::Workspace::Draw);
+    }
+
+    pub fn place_project_symbol(&mut self, key: &str) {
+        self.to_a_drawing_page();
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }

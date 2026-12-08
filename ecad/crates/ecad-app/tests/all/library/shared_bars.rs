@@ -335,3 +335,27 @@ fn screenshots_of_section_f() {
     shot(&h, "5.02");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Library ▸ Symbols' Place from a panel layout page: the symbol is placed in Draw on a schematic page, never on
+/// the layout page the person came from.
+#[test]
+fn place_from_the_library_goes_to_a_schematic_page() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let mut h = window(None);
+    let page1 = doc(&mut h).page_order()[0];
+    let k = h.state_mut().cad.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
+    h.state_mut().cad.run("setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
+    h.state_mut().cad.run("newpage", json!({"location": "+CP1"})).unwrap();
+    h.run_steps(4);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Panels, "the layout page is shown in Panels");
+    h.state_mut().set_workspace(Workspace::Library);
+    h.state_mut().library.browser.selected = Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil));
+    h.run_steps(3);
+    let place =
+        h.query_all_by_label("Place").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the ribbon's Place");
+    place.click();
+    h.run_steps(5);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Draw);
+    assert_eq!(h.state().panel.active, Some(page1), "on the schematic page");
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.as_str()), Some("place"), "placing the coil");
+}
