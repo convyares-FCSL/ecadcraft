@@ -73,22 +73,29 @@ impl crate::shell::app::App {
         }
     }
 
-    /// **Assign in the drawing…** for `cable`: Draw, on the first page whose
-    /// location matches its planned cabinet end, else the active page, with the slash tool started
-    /// and the cable picked.
+    /// **Assign** for `cable`: Draw, on the first schematic page whose location matches its planned cabinet
+    /// end (never a panel layout or a report page, which carry a location too), else Draw's own page, with the
+    /// slash tool started and the cable picked.
     pub fn assign_in_drawing(&mut self, cable: ecad_model::CableId) {
         let Some(p) = self.project.clone() else { return };
         let page = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let plan = cables::planned(doc, cable, Side::From, Aspect::Location)?;
             doc.page_order().iter().copied().find(|pg| {
-                let key = doc.pages().get(pg).and_then(|x| ecad_electrical::locations::designations::page_key(x, Aspect::Location));
+                let Some(x) = doc.pages().get(pg).filter(|x| matches!(x.kind, ecad_model::PageKind::Schematic)) else { return false };
+                if ecad_electrical::styles::page::type_of(doc, *pg) == ecad_model::StyleRef::Builtin(ecad_electrical::styles::page::REPORT.into()) {
+                    return false;
+                }
+                let key = ecad_electrical::locations::designations::page_key(x, Aspect::Location);
                 ecad_electrical::locations::designations::shown(doc, Aspect::Location, key.as_deref()).is_some_and(|c| c.eq_ignore_ascii_case(&plan))
             })
         });
-        self.set_workspace(crate::shell::Workspace::Draw);
-        if let Ok(Some(page)) = page {
-            let _ = self.show_page(page);
+        match page {
+            Ok(Some(page)) => {
+                let _ = self.show_page(page);
+                self.set_workspace(crate::shell::Workspace::Draw);
+            }
+            _ => self.go_to_a_drawing_page(),
         }
         // The slash tool with the cable already picked: the same `Cable` keyword the command
         // line takes; the tool says `Slash the wires of -W03 (4 cores).`

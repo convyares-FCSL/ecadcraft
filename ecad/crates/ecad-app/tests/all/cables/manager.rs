@@ -378,3 +378,21 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     assert!(!doc(&mut h).cables().contains_key(&w08), "the cable goes");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Assign for a cable planned from +CP1, whose only page with that location is its panel layout page: the slash
+/// starts in Draw on a schematic page, never on the layout page.
+#[test]
+fn assign_never_slashes_on_a_panel_layout_page() {
+    let mut h = harness(Deltas::default());
+    let page1 = doc(&mut h).page_order()[0];
+    let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [100, 100]})).unwrap();
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
+    h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
+    ok(&mut h, r#"cablenew {"tag":"-W09","cores":"3G","from":{"location":"+CP1"},"to":{"location":"+FIELD"}}"#);
+    let w09 = doc(&mut h).cables_tagged("-W09")[0];
+    h.state_mut().assign_in_drawing(w09);
+    h.run_steps(6);
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Draw);
+    assert_eq!(h.state().panel.active, Some(page1), "the schematic page, not +CP1's layout page");
+    assert!(h.state().slash_running(), "Cable slash runs");
+}
