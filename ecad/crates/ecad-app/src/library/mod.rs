@@ -449,7 +449,7 @@ impl App {
     /// Place a project symbol: Draw, and Place Symbol with its key typed.
     /// Draw on a page a symbol is placed on: the last page Draw showed, else the book's first; a panel layout
     /// or a report page gives way to the book's first schematic or single-line page.
-    pub(crate) fn to_a_drawing_page(&mut self) {
+    pub(crate) fn go_to_a_drawing_page(&mut self) {
         use crate::commands::ribbon::PageType;
         self.choose_workspace(crate::shell::Workspace::Draw);
         if matches!(self.page_type(), PageType::Panel | PageType::Report) {
@@ -473,7 +473,7 @@ impl App {
     }
 
     pub fn place_project_symbol(&mut self, key: &str) {
-        self.to_a_drawing_page();
+        self.go_to_a_drawing_page();
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
