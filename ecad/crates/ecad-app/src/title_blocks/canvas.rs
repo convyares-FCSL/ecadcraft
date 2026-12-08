@@ -104,6 +104,8 @@ pub struct CanvasState {
     pub edit_text: Option<usize>,
     /// The point a snap dot shows at.
     pub snapped: Option<(f64, f64)>,
+    /// The Line tool's first click, waiting for the second (a drag also draws a line).
+    pub line_from: Option<(f64, f64)>,
 }
 
 /// The next free place in the block's top-left for a box of `size` (its top-left corner).
@@ -750,6 +752,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         if esc {
             d.selected.clear();
             ed.canvas.drag = None;
+            ed.canvas.line_from = None;
             if ed.tool != Tool::Select {
                 ed.tool = Tool::Select;
             }
@@ -765,6 +768,20 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     // The Field and Logo tools place by a dragged box: a plain click says so.
     if resp.clicked() && matches!(tool, Tool::Field | Tool::Logo) {
         ed.notice = Some(drag_a_box(tool));
+    }
+    // The Line tool takes two clicks, as the symbol builder's does: the first sets the start, the second
+    // the end. A drag still draws one.
+    if tool != Tool::Line {
+        ed.canvas.line_from = None;
+    } else if let Some(from) = ed.canvas.line_from {
+        let to = if shift { sq } else { ortho(from, sq) };
+        line_preview(ui, &v, from, to, shift, accent);
+        if resp.clicked() && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
+            add_line(d, from, to, shift);
+            ed.canvas.line_from = None;
+        }
+    } else if resp.clicked() {
+        ed.canvas.line_from = Some(sq);
     }
     if resp.drag_started() {
         ed.canvas.drag = match tool {
@@ -861,24 +878,10 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             }
             Drag::Line { from } => {
                 let to = if shift { sq } else { ortho(from, sq) };
-                if shift {
-                    let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
-                    ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
-                } else {
-                    ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
-                }
+                line_preview(ui, &v, from, to, shift, accent);
                 if released && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
-                    if shift {
-                        d.step();
-                        let (x0, y0, x1, y1) = (from.0.min(to.0), from.1.min(to.1), from.0.max(to.0), from.1.max(to.1));
-                        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
-                            d.now.layout.items.push(BlockItem::Line { a, b, weight: LineWeight::Thin });
-                        }
-                        let n = d.now.layout.items.len();
-                        d.selected = (n - 4..n).collect();
-                    } else {
-                        d.add(BlockItem::Line { a: from, b: to, weight: LineWeight::Thin });
-                    }
+                    add_line(d, from, to, shift);
+                    ed.canvas.line_from = None;
                 }
             }
             Drag::Box { from } => {
@@ -966,4 +969,29 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
 /// What a Field or Logo click without a box says.
 fn drag_a_box(tool: Tool) -> String {
     tr!("title_blocks.canvas.drag_a_box_where_it_goes", tool = tool.label().to_string()).to_string()
+}
+
+/// The Line tool's line from `from` to `to` as it will be drawn: a rectangle with Shift.
+fn line_preview(ui: &egui::Ui, v: &View, from: (f64, f64), to: (f64, f64), shift: bool, accent: Color32) {
+    if shift {
+        let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
+        ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
+    } else {
+        ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
+    }
+}
+
+/// Add the Line tool's line from `from` to `to` (with Shift, the rectangle of four), selected, in one step.
+fn add_line(d: &mut Draft, from: (f64, f64), to: (f64, f64), shift: bool) {
+    if shift {
+        d.step();
+        let (x0, y0, x1, y1) = (from.0.min(to.0), from.1.min(to.1), from.0.max(to.0), from.1.max(to.1));
+        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
+            d.now.layout.items.push(BlockItem::Line { a, b, weight: LineWeight::Thin });
+        }
+        let n = d.now.layout.items.len();
+        d.selected = (n - 4..n).collect();
+    } else {
+        d.add(BlockItem::Line { a: from, b: to, weight: LineWeight::Thin });
+    }
 }

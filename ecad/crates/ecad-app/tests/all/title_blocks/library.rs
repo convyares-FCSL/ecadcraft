@@ -135,3 +135,27 @@ fn a_click_with_the_logo_tool_says_to_drag_a_box() {
     assert!(h.state().library.tb.dxf.is_none(), "a click opens no prompt");
     assert!(h.query_all_by_label(&said).next().is_some(), "the notice is shown");
 }
+
+/// The Line tool takes two clicks, as the symbol builder's does: the first click starts the line, the
+/// second ends it, one line added.
+#[test]
+fn the_line_tool_takes_two_clicks() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    h.state_mut().library.tb.tool = title_blocks::Tool::Line;
+    h.run_steps(2);
+    let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
+    let c = h.get_by_label(title_blocks::CANVAS).rect().center();
+    crate::common::click(&mut h, c);
+    h.run_steps(2);
+    assert!(h.state().library.tb.canvas.line_from.is_some(), "the first click starts the line");
+    crate::common::click(&mut h, c + eframe::egui::vec2(120.0, 0.0));
+    h.run_steps(3);
+    let d = h.state().library.tb.draft.clone().unwrap();
+    assert_eq!(d.now.layout.items.len(), items + 1, "the second click adds one line");
+    assert!(matches!(d.now.layout.items.last(), Some(BlockItem::Line { .. })));
+    assert!(h.state().library.tb.canvas.line_from.is_none());
+}
