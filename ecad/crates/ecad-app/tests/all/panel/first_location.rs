@@ -159,3 +159,45 @@ fn add_location_opens_the_entry_line_in_view() {
     let bottom = h.state().shell.slots.expect("laid out").status.top();
     assert!(row.min.y >= 0.0 && row.max.y <= bottom, "the entry line is in view: {row:?}, bar at {bottom}");
 }
+
+/// A panel layout page's title block shows its enclosure's location, not the project's default; and Panels'
+/// Layout page column names the page at once, without a reload.
+#[test]
+fn a_layout_page_shows_its_own_location_and_panels_names_it_at_once() {
+    use ecad_electrical::locations::designations::{self, Aspect};
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
+    h.run_steps(5);
+    let run = |h: &mut H, cmd: &str, v: serde_json::Value| {
+        let r = h.state_mut().cad.run(cmd, v).unwrap();
+        h.run_steps(3);
+        r
+    };
+    run(&mut h, "designationadd", serde_json::json!({"aspect": "location", "code": "+CP1"}));
+    run(&mut h, "projectprops", serde_json::json!({"location": "+CP1"}));
+    let k = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}));
+    run(&mut h, "setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+FIELD"}));
+    // Panels ▸ Panels open first, so its copy is there before the page is made.
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
+    h.run_steps(4);
+    let page = run(&mut h, "newpage", serde_json::json!({"location": "+FIELD"}))["page"].as_str().unwrap().to_string();
+    let page = ecad_model::PageId::parse(&page).unwrap();
+    let d = doc(&mut h);
+    let shown = designations::shown_text(&d, Aspect::Location, designations::inherited_key(&d, page, Aspect::Location).as_deref());
+    assert_eq!(shown, "+FIELD", "the layout page's title block location");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
+    h.run_steps(4);
+    let number = h.state().shell.panels.layout_page_of("+FIELD");
+    assert!(number.as_deref().is_some_and(|n| !n.is_empty()), "the Layout page column names the page: {number:?}");
+}

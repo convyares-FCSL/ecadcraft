@@ -267,6 +267,11 @@ fn face_word(f: Face) -> &'static str {
 
 impl PanelsView {
     /// The picked row.
+    /// The Layout page column of location `code`'s row: its layout page's number, when it has one.
+    pub fn layout_page_of(&self, code: &str) -> Option<String> {
+        self.enclosures.rows.iter().find(|r| r.code == code).and_then(|r| r.page.as_ref().map(|p| p.1.clone()))
+    }
+
     pub(crate) fn picked(&self) -> Option<&Row> {
         let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
         self.enclosures.rows.get(k)
@@ -580,12 +585,13 @@ impl App {
             .as_ref()
             .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, u / 100.0))).collect())
             .unwrap_or_default();
-        let numbers: std::collections::BTreeMap<PageId, String> = self.panel.rows().iter().map(|r| (r.id, r.number.clone())).collect();
         let mut view = std::mem::take(&mut self.shell.panels);
         let _ = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             if rows_changed {
-                view.read_rows(doc, &|e| heat.get(&e).copied(), &|pg| numbers.get(&pg).cloned().unwrap_or_default());
+                // Page numbers from the document itself: a page made by this change is numbered at once.
+                let book = ecad_model::document::book::Book::of(doc);
+                view.read_rows(doc, &|e| heat.get(&e).copied(), &|pg| book.number(doc, pg));
                 view.table.update(&view.enclosures, Changed::All);
                 // The first enclosure is picked when nothing is.
                 if view.picked().is_none()
