@@ -1,4 +1,4 @@
-//! The owner's look checks: the shell on the demo project in both themes, at 1920 × 1080 and
+//! Look checks: the shell on the demo project in both themes, at 1920 × 1080 and
 //! 1536 × 864, and in German, with the workspace switcher and a group's list open. Written to
 //! `$ECAD_TESTER_SHOTS` when it names a folder and a wgpu adapter exists; nothing is asserted about the
 //! pictures.

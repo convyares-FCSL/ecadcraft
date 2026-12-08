@@ -171,7 +171,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             let mut rest: Vec<String> = Vec::new();
             if let Some(v) = view.as_ref().filter(|v| v.live()) {
                 rest.extend(writes.clone());
-                rest.push(format!("{} {}", crate::text::label("since"), status::clock_short(v.since_ms)));
+                rest.push(format!("{} {}", tr!("agent.panel.since_2"), status::clock_short(v.since_ms)));
                 if v.others > 0 {
                     rest.push(format!("{} {}", tr!("agent.panel.also_reading"), tr!("agent.panel.n_agent", n = v.others as u64)));
                 }
@@ -223,8 +223,8 @@ fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<
     let now = controls::CARD_MODES.iter().position(|m| *m == shown).unwrap_or(0);
     let mut i = now;
     // On a line of its own: beside a label the two words do not fit the panel.
-    prim::caption(ui, crate::text::label("An agent may"));
-    prim::Segmented::new(&mut i, &[crate::text::label("Read only"), crate::text::label("Read and change")]).name(MAY).show(ui);
+    prim::caption(ui, tr!("agent.panel.an_agent_may"));
+    prim::Segmented::new(&mut i, &[tr!("agent.mode.read_only"), tr!("agent.mode.read_and_change")]).name(MAY).show(ui);
     if i != now
         && let Some(mode) = controls::CARD_MODES.get(i).copied()
     {
@@ -407,8 +407,8 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
     }
     // An agent on its own branch, reviewed and merged, is placed and not built: it changes the project itself.
     ui.horizontal_wrapped(|ui| {
-        ui.add(prim::Button::new(crate::text::label("Review")).small().disabled(crate::text::label(BRANCH_LATER)));
-        ui.add(prim::Button::new(crate::text::label("Merge into main")).small().disabled(crate::text::label(BRANCH_LATER)));
+        ui.add(prim::Button::new(tr!("agent.panel.review")).small().disabled(crate::text::label(BRANCH_LATER)));
+        ui.add(prim::Button::new(tr!("agent.panel.merge_into_main")).small().disabled(crate::text::label(BRANCH_LATER)));
     });
 }
 

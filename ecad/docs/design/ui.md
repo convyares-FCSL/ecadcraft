@@ -13,8 +13,7 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   only until you start drawing.
 - **The suite's shell.** The title bar is for the project and the app; under it the ribbon (the workspace tile,
   the workspace's tabs, its tools in captioned groups) floats over the backdrop, and on a page over the
-  canvas, which runs up to the title bar. The bottom bar is for status, pages and the view. (This replaces
-  "one bar at each edge" and the tool strip, owner decision for 0.2.6.)
+  canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
 - **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Output: Publish; Library), each with its own ribbon tabs and every one
   ending with View. The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other

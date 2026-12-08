@@ -132,7 +132,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
             );
             ui.add_space(space::L);
-            crate::settings::folding_card(ui, tr!("settings.project.people_and_approval"), crate::text::label("comes later"), |ui| {
+            crate::settings::folding_card(ui, tr!("settings.project.people_and_approval"), tr!("settings.project.comes_later"), |ui| {
                 later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
                 later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
                 later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
@@ -163,14 +163,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         egui::RichText::new(format!(
                             "{} {} \u{b7} {} {}",
                             n(ecad_electrical::locations::designations::Aspect::Location),
-                            crate::text::label("locations"),
+                            tr!("devices.structure.locations"),
                             n(ecad_electrical::locations::designations::Aspect::Function),
-                            crate::text::label("functions")
+                            tr!("devices.structure.functions_2")
                         ))
                         .small()
                         .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
                     );
-                    if ui.add(ecad_widgets::prim::Button::new(crate::text::label("Open Devices \u{25b8} Structure")).small()).clicked() {
+                    if ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.open_devices_structure")).small()).clicked() {
                         to_structure = true;
                     }
                 },

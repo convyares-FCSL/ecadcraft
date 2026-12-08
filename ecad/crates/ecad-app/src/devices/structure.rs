@@ -21,7 +21,7 @@ use eframe::egui::{self, Rect};
 use crate::commands::ribbon::StructureRun;
 use crate::reports::report::DASH;
 use crate::shell::app::App;
-use crate::text::label;
+use crate::shell::ribbon::Greyed;
 use crate::workspace::panels::Stack;
 
 const CODE: ColumnId = ColumnId(0);
@@ -69,8 +69,8 @@ impl TableSource for List {
             PAGES => Cell::Number(r.pages as f64, ""),
             ENCLOSURE => h.map_or_else(dash, |h| Cell::Read { text: h.size.clone(), go: false }),
             LAYOUT => h.and_then(|h| h.page.as_ref()).map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
-            USED if r.default => Cell::Badge(label("Default").into(), ecad_widgets::prim::Tone::Neutral),
-            USED if r.unused => Cell::Badge(label("Not used").into(), ecad_widgets::prim::Tone::Warning),
+            USED if r.default => Cell::Badge(ecad_text_macros::tr!("devices.structure.default").into(), ecad_widgets::prim::Tone::Neutral),
+            USED if r.unused => Cell::Badge(ecad_text_macros::tr!("cables.list.not_used").into(), ecad_widgets::prim::Tone::Warning),
             USED => Cell::Read { text: r.uses.clone(), go: false },
             _ => Cell::Empty,
         }
@@ -109,35 +109,35 @@ const ASPECTS: [Aspect; 2] = [Aspect::Location, Aspect::Function];
 
 impl Default for StructureView {
     fn default() -> Self {
-        let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, label(title), Width::Initial(w));
-        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, label(title), w);
+        let set = |id: ColumnId, title: &'static str, w: f32| Column::set(id.0, title, Width::Initial(w));
+        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
         let mut locations = Table::new("ecad.structure.locations", "locations");
         locations.toolbar = false;
-        locations.empty = "No locations yet. Add one, or give a device a location.";
+        locations.empty = ecad_text_macros::tr!("devices.structure.no_locations_yet_add_one_or");
         let mut functions = Table::new("ecad.structure.functions", "functions");
         functions.toolbar = false;
-        functions.empty = "No functions yet. Add one, or give a device a function.";
+        functions.empty = ecad_text_macros::tr!("devices.structure.no_functions_yet_add_one_or");
         Self {
             lists: [
                 List {
                     cols: vec![
-                        set(CODE, "Code", 110.0),
-                        set(DESCRIPTION, "Description", 160.0),
-                        read(DEVICES, "Devices", Width::Initial(70.0)),
-                        read(PAGES, "Pages", Width::Initial(60.0)),
-                        read(ENCLOSURE, "Enclosure", Width::Initial(130.0)),
-                        read(LAYOUT, "Layout page", Width::Initial(90.0)),
-                        read(USED, "Used by", Width::Remainder),
+                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 160.0),
+                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(70.0)),
+                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(60.0)),
+                        read(ENCLOSURE, ecad_text_macros::tr!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
+                        read(LAYOUT, ecad_text_macros::tr!("devices.structure.layout_page"), Width::Initial(90.0)),
+                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
                 List {
                     cols: vec![
-                        set(CODE, "Code", 110.0),
-                        set(DESCRIPTION, "Description", 220.0),
-                        read(DEVICES, "Devices", Width::Initial(80.0)),
-                        read(PAGES, "Pages", Width::Initial(70.0)),
-                        read(USED, "Used by", Width::Remainder),
+                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 220.0),
+                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(80.0)),
+                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(70.0)),
+                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
@@ -211,32 +211,34 @@ impl App {
     }
 
     /// Whether a Structure ribbon button can run now, and why not.
-    pub(crate) fn structure_run_enabled(&mut self, run: StructureRun) -> Result<(), String> {
+    pub(crate) fn structure_run_enabled(&mut self, run: StructureRun) -> Result<(), Greyed> {
         if !self.project_open() {
-            return Err(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string());
+            return Err(Greyed::from(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string()));
         }
         if !self.writable() {
-            return Err(label(crate::commands::actions::READ_ONLY).to_string());
+            return Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()));
         }
         let v = &self.shell.structure;
-        let pick = || Err(label("Pick a location or a function first.").to_string());
+        let pick = || Err(Greyed::from(ecad_text_macros::tr!("devices.structure.pick_a_location_or_a_function").to_string()));
         match run {
             StructureRun::AddLocation | StructureRun::AddFunction => Ok(()),
             StructureRun::Remove => match v.picked() {
                 None => pick(),
-                Some((_, r)) if !r.unused => Err(format!("{} {}", label("Still used by"), r.uses)),
+                Some((_, r)) if !r.unused => Err(Greyed::from(format!("{} {}", ecad_text_macros::tr!("devices.structure.still_used_by"), r.uses))),
                 Some(_) => Ok(()),
             },
             StructureRun::Merge => match v.picked() {
                 None => pick(),
-                Some(_) if v.lists[v.focus].rows.len() < 2 => Err(label("There is no other entry to merge it into.").to_string()),
+                Some(_) if v.lists[v.focus].rows.len() < 2 => {
+                    Err(Greyed::from(ecad_text_macros::tr!("devices.structure.there_is_no_other_entry_to").to_string()))
+                }
                 Some(_) => Ok(()),
             },
             StructureRun::RemoveUnused => {
                 if v.lists[v.focus].rows.iter().any(|r| r.unused) {
                     Ok(())
                 } else {
-                    Err(label("Every entry is used.").to_string())
+                    Err(Greyed::from(ecad_text_macros::tr!("devices.structure.every_entry_is_used").to_string()))
                 }
             }
         }
@@ -340,12 +342,16 @@ impl App {
                     ui.set_width(inside);
                     ui.set_min_height(room);
                     let (title, noun) = match a {
-                        Aspect::Location => (label("Locations"), label("locations")),
-                        Aspect::Function => (label("Functions"), label("functions")),
+                        Aspect::Location => {
+                            (ecad_text_macros::tr!("reports.headers.locations"), ecad_text_macros::tr!("devices.structure.locations"))
+                        }
+                        Aspect::Function => {
+                            (ecad_text_macros::tr!("devices.structure.functions"), ecad_text_macros::tr!("devices.structure.functions_2"))
+                        }
                     };
                     let unused = v.lists[i].rows.iter().filter(|r| r.unused).count();
                     let summary = if unused > 0 {
-                        format!("{} {noun} \u{b7} {unused} {}", v.lists[i].rows.len(), label("not used"))
+                        format!("{} {noun} \u{b7} {unused} {}", v.lists[i].rows.len(), ecad_text_macros::tr!("cables.list.not_used_2"))
                     } else {
                         format!("{} {noun}", v.lists[i].rows.len())
                     };
@@ -356,10 +362,17 @@ impl App {
                     let mut done = false;
                     if let Some(typing) = v.typing.as_mut().filter(|t| matches!(t, Typing::Add(x, _) | Typing::Merge(x, ..) if *x == a)) {
                         let (words, buf) = match typing {
-                            Typing::Add(_, buf) => (label("New code, then Enter").to_string(), buf),
+                            Typing::Add(_, buf) => (ecad_text_macros::tr!("devices.structure.new_code_then_enter").to_string(), buf),
                             Typing::Merge(_, key, buf) => {
                                 let from = v.lists[i].rows.iter().find(|r| r.key == *key).map_or_else(String::new, |r| r.code.clone());
-                                (format!("{} {from} {}", label("Merge"), label("into the code typed here, then Enter")), buf)
+                                (
+                                    format!(
+                                        "{} {from} {}",
+                                        ecad_text_macros::tr!("agent.busy.merge"),
+                                        ecad_text_macros::tr!("devices.structure.into_the_code_typed_here_then")
+                                    ),
+                                    buf,
+                                )
                             }
                         };
                         ui.horizontal(|ui| {
@@ -443,16 +456,16 @@ impl App {
         let v = &self.shell.structure;
         let (a, r) = v.picked()?;
         let kind = match a {
-            Aspect::Location => label("Location"),
-            Aspect::Function => label("Function"),
+            Aspect::Location => ecad_text_macros::tr!("cables.editor.location"),
+            Aspect::Function => ecad_text_macros::tr!("cables.editor.function"),
         };
-        let devices = format!("{} {}", r.devices, label("devices"));
+        let devices = format!("{} {}", r.devices, ecad_text_macros::tr!("devices.structure.devices"));
         let mut sections = vec![Section {
             title: ecad_text_macros::tr!("cables.editor.identity"),
             hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
             props: vec![
-                set(label("Code"), r.code.clone(), "").bold(),
-                set(label("Description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
+                set(ecad_text_macros::tr!("settings.designations.code"), r.code.clone(), "").bold(),
+                set(ecad_text_macros::tr!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
             ],
             ..Section::default()
         }];
@@ -460,15 +473,18 @@ impl App {
         if a == Aspect::Location {
             sections.push(Section {
                 title: ecad_text_macros::tr!("inspector.panel_page.enclosure"),
-                hint: housing.map_or_else(|| label("none").to_string(), |h| h.size.clone()),
+                hint: housing.map_or_else(|| ecad_text_macros::tr!("properties.none").to_string(), |h| h.size.clone()),
                 props: match housing {
                     Some(h) => vec![
-                        read(label("Size"), format!("{} mm", h.size)),
-                        read(label("Layout page"), h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone())),
+                        read(ecad_text_macros::tr!("cables.list.size"), format!("{} mm", h.size)),
+                        read(
+                            ecad_text_macros::tr!("devices.structure.layout_page"),
+                            h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone()),
+                        ),
                     ],
                     None => Vec::new(),
                 },
-                note: housing.is_none().then_some(label("No enclosure. Panels \u{25b8} Panels gives this location one.")),
+                note: housing.is_none().then_some(ecad_text_macros::tr!("devices.structure.no_enclosure_panels_panels_gives_this")),
                 ..Section::default()
             });
         }
@@ -484,17 +500,22 @@ impl App {
             .collect();
         tags.sort_by(|x, y| ecad_widgets::table::natural_cmp(x, y));
         sections.push(Section {
-            title: label("Holds"),
+            title: ecad_text_macros::tr!("terminal_strips.strips.holds"),
             hint: devices.clone(),
             lines: tags.into_iter().map(|t| (t, String::new())).collect(),
-            props: vec![read(label("Pages"), r.pages.to_string()), read(label("Location boxes"), r.boxes.to_string())],
+            props: vec![
+                read(ecad_text_macros::tr!("developer.debugger.pages"), r.pages.to_string()),
+                read(ecad_text_macros::tr!("devices.structure.location_boxes"), r.boxes.to_string()),
+            ],
             ..Section::default()
         });
         Some(Detail {
             group: true,
             title: r.code.clone(),
             subtitle: kind_line(kind, &[r.description.as_deref().unwrap_or(""), &devices]),
-            go: housing.and_then(|h| h.page.as_ref()).map(|(pg, _)| (label("Layout").to_string(), Go::Place(*pg, ecad_model::Pt::default()))),
+            go: housing
+                .and_then(|h| h.page.as_ref())
+                .map(|(pg, _)| (ecad_text_macros::tr!("reports.detail.layout").to_string(), Go::Place(*pg, ecad_model::Pt::default()))),
             sections,
             ..Detail::default()
         })

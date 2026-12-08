@@ -272,13 +272,13 @@ pub enum PageType {
 }
 
 impl PageType {
-    /// Draw's first tab's name on this page type.
+    /// Draw's first tab's name on this page type, in the language shown.
     pub fn tab_label(self) -> &'static str {
         match self {
-            PageType::Schematic => "Schematic",
-            PageType::SingleLine => "Single-line",
-            PageType::Report => "Report",
-            PageType::Panel => "Layout",
+            PageType::Schematic => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
+            PageType::SingleLine => ecad_text_macros::tr!("page_types.single_line"),
+            PageType::Report => ecad_text_macros::tr!("reports.list.report"),
+            PageType::Panel => ecad_text_macros::tr!("commands.ribbon.layout_tab"),
         }
     }
 }

@@ -424,6 +424,9 @@ pub(crate) fn in_rect<R>(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOn
     .inner
 }
 
+/// A folding card's chevron.
+const FOLD_CHEVRON: f32 = 12.0;
+
 /// A card that starts folded: its title row alone, with `note` at its right, until it is clicked open. For a
 /// block that is placed and not built yet, so it takes a row and not a third of the screen.
 pub(crate) fn folding_card(ui: &mut egui::Ui, title: &str, note: &str, add: impl FnOnce(&mut egui::Ui)) {
@@ -444,7 +447,7 @@ pub(crate) fn folding_card(ui: &mut egui::Ui, title: &str, note: &str, add: impl
             let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
             ecad_widgets::icons::paint(
                 ui.painter(),
-                Rect::from_center_size(pos2(row.left() + space::L + 6.0, row.center().y), egui::Vec2::splat(12.0)),
+                Rect::from_center_size(pos2(row.left() + space::L + FOLD_CHEVRON / 2.0, row.center().y), egui::Vec2::splat(FOLD_CHEVRON)),
                 icon,
                 ecad_widgets::color(s.text_2),
             );

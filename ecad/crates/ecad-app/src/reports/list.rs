@@ -14,6 +14,7 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, W
 use eframe::egui;
 
 use crate::reports::panel::Tab;
+use crate::shell::ribbon::Greyed;
 
 /// One report: its name, what it reads, how it is grouped and sorted, what else it exports, and
 /// the Reports tab that previews it (`None`: the PLC tab is its preview).
@@ -167,7 +168,7 @@ pub struct PartsTable {
 impl Default for PartsTable {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.parts_list", "parts");
-        table.empty = "No parts yet. A device with a part number, or an item, shows here.";
+        table.empty = tr!("reports.list.no_parts_yet_a_device_with");
         Self { source: PartsSource::default(), table, seen: None }
     }
 }
@@ -282,13 +283,13 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
 
 impl crate::shell::app::App {
     /// Whether a Parts list ribbon button can run now, and why not.
-    pub(crate) fn parts_run_enabled(&mut self, run: crate::commands::ribbon::PartsRun) -> Result<(), String> {
+    pub(crate) fn parts_run_enabled(&mut self, run: crate::commands::ribbon::PartsRun) -> Result<(), Greyed> {
         use crate::commands::ribbon::PartsRun;
         if !self.project_open() || self.dialogs.reports.is_none() {
-            return Err(tr!("shell.ribbon.open_a_project").to_string());
+            return Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string()));
         }
         match run {
-            PartsRun::Item if !self.writable() => Err(crate::text::label(crate::commands::actions::READ_ONLY).to_string()),
+            PartsRun::Item if !self.writable() => Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string())),
             _ => Ok(()),
         }
     }

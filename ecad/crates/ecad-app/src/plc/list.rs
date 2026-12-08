@@ -109,7 +109,7 @@ impl NetSource {
     fn set(&mut self, rows: Vec<NodeRow>) -> bool {
         if self.cols.is_empty() {
             self.cols = vec![
-                Column::read(NET_NODE.0, crate::text::label("Node"), Width::Initial(96.0)),
+                Column::read(NET_NODE.0, tr!("shell.ribbon.node"), Width::Initial(96.0)),
                 Column::read(NET_KIND.0, tr!("cables.editor.type"), Width::Initial(96.0)),
                 Column::read(NET_PLACE.0, tr!("cables.editor.location"), Width::Initial(160.0)),
                 Column::read(NET_NETWORK.0, tr!("page_types.network"), Width::Initial(160.0)),
@@ -374,8 +374,8 @@ impl TableSource for IoSource {
             TAG if r.tag.is_none() && self.is_free(key) => Cell::read(FREE),
             TAG => input(r.tag.clone().unwrap_or_default()),
             // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
-            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| matches!(s, "on" | "off")) => {
-                Cell::Check(r.safe_shown().is_some_and(|(s, _)| s == "on"))
+            SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s).is_some()) => {
+                Cell::Check(r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true)))
             }
             SAFE => match r.safe_shown() {
                 Some((s, _)) => input(signals::safe_words(s)),
@@ -691,14 +691,14 @@ impl Default for IoView {
             folded: [false; 5],
             two_rows: false,
             net: NetSource::default(),
-            net_table: Table::new("ecad.plc.network", "Network"),
+            net_table: Table::new("ecad.plc.network", ecad_text_macros::tr!("page_types.network")),
             focus: Focus::default(),
             slot_info: None,
             node_net: Default::default(),
             order: [NODE, SLOTS, CHANNELS],
             net_order: [TOPOLOGY, NODES_TABLE],
             heights: [0.0; 5],
-            rects: [eframe::egui::Rect::NOTHING; 5],
+            rects: [eframe::egui::Rect::ZERO; 5],
             remembered: false,
             panel_drag: None,
         }
@@ -1402,12 +1402,12 @@ impl IoView {
                         }
                         ui.separator();
                     }
-                    if ui.add_enabled(at > 0, egui::Button::new(crate::text::label("Move up"))).clicked() {
+                    if ui.add_enabled(at > 0, egui::Button::new(tr!("shell.ribbon.move_up"))).clicked() {
                         group.swap(at, at - 1);
                         self.set_group(panel, &group);
                         ui.close();
                     }
-                    if ui.add_enabled(at + 1 < group.len(), egui::Button::new(crate::text::label("Move down"))).clicked() {
+                    if ui.add_enabled(at + 1 < group.len(), egui::Button::new(tr!("shell.ribbon.move_down"))).clicked() {
                         group.swap(at, at + 1);
                         self.set_group(panel, &group);
                         ui.close();
@@ -1441,7 +1441,7 @@ impl IoView {
 
     /// Node: the nodes to choose from, and one more to add.
     fn node_panel(&mut self, ui: &mut eframe::egui::Ui, out: &mut Vec<ListAction>) {
-        if !self.panel_head(ui, NODE, crate::text::label("Node"), "", "") {
+        if !self.panel_head(ui, NODE, tr!("shell.ribbon.node"), "", "") {
             return;
         }
         let add = strip::Pick { name: ADD_NODE.into(), title: tr!("plc.list.add_a_node").into(), ..strip::Pick::default() };
@@ -1629,7 +1629,7 @@ impl IoView {
                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                 // Safe ticked or cleared.
                 TableEvent::Button { key, col, .. } if col == SAFE => {
-                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| s == "on");
+                    let on = self.source.row(key).and_then(|r| r.safe_shown()).is_some_and(|(s, _)| ecad_model::naming::words::flag(s) == Some(true));
                     if self.source.writable
                         && let Some(line) = self.source.row(key).and_then(|r| edit_line(r, SAFE, if on { "off" } else { "on" }))
                     {

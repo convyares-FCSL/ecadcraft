@@ -352,7 +352,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
         ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
     }
-    w::row(ui, crate::text::label("Node"), |ui| {
+    w::row(ui, tr!("shell.ribbon.node"), |ui| {
         let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
         let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
         let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));

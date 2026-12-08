@@ -12,7 +12,6 @@ use eframe::egui::{self, Rect};
 
 use crate::reports::report::DASH;
 use crate::shell::app::App;
-use crate::text::label;
 use crate::workspace::panels::Stack;
 
 const MAKER: ColumnId = ColumnId(0);
@@ -79,17 +78,17 @@ impl Default for PartsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.library.parts", "parts");
         table.toolbar = false;
-        table.empty = "No device of this project has a part number yet. Type one in its Properties, under Parts (BOM).";
-        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, label(title), w);
+        table.empty = ecad_text_macros::tr!("library.parts.no_device_of_this_project_has");
+        let read = |id: ColumnId, title: &'static str, w: Width| Column::read(id.0, title, w);
         Self {
             source: Parts {
                 cols: vec![
-                    read(MAKER, "Manufacturer", Width::Initial(180.0)),
-                    read(NUMBER, "Part number", Width::Initial(200.0)),
-                    read(DESCRIPTION, "Description", Width::Initial(320.0)),
-                    read(QTY, "Used", Width::Initial(70.0)),
-                    read(SIZE, "Size", Width::Initial(130.0)),
-                    read(USED_BY, "Used by", Width::Remainder),
+                    read(MAKER, ecad_text_macros::tr!("workspace.detail.manufacturer"), Width::Initial(180.0)),
+                    read(NUMBER, ecad_text_macros::tr!("cables.editor.part_number"), Width::Initial(200.0)),
+                    read(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), Width::Initial(320.0)),
+                    read(QTY, ecad_text_macros::tr!("reports.headers.used"), Width::Initial(70.0)),
+                    read(SIZE, ecad_text_macros::tr!("cables.list.size"), Width::Initial(130.0)),
+                    read(USED_BY, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
                 ],
                 ..Parts::default()
             },
@@ -185,29 +184,35 @@ impl App {
                 ui.set_min_height(room);
                 let n = v.source.rows.len();
                 let summary = if v.without > 0 {
-                    format!("{n} {} \u{b7} {} {}", label("parts"), v.without, label("devices with no part number"))
+                    format!(
+                        "{n} {} \u{b7} {} {}",
+                        ecad_text_macros::tr!("library.parts.parts"),
+                        v.without,
+                        ecad_text_macros::tr!("library.parts.devices_with_no_part_number")
+                    )
                 } else {
-                    format!("{n} {}", label("parts"))
+                    format!("{n} {}", ecad_text_macros::tr!("library.parts.parts"))
                 };
-                if !v.stack.head(ui, 0, label("Parts used in this project"), "", &summary) {
+                if !v.stack.head(ui, 0, ecad_text_macros::tr!("library.parts.parts_used_in_this_project"), "", &summary) {
                     return;
                 }
                 // Not a catalogue yet: say so where it cannot be missed.
-                egui::Frame::new().fill(ecad_widgets::color(s.raised)).inner_margin(space::M).corner_radius(ecad_widgets::tokens::radius::CARD).show(ui, |ui| {
-                    ui.set_width(inside - 2.0 * space::M);
-                    ui.label(
-                        egui::RichText::new(label("Work in progress: the part catalogue comes later."))
-                            .font(crate::shell::bar::font(ui, ui_type::BODY_EMPHASIS))
-                            .color(ecad_widgets::color(s.warning)),
-                    );
-                    ui.label(
-                        egui::RichText::new(label(
-                            "Until then this lists the parts the project's devices and enclosures name. A part is typed on its device, in Properties under Parts (BOM); nothing is made or changed here.",
-                        ))
-                        .font(crate::shell::bar::font(ui, ui_type::SMALL))
-                        .color(ecad_widgets::color(s.text_2)),
-                    );
-                });
+                egui::Frame::new().fill(ecad_widgets::color(s.raised)).inner_margin(space::M).corner_radius(ecad_widgets::tokens::radius::CARD).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(inside - 2.0 * space::M);
+                        ui.label(
+                            egui::RichText::new(ecad_text_macros::tr!("library.parts.work_in_progress_the_part_catalogue"))
+                                .font(crate::shell::bar::font(ui, ui_type::BODY_EMPHASIS))
+                                .color(ecad_widgets::color(s.warning)),
+                        );
+                        ui.label(
+                            egui::RichText::new(ecad_text_macros::tr!("library.parts.until_then_this_lists_the_parts"))
+                                .font(crate::shell::bar::font(ui, ui_type::SMALL))
+                                .color(ecad_widgets::color(s.text_2)),
+                        );
+                    },
+                );
                 ui.add_space(space::M);
                 let h = ui.available_height().max(4.0 * ecad_widgets::tokens::size::ROW_TABLE);
                 ui.allocate_ui(egui::vec2(inside, h), |ui| {
@@ -228,25 +233,26 @@ impl App {
         let s = ecad_widgets::SHELL;
         let Some(p) = self.shell.lib_parts.picked().cloned() else {
             ui.add_space(space::L);
-            ui.label(egui::RichText::new(label(crate::workspace::detail::NOTHING)).small().color(ecad_widgets::color(s.text_3)));
+            ui.label(egui::RichText::new(crate::text::label(crate::workspace::detail::NOTHING)).small().color(ecad_widgets::color(s.text_3)));
             return;
         };
         ui.label(egui::RichText::new(&p.number).font(crate::shell::bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(s.text)));
         ui.label(
-            egui::RichText::new(kind_line(label("Part"), &[&p.maker, &p.description]))
+            egui::RichText::new(kind_line(ecad_text_macros::tr!("cables.editor.part"), &[&p.maker, &p.description]))
                 .font(crate::shell::bar::font(ui, ui_type::SMALL))
                 .color(ecad_widgets::color(s.text_2)),
         );
         ui.add_space(space::M);
         if section_head(ui, egui::Id::unique("library.parts.identity"), ecad_text_macros::tr!("cables.editor.identity"), "") {
             let dash = |t: &str| if t.is_empty() { DASH.to_string() } else { t.to_string() };
-            prop_row(ui, &read(label("Manufacturer"), dash(&p.maker)));
-            prop_row(ui, &read(label("Part number"), p.number.clone()));
-            prop_row(ui, &read(label("Description"), dash(&p.description)));
-            prop_row(ui, &read(label("Size"), dash(&p.size)));
+            prop_row(ui, &read(ecad_text_macros::tr!("workspace.detail.manufacturer"), dash(&p.maker)));
+            prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.part_number"), p.number.clone()));
+            prop_row(ui, &read(ecad_text_macros::tr!("cables.editor.description"), dash(&p.description)));
+            prop_row(ui, &read(ecad_text_macros::tr!("cables.list.size"), dash(&p.size)));
         }
         ui.add_space(space::S);
-        if section_head(ui, egui::Id::unique("library.parts.used"), label("Used in this project"), &p.qty.to_string()) {
+        if section_head(ui, egui::Id::unique("library.parts.used"), ecad_text_macros::tr!("library.browser.used_in_this_project"), &p.qty.to_string())
+        {
             for who in &p.used_by {
                 ui.label(egui::RichText::new(who).color(ecad_widgets::color(s.text)));
             }

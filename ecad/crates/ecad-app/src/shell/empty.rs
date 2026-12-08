@@ -19,12 +19,16 @@ pub(crate) fn words(w: Workspace, tab: Tab) -> (&'static str, &'static str) {
     }
 }
 
+/// The empty states' card heights: a tab not built yet, and Panels ▸ Layout with no layout page.
+const NOT_BUILT_H: f32 = 132.0;
+const NO_PAGE_H: f32 = 112.0;
+
 /// Draw the empty state of `tab` in `w` over `rect`.
 pub(crate) fn not_built(ui: &mut egui::Ui, rect: Rect, w: Workspace, tab: Tab) {
     let s = ecad_widgets::SHELL;
     crate::shell::fill(ui, rect, s.backdrop);
     let (what, why) = words(w, tab);
-    let card = Rect::from_center_size(rect.center(), vec2(size::DIALOG_S.min(rect.width() - 2.0 * space::XL).max(0.0), 132.0));
+    let card = Rect::from_center_size(rect.center(), vec2(size::DIALOG_S.min(rect.width() - 2.0 * space::XL).max(0.0), NOT_BUILT_H));
     ui.painter().rect(
         card,
         ecad_widgets::style::corner(ecad_widgets::tokens::radius::CARD),
@@ -61,7 +65,7 @@ pub(crate) fn not_built(ui: &mut egui::Ui, rect: Rect, w: Workspace, tab: Tab) {
 pub(crate) fn no_panel_page(ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     crate::shell::fill(ui, rect, s.backdrop);
-    let card = Rect::from_center_size(rect.center(), vec2(size::DIALOG_S.min(rect.width() - 2.0 * space::XL).max(0.0), 112.0));
+    let card = Rect::from_center_size(rect.center(), vec2(size::DIALOG_S.min(rect.width() - 2.0 * space::XL).max(0.0), NO_PAGE_H));
     ui.painter().rect(
         card,
         ecad_widgets::style::corner(ecad_widgets::tokens::radius::CARD),

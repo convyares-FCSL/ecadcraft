@@ -140,11 +140,11 @@ impl Stack {
             ui.push_id(("ecad.panels.menu", panel), |ui| {
                 let menu = ui.menu_button("\u{2026}", |ui| {
                     menu(ui);
-                    if ui.add_enabled(at > 0, egui::Button::new(crate::text::label("Move up"))).clicked() {
+                    if ui.add_enabled(at > 0, egui::Button::new(tr!("shell.ribbon.move_up"))).clicked() {
                         to = Some(at - 1);
                         ui.close();
                     }
-                    if ui.add_enabled(at < last, egui::Button::new(crate::text::label("Move down"))).clicked() {
+                    if ui.add_enabled(at < last, egui::Button::new(tr!("shell.ribbon.move_down"))).clicked() {
                         to = Some(at + 1);
                         ui.close();
                     }

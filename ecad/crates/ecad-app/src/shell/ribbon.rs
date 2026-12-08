@@ -243,7 +243,7 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                 let x = boxed.right() + space::L;
                 let end = bar::text_at(ui, x, r.top() + 14.0, w.label(), ui_type::BODY_EMPHASIS, col(s.text));
                 if on {
-                    bar::text_at(ui, end + space::M, r.top() + 14.0, crate::text::label("Current"), ui_type::SMALL, col(s.text_3));
+                    bar::text_at(ui, end + space::M, r.top() + 14.0, tr!("electrical.current"), ui_type::SMALL, col(s.text_3));
                 }
                 bar::text_at(ui, x, r.top() + 31.0, w.purpose(), ui_type::SMALL, col(s.text_2));
                 // Its tabs, as the ribbon names them (View is every workspace's, so it is left out).
@@ -290,7 +290,7 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
 /// A tab's name: Draw's first tab is the page type's.
 pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str {
     match (w, tab) {
-        (Workspace::Draw, Tab::Page) => crate::text::label(page.tab_label()),
+        (Workspace::Draw, Tab::Page) => page.tab_label(),
         _ => tab.label(),
     }
 }
@@ -402,31 +402,48 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
     }
 }
 
+/// Why a ribbon button is greyed now, in words (its hover says it).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct Greyed(pub(crate) String);
+
+impl From<String> for Greyed {
+    fn from(why: String) -> Self {
+        Greyed(why)
+    }
+}
+
+impl From<&str> for Greyed {
+    fn from(why: &str) -> Self {
+        Greyed(why.to_string())
+    }
+}
+
 /// Whether button `b` can run now, and why not.
-fn enabled(t: &mut App, b: &Button) -> Result<(), String> {
+fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
     match b.run {
-        Run::Off(why) => Err(crate::shell::title_bar::not_in_release(crate::text::label(why))),
+        Run::Off(why) => Err(Greyed::from(crate::shell::title_bar::not_in_release(crate::text::label(why)))),
         Run::Action(id) => match actions::find(id) {
             Some(a) => action_enabled(t, a),
-            None => Err(crate::shell::title_bar::not_in_release(crate::text::label(crate::commands::actions::COMING))),
+            None => Err(Greyed::from(crate::shell::title_bar::not_in_release(crate::text::label(crate::commands::actions::COMING)))),
         },
         Run::Group(g) => match g.tools().into_iter().find(|a| a.is_tool()) {
             Some(a) => action_enabled(t, a),
-            None => Err(crate::text::label(crate::commands::actions::COMING).into()),
+            None => Err(Greyed::from(crate::text::label(crate::commands::actions::COMING))),
         },
         Run::Shell(s) => t.shell_run_enabled(s),
     }
 }
 
 /// Whether action `a` can run now (no object picked).
-fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), String> {
+fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
     if !t.project_open() {
-        return Err(tr!("shell.ribbon.open_a_project").into());
+        return Err(Greyed::from(tr!("shell.ribbon.open_a_project")));
     }
     let writable = t.writable();
     match (a.enabled)(&actions::Context { target: None, writable }) {
         Enabled::Ok => Ok(()),
-        Enabled::Greyed { why, .. } => Err(why),
+        Enabled::Greyed { why, .. } => Err(Greyed::from(why)),
     }
 }
 
@@ -579,8 +596,8 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), String>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
-    let tools: Vec<(&'static actions::Action, Result<(), String>)> = g
+    let rows: Vec<(Button, Result<(), Greyed>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
+    let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
         .flat_map(|tg| tg.tools())
@@ -603,7 +620,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
                     None => egui::Button::new(text),
                 };
                 let resp = ui.add_enabled(can.is_ok(), button);
-                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.as_str()) } else { resp };
+                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
                 if resp.clicked() {
                     asks.push(Ask::Run(b.run));
                     close = true;
@@ -618,7 +635,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
                     None => egui::Button::new(crate::text::label(a.label)),
                 };
                 let resp = ui.add_enabled(can.is_ok(), button);
-                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.as_str()) } else { resp };
+                let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
                 if resp.clicked() {
                     asks.push(Ask::Tool(a));
                     close = true;
@@ -661,9 +678,9 @@ impl App {
     }
 
     /// Whether shell button `s` can run now, and why not.
-    fn shell_run_enabled(&mut self, s: ShellRun) -> Result<(), String> {
+    fn shell_run_enabled(&mut self, s: ShellRun) -> Result<(), Greyed> {
         let open = self.project_open();
-        let need = |ok: bool| if ok { Ok(()) } else { Err(tr!("shell.ribbon.open_a_project").to_string()) };
+        let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
             ShellRun::Fit | ShellRun::SheetSettings | ShellRun::TitleBlocks | ShellRun::Calculations(_) | ShellRun::TableExport => need(open),
@@ -673,21 +690,21 @@ impl App {
                 if self.shell.lists == crate::shell::ListsView::Devices {
                     Ok(())
                 } else {
-                    Err(crate::text::label("This table is grouped from its own head.").to_string())
+                    Err(Greyed::from(tr!("shell.ribbon.this_table_is_grouped_from_its").to_string()))
                 }
             }),
             ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPage) => need(open).and_then(|()| {
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.power.selected().is_some()) {
                     Ok(())
                 } else {
-                    Err(tr!("shell.ribbon.pick_a_source_first").to_string())
+                    Err(Greyed::from(tr!("shell.ribbon.pick_a_source_first").to_string()))
                 }
             }),
             ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPanel) => need(open).and_then(|()| {
                 match self.dialogs.reports.as_ref().map(|r| (r.power.selected_card().is_some(), r.power.picked_page().is_some())) {
                     Some((true, true)) => Ok(()),
-                    Some((true, false)) => Err(tr!("shell.ribbon.no_panel_page").to_string()),
-                    _ => Err(tr!("shell.ribbon.pick_an_enclosure_first").to_string()),
+                    Some((true, false)) => Err(Greyed::from(tr!("shell.ribbon.no_panel_page").to_string())),
+                    _ => Err(Greyed::from(tr!("shell.ribbon.pick_an_enclosure_first").to_string())),
                 }
             }),
             ShellRun::Calc(_) => need(open),
@@ -700,9 +717,9 @@ impl App {
                 let table = &self.settings.potentials.table;
                 let picked = table.selection.cursor().is_some() || !table.selection.keys().is_empty();
                 if !self.writable() {
-                    Err(crate::text::label(actions::READ_ONLY).to_string())
+                    Err(Greyed::from(crate::text::label(actions::READ_ONLY).to_string()))
                 } else if !add && !picked {
-                    Err(tr!("settings.potentials.select_a_potential_to_remove").to_string())
+                    Err(Greyed::from(tr!("settings.potentials.select_a_potential_to_remove").to_string()))
                 } else {
                     Ok(())
                 }
@@ -711,14 +728,14 @@ impl App {
                 use crate::commands::ribbon::CableRun;
                 let cables = self.dialogs.reports.as_ref().map(|r| &r.cables);
                 let picked = cables.and_then(|v| v.selected().map(|k| (v.source.drawn(k), v.gos.get(k).copied().flatten().is_some())));
-                let read_only = || Err(crate::text::label(actions::READ_ONLY).to_string());
+                let read_only = || Err(Greyed::from(crate::text::label(actions::READ_ONLY).to_string()));
                 match (c, picked) {
                     (CableRun::New, _) if !self.writable() => read_only(),
                     (CableRun::New, _) => Ok(()),
-                    (_, None) => Err(tr!("shell.ribbon.pick_a_cable_first").to_string()),
-                    (CableRun::Assign, Some((true, _))) => Err(tr!("shell.ribbon.cable_is_drawn").to_string()),
+                    (_, None) => Err(Greyed::from(tr!("shell.ribbon.pick_a_cable_first").to_string())),
+                    (CableRun::Assign, Some((true, _))) => Err(Greyed::from(tr!("shell.ribbon.cable_is_drawn").to_string())),
                     (CableRun::Assign | CableRun::AddCore | CableRun::Remove, _) if !self.writable() => read_only(),
-                    (CableRun::GoPage, Some((_, false))) => Err(tr!("shell.ribbon.cable_not_drawn").to_string()),
+                    (CableRun::GoPage, Some((_, false))) => Err(Greyed::from(tr!("shell.ribbon.cable_not_drawn").to_string())),
                     _ => Ok(()),
                 }
             }),
@@ -726,32 +743,33 @@ impl App {
                 let wires = self.dialogs.reports.as_ref().map(|r| &r.wires);
                 match wires.and_then(|w| w.selected().map(|k| w.gos.get(k).copied().flatten().is_some())) {
                     Some(true) => Ok(()),
-                    Some(false) => Err(tr!("shell.ribbon.wire_not_drawn").to_string()),
-                    None => Err(tr!("shell.ribbon.pick_a_wire_first").to_string()),
+                    Some(false) => Err(Greyed::from(tr!("shell.ribbon.wire_not_drawn").to_string())),
+                    None => Err(Greyed::from(tr!("shell.ribbon.pick_a_wire_first").to_string())),
                 }
             }),
-            ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open)
-                .and_then(|()| if self.publish.excluded.is_empty() { Err(tr!("shell.ribbon.every_page_is_ticked").to_string()) } else { Ok(()) }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
+                if self.publish.excluded.is_empty() { Err(Greyed::from(tr!("shell.ribbon.every_page_is_ticked").to_string())) } else { Ok(()) }
+            }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
                 crate::commands::ribbon::PlcRun::ExportTags => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_card().is_some()) => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage => Err(tr!("shell.ribbon.pick_a_slot_first").to_string()),
-                _ if !self.writable() => Err(crate::text::label(actions::READ_ONLY).into()),
+                crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
+                _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
                 crate::commands::ribbon::PlcRun::MakePage | crate::commands::ribbon::PlcRun::MakeTags
                     if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) =>
                 {
-                    Err(tr!("shell.ribbon.pick_a_slot_first").to_string())
+                    Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 _ => Ok(()),
             }),
             ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber => {
-                need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(crate::text::label(actions::READ_ONLY).into()) })
+                need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
             ShellRun::RenamePage | ShellRun::DeletePage | ShellRun::MovePage(_) => need(open && self.panel.active.is_some())
-                .and_then(|()| if self.writable() { Ok(()) } else { Err(crate::text::label(actions::READ_ONLY).into()) }),
+                .and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }),
         }
     }
 

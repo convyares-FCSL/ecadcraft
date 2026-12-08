@@ -29,7 +29,6 @@ use crate::pages::project_panel::Action;
 use crate::shell::app::{AfterClose, App};
 use crate::shell::state::Recent;
 use crate::shell::{bar, title_bar};
-use crate::text::label;
 
 /// The floating panel: the part of the room under the title bar it takes, its largest size, its
 /// head and its side list.
@@ -142,8 +141,11 @@ impl App {
 
     /// Open the New project dialog (Home, and File ▸ New project).
     pub fn ask_new_project(&mut self) {
-        self.shell.home.new =
-            Some(NewDraft { name: label(crate::shell::app::PROJECT_NAME).to_string(), folder: self.in_default_folder(""), focused: false });
+        self.shell.home.new = Some(NewDraft {
+            name: crate::text::label(crate::shell::app::PROJECT_NAME).to_string(),
+            folder: self.in_default_folder(""),
+            focused: false,
+        });
     }
 
     /// Keep the recent list: the project's file goes first when it is opened, saved under
@@ -296,7 +298,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         ui.painter().add(ecad_widgets::style::shadow().as_shape(panel, round));
         ui.painter().rect(panel, round, col(s.panel), Stroke::new(line::HAIRLINE_PX, col(s.line)), StrokeKind::Inside);
         ui.interact(panel, egui::Id::unique("ecad.home.panel"), Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, label(title_bar::HOME)));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, crate::text::label(title_bar::HOME)));
         let head = Rect::from_min_size(panel.min, vec2(panel.width(), HEAD_H));
         let side = Rect::from_min_max(pos2(panel.left(), head.bottom()), pos2(panel.left() + SIDE, panel.bottom()));
         let body = Rect::from_min_max(pos2(side.right(), head.bottom()), panel.max);
@@ -305,7 +307,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         ui.painter().vline(side.right(), side.y_range(), rule);
         header(t, ui, head, over, &mut todo);
         side_list(t, ui, side, &mut todo);
-        let inner = body.shrink2(vec2(space::XL, 1.0));
+        let inner = body.shrink2(vec2(space::XL, line::HAIRLINE_PX));
         let mut page =
             ui.new_child(egui::UiBuilder::new().id_salt("ecad.home.body").max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         page.set_clip_rect(inner);
@@ -331,7 +333,7 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
     let s = ecad_widgets::SHELL;
     let mark = Rect::from_center_size(pos2(rect.left() + space::XL + size::ICON / 2.0, rect.center().y), vec2(size::ICON, size::ICON));
     ecad_widgets::icons::paint(ui.painter(), mark, Icon::Home, ecad_widgets::color(s.text_2));
-    bar::text_at(ui, mark.right() + space::M, rect.center().y, label(title_bar::HOME), ui_type::TITLE, ecad_widgets::color(s.text));
+    bar::text_at(ui, mark.right() + space::M, rect.center().y, crate::text::label(title_bar::HOME), ui_type::TITLE, ecad_widgets::color(s.text));
     let tools =
         Rect::from_min_max(pos2(rect.right() - SEARCH_W - size::CONTROL - 3.0 * space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
     let mut row =
@@ -342,7 +344,7 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
     }
     let mut search = std::mem::take(&mut t.shell.home.search);
     // The one search box finds what the view lists: projects, or guides in Help.
-    let hint = if t.shell.home.view == View::Learn { label("Search guides") } else { tr!("shell.home.search") };
+    let hint = if t.shell.home.view == View::Learn { tr!("shell.home.search_guides") } else { tr!("shell.home.search") };
     TextEntry::new(&mut search, SEARCH).placeholder(hint).width(SEARCH_W).show(&mut row);
     t.shell.home.search = search;
 }
@@ -394,10 +396,10 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         y = r.bottom() + gap;
         r
     };
-    if next_step(ui, row(STEP_H, space::S), Icon::Plus, label(title_bar::NEW), "", true, None) {
+    if next_step(ui, row(STEP_H, space::S), Icon::Plus, crate::text::label(title_bar::NEW), "", true, None) {
         todo.push(Do::AskNew);
     }
-    if next_step(ui, row(STEP_H, space::S), Icon::Folder, label(title_bar::OPEN), "", false, None) {
+    if next_step(ui, row(STEP_H, space::S), Icon::Folder, crate::text::label(title_bar::OPEN), "", false, None) {
         todo.push(Do::Open);
     }
     let why_import = title_bar::not_in_release(tr!("shell.home.why_dwg"));
@@ -423,22 +425,22 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         y += step;
         r
     };
-    if nav_row(ui, low(), Icon::Gear, label(crate::shell::SETTINGS), None, false, None) {
+    if nav_row(ui, low(), Icon::Gear, crate::text::label(crate::shell::SETTINGS), None, false, None) {
         todo.push(Do::Settings);
     }
-    if nav_row(ui, low(), Icon::Book, label("Help"), None, view == View::Learn, None) {
+    if nav_row(ui, low(), Icon::Book, tr!("shell.top_bar.help"), None, view == View::Learn, None) {
         todo.push(Do::View(View::Learn));
     }
     if nav_row(ui, low(), Icon::Help, tr!("shell.home.about"), None, view == View::About, None) {
         todo.push(Do::View(View::About));
     }
-    nav_row(ui, low(), Icon::Bug, label(title_bar::REPORT_BUG), None, false, Some(tr!("shell.title_bar.report_bug_why")));
+    nav_row(ui, low(), Icon::Bug, crate::text::label(title_bar::REPORT_BUG), None, false, Some(tr!("shell.title_bar.report_bug_why")));
     ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     let recover = Rect::from_min_size(foot.min + vec2(space::L, space::M), vec2(foot.width() - 2.0 * space::L, ui_type::SMALL.line + space::XS));
     let r = ui.interact(recover, egui::Id::unique("ecad.home.recover"), Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, label("Recover")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, tr!("shell.dialogs.recover")));
     r.on_hover_text(title_bar::not_in_release(tr!("shell.home.why_recover")));
-    bar::text_at(ui, recover.left(), recover.center().y, label("Recover"), ui_type::SMALL, col(s.text_3));
+    bar::text_at(ui, recover.left(), recover.center().y, tr!("shell.dialogs.recover"), ui_type::SMALL, col(s.text_3));
     bar::text_at(
         ui,
         recover.left(),
@@ -765,11 +767,11 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let Some(d) = &mut t.shell.home.new else { return };
     let unnamed = d.name.trim().is_empty().then_some(tr!("history.panel.name"));
-    let title = label(title_bar::NEW);
+    let title = crate::text::label(title_bar::NEW);
     let shown = Dialog::new(egui::Id::unique("ecad.home.new"), title, "ecad.home.new").medium().show(
         ctx,
         |ui| {
-            prim::heading(ui, label("Project"));
+            prim::heading(ui, tr!("inspector.checks_tab.project"));
             let name = control::row(ui, tr!("history.panel.name"), |ui| TextEntry::new(&mut d.name, NEW_NAME).show(ui));
             if !d.focused {
                 name.request_focus();

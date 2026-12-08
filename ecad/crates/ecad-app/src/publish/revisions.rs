@@ -15,7 +15,7 @@ use crate::commands::ribbon::RevisionRun;
 use crate::reports::report::DASH;
 use crate::settings::sheets::{RevRow, Revisions};
 use crate::shell::app::App;
-use crate::text::label;
+use crate::shell::ribbon::Greyed;
 use crate::workspace::panels::Stack;
 
 const STATE: ColumnId = ColumnId(6);
@@ -45,7 +45,7 @@ impl TableSource for Rows {
         // Row 0 is the pending revision.
         if k == 0 {
             return match col {
-                STATE => Cell::Badge(label("pending").into(), ecad_widgets::prim::Tone::Provisional),
+                STATE => Cell::Badge(ecad_text_macros::tr!("history.panel.pending").into(), ecad_widgets::prim::Tone::Provisional),
                 FOLDER => read(""),
                 _ if self.writable => self.pending.get(field).map_or(Cell::Empty, |v| Cell::Input(v.clone())),
                 _ => self.pending.get(field).map_or(Cell::Empty, |v| read(v)),
@@ -53,10 +53,12 @@ impl TableSource for Rows {
         }
         let Some(r) = self.issued.get(k - 1) else { return Cell::Empty };
         match col {
-            STATE => read(label("issued")),
+            STATE => read(ecad_text_macros::tr!("publish.revisions.issued")),
             FOLDER => match (&r.released, r.folder_exists) {
                 (Some(f), true) => Cell::Read { text: f.clone(), go: true },
-                (Some(f), false) => Cell::Badge(format!("{f} \u{b7} {}", label("not found")), ecad_widgets::prim::Tone::Warning),
+                (Some(f), false) => {
+                    Cell::Badge(format!("{f} \u{b7} {}", ecad_text_macros::tr!("publish.revisions.not_found")), ecad_widgets::prim::Tone::Warning)
+                }
                 (None, _) => read(""),
             },
             _ if field == 0 => r.fields.first().map_or(Cell::Empty, |v| Cell::Text(v.clone())),
@@ -89,14 +91,14 @@ impl Default for RevisionsView {
         Self {
             rows: Rows {
                 cols: vec![
-                    col(0, label("Rev"), Width::Initial(80.0), true),
-                    col(1, label("Date"), Width::Initial(130.0), true),
-                    col(2, label("Description"), Width::Initial(420.0), true),
-                    col(3, label("Drawn"), Width::Initial(130.0), true),
-                    col(4, label("Checked"), Width::Initial(130.0), true),
-                    col(5, label("Approved"), Width::Initial(130.0), true),
-                    col(usize::from(STATE.0), label("State"), Width::Initial(100.0), false),
-                    col(usize::from(FOLDER.0), label("Released to"), Width::Remainder, false),
+                    col(0, ecad_text_macros::tr!("history.release_dialog.rev"), Width::Initial(80.0), true),
+                    col(1, ecad_text_macros::tr!("history.release_dialog.date"), Width::Initial(130.0), true),
+                    col(2, ecad_text_macros::tr!("cables.editor.description"), Width::Initial(420.0), true),
+                    col(3, ecad_text_macros::tr!("history.release_dialog.drawn"), Width::Initial(130.0), true),
+                    col(4, ecad_text_macros::tr!("history.release_dialog.checked"), Width::Initial(130.0), true),
+                    col(5, ecad_text_macros::tr!("history.release_dialog.approved"), Width::Initial(130.0), true),
+                    col(usize::from(STATE.0), ecad_text_macros::tr!("plc.list.state"), Width::Initial(100.0), false),
+                    col(usize::from(FOLDER.0), ecad_text_macros::tr!("publish.revisions.released_to"), Width::Remainder, false),
                 ],
                 keys: vec![0],
                 ..Rows::default()
@@ -177,19 +179,19 @@ impl App {
     }
 
     /// Whether a Revisions ribbon button can run now, and why not.
-    pub(crate) fn revision_run_enabled(&mut self, run: RevisionRun) -> Result<(), String> {
+    pub(crate) fn revision_run_enabled(&mut self, run: RevisionRun) -> Result<(), Greyed> {
         if !self.project_open() {
-            return Err(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string());
+            return Err(Greyed::from(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string()));
         }
         let v = &self.shell.revisions;
-        let issued = || Err(label("Pick an issued revision first.").to_string());
+        let issued = || Err(Greyed::from(ecad_text_macros::tr!("publish.revisions.pick_an_issued_revision_first").to_string()));
         match run {
             RevisionRun::Issue | RevisionRun::Tab => Ok(()),
             RevisionRun::Reopen => v.picked_issued().map_or_else(issued, |_| Ok(())),
             RevisionRun::OpenFolder => match v.picked_issued() {
                 None => issued(),
                 Some(r) if r.folder.is_some() && r.folder_exists => Ok(()),
-                Some(_) => Err(label("This revision has no release folder on this computer.").to_string()),
+                Some(_) => Err(Greyed::from(ecad_text_macros::tr!("publish.revisions.this_revision_has_no_release_folder").to_string())),
             },
         }
     }
@@ -242,8 +244,14 @@ impl App {
                 ui.set_width(inside);
                 ui.set_min_height(room);
                 let pending = v.rows.pending.first().cloned().unwrap_or_default();
-                let summary = format!("{} {} \u{b7} {} {pending} {}", v.rows.issued.len(), label("issued"), label("Rev"), label("pending"));
-                if !v.stack.head(ui, 0, label("Revisions"), "", &summary) {
+                let summary = format!(
+                    "{} {} \u{b7} {} {pending} {}",
+                    v.rows.issued.len(),
+                    ecad_text_macros::tr!("publish.revisions.issued"),
+                    ecad_text_macros::tr!("history.release_dialog.rev"),
+                    ecad_text_macros::tr!("history.panel.pending")
+                );
+                if !v.stack.head(ui, 0, ecad_text_macros::tr!("inspector.page.revisions"), "", &summary) {
                     return;
                 }
                 let note = |ui: &mut egui::Ui, words: &str, ink| {
@@ -251,7 +259,15 @@ impl App {
                     ui.add_space(space::S);
                 };
                 if let Some(b) = &v.off_main {
-                    note(ui, &format!("{} {b}. {}", label("You are on branch"), label("A revision is typed and issued on main.")), s.warning);
+                    note(
+                        ui,
+                        &format!(
+                            "{} {b}. {}",
+                            ecad_text_macros::tr!("publish.revisions.you_are_on_branch"),
+                            ecad_text_macros::tr!("publish.revisions.a_revision_is_typed_and_issued")
+                        ),
+                        s.warning,
+                    );
                 }
                 if let Some(e) = &v.error {
                     note(ui, e, s.error);
@@ -311,13 +327,21 @@ impl App {
             Section {
                 title: ecad_text_macros::tr!("cables.editor.identity"),
                 hint: hint.clone(),
-                props: vec![prop(label("Rev"), 0).bold(), prop(label("Date"), 1), prop(label("Description"), 2)],
+                props: vec![
+                    prop(ecad_text_macros::tr!("history.release_dialog.rev"), 0).bold(),
+                    prop(ecad_text_macros::tr!("history.release_dialog.date"), 1),
+                    prop(ecad_text_macros::tr!("cables.editor.description"), 2),
+                ],
                 ..Section::default()
             },
             Section {
-                title: label("People"),
+                title: ecad_text_macros::tr!("title_blocks.inspector.people"),
                 hint,
-                props: vec![prop(label("Drawn"), 3), prop(label("Checked"), 4), prop(label("Approved"), 5)],
+                props: vec![
+                    prop(ecad_text_macros::tr!("history.release_dialog.drawn"), 3),
+                    prop(ecad_text_macros::tr!("history.release_dialog.checked"), 4),
+                    prop(ecad_text_macros::tr!("history.release_dialog.approved"), 5),
+                ],
                 ..Section::default()
             },
         ];
@@ -327,21 +351,21 @@ impl App {
             None => v.custom.iter().zip(&v.custom_pending).map(|((_, h), x)| (h.clone(), dash(x))).collect(),
         };
         if !extra.is_empty() {
-            sections.push(Section { title: label("Other columns"), lines: extra, ..Section::default() });
+            sections.push(Section { title: ecad_text_macros::tr!("publish.revisions.other_columns"), lines: extra, ..Section::default() });
         }
         if let Some(r) = issued {
             sections.push(Section {
-                title: label("Released to"),
-                hint: if r.folder_exists { String::new() } else { label("not found").to_string() },
-                props: vec![read(label("Folder"), r.released.clone().unwrap_or_else(|| DASH.into()))],
-                note: Some(label("Open folder in the ribbon shows it; Reopen shows this revision read-only. What changed in it is in History.")),
+                title: ecad_text_macros::tr!("publish.revisions.released_to"),
+                hint: if r.folder_exists { String::new() } else { ecad_text_macros::tr!("publish.revisions.not_found").to_string() },
+                props: vec![read(ecad_text_macros::tr!("devices.renumber_dialog.folder"), r.released.clone().unwrap_or_else(|| DASH.into()))],
+                note: Some(ecad_text_macros::tr!("publish.revisions.open_folder_in_the_ribbon_shows")),
                 ..Section::default()
             });
         }
-        let state = if issued.is_some() { label("issued") } else { label("pending") };
+        let state = if issued.is_some() { ecad_text_macros::tr!("publish.revisions.issued") } else { ecad_text_macros::tr!("history.panel.pending") };
         Some(Detail {
-            title: format!("{} {}", label("Rev"), dash(&fields[0])),
-            subtitle: kind_line(label("Revision"), &[state, &fields[1], &fields[2]]),
+            title: format!("{} {}", ecad_text_macros::tr!("history.release_dialog.rev"), dash(&fields[0])),
+            subtitle: kind_line(ecad_text_macros::tr!("publish.revision"), &[state, &fields[1], &fields[2]]),
             sections,
             ..Detail::default()
         })

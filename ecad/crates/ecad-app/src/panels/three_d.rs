@@ -19,14 +19,15 @@ use serde_json::json;
 
 use crate::commands::ribbon::PanelsRun;
 use crate::shell::app::App;
+use crate::shell::ribbon::Greyed;
 use crate::shell::{Tab, Workspace};
-use crate::text::label;
 
 /// The card's two files: where Export for 3D writes, and the drawing Place drawing reads.
 pub const EXPORT_PATH: &str = "ecad.panels.3d.export_path";
 pub const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
 const CARD: &str = "ecad.panels.3d.card";
 const CARD_W: f32 = 640.0;
+const CARD_H: f32 = 360.0;
 
 /// What the page shown is to Panels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -154,39 +155,43 @@ impl App {
     }
 
     /// Whether a Panels ribbon button can run now, and why not.
-    pub(crate) fn panels_run_enabled(&mut self, run: PanelsRun) -> Result<(), String> {
+    pub(crate) fn panels_run_enabled(&mut self, run: PanelsRun) -> Result<(), Greyed> {
         if !self.project_open() {
-            return Err(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string());
+            return Err(Greyed::from(ecad_text_macros::tr!("shell.ribbon.open_a_project").to_string()));
         }
         self.three_d_read();
         let cur = self.shell.panels.three_d.current.clone();
-        let read_only = || Err(label(crate::commands::actions::READ_ONLY).to_string());
-        let no_enclosure = || Err(label("Pick a location with an enclosure first.").to_string());
+        let read_only = || Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()));
+        let no_enclosure = || Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.pick_a_location_with_an_enclosure").to_string()));
         let row = self.shell.panels.picked().cloned();
         match run {
             PanelsRun::Manager => Ok(()),
             PanelsRun::Enclosure => match row {
                 _ if !self.writable() => read_only(),
-                None => Err(label("Pick a location first.").to_string()),
-                Some(r) if r.enclosure.is_some() => Err(label("This location has an enclosure already.").to_string()),
+                None => Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.pick_a_location_first").to_string())),
+                Some(r) if r.enclosure.is_some() => {
+                    Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.this_location_has_an_enclosure_already").to_string()))
+                }
                 Some(_) => Ok(()),
             },
             PanelsRun::Page => match row {
                 _ if !self.writable() => read_only(),
-                None => Err(label("Pick a location first.").to_string()),
-                Some(r) if r.page.is_some() => Err(label("This enclosure has its layout page already: On its page opens it.").to_string()),
+                None => Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.pick_a_location_first").to_string())),
+                Some(r) if r.page.is_some() => {
+                    Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.this_enclosure_has_its_layout_page").to_string()))
+                }
                 Some(_) => Ok(()),
             },
             PanelsRun::OnItsPage => match row {
                 Some(r) if r.page.is_some() => Ok(()),
-                _ => Err(label("Pick an enclosure with a layout page first.").to_string()),
+                _ => Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.pick_an_enclosure_with_a_layout").to_string())),
             },
             PanelsRun::Drawing => Ok(()),
             PanelsRun::Layout => {
                 if cur.layout.is_some() {
                     Ok(())
                 } else {
-                    Err(ecad_text_macros::tr!("shell.ribbon.no_panel_page").to_string())
+                    Err(Greyed::from(ecad_text_macros::tr!("shell.ribbon.no_panel_page").to_string()))
                 }
             }
             PanelsRun::Export if cur.enclosure.is_none() => no_enclosure(),
@@ -194,7 +199,9 @@ impl App {
             PanelsRun::Place if cur.enclosure.is_none() => no_enclosure(),
             PanelsRun::Place | PanelsRun::Update if !self.writable() => read_only(),
             PanelsRun::Place => Ok(()),
-            PanelsRun::Update if cur.on != On::Drawing => Err(label("Open a drawing from 3D first.").to_string()),
+            PanelsRun::Update if cur.on != On::Drawing => {
+                Err(Greyed::from(ecad_text_macros::tr!("panels.three_d.open_a_drawing_from_3d_first").to_string()))
+            }
             PanelsRun::Update => Ok(()),
         }
     }
@@ -246,37 +253,38 @@ impl App {
         let result = self.settings.underlay_tab.result.clone().map(|(_, r)| r);
         let error = self.settings.underlay_tab.error.clone();
         let w = CARD_W.min(main.width() - 2.0 * space::XL).max(0.0);
-        let card = Rect::from_center_size(main.center(), egui::vec2(w, 360.0));
+        let card = Rect::from_center_size(main.center(), egui::vec2(w, CARD_H));
         let state = &mut self.shell.panels.three_d;
         crate::shell::in_rect(ui, card, CARD, |ui| {
             crate::workspace::panels::Stack::frame().show(ui, |ui| {
                 ui.set_width(w - 2.0 * space::L);
                 let text = |ui: &mut egui::Ui, words: &str, style, ink| {
-                    ui.add(egui::Label::new(egui::RichText::new(words).font(crate::shell::bar::font(ui, style)).color(ecad_widgets::color(ink))).wrap());
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(words).font(crate::shell::bar::font(ui, style)).color(ecad_widgets::color(ink))).wrap(),
+                    );
                 };
-                let title = if cur.code.is_empty() { label("Drawing from 3D").to_string() } else { format!("{} \u{b7} {}", label("Drawing from 3D"), cur.code) };
+                let title = if cur.code.is_empty() {
+                    ecad_text_macros::tr!("inspector.underlay_page.drawing_from_3d").to_string()
+                } else {
+                    format!("{} \u{b7} {}", ecad_text_macros::tr!("inspector.underlay_page.drawing_from_3d"), cur.code)
+                };
                 text(ui, &title, ui_type::TITLE, s.text);
                 ui.add_space(space::S);
                 if cur.enclosure.is_none() {
-                    text(ui, label("No enclosure yet. Give a location an enclosure in Panels \u{25b8} Panels first."), ui_type::BODY, s.text_2);
+                    text(ui, ecad_text_macros::tr!("panels.three_d.no_enclosure_yet_give_a_location"), ui_type::BODY, s.text_2);
                     return;
                 }
-                text(
-                    ui,
-                    label("A panel is drawn in ECAD on its Layout page, or sent to a 3D program and its 2D drawing placed here. On either you add the tags, dimensions and notes."),
-                    ui_type::BODY,
-                    s.text_2,
-                );
+                text(ui, ecad_text_macros::tr!("panels.three_d.a_panel_is_drawn_in_ecad"), ui_type::BODY, s.text_2);
                 ui.add_space(space::M);
-                text(ui, label("1. Export for 3D writes this enclosure, its rails, trunking, cut-outs and devices to a file."), ui_type::BODY_EMPHASIS, s.text);
+                text(ui, ecad_text_macros::tr!("panels.three_d.1_export_for_3d_writes_this"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
                 ecad_widgets::control::TextEntry::new(&mut state.export_path, EXPORT_PATH).width(w - 2.0 * space::L).show(ui);
                 ui.add_space(space::M);
-                text(ui, label("2. Place drawing reads the DXF the 3D program made, with its map beside it, onto a page of its own."), ui_type::BODY_EMPHASIS, s.text);
+                text(ui, ecad_text_macros::tr!("panels.three_d.2_place_drawing_reads_the_dxf"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
                 ecad_widgets::control::TextEntry::new(&mut state.drawing_path, DRAWING_PATH).width(w - 2.0 * space::L).show(ui);
                 ui.add_space(space::M);
-                text(ui, label("Both are in the ribbon. In SolidCraft the ECAD Panel plugin reads the first file and writes the second; a live link comes later."), ui_type::SMALL, s.text_3);
+                text(ui, ecad_text_macros::tr!("panels.three_d.both_are_in_the_ribbon_in"), ui_type::SMALL, s.text_3);
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {
                     ui.add_space(space::S);
                     text(ui, r, ui_type::SMALL, s.ok);

@@ -18,7 +18,6 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::reports::report::DASH;
 use crate::shell::app::App;
-use crate::text::label;
 use crate::workspace::panels::Stack;
 
 const PANEL_ENCLOSURES: usize = 0;
@@ -96,7 +95,7 @@ impl TableSource for Enclosures {
         match col {
             LOCATION => Cell::Text(r.code.clone()),
             NAME => Cell::Read { text: r.name.clone(), go: false },
-            SIZE if none => Cell::Read { text: label("no enclosure").into(), go: false },
+            SIZE if none => Cell::Read { text: ecad_text_macros::tr!("panels.no_enclosure").into(), go: false },
             SIZE => Cell::Text(r.size.clone()),
             _ if none => dash(),
             PLACED => Cell::Number(r.placed as f64, ""),
@@ -207,40 +206,40 @@ impl Default for PanelsView {
     fn default() -> Self {
         let mut table = Table::new("ecad.panels.enclosures", "enclosures");
         table.toolbar = false;
-        table.empty = "No locations. Give a device a location and it shows here.";
+        table.empty = ecad_text_macros::tr!("panels.no_locations_give_a_device_a");
         let mut contents_table = Table::new("ecad.panels.contents", "contents");
         contents_table.toolbar = false;
-        contents_table.empty = "Nothing in this enclosure yet.";
-        let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, label(title), Width::Initial(w));
+        contents_table.empty = ecad_text_macros::tr!("panels.nothing_in_this_enclosure_yet");
+        let read = |id: ColumnId, title: &'static str, w: f32| Column::read(id.0, title, Width::Initial(w));
         Self {
             enclosures: Enclosures {
                 cols: vec![
-                    read(LOCATION, "Location", 110.0),
-                    read(NAME, "Description", 200.0),
-                    read(SIZE, "Enclosure", 170.0),
-                    read(PLACED, "Placed", 80.0),
-                    read(TO_PLACE, "To place", 90.0),
-                    read(RAILS, "Rails", 70.0),
-                    read(RAIL_USE, "Fullest rail", 150.0),
-                    read(TRUNKING, "Trunking", 90.0),
-                    read(TRUNKING_FILL, "Fullest run", 150.0),
-                    read(HEAT, "Heat", 150.0),
-                    read(PAGE, "Layout page", 110.0),
-                    Column::read(FROM_3D.0, label("Drawing from 3D"), Width::Remainder),
+                    read(LOCATION, ecad_text_macros::tr!("cables.editor.location"), 110.0),
+                    read(NAME, ecad_text_macros::tr!("cables.editor.description"), 200.0),
+                    read(SIZE, ecad_text_macros::tr!("inspector.panel_page.enclosure"), 170.0),
+                    read(PLACED, ecad_text_macros::tr!("power.list.placed"), 80.0),
+                    read(TO_PLACE, ecad_text_macros::tr!("devices.list.to_place"), 90.0),
+                    read(RAILS, ecad_text_macros::tr!("panels.rails"), 70.0),
+                    read(RAIL_USE, ecad_text_macros::tr!("panels.fullest_rail"), 150.0),
+                    read(TRUNKING, ecad_text_macros::tr!("commands.actions.trunking"), 90.0),
+                    read(TRUNKING_FILL, ecad_text_macros::tr!("panels.fullest_run"), 150.0),
+                    read(HEAT, ecad_text_macros::tr!("power.list.heat"), 150.0),
+                    read(PAGE, ecad_text_macros::tr!("devices.structure.layout_page"), 110.0),
+                    Column::read(FROM_3D.0, ecad_text_macros::tr!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
                 ],
                 ..Enclosures::default()
             },
             table,
             contents: Contents {
                 cols: vec![
-                    read(KIND, "Kind", 100.0),
-                    read(ITEM, "Item", 130.0),
-                    read(WHAT, "Type or size", 220.0),
-                    read(FACE, "Face", 90.0),
-                    read(LENGTH, "Length", 100.0),
-                    read(FILL, "Fill", 170.0),
-                    read(HOLDS, "Holds", 130.0),
-                    Column::read(STATE.0, label("State"), Width::Remainder),
+                    read(KIND, ecad_text_macros::tr!("settings.text_styles.kind"), 100.0),
+                    read(ITEM, ecad_text_macros::tr!("panels.item"), 130.0),
+                    read(WHAT, ecad_text_macros::tr!("panels.type_or_size"), 220.0),
+                    read(FACE, ecad_text_macros::tr!("panels.face"), 90.0),
+                    read(LENGTH, ecad_text_macros::tr!("cables.editor.length"), 100.0),
+                    read(FILL, ecad_text_macros::tr!("inspector.panel_page.fill"), 170.0),
+                    read(HOLDS, ecad_text_macros::tr!("terminal_strips.strips.holds"), 130.0),
+                    Column::read(STATE.0, ecad_text_macros::tr!("plc.list.state"), Width::Remainder),
                 ],
                 ..Contents::default()
             },
@@ -261,8 +260,8 @@ fn num(v: f64) -> String {
 
 fn face_word(f: Face) -> &'static str {
     match f {
-        Face::Plate => label("Plate"),
-        Face::Door => label("Door"),
+        Face::Plate => ecad_text_macros::tr!("power.detail.plate"),
+        Face::Door => ecad_text_macros::tr!("inspector.panel_page.door"),
     }
 }
 
@@ -339,17 +338,20 @@ impl PanelsView {
                     PanelItemKind::Rail { length, profile, .. } => {
                         let u = panel::rail_use(doc, *id);
                         items.push(Item {
-                            kind: label("Rail"),
+                            kind: ecad_text_macros::tr!("commands.actions.rail"),
                             name: name.clone(),
                             what: panel::profile_text(*profile).into(),
                             face: face_word(it.face),
                             length: Some(length.0),
                             fill: u.as_ref().filter(|u| u.length > 0.0).map(|u| u.used / u.length),
-                            holds: u.as_ref().map(|u| format!("{} {}", u.devices, label("devices"))).unwrap_or_default(),
+                            holds: u
+                                .as_ref()
+                                .map(|u| format!("{} {}", u.devices, ecad_text_macros::tr!("devices.structure.devices")))
+                                .unwrap_or_default(),
                             state: u
                                 .as_ref()
                                 .filter(|u| u.past_end > 0.0)
-                                .map(|u| format!("{} mm {}", num(u.past_end), label("past its end")))
+                                .map(|u| format!("{} mm {}", num(u.past_end), ecad_text_macros::tr!("panels.past_its_end")))
                                 .unwrap_or_default(),
                             warn: u.as_ref().is_some_and(|u| u.past_end > 0.0),
                         });
@@ -362,14 +364,14 @@ impl PanelsView {
                         let f = fills.iter().find(|f| f.run == *id);
                         let over = f.is_some_and(|f| f.percent.is_some_and(|p| f64::from(p) > f.limit));
                         items.push(Item {
-                            kind: label("Trunking"),
+                            kind: ecad_text_macros::tr!("commands.actions.trunking"),
                             name: name.clone(),
                             what: format!("{} \u{d7} {} {}", num(width.0), num(depth.0), style.word()),
                             face: face_word(it.face),
                             length: Some(length.0),
                             fill: f.and_then(|f| f.percent.filter(|_| f.limit > 0.0).map(|p| f64::from(p) / f.limit)),
-                            holds: f.map(|f| format!("{} {}", f.wires.len(), label("wires"))).unwrap_or_default(),
-                            state: if over { label("Over its fill limit").to_string() } else { String::new() },
+                            holds: f.map(|f| format!("{} {}", f.wires.len(), ecad_text_macros::tr!("panels.wires"))).unwrap_or_default(),
+                            state: if over { ecad_text_macros::tr!("panels.over_its_fill_limit").to_string() } else { String::new() },
                             warn: over,
                         });
                         if let Some(rect) = rect {
@@ -383,8 +385,8 @@ impl PanelsView {
                 if let PanelItemKind::CutOut { shape, note, .. } = &it.kind {
                     cut_outs += 1;
                     items.push(Item {
-                        kind: label("Cut-out"),
-                        name: format!("{} {cut_outs}", label("Cut-out")),
+                        kind: ecad_text_macros::tr!("commands.actions.cut_out"),
+                        name: format!("{} {cut_outs}", ecad_text_macros::tr!("commands.actions.cut_out")),
                         what: panel::cut_out_text(shape),
                         face: face_word(it.face),
                         holds: note.as_ref().map(ToString::to_string).unwrap_or_default(),
@@ -399,19 +401,27 @@ impl PanelsView {
             let tag = |d| ecad_electrical::devices::tags::tag_of(doc, d).map_or_else(|| DASH.to_string(), ToString::to_string);
             let size_words = |d| {
                 let s = panel::footprint_size(doc, d);
-                if s.placeholder { label("no size").to_string() } else { format!("{} \u{d7} {}", num(s.size.width.0), num(s.size.height.0)) }
+                if s.placeholder {
+                    ecad_text_macros::tr!("panels.no_size").to_string()
+                } else {
+                    format!("{} \u{d7} {}", num(s.size.width.0), num(s.size.height.0))
+                }
             };
             let mut devices: Vec<Item> = Vec::new();
             for f in panel::footprints(doc, e) {
                 let rail = f.place.rail.and_then(|r| names.iter().find(|(i, _)| *i == r)).map(|(_, n)| n.clone()).unwrap_or_default();
                 let no_size = panel::footprint_size(doc, f.device).placeholder;
                 devices.push(Item {
-                    kind: label("Device"),
+                    kind: ecad_text_macros::tr!("commands.actions.device"),
                     name: tag(f.device),
                     what: size_words(f.device),
                     face: face_word(f.place.face),
                     holds: rail,
-                    state: if no_size { label("Placed, no size").to_string() } else { label("Placed").to_string() },
+                    state: if no_size {
+                        ecad_text_macros::tr!("panels.placed_no_size").to_string()
+                    } else {
+                        ecad_text_macros::tr!("power.list.placed").to_string()
+                    },
                     warn: no_size,
                     ..Item::default()
                 });
@@ -420,10 +430,10 @@ impl PanelsView {
             }
             for d in panel::to_place(doc, e) {
                 devices.push(Item {
-                    kind: label("Device"),
+                    kind: ecad_text_macros::tr!("commands.actions.device"),
                     name: tag(d),
                     what: size_words(d),
-                    state: label("To place").to_string(),
+                    state: ecad_text_macros::tr!("devices.list.to_place").to_string(),
                     warn: true,
                     ..Item::default()
                 });
@@ -523,23 +533,24 @@ impl PanelsView {
         let line_h = ecad_widgets::tokens::ui_type::SMALL.line + space::XS;
         let mut y = rect.top();
         let head = if waiting.is_empty() {
-            label("Every device of this location is placed.").to_string()
+            ecad_text_macros::tr!("panels.every_device_of_this_location_is").to_string()
         } else {
-            format!("{} \u{b7} {}", label("To place"), waiting.len())
+            format!("{} \u{b7} {}", ecad_text_macros::tr!("devices.list.to_place"), waiting.len())
         };
         p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, head, font.clone(), ecad_widgets::color(s.text_2));
         y += title_h;
         let fits = (((rect.bottom() - y) / line_h).floor() as usize).max(1);
         for (n, i) in waiting.iter().enumerate().take(fits) {
             let words = if n + 1 == fits && waiting.len() > fits {
-                format!("+ {} {}", waiting.len() - n, label("more, in Contents"))
+                format!("+ {} {}", waiting.len() - n, ecad_text_macros::tr!("panels.more_in_contents"))
             } else {
                 format!("{}   {}", i.name, i.what)
             };
             p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, words, font.clone(), ecad_widgets::color(s.text));
             y += line_h;
         }
-        let words = format!("{}: {} {}", label("Detail"), self.picture.shapes.len(), label("items drawn"));
+        let words =
+            format!("{}: {} {}", ecad_text_macros::tr!("cables.list.detail"), self.picture.shapes.len(), ecad_text_macros::tr!("panels.items_drawn"));
         ui.interact(rect, egui::Id::unique("ecad.panels.detail.picture"), egui::Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &words));
     }
@@ -613,8 +624,13 @@ impl App {
                     match panel {
                         PANEL_ENCLOSURES => {
                             let with = v.enclosures.rows.iter().filter(|r| r.enclosure.is_some()).count();
-                            let summary = format!("{} {} \u{b7} {with} {}", v.enclosures.rows.len(), label("locations"), label("with an enclosure"));
-                            if !v.stack.head(ui, PANEL_ENCLOSURES, label("Enclosures"), "", &summary) {
+                            let summary = format!(
+                                "{} {} \u{b7} {with} {}",
+                                v.enclosures.rows.len(),
+                                ecad_text_macros::tr!("devices.structure.locations"),
+                                ecad_text_macros::tr!("panels.with_an_enclosure")
+                            );
+                            if !v.stack.head(ui, PANEL_ENCLOSURES, ecad_text_macros::tr!("panels.enclosures"), "", &summary) {
                                 return;
                             }
                             let rows = v.enclosures.rows.len().clamp(1, 8);
@@ -643,21 +659,20 @@ impl App {
                                 .as_ref()
                                 .map(|r| if r.enclosure.is_some() { format!("{} \u{b7} {} mm", r.code, r.size) } else { r.code.clone() })
                                 .unwrap_or_default();
-                            if !v.stack.head(ui, PANEL_DETAIL, label("Detail"), &centre, "") {
+                            if !v.stack.head(ui, PANEL_DETAIL, ecad_text_macros::tr!("cables.list.detail"), &centre, "") {
                                 return;
                             }
                             match picked.as_ref() {
                                 None => {
                                     ui.label(
-                                        egui::RichText::new(label("Pick a location to see its enclosure.")).color(ecad_widgets::color(s.text_3)),
+                                        egui::RichText::new(ecad_text_macros::tr!("panels.pick_a_location_to_see_its"))
+                                            .color(ecad_widgets::color(s.text_3)),
                                     );
                                 }
                                 Some(r) if r.enclosure.is_none() => {
                                     ui.label(
-                                        egui::RichText::new(label(
-                                            "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
-                                        ))
-                                        .color(ecad_widgets::color(s.text_3)),
+                                        egui::RichText::new(ecad_text_macros::tr!("panels.this_location_has_no_enclosure_enclosure"))
+                                            .color(ecad_widgets::color(s.text_3)),
                                     );
                                 }
                                 Some(_) => v.draw_picture(ui, inside),
@@ -669,12 +684,16 @@ impl App {
                             let words = if picked.as_ref().is_none_or(|r| r.enclosure.is_none()) {
                                 String::new()
                             } else if to_place > 0 {
-                                format!("{n} {} \u{b7} {to_place} {}", label("items"), label("to place"))
+                                format!(
+                                    "{n} {} \u{b7} {to_place} {}",
+                                    ecad_text_macros::tr!("panels.items"),
+                                    ecad_text_macros::tr!("panels.to_place")
+                                )
                             } else {
-                                format!("{n} {}", label("items"))
+                                format!("{n} {}", ecad_text_macros::tr!("panels.items"))
                             };
                             let name = picked.as_ref().map(|r| r.code.clone()).unwrap_or_default();
-                            if !v.stack.head(ui, PANEL_CONTENTS, label("Contents"), &name, &words) {
+                            if !v.stack.head(ui, PANEL_CONTENTS, ecad_text_macros::tr!("reports.detail.contents"), &name, &words) {
                                 return;
                             }
                             let h = (ui.available_height() - below - space::M).max(4.0 * size::ROW_TABLE);
@@ -788,7 +807,7 @@ pub(crate) fn enclosure_detail(
     }));
     if let Some((pg, scale)) = page {
         sections.push(Section {
-            title: label("Page"),
+            title: ecad_text_macros::tr!("cables.detail.page"),
             hint: String::new(),
             fields: vec![FieldEdit {
                 label: ecad_text_macros::tr!("publish.scale").into(),

@@ -31,6 +31,7 @@ use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 use crate::reports::panel::ScopeKind;
 use crate::shell::app::App;
 use crate::shell::bar;
+use crate::shell::ribbon::Greyed;
 
 /// A column's header, an output set's row, and the pill with the page count.
 const HEAD_H: f32 = 44.0;
@@ -535,13 +536,13 @@ impl App {
 
     /// Whether Export can run now for PDF (`dxf` false) or DXF, and if not, why: it needs a page
     /// ticked and somewhere to write.
-    pub(crate) fn publish_can_export(&self, dxf: bool) -> Result<(), String> {
-        let Some(d) = &self.dialogs.print_book else { return Err(tr!("publish.no_project_is_open").to_string()) };
+    pub(crate) fn publish_can_export(&self, dxf: bool) -> Result<(), Greyed> {
+        let Some(d) = &self.dialogs.print_book else { return Err(Greyed::from(tr!("publish.no_project_is_open").to_string())) };
         if d.sheets == 0 {
-            return Err(tr!("publish.no_page_matches").to_string());
+            return Err(Greyed::from(tr!("publish.no_page_matches").to_string()));
         }
         let nowhere = if dxf { self.publish.dxf_folder.trim().is_empty() } else { d.path.trim().is_empty() };
-        if nowhere { Err(tr!("publish.type_where_to_write").to_string()) } else { Ok(()) }
+        if nowhere { Err(Greyed::from(tr!("publish.type_where_to_write").to_string())) } else { Ok(()) }
     }
 
     /// Export the ticked pages as PDF, or as DXF: the right side's Export button and the ribbon's

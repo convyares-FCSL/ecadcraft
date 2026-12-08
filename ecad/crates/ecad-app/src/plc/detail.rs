@@ -13,7 +13,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
     let (network, address) = io.node_net.clone();
     Some(Detail {
         title: pick.title.clone(),
-        subtitle: kind_line(crate::text::label("Node"), &[&pick.kind, &pick.line]),
+        subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
         editor: true,
         slot: false,
         group: true,
@@ -86,7 +86,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
     symbol.actions = crate::plc::card_editor::page_actions(info);
     Some(Detail {
         title: info.tag.clone(),
-        subtitle: kind_line(crate::text::label("Slot"), &[&info.subtitle]),
+        subtitle: kind_line(tr!("inspector.layout_tab.slot"), &[&info.subtitle]),
         // To its symbols on the page, as a device has; the go-to names the page.
         go: (!head_reps.is_empty())
             .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),

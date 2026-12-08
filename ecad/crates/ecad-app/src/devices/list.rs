@@ -86,9 +86,9 @@ pub fn columns() -> Vec<Column> {
         Column::read(PART.0, tr!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
         Column::read(PARTS.0, tr!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
         Column::read(EXCLUDE.0, tr!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
-        Column::read(CURRENT.0, crate::text::label("Current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(LOSS.0, crate::text::label("Loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(PANEL.0, crate::text::label("Panel"), Width::Initial(90.0)).groupable(),
+        Column::read(CURRENT.0, tr!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(LOSS.0, tr!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(PANEL.0, tr!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, tr!("devices.list.on_page"), Width::Remainder),
     ]
@@ -246,8 +246,8 @@ impl TableSource for DevicesSource {
             LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
             CURRENT => r.current.map_or_else(|| Cell::read(crate::reports::report::DASH), |a| Cell::Number(a, "A")),
             PANEL => match r.panel {
-                InPanel::Placed => Cell::read(crate::text::label("Placed")),
-                InPanel::ToPlace => Cell::Badge(crate::text::label("To place").into(), Tone::Warning),
+                InPanel::Placed => Cell::read(tr!("power.list.placed")),
+                InPanel::ToPlace => Cell::Badge(tr!("devices.list.to_place").into(), Tone::Warning),
                 InPanel::NoPanel => Cell::read(crate::reports::report::DASH),
             },
             STATE => {

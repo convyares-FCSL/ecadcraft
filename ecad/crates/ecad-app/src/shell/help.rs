@@ -16,7 +16,6 @@ use eframe::egui::{self, text::LayoutJob};
 use crate::shell::app::App;
 use crate::shell::bar;
 use crate::shell::{Tab, Workspace};
-use crate::text::label;
 
 /// The list's width.
 const LIST_W: f32 = 240.0;
@@ -194,7 +193,7 @@ fn guide_text(ui: &mut egui::Ui, text: &str) {
             continue;
         }
         let lead = t.trim_start();
-        let numbered = lead.split_once(". ").filter(|(n, _)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()));
+        let numbered = lead.split_once(". ").filter(|(n, _)| n.len() <= 2 && ecad_model::naming::words::is_digits(n));
         if let Some(h) = lead.strip_prefix("# ") {
             flush(ui, &mut block);
             end_item(ui, &mut item);
@@ -278,14 +277,14 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
             let mut group = "";
             let mut any = false;
             for (i, g) in GUIDES.iter().enumerate() {
-                if !find.is_empty() && !label(g.title).to_lowercase().contains(&find) && !g.title.to_lowercase().contains(&find) {
+                if !find.is_empty() && !crate::text::label(g.title).to_lowercase().contains(&find) && !g.title.to_lowercase().contains(&find) {
                     continue;
                 }
                 any = true;
                 if g.group != group {
                     group = g.group;
                     ui.add_space(space::M);
-                    ui.label(egui::RichText::new(label(g.group)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
+                    ui.label(egui::RichText::new(crate::text::label(g.group)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
                     ui.add_space(space::XS);
                 }
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
@@ -296,14 +295,25 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
                 }
-                bar::text_at(ui, r.left() + space::M, r.center().y, label(g.title), ui_type::BODY, col(if on { s.text } else { s.text_2 }));
+                bar::text_at(
+                    ui,
+                    r.left() + space::M,
+                    r.center().y,
+                    crate::text::label(g.title),
+                    ui_type::BODY,
+                    col(if on { s.text } else { s.text_2 }),
+                );
                 if resp.clicked() {
                     pick = Some(i);
                 }
             }
             if !any {
                 ui.add_space(space::M);
-                ui.label(egui::RichText::new(label("No guide has that in its title.")).font(bar::font(ui, ui_type::SMALL)).color(col(s.text_3)));
+                ui.label(
+                    egui::RichText::new(ecad_text_macros::tr!("shell.help.no_guide_has_that_in_its"))
+                        .font(bar::font(ui, ui_type::SMALL))
+                        .color(col(s.text_3)),
+                );
             }
         });
     });
@@ -311,7 +321,11 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().id_salt(("ecad.help.text.scroll", picked)).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(space::L);
             if crate::text::current() != "en" {
-                ui.label(egui::RichText::new(label("The guides are in English for now.")).font(bar::font(ui, ui_type::SMALL)).color(col(s.text_3)));
+                ui.label(
+                    egui::RichText::new(ecad_text_macros::tr!("shell.help.the_guides_are_in_english_for"))
+                        .font(bar::font(ui, ui_type::SMALL))
+                        .color(col(s.text_3)),
+                );
                 ui.add_space(space::S);
             }
             guide_text(ui, GUIDES[picked].text);
@@ -330,7 +344,7 @@ mod tests {
     #[test]
     fn inline_marks_end_where_they_are_closed_and_an_open_one_is_text() {
         let mut job = LayoutJob::default();
-        let c = egui::Color32::WHITE;
+        let c = ecad_widgets::color(ecad_widgets::SHELL.text);
         inline(&mut job, "a **b** `c` [d](e.md) and ** open", egui::FontId::default(), c, c, c);
         assert_eq!(job.text, "a b c d and ** open");
     }

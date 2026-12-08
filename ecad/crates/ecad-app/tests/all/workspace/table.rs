@@ -196,7 +196,7 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
         if let Some(a) = want {
             assert_eq!(c.align, a, "{}", c.title);
         }
-        // The terminal is typed in place; its label and rating are the drawing's (Carl, 2026-12-06).
+        // The terminal is typed in place; its label and rating are the drawing's.
         let set = c.id == connection_points::POSITION;
         assert_eq!(c.is_set(), set, "only the terminal is an input: {}", c.title);
     }

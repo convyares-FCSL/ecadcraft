@@ -742,7 +742,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
         Tile::Draft(_) => tr!("library.browser.not_saved"),
     };
     let from = e.from.as_ref().map(|f| tr!("library.browser.project_f", f = f.to_string()).to_string()).unwrap_or_default();
-    let kind = crate::workspace::detail::kind_line(crate::text::label("Symbol"), &[source, &from]);
+    let kind = crate::workspace::detail::kind_line(tr!("commands.actions.symbol"), &[source, &from]);
     ui.label(egui::RichText::new(kind).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_2)));
     if matches!(e.tile, Tile::Builtin(_)) {
         ui.label(
@@ -758,7 +758,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
         ui.add_space(space::S);
     };
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
-    fold(ui, crate::text::label("Symbol"), "", &mut |ui| {
+    fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
         let category = match (e.tile, e.family) {
             (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| x.1).to_string(),
             (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
@@ -783,7 +783,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     });
     if !matches!(e.tile, Tile::Draft(_)) {
         let n = e.placed;
-        fold(ui, crate::text::label("Used in this project"), &n.to_string(), &mut |ui| {
+        fold(ui, tr!("library.browser.used_in_this_project"), &n.to_string(), &mut |ui| {
             if n == 0 {
                 ui.label(egui::RichText::new(tr!("library.browser.not_placed_yet")).small().color(c32(s.text_3)));
             } else {

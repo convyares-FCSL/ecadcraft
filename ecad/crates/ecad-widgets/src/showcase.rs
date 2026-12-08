@@ -229,12 +229,14 @@ pub const STATES: [&str; 6] = ["Editable", "Hover", "Focus", "Read-only", "Disab
 /// lit, greyed, and in one row.
 fn ribbon(ui: &mut Ui) {
     use crate::ribbon::{RibbonButton, RibbonTab};
-    let t = |ui: &Ui, s: &'static str| crate::i18n::t(ui.ctx(), s);
     ui.horizontal(|ui| {
-        for (i, (label, on, look)) in
-            [(t(ui, "Schematic"), true, Look::Auto), (t(ui, "Pages"), false, Look::Auto), (t(ui, "Check"), false, Look::Hover)]
-                .into_iter()
-                .enumerate()
+        for (i, (label, on, look)) in [
+            (crate::i18n::t(ui.ctx(), "Schematic"), true, Look::Auto),
+            (crate::i18n::t(ui.ctx(), "Pages"), false, Look::Auto),
+            (crate::i18n::t(ui.ctx(), "Check"), false, Look::Hover),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let tab = RibbonTab::new(label, on).look(look);
             let (r, _) = ui.allocate_exact_size(vec2(tab.width(ui), crate::tokens::size::CONTROL_SMALL), Sense::hover());
@@ -242,14 +244,14 @@ fn ribbon(ui: &mut Ui) {
         }
     });
     ui.horizontal(|ui| {
-        let w = t(ui, "Wire");
+        let w = crate::i18n::t(ui.ctx(), "Wire");
         let buttons = [
             RibbonButton::new(Icon::WireBend, w).key(Some("W")),
             RibbonButton::new(Icon::WireBend, w).key(Some("W")).look(Look::Hover),
             RibbonButton::new(Icon::WireBend, w).key(Some("W")).look(Look::Focus),
             RibbonButton::new(Icon::WireBend, w).key(Some("W")).on(true),
-            RibbonButton::new(Icon::Mirror, t(ui, "Mirror Y")).enabled(false),
-            RibbonButton::new(Icon::Rotate, t(ui, "Rotate")).key(Some("R")).one_row(true),
+            RibbonButton::new(Icon::Mirror, crate::i18n::t(ui.ctx(), "Mirror Y")).enabled(false),
+            RibbonButton::new(Icon::Rotate, crate::i18n::t(ui.ctx(), "Rotate")).key(Some("R")).one_row(true),
         ];
         for (i, b) in buttons.into_iter().enumerate() {
             let h = if i == 5 { 32.0 } else { 56.0 };
@@ -619,9 +621,25 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         used.extend([Mark::Soft, Mark::Alert]);
         used.extend(vec![Mark::Off; 5]);
         let tiles = [
-            tile("tile.1", "Slot 1", "-A02", "Outputs", "16 outputs, relay", used, Some(GoKind::GoTo)),
-            tile("tile.2", "Slot 2", "-A03", "Inputs", "32 inputs, 24 V", vec![Mark::Off; 32], Some(GoKind::Make)),
-            tile("tile.3", "Slot 3", "", "", "", Vec::new(), None),
+            tile(
+                "tile.1",
+                &crate::i18n::t(ui.ctx(), "Slot 1"),
+                "-A02",
+                &crate::i18n::t(ui.ctx(), "Outputs"),
+                &crate::i18n::t(ui.ctx(), "16 outputs, relay"),
+                used,
+                Some(GoKind::GoTo),
+            ),
+            tile(
+                "tile.2",
+                &crate::i18n::t(ui.ctx(), "Slot 2"),
+                "-A03",
+                &crate::i18n::t(ui.ctx(), "Inputs"),
+                &crate::i18n::t(ui.ctx(), "32 inputs, 24 V"),
+                vec![Mark::Off; 32],
+                Some(GoKind::Make),
+            ),
+            tile("tile.3", &crate::i18n::t(ui.ctx(), "Slot 3"), "", "", "", Vec::new(), None),
         ];
         let _ = strip::show(ui, egui::Id::unique("ecad.showcase.strip"), &tiles, Some(0), 1, arrows);
     }
@@ -632,7 +650,8 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         let id = egui::Id::unique("ecad.showcase.pager");
         let mut page: usize = ui.data(|d| d.get_temp(id)).unwrap_or(0);
         let range = format!("{}\u{2013}{} of 48", page * 10 + 1, (page * 10 + 10).min(48));
-        if crate::panel::pager(ui, &mut page, 5, "\u{2039} Prev", "Next \u{203a}", &range) {
+        let (prev, next) = (crate::i18n::t(ui.ctx(), "\u{2039} Prev"), crate::i18n::t(ui.ctx(), "Next \u{203a}"));
+        if crate::panel::pager(ui, &mut page, 5, &prev, &next, &range) {
             ui.data_mut(|d| d.insert_temp(id, page));
         }
     });

@@ -286,12 +286,13 @@ fn report_bug(ui: &mut egui::Ui, rect: Rect, text: &str) {
 fn window_buttons(ui: &mut egui::Ui, rect: Rect) -> f32 {
     let s = ecad_widgets::SHELL;
     let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-    let (max_icon, max_label) = if maximized { (Icon::Restore, RESTORE) } else { (Icon::Maximize, MAXIMIZE) };
+    let (max_icon, max_label) = if maximized { (Icon::Restore, crate::text::label(RESTORE)) } else { (Icon::Maximize, crate::text::label(MAXIMIZE)) };
     let mut x = rect.right();
-    for (icon, label, close) in [(Icon::Close, CLOSE_WINDOW, true), (max_icon, max_label, false), (Icon::Minimize, MINIMIZE, false)] {
+    let buttons =
+        [(Icon::Close, crate::text::label(CLOSE_WINDOW), true), (max_icon, max_label, false), (Icon::Minimize, crate::text::label(MINIMIZE), false)];
+    for (icon, label, close) in buttons {
         let r = Rect::from_min_max(pos2(x - CAPTION_W, rect.top()), pos2(x, rect.bottom()));
         x = r.left();
-        let label = crate::text::label(label);
         let resp = ui.interact(r, egui::Id::unique(("ecad.title_bar.window", label)), egui::Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
         let hot = resp.hovered();

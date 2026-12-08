@@ -993,14 +993,14 @@ pub(crate) fn symbol_pills(page: ecad_electrical::devices::device_list::SymbolPa
     let mut v = Vec::new();
     match page {
         SymbolPage::SingleLine => v.push("SLD"),
-        SymbolPage::Panel => v.push("Panel"),
-        SymbolPage::Generated => v.push("Report"),
+        SymbolPage::Panel => v.push(ecad_text_macros::tr!("wires.rating.panel")),
+        SymbolPage::Generated => v.push(ecad_text_macros::tr!("reports.list.report")),
         SymbolPage::Schematic => {}
     }
     v.push(match part {
-        PartRole::Head => "Parent",
-        PartRole::Other => "Generic",
-        _ => "Child",
+        PartRole::Head => ecad_text_macros::tr!("devices.detail.pill_parent"),
+        PartRole::Other => ecad_text_macros::tr!("devices.detail.pill_generic"),
+        _ => ecad_text_macros::tr!("devices.detail.pill_child"),
     });
     v
 }

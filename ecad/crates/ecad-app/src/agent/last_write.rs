@@ -247,7 +247,7 @@ pub(crate) fn boxes_of(p: &ecad_engine::Project, pages: &ecad_engine::PagesRef<'
 fn chip(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, name: &str, c: Color, label: &str) {
     let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::CAPTION);
     // An agent's outline says it is its last change; a selected change's says only whose it is.
-    let words = if label == CHIP { format!("{name} \u{b7} {}", crate::text::label("last change")) } else { name.to_string() };
+    let words = if label == CHIP { format!("{name} \u{b7} {}", tr!("agent.last_write.last_change")) } else { name.to_string() };
     let g = painter.layout_no_wrap(words, font, ecad_widgets::color(ecad_widgets::tokens::WHITE));
     let size = g.size() + egui::vec2(2.0 * space::S, 2.0 * space::XXS);
     let r = egui::Rect::from_min_size(egui::pos2(at.x, at.y - size.y - space::XXS), size);

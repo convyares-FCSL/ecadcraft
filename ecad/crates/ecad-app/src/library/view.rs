@@ -2,6 +2,7 @@
 //! panel (the selected symbol's details, or the builder's Details) and the drawer's review.
 
 use crate::AppError;
+use crate::shell::ribbon::Greyed;
 use ecad_electrical::defaults::symbols::{Field, project_value};
 use ecad_electrical::symbols;
 use ecad_model::DefinitionId;
@@ -286,22 +287,24 @@ impl App {
 
 impl App {
     /// Whether a Library ribbon button can run now, and why not.
-    pub(crate) fn library_run_enabled(&mut self, run: crate::commands::ribbon::LibraryRun) -> Result<(), String> {
+    pub(crate) fn library_run_enabled(&mut self, run: crate::commands::ribbon::LibraryRun) -> Result<(), Greyed> {
         use crate::commands::ribbon::LibraryRun;
-        let read_only = || Err(crate::text::label(crate::commands::actions::READ_ONLY).to_string());
+        let read_only = || Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()));
         let writable = self.project_open() && self.writable();
         let ed = &self.library.tb;
         let builtin = ed.draft.as_ref().is_some_and(|d| d.builtin);
         match run {
             LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
-                Err(crate::text::label("Pick a symbol first.").to_string())
+                Err(Greyed::from(tr!("library.view.pick_a_symbol_first").to_string()))
             }
             LibraryRun::Edit if !writable => read_only(),
-            LibraryRun::Place if self.panel.active.is_none() => Err(tr!("shell.ribbon.open_a_project").to_string()),
+            LibraryRun::Place if self.panel.active.is_none() => Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())),
             LibraryRun::Edit | LibraryRun::Place => Ok(()),
             LibraryRun::Tool(0) | LibraryRun::Sample | LibraryRun::Snap => Ok(()),
-            LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => Err(crate::text::label("Pick a title block first.").to_string()),
-            LibraryRun::Tool(_) if builtin => Err(crate::text::label("Built-in. Duplicate it to make your own.").to_string()),
+            LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
+                Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
+            }
+            LibraryRun::Tool(_) if builtin => Err(Greyed::from(tr!("title_blocks.built_in_duplicate_it_to_make").to_string())),
             LibraryRun::Tool(_) | LibraryRun::Frame => Ok(()),
             LibraryRun::NewBlock | LibraryRun::ImportDxf if !writable => read_only(),
             LibraryRun::NewBlock | LibraryRun::ImportDxf => Ok(()),

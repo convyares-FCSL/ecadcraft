@@ -245,7 +245,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         Stack::frame().show(ui, |ui| {
             ui.set_width(inside);
             ui.spacing_mut().item_spacing.y = space::XS;
-            if !stack.head(ui, 1, crate::text::label("Fields"), "", crate::text::label("drag onto the block")) {
+            if !stack.head(ui, 1, tr!("title_blocks.list.fields"), "", tr!("title_blocks.list.drag_onto_the_block")) {
                 return;
             }
             let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);

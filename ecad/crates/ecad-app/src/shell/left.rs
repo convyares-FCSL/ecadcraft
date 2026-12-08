@@ -143,6 +143,9 @@ pub(crate) struct CardHead<'a> {
     pub items: Vec<(String, Option<&'a str>)>,
 }
 
+/// The resize bar's pill.
+const RESIZE_PILL: egui::Vec2 = egui::vec2(28.0, 4.0);
+
 /// Room round a floating card for its shadow.
 const SHADOW_ROOM: f32 = 24.0;
 
@@ -267,7 +270,7 @@ fn resize_bar(t: &mut App, ui: &mut egui::Ui, card: Card, body: Rect) {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let r = r.on_hover_text(tr!("shell.cards.resize_how"));
     let ink = if r.hovered() || r.dragged() { s.text_2 } else { s.line_strong };
-    let pill = Rect::from_center_size(pos2(strip.center().x, strip.center().y), vec2(28.0, 4.0));
+    let pill = Rect::from_center_size(pos2(strip.center().x, strip.center().y), RESIZE_PILL);
     ui.painter().rect_filled(pill, ecad_widgets::style::corner(2.0), ecad_widgets::color(ink));
     if r.hovered() || r.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
@@ -301,7 +304,7 @@ fn drop_hint(ctx: &egui::Context, slots: &Slots) {
 /// A page number in two digits, as the bottom bar's page strip writes it (`2` → `02`; other numbers
 /// as they are).
 pub(crate) fn two_digits(n: &str) -> String {
-    if !n.is_empty() && n.len() < 2 && n.chars().all(|c| c.is_ascii_digit()) { format!("0{n}") } else { n.to_string() }
+    if n.len() < 2 && ecad_model::naming::words::is_digits(n) { format!("0{n}") } else { n.to_string() }
 }
 
 /// What a left panel's header says beside its name: the page shown, the devices' count, the revision.

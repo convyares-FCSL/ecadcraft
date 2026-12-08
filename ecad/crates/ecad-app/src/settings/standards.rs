@@ -535,13 +535,13 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     }
     ui.label(RichText::new(crate::text::label(entry.label)).font(bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
     ui.label(
-        RichText::new(crate::workspace::detail::kind_line(crate::text::label("Default"), &[crate::text::label(entry.group), entry.key]))
+        RichText::new(crate::workspace::detail::kind_line(tr!("devices.structure.default"), &[crate::text::label(entry.group), entry.key]))
             .font(bar::font(ui, ui_type::SMALL))
             .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
     );
     ui.add_space(ecad_widgets::tokens::space::M);
     ui.label(
-        RichText::new(crate::text::label("Where its value comes from"))
+        RichText::new(tr!("settings.standards.where_its_value_comes_from"))
             .font(bar::font(ui, ui_type::BODY_EMPHASIS))
             .color(ecad_widgets::color(ecad_widgets::SHELL.text)),
     );

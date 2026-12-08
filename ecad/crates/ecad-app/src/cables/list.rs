@@ -315,7 +315,7 @@ impl Default for CoresSource {
                 Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
                 Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(110.0)),
                 Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)),
-                Column::read(GROUP.0, crate::text::label("Group"), Width::Initial(90.0)),
+                Column::read(GROUP.0, tr!("reports.panel.group"), Width::Initial(90.0)),
                 Column::read(CABINET.0, tr!("cables.editor.cabinet_end"), Width::Initial(280.0)),
                 Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(280.0)),
@@ -739,7 +739,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     let open = v.stack.head_with(
                         ui,
                         PANEL_CABLES,
-                        crate::text::label("Cables"),
+                        tr!("devices.renumber_dialog.cables"),
                         "",
                         "",
                         FILTER_W + space::M,
@@ -832,7 +832,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         tr!("cables.list.n_core", n = cores as u64).to_string()
                     };
                     let name = picked.map(|k| text(v, k, CableColumn::Tag)).unwrap_or_default();
-                    if !v.stack.head(ui, PANEL_CORES, crate::text::label("Cores"), &name, &words) {
+                    if !v.stack.head(ui, PANEL_CORES, tr!("cables.editor.cores"), &name, &words) {
                         return;
                     }
                     // The room that is left, less the pager's line when the cores do not all fit.
