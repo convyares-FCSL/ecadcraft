@@ -1,6 +1,6 @@
 //! A drawing from 3D by clicks: Panels ▸ 3D's card takes the two files and its ribbon's **Export for 3D** writes
 //! `+CP1` to the first and **Place drawing** places the drawing that comes back (with its map beside it) on a page
-//! of its own; there Properties' **Drawing from 3D** section shows its status as a pill and turns the crop off in
+//! of its own (before the drawing is made it names the file and the steps that make it); there Properties' **Drawing from 3D** section shows its status as a pill and turns the crop off in
 //! one transaction. Each action says what it did.
 
 use crate::pages::project_panel::{click, doc, head, new_app};
@@ -70,6 +70,14 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     let x: Value = serde_json::from_slice(&std::fs::read(&exchange).expect("the file is written")).unwrap();
 
     let dxf = dir.join("+CP1.dxf");
+    // Before the 3D program has made the drawing, Place drawing names the file and the steps that make it.
+    type_into(&mut h, DRAWING_PATH, dxf.to_str().unwrap());
+    click(&mut h, "Place drawing");
+    h.run_steps(3);
+    assert_eq!(head(&mut h), before, "nothing is placed");
+    let said = h.state().settings.underlay_tab.error.clone().expect("Place drawing says why");
+    assert!(said.contains(dxf.to_str().unwrap()) && said.contains("Export for 3D"), "{said}");
+    assert!(h.query_all_by_label(&said).next().is_some(), "on the card");
     std::fs::write(
         &dxf,
         format!(

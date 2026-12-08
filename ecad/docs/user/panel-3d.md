@@ -95,6 +95,8 @@ with this message under its **Drawing from 3D** section:
 
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
 
+- Before the 3D program has written the DXF, **Place drawing** places nothing and says
+  `No drawing at <path> yet.` with the steps that make it.
 - `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
 - A file under the project's folder is kept by its path relative to that folder, so the project folder can be
   moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.

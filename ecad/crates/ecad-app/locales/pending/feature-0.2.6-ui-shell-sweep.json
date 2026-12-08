@@ -90,6 +90,7 @@
     "cables.editor.core_cannot_be_removed": "Core {core} cannot be removed on its own: only the last core of a counted cable (4G) or a core of a listed one goes. Set the cable type or the cores instead.",
     "cables.editor.make_a_cable_type": "No cable types yet: make one in Settings ▸ Standards ▸ Cable types",
     "title_blocks.canvas.drag_a_box_where_it_goes": "{tool}: drag a box where it goes on the block.",
+    "panels.three_d.no_drawing_at_path_yet": "No drawing at {path} yet. The 3D program makes it: Export for 3D writes the enclosure, SolidCraft's ECAD Panel plugin draws it to this DXF with its map beside it, then Place drawing reads it.",
     "workspace.csv_copied": {
       "one": "{n} row copied to the clipboard as CSV",
       "other": "{n} rows copied to the clipboard as CSV"
