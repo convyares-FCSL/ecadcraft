@@ -1,14 +1,14 @@
 //! Help: the user guides, read inside ECAD. The guides are the files of `docs/user`, built into the program,
 //! so what Help shows is the guide of this build and needs nothing else on the computer. Home's **Help** view
 //! lists them in groups at the left and shows the picked one at the right; Home's search box filters the list
-//! by title. F1 opens the guide of the workspace shown.
+//! to the guides whose title or text holds what is typed. F1 opens the guide of the workspace shown.
 //!
 //! # Semantics
 //! - The text is shown plainly: headings, paragraphs, lists, tables row by row, bold and `code`. A link shows
 //!   its words; it does not open.
 //! - The guides are in English. In another interface language a line at the top says so.
 //!
-//! Excludes: pictures, links between guides, searching inside a guide.
+//! Excludes: pictures, links between guides, marking the words found inside a guide.
 
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, text::LayoutJob};
@@ -67,6 +67,15 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Project", "Recovery", "recovery"),
     guide!("Project", "Agent access", "agent-access"),
 ];
+
+/// Whether guide `g` holds `find` (lower case) in its title, in either language, or in its text.
+fn holds(i: usize, g: &Guide, find: &str) -> bool {
+    static TEXTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let texts = TEXTS.get_or_init(|| GUIDES.iter().map(|g| g.text.to_lowercase()).collect());
+    crate::text::label(g.title).to_lowercase().contains(find)
+        || g.title.to_lowercase().contains(find)
+        || texts.get(i).is_some_and(|t| t.contains(find))
+}
 
 /// The guide's place in [`GUIDES`] by its file name.
 fn guide_at(file: &str) -> usize {
@@ -277,7 +286,7 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
             let mut group = "";
             let mut any = false;
             for (i, g) in GUIDES.iter().enumerate() {
-                if !find.is_empty() && !crate::text::label(g.title).to_lowercase().contains(&find) && !g.title.to_lowercase().contains(&find) {
+                if !find.is_empty() && !holds(i, g, &find) {
                     continue;
                 }
                 any = true;

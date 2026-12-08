@@ -25,7 +25,7 @@ its cross, Esc or the house button again goes back.
   project file.
 - **Samples**: the demo project, when `demo.ecad` is in the default projects folder.
 - At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
-  groups at the left, the picked guide at the right; Home's search box then finds guides by title; the
+  groups at the left, the picked guide at the right; Home's search box then finds guides by title or text; the
   guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
   folder); **Report a bug** (greyed, not built yet).
 

@@ -378,7 +378,7 @@ fn nav_row(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, count: Option<
     }
     match why {
         Some(why) => {
-            r.on_disabled_hover_text(title_bar::not_in_release(why));
+            r.on_hover_text(title_bar::not_in_release(why));
             false
         }
         None => r.clicked(),
@@ -654,7 +654,7 @@ fn next_step(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, fact: &str, 
     }
     match why {
         Some(why) => {
-            r.on_disabled_hover_text(why);
+            r.on_hover_text(why);
             false
         }
         None => r.clicked(),
@@ -698,13 +698,16 @@ fn recent_table(t: &mut App, ui: &mut egui::Ui, w: f32, picked: Option<&str>, to
         words(ui, if find.is_empty() { tr!("shell.home.no_recent") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
         return;
     }
+    // The open project's row counts its pages now, not as it was last saved.
+    let open = t.status().and_then(|st| st.file.path.clone().map(|p| (p, st.pages)));
     ui.spacing_mut().item_spacing.y = 0.0;
     for r in &recent {
+        let page_count = open.as_ref().filter(|(p, _)| p.eq_ignore_ascii_case(&r.path)).map_or(r.pages, |(_, n)| *n);
         let (row, _) = ui.allocate_exact_size(vec2(w, size::ROW_TABLE), Sense::hover());
         let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&r.path));
         let folder = folder_of(&r.path);
         let (changed, pages, checks) =
-            (changed_words(r.changed_ms), tr!("library.review.n_page", n = r.pages as u64).to_string(), checks_words(r.checks));
+            (changed_words(r.changed_ms), tr!("library.review.n_page", n = page_count as u64).to_string(), checks_words(r.checks));
         let resp = ui.interact(row, egui::Id::unique(("ecad.home.recent", r.path.as_str())), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("{}, {folder}, {changed}, {pages}, {checks}", r.name)));
         if on {
@@ -753,7 +756,7 @@ fn sample(ui: &mut egui::Ui, name: &str, sub: &str, why: Option<&str>) -> bool {
     );
     match why {
         Some(why) => {
-            r.on_disabled_hover_text(why);
+            r.on_hover_text(why);
             false
         }
         None => r.clicked(),
