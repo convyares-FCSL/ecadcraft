@@ -98,8 +98,8 @@ With nothing selected, Device shows the page's properties and Layout its default
   number…), which runs the same commands as editing on the page.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows
-(Shift-click, Ctrl-click, Ctrl+A, ↑ ↓) and edit in place: select a row, then Enter or F2 (or
-double-click a field); Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
+(Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓) and edit in place: click a field and
+type (what you type replaces it), or Enter or F2 (or double-click) to change it; Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
 on. A refused edit shows its reason under the cell. A value you set looks like a field; a value
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere
 tints the changed cells for a moment.

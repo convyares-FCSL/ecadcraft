@@ -341,6 +341,28 @@ fn enter_edits_enter_commits_esc_reverts_tab_moves() {
     assert!(h.state().0.edit.as_ref().is_some_and(|e| e.key == 2 && e.col == DESC && e.text == "Fan contactor"), "{:?}", h.state().0.edit);
 }
 
+/// Typing on a picked cell that is set here starts its edit with what is typed (it replaces the value): no
+/// double-click or Enter needed, and nothing typed is lost; Ctrl+A in the edit is the editor's, not every row.
+#[test]
+fn typing_on_a_picked_cell_starts_its_edit() {
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    h.run();
+    h.event(egui::Event::Text("-K7".into()));
+    h.run();
+    assert!(h.state().0.edit.as_ref().is_some_and(|e| e.key == 2 && e.col == TAG && e.text == "-K7"), "{:?}", h.state().0.edit);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run();
+    assert_eq!(h.state().0.selection.keys().len(), 1, "Ctrl+A in the edit selects no rows, only the editor's text");
+    h.get_by_label("Edit Tag").type_text("-K8");
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(commits(h.state()), [(2, TAG, "-K8".to_string())], "what was typed, whole");
+}
+
 /// Criterion 2: read cells cannot be edited; Enter or a click on one with a target emits `GoTo`.
 #[test]
 fn read_cells_do_not_edit_and_go_to() {

@@ -80,7 +80,7 @@ nets are numbered, and, when typed:
 
 **Wiring ▸ Potentials** shows the table as **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
-a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the
+a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
 **Merge** and **Cancel**. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
 or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the

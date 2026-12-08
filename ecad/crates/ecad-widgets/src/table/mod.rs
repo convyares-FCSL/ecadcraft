@@ -369,6 +369,22 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         }
         let col = self.cursor_col.or_else(|| src.columns().first().map(|c| c.id));
+        // Typing on a picked cell that is set here starts its edit with what is typed, as Enter would with the
+        // value (the typed text replaces it).
+        let typed: String = ui.input(|i| {
+            if i.modifiers.command || i.modifiers.alt {
+                return String::new();
+            }
+            i.events.iter().filter_map(|e| if let egui::Event::Text(t) = e { Some(t.as_str()) } else { None }).collect()
+        });
+        if !typed.trim().is_empty()
+            && let Some(c) = col
+            && self.start_edit(src, k, c)
+            && let Some(e) = self.edit.as_mut()
+        {
+            e.text = typed;
+            return;
+        }
         if tab {
             let from = col.unwrap_or(ColumnId(0));
             if let Some((nk, nc)) = self.next_set_cell(src, k, from) {
