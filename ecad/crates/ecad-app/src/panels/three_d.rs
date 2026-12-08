@@ -55,20 +55,10 @@ pub(crate) struct ThreeD {
     pub(crate) drawing_path: String,
     /// The enclosure the paths were made for.
     paths_for: String,
-    /// The project's folder, which a relative path is read from.
-    folder: String,
     seen: Option<(u64, Option<PageId>, Option<EnclosureId>)>,
     pub(crate) current: Current,
     /// The tab last seen, to tell a tab the person chose from one a page chose.
     tab: Option<Tab>,
-}
-
-impl ThreeD {
-    /// Whether the drawing Place drawing reads is there: the 3D program writes it, nothing in ECAD does.
-    fn drawing_made(&self) -> bool {
-        let given = std::path::Path::new(&self.drawing_path);
-        if given.is_relative() && !self.folder.is_empty() { std::path::Path::new(&self.folder).join(given).is_file() } else { given.is_file() }
-    }
 }
 
 impl App {
@@ -127,7 +117,6 @@ impl App {
             s.paths_for.clone_from(&current.code);
         }
         s.current = current;
-        s.folder = folder;
         s.seen = Some(key);
     }
 
@@ -248,14 +237,6 @@ impl App {
             PanelsRun::Enclosure => row.map(|r| ("enclosure", json!({"location": r.code}))),
             PanelsRun::Page => row.map(|r| ("newpage", json!({"location": r.code}))),
             PanelsRun::Export => Some(("panelexport", json!({"location": cur.code, "path": self.shell.panels.three_d.export_path}))),
-            PanelsRun::Place if !self.shell.panels.three_d.drawing_made() => {
-                let tab = &mut self.settings.underlay_tab;
-                tab.result = None;
-                tab.error = Some(
-                    ecad_text_macros::tr!("panels.three_d.no_drawing_at_path_yet", path = self.shell.panels.three_d.drawing_path.clone()).to_string(),
-                );
-                None
-            }
             PanelsRun::Place => Some(("underlay", json!({"location": cur.code, "path": self.shell.panels.three_d.drawing_path}))),
             PanelsRun::Update => cur.drawing.map(|p| ("reloadunderlay", json!({"page": p.hex()}))),
         };
