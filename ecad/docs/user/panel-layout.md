@@ -153,6 +153,9 @@ warning colour when the device has none. Click a row to start placing that devic
   against the one before it.
 - `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
   position is in face millimetres, so the page redraws at the new scale.
+- Making the enclosure larger than its page holds at its scale steps the page down to the first scale at
+  which the faces, their dimensions and captions fit above the title block, in the same step, and says so
+  (`Changed +CP1's enclosure. Its layout page is now at 1:10 so it fits.`). Making it smaller keeps the scale.
 
 The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 60 × 100**, **Use 1:5**,
 **Move to this panel**, **Remove from panel** and **Delete**.

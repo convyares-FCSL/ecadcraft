@@ -6,15 +6,18 @@
 //! - Changing the outer size moves a plate or door that still has its size from the old outer size to the
 //!   new one's; a plate or door typed otherwise stays. Nothing placed moves: what ends up off a face is
 //!   listed by Checks.
+//! - A change after which the faces no longer fit their layout page's drawing area at its scale steps the
+//!   page down to the first scale at which they do, in the same transaction, and says so. A change that makes
+//!   them smaller keeps the page's scale.
 //! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums) are kept
 //!   while any is typed; clearing the last leaves the enclosure with none, following the project's `power`
 //!   defaults.
 
 use ecad_model::geometry::units::Celsius;
 use ecad_model::objects::devices::PartText;
-use ecad_model::objects::panel::{Size2, Size3};
+use ecad_model::objects::panel::{Scale, Size2, Size3};
 use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
-use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op};
+use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -287,6 +290,33 @@ impl Generic for EnclosureCmd {
             }
             _ => (format!("Change enclosure {code}"), format!("Changed {code}'s enclosure.")),
         };
-        Ok(Outcome::edit(label, vec![op], EnclosureReply { enclosure, changed: true, message }).echo_message())
+        let mut ops = vec![op];
+        let message = match &ops[0] {
+            Op::ModifyEnclosure { id, after, .. } => match step_scale(cx.doc, *id, after) {
+                Some((page, scale)) => {
+                    ops.push(page);
+                    format!("{} Its layout page is now at {} so it fits.", message, scale.word())
+                }
+                None => message,
+            },
+            _ => message,
+        };
+        Ok(Outcome::edit(label, ops, EnclosureReply { enclosure, changed: true, message }).echo_message())
     }
+}
+
+/// The layout page of enclosure `id` stepped down to the first scale at which `after` fits it, when `after` no
+/// longer fits at the page's own: the page's op and the scale.
+fn step_scale(doc: &Document, id: EnclosureId, after: &Enclosure) -> Option<(Op, Scale)> {
+    let page = crate::panel::page_of(doc, id)?;
+    if crate::panel::layout::layout(doc, page, after)?.fits {
+        return None;
+    }
+    let scale = crate::panel::layout::scale_that_fits(doc, page, after)?;
+    let before = doc.pages().get(&page)?.clone();
+    let mut changed = before.clone();
+    if let PageKind::PanelLayout { scale: s, .. } = &mut changed.kind {
+        *s = scale;
+    }
+    (changed != before).then_some((Op::ModifyPage { id: page, before, after: changed }, scale))
 }

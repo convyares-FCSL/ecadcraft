@@ -252,3 +252,28 @@ fn the_enclosure_has_one_form_whichever_card_is_open() {
         assert!(h.query_by_label("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
     }
 }
+
+/// A size that no longer fits the layout page at its scale steps the page down to the first scale at which it
+/// does, in the same transaction: the plate, its dimensions and caption stay in the drawing area, never over
+/// the title block.
+#[test]
+fn a_larger_enclosure_steps_its_page_down_to_a_scale_that_fits() {
+    let (mut h, page) = panel_page();
+    let page = ecad_model::PageId::parse(&page).unwrap();
+    let scale_of = |h: &mut H| match doc(h).pages()[&page].kind {
+        ecad_model::PageKind::PanelLayout { scale, .. } => scale,
+        other => panic!("{other:?}"),
+    };
+    let was = scale_of(&mut h);
+    let before = head(&mut h);
+    type_into(&mut h, SIZE, "1800x2000x500");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let now = scale_of(&mut h);
+    assert!(now.n() > was.n(), "{was:?} stepped down, now {now:?}");
+    let d = doc(&mut h);
+    let e = d.enclosures().values().next().unwrap().clone();
+    assert!(ecad_electrical::panel::layout::layout(&d, page, &e).unwrap().fits, "the faces fit the drawing area");
+    // A smaller enclosure keeps the page's scale.
+    type_into(&mut h, SIZE, "600x800x250");
+    assert_eq!(scale_of(&mut h), now, "a smaller size keeps the scale");
+}
