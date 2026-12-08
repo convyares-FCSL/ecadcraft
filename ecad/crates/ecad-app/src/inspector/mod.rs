@@ -211,8 +211,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
     // Project workspace: the selected row with its own head, its
     // properties and its own checks (`lists::detail`); the Checks tab stays the check list.
-    // A panel layout page with nothing selected shows its enclosure the same way.
-    let enclosure_page = t.shell.state.right_tab == RightTab::Device && t.sync_panel_page_enclosure();
+    // A panel layout page with nothing selected shows its enclosure the same way, whichever card is open.
+    let enclosure_page = t.shell.state.right_tab != RightTab::Checks && t.sync_panel_page_enclosure();
     if (t.table_shown().is_some() || t.potentials_shown() || t.panels_shown() || t.structure_shown() || t.revisions_shown() || enclosure_page)
         && t.shell.state.right_tab != RightTab::Checks
     {

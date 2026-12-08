@@ -238,3 +238,17 @@ fn the_enclosure_size_boxes_show_their_whole_values() {
     let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
     assert!(field.width() >= need, "the box is {} wide for {text} ({need})", field.width());
 }
+
+/// One place to edit the enclosure: with nothing selected on its layout page, Properties shows the standard
+/// form whichever right card is open (Layout too), and the old enclosure form and 3D export section are gone.
+#[test]
+fn the_enclosure_has_one_form_whichever_card_is_open() {
+    let (mut h, _) = panel_page();
+    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Layout] {
+        h.state_mut().open_inspector(tab);
+        h.run_steps(4);
+        assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");
+        assert!(h.query_by_label("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
+        assert!(h.query_by_label("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
+    }
+}

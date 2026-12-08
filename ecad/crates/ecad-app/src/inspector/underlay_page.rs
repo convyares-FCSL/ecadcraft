@@ -1,12 +1,11 @@
-//! The right panel's parts for a drawing from 3D: on a panel layout page with nothing selected, the **3D layout**
-//! section (export the enclosure for 3D, place the drawing that comes back); on a page with a drawing from 3D
-//! and nothing selected, its **Drawing from 3D** section (status, files, scale, crop, what it skipped).
+//! The right panel on a page with a drawing from 3D and nothing selected: its **Drawing from 3D** section (status,
+//! files, scale, crop, what it skipped). Export for 3D, Place drawing and Update drawing are Panels ▸ 3D's ribbon
+//! and card ([`crate::panels::three_d`]), which run their commands through [`run`].
 //!
 //! Each action is one command: `panelexport {location, path}` (records nothing), `underlay {location, path}`,
 //! `reloadunderlay {page}` and `modifyunderlay {page, …}` (one transaction each). A refusal shows under the
-//! section in the command's words; a done action's message shows under the section of the page it belongs to
-//! (an export's on the panel layout page, a placing's on the drawing's new page, a reload's on its page),
-//! wrapped so it reads whole. The status is a status pill: ok when current, neutral when changed or lines only,
+//! section in the command's words; a done action's message shows under the section of its page, wrapped so it
+//! reads whole. The status is a status pill: ok when current, neutral when changed or lines only,
 //! a warning otherwise.
 //!
 //! # Update map
@@ -29,15 +28,9 @@ use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
 /// The sections' ids.
-pub const EXPORT: &str = "panel.export3d";
 pub const UNDERLAY: &str = "underlay";
 /// Accessible names of the rows.
-pub const EXPORT_PATH: &str = "ecad.panel.export3d.path";
-pub const EXPORT_GO: &str = "ecad.panel.export3d.go";
-pub const EXPORT_RESULT: &str = "ecad.panel.export3d.result";
 pub const RESULT: &str = "ecad.underlay.result";
-pub const PLACE_PATH: &str = "ecad.underlay.path";
-pub const PLACE: &str = "ecad.underlay.place";
 pub const STATUS: &str = "ecad.underlay.status";
 pub const SOURCE: &str = "ecad.underlay.source";
 pub const MAP: &str = "ecad.underlay.map";
@@ -173,13 +166,6 @@ fn entry(edits: &mut BTreeMap<String, String>, ui: &mut egui::Ui, name: &str, cu
     done.then_some(typed)
 }
 
-/// A text entry kept as typed (a path to act on with a button): its text now.
-fn kept_entry(edits: &mut BTreeMap<String, String>, ui: &mut egui::Ui, name: &str, default: &str, writable: bool) -> String {
-    let buf = edits.entry(name.to_string()).or_insert_with(|| default.to_string());
-    TextEntry::new(buf, name).width(ui.available_width()).read_only(!writable).show(ui);
-    buf.trim().to_string()
-}
-
 /// A done action's message, wrapped under the section so it reads whole.
 fn result_line(ui: &mut egui::Ui, r: &str, name: &str) {
     ui.add_space(space::S);
@@ -217,48 +203,6 @@ pub(crate) fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
         Err(e) => tab.error = Some(e.to_string()),
     }
     tab.view = None;
-}
-
-/// The **3D layout** section of enclosure `code` (`+CP1`) on a panel layout page: export it, place its drawing.
-pub fn export_section(t: &mut App, ui: &mut egui::Ui, code: &str, writable: bool, full: egui::Rangef) {
-    let folder = t
-        .project
-        .clone()
-        .and_then(|p| p.read(&mut t.cad.session, |p, _| p.path.clone()).ok().flatten())
-        .and_then(|path| std::path::Path::new(&path).parent().map(|f| f.display().to_string()))
-        .unwrap_or_default();
-    let join = |name: String| if folder.is_empty() { name } else { format!("{folder}/{name}") };
-    let tab = &mut t.settings.underlay_tab;
-    let mut folded = std::mem::take(&mut tab.folded);
-    let mut todo = None;
-    let error = tab.error.clone();
-    let result = tab.result.clone().filter(|(p, _)| Some(*p) == t.panel.active).map(|(_, r)| r);
-    w::section(ui, &mut folded, full, EXPORT, tr!("inspector.underlay_page.n3d_layout"), "", false, |ui| {
-        let path =
-            w::row(ui, tr!("developer.debugger.file"), |ui| kept_entry(&mut tab.edits, ui, EXPORT_PATH, &join(format!("{code}.panel.json")), true));
-        let go = w::row(ui, "", |ui| w::button(ui, tr!("commands.actions.export_for_3d"), false, None));
-        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EXPORT_GO));
-        if go.clicked() {
-            todo = Some(("panelexport", json!({"location": code, "path": path})));
-        }
-        let dxf = w::row(ui, tr!("inspector.underlay_page.drawing"), |ui| {
-            kept_entry(&mut tab.edits, ui, PLACE_PATH, &join(format!("{code}.dxf")), writable)
-        });
-        let why = (!writable).then_some(tr!("inspector.checks_tab.the_project_is_read_only"));
-        let place = w::row(ui, "", |ui| w::button(ui, tr!("commands.actions.place_drawing_from_3d"), false, why));
-        place.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACE));
-        if place.clicked() && writable {
-            todo = Some(("underlay", json!({"location": code, "path": dxf})));
-        }
-    });
-    if let Some(r) = &result {
-        result_line(ui, r, EXPORT_RESULT);
-    }
-    if let Some(e) = &error {
-        error_line(ui, e);
-    }
-    t.settings.underlay_tab.folded = folded;
-    run(t, todo);
 }
 
 /// The **Drawing from 3D** section of the page's underlay.

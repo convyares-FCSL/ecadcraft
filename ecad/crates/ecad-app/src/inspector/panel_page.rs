@@ -1,11 +1,10 @@
-//! The right panel on a panel layout page. With nothing selected it shows the **Enclosure** section: the
-//! location, the enclosure's outer size, its plate, its door (on or off, and its size), the page's scale and the
-//! enclosure's part, then the **3D layout** section (`underlay_page`). With a rail, a trunking run or a cut-out selected it shows that item's section: a rail's
+//! The right panel on a panel layout page with a rail, a trunking run or a cut-out selected: that item's
+//! section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
+//! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length, fill against its
 //! limit, the wires counted, the suggested size when it is over and its part; a cut-out's size, centre and note.
 //!
-//! Each committed edit is one command, one transaction: `enclosure {location, …}`, `pageprops {page, scale}`,
-//! `rail {item, …}`, `trunking {item, …}` or `cutout {item, …}`. A refusal shows under the section in the
+//! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}` or `cutout {item, …}`. A refusal shows under the section in the
 //! command's words.
 //!
 //! # Update map
@@ -22,7 +21,7 @@ use ecad_engine::cad::Handle;
 use ecad_model::Word;
 use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, PartFields, RailProfile, Scale, TrunkingStyle};
 use ecad_model::{PageId, PanelItemId};
-use ecad_widgets::control::{Select, TextEntry, Toggle};
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 use serde_json::{Value, json};
@@ -31,17 +30,9 @@ use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
 /// The sections' ids (their headers are named [`crate::inspector::widgets::section_name`] of them).
-pub const ENCLOSURE: &str = "panel.enclosure";
 pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
-/// Accessible names of the rows; a row of several entries names each `<name>.0`, `<name>.1`….
-pub const LOCATION: &str = "ecad.panel.enclosure.location";
-pub const SIZE: &str = "ecad.panel.enclosure.size";
-pub const PLATE: &str = "ecad.panel.plate.size";
-pub const DOOR: &str = "ecad.panel.door";
-pub const SCALE: &str = "ecad.panel.scale";
-pub const PART: &str = "ecad.panel.enclosure.part";
 /// A trunking run's fill pill, and its **Use …** button.
 pub const FILL: &str = "ecad.panel.trunking.fill";
 pub const USE_SUGGESTED: &str = "ecad.panel.trunking.suggested";
@@ -275,9 +266,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut folded = std::mem::take(&mut tab.folded);
     let error = tab.error.clone();
     let mut ed = Ed { edits: &mut tab.edits, writable, bad: None };
-    match &v.item {
-        None => enclosure(ui, &mut ed, &mut folded, full, v, &mut todo),
-        Some(i) => item(ui, &mut ed, &mut folded, full, i, &mut todo),
+    // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
+    if let Some(i) = &v.item {
+        item(ui, &mut ed, &mut folded, full, i, &mut todo);
     }
     if let Some(bad) = ed.bad.take() {
         let tab = &mut t.settings.panel_tab;
@@ -297,51 +288,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
         tab.error = r.err().map(|e| e.to_string());
         tab.edits.clear();
     }
-    if v.item.is_none() {
-        crate::inspector::underlay_page::export_section(t, ui, &v.code, writable, full);
-    }
-}
-
-fn enclosure(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full: egui::Rangef, v: &PanelView, todo: &mut Vec<Do>) {
-    let e = &v.enclosure;
-    let summary = format!("{} \u{d7} {} \u{d7} {}", num(e.size.width.0), num(e.size.height.0), num(e.size.depth.0));
-    let code = v.code.clone();
-    let with = |key: &str, value: Value| {
-        let mut j = json!({"location": code});
-        j[key] = value;
-        j
-    };
-    w::section(ui, folded, full, ENCLOSURE, tr!("inspector.panel_page.enclosure"), &summary, false, |ui| {
-        w::read(ui, tr!("cables.editor.location"), &v.code, LOCATION);
-        let size = [e.size.width.0, e.size.height.0, e.size.depth.0];
-        if let Some(t) = w::row(ui, tr!("inspector.panel_page.w_h_d"), |ui| ed.entries(ui, SIZE, &size, "mm")) {
-            todo.push(("enclosure", with("size", json!(t.join("x")))));
-        }
-        let plate = [e.plate.width.0, e.plate.height.0];
-        if let Some(t) = w::row(ui, tr!("inspector.panel_page.plate_w_h"), |ui| ed.entries(ui, PLATE, &plate, "mm")) {
-            todo.push(("enclosure", with("plate", json!(t.join("x")))));
-        }
-        let mut on = e.door.is_some();
-        let toggled = w::row(ui, tr!("inspector.panel_page.door"), |ui| Toggle::new(&mut on, DOOR).read_only(!ed.writable).show(ui).changed());
-        if toggled {
-            let door = if on { format!("{}x{}", num(e.size.width.0), num(e.size.height.0)) } else { "none".to_string() };
-            todo.push(("enclosure", with("door", json!(door))));
-        }
-        if let Some(d) = e.door {
-            let door = [d.width.0, d.height.0];
-            if let Some(t) = w::row(ui, tr!("inspector.panel_page.door_w_h"), |ui| ed.entries(ui, &format!("{DOOR}.size"), &door, "mm")) {
-                todo.push(("enclosure", with("door", json!(t.join("x")))));
-            }
-        }
-        let mut k = Scale::ALL.iter().position(|s| *s == v.scale).unwrap_or(0);
-        let picked = w::row(ui, tr!("publish.scale"), |ui| Select::new(&mut k, Scale::WORDS, SCALE).read_only(!ed.writable).show(ui).changed());
-        if picked && let Some(s) = Scale::WORDS.get(k) {
-            todo.push(("pageprops", json!({"page": v.page.hex(), "scale": s})));
-        }
-        if let Some((field, t)) = ed.part(ui, PART, &e.part) {
-            todo.push(("enclosure", with(field, json!(t))));
-        }
-    });
 }
 
 fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
