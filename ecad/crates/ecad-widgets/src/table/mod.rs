@@ -75,6 +75,8 @@ fn choice_editor<K>(
 
 /// What an empty table says unless its owner gives its own words.
 const NOTHING: &str = "Nothing to list.";
+/// What a table says when it has rows and the filter hides them all.
+pub const NO_MATCH: &str = "Nothing matches the filter.";
 
 /// What a table reports to its owner.
 #[derive(Clone, Debug, PartialEq)]
@@ -536,8 +538,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
 
         if self.view.rows().is_empty() {
-            let g = cells::fitted(ui, crate::i18n::t(ui.ctx(), self.empty), ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
-            let (r, _) = ui.allocate_exact_size(g.size() + vec2(0.0, space::M), Sense::hover());
+            let words = crate::i18n::t(ui.ctx(), if self.view.row_count() > 0 { NO_MATCH } else { self.empty });
+            let g = cells::fitted(ui, words, ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
+            let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, space::M), Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
             ui.painter().galley(r.min + vec2(space::M, space::XS), g, color(crate::SHELL.text_2));
             self.rows_drawn = 0;
             return out;

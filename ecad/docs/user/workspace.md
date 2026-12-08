@@ -92,7 +92,8 @@ With nothing selected, Device shows the page's properties and Layout its default
   the tabs (a narrow window, a wide panel rail, or long words in another language), they move to a row
   of their own under the tabs, and in very little room the tabs' padding shrinks: the tabs are never
   covered.
-- The foot says what the colours mean and gives the tab's counts.
+- The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
+  it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
 - Click a row: the inspector shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Maker, Part
   number…), which runs the same commands as editing on the page.

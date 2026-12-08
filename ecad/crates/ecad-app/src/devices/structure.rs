@@ -346,20 +346,18 @@ impl App {
                 let shown = Stack::frame().show(ui, |ui| {
                     ui.set_width(inside);
                     ui.set_min_height(room);
-                    let (title, noun) = match a {
+                    let n = v.lists[i].rows.len() as u64;
+                    let (title, count) = match a {
                         Aspect::Location => {
-                            (ecad_text_macros::tr!("reports.headers.locations"), ecad_text_macros::tr!("devices.structure.locations"))
+                            (ecad_text_macros::tr!("reports.headers.locations"), ecad_text_macros::tr!("devices.structure.n_location", n = n))
                         }
                         Aspect::Function => {
-                            (ecad_text_macros::tr!("devices.structure.functions"), ecad_text_macros::tr!("devices.structure.functions_2"))
+                            (ecad_text_macros::tr!("devices.structure.functions"), ecad_text_macros::tr!("devices.structure.n_function", n = n))
                         }
                     };
                     let unused = v.lists[i].rows.iter().filter(|r| r.unused).count();
-                    let summary = if unused > 0 {
-                        format!("{} {noun} \u{b7} {unused} {}", v.lists[i].rows.len(), ecad_text_macros::tr!("cables.list.not_used_2"))
-                    } else {
-                        format!("{} {noun}", v.lists[i].rows.len())
-                    };
+                    let summary =
+                        if unused > 0 { format!("{count} \u{b7} {unused} {}", ecad_text_macros::tr!("cables.list.not_used_2")) } else { count };
                     if !v.stacks[i].head(ui, 0, title, "", &summary) {
                         return;
                     }

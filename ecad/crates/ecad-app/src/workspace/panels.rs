@@ -121,6 +121,11 @@ impl Stack {
             let w = (ui.available_width() - size::ICON_BUTTON - space::M - tools_w).max(0.0);
             let head = ui.allocate_ui(egui::vec2(w, size::CONTROL), |ui| ecad_widgets::panel::section_header(ui, open, title, summary)).inner;
             head.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+            // The summary (`3 locations`) is the head's description, so a screen reader says it too.
+            if !summary.is_empty() {
+                let said = summary.to_string();
+                ui.ctx().accesskit_node_builder(head.id, |node| node.set_description(said));
+            }
             if !centre.is_empty() {
                 let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
                 let g = ui.painter().layout_no_wrap(centre.to_string(), font, ecad_widgets::color(s.text));

@@ -161,11 +161,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     let n = |a| designation_rows.entries(a).len();
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} {} \u{b7} {} {}",
-                            n(ecad_electrical::locations::designations::Aspect::Location),
-                            tr!("devices.structure.locations"),
-                            n(ecad_electrical::locations::designations::Aspect::Function),
-                            tr!("devices.structure.functions_2")
+                            "{} \u{b7} {}",
+                            tr!("devices.structure.n_location", n = n(ecad_electrical::locations::designations::Aspect::Location) as u64),
+                            tr!("devices.structure.n_function", n = n(ecad_electrical::locations::designations::Aspect::Function) as u64)
                         ))
                         .small()
                         .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),

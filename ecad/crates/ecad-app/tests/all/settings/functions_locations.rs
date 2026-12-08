@@ -5,7 +5,7 @@ use ecad_app::shell::app::App;
 use ecad_electrical::locations::designations::{self, Aspect};
 use eframe::egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::pages::project_panel::{doc, rev3_app};
 
@@ -62,6 +62,10 @@ fn the_structure_lists_entries_and_acts_at_once() {
     ok(&mut h, r#"designationadd {"aspect": "function", "code": "=F1"}"#);
     h.run_steps(2);
     assert!(codes(&h, Aspect::Function).contains(&"=F1".to_string()), "the new entry is listed");
+    h.run_steps(2);
+    let said = |n: egui_kittest::Node<'_>| n.accesskit_node().description().unwrap_or_default();
+    let heads: Vec<String> = h.query_all_by_label("Functions").map(said).collect();
+    assert!(heads.iter().any(|d| d.split(" \u{b7} ").next() == Some("1 function")), "one function, in the singular: {heads:?}");
     // Remove unused, on the ribbon, acts on the list last clicked in: one transaction, at once (no Save).
     h.state_mut().shell.structure.pick(0, 0);
     h.get_by_label("Remove unused").click();

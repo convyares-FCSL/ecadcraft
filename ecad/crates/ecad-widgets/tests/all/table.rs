@@ -677,3 +677,22 @@ fn a_toggle_cell_sorts_by_its_value_and_reads_in_the_language_shown() {
     h.run();
     assert_eq!(h.state().0.view.visible_keys(), vec![2, 4], "the filter matches the words shown");
 }
+
+/// A filter that hides every row says so: the table's own empty words are for a table with no rows at all.
+#[test]
+fn a_filter_that_hides_every_row_says_nothing_matches() {
+    let mut h = widget(demo());
+    h.run();
+    {
+        let s = h.state_mut();
+        s.0.empty = "No devices yet.";
+        s.0.query = "no such device".into();
+    }
+    h.run();
+    assert!(h.query_by_label(ecad_widgets::table::NO_MATCH).is_some(), "the filter's words");
+    assert!(h.query_by_label("No devices yet.").is_none(), "not the empty table's");
+    let mut h = widget(Demo::new(&[]));
+    h.state_mut().0.empty = "No devices yet.";
+    h.run();
+    assert!(h.query_by_label("No devices yet.").is_some(), "a table with no rows says its own words");
+}

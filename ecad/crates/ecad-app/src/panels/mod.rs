@@ -631,9 +631,8 @@ impl App {
                         PANEL_ENCLOSURES => {
                             let with = v.enclosures.rows.iter().filter(|r| r.enclosure.is_some()).count();
                             let summary = format!(
-                                "{} {} \u{b7} {with} {}",
-                                v.enclosures.rows.len(),
-                                ecad_text_macros::tr!("devices.structure.locations"),
+                                "{} \u{b7} {with} {}",
+                                ecad_text_macros::tr!("devices.structure.n_location", n = v.enclosures.rows.len() as u64),
                                 ecad_text_macros::tr!("panels.with_an_enclosure")
                             );
                             if !v.stack.head(ui, PANEL_ENCLOSURES, ecad_text_macros::tr!("panels.enclosures"), "", &summary) {

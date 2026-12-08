@@ -715,8 +715,17 @@ impl App {
             ListsView::Devices => {
                 let d = &self.panel.devices;
                 let n = d.list.entries.len();
-                // How many have no part is the No part chip's count: not said twice.
-                let v = vec![(tr!("workspace.frame.n_device", n = n as u64), Tone::Neutral)];
+                // How many have no part is the No part chip's count: not said twice. While a filter is on,
+                // how many of them it shows.
+                let all = tr!("workspace.frame.n_device", n = n as u64);
+                let view = &d.table.view;
+                let filtered = !view.query().trim().is_empty() || view.any_chip();
+                let words = if filtered && view.row_count() == n && view.item_count() < n {
+                    tr!("workspace.frame.shown_of_all", shown = view.item_count().to_string(), all = all)
+                } else {
+                    all
+                };
+                let v = vec![(words, Tone::Neutral)];
                 (true, tr!("workspace.frame.comes_from_the_part_set_the"), v)
             }
             ListsView::TerminalBlocks => {
