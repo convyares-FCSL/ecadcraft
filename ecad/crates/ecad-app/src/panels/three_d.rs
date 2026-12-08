@@ -286,10 +286,12 @@ impl App {
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.both_are_in_the_ribbon_in"), ui_type::SMALL, s.text_3);
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {
+                    ecad_widgets::live::announce_new(ui.ctx(), "ecad.panels.3d", r);
                     ui.add_space(space::S);
                     text(ui, r, ui_type::SMALL, s.ok);
                 }
                 if let Some(e) = &error {
+                    ecad_widgets::live::announce_new(ui.ctx(), "ecad.panels.3d", e);
                     ui.add_space(space::S);
                     text(ui, e, ui_type::SMALL, s.error);
                 }

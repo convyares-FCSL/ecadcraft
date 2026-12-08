@@ -122,7 +122,7 @@ before the code. All four are in the gallery.
 | Switch row | A switch with its words after it, wrapping so no language cuts them (the agent access switch, Remember this choice) | `control::switch_row` |
 | Status mark | A small shape beside a state's colour (slash, ring, dot, dot in a ring, dots, bars, alert), `size.status_mark`. The dot in a ring can pulse (`mark::paint_pulsing` with `mark::pulse`): only the dot's size moves, never the colour; the caller passes `mark::STEADY` when the system asks for reduced motion | `prim::mark`, `prim::Mark` |
 | Popover | A small non-modal panel under its button: Tab cycles inside, Esc or a click elsewhere closes it and gives the focus back | `popover::Popover` |
-| Live region | Words a screen reader says politely when they change (the agent's state, a refusal) | `live::region` and `live::announce` |
+| Live region | Words a screen reader says politely when they change (the agent's state, a refusal) | `live::region`, `live::announce`, and `live::announce_new` for a message that stands while shown |
 | Search field | The search box with its lens (an id when another part of the app gives it the focus, a character limit) | `prim::SearchField` |
 | In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |
 | Code view | Text to read and copy in the code font: a command's reply, a project snapshot | `control::code_view` |

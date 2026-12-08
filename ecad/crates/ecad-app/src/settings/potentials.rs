@@ -327,6 +327,7 @@ impl Potentials {
             });
         }
         if let Some(e) = &self.refusal {
+            ecad_widgets::live::announce_new(ui.ctx(), "ecad.potentials", e);
             ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
         }
         ui.add_space(space::XS);

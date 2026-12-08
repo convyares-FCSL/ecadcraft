@@ -221,6 +221,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ecad_widgets::prim::body(ui, &format!("{} \u{b7} {words}", tr!("reports.list.parts_list")), false);
         r.bom_tools(ui, &mut out, false);
         if let Some(n) = r.note.clone() {
+            ecad_widgets::live::announce_new(ui.ctx(), "ecad.parts_list", &n);
             ecad_widgets::prim::note(ui, &n, Tone::Neutral);
         }
     });

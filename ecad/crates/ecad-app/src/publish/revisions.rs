@@ -270,6 +270,7 @@ impl App {
                     );
                 }
                 if let Some(e) = &v.error {
+                    ecad_widgets::live::announce_new(ui.ctx(), "ecad.revisions", e);
                     note(ui, e, s.error);
                 }
                 let h = ui.available_height().max(4.0 * ecad_widgets::tokens::size::ROW_TABLE);

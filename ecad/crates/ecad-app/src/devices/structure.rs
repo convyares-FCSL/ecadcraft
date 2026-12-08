@@ -173,6 +173,11 @@ impl StructureView {
         &self.lists[at(a)].rows
     }
 
+    /// The refusal shown under the list last clicked in, if any.
+    pub fn refusal(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
     /// The picked entry of the list last clicked in.
     pub(crate) fn picked(&self) -> Option<(Aspect, &DesignationRow)> {
         self.picked_in(self.focus).map(|r| (ASPECTS[self.focus], r))
@@ -403,6 +408,7 @@ impl App {
                         }
                     }
                     if let Some(e) = v.error.as_ref().filter(|_| v.focus == i) {
+                        ecad_widgets::live::announce_new(ui.ctx(), "ecad.structure", e);
                         ui.label(egui::RichText::new(e).font(crate::shell::bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(s.error)));
                         ui.add_space(space::S);
                     }

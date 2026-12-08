@@ -72,3 +72,26 @@ fn the_structure_lists_entries_and_acts_at_once() {
     assert!(designations::find(&d, Aspect::Function, "=F1").is_some(), "the locations list's button removes locations only");
     assert!(!codes(&h, Aspect::Location).contains(&"+SPARE".to_string()));
 }
+
+/// By keyboard, with a screen reader: the ribbon's Add ▸ Location answers Enter when it has the focus, the
+/// entry line then takes the keys, and a refused code is announced (politely, once).
+#[test]
+fn the_structure_answers_the_keyboard_and_announces_a_refusal() {
+    use eframe::egui::Key;
+    let mut h = window();
+    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+CP1"}"#);
+    h.state_mut().open_structure(None);
+    h.run_steps(4);
+    h.get_by_label("Location").focus();
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let entry = h.get_by_label("ecad.structure.entry");
+    assert!(entry.is_focused(), "the entry line takes the keys");
+    entry.type_text("+CP1");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let refusal = h.state().shell.structure.refusal().map(str::to_string).expect("+CP1 is there already: refused");
+    assert_eq!(ecad_widgets::live::last(&h.ctx).as_deref(), Some(refusal.as_str()), "the refusal is announced");
+}
