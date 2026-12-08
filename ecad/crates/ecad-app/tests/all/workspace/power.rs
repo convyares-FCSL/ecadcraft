@@ -112,6 +112,11 @@ fn heat_with_an_enclosure_shows_its_card_and_its_empty_table_from_its_tab() {
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Surface: ").next().is_some(), "the Enclosure section");
     assert!(h.query_by_label("W x H x D (mm)").is_some(), "its size, typed here");
+    // Typing a condition (the first, so the defaults no longer apply) moves no field.
+    let limit = h.get_by_label("Inside limit (\u{b0}C)").rect();
+    h.state_mut().cad.run("enclosure", serde_json::json!({"location": "+CP1", "ambient": 30})).unwrap();
+    h.run_steps(4);
+    assert_eq!(h.get_by_label("Inside limit (\u{b0}C)").rect(), limit, "the fields stay where they were");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

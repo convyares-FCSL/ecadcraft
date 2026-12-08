@@ -77,6 +77,9 @@ pub struct ReleaseDialog {
     pub exists: Option<String>,
     /// The project is read-only: the pending revision cannot be released.
     pub read_only: bool,
+    /// The height the "why" note took when last shown: kept while it is gone (`Release with 1 error`
+    /// ticked), so Release does not move under the pointer.
+    why_room: f32,
 }
 
 impl ReleaseDialog {
@@ -327,7 +330,11 @@ impl ReleaseDialog {
             // Why Release is greyed, in words, with its way out beside it.
             let blocked = self.blocked().filter(|_| self.exists.is_none());
             if let Some(why) = &blocked {
-                prim::note(ui, why, Tone::Warning).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.why"));
+                let r = prim::note(ui, why, Tone::Warning);
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.why"));
+                self.why_room = self.why_room.max(r.rect.height());
+            } else if self.why_room > 0.0 {
+                ui.add_space(self.why_room + ui.spacing().item_spacing.y);
             }
             ui.add_space(space::S);
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {

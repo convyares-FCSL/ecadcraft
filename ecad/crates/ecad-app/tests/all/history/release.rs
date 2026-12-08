@@ -138,3 +138,38 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     h.state_mut().warm.set_inline(true);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Ticking `Release with 1 error` takes the warning away but keeps its room: Release stays where the pointer
+/// is. The Revisions window's pending row says `pending` whole, on one line.
+#[test]
+fn ticking_release_with_errors_leaves_release_in_place_and_pending_reads_whole() {
+    let dir = std::env::temp_dir().join(format!("ecad release tick {}", ecad_store::disk::unique()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
+    h.state_mut().open_revisions_tab();
+    h.run_steps(3);
+    click(&mut h, "Release");
+    h.run_steps(3);
+    assert!(h.state().dialogs.release.as_ref().and_then(|d| d.view.as_ref()).is_some_and(|v| v.errors > 0), "the demo has an error");
+    assert!(h.query_by_label("ecad.release.why").is_some(), "Release is greyed and says why");
+    let at = h.get_by_label("ecad.release.go").rect();
+    click(&mut h, "ecad.release.accept");
+    h.run_steps(3);
+    assert!(h.state().dialogs.release.as_ref().is_some_and(|d| d.accept && d.blocked().is_none()), "ticked, Release can be pressed");
+    assert!(h.query_by_label("ecad.release.why").is_none(), "the warning is gone");
+    assert_eq!(h.get_by_label("ecad.release.go").rect(), at, "Release stays where it was");
+
+    h.state_mut().dialogs.release = None;
+    h.state_mut().open_revisions();
+    h.run_steps(4);
+    let line = ecad_widgets::tokens::ui_type::SMALL.line;
+    let shown: Vec<_> = h.query_all_by_label("pending").map(|n| n.rect()).collect();
+    assert!(!shown.is_empty() && shown.iter().all(|r| r.height() < 1.5 * line), "one line, not cut into letters: {shown:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}

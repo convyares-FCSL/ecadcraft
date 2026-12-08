@@ -92,7 +92,6 @@
     "devices.structure.n_function": {"one": "{n} function", "other": "{n} functions"},
     "workspace.frame.shown_of_all": "{shown} of {all}",
     "title_blocks.canvas.drag_a_box_where_it_goes": "{tool}: drag a box where it goes on the block.",
-    "panels.three_d.no_drawing_at_path_yet": "No drawing at {path} yet. The 3D program makes it: Export for 3D writes the enclosure, SolidCraft's ECAD Panel plugin draws it to this DXF with its map beside it, then Place drawing reads it.",
     "workspace.csv_copied": {
       "one": "{n} row copied to the clipboard as CSV",
       "other": "{n} rows copied to the clipboard as CSV"

@@ -793,7 +793,7 @@ impl Revisions {
         headers.extend(self.custom.iter().map(|(_, h)| h.clone()));
         headers.push(tr!("devices.renumber_dialog.folder").into());
         let columns = headers.len() + 1;
-        egui::Window::new("REVISIONS")
+        egui::Window::new(tr!("settings.sheets.revisions_caption"))
             .id(egui::Id::unique(REVISIONS_ID))
             .collapsible(false)
             .default_width(size::DIALOG_M * 1.2)
@@ -836,8 +836,16 @@ impl Revisions {
                                 }
                             }
                         }
+                        // Its folder is not written yet: the note stands in the Folder column and claims its
+                        // width, so a grid column never cuts it into letters.
+                        let pending = tr!("history.panel.pending");
+                        let small = ecad_widgets::tokens::ui_type::SMALL;
+                        let w = crate::shell::bar::text_width(ui, pending, small) + space::XS;
+                        ui.allocate_ui(egui::vec2(w, small.line), |ui| {
+                            ui.set_min_width(w);
+                            prim::note(ui, pending, Tone::Provisional)
+                        });
                         ui.label("");
-                        prim::note(ui, "pending", Tone::Provisional);
                         ui.end_row();
                     }
                     for r in &self.issued {

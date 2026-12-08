@@ -206,13 +206,12 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         typed(tr!("power.detail.inside_limit_c"), "inside_limit", number(row.limit)),
         typed(tr!("power.detail.heat_transfer"), "transfer", v.transfers.get(id).cloned().unwrap_or_default()),
     ];
-    let mut conditions = Vec::new();
-    if !b.has_heat_data {
-        conditions.push(read(tr!("power.detail.ambient_and_limit"), tr!("power.detail.default")));
-    }
-    if let Some(u) = row.ua {
-        conditions.push(read(tr!("power.detail.loss_per_kelvin"), format!("{u:.2} W/K")));
-    }
+    // The same rows whatever is typed, so the fields below them never move after an edit: whether the
+    // conditions are the defaults is said in the section's hint.
+    let conditions = vec![read(tr!("power.detail.loss_per_kelvin"), row.ua.map_or_else(|| DASH.into(), |u| format!("{u:.2} W/K")))];
+    let conditions_hint = tr!("power.detail.ambient_c_limit_limit_c", ambient = row.ambient.to_string(), limit = row.limit.to_string());
+    let conditions_hint =
+        if b.has_heat_data { conditions_hint } else { format!("{conditions_hint} \u{b7} {}", tr!("power.detail.default").to_lowercase()) };
     let cooling: Vec<(String, String)> = b
         .fans
         .iter()
@@ -230,7 +229,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         },
         Section {
             title: tr!("power.detail.conditions"),
-            hint: tr!("power.detail.ambient_c_limit_limit_c", ambient = row.ambient.to_string(), limit = row.limit.to_string()),
+            hint: conditions_hint,
             fields: condition_fields,
             props: conditions,
             note: Some(tr!("power.detail.transfer_how")),
