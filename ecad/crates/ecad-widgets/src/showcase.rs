@@ -623,23 +623,23 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         let tiles = [
             tile(
                 "tile.1",
-                &crate::i18n::t(ui.ctx(), "Slot 1"),
+                crate::i18n::t(ui.ctx(), "Slot 1"),
                 "-A02",
-                &crate::i18n::t(ui.ctx(), "Outputs"),
-                &crate::i18n::t(ui.ctx(), "16 outputs, relay"),
+                crate::i18n::t(ui.ctx(), "Outputs"),
+                crate::i18n::t(ui.ctx(), "16 outputs, relay"),
                 used,
                 Some(GoKind::GoTo),
             ),
             tile(
                 "tile.2",
-                &crate::i18n::t(ui.ctx(), "Slot 2"),
+                crate::i18n::t(ui.ctx(), "Slot 2"),
                 "-A03",
-                &crate::i18n::t(ui.ctx(), "Inputs"),
-                &crate::i18n::t(ui.ctx(), "32 inputs, 24 V"),
+                crate::i18n::t(ui.ctx(), "Inputs"),
+                crate::i18n::t(ui.ctx(), "32 inputs, 24 V"),
                 vec![Mark::Off; 32],
                 Some(GoKind::Make),
             ),
-            tile("tile.3", &crate::i18n::t(ui.ctx(), "Slot 3"), "", "", "", Vec::new(), None),
+            tile("tile.3", crate::i18n::t(ui.ctx(), "Slot 3"), "", "", "", Vec::new(), None),
         ];
         let _ = strip::show(ui, egui::Id::unique("ecad.showcase.strip"), &tiles, Some(0), 1, arrows);
     }
@@ -651,7 +651,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         let mut page: usize = ui.data(|d| d.get_temp(id)).unwrap_or(0);
         let range = format!("{}\u{2013}{} of 48", page * 10 + 1, (page * 10 + 10).min(48));
         let (prev, next) = (crate::i18n::t(ui.ctx(), "\u{2039} Prev"), crate::i18n::t(ui.ctx(), "Next \u{203a}"));
-        if crate::panel::pager(ui, &mut page, 5, &prev, &next, &range) {
+        if crate::panel::pager(ui, &mut page, 5, prev, next, &range) {
             ui.data_mut(|d| d.insert_temp(id, page));
         }
     });
