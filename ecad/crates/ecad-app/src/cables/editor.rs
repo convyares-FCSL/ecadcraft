@@ -132,7 +132,7 @@ pub struct Editor {
     pub error: Option<(CableField, String)>,
     /// A drawn cable's Remove refused: the words and its pages (each a Go to).
     pub refused: Option<(String, Vec<(PageId, String)>)>,
-    /// Put focus in the Tag box (after + Cable).
+    /// Put focus in the Tag box (after Add cable).
     pub focus_tag: bool,
 }
 
@@ -377,7 +377,7 @@ impl crate::shell::app::App {
         }
     }
 
-    /// **+ Cable**: a new cable at once, its row selected and its details open,
+    /// **Add cable**: a new cable at once, its row selected and its details open,
     /// focus in its Tag box. No dialog.
     pub(crate) fn new_cable(&mut self) {
         let Ok(made) = self.call::<Cablenew>(CablenewParams::default()) else { return };

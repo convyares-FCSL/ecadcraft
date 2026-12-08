@@ -576,7 +576,7 @@ impl App {
                         }
                         ListsView::Cables => {
                             r.cables.table.filter_field(ui, placeholder_text, w);
-                            // + Cable and its menu are in the Cables panel ([`App::cables_view`]).
+                            // Add cable and the rest are on the ribbon ([`App::cables_view`] draws the panels).
                         }
                         _ => {}
                     }

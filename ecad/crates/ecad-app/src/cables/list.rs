@@ -3,7 +3,7 @@
 //! selected cable's core table (`ReportModels::core_table`). The cable drawn end
 //! to end ([`crate::cables::view`]) with each core in its cable type's colour; the glands' sizes come
 //! with the cable manager and show a dash. A cable not drawn
-//! yet shows its planned ends and a `not drawn` badge; **+ Cable** builds one; the Details pane
+//! yet shows its planned ends and a `not drawn` badge; the ribbon's **Add cable** builds one; Properties
 //! edits it ([`crate::cables::editor`]).
 //!
 //! **Update map:** see [`crate::reports::report`]: the cable copy is taken again only when the report
@@ -110,7 +110,7 @@ pub struct RowInfo {
 }
 
 /// The empty list's words.
-pub const EMPTY: &str = "No cables yet. + Cable builds one; a slash across wires draws one.";
+pub const EMPTY: &str = "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one.";
 
 impl Default for CablesSource {
     fn default() -> Self {
@@ -415,8 +415,8 @@ pub struct CablesView {
     /// The details pane below the list (closed: a plain list).
     pub details: bool,
     colours_of: Option<(CableId, u64, Option<(CableId, (u64, u64))>)>,
-    /// The selected cable's editor, a cable to select once the list has it (after
-    /// + Cable), and the cables not drawn (+ Cable's menu: cable, its line).
+    /// The selected cable's editor, a cable to select once the list has it (after Add cable or Show
+    /// cores), and the cables not drawn (each with its line).
     pub edit: crate::cables::editor::Editor,
     pub pending_select: Option<CableId>,
     pub undrawn: Vec<(CableId, String)>,
@@ -479,7 +479,7 @@ impl CablesView {
                 .iter()
                 .map(|r| RowInfo { drawn: r.drawn, planned: r.planned.clone(), glands: r.glands.clone(), spare: r.count.spare_count() })
                 .collect();
-            // + Cable's menu lists the cables not drawn (`-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`).
+            // The cables not drawn, each with its line (`-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`).
             self.undrawn = rows.iter().filter(|r| !r.drawn).map(|r| (r.cable, undrawn_line(r))).collect();
             self.undrawn.sort_by(|a, b| a.1.cmp(&b.1));
             self.copies += 1;
@@ -879,7 +879,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     go
 }
 
-/// A cable not drawn as + Cable's menu lists it: `-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`.
+/// A cable not drawn, in one line: `-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`.
 pub(crate) fn undrawn_line(r: &ecad_electrical::reports::CableRow) -> String {
     let dash = crate::reports::report::DASH;
     let ends = format!("{} \u{2192} {}", r.planned[0].as_deref().unwrap_or(dash), r.planned[1].as_deref().unwrap_or(dash));

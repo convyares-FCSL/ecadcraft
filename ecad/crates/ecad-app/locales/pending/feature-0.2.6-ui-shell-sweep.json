@@ -85,6 +85,7 @@
     "reports.list.no_parts_yet_a_device_with": "No parts yet. A device with a part number, or an item, shows here.",
     "library.parts.until_then_this_lists_the_parts": "Until then this lists the parts the project's devices and enclosures name. A part is typed on its device, in Properties under Parts (BOM); nothing is made or changed here.",
     "panels.this_location_has_no_enclosure_enclosure": "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
-    "commands.ribbon.layout_tab": "Layout"
+    "commands.ribbon.layout_tab": "Layout",
+    "cables.list.no_cables_yet_add_cable": "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one."
   }
 }
