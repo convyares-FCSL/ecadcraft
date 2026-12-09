@@ -765,3 +765,32 @@ fn the_status_says_opened_until_a_save_says_saved() {
     assert_eq!(t.save_state(), SaveState::Saved);
     assert_eq!(t.shell.saved_at.as_ref().map(|s| s.1), Some(Since::Saved));
 }
+
+/// Opening a saved project and closing it with nothing changed leaves its file as it was: not one byte, and not its
+/// modified time (a close or a save with no change writes nothing).
+#[test]
+fn closing_an_unchanged_project_writes_nothing() {
+    let d = TempDir::new("untouched");
+    let path = d.path("u.ecad");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    assert!(!t.project_open());
+    let stamp = |p: &str| {
+        let m = std::fs::metadata(p).unwrap();
+        (std::fs::read(p).unwrap(), m.modified().unwrap())
+    };
+    let before = stamp(&path);
+    // The file's time has a coarse grain on some systems: a write would move it past this pause.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    t.open_project(&path).unwrap();
+    assert_eq!(t.status().unwrap().unsaved, 0);
+    let _ = t.cad.run("qsave", json!(null));
+    t.after_logic();
+    t.close_project();
+    assert!(!t.project_open(), "nothing to ask about");
+    let after = stamp(&path);
+    assert!(before.0 == after.0, "the bytes are unchanged");
+    assert_eq!(before.1, after.1, "the file's modified time is unchanged");
+}
