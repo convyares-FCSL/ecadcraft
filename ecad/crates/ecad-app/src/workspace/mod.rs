@@ -92,7 +92,7 @@ pub fn show(ui: &mut eframe::egui::Ui, tab: Tab, lists: Lists<'_>, writable: boo
     }
 }
 
-/// Copy `csv` to the clipboard and say so in the bottom bar (a table's own Export CSV).
+/// Copy `csv` to the clipboard and say so in the bottom bar (a table's own Copy as CSV).
 pub(crate) fn copy_csv(ui: &eframe::egui::Ui, csv: String) {
     let rows = csv.lines().count().saturating_sub(1);
     ui.ctx().copy_text(csv);

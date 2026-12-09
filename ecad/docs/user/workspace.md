@@ -87,7 +87,7 @@ With nothing selected, Device shows the page's properties and Layout its default
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
 **Terminals**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
 
-- The head has the filter, **Import**, **Export** (copies the rows shown as CSV; the bottom bar says
+- The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
   how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside
   the tabs (a narrow window, a wide panel rail, or long words in another language), they move to a row
   of their own under the tabs, and in very little room the tabs' padding shrinks: the tabs are never

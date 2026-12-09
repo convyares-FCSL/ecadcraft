@@ -89,7 +89,7 @@ pub enum TableEvent<K> {
     Commit { key: K, col: ColumnId, value: String },
     /// A row was double-clicked outside a set cell, or Enter pressed on a cell with no target.
     Open(K),
-    /// Export CSV was pressed: the shown rows as CSV.
+    /// Copy as CSV was pressed: the shown rows as CSV.
     Export(String),
     /// Button `index` of a [`Cell::Buttons`] cell was pressed.
     Button { key: K, col: ColumnId, index: usize },
@@ -470,7 +470,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
     }
 
-    /// The rows shown, as CSV (the toolbar's Export CSV).
+    /// The rows shown, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
         export::csv(src, src.columns(), &keys, self.view.words())
@@ -484,7 +484,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.chip_row(ui, src);
             self.group_menu(ui, src);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Export CSV")).kind(Kind::Quiet).small()).clicked() {
+                if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Copy as CSV")).kind(Kind::Quiet).small()).clicked() {
                     out.push(TableEvent::Export(self.csv(src)));
                 }
                 let n = self.view.item_count();

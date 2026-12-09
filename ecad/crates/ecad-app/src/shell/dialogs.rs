@@ -236,27 +236,29 @@ impl App {
         };
         let last = last.map(|l| tr!("shell.dialogs.the_last_label", label = l.to_string()));
         let cut = cut.map(|c| tr!("shell.dialogs.only_the_changes_before_the_damage", cut = c.to_string()));
-        let shown = Dialog::new(egui::Id::unique("ecad_app_recovery"), tr!("shell.dialogs.recover_unsaved_work"), "ecad.recovery").small().show(
-            ctx,
-            |ui| {
-                prim::body(ui, &lead, false);
-                if let Some(l) = &last {
-                    prim::body(ui, l, true);
-                }
-                if let Some(c) = &cut {
-                    prim::note(ui, c, Tone::Warning);
-                }
-                prim::body(ui, tr!("shell.dialogs.recover_applies_them_and_leaves_the"), true);
-            },
-            |ui| {
-                if action(ui, tr!("shell.dialogs.recover"), Kind::Primary, tr!("shell.dialogs.recover"), None).clicked() {
-                    Some(true)
-                } else {
-                    action(ui, tr!("library.browser.discard"), Kind::Danger, tr!("library.browser.discard"), None).clicked().then_some(false)
-                }
-            },
-        );
-        // Closing the dialog decides nothing: it stays until one is chosen.
+        // Recover or Discard answers it: it has no cross that would close nothing.
+        let shown =
+            Dialog::new(egui::Id::unique("ecad_app_recovery"), tr!("shell.dialogs.recover_unsaved_work"), "ecad.recovery").small().required().show(
+                ctx,
+                |ui| {
+                    prim::body(ui, &lead, false);
+                    if let Some(l) = &last {
+                        prim::body(ui, l, true);
+                    }
+                    if let Some(c) = &cut {
+                        prim::note(ui, c, Tone::Warning);
+                    }
+                    prim::body(ui, tr!("shell.dialogs.recover_applies_them_and_leaves_the"), true);
+                },
+                |ui| {
+                    if action(ui, tr!("shell.dialogs.recover"), Kind::Primary, tr!("shell.dialogs.recover"), None).clicked() {
+                        Some(true)
+                    } else {
+                        action(ui, tr!("library.browser.discard"), Kind::Danger, tr!("library.browser.discard"), None).clicked().then_some(false)
+                    }
+                },
+            );
+        // It stays until one is chosen.
         if let Some(recover) = shown.footer {
             self.answer_recovery(recover);
             ctx.request_repaint();

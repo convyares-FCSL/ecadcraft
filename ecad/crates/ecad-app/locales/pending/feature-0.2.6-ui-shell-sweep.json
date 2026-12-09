@@ -85,7 +85,9 @@
     "panels.this_location_has_no_enclosure_enclosure": "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
     "commands.ribbon.layout_tab": "Layout",
     "cables.list.no_cables_yet_add_cable": "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one.",
-    "cables.editor.core_cannot_be_removed": "Core {core} cannot be removed on its own: only the last core of a counted cable (4G) or a core of a listed one goes. Set the cable type or the cores instead.",
+    "cables.editor.core_is_the_earth": "Core {core} is this cable's green/yellow earth (PE): a G cable always keeps it. Remove another core (4G becomes 3G), or choose an X cable, which has no earth core.",
+    "cables.editor.core_is_the_only_one": "Core {core} is this cable's only core: a cable keeps at least one.",
+    "cables.editor.core_not_offered": "Core {core} is not one of this cable's cores. Set the cable type or the cores first.",
     "cables.editor.make_a_cable_type": "No cable types yet: make one in Settings ▸ Standards ▸ Cable types",
     "widgets.table.nothing_matches_the_filter": "Nothing matches the filter.",
     "devices.structure.n_location": {"one": "{n} location", "other": "{n} locations"},
@@ -95,6 +97,15 @@
     "workspace.csv_copied": {
       "one": "{n} row copied to the clipboard as CSV",
       "other": "{n} rows copied to the clipboard as CSV"
-    }
+    },
+    "reports.list.new_item": "New item",
+    "library.builder.line_click_where_it_ends": "Line: click where it ends (Esc cancels it).",
+    "shell.title_bar.home": "Home",
+    "devices.list.no_part": "No part",
+    "devices.list.not_in_panel": "Not in panel",
+    "panels.door.has_a_door": "Has a door",
+    "panels.door.no_door": "No door",
+    "commands.ribbon.merge_into": "Merge into",
+    "commands.ribbon.remove_unused": "Remove unused"
   }
 }

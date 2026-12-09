@@ -240,6 +240,17 @@ fn csv_has_the_shown_rows_and_columns() {
     assert_eq!(csv, "Tag,Description,Page,Kind\r\n-Q1,\"Main, \"\"big\"\" switch\",1,switch\r\n-K2,Fan contactor,1,coil\r\n");
 }
 
+/// The toolbar's CSV button says what it does: it copies the shown rows (the app puts them on the clipboard),
+/// so it reads "Copy as CSV", never "Export", until a file can be chosen.
+#[test]
+fn the_csv_button_says_it_copies() {
+    let mut h = widget(demo());
+    assert!(h.query_by_label("Export CSV").is_none());
+    h.get_by_label("Copy as CSV").click();
+    h.run();
+    assert!(h.state().2.iter().any(|e| matches!(e, TableEvent::Export(csv) if csv.starts_with("Tag,"))), "the shown rows as CSV");
+}
+
 /// A synthetic source of `n` rows.
 fn big(n: u32) -> Demo {
     let rows: Vec<(u32, String, String, String, String)> = (0..n)

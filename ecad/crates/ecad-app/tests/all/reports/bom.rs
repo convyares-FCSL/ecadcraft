@@ -1,6 +1,6 @@
 //! In the app, headless (egui_kittest): Reports ▸ BOM's Columns menu
-//! writes the article column and the nested layout as project defaults; + Item runs `bomitem`'s
-//! prompts on the command line and its row reads metres; an item row has no page and its menu
+//! writes the article column and the nested layout as project defaults; + Item takes its description on a line
+//! over the list (`bomitem`) and its row reads metres; an item row has no page and its menu
 //! deletes it; the inspector lists a device's part set read only. Screenshots are written when
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
@@ -84,10 +84,11 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
 }
 
 #[test]
-fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
+fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     let mut h = fixture(None);
     let n = head(&mut h);
-    // Devices ▸ Parts list's ribbon Item (the table has an Item column too).
+    // Devices ▸ Parts list's ribbon Item (the table has an Item column too): a line over the list takes the
+    // description, with the keys; the command line (a developer panel) stays closed.
     {
         use egui_kittest::kittest::NodeT;
         let item =
@@ -95,13 +96,18 @@ fn add_item_prompts_on_the_command_line_and_the_row_reads_metres() {
         item.click();
         h.run_steps(3);
     }
-    assert!(h.state().shell.state.text_panel, "the command line opens for the item's questions");
-    for line in ["DIN rail 35x7.5", "2", "Metres", "", "", ""] {
-        let e = h.state_mut().submit_command(line);
-        assert!(e.is_none(), "{line}: {e:?}");
-        h.run_steps(2);
-    }
+    assert!(!h.state().shell.state.text_panel, "the command line stays closed");
+    let entry = h.get_by_label(panel::ITEM_ENTRY);
+    assert!(entry.is_focused(), "the line takes the keys");
+    entry.type_text("DIN rail 35x7.5");
+    h.run_steps(1);
+    h.key_press(eframe::egui::Key::Enter);
+    h.run_steps(4);
     assert_eq!(head(&mut h), n + 1, "one transaction");
+    assert!(h.query_by_label(panel::ITEM_ENTRY).is_none(), "the line closes");
+    // Its quantity in metres, typed.
+    let item = doc(&mut h).loose_parts().iter().find(|(_, p)| p.description.as_str() == "DIN rail 35x7.5").map(|(id, _)| *id).expect("the item");
+    ok(&mut h, &format!(r#"bomitem {{"item":"{}","set":{{"qty":"2","unit":"m"}}}}"#, item.hex()));
     h.run_steps(3);
     let t = table(&h);
     let i = t.rows.iter().position(|r| r[3].text == "DIN rail 35x7.5").unwrap_or_else(|| panic!("{:#?}", t.rows));
@@ -166,11 +172,11 @@ fn the_inspector_lists_a_devices_part_set() {
     assert!(h.query_by_label(ecad_app::inspector::PARTS).is_none());
 }
 
-/// The Parts list's own Export CSV copies the shown rows and says so (bottom bar, screen reader).
+/// The Parts list's own Copy as CSV copies the shown rows and says so (bottom bar, screen reader).
 #[test]
-fn export_csv_says_what_it_copied() {
+fn copy_as_csv_says_what_it_copied() {
     let mut h = fixture(None);
-    h.get_by_label("Export CSV").click();
+    h.get_by_label("Copy as CSV").click();
     h.run_steps(3);
     let said = ecad_widgets::live::last(&h.ctx).unwrap_or_default();
     assert!(said.ends_with("copied to the clipboard as CSV"), "{said}");

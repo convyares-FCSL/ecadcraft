@@ -186,6 +186,12 @@ pub fn label(english: &str) -> &str {
     }
 }
 
+/// The catalog id that carries English `english` ([`label`] looks it up so), if one does: without one the text
+/// is shown in English in every language.
+pub fn id_of(english: &str) -> Option<&'static str> {
+    catalogs().by_english.get(english).map(String::as_str)
+}
+
 /// [`label`] with each `{name}` replaced by its value.
 pub fn format_label(english: &str, values: &[(&str, String)]) -> String {
     fill(label(english), values)

@@ -56,8 +56,10 @@ Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
-project's). It is on no page. On the BOM tab, **+ Item** opens the command line and adds one
-through its prompts; a row's right-click **Delete item** removes it. Clicking an item row says
+project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+item is and press Enter (or **Add**) to add it, one step; Esc or **Cancel** closes the line. Its quantity,
+unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
+it. Clicking an item row says
 `Items are on no page.`
 
 Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
@@ -102,7 +104,7 @@ spreadsheet would read as a formula (a tag such as `-K01`) is written with a lea
 CSV has a `Unit` column after `Qty` (`pcs` or `m`), a `Line` column when lines are nested, and
 `Article number` and rating columns when they are on.
 
-**Export** in the head of each Project workspace tab copies the rows shown as CSV.
+**Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["article","rating.current"]}`,
 `bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `cablelist {}`. They read only; `reports {}` opens

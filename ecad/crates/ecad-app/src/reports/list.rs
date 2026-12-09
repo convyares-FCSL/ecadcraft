@@ -243,6 +243,34 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             r.export = None;
         }
     }
+    // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step.
+    if let Some(text) = r.item.as_mut() {
+        let (mut go, mut cancel) = (false, false);
+        ui.horizontal(|ui| {
+            ui.add_space(space::S);
+            ecad_widgets::prim::body(ui, tr!("reports.list.new_item"), true);
+            let e = ecad_widgets::control::TextEntry::new(text, crate::reports::panel::ITEM_ENTRY)
+                .placeholder(tr!("prompt.reports.interact.item_description"))
+                .width(420.0)
+                .show(ui);
+            // The line takes the keys as it opens.
+            if text.is_empty() && !e.has_focus() {
+                e.request_focus();
+            }
+            go = ui.add(ecad_widgets::prim::Button::new(tr!("plc.card_editor.add")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
+                || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked()
+                || ui.input(|i| i.key_pressed(egui::Key::Escape));
+        });
+        let description = text.trim().to_string();
+        let adding = go && !description.is_empty();
+        if adding {
+            out = Some(crate::reports::panel::Out::Run(format!("bomitem {}", serde_json::json!({"description": description}))));
+        }
+        if cancel || adding {
+            r.item = None;
+        }
+    }
     ui.add_space(space::XS);
     let p = &mut r.list.parts;
     let mut open = None;
@@ -315,14 +343,10 @@ impl crate::shell::app::App {
                     r.export = Some(format!("{}-{}.csv", r.stem, r.tab.file()));
                 }
             }
+            // A line over the list takes the new item's description (Enter or Add adds it).
             PartsRun::Item => {
-                let refusal = self.run_line("bomitem");
-                // Its questions are asked on the command line: open it, so they are seen and answered.
-                if refusal.is_none() && self.cad.session.running.is_some() && !self.shell.state.text_panel {
-                    self.toggle_text_panel();
-                }
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.ran(refusal);
+                    r.item = Some(String::new());
                 }
             }
         }

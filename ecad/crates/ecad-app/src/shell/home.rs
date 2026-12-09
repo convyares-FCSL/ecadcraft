@@ -71,6 +71,8 @@ pub struct Home {
     pub view: View,
     /// What the project search holds.
     pub search: String,
+    /// What the guide search (Help) holds: its own, so a guide search never hides projects.
+    pub guides: String,
     /// The recent file picked in the table; `None` is the open project, else the newest.
     pub selected: Option<String>,
     /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
@@ -342,11 +344,12 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
     if over && row.add(prim::IconButton::new(Icon::Close, back)).on_hover_text(back).clicked() {
         todo.push(Do::Back);
     }
-    let mut search = std::mem::take(&mut t.shell.home.search);
-    // The one search box finds what the view lists: projects, or guides in Help.
-    let hint = if t.shell.home.view == View::Learn { tr!("shell.home.search_guides") } else { tr!("shell.home.search") };
-    TextEntry::new(&mut search, SEARCH).placeholder(hint).width(SEARCH_W).show(&mut row);
-    t.shell.home.search = search;
+    // The one search box finds what the view lists: projects, or guides in Help. Each keeps its own text, so
+    // what was typed for the guides never filters the projects.
+    let learn = t.shell.home.view == View::Learn;
+    let home = &mut t.shell.home;
+    let (search, hint) = if learn { (&mut home.guides, tr!("shell.home.search_guides")) } else { (&mut home.search, tr!("shell.home.search")) };
+    TextEntry::new(search, SEARCH).placeholder(hint).width(SEARCH_W).show(&mut row);
 }
 
 /// A row of the side list: an icon, its name and, for a view of things, how many it holds.
@@ -698,16 +701,23 @@ fn recent_table(t: &mut App, ui: &mut egui::Ui, w: f32, picked: Option<&str>, to
         words(ui, if find.is_empty() { tr!("shell.home.no_recent") } else { tr!("shell.home.no_match") }, ui_type::BODY, s.text_2);
         return;
     }
-    // The open project's row counts its pages now, not as it was last saved.
+    // The open project's row counts its pages and checks now, not as they were last saved: the same counts as the
+    // card above it.
     let open = t.status().and_then(|st| st.file.path.clone().map(|p| (p, st.pages)));
+    let live_checks = open.is_some().then(|| {
+        let (all, errors) = t.checks_count();
+        (errors, all.saturating_sub(errors))
+    });
     ui.spacing_mut().item_spacing.y = 0.0;
     for r in &recent {
-        let page_count = open.as_ref().filter(|(p, _)| p.eq_ignore_ascii_case(&r.path)).map_or(r.pages, |(_, n)| *n);
+        let this = open.as_ref().filter(|(p, _)| p.eq_ignore_ascii_case(&r.path));
+        let page_count = this.map_or(r.pages, |(_, n)| *n);
+        let row_checks = if this.is_some() { live_checks } else { r.checks };
         let (row, _) = ui.allocate_exact_size(vec2(w, size::ROW_TABLE), Sense::hover());
         let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&r.path));
         let folder = folder_of(&r.path);
         let (changed, pages, checks) =
-            (changed_words(r.changed_ms), tr!("library.review.n_page", n = page_count as u64).to_string(), checks_words(r.checks));
+            (changed_words(r.changed_ms), tr!("library.review.n_page", n = page_count as u64).to_string(), checks_words(row_checks));
         let resp = ui.interact(row, egui::Id::unique(("ecad.home.recent", r.path.as_str())), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("{}, {folder}, {changed}, {pages}, {checks}", r.name)));
         if on {

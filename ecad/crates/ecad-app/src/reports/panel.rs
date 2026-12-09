@@ -134,6 +134,8 @@ pub struct Reports {
     pub shown: Vec<usize>,
     /// The Export path box, when open.
     pub export: Option<String>,
+    /// The + Item line (the new item's description), when open.
+    pub item: Option<String>,
     /// A message under the toolbar (the export echo or a refusal).
     pub note: Option<String>,
     /// How many times the copy was taken (tests: only when the models changed).
@@ -187,6 +189,9 @@ pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
 pub const ADD_ITEM: &str = "ecad.reports.additem";
 /// The status words for an item row (it is on no page).
 pub const ITEM_NO_PAGE: &str = "Items are on no page.";
+
+/// The + Item line's accessible name (tests find it by it).
+pub const ITEM_ENTRY: &str = "ecad.reports.item.description";
 pub const READ_ONLY: &str = "The project is read-only.";
 
 impl Reports {
@@ -385,7 +390,7 @@ impl Reports {
             if item {
                 let add = ui.add(Button::new(tr!("reports.panel.item")).small()).accessible_name(ADD_ITEM);
                 if add.clicked() {
-                    *out = Some(Out::Run("bomitem".into()));
+                    self.item = Some(String::new());
                 }
             }
         });

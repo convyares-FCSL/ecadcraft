@@ -272,7 +272,7 @@ impl App {
 pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let s = ecad_widgets::SHELL;
     let col = ecad_widgets::color;
-    let find = t.shell.home.search.trim().to_lowercase();
+    let find = t.shell.home.guides.trim().to_lowercase();
     let picked = t.shell.home.guide.min(GUIDES.len() - 1);
     let mut pick = None;
     let rect = ui.available_rect_before_wrap();

@@ -280,3 +280,28 @@ fn a_long_word_in_the_label_column_does_not_break_inside_itself() {
     assert!(words.len() > 1, "{words:?}");
     assert!(words.iter().all(|l| l.split_whitespace().all(|w| "Gruppiert und sortiert nach Einbauort".split(' ').any(|x| x == w))), "{words:?}");
 }
+
+/// A required dialog (a question its footer must answer) draws no close cross and Esc does not close it; a plain
+/// dialog has the cross.
+#[test]
+fn a_required_dialog_has_no_cross_and_esc_does_not_close_it() {
+    use ecad_widgets::dialog::{CLOSE, Dialog};
+    let mut h = crate::common::harness(
+        |ui, closed: &mut (bool, bool)| {
+            let required = *closed == (false, true);
+            let d = Dialog::new(egui::Id::unique("q"), "Question", "ecad.q").small();
+            let d = if required { d.required() } else { d };
+            let shown = d.show(ui.ctx(), |ui| ui.label("Answer below"), |ui| ui.button("Yes").clicked());
+            closed.0 |= shown.closed;
+        },
+        (false, false),
+    );
+    assert!(h.query_by_label(CLOSE).is_some(), "a plain dialog has its cross");
+    h.state_mut().1 = true;
+    h.run();
+    h.run();
+    assert!(h.query_by_label(CLOSE).is_none(), "a required one has none");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(!h.state().0, "Esc does not close it");
+}
