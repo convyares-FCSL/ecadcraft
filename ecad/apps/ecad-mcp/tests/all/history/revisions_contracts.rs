@@ -289,6 +289,26 @@ fn a_placed_provisional_tag_follows_the_dash() {
     assert_eq!(t, ["-K?1", "-K?2"]);
 }
 
+/// While a revision is open read-only an agent's write is refused in the engine's words and records nothing;
+/// after `closerevision` the same write is one transaction by the agent.
+#[test]
+fn an_agent_cannot_write_while_a_revision_is_open_read_only() {
+    let mut c = writer(WRITER_SEED);
+    wire(&mut c, 100.0);
+    c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
+    c.exec("issuerevision", json!({}));
+    c.exec("openrevision", json!({"rev": "A"}));
+    let n = c.log().len();
+    let m = c.refused("execute", json!({"command": "projectprops", "params": {"title": "Changed"}}));
+    assert!(m.contains("Revision A is open read-only, so nothing was changed"), "{m}");
+    assert_eq!(c.log().len(), n, "nothing recorded");
+    c.exec("closerevision", json!({}));
+    c.exec("projectprops", json!({"title": "Changed"}));
+    let log = c.log();
+    assert_eq!(log.len(), n + 1);
+    assert_eq!(log.last().unwrap().author, Author::Agent(AGENT.into()));
+}
+
 /// `issuerevision`, `openrevision`, `closerevision` and `undoissue` answer as their types, and the
 /// types write back exactly what the agent got.
 #[test]

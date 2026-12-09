@@ -45,6 +45,15 @@ pub struct RevisionView {
     pub id: u64,
 }
 
+impl RevisionView {
+    /// The refusal of any write while this view is open: the project shown is a past state, read-only, and an
+    /// edit would land in the current project unseen.
+    pub fn refusal(&self) -> String {
+        let shown = if self.bar.is_some() { self.rev.clone() } else { format!("Revision {}", self.rev) };
+        format!("{shown} is open read-only, so nothing was changed. Use Back to current (`closerevision`) to edit the project.")
+    }
+}
+
 /// A fresh [`RevisionView::id`].
 pub(crate) fn next_view_id() -> u64 {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -354,10 +363,8 @@ impl Command for Undoissue {
             let r = p.undo_step(pg);
             p.asks.confirm_issue_undo = false;
             r.map_err(CmdError::from)?;
+            // (An opened revision refuses the undo: Back to current comes first.)
             let rev = p.ledger.document().project().rev_scheme.show(rev);
-            if p.display.revision_view.as_ref().is_some_and(|v| v.rev == rev) {
-                p.display.revision_view = None;
-            }
             Ok(UndoissueReply { rev, undone: true })
         })
     }

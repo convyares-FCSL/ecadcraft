@@ -525,6 +525,9 @@ fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -
         // The Restore dialog's question; nothing is recorded.
         return Ok(RestoreReply::Preview { question: restore_question(p, &pt, &plan), objects: plan.objects, pages: plan.pages });
     }
+    // Restoring a point shown read-only makes it the current project: the view closes first, so the
+    // restore is the one write and the project shown is the one edited.
+    p.display.revision_view = None;
     p.apply_edit_with(pg, "restore", &format!("Restore {quoted}"), plan.ops.clone(), false)?;
     let line = format!("Restored {quoted} ({} changes). Undo takes it back.", plan.objects);
     pg.echo(line.clone());

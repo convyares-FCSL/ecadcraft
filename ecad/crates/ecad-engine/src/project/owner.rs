@@ -115,6 +115,12 @@ impl DocumentOwner for Project {
             return Verdict::Accept;
         }
         let label = c.command.to_ascii_uppercase();
+        // A past state shown read-only takes no drawing either: the drawing goes back as it was.
+        if let Some(m) = self.view_refusal() {
+            self.restore(pg, c.uid, page);
+            self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
+            return Verdict::Refuse(m);
+        }
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &t.ops) {
             self.restore(pg, c.uid, page);
@@ -312,6 +318,10 @@ impl Project {
         let command = if undo { "undo" } else { "redo" };
         if let Some(m) = self.recovery_refusal() {
             return Err(EngineError::Other(m.into()));
+        }
+        // An undo or redo is a write: none while a past state is shown read-only.
+        if let Some(m) = self.view_refusal() {
+            return Err(EngineError::Other(m));
         }
         self.oops.stale();
         // An undo or redo changes what the waiting
