@@ -51,6 +51,15 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         let k = v["cable"].as_str().unwrap().to_string();
         let (_, ops) = one_by_agent(&mut c, "cableedit", json!({"cable": k, "set": {"length": 12}}), "Edit cable");
         assert_eq!(ops.len(), 1, "{ops:?}");
+        // Swapping the ends is one ModifyCable that flips the cabinet end and takes the gland to the other end.
+        let (_, ops) = one_by_agent(&mut c, "cableedit", json!({"cable": k, "set": {}, "swap_ends": true}), "Edit cable");
+        assert!(
+            matches!(ops.as_slice(), [Op::ModifyCable { before, after, .. }]
+                if before.cabinet_end == ecad_model::CableEnd::A && after.cabinet_end == ecad_model::CableEnd::B
+                    && after.properties.get("gland.from").map(String::as_str) == Some("M20") && !after.properties.contains_key("gland.to")),
+            "{ops:?}"
+        );
+        one_by_agent(&mut c, "cableedit", json!({"cable": k, "set": {}, "swap_ends": true}), "Edit cable");
         refused_writes_nothing(&mut c, "cableedit", json!({"cable": k, "set": {"colour": 1}}), "`set.colour` is not a field of `set`");
         // More wires than free cores: refused.
         refused_writes_nothing(&mut c, "cableslash", json!({"from": [-5, 25], "to": [35, 25], "cable": k}), "free cores");
@@ -88,6 +97,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
     for (cmd, params) in [
         ("cablenew", json!({})),
         ("cableedit", json!({"cable": "-W09", "set": {"length": 5}})),
+        ("cableedit", json!({"cable": "-W09", "set": {}, "swap_ends": true})),
         ("cableremove", json!({"cable": "-W09"})),
         ("cableslash", json!({"from": [-5, 40], "to": [35, 40], "cable": "-W09"})),
     ] {

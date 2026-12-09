@@ -351,7 +351,7 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
 /// # Errors
 /// A bad value, a taken tag, or cores in use.
 pub(crate) fn edit_ops(
-    doc: &Document, ids: &mut IdAllocator, tag_high: &mut TagHigh, k: CableId, set: &CableInput,
+    doc: &Document, ids: &mut IdAllocator, tag_high: &mut TagHigh, k: CableId, set: &CableInput, swap_ends: bool,
 ) -> Result<(Vec<Op>, Vec<CableField>, Option<String>), CmdError> {
     let cab = doc.cables().get(&k).ok_or_else(|| no_cable(&k.hex()))?;
     let mut ops = Vec::new();
@@ -365,6 +365,18 @@ pub(crate) fn edit_ops(
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();
+    // Swapped ends take each end's plan and gland with them.
+    if swap_ends {
+        for [from, to] in [
+            [CableField::EndLocation(Side::From), CableField::EndLocation(Side::To)],
+            [CableField::EndFunction(Side::From), CableField::EndFunction(Side::To)],
+            [CableField::Gland(Side::From), CableField::Gland(Side::To)],
+        ] {
+            let (a, b) = (after.remove(from.key()), after.remove(to.key()));
+            after.extend(b.map(|v| (from.key().to_string(), v)));
+            after.extend(a.map(|v| (to.key().to_string(), v)));
+        }
+    }
     for (field, v) in set.entries() {
         let value = if field == CableField::Tag {
             match as_text(field, v)? {
@@ -413,6 +425,9 @@ pub(crate) fn edit_ops(
     // Never fewer cores than those in use.
     check_offer(doc, k, &take_fields(ecad_model::Cable { properties: after.clone(), ..cab.clone() }, state))?;
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
+    if swap_ends {
+        cable.cabinet_end = cab.cabinet_end.other();
+    }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
     ops.extend(Op::modify_cable(k, cab, cable));
     Ok((ops, changed, pending.words()))
@@ -683,15 +698,22 @@ impl Request for Cablenew {
 }
 
 /// Changes a cable's fields in one transaction; null clears a field. Reducing the cores below those in use is
-/// refused.
+/// refused. `swap_ends` swaps its ends in the same transaction: the cabinet end becomes the field end, with
+/// each end's plan and gland; `set` then names the ends as they are after the swap.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableeditParams {
     /// The cable: an ID or a tag.
     pub cable: String,
-    /// The fields to change, as `cablenew` takes them; null clears one.
+    /// The fields to change, as `cablenew` takes them; null clears one (`{}` to change none).
     pub set: CablenewParams,
+    /// Swap the cable's cabinet end and field end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_ends: bool,
 }
+
+/// The key `cableedit`'s answer lists as changed when the ends were swapped.
+pub const CABINET_END: &str = "cabinet_end";
 
 /// `cableedit`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -794,12 +816,24 @@ impl Generic for Cableedit {
         let set = CableInput::from(p.set);
         cx.tag_high.catch_up(cx.ledger);
         let k = cable_named(cx.doc, &p.cable)?;
-        let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set)?;
-        let changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
+        let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set, p.swap_ends)?;
+        let mut changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
         if ops.is_empty() {
             return Ok(Outcome::answer(CableeditReply { cable: k, changed, written: false, message: None }));
         }
-        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message: words }).echo_message())
+        let mut message = words;
+        if p.swap_ends {
+            changed.push(CABINET_END.to_string());
+            // `cx.doc` is the project before the edit.
+            let now = cx.doc.cables().get(&k).map_or(ecad_model::CableEnd::B, |c| c.cabinet_end.other());
+            let swapped = format!(
+                "{}'s ends are swapped: its cabinet end is now its wires' end {}. Undo with Ctrl Z.",
+                crate::cables::cable_title(cx.doc, k),
+                now.word()
+            );
+            message = Some(message.map_or_else(|| swapped.clone(), |w| format!("{w} {swapped}")));
+        }
+        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message }).echo_message())
     }
 }
 

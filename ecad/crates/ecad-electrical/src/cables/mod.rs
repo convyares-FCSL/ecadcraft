@@ -394,9 +394,18 @@ impl DrawnEnd {
     }
 }
 
-/// Cable `k`'s two ends as drawn, cabinet then field (see [`DrawnEnd`]). Bounded by the cable's
-/// member bound.
+/// Cable `k`'s two ends as drawn, cabinet then field (see [`DrawnEnd`]; a cable whose ends were swapped
+/// has its cabinet end at its wires' end B). Bounded by the cable's member bound.
 pub(crate) fn drawn_ends(doc: &Document, k: CableId) -> [DrawnEnd; 2] {
+    let ends = wire_ends(doc, k);
+    match doc.cables().get(&k) {
+        Some(c) => c.cabinet_end.order(ends),
+        None => ends,
+    }
+}
+
+/// Cable `k`'s two ends as drawn at its wires' end A, then end B.
+fn wire_ends(doc: &Document, k: CableId) -> [DrawnEnd; 2] {
     let mut out = [DrawnEnd::default(), DrawnEnd::default()];
     // Each core is one wire, through any named points.
     let wires: Vec<ecad_model::WireId> = doc.cables().get(&k).map(|c| c.cores.iter().filter_map(|m| m.wire()).collect()).unwrap_or_default();

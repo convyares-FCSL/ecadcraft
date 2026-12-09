@@ -115,9 +115,9 @@ keeps your work in a new file and leaves the original untouched.
 A project does not open at all, and the file is kept as it is, when:
 
 - it is of another format version and this build cannot read all of it. When it can read part of the history, the
-  message says how much, for example "older format version (file 3, this build 5): only 4 of its 18 transactions
+  message says how much, for example "older format version (file 4, this build 6): only 4 of its 18 transactions
   could be read by this build"; when it cannot read the file's records at all, it says "written by another format
-  version (file 4, this build 5); this build cannot read it". Open it with a build that reads its format;
+  version (file 5, this build 6); this build cannot read it". Open it with a build that reads its format;
 - the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
   If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
   branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or

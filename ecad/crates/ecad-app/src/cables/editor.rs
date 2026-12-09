@@ -365,7 +365,7 @@ impl crate::shell::app::App {
         });
         let refusal = match offer {
             Some(o) => self
-                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o) })
+                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
                 .err()
                 .map(|e| e.to_string()),
             None => Some(ecad_text_macros::tr!("cables.editor.core_cannot_be_removed", core = core.clone()).to_string()),
@@ -376,10 +376,21 @@ impl crate::shell::app::App {
         }
     }
 
+    /// Swap cable `k`'s ends in the project (`cableedit {swap_ends}`): one step, undone by Undo. A refusal
+    /// shows under the cores.
+    pub fn cable_swap_ends(&mut self, k: CableId) {
+        let refusal =
+            self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::default(), swap_ends: true }).err().map(|e| e.to_string());
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
-                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set });
+                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set, swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
                 }

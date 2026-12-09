@@ -116,7 +116,7 @@ fn the_wire_and_cable_rating_sections_show_their_rows() {
 }
 
 /// A drawn cable: each core in its cable type's colour, the Colour column filled; folding the Detail panel
-/// hides the drawing, Swap ends mirrors it.
+/// hides the drawing; the ribbon's Swap ends swaps the cable's ends in the project, and Undo puts them back.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -171,16 +171,30 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     }
     ok(&mut h, "u");
     assert_eq!(open_rows(&mut h), 1, "one undo takes the tick back");
-    // Folding the Detail panel hides the drawing; unfolded, the ribbon's Swap ends keeps it, mirrored.
+    // Folding the Detail panel hides the drawing; unfolded, the ribbon's Swap ends swaps the ends in the project.
     h.get_by_label("Detail").click();
     h.run_steps(4);
     assert!(h.query_by_label_contains("drawn end to end").is_none());
     h.get_by_label("Detail").click();
     h.run_steps(4);
+    let ends = |h: &H| {
+        let d = h.state().dialogs.reports.as_ref().unwrap().cables.drawing(k);
+        (d.cores.iter().map(|c| (c.from.clone(), c.to.clone())).collect::<Vec<_>>(), d.glands.clone())
+    };
+    let before = ends(&h);
+    assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
     h.get_by_label("Swap ends").click();
-    h.run_steps(4);
-    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.swapped);
+    h.run_steps(6);
+    assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::B, "written to the project");
+    let swapped = ends(&h);
+    let flipped: Vec<(String, String)> = before.0.iter().map(|(f, t)| (t.clone(), f.clone())).collect();
+    let used = |v: &[(String, String)]| v.iter().filter(|(f, t)| !f.is_empty() && !t.is_empty()).cloned().collect::<Vec<_>>();
+    assert_eq!(used(&swapped.0), used(&flipped), "each core's From and To are swapped");
     assert!(h.query_by_label_contains("drawn end to end").is_some());
+    ok(&mut h, "u");
+    h.run_steps(4);
+    assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::A, "one undo puts it back");
+    assert_eq!(used(&ends(&h).0), used(&before.0));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

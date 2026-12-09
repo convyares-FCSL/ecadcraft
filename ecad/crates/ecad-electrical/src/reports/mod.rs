@@ -327,6 +327,8 @@ pub struct CableRow {
     pub member_cores: Vec<Option<String>>,
     /// The last member of each core chain (its To), aligned with `members`.
     pub tails: Vec<WireId>,
+    /// Which end of its core wires is its cabinet end: From and To follow it.
+    pub cabinet_end: ecad_model::CableEnd,
     /// The devices and strips at its cores' ends in its From and To locations.
     pub from_devices: Vec<String>,
     pub to_devices: Vec<String>,

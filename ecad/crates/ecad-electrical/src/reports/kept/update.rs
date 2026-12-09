@@ -698,6 +698,8 @@ impl ReportModels {
             (false, [one]) => (Some(one.clone()), Some(one.clone()), None),
             (false, [a, rest @ ..]) => (Some(a.clone()), Some(rest.join(", ")), None),
         };
+        // A cable whose ends were swapped reads them the other way round.
+        let [from, to] = cab.cabinet_end.order([from, to]);
         let (from_devices, to_devices) = (tags_at(&from), tags_at(&to));
         let go = doc.representations_of(Subject::Cable(k)).find_map(|(_, r)| {
             let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
@@ -729,6 +731,7 @@ impl ReportModels {
                 members: heads.iter().filter_map(|m| m.wire()).collect(),
                 member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),
                 tails,
+                cabinet_end: cab.cabinet_end,
                 from_devices,
                 to_devices,
                 drawn: crate::cables::is_drawn(doc, k),

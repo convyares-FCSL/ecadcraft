@@ -225,7 +225,14 @@ pub(crate) fn fixture() -> Fixture {
     let cable: CableId = f.ids.fresh();
     f.commit(
         "Cable",
-        vec![Op::CreateCable { id: cable, cable: Cable { cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())], ..Cable::default() } }],
+        vec![Op::CreateCable {
+            id: cable,
+            cable: Cable {
+                cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
+                cabinet_end: ecad_model::CableEnd::B,
+                ..Cable::default()
+            },
+        }],
     );
     let ops = device_types(&mut f);
     f.commit("Device types", ops);

@@ -283,6 +283,53 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     assert_eq!(checks_of(&mut h, "cable-end-off-plan").len(), 1);
 }
 
+/// `cableedit {swap_ends}` swaps a drawn cable's ends in the project, in one transaction: each core's From and
+/// To, the cable's From and To, and each end's plan and gland go with it (so the plan still matches the
+/// drawing); one undo puts every one back.
+#[test]
+fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
+    let mut h = H::new(5911);
+    let a = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "device");
+    let b = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "device");
+    h.run("setlocation", json!({"device": a.hex(), "value": "+CAB1"})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": "+JB1"})).unwrap();
+    let doc = h.doc();
+    let page = h.first_page();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
+    let pos = |c: ecad_model::DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap();
+        tp.iter().find(|(_, r, _)| *r == rid).unwrap().2
+    };
+    let (pa, pb) = (pos(a), pos(b));
+    h.run("wire", json!({"points": pts(&[(pa.x, pa.y), (pa.x, 0.0), (pb.x, 0.0), (pb.x, pb.y)])})).unwrap();
+    let k = new_cable(&mut h, json!({"from": {"location": "+CAB1", "gland": "M20"}, "to": {"location": "+JB1", "gland": "M25"}}));
+    let y = (pa.y + 0.0) / 2.0;
+    h.run("cableslash", json!({"from": [pa.x - 5.0, y], "to": [pa.x + 5.0, y], "cable": k.hex()})).unwrap_or_else(|e| panic!("slash: {e}"));
+    let core_ends = |h: &mut H| {
+        let v = h.run("cablecores", json!({"cable": k.hex()})).unwrap();
+        let c = &v["cores"][0];
+        (c["from"].as_str().unwrap_or_default().to_string(), c["to"].as_str().unwrap_or_default().to_string())
+    };
+    let glands = |h: &mut H| Side::BOTH.map(|s| cables::gland(&h.doc(), k, s).map(|(g, _)| g));
+    let (from, to) = core_ends(&mut h);
+    assert!(!from.is_empty() && !to.is_empty() && from != to, "a drawn core has two ends: {from} {to}");
+    assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
+    assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "drawn as planned");
+    let head = h.head();
+    let v = h.run("cableedit", json!({"cable": k.hex(), "set": {}, "swap_ends": true})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    assert!(v["changed"].as_array().is_some_and(|c| c.iter().any(|x| x == "cabinet_end")), "{v}");
+    assert!(v["message"].as_str().is_some_and(|m| m.contains("its wires' end b")), "the end in its word: {v}");
+    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::B, "written to the project");
+    assert_eq!(core_ends(&mut h), (to.clone(), from.clone()), "the core's From and To are swapped");
+    assert_eq!(glands(&mut h), [Some("M25".to_string()), Some("M20".to_string())], "the glands go with their ends");
+    assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "each end's plan goes with it");
+    h.cmdline("u");
+    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::A);
+    assert_eq!(core_ends(&mut h), (from, to), "one undo puts them back");
+    assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
+}
+
 #[test]
 fn hostile_cable_values_are_ignored_and_reported() {
     let mut h = H::new(5911);

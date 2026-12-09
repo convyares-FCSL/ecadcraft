@@ -408,10 +408,9 @@ pub struct CablesView {
     cores_shown_for: Option<CableId>,
     seen: Option<(u64, u64)>,
     pub copies: u64,
-    /// Cable view (0) or Cores only (1), the ends swapped, and the
+    /// Cable view (0) or Cores only (1), and the
     /// selected cable's colours as read at a change count.
     pub view: usize,
-    pub swapped: bool,
     /// The person last clicked in Cores (not in the cables): the ribbon's Remove takes the picked core.
     pub cores_focus: bool,
     /// Why the picked core could not be removed, shown over the cores.
@@ -453,7 +452,6 @@ impl Default for CablesView {
             seen: None,
             copies: 0,
             view: 0,
-            swapped: false,
             cores_focus: false,
             core_refusal: None,
             details: false,
@@ -838,7 +836,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     };
                     // Swap ends, Its page and Assign are in the ribbon.
                     let d = v.drawing(k);
-                    crate::cables::view::show(ui, &d, v.swapped);
+                    crate::cables::view::show(ui, &d);
                 }
                 // ---- Its cores, ten a page.
                 _ => {

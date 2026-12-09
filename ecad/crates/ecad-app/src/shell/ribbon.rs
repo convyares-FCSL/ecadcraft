@@ -462,7 +462,6 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
-        Run::Shell(ShellRun::Cable(crate::commands::ribbon::CableRun::Swap)) => t.dialogs.reports.as_ref().is_some_and(|r| r.cables.swapped),
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
             crate::commands::ribbon::CalcRun::Peak => r.power.peak,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
@@ -734,7 +733,7 @@ impl App {
                     (CableRun::New, _) => Ok(()),
                     (_, None) => Err(Greyed::from(tr!("shell.ribbon.pick_a_cable_first").to_string())),
                     (CableRun::Assign, Some((true, _))) => Err(Greyed::from(tr!("shell.ribbon.cable_is_drawn").to_string())),
-                    (CableRun::Assign | CableRun::AddCore | CableRun::Remove, _) if !self.writable() => read_only(),
+                    (CableRun::Assign | CableRun::AddCore | CableRun::Remove | CableRun::Swap, _) if !self.writable() => read_only(),
                     (CableRun::GoPage, Some((_, false))) => Err(Greyed::from(tr!("shell.ribbon.cable_not_drawn").to_string())),
                     _ => Ok(()),
                 }
@@ -892,11 +891,7 @@ impl App {
                             }
                         }
                         (CableRun::Remove, Some((Some(cable), _))) => self.cable_remove(cable),
-                        (CableRun::Swap, _) => {
-                            if let Some(r) = self.dialogs.reports.as_mut() {
-                                r.cables.swapped = !r.cables.swapped;
-                            }
-                        }
+                        (CableRun::Swap, Some((Some(cable), _))) => self.cable_swap_ends(cable),
                         _ => {}
                     }
                 }
