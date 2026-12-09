@@ -547,15 +547,18 @@ impl PanelsView {
         let fits = (((rect.bottom() - y) / line_h).floor() as usize).max(1);
         for (n, i) in waiting.iter().enumerate().take(fits) {
             let words = if n + 1 == fits && waiting.len() > fits {
-                format!("+ {} {}", waiting.len() - n, ecad_text_macros::tr!("panels.more_in_contents"))
+                ecad_text_macros::tr!("panels.n_more_in_contents", n = (waiting.len() - n).to_string()).to_string()
             } else {
                 format!("{}   {}", i.name, i.what)
             };
             p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, words, font.clone(), ecad_widgets::color(s.text));
             y += line_h;
         }
-        let words =
-            format!("{}: {} {}", ecad_text_macros::tr!("cables.list.detail"), self.picture.shapes.len(), ecad_text_macros::tr!("panels.items_drawn"));
+        let words = format!(
+            "{}: {}",
+            ecad_text_macros::tr!("cables.list.detail"),
+            ecad_text_macros::tr!("panels.n_item_drawn", n = self.picture.shapes.len() as u64)
+        );
         ui.interact(rect, egui::Id::unique("ecad.panels.detail.picture"), egui::Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &words));
     }
@@ -631,9 +634,9 @@ impl App {
                         PANEL_ENCLOSURES => {
                             let with = v.enclosures.rows.iter().filter(|r| r.enclosure.is_some()).count();
                             let summary = format!(
-                                "{} \u{b7} {with} {}",
+                                "{} \u{b7} {}",
                                 ecad_text_macros::tr!("devices.structure.n_location", n = v.enclosures.rows.len() as u64),
-                                ecad_text_macros::tr!("panels.with_an_enclosure")
+                                ecad_text_macros::tr!("panels.n_with_an_enclosure", n = with.to_string())
                             );
                             if !v.stack.head(ui, PANEL_ENCLOSURES, ecad_text_macros::tr!("panels.enclosures"), "", &summary) {
                                 return;
@@ -690,12 +693,12 @@ impl App {
                                 String::new()
                             } else if to_place > 0 {
                                 format!(
-                                    "{n} {} \u{b7} {to_place} {}",
-                                    ecad_text_macros::tr!("panels.items"),
-                                    ecad_text_macros::tr!("panels.to_place")
+                                    "{} \u{b7} {}",
+                                    ecad_text_macros::tr!("panels.n_item", n = n as u64),
+                                    ecad_text_macros::tr!("panels.n_to_place", n = to_place.to_string())
                                 )
                             } else {
-                                format!("{n} {}", ecad_text_macros::tr!("panels.items"))
+                                ecad_text_macros::tr!("panels.n_item", n = n as u64).to_string()
                             };
                             let name = picked.as_ref().map(|r| r.code.clone()).unwrap_or_default();
                             if !v.stack.head(ui, PANEL_CONTENTS, ecad_text_macros::tr!("reports.detail.contents"), &name, &words) {
