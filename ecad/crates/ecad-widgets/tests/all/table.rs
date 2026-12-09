@@ -707,3 +707,25 @@ fn a_filter_that_hides_every_row_says_nothing_matches() {
     h.run();
     assert!(h.query_by_label("No devices yet.").is_some(), "a table with no rows says its own words");
 }
+
+/// While every table is locked, an edit of a set cell is refused: the editor does not open, the reason shows under
+/// the cell and is announced (not a silent no-op); unlocked, the same edit starts.
+#[test]
+fn a_locked_table_refuses_an_edit_in_words() {
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    ecad_widgets::table::lock_all(&h.ctx, Some("Revision A is open read-only, so nothing was changed."));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(h.state().0.edit.is_none(), "no editor");
+    assert!(h.state().0.refusal.as_ref().is_some_and(|r| r.message.contains("open read-only")), "the reason under the cell");
+    assert_eq!(ecad_widgets::live::last(&h.ctx).as_deref(), Some("Revision A is open read-only, so nothing was changed."), "announced");
+    ecad_widgets::table::lock_all(&h.ctx, None);
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(h.state().0.edit.is_some(), "unlocked: the edit starts");
+}

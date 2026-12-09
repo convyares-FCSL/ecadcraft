@@ -511,6 +511,12 @@ impl App {
         for line in std::mem::take(&mut self.shell.notes) {
             self.cad.session.echo(line);
         }
+        // A past revision open read-only: every table cell refuses its edit in the engine's words, as Properties.
+        let why = match (&self.panel.revision, self.project.clone()) {
+            (Some(_), Some(p)) => p.read(&mut self.cad.session, |p, _| p.display.revision_view.as_ref().map(|v| v.refusal())).ok().flatten(),
+            _ => None,
+        };
+        ecad_widgets::table::lock_all(ui.ctx(), why.as_deref());
         // The Developer section and the Text panel are one: either opened opens both.
         let open = self.developer.open || self.shell.state.text_panel;
         (self.developer.open, self.shell.state.text_panel) = (open, open);

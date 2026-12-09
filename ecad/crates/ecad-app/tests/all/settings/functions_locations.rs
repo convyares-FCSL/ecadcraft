@@ -77,6 +77,24 @@ fn the_structure_lists_entries_and_acts_at_once() {
     assert!(!codes(&h, Aspect::Location).contains(&"+SPARE".to_string()));
 }
 
+/// While an issued revision is open read-only, every table (Structure here) is locked with the engine's words,
+/// so a cell edit is refused out loud rather than silently; the words name no command id. Back to current unlocks.
+#[test]
+fn a_revision_open_read_only_locks_the_tables_in_words() {
+    let mut h = window();
+    ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
+    ok(&mut h, r#"issuerevision {}"#);
+    ok(&mut h, r#"openrevision {"rev": "A"}"#);
+    h.state_mut().open_structure(None);
+    h.run_steps(4);
+    let why = ecad_widgets::table::locked(&h.ctx).expect("the tables are locked");
+    assert!(why.contains("Revision A is open read-only") && why.contains("Back to current"), "{why}");
+    assert!(!why.contains("closerevision"), "no command id on screen: {why}");
+    ok(&mut h, r#"closerevision {}"#);
+    h.run_steps(4);
+    assert!(ecad_widgets::table::locked(&h.ctx).is_none(), "unlocked");
+}
+
 /// By keyboard, with a screen reader: the ribbon's Add ▸ Location answers Enter when it has the focus, the
 /// entry line then takes the keys, and a refused code is announced (politely, once).
 #[test]

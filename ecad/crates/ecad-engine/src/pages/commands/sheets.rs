@@ -50,7 +50,7 @@ impl RevisionView {
     /// edit would land in the current project unseen.
     pub fn refusal(&self) -> String {
         let shown = if self.bar.is_some() { self.rev.clone() } else { format!("Revision {}", self.rev) };
-        format!("{shown} is open read-only, so nothing was changed. Use Back to current (`closerevision`) to edit the project.")
+        format!("{shown} is open read-only, so nothing was changed. Use Back to current to edit the project.")
     }
 }
 

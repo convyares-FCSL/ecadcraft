@@ -106,6 +106,10 @@ pub struct Table<K: Ord> {
     pub tint: TintMap<K>,
     pub edit: Option<CellEdit<K>>,
     pub refusal: Option<Refusal<K>>,
+    /// Why no cell can be edited now ([`lock_all`]), read as each frame starts.
+    locked: Option<String>,
+    /// A refusal to announce at the end of the frame (the live region).
+    announce: Option<String>,
     /// The column the keyboard is on.
     pub cursor_col: Option<ColumnId>,
     /// The search text (the field in the toolbar edits it).
@@ -208,6 +212,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             tint: TintMap::default(),
             edit: None,
             refusal: None,
+            locked: None,
+            announce: None,
             cursor_col: None,
             query: String::new(),
             toolbar: true,
@@ -286,9 +292,15 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         self.refusal = Some(Refusal { key, col, message: message.into() });
     }
 
-    /// Start editing `key`'s cell in `col` when it is a set cell. Returns whether it started.
+    /// Start editing `key`'s cell in `col` when it is a set cell. Returns whether it started. While every table is
+    /// locked ([`lock_all`]) an edit of a set column is refused under its cell, with the reason, and announced.
     pub fn start_edit<S: TableSource<Key = K>>(&mut self, src: &S, key: K, col: ColumnId) -> bool {
         let set = src.columns().iter().any(|c| c.id == col && c.is_set());
+        if set && let Some(why) = self.locked.clone() {
+            self.refusal = Some(Refusal { key, col, message: why.clone() });
+            self.announce = Some(why);
+            return false;
+        }
         match src.cell(key, col) {
             Cell::Terminal(t) if set && t.editable => {
                 self.edit = Some(CellEdit::new(key, col, t.label));
@@ -505,6 +517,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     pub fn show<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S) -> Vec<TableEvent<K>> {
         let mut out = Vec::new();
         self.now = ui.input(|i| i.time);
+        self.locked = locked(ui.ctx());
         if !self.built {
             self.update(src, Changed::All);
         }
@@ -554,6 +567,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             return out;
         }
         self.body(ui, src, focused, now, &mut out);
+        if let Some(said) = self.announce.take() {
+            crate::live::announce(ui.ctx(), &said);
+        }
         out
     }
 
@@ -947,6 +963,28 @@ fn interact_unclipped(ui: &mut Ui, rect: Rect, clip: Rect, id: Id) -> Response {
     let r = ui.interact(rect, id, Sense::click());
     ui.set_clip_rect(saved);
     r
+}
+
+fn lock_id() -> Id {
+    Id::unique("ecad_widgets::table::locked")
+}
+
+/// Lock every table drawn in `ctx` from this frame on (`Some(why)`: an edit is refused with `why`, under its cell and
+/// announced), or unlock them (`None`). The app sets it each frame, for example while a past revision is open
+/// read-only.
+pub fn lock_all(ctx: &egui::Context, why: Option<&str>) {
+    ctx.data_mut(|d| {
+        if let Some(w) = why {
+            d.insert_temp(lock_id(), w.to_string());
+        } else {
+            d.remove::<String>(lock_id());
+        }
+    });
+}
+
+/// Why every table is locked, if it is ([`lock_all`]).
+pub fn locked(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<String>(lock_id()))
 }
 
 /// A refusal under its cell (where the attempt was made), in the error colour.
