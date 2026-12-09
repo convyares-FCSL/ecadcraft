@@ -64,6 +64,44 @@ fn shot(h: &H, deltas: &Deltas, name: &str) {
     }
 }
 
+/// The Cables table takes typing as Potentials and Structure do: a cable's length typed on its picked cell is
+/// one `cableedit`, and Ctrl+Z in the workspace takes it back.
+#[test]
+fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness(deltas);
+    let dir = std::env::temp_dir().join(format!("ecad-cable-cell-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    demo(&mut h, &dir);
+    let w01 = doc(&mut h).cables().iter().find(|(_, c)| c.tag() == Some("-W01")).map(|(id, _)| *id).expect("-W01");
+    let row = h
+        .query_all_by_role(egui::accesskit::Role::Row)
+        .find(|n| {
+            use egui_kittest::kittest::NodeT;
+            n.accesskit_node().label().is_some_and(|l| l.contains("-W01"))
+        })
+        .expect("-W01's row")
+        .rect();
+    crate::common::click(&mut h, egui::pos2(row.left() + 24.0, row.center().y));
+    h.run_steps(2);
+    assert_eq!(selected_cable(&h), Some(w01));
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.cursor_col = Some(ecad_app::cables::list::LENGTH);
+    h.run_steps(1);
+    let n = head(&mut h);
+    let was = doc(&mut h).cables()[&w01].properties.get("length").cloned();
+    assert_ne!(was.as_deref(), Some("25"));
+    h.event(egui::Event::Text("25".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    assert_eq!(doc(&mut h).cables()[&w01].properties.get("length").map(String::as_str), Some("25"), "the typed length");
+    assert_eq!(head(&mut h), n + 1, "one cableedit");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
+    h.run_steps(6);
+    assert_eq!(doc(&mut h).cables()[&w01].properties.get("length"), was.as_ref(), "Ctrl+Z in the Cables workspace undoes it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -325,7 +363,7 @@ fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
 }
 
 /// The ribbon's Remove takes what the person last clicked: a core picked in Cores leaves the cable's offer
-/// (the cable stays), a middle core of a counted cable is refused in words, and a cable picked in Cables goes.
+/// (the cable stays), a G cable's earth core is refused in words, and a cable picked in Cables goes.
 #[test]
 fn remove_takes_the_picked_core_and_keeps_the_cable() {
     use eframe::egui::accesskit::Role;
@@ -365,13 +403,19 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     assert!(doc(&mut h).cables().contains_key(&w07), "the cable stays");
     assert_eq!(cores(&mut h, w07).as_deref(), Some("BN,GY"));
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    // A middle core of a counted cable: refused in words, nothing written.
+    // The earth core of a G cable stays: refused in words that say why, nothing written.
     pick(&mut h, w08);
-    core_row(&mut h, "2");
+    core_row(&mut h, "GNYE");
     let before = head(&mut h);
     remove(&mut h);
     assert_eq!(head(&mut h), before, "nothing written");
-    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.is_some(), "the refusal is shown");
+    let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
+    assert!(said.contains("earth (PE)") && said.contains("4G becomes 3G"), "the earth's reason: {said}");
+    // A numbered middle core goes as its message says: the rest become a list without it.
+    core_row(&mut h, "2");
+    remove(&mut h);
+    assert_eq!(cores(&mut h, w08).as_deref(), Some("1,3,GNYE"), "core 2 left, the others kept");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
     // The cable clicked last, in Cables: Remove takes the cable.
     core_row(&mut h, "-W08");
     remove(&mut h);

@@ -358,17 +358,17 @@ impl crate::shell::app::App {
             self.cable_ask(k, Ask::Remove);
             return;
         };
-        let offer = self.project.clone().and_then(|p| {
-            p.read(&mut self.cad.session, |p, _| ecad_electrical::cables::commands::cables::offer_without(p.ledger.document(), k, &core))
-                .ok()
-                .flatten()
-        });
+        use ecad_electrical::cables::commands::cables::{CoreKept, offer_without};
+        let offer = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| offer_without(p.ledger.document(), k, &core)));
         let refusal = match offer {
-            Some(o) => self
+            Some(Ok(Ok(o))) => self
                 .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
                 .err()
                 .map(|e| e.to_string()),
-            None => Some(ecad_text_macros::tr!("cables.editor.core_cannot_be_removed", core = core.clone()).to_string()),
+            // The rule's own reason, in its words.
+            Some(Ok(Err(CoreKept::Earth))) => Some(ecad_text_macros::tr!("cables.editor.core_is_the_earth", core = core.clone()).to_string()),
+            Some(Ok(Err(CoreKept::LastOne))) => Some(ecad_text_macros::tr!("cables.editor.core_is_the_only_one", core = core.clone()).to_string()),
+            _ => Some(ecad_text_macros::tr!("cables.editor.core_not_offered", core = core.clone()).to_string()),
         };
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;

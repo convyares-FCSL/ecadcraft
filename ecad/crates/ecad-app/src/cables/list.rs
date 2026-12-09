@@ -10,6 +10,7 @@
 //! models' revision changed, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
+use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::CableId;
@@ -22,19 +23,21 @@ use crate::reports::report::{From, ReportColumns, ReportRows};
 pub const CABLE: ColumnId = ColumnId(0);
 pub(crate) const TYPE: ColumnId = ColumnId(1);
 pub const CORES: ColumnId = ColumnId(2);
-pub(crate) const LENGTH: ColumnId = ColumnId(3);
+pub const LENGTH: ColumnId = ColumnId(3);
 pub const FROM: ColumnId = ColumnId(4);
 pub const TO: ColumnId = ColumnId(5);
 pub(crate) const GLANDS: ColumnId = ColumnId(6);
 pub(crate) const USED: ColumnId = ColumnId(7);
 pub(crate) const CHECKS: ColumnId = ColumnId(8);
 
+/// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
+/// Properties sets them); the rest is read from the drawing and the plan.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
-        Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(150.0)),
+        Column::set(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
+        Column::set(TYPE.0, tr!("cables.editor.type"), Width::Initial(150.0)),
         Column::read(CORES.0, tr!("cables.editor.cores"), Width::Initial(110.0)),
-        Column::read(LENGTH.0, tr!("cables.editor.length"), Width::Initial(80.0)),
+        Column::set(LENGTH.0, tr!("cables.editor.length"), Width::Initial(80.0)),
         Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(390.0)),
         Column::read(TO.0, tr!("cables.list.to"), Width::Initial(390.0)),
         Column::read(GLANDS.0, tr!("cables.list.glands"), Width::Initial(120.0)),
@@ -153,8 +156,8 @@ impl ReportColumns for CablesSource {
     }
     fn from(&self, col: ColumnId) -> From {
         match col {
-            CABLE => From::Header(CableColumn::Tag.header()),
-            TYPE => From::Header(CableColumn::Type.header()),
+            // Typed in place.
+            CABLE | TYPE | LENGTH => From::Derived,
             CORES => From::Header(CableColumn::Cores.header()),
             // A cable not drawn shows its planned ends.
             FROM | TO => From::Derived,
@@ -182,10 +185,16 @@ impl ReportColumns for CablesSource {
                     Cell::Text(format!("{}, {}", a.as_deref().unwrap_or(d), b.as_deref().unwrap_or(d)))
                 }
             },
-            LENGTH => match r.get(k, CableColumn::Length.header()).filter(|c| !c.text.is_empty()) {
-                Some(c) => Cell::Text(c.text.clone()),
-                None => Cell::read(crate::reports::report::DASH),
-            },
+            // The tag, type and length as typed (a value the report marks `?` is none yet).
+            CABLE | TYPE | LENGTH => {
+                let header = match col {
+                    CABLE => CableColumn::Tag,
+                    TYPE => CableColumn::Type,
+                    _ => CableColumn::Length,
+                }
+                .header();
+                Cell::Input(r.get(k, header).filter(|c| c.text != "?").map(|c| c.text.clone()).unwrap_or_default())
+            }
             USED => Cell::Text(tr!(
                 "cables.list.k_of_k2",
                 k = (r.text(k, CableColumn::Used.header())).to_string(),
@@ -741,6 +750,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     let picked = v.selected();
     let cable = picked.and_then(|k| v.ids.get(k).copied());
     let mut tick = None;
+    let mut typed: Option<(CableId, CableField, String)> = None;
     for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
         let below = v.stack.below(panel);
         let shown = Stack::frame().show(ui, |ui| {
@@ -794,6 +804,17 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                             match e {
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                TableEvent::Commit { key, col, value } => {
+                                    let field = match col {
+                                        CABLE => Some(CableField::Tag),
+                                        TYPE => Some(CableField::Type),
+                                        LENGTH => Some(CableField::Length),
+                                        _ => None,
+                                    };
+                                    if let (Some(field), Some(k)) = (field, v.ids.get(key).copied()) {
+                                        typed = Some((k, field, value));
+                                    }
+                                }
                                 TableEvent::Selected(_) => {
                                     v.cores_focus = false;
                                     v.core_refusal = None;
@@ -897,6 +918,11 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         let key = ecad_electrical::styles::cable::unused_key(&label);
         let value = if on { serde_json::json!("yes") } else { serde_json::Value::Null };
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));
+    }
+    // A cell typed in the table: one `cableedit`, as Properties sets that field.
+    if let Some((k, field, value)) = typed {
+        let set = ecad_electrical::cables::commands::cables::CablenewParams::one(field, &value);
+        t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));
     }
     go
 }

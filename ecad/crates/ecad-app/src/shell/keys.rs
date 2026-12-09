@@ -92,6 +92,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     // Project panel picks it, so they do nothing here (a dropped drawing must not take the page's place).
     take(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
     take(Modifiers::CTRL, Key::Tab);
+    // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
+    // only a text box keeps Ctrl+Z for its own text.
+    if !t.shell.state.cad_chrome && t.project.is_some() && !text_box_has_keyboard(ctx) && !library_builder_owns(t, ctx, slots) {
+        history_keys(t, ctx);
+    }
     if typing {
         return;
     }
@@ -159,10 +164,19 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
 }
 
-/// The action table's keys. Undo and redo work while a tool runs (as CADCraft's shortcuts did:
-/// inside LINE, Ctrl+Z takes back a segment); the others act on the selection with nothing
-/// prompting, the single letters and Del only over the page.
-fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: bool) {
+/// Whether a text box has the keyboard (its own Ctrl+Z undoes its text). A focused table or the drawing is not one.
+fn text_box_has_keyboard(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.focused()).is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+}
+
+/// Whether the symbol builder takes Ctrl+Z for its draft: the pointer is over it in the Library.
+fn library_builder_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
+    t.shell.state.workspace == Workspace::Library && t.library.builder.is_some() && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
+}
+
+/// Undo and redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z), in every workspace. They work while a tool runs (as
+/// CADCraft's shortcuts did: inside LINE, Ctrl+Z takes back a segment).
+fn history_keys(t: &mut App, ctx: &egui::Context) {
     let take = |m: Modifiers, k: Key| take_exact(ctx, m, k);
     // Ctrl+Shift+Z is redo too (CADCraft's own shortcut, kept); checked before Ctrl+Z.
     let redo = take(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
@@ -175,6 +189,12 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
             t.after_logic();
         }
     }
+}
+
+/// The action table's other keys: they act on the selection with nothing prompting, the single letters and
+/// Del only over the page.
+fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: bool) {
+    let take = |m: Modifiers, k: Key| take_exact(ctx, m, k);
     if prompting || t.shell.tools.wheel.is_some() {
         return;
     }

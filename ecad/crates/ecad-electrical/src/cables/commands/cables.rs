@@ -522,23 +522,65 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     v.join(",")
 }
 
-/// The offer of cable `k` without its core `label`, as `cableedit` takes it: a listed core leaves the list
-/// (`BN,BK,GY` → `BN,GY`); of a counted offer (`4G`, `7`) only the highest-numbered core can go (`3G`).
-/// `None` when the offer cannot lose that core so (it would be empty, or a middle core of a count).
-pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Option<String> {
-    let (cores, _, text) = crate::styles::cable::offer(doc, k)?;
+/// Why a core cannot be taken off a cable's offer ([`offer_without`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreKept {
+    /// It is the cable's only core: a cable keeps at least one.
+    LastOne,
+    /// It is the green/yellow earth (PE) core of a `G` cable, which a `G` cable always has.
+    Earth,
+    /// The cable has no core offer, or no such core.
+    NotOffered,
+}
+
+/// Whether core `label` is an earth core by its name (`GNYE`, `PE`).
+fn is_earth(label: &str) -> bool {
+    label.eq_ignore_ascii_case("GNYE") || label.eq_ignore_ascii_case("PE")
+}
+
+/// The offer of cable `k` without its core `label`, as `cableedit` takes it.
+///
+/// # Semantics
+/// - A listed offer (`BN,BK,GY`): the core leaves the list (`BN,GY`).
+/// - A count (`4G`, `7X`, `7`) numbers its cores (`1`…, a `G` cable's last is GNYE): the highest number makes
+///   it one fewer (`3G`), any other turns it into the list without that core (`1,3,GNYE`). A core named
+///   otherwise (not a number) also makes it one fewer.
+/// - A `G` cable keeps its green/yellow earth (PE) core.
+///
+/// # Errors
+/// [`CoreKept`]: the only core, a `G` cable's earth core, or a core the offer does not have.
+pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, CoreKept> {
+    let (cores, _, text) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
+    if !cores.iter().any(|c| c == label) {
+        return Err(CoreKept::NotOffered);
+    }
+    if cores.len() <= 1 {
+        return Err(CoreKept::LastOne);
+    }
     let t = text.trim();
     let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
     let rest = &t[digits.len()..];
-    if let Ok(n) = digits.parse::<usize>()
-        && (rest.is_empty() || rest.eq_ignore_ascii_case("G") || rest.eq_ignore_ascii_case("X"))
-    {
-        let high = cores.iter().filter_map(|c| c.parse::<usize>().ok()).max();
-        let last = label.parse::<usize>().ok().is_some_and(|l| Some(l) == high);
-        return (last && n > 1).then(|| format!("{}{}", n - 1, rest.to_ascii_uppercase()));
+    let listed = || cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect::<Vec<_>>().join(",");
+    // A numbered core: the highest number goes by the count, any other by a list without it.
+    let numbered = label.parse::<usize>().ok();
+    let highest = numbered.is_some() && cores.iter().filter_map(|c| c.parse::<usize>().ok()).max() == numbered;
+    let suffix = if rest.eq_ignore_ascii_case("G") {
+        Some("G")
+    } else if rest.eq_ignore_ascii_case("X") {
+        Some("X")
+    } else if rest.is_empty() {
+        Some("")
+    } else {
+        None
+    };
+    match (digits.parse::<usize>(), suffix) {
+        (Ok(n), Some(_)) if n <= 1 => Err(CoreKept::LastOne),
+        // The earth core of a G cable (its last) stays.
+        (Ok(_), Some("G")) if is_earth(label) || cores.last().is_some_and(|c| c == label) => Err(CoreKept::Earth),
+        (Ok(_), Some(_)) if numbered.is_some() && !highest => Ok(listed()),
+        (Ok(n), Some(s)) => Ok(format!("{}{s}", n - 1)),
+        _ => Ok(listed()),
     }
-    let left: Vec<&String> = cores.iter().filter(|c| c.as_str() != label).collect();
-    (left.len() + 1 == cores.len() && !left.is_empty()).then(|| left.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(","))
 }
 
 /// One item of the slash and Add to cable pickers.

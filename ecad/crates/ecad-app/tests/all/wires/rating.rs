@@ -183,8 +183,15 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     };
     let before = ends(&h);
     assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
+    // The wires beyond the field end follow the swap at once (in the frame after it, not a frame late).
+    let far = |h: &H| h.state().dialogs.reports.as_ref().unwrap().cables.cores.field_wires.clone();
+    let far_before = far(&h);
     h.get_by_label("Swap ends").click();
-    h.run_steps(6);
+    h.run_steps(2);
+    let far_early = far(&h);
+    h.run_steps(4);
+    assert_eq!(far_early, far(&h), "the far-side wires are read with the swapped cores, at once");
+    assert_ne!(far_before, far(&h), "the field end is the other end now: its far-side wires are that end's");
     assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::B, "written to the project");
     let swapped = ends(&h);
     let flipped: Vec<(String, String)> = before.0.iter().map(|(f, t)| (t.clone(), f.clone())).collect();
