@@ -352,23 +352,47 @@ pub fn show(
 impl crate::shell::app::App {
     /// Run what the cable editor asked for, on cable `k`.
     /// The ribbon's Remove: the core picked in Cores when the person last clicked there (the cable's offer
-    /// without it, one `cableedit`), else the cable.
+    /// without it, one `cableedit`; a cable with a type marks it spare instead, [`App::cable_mark_spare`]), else the
+    /// cable.
     pub fn cable_remove(&mut self, k: CableId) {
         let Some(core) = self.dialogs.reports.as_ref().and_then(|r| r.cables.picked_core()) else {
             self.cable_ask(k, Ask::Remove);
             return;
         };
-        use ecad_electrical::cables::commands::cables::{CoreKept, offer_without};
+        if self.dialogs.reports.as_ref().is_some_and(|r| r.cables.selected_typed) {
+            self.cable_mark_spare(k);
+            return;
+        }
+        use ecad_electrical::cables::commands::cables::offer_without;
         let offer = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| offer_without(p.ledger.document(), k, &core)));
         let refusal = match offer {
             Some(Ok(Ok(o))) => self
                 .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
                 .err()
                 .map(|e| e.to_string()),
-            // The rule's own reason, in its words.
-            Some(Ok(Err(CoreKept::Earth))) => Some(ecad_text_macros::tr!("cables.editor.core_is_the_earth", core = core.clone()).to_string()),
-            Some(Ok(Err(CoreKept::LastOne))) => Some(ecad_text_macros::tr!("cables.editor.core_is_the_only_one", core = core.clone()).to_string()),
-            _ => Some(ecad_text_macros::tr!("cables.editor.core_not_offered", core = core.clone()).to_string()),
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core)),
+            _ => Some(core_kept_words(ecad_electrical::cables::commands::cables::CoreKept::NotOffered, &core)),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
+    /// The ribbon's Mark spare: the core picked in Cores of a cable with a type is set aside (ticked Not used, one
+    /// step that Undo takes back); the cable keeps its type and its cores. The earth core and a wired core are
+    /// refused in words.
+    pub fn cable_mark_spare(&mut self, k: CableId) {
+        let Some(core) = self.dialogs.reports.as_ref().and_then(|r| r.cables.picked_core()) else { return };
+        use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check};
+        let check = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| mark_spare_check(p.ledger.document(), k, &core)));
+        let refusal = match check {
+            Some(Ok(Ok(()))) => {
+                let key = ecad_electrical::styles::cable::unused_key(&core);
+                self.run_value("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": "yes"})).err().map(|e| e.to_string())
+            }
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core)),
+            _ => Some(core_kept_words(CoreKept::NotOffered, &core)),
         };
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
@@ -430,5 +454,17 @@ impl crate::shell::app::App {
             r.cables.details = true;
             r.cables.edit.focus_tag = true;
         }
+    }
+}
+
+/// Why core `core` stays, in words.
+fn core_kept_words(why: ecad_electrical::cables::commands::cables::CoreKept, core: &str) -> String {
+    use ecad_electrical::cables::commands::cables::CoreKept;
+    let core = core.to_string();
+    match why {
+        CoreKept::Earth => ecad_text_macros::tr!("cables.editor.core_is_the_earth", core = core).to_string(),
+        CoreKept::LastOne => ecad_text_macros::tr!("cables.editor.core_is_the_only_one", core = core).to_string(),
+        CoreKept::Wired => ecad_text_macros::tr!("cables.editor.core_is_wired", core = core).to_string(),
+        CoreKept::NotOffered => ecad_text_macros::tr!("cables.editor.core_not_offered", core = core).to_string(),
     }
 }

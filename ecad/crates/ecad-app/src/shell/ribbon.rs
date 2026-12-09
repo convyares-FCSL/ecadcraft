@@ -728,12 +728,18 @@ impl App {
                 let cables = self.dialogs.reports.as_ref().map(|r| &r.cables);
                 let picked = cables.and_then(|v| v.selected().map(|k| (v.source.drawn(k), v.gos.get(k).copied().flatten().is_some())));
                 let read_only = || Err(Greyed::from(crate::text::label(actions::READ_ONLY).to_string()));
+                // A core picked of a cable with a type: it is marked spare, never removed (the type keeps its cores).
+                let typed_core = cables.is_some_and(|v| v.selected_typed && v.picked_core().is_some());
                 match (c, picked) {
                     (CableRun::New, _) if !self.writable() => read_only(),
                     (CableRun::New, _) => Ok(()),
                     (_, None) => Err(Greyed::from(tr!("shell.ribbon.pick_a_cable_first").to_string())),
                     (CableRun::Assign, Some((true, _))) => Err(Greyed::from(tr!("shell.ribbon.cable_is_drawn").to_string())),
-                    (CableRun::Assign | CableRun::AddCore | CableRun::Remove | CableRun::Swap, _) if !self.writable() => read_only(),
+                    (CableRun::Assign | CableRun::AddCore | CableRun::Remove | CableRun::Swap | CableRun::Spare, _) if !self.writable() => {
+                        read_only()
+                    }
+                    (CableRun::Remove, _) if typed_core => Err(Greyed::from(tr!("shell.ribbon.a_typed_cable_keeps_its_cores").to_string())),
+                    (CableRun::Spare, _) if !typed_core => Err(Greyed::from(tr!("shell.ribbon.pick_a_core_of_a_typed_cable").to_string())),
                     (CableRun::GoPage, Some((_, false))) => Err(Greyed::from(tr!("shell.ribbon.cable_not_drawn").to_string())),
                     _ => Ok(()),
                 }
@@ -891,6 +897,7 @@ impl App {
                             }
                         }
                         (CableRun::Remove, Some((Some(cable), _))) => self.cable_remove(cable),
+                        (CableRun::Spare, Some((Some(cable), _))) => self.cable_mark_spare(cable),
                         (CableRun::Swap, Some((Some(cable), _))) => self.cable_swap_ends(cable),
                         _ => {}
                     }

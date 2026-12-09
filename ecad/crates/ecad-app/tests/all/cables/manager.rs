@@ -265,6 +265,59 @@ fn leaving_the_page_ends_the_running_command() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A cable with a type keeps its type and its cores: the ribbon's Mark spare (Remove is greyed, saying so) sets the
+/// picked core aside as spare in one step, and Undo puts it back in use; the earth core is refused in words.
+#[test]
+fn mark_spare_keeps_a_typed_cable_and_its_type() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "spare");
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
+    let ty = ecad_model::registry::styles::rows(&doc(&mut h), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
+    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}","type":"H07RN-F 4G1.5"}}"#));
+    let w09 = doc(&mut h).cables_tagged("-W09")[0];
+    let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w09).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+    h.run_steps(6);
+    let core_row = |h: &mut H, core: &str| {
+        let row = h
+            .query_all_by_role(Role::Row)
+            .find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(core)))
+            .unwrap_or_else(|| panic!("the core row {core}"));
+        row.click();
+        h.run_steps(4);
+    };
+    let spare = |h: &mut H, label: &str| doc(h).cables()[&w09].cores.iter().any(|m| m.label_str() == Some(label) && m.is_spare());
+    let kept = |h: &mut H| {
+        let d = doc(h);
+        (d.cables()[&w09].cable_type.clone(), ecad_electrical::styles::cable::offer(&d, w09).map(|o| o.0))
+    };
+    let before = kept(&mut h);
+    core_row(&mut h, "2");
+    let remove_disabled =
+        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("Remove").accesskit_node().is_disabled();
+    assert!(remove_disabled, "Remove is greyed for a typed cable's core");
+    let n = head(&mut h);
+    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
+    h.run_steps(6);
+    assert_eq!(head(&mut h), n + 1, "one step");
+    assert!(spare(&mut h, "2"), "core 2 is spare");
+    assert_eq!(kept(&mut h), before, "the type and the cores stay");
+    ok(&mut h, "u");
+    h.run_steps(4);
+    assert!(!spare(&mut h, "2"), "Undo puts it back in use");
+    // The earth core is refused, in words.
+    core_row(&mut h, "GNYE");
+    let n = head(&mut h);
+    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
+    h.run_steps(6);
+    assert_eq!(head(&mut h), n, "nothing written");
+    let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
+    assert!(said.contains("earth (PE)"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("ecad-059t-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -430,7 +483,7 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     remove(&mut h);
     assert_eq!(head(&mut h), before, "nothing written");
     let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
-    assert!(said.contains("earth (PE)") && said.contains("4G becomes 3G"), "the earth's reason: {said}");
+    assert!(said.contains("earth (PE)") && said.contains("stays in use"), "the earth's reason: {said}");
     // A numbered middle core goes as its message says: the rest become a list without it.
     core_row(&mut h, "2");
     remove(&mut h);

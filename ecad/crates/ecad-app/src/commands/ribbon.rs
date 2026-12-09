@@ -188,8 +188,10 @@ pub enum CableRun {
     GoPage,
     /// Add the next core the picked cable's type offers.
     AddCore,
-    /// Remove the picked cable.
+    /// Remove the picked cable, or the picked core of a cable with no type.
     Remove,
+    /// Mark the picked core of a cable with a type spare (it stays one of the type's cores).
+    Spare,
 }
 
 /// What a Publish ribbon button does.
@@ -695,6 +697,7 @@ const CABLES: &[Group] = &[
             b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
             b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
             b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Cable(CableRun::Remove))),
+            b("Mark spare", Icon::Minus, None, Run::Shell(ShellRun::Cable(CableRun::Spare))),
         ],
         &[],
     ),

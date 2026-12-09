@@ -522,13 +522,15 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     v.join(",")
 }
 
-/// Why a core cannot be taken off a cable's offer ([`offer_without`]).
+/// Why a core cannot be taken off a cable's offer ([`offer_without`]) or marked spare ([`mark_spare_check`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreKept {
     /// It is the cable's only core: a cable keeps at least one.
     LastOne,
     /// It is the green/yellow earth (PE) core of a `G` cable, which a `G` cable always has.
     Earth,
+    /// It carries a wire: it is in use.
+    Wired,
     /// The cable has no core offer, or no such core.
     NotOffered,
 }
@@ -538,13 +540,12 @@ fn is_earth(label: &str) -> bool {
     label.eq_ignore_ascii_case("GNYE") || label.eq_ignore_ascii_case("PE")
 }
 
-/// The offer of cable `k` without its core `label`, as `cableedit` takes it.
+/// The offer of cable `k` without its core `label`, as `cableedit` takes it: for a cable with no cable type (one
+/// with a type keeps its type's cores, and a core is marked spare instead, [`mark_spare_check`]).
 ///
 /// # Semantics
-/// - A listed offer (`BN,BK,GY`): the core leaves the list (`BN,GY`).
-/// - A count (`4G`, `7X`, `7`) numbers its cores (`1`…, a `G` cable's last is GNYE): the highest number makes
-///   it one fewer (`3G`), any other turns it into the list without that core (`1,3,GNYE`). A core named
-///   otherwise (not a number) also makes it one fewer.
+/// - The core leaves the list of the cable's cores (`BN,BK,GY` → `BN,GY`; a count turns into its cores less that
+///   one, `4G` → `1,2,GNYE`).
 /// - A `G` cable keeps its green/yellow earth (PE) core.
 ///
 /// # Errors
@@ -559,28 +560,33 @@ pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, 
     }
     let t = text.trim();
     let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
-    let rest = &t[digits.len()..];
-    let listed = || cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect::<Vec<_>>().join(",");
-    // A numbered core: the highest number goes by the count, any other by a list without it.
-    let numbered = label.parse::<usize>().ok();
-    let highest = numbered.is_some() && cores.iter().filter_map(|c| c.parse::<usize>().ok()).max() == numbered;
-    let suffix = if rest.eq_ignore_ascii_case("G") {
-        Some("G")
-    } else if rest.eq_ignore_ascii_case("X") {
-        Some("X")
-    } else if rest.is_empty() {
-        Some("")
-    } else {
-        None
-    };
-    match (digits.parse::<usize>(), suffix) {
-        (Ok(n), Some(_)) if n <= 1 => Err(CoreKept::LastOne),
-        // The earth core of a G cable (its last) stays.
-        (Ok(_), Some("G")) if is_earth(label) || cores.last().is_some_and(|c| c == label) => Err(CoreKept::Earth),
-        (Ok(_), Some(_)) if numbered.is_some() && !highest => Ok(listed()),
-        (Ok(n), Some(s)) => Ok(format!("{}{s}", n - 1)),
-        _ => Ok(listed()),
+    let g_cable = digits.parse::<usize>().is_ok() && t[digits.len()..].eq_ignore_ascii_case("G");
+    // The earth core of a G cable (its last) stays.
+    if g_cable && (is_earth(label) || cores.last().is_some_and(|c| c == label)) {
+        return Err(CoreKept::Earth);
     }
+    Ok(cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect::<Vec<_>>().join(","))
+}
+
+/// Whether core `label` of cable `k` may be marked spare (the cable keeps its type and its cores; the core is set
+/// aside, as **Not used** ticks it).
+///
+/// # Errors
+/// [`CoreKept::Earth`] for the green/yellow earth (PE) core, [`CoreKept::Wired`] for a core that carries a wire,
+/// [`CoreKept::NotOffered`] for a core the cable does not have.
+pub fn mark_spare_check(doc: &Document, k: CableId, label: &str) -> Result<(), CoreKept> {
+    let (cores, _, _) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
+    if !cores.iter().any(|c| c == label) {
+        return Err(CoreKept::NotOffered);
+    }
+    if is_earth(label) {
+        return Err(CoreKept::Earth);
+    }
+    let wired = doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.label_str() == Some(label) && m.wire().is_some()));
+    if wired {
+        return Err(CoreKept::Wired);
+    }
+    Ok(())
 }
 
 /// One item of the slash and Add to cable pickers.

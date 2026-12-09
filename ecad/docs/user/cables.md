@@ -129,11 +129,12 @@ are on the ribbon.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
-5. **Remove** takes what you clicked last. A core picked in **Cores** leaves the cable's cores, the cable
-   stays: a listed core goes from the list (`BN,BK,GY` → `BN,GY`). A counted cable's cores are numbered
-   (`4G1.5`: 1, 2, 3 and GNYE, coloured by its cable type in that order) and go by number: the highest counts
-   down (`4G` → `3G`), any other leaves a list without it (`1,3,GNYE`). The green/yellow earth (PE) core of a
-   `G` cable stays: a `G` cable always has its earth (an `X` cable has none). A cable keeps at least one core.
+5. **Remove** takes what you clicked last. A core picked in **Cores** of a cable with no cable type leaves
+   the cable's cores, the cable stays: the core goes from the list (`BN,BK,GY` → `BN,GY`; a count becomes
+   its cores less that one, `4G` → `1,3,GNYE`). A cable with a cable type keeps its type and its cores:
+   **Mark spare** sets the picked core aside as spare (Remove is greyed and says so), shown **Not used**; Undo
+   puts it back in use. A core that carries a wire stays in use. The green/yellow earth (PE) core of a `G`
+   cable stays: a `G` cable always has its earth (an `X` cable has none). A cable keeps at least one core.
    What cannot go is said in words over the cores. A cable picked in
    **Cables** is removed when it is not drawn; a drawn cable is refused with the pages it is drawn on
    (`-W01 is drawn on 2/D1. Delete it on its page.`).

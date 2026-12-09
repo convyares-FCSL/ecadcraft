@@ -266,7 +266,10 @@ pub struct CoresSource {
     /// row, the wire beyond the field end; the cores ticked Not used.
     pub colours: Vec<String>,
     pub size: String,
+    /// Per row, the wire beyond the core's wire end B (the field end until the ends are swapped).
     pub field_wires: Vec<String>,
+    /// The selected cable's cabinet end is its wires' end B: the two ends' wire columns swap, as From and To do.
+    pub swapped: bool,
     pub unused: std::collections::BTreeSet<String>,
     /// Each row's state against the cable's offer.
     pub states: Vec<ecad_electrical::cables::cores::CoreState>,
@@ -279,6 +282,14 @@ pub struct CoresSource {
 }
 
 impl CoresSource {
+    /// Row `k`'s wire at the cabinet end and at the field end. Read from its wires' end A (the core's own number)
+    /// and end B (the wire beyond it), then put in cabinet, field order: swapped ends swap the two, as From and To.
+    pub fn end_wires(&self, k: usize) -> (String, String) {
+        let at_a = self.rows.text(k, CoreColumn::WireNumber.header());
+        let beyond_b = self.field_wires.get(k).cloned().unwrap_or_default();
+        if self.swapped { (beyond_b, at_a) } else { (at_a, beyond_b) }
+    }
+
     /// Row `k`'s core colour (its label when that is a colour code, else the cable type's).
     pub fn colour(&self, k: usize) -> Option<String> {
         crate::cables::view::core_colour(&self.rows.text(k, CoreColumn::Core.header()), k, &self.colours)
@@ -336,6 +347,7 @@ impl Default for CoresSource {
             colours: Vec::new(),
             size: String::new(),
             field_wires: Vec::new(),
+            swapped: false,
             unused: Default::default(),
             states: Vec::new(),
             drawn: true,
@@ -353,7 +365,8 @@ impl ReportColumns for CoresSource {
     fn from(&self, col: ColumnId) -> From {
         match col {
             CORE => From::Header(CoreColumn::Core.header()),
-            WIRE => From::Header(CoreColumn::WireNumber.header()),
+            // Each end's wire follows the cabinet end, as From and To do ([`CoresSource::end_wires`]).
+            WIRE => From::Derived,
             FIELD => From::Header(CoreColumn::To.header()),
             _ => From::Derived,
         }
@@ -369,7 +382,15 @@ impl ReportColumns for CoresSource {
             // An unwired offered core has no cabinet end (it is open, not "spare").
             (CABINET, Some(CoreState::Spare)) => Cell::Empty,
             (CABINET, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
-            (FIELD_WIRE, _) => self.field_wires.get(k).filter(|w| !w.is_empty()).map_or(Cell::Empty, |w| Cell::Text(w.clone())),
+            (WIRE, _) if !self.swapped => self.rows.cell(k, CoreColumn::WireNumber.header()),
+            (WIRE, _) => {
+                let w = self.end_wires(k).0;
+                if w.is_empty() { Cell::Empty } else { Cell::Text(w) }
+            }
+            (FIELD_WIRE, _) => {
+                let w = self.end_wires(k).1;
+                if w.is_empty() { Cell::Empty } else { Cell::Text(w) }
+            }
             (STATUS, _) if self.is_unused(k) => Cell::read(tr!("cables.list.not_used_2")),
             // An unwired core is "not assigned": read on a cable not
             // drawn, an error on a drawn one.
@@ -422,6 +443,8 @@ pub struct CablesView {
     pub view: usize,
     /// The person last clicked in Cores (not in the cables): the ribbon's Remove takes the picked core.
     pub cores_focus: bool,
+    /// The selected cable has a cable type: Remove on one of its cores marks it spare instead.
+    pub selected_typed: bool,
     /// Why the picked core could not be removed, shown over the cores.
     pub core_refusal: Option<String>,
     /// The details pane below the list (closed: a plain list).
@@ -462,6 +485,7 @@ impl Default for CablesView {
             copies: 0,
             view: 0,
             cores_focus: false,
+            selected_typed: false,
             core_refusal: None,
             details: false,
             colours_of: None,
@@ -598,9 +622,13 @@ impl CablesView {
             })
             .unwrap_or_default();
         let rows = c.rows.rows.len();
-        c.field_wires =
-            (0..rows).map(|k| selected.map(|cab| beyond(doc, cab, &c.rows.text(k, CoreColumn::To.header()))).unwrap_or_default()).collect();
+        // The wire beyond each core's wire end B: its To, or its From once the ends are swapped (the rows' From and
+        // To already follow the cabinet end).
+        c.swapped = selected.and_then(|k| doc.cables().get(&k)).is_some_and(|x| x.cabinet_end == ecad_model::CableEnd::B);
+        let end_b = if c.swapped { CoreColumn::From } else { CoreColumn::To };
+        c.field_wires = (0..rows).map(|k| selected.map(|cab| beyond(doc, cab, &c.rows.text(k, end_b.header()))).unwrap_or_default()).collect();
         self.core_table.update(&self.cores, Changed::All);
+        self.selected_typed = selected.and_then(|k| doc.cables().get(&k)).is_some_and(|x| x.cable_type.is_some());
     }
 
     /// The selected cable's Checks rows (the kept list's rows about it),
@@ -647,10 +675,10 @@ impl CablesView {
             .map(|i| crate::cables::view::Core {
                 label: c.text(*i, CoreColumn::Core.header()),
                 colour: self.cores.colour(*i),
-                wire: c.text(*i, CoreColumn::WireNumber.header()),
+                wire: self.cores.end_wires(*i).0,
                 from: if self.cores.state(*i) == Some(CoreState::Spare) { String::new() } else { c.text(*i, CoreColumn::From.header()) },
                 to: c.text(*i, CoreColumn::To.header()),
-                field_wire: self.cores.field_wires.get(*i).cloned().unwrap_or_default(),
+                field_wire: self.cores.end_wires(*i).1,
                 unused: self.cores.is_unused(*i),
             })
             .collect();

@@ -183,15 +183,18 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     };
     let before = ends(&h);
     assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
-    // The wires beyond the field end follow the swap at once (in the frame after it, not a frame late).
-    let far = |h: &H| h.state().dialogs.reports.as_ref().unwrap().cables.cores.field_wires.clone();
-    let far_before = far(&h);
+    // Each core's wire at the cabinet end and at the field end (the core table's two wire columns): they swap
+    // with the ends, as From and To do, and the undo puts them back.
+    let wires = |h: &H| {
+        let c = &h.state().dialogs.reports.as_ref().unwrap().cables.cores;
+        (0..c.rows.rows.len()).map(|k| c.end_wires(k)).collect::<Vec<_>>()
+    };
+    let wires_before = wires(&h);
+    assert!(wires_before.iter().any(|(c, f)| !c.is_empty() && !f.is_empty()), "both ends have a wire: {wires_before:?}");
     h.get_by_label("Swap ends").click();
-    h.run_steps(2);
-    let far_early = far(&h);
-    h.run_steps(4);
-    assert_eq!(far_early, far(&h), "the far-side wires are read with the swapped cores, at once");
-    assert_ne!(far_before, far(&h), "the field end is the other end now: its far-side wires are that end's");
+    h.run_steps(6);
+    let crossed: Vec<(String, String)> = wires_before.iter().map(|(c, f)| (f.clone(), c.clone())).collect();
+    assert_eq!(wires(&h), crossed, "the two ends' wire columns swap");
     assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::B, "written to the project");
     let swapped = ends(&h);
     let flipped: Vec<(String, String)> = before.0.iter().map(|(f, t)| (t.clone(), f.clone())).collect();
@@ -202,6 +205,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     h.run_steps(4);
     assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::A, "one undo puts it back");
     assert_eq!(used(&ends(&h).0), used(&before.0));
+    assert_eq!(wires(&h), wires_before, "the wire columns are back");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -283,12 +283,13 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     assert_eq!(checks_of(&mut h, "cable-end-off-plan").len(), 1);
 }
 
-/// Which core Remove may take, and what the offer becomes: the rule its refusals say. A listed core leaves the
-/// list; colour-named cores of a counted cable count down; numbered cores go by number (the highest counts down,
-/// any other leaves a list); a G cable keeps its earth core; a cable keeps at least one core.
+/// Which core Remove may take, and what the offer becomes: the rule its refusals say. A cable with no type loses
+/// the core from its list (a count becomes its cores less that one, never one fewer of the count); a G cable keeps
+/// its earth core; a cable keeps at least one core. A cable with a type keeps its cores: one is marked spare, never
+/// its earth core and never a core with a wire.
 #[test]
 fn removing_a_core_follows_one_rule() {
-    use ecad_electrical::cables::commands::cables::{CoreKept, offer_without};
+    use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check, offer_without};
     let mut h = H::new(5912);
     h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}})).unwrap();
     let ty = ecad_model::registry::styles::rows(&h.doc(), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
@@ -303,17 +304,18 @@ fn removing_a_core_follows_one_rule() {
     assert_eq!(typed_offer.as_ref().map(|o| o.0.clone()), Some(vec!["1".into(), "2".into(), "3".into(), "GNYE".into()]), "{typed_offer:?}");
     for (k, label, want) in [
         (listed, "BK", Ok("BN,GY".to_string())),
-        (typed, "3", Ok("3G".to_string())),
-        (typed, "GNYE", Err(CoreKept::Earth)),
-        (counted_g, "3", Ok("3G".to_string())),
+        (counted_g, "3", Ok("1,2,GNYE".to_string())),
         (counted_g, "2", Ok("1,3,GNYE".to_string())),
         (counted_g, "GNYE", Err(CoreKept::Earth)),
-        (counted, "7", Ok("6".to_string())),
+        (counted, "7", Ok("1,2,3,4,5,6".to_string())),
         (counted, "3", Ok("1,2,4,5,6,7".to_string())),
         (one, "1", Err(CoreKept::LastOne)),
         (listed, "BU", Err(CoreKept::NotOffered)),
     ] {
         assert_eq!(offer_without(&d, k, label), want, "{label} of {:?}", d.cables()[&k].properties.get("cores"));
+    }
+    for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
+        assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");
     }
 }
 
