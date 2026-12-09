@@ -579,28 +579,40 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
 
     // The Logo tool's prompt.
     let mut logo_go = None;
+    let mut logo_cancel = false;
     if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_some()) {
         let at = ask.logo_at.map(|r| v.rect(&r)).unwrap_or(area);
         let pop = Rect::from_min_size(pos2(at.left(), at.bottom() + ecad_widgets::tokens::space::M), FIELD_POPOVER);
-        ui.painter().rect(pop, 6.0, c32(s.raised), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)), egui::StrokeKind::Inside);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(pop.shrink(space::S)), |ui| {
-            ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-            ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
-            if let Some(e) = &ask.error {
-                ui.label(egui::RichText::new(e).small().color(c32(s.error)));
-            }
-            ui.horizontal(|ui| {
-                let b = ui.small_button(tr!("title_blocks.canvas.insert"));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
-                if b.clicked() {
-                    logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
+        // In a layer of its own over the canvas, so its buttons get their clicks (the canvas under it takes none).
+        let frame = egui::Frame::new()
+            .fill(c32(s.raised))
+            .stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::same(space::S.round().clamp(0.0, 127.0) as i8));
+        egui::Area::new(egui::Id::unique("ecad.tb.logo_prompt")).order(egui::Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
+            frame.show(ui, |ui| {
+                ui.set_width(pop.width() - 2.0 * space::S);
+                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
+                ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
+                if let Some(e) = &ask.error {
+                    ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }
-                if ui.small_button(tr!("agent.undo_session.cancel")).clicked() {
-                    ask.path.clear();
-                    ask.logo_at = None;
-                }
+                ui.horizontal(|ui| {
+                    let b = ui.small_button(tr!("title_blocks.canvas.insert"));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
+                    if b.clicked() {
+                        logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
+                    }
+                    let cancel = ui.small_button(tr!("agent.undo_session.cancel"));
+                    cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, super::LOGO_CANCEL));
+                    logo_cancel = cancel.clicked();
+                });
             });
         });
+    }
+    // Cancel closes the prompt whatever it holds (a path typed, a refusal shown): nothing is placed.
+    if logo_cancel {
+        ed.dxf = None;
     }
     if let Some((at, path)) = logo_go {
         acts.push(Act::Logo { at, path });

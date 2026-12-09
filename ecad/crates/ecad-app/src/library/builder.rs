@@ -261,7 +261,7 @@ impl Builder {
                 None => tr!("library.builder.click_a_shape_point_or_slot").into(),
             },
             Tool::Line if n == 0 => tr!("library.builder.line_click_where_it_starts").into(),
-            Tool::Line => tr!("library.builder.line_click_where_it_ends_esc").into(),
+            Tool::Line => tr!("library.builder.line_click_where_it_ends").into(),
             Tool::Polyline if n == 0 => tr!("library.builder.polyline_click_where_it_starts").into(),
             Tool::Polyline => tr!("library.builder.polyline_click_the_next_corner_enter").into(),
             Tool::Rectangle if n == 0 => tr!("library.builder.rectangle_click_a_corner").into(),
@@ -355,12 +355,13 @@ impl Builder {
             Tool::Select => {
                 self.selected = self.pick(at);
             }
+            // One line per two clicks, as Title blocks' Line takes them; a chain of lines is the Polyline's.
             Tool::Line => {
                 if let Some(a) = self.pending.first().copied() {
                     if dist(a, at) > 1e-9 {
                         self.draft.add_graphic(Primitive::Line { a, b: at });
+                        self.pending.clear();
                     }
-                    self.pending = vec![at];
                 } else {
                     self.pending.push(at);
                 }

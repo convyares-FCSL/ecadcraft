@@ -136,6 +136,30 @@ fn a_click_with_the_logo_tool_says_to_drag_a_box() {
     assert!(h.query_all_by_label(&said).next().is_some(), "the notice is shown");
 }
 
+/// The Logo tool's DXF prompt closes on Cancel, with a path typed and a refusal shown: no prompt is left (not
+/// the Import DXF one either) and nothing is placed.
+#[test]
+fn the_logo_prompt_closes_on_cancel() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
+    h.state_mut().library.tb.dxf = Some(title_blocks::DxfAsk {
+        path: "C:\\nowhere\\logo.dxf".into(),
+        logo_at: Some(ecad_model::objects::title_block::Rect { x: 10.0, y: 10.0, w: 30.0, h: 15.0 }),
+        error: Some("not found".into()),
+        ..title_blocks::DxfAsk::default()
+    });
+    h.run_steps(3);
+    click(&mut h, title_blocks::LOGO_CANCEL);
+    h.run_steps(3);
+    assert!(h.state().library.tb.dxf.is_none(), "the prompt is closed");
+    assert!(h.query_by_label(title_blocks::LOGO_CANCEL).is_none());
+    assert_eq!(h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len(), items, "nothing placed");
+}
+
 /// The Line tool takes two clicks, as the symbol builder's does: the first click starts the line, the
 /// second ends it, one line added.
 #[test]

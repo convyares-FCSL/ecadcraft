@@ -348,6 +348,30 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     assert_eq!(from.definition, symbols::catalogue::by_key("coil").unwrap().id);
 }
 
+/// The builder's Line takes two clicks for one line, as Title blocks' Line does: the second click ends it,
+/// and the third starts a new line (it does not chain on from the last end; Polyline chains).
+#[test]
+fn the_builder_line_takes_two_clicks_per_line() {
+    let mut h = shell(None);
+    h.state_mut().new_symbol();
+    h.run_steps(4);
+    let main = h.state().shell.slots.unwrap().main;
+    h.event(Event::PointerMoved(main.center()));
+    h.run_steps(1);
+    tool(&mut h, Tool::Line);
+    click_mm(&mut h, 0.0, 0.0);
+    click_mm(&mut h, 10.0, 0.0);
+    let b = h.state().library.builder.as_ref().unwrap();
+    assert_eq!(b.draft.shape.graphics.len(), 1, "two clicks: one line");
+    assert!(b.pending.is_empty(), "the line is ended: nothing waits for a next end");
+    click_mm(&mut h, 0.0, 5.0);
+    click_mm(&mut h, 10.0, 5.0);
+    let b = h.state().library.builder.as_ref().unwrap();
+    assert_eq!(b.draft.shape.graphics.len(), 2, "the next two clicks: a second line");
+    let starts_new = b.draft.shape.graphics.iter().any(|g| matches!(g, ecad_model::Primitive::Line { a, .. } if (a.y - 5.0).abs() < 1e-6));
+    assert!(starts_new, "the second line starts at the third click, not at the first line's end");
+}
+
 /// Ctrl+Z and Ctrl+Y in the builder step the draft only, never the project.
 #[test]
 fn ctrl_z_in_the_builder_undoes_the_draft_step_not_the_project() {

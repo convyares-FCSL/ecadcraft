@@ -53,7 +53,8 @@ Pages and sheets ▸ Tags** or with `tagsettings` ([Devices](devices.md#tag-sett
 
 1. **Library ▸ Symbol** (in the ribbon's New group). The builder opens on an empty sheet with a grid. The right panel's
    **Before it can be placed** list shows what is missing.
-2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Text** (T) adds fixed text such as a
+2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Line** takes two clicks for one line (as in
+   Title blocks); **Polyline** chains corners until Enter. **Text** (T) adds fixed text such as a
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter

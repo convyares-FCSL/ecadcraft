@@ -48,6 +48,8 @@ use crate::shell::app::App;
 /// Element names.
 pub(crate) const LIST: &str = "library.tb.list";
 pub const CANVAS: &str = "library.tb.canvas";
+/// The Logo prompt's Cancel.
+pub const LOGO_CANCEL: &str = "library.tb.logo.cancel";
 pub(crate) const USED_BY: &str = "library.tb.usedby";
 pub(crate) const RELOAD: &str = "library.tb.banner.reload";
 pub(crate) const KEEP: &str = "library.tb.banner.keep";
