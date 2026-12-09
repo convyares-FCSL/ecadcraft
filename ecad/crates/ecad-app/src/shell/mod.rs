@@ -396,7 +396,27 @@ impl App {
             return;
         }
         self.shell.state.workspace = w;
+        self.end_command_off_the_page();
         self.enter_workspace();
+    }
+
+    /// A command runs on the page shown: in a workspace that shows no page (Library, a table without the page
+    /// beside it, Publish) it ends, as Esc ends it, so nothing waits unseen and refuses what is done there ("finish
+    /// or cancel the current command first"). A command with a prompt inside another takes more than one cancel;
+    /// at most a few are tried.
+    fn end_command_off_the_page(&mut self) {
+        let w = self.shell.state.workspace;
+        let beside = self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data;
+        if w.shows_page(self.shell.state.tab()) || beside {
+            return;
+        }
+        for _ in 0..4 {
+            if self.cad.session.running.is_none() {
+                break;
+            }
+            self.cad.session.cancel();
+        }
+        self.after_logic();
     }
 
     /// Show `view` in its workspace and tab.

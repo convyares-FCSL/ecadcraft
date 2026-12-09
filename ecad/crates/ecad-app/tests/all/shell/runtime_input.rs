@@ -347,7 +347,9 @@ fn esc_in_a_device_tag_field_cancels_the_edit_and_not_the_running_command() {
     over_main(&mut h);
     keys(&mut h, Modifiers::NONE, Key::W);
     esc_cancels_the_tag_edit(&mut h, k1, "ecad.props.device.tag", "the inspector");
-    // Lists ▸ Devices: the device list's Tag field.
+    // Lists ▸ Devices with the page beside it (a command goes on while its page is shown): the device list's Tag
+    // field.
+    h.state_mut().shell.state.companion = Some(ecad_app::shell::state::Companion::default());
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.state_mut().panel.devices.selected = Some(k1);
     h.state_mut().panel.devices.table.selection.set([k1]);

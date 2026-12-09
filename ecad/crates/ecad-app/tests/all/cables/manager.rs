@@ -245,6 +245,26 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A command left running in Draw ends when the workspace shown has no page: after Assign starts the slash,
+/// Library ▸ Title blocks ▸ Duplicate works at once, with no "finish or cancel the current command first".
+#[test]
+fn leaving_the_page_ends_the_running_command() {
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "leave");
+    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
+    let k = doc(&mut h).cables_tagged("-W05")[0];
+    h.state_mut().assign_in_drawing(k);
+    h.run_steps(8);
+    assert!(h.state().slash_running(), "Cable slash runs");
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    assert!(!h.state().slash_running() && h.state().cad.session.running.is_none(), "no command waits unseen");
+    h.get_by_label(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
+    h.run_steps(4);
+    assert!(h.state().library.tb.draft.is_some(), "Duplicate works at once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("ecad-059t-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
