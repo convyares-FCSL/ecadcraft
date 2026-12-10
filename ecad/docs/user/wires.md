@@ -78,16 +78,14 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
-**Settings ▸ Pages and sheets ▸ Potentials** (the third tab, beside Page types and Text styles) shows the
-table as
-**Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
-`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each, not with the section's Save: select
-a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the
+**Wiring ▸ Potentials** shows the table as **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
+`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
+a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
-**Merge** and **Cancel**. **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+**Merge** and **Cancel**. The ribbon's **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
 or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
-project cannot be changed here (a release, or writes off), the table is read only and Add potential and
-Remove say why. A Checks row about a potential's supply offers **Open
+project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
+potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
 
 Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
@@ -160,3 +158,18 @@ nets**.
   but it does not avoid tags or reference texts, so it can cross one.
 - The marker showing which way a T's wire order runs is not drawn yet.
 - No built-in symbol accepts more than two wires on a point yet.
+
+## The Wires table
+
+**Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so nothing is added or deleted here.
+
+- **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
+  `24V · 9` (its name and how many wires); its arrow folds it.
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Cross-section (in mm²),
+  Category, Rating (what the wire may carry, when it has been rated), Ferrules and Length (not kept yet),
+  Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
+- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
+  of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Renumber** is
+  greyed here: renumber on the page.
+- **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when
+  it has one, and Ends.

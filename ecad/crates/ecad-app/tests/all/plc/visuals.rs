@@ -60,8 +60,7 @@ fn fixture(h: &mut H) {
 }
 
 fn show_plc(h: &mut H) {
-    h.state_mut().set_workspace(Workspace::Lists);
-    h.state_mut().shell.lists = ListsView::Plc;
+    h.state_mut().show_list(ListsView::Plc);
     h.run_steps(4);
 }
 
@@ -81,20 +80,19 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let names: Vec<String> = v.strip.iter().map(|t| t.name.clone()).collect();
     assert_eq!(names, ["rack", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
     assert_eq!(v.totals, "48 channels, 8 in use", "16 + 16 + 4 + 4 + 4 + 4 channels");
-    // The first card is selected: its 16 rows, without Slot, Rack, Card and Type.
+    // The first slot is selected: all its 16 channels, used and free, in the signal columns.
     assert_eq!(v.source.only(), Some(di));
-    // 8 used and the first free channel shown, 7 folded; the
-    // signal columns.
-    assert_eq!(v.source.keys().len(), 9);
-    assert_eq!(v.source.folded, 7);
-    assert_eq!(v.source.columns().len(), 9);
+    assert_eq!((v.source.total, v.source.folded), (16, 0));
+    assert!(v.source.columns().iter().all(|c| c.id != list::CARD), "one slot's rows do not repeat its tag");
     // Squares: in use, reserved, a check.
     let dq_tile = &v.strip[2];
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
     assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
     // No page is added by itself: the AI card's page is the next one, 2.
-    assert!(h.query_by_label("ecad.plc.tile.3.page.2").is_some(), "AI on page 2");
+    let go = |i: usize| view(&h).strip[i].go.clone().map(|(_, kind)| kind);
+    assert_eq!(go(3), Some(ecad_widgets::table::strip::GoKind::GoTo), "the AI slot is drawn: its mark goes to its page");
+    assert_eq!(go(2), Some(ecad_widgets::table::strip::GoKind::Make), "the DQ slot is not: its mark makes its page");
 
     // K: a tile filters the table; a square selects its row.
     h.get_by_label("ecad.plc.tile.2").click();
@@ -114,7 +112,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
         let t = h.state_mut();
         let io = &mut t.dialogs.reports.as_mut().unwrap().io;
         io.table.cursor_col = Some(list::TEXT);
-        // Channel 8 is the first free channel shown (9 to 15 are folded).
+        // Channel 8 is the first free channel.
         io.table.selection.click((di, 8));
     }
     h.state_mut().cad.session.cancel();
@@ -130,7 +128,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     {
         let io = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io;
         io.table.cursor_col = Some(list::TEXT);
-        // Channel 9 is now the first free channel shown.
+        // Channel 9 is now the first free channel.
         io.table.selection.click((di, 9));
     }
     edit(&mut h, "Edit Description", &"x".repeat(81));
@@ -153,7 +151,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(head(&mut h), before + 1);
     assert_eq!(doc(&mut h).page_order().len(), pages + 1);
     assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_none());
-    assert!(view(&h).strip[2].links.iter().flatten().any(|l| l.name.starts_with("ecad.plc.tile.2.page.")));
+    assert!(view(&h).strip[2].go.as_ref().is_some_and(|(name, _)| name.starts_with("ecad.plc.tile.2.page.")), "its mark now goes to the page");
 
     // Selecting a drawn card's tile selects its symbols, so the inspector shows the card; Lists
     // stays on screen.
@@ -161,7 +159,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     h.get_by_label("ecad.plc.tile.3").click();
     h.run_steps(4);
     assert!(!h.state().cad.session.selection().is_empty(), "the AI card's symbols are selected");
-    assert_eq!(h.state().shell.state.workspace, Workspace::Lists);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Plc);
     take(&h, &deltas, "051-lists-plc-card.png");
 }
 

@@ -71,9 +71,14 @@ Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol.
-- **Project ▸ Devices**: one row per device with Tag, Description, Function, Location, Main part,
-  Parts, Symbol and On page ("not yet" for a device on no page). Many devices can be edited at
-  once ([Workspace](workspace.md#the-project-workspace)).
+- **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Part
+  number, Parts, Current (what it draws), Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  when its location has no enclosure), Symbol and On page ("not yet" for a device on no page). The chips
+  over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
+  part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
+  devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
+- **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
+- **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
 

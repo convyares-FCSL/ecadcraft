@@ -12,7 +12,6 @@ use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
 use ecad_app::cables::editor::Ask;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::Workspace;
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::Side;
 use ecad_electrical::cables::commands::cables::CablenewParams;
@@ -50,7 +49,6 @@ fn demo(h: &mut H, dir: &std::path::Path) {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
 }
@@ -66,6 +64,44 @@ fn shot(h: &H, deltas: &Deltas, name: &str) {
     }
 }
 
+/// The Cables table takes typing as Potentials and Structure do: a cable's length typed on its picked cell is
+/// one `cableedit`, and Ctrl+Z in the workspace takes it back.
+#[test]
+fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness(deltas);
+    let dir = std::env::temp_dir().join(format!("ecad-cable-cell-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    demo(&mut h, &dir);
+    let w01 = doc(&mut h).cables().iter().find(|(_, c)| c.tag() == Some("-W01")).map(|(id, _)| *id).expect("-W01");
+    let row = h
+        .query_all_by_role(egui::accesskit::Role::Row)
+        .find(|n| {
+            use egui_kittest::kittest::NodeT;
+            n.accesskit_node().label().is_some_and(|l| l.contains("-W01"))
+        })
+        .expect("-W01's row")
+        .rect();
+    crate::common::click(&mut h, egui::pos2(row.left() + 24.0, row.center().y));
+    h.run_steps(2);
+    assert_eq!(selected_cable(&h), Some(w01));
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.cursor_col = Some(ecad_app::cables::list::LENGTH);
+    h.run_steps(1);
+    let n = head(&mut h);
+    let was = doc(&mut h).cables()[&w01].properties.get("length").cloned();
+    assert_ne!(was.as_deref(), Some("25"));
+    h.event(egui::Event::Text("25".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    assert_eq!(doc(&mut h).cables()[&w01].properties.get("length").map(String::as_str), Some("25"), "the typed length");
+    assert_eq!(head(&mut h), n + 1, "one cableedit");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
+    h.run_steps(6);
+    assert_eq!(doc(&mut h).cables()[&w01].properties.get("length"), was.as_ref(), "Ctrl+Z in the Cables workspace undoes it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -74,8 +110,8 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     let before = doc(&mut h).cables().len();
-    // + Cable: a cable at once, selected, its details open, no dialog.
-    h.get_by_label(ecad_app::workspace::frame::ADD_NAME).click();
+    // The ribbon's Add cable: a cable at once, selected, its details open, no dialog.
+    h.get_by_label("Add cable").click();
     h.run_steps(8);
     let d = doc(&mut h);
     assert_eq!(d.cables().len(), before + 1);
@@ -83,12 +119,11 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     assert!(d.cables()[&k].cores.is_empty());
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.details, "its details are open");
     assert!(h.query_all_by_label_contains("not drawn").next().is_some(), "the not drawn badge");
-    assert!(h.query_all_by_label_contains("1 not drawn").next().is_some(), "the footer counts it");
+    // (The old footer's "n not drawn" count is gone: each row says it, nothing is said twice.)
     assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the Tag box");
-    // The rail says Cable; Cable | Checks tabs; the Rating
-    // section is shown with its note when there is nothing to rate.
+    // The rail says Cable (Properties has one shape: no tabs of its own); the Rating section is shown with
+    // its note when there is nothing to rate.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Cable");
-    assert!(h.query_all_by_label_contains(ecad_app::workspace::detail::CABLE_TABS).next().is_some(), "the Cable / Checks tabs");
     assert!(h.query_all_by_label_contains("Set a cable type to rate").next().is_some(), "the Rating note");
     assert!(h.query_all_by_label_contains("ecad.project.detail.cable.drawn").next().is_some(), "Not drawn yet");
     // Typing a length commits one cableedit on Enter.
@@ -100,15 +135,17 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.key_press(Key::Enter);
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"));
-    // A bad value is refused: nothing written, the words shown.
-    let n = h.get_by_label("ecad.project.detail.cable.cores");
+    // A bad value is refused: nothing written, the words shown. (Cores follow the cable type: no box.)
+    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_none());
+    let n = h.get_by_label("ecad.project.detail.cable.length");
     n.focus();
     h.run_steps(1);
-    h.get_by_label("ecad.project.detail.cable.cores").type_text("4Q");
+    h.event(eframe::egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: eframe::egui::Modifiers::COMMAND });
+    h.get_by_label("ecad.project.detail.cable.length").type_text("x");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert!(!doc(&mut h).cables()[&k].properties.contains_key("cores"));
+    assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"), "the length is kept");
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.edit.error.is_some(), "the refusal is shown");
     // A planned end and a shield, through the commands the boxes run.
     ok(
@@ -121,14 +158,18 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.run_steps(8);
     assert!(h.query_all_by_label_contains("+FIELD (planned)").next().is_some(), "the list shows the planned end");
     shot(&h, &deltas, "059-undrawn-details.png");
-    // The chevron's menu: New cable, then the cables not drawn.
-    h.get_by_label(ecad_app::workspace::frame::ADD_MENU).click();
-    h.run_steps(4);
-    assert!(h.query_all_by_label_contains(ecad_app::cables::list::NEW_CABLE).next().is_some());
-    assert!(h.query_all_by_label_contains(ecad_app::cables::list::ASSIGN_HEADER).next().is_some());
     shot(&h, &deltas, "059-list.png");
+    // The ribbon's Assign, for the cable not drawn: the slash starts in the drawing with it picked; Esc
+    // writes nothing.
+    let at = head(&mut h);
+    h.get_by_label("Assign").click();
+    h.run_steps(8);
+    assert!(h.state().slash_running(), "Cable slash runs");
     h.key_press(Key::Escape);
-    h.run_steps(3);
+    h.run_steps(4);
+    assert_eq!(head(&mut h), at, "Esc writes nothing");
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
     // Remove: a cable not drawn goes at once; undo brings it back.
     h.state_mut().cable_ask(k, ecad_app::cables::editor::Ask::Remove);
     h.run_steps(4);
@@ -204,6 +245,79 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A command left running in Draw ends when the workspace shown has no page: after Assign starts the slash,
+/// Library ▸ Title blocks ▸ Duplicate works at once, with no "finish or cancel the current command first".
+#[test]
+fn leaving_the_page_ends_the_running_command() {
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "leave");
+    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
+    let k = doc(&mut h).cables_tagged("-W05")[0];
+    h.state_mut().assign_in_drawing(k);
+    h.run_steps(8);
+    assert!(h.state().slash_running(), "Cable slash runs");
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    assert!(!h.state().slash_running() && h.state().cad.session.running.is_none(), "no command waits unseen");
+    h.get_by_label(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
+    h.run_steps(4);
+    assert!(h.state().library.tb.draft.is_some(), "Duplicate works at once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A cable with a type keeps its type and its cores: the ribbon's Mark spare (Remove is greyed, saying so) sets the
+/// picked core aside as spare in one step, and Undo puts it back in use; the earth core is refused in words.
+#[test]
+fn mark_spare_keeps_a_typed_cable_and_its_type() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "spare");
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
+    let ty = ecad_model::registry::styles::rows(&doc(&mut h), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
+    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}","type":"H07RN-F 4G1.5"}}"#));
+    let w09 = doc(&mut h).cables_tagged("-W09")[0];
+    let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w09).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+    h.run_steps(6);
+    let core_row = |h: &mut H, core: &str| {
+        let row = h
+            .query_all_by_role(Role::Row)
+            .find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(core)))
+            .unwrap_or_else(|| panic!("the core row {core}"));
+        row.click();
+        h.run_steps(4);
+    };
+    let spare = |h: &mut H, label: &str| doc(h).cables()[&w09].cores.iter().any(|m| m.label_str() == Some(label) && m.is_spare());
+    let kept = |h: &mut H| {
+        let d = doc(h);
+        (d.cables()[&w09].cable_type.clone(), ecad_electrical::styles::cable::offer(&d, w09).map(|o| o.0))
+    };
+    let before = kept(&mut h);
+    core_row(&mut h, "2");
+    let remove_disabled =
+        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("Remove").accesskit_node().is_disabled();
+    assert!(remove_disabled, "Remove is greyed for a typed cable's core");
+    let n = head(&mut h);
+    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
+    h.run_steps(6);
+    assert_eq!(head(&mut h), n + 1, "one step");
+    assert!(spare(&mut h, "2"), "core 2 is spare");
+    assert_eq!(kept(&mut h), before, "the type and the cores stay");
+    ok(&mut h, "u");
+    h.run_steps(4);
+    assert!(!spare(&mut h, "2"), "Undo puts it back in use");
+    // The earth core is refused, in words.
+    core_row(&mut h, "GNYE");
+    let n = head(&mut h);
+    h.query_all_by_label("Mark spare").find(|n| n.accesskit_node().role() == Role::Button).expect("Mark spare").click();
+    h.run_steps(6);
+    assert_eq!(head(&mut h), n, "nothing written");
+    let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
+    assert!(said.contains("earth (PE)"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("ecad-059t-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -212,7 +326,6 @@ fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
     dir
@@ -248,7 +361,7 @@ fn plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
     let dir = demo_in_temp(&mut h, "tx");
     let before: Vec<CableId> = doc(&mut h).cables().keys().copied().collect();
     let after = one_exact(&mut h, "Create cable", |h| {
-        h.get_by_label(ecad_app::workspace::frame::ADD_NAME).click();
+        h.get_by_label("Add cable").click();
         h.run_steps(8);
         let made = h.state().dialogs.reports.as_ref().and_then(|r| r.cables.selected().and_then(|i| r.cables.ids.get(i).copied()));
         assert!(made.is_some_and(|k| !before.contains(&k)), "the new cable is selected at once");
@@ -320,4 +433,103 @@ fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
     assert!(!h.state().slash_running());
     assert_eq!(head(&mut h), n, "Esc writes nothing");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The ribbon's Remove takes what the person last clicked: a core picked in Cores leaves the cable's offer
+/// (the cable stays), a G cable's earth core is refused in words, and a cable picked in Cables goes.
+#[test]
+fn remove_takes_the_picked_core_and_keeps_the_cable() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(Deltas::default());
+    let dir = demo_in_temp(&mut h, "core");
+    ok(&mut h, r#"cablenew {"tag":"-W07","cores":"BN,BK,GY"}"#);
+    ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);
+    let (w07, w08) = {
+        let d = doc(&mut h);
+        (d.cables_tagged("-W07")[0], d.cables_tagged("-W08")[0])
+    };
+    let pick = |h: &mut H, k: CableId| {
+        let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
+        h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+        h.run_steps(6);
+    };
+    // A row by its first cell (a core's label, or a cable's tag).
+    let core_row = |h: &mut H, core: &str| {
+        let row = h
+            .query_all_by_role(Role::Row)
+            .find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(core)))
+            .unwrap_or_else(|| panic!("the core row {core}"));
+        row.click();
+        h.run_steps(4);
+    };
+    let remove = |h: &mut H| {
+        h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("the ribbon's Remove").click();
+        h.run_steps(6);
+    };
+    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].properties.get("cores").cloned();
+    // A listed core: the cable stays, the core leaves its offer, in one transaction.
+    pick(&mut h, w07);
+    core_row(&mut h, "BK");
+    let before = head(&mut h);
+    remove(&mut h);
+    assert!(doc(&mut h).cables().contains_key(&w07), "the cable stays");
+    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN,GY"));
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    // The earth core of a G cable stays: refused in words that say why, nothing written.
+    pick(&mut h, w08);
+    core_row(&mut h, "GNYE");
+    let before = head(&mut h);
+    remove(&mut h);
+    assert_eq!(head(&mut h), before, "nothing written");
+    let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
+    assert!(said.contains("earth (PE)") && said.contains("stays in use"), "the earth's reason: {said}");
+    // A numbered middle core goes as its message says: the rest become a list without it.
+    core_row(&mut h, "2");
+    remove(&mut h);
+    assert_eq!(cores(&mut h, w08).as_deref(), Some("1,3,GNYE"), "core 2 left, the others kept");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    // The cable clicked last, in Cables: Remove takes the cable.
+    core_row(&mut h, "-W08");
+    remove(&mut h);
+    assert!(!doc(&mut h).cables().contains_key(&w08), "the cable goes");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Assign for a cable planned from +CP1, whose only page with that location is its panel layout page: the slash
+/// starts in Draw on a schematic page, never on the layout page.
+#[test]
+fn assign_never_slashes_on_a_panel_layout_page() {
+    let mut h = harness(Deltas::default());
+    let page1 = doc(&mut h).page_order()[0];
+    let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [100, 100]})).unwrap();
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
+    h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
+    ok(&mut h, r#"cablenew {"tag":"-W09","cores":"3G","from":{"location":"+CP1"},"to":{"location":"+FIELD"}}"#);
+    let w09 = doc(&mut h).cables_tagged("-W09")[0];
+    h.state_mut().assign_in_drawing(w09);
+    h.run_steps(6);
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Draw);
+    assert_eq!(h.state().panel.active, Some(page1), "the schematic page, not +CP1's layout page");
+    assert!(h.state().slash_running(), "Cable slash runs");
+}
+
+/// With no cable type in the project, a cable's Properties says where one is made, and the link opens
+/// Settings ▸ Standards on the cable types.
+#[test]
+fn no_cable_type_yet_links_to_where_one_is_made() {
+    let mut h = harness(Deltas::default());
+    ok(&mut h, r#"cablenew {"tag":"-W11","cores":"3G"}"#);
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
+    let k = doc(&mut h).cables_tagged("-W11")[0];
+    let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == k).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);
+    h.run_steps(6);
+    let link = "No cable types yet: make one in Settings ▸ Standards ▸ Cable types";
+    h.get_by_label(link).click();
+    h.run_steps(4);
+    assert!(h.state().shell.settings_open, "Settings opens");
+    assert_eq!(h.state().settings.section, ecad_app::settings::Section::Standards);
+    assert!(h.query_by_label("ecad.standards.catalogue.cable").is_some(), "on the cable types");
 }

@@ -9,6 +9,8 @@
 //!   project, and adds a drawn page of type `plain` after the enclosure's panel layout page with the underlay on
 //!   it, fitted inside the frame above the title block, in one transaction; or puts it on an empty drawn page given as `page`.
 //! - Reload reads the files (or the data) again: unchanged bytes record nothing; otherwise one `ModifyUnderlay`.
+//! - A DXF that is not there yet is refused with the file's path and the steps that make it (the 3D program
+//!   writes it), not as a file that cannot be read.
 //! - Every refusal is in words and records nothing.
 
 use std::path::{Path, PathBuf};
@@ -98,6 +100,13 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
         (Some(path), None) => {
             if map.is_some() {
                 return Err(CmdError::input("Give the map as `map_path` with `path`."));
+            }
+            if !ecad_store::disk::is_file(&resolve(p, path)) {
+                return Err(CmdError::refused(format!(
+                    "No drawing at {} yet. The 3D program makes it: Export for 3D writes the enclosure, SolidCraft's ECAD Panel \
+                     plugin draws it to this DXF with its map beside it, then Place drawing reads it.",
+                    path.trim()
+                )));
             }
             let bytes = read_file(p, path, Caps::UNDERLAY.max_bytes)?;
             let dxf = dxf_of(bytes)?;

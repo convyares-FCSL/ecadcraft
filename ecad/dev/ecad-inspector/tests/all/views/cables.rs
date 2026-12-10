@@ -104,3 +104,35 @@ fn a_cable_type_is_shown_raw_and_readable_and_on_the_cable_row() {
     let cables = ask(s, serde_json::json!({"op": "cables"}));
     assert!(cables["ok"]["rows"][0]["cable_type"].as_str().is_some_and(|t| t.contains(&ty[1..])), "{cables}");
 }
+
+/// A cable's swapped ends (`cabinet_end`) are in the Readable view of the `ModifyCable` that swaps them, the
+/// Raw view is the stored bytes, and the cable row says which end is the cabinet end.
+#[test]
+fn a_cabinet_end_is_shown_raw_and_readable_and_on_the_cable_row() {
+    let dir = TempDir::new("cabinet-end");
+    let mut l = history();
+    let mut ids = IdAllocator::seeded(78);
+    let k: CableId = ids.fresh();
+    let made = Cable::default();
+    l.commit(Author::User, "new", vec![Op::CreateCable { id: k, cable: made.clone() }]).unwrap();
+    let after = Cable { cabinet_end: ecad_model::CableEnd::B, ..made.clone() };
+    l.commit(Author::User, "swap", Op::modify_cable(k, &made, after).into_iter().collect()).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let rows = rows["ok"]["rows"].as_array().cloned().unwrap_or_default();
+    let key = rows.last().and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    for want in ["ModifyCable", "cabinet_end"] {
+        assert!(text.contains(want), "{want} in the readable records: {text}");
+    }
+    let unquoted = text.replace('\\', "");
+    assert!(unquoted.contains(r#""cabinet_end":"b""#), "the after side's cabinet end: {text}");
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+    let cables = ask(s, serde_json::json!({"op": "cables"}));
+    assert_eq!(cables["ok"]["rows"][0]["cabinet_end"], "b", "{cables}");
+}

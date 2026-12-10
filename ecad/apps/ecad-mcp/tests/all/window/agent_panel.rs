@@ -161,7 +161,7 @@ fn the_changes_list_answers_the_keyboard() {
     h.key_press(eframe::egui::Key::ArrowUp);
     h.run_steps(3);
     assert_eq!(h.state().agent_view().unwrap().selected, Some(seqs[1]));
-    h.state_mut().set_workspace(Workspace::Lists);
+    h.state_mut().set_workspace(Workspace::Devices);
     h.run_steps(2);
     h.state_mut().agent_panel_command(&format!("ui.agentpanel {{\"show\":{}}}", seqs[1]));
     h.run_steps(3);
@@ -280,8 +280,8 @@ fn the_last_write_is_outlined_on_the_page_and_costs_nothing_idle() {
     person_wire(&mut h, 50.0);
     h.run_steps(2);
     assert!(last_write::outlines(&ctx).iter().any(|o| o.kind == last_write::Kind::AgentWrite));
-    // Over Lists the page is hidden: no outline drawn.
-    h.state_mut().set_workspace(Workspace::Lists);
+    // Over a table workspace the page is hidden: no outline drawn.
+    h.state_mut().set_workspace(Workspace::Devices);
     h.run_steps(2);
     assert!(!present(&h, &format!("{}: tester", last_write::CHIP)));
 }

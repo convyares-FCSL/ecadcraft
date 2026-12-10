@@ -5,19 +5,16 @@
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
 //! The list: Back to Draw (Esc); for this project Project info, Standards, Pages and
-//! sheets, Libraries, Agent access, Versions and backups; for this computer Appearance and
-//! Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
+//! sheets, Agent access; for this computer Appearance and Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
 //! [`standards`] (every default with its origin and chain), [`agent`] (the
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
-//! [`later`] (Libraries, Versions and backups, Shortcuts: what exists today, and what comes).
+//! [`later`] (Shortcuts: the keys, read only).
 
 pub mod agent;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
 pub(crate) mod later;
-/// The Revisions… button in Settings ▸ Versions and backups.
-pub use later::REVISIONS;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
@@ -62,11 +59,7 @@ pub enum Section {
     Pages,
     /// Pages and sheets on its Text styles tab.
     TextStyles,
-    /// Pages and sheets on its Potentials tab.
-    Potentials,
-    Libraries,
     AgentAccess,
-    Versions,
     /// Appearance.
     Display,
     /// Appearance, at its developer switch.
@@ -76,23 +69,14 @@ pub enum Section {
 
 impl Section {
     /// The list, in display order: for this project, then for this computer.
-    pub const ALL: [Section; 8] = [
-        Section::Project,
-        Section::Standards,
-        Section::Pages,
-        Section::Libraries,
-        Section::AgentAccess,
-        Section::Versions,
-        Section::Display,
-        Section::Shortcuts,
-    ];
+    pub const ALL: [Section; 6] = [Section::Project, Section::Standards, Section::Pages, Section::AgentAccess, Section::Display, Section::Shortcuts];
     /// How many of [`Section::ALL`] are for this project.
-    pub const PROJECT_COUNT: usize = 6;
+    pub const PROJECT_COUNT: usize = 4;
 
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
         match self {
-            Section::TextStyles | Section::Potentials => Section::Pages,
+            Section::TextStyles => Section::Pages,
             Section::Developer => Section::Display,
             s => s,
         }
@@ -103,10 +87,8 @@ impl Section {
         match self {
             Section::Standards => tr!("settings.standards"),
             Section::Project => tr!("settings.project_info"),
-            Section::Pages | Section::TextStyles | Section::Potentials => tr!("settings.pages_and_sheets"),
-            Section::Libraries => tr!("settings.later.libraries"),
+            Section::Pages | Section::TextStyles => tr!("settings.pages_and_sheets"),
             Section::AgentAccess => tr!("developer.agent_access"),
-            Section::Versions => tr!("settings.versions_and_backups"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
             Section::Shortcuts => tr!("settings.shortcuts"),
         }
@@ -119,10 +101,7 @@ impl Section {
             Section::Project => tr!("settings.what_the_project_is_and_who"),
             Section::Pages => crate::text::label(pages::ABOUT),
             Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
-            Section::Potentials => tr!("settings.the_project_s_potentials_their_wire"),
-            Section::Libraries => tr!("settings.where_this_project_s_symbols_come"),
             Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
-            Section::Versions => tr!("settings.revisions_named_versions_and_backups_of"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
@@ -135,10 +114,7 @@ impl Section {
             Section::Project => "settings.project",
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
-            Section::Potentials => "settings.potentials",
-            Section::Libraries => "settings.libraries",
             Section::AgentAccess => "settings.agent_access",
-            Section::Versions => "settings.versions",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
             Section::Shortcuts => "settings.shortcuts",
@@ -166,7 +142,7 @@ pub struct Settings {
     /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
     /// **New location…** opens Settings with the location row ready to type in.
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
-    /// Pages and sheets' Potentials table.
+    /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
 }
 
@@ -196,9 +172,12 @@ impl App {
         }
     }
 
-    /// Open Settings at Pages and sheets ▸ Potentials.
+    /// Go to Wiring ▸ Potentials, where the potentials table is (leaving Settings).
     pub fn open_potentials(&mut self) {
-        self.open_settings(Section::Potentials);
+        self.close_settings();
+        self.set_home(false);
+        self.set_workspace(crate::shell::Workspace::Wiring);
+        self.shell.state.set_tab(crate::shell::Tab::Potentials);
     }
 
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
@@ -238,20 +217,38 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         t.close_settings();
         return;
     }
+    // A floating panel over the workspace, the same size and frame as Home: the two screens that are
+    // not a workspace look alike.
     let window = ctx.content_rect();
-    let rect = match t.shell.slots {
-        Some(s) => Rect::from_min_max(pos2(window.left(), s.top_bar.bottom()), pos2(window.right(), s.status.top())),
+    let under = match t.shell.slots {
+        Some(s) => Rect::from_min_max(pos2(window.left(), s.title_bar.bottom()), window.max),
         None => window,
     };
+    let (part, most) = (crate::shell::home::PART, crate::shell::home::PANEL);
+    let rect = Rect::from_center_size(under.center(), vec2(most.x.min(under.width() * part.x), most.y.min(under.height() * part.y)));
     let s = ecad_widgets::SHELL;
     let mut close = false;
     let back = t.settings_back_words();
-    egui::Area::new(egui::Id::unique("ecad.settings")).fade_in(false).order(egui::Order::Foreground).fixed_pos(rect.min).show(&ctx, |ui| {
-        ui.set_min_size(rect.size());
-        ui.set_max_size(rect.size());
-        ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.bg));
+    egui::Area::new(egui::Id::unique("ecad.settings")).fade_in(false).order(egui::Order::Foreground).fixed_pos(under.min).show(&ctx, |ui| {
+        ui.set_min_size(under.size());
+        ui.set_max_size(under.size());
+        ui.painter().rect_filled(under, 0.0, ecad_widgets::color(ecad_widgets::dialog::SCRIM));
         // Swallow clicks and hovers on the ground: nothing under the overlay answers.
-        let _ = ui.interact(rect, egui::Id::unique("ecad.settings.ground"), egui::Sense::click_and_drag());
+        let _ = ui.interact(under, egui::Id::unique("ecad.settings.ground"), egui::Sense::click_and_drag());
+        let round = ecad_widgets::style::corner(ecad_widgets::tokens::radius::CARD);
+        ui.painter().add(ecad_widgets::style::shadow().as_shape(rect, round));
+        ui.painter().rect(
+            rect,
+            round,
+            ecad_widgets::color(s.bg),
+            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+            egui::StrokeKind::Inside,
+        );
+        ui.interact(rect, egui::Id::unique("ecad.settings.panel"), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, crate::text::label(TITLE)));
+        // Everything inside stays clear of the rounded frame.
+        let rect = rect.shrink(ecad_widgets::tokens::line::HAIRLINE_PX + 1.0);
+        ui.set_clip_rect(rect);
         let list = Rect::from_min_size(rect.min, vec2(LIST_W, rect.height()));
         ui.painter().rect_filled(list, 0.0, ecad_widgets::color(s.panel));
         ui.painter().vline(
@@ -281,7 +278,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let h = g.size().y;
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(TITLE)));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, sec.label()));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
         ui.painter().with_clip_rect(about).text(
             pos2(about.left(), y + 2.0),
@@ -307,10 +304,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
-            Section::Pages | Section::TextStyles | Section::Potentials => project::pages(t, ui),
-            Section::Libraries => later::libraries(t, ui),
+            Section::Pages | Section::TextStyles => project::pages(t, ui),
             Section::AgentAccess => agent::show(t, ui),
-            Section::Versions => later::versions(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),
         };
@@ -429,6 +424,54 @@ pub(crate) fn in_rect<R>(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOn
     .inner
 }
 
+/// A folding card's chevron.
+const FOLD_CHEVRON: f32 = 12.0;
+
+/// A card that starts folded: its title row alone, with `note` at its right, until it is clicked open. For a
+/// block that is placed and not built yet, so it takes a row and not a third of the screen.
+pub(crate) fn folding_card(ui: &mut egui::Ui, title: &str, note: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let s = ecad_widgets::SHELL;
+    let id = egui::Id::unique(("ecad.settings.fold", title));
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    egui::Frame::new()
+        .fill(ecad_widgets::color(s.panel))
+        .stroke(egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)))
+        .corner_radius(8.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER), egui::Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+            if resp.clicked() {
+                open = !open;
+            }
+            let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
+            ecad_widgets::icons::paint(
+                ui.painter(),
+                Rect::from_center_size(pos2(row.left() + space::L + FOLD_CHEVRON / 2.0, row.center().y), egui::Vec2::splat(FOLD_CHEVRON)),
+                icon,
+                ecad_widgets::color(s.text_2),
+            );
+            bar::text_at(ui, row.left() + space::L + 20.0, row.center().y, title, ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
+            ui.painter().text(
+                pos2(row.right() - space::L, row.center().y),
+                egui::Align2::RIGHT_CENTER,
+                note,
+                bar::font(ui, ui_type::SMALL),
+                ecad_widgets::color(s.text_3),
+            );
+            if open {
+                egui::Frame::new().inner_margin(egui::Margin { left: space::L as i8, right: space::L as i8, top: 0, bottom: space::L as i8 }).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(ui.available_width());
+                        add(ui);
+                    },
+                );
+            }
+        });
+    ui.data_mut(|d| d.insert_temp(id, open));
+}
+
 /// A card: a panel-coloured box with its title over a hairline and the contents
 /// under it. `right` draws at the title row's right end.
 pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut egui::Ui), add: impl FnOnce(&mut egui::Ui) -> R) -> R {
@@ -441,7 +484,7 @@ pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut eg
             ui.set_width(ui.available_width());
             let top = ui.cursor().min.y;
             ui.allocate_ui_with_layout(
-                vec2(ui.available_width(), ecad_widgets::tokens::size::TOP_BAR),
+                vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.add_space(space::L);

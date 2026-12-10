@@ -207,6 +207,30 @@ fn remove_merge_and_typed_codes() {
     assert!(e.contains("designationadd"), "{e}");
 }
 
+/// A location's page count takes the pages that inherit it: a page with none of its own is in the project
+/// default, a panel layout page in its enclosure's location.
+#[test]
+fn a_location_counts_the_pages_that_inherit_it() {
+    let mut h = H::new(SEED);
+    let (_k, p105, _p110) = k01(&mut h);
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("pageprops", json!({"page": p105.hex(), "location": "+CP2"})).unwrap();
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    // The enclosure and its layout page.
+    h.run("newpage", json!({"location": "+CP2"})).unwrap();
+    let d = h.doc();
+    let layouts = d.pages().values().filter(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).count();
+    assert_eq!(layouts, 1, "the enclosure has its layout page");
+    let layout = d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).map(|(id, _)| *id).unwrap();
+    assert_eq!(designations::page_key(&d.pages()[&layout], Aspect::Location), None, "the layout page names no location of its own");
+    let v = h.run("designations", json!({"aspect": "location"})).unwrap();
+    let rows = v["locations"]["entries"].as_array().unwrap();
+    let pages = |code: &str| rows.iter().find(|r| r["code"] == code).and_then(|r| r["pages"].as_u64());
+    assert_eq!(pages("+CP2"), Some(2), "page 105 names it, the layout page takes it from its enclosure: {v}");
+    assert_eq!(pages("+CP1"), Some(d.pages().len() as u64 - 2), "every other page takes the project default: {v}");
+}
+
 /// A stored value naming no entry shows `?` and raises `designation-missing`; two entries with one
 /// code raise `designation-duplicate`.
 #[test]
@@ -511,7 +535,9 @@ fn a_merge_moves_every_user_and_undo_redo_are_exact() {
     let v = designations_now(h);
     let rows = v["locations"]["entries"].as_array().unwrap();
     let cp1 = rows.iter().find(|r| r["code"] == "+CP1").unwrap();
-    assert_eq!((cp1["devices"].as_u64(), cp1["boxes"].as_u64(), cp1["pages"].as_u64()), (Some(1), Some(1), Some(1)), "{v}");
+    // Every page is in +CP1: page 1 names it, the others take it as the project default.
+    let pages = Some(after.pages().len() as u64);
+    assert_eq!((cp1["devices"].as_u64(), cp1["boxes"].as_u64(), cp1["pages"].as_u64()), (Some(1), Some(1), pages), "{v}");
     assert_eq!(cp1["overrides"], 1, "{v}");
     assert_eq!(cp1["default"], true, "{v}");
     assert_eq!(cp1["description"], "Main panel", "into keeps its description: {v}");

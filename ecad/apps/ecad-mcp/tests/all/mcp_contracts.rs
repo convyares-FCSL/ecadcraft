@@ -981,6 +981,8 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
         assert_eq!(c.log().len(), before + 1, "{cmd}");
     }
     assert_eq!(c.exec("openrevision", json!({"rev": "A"}))["rev"], json!("A"));
+    // An opened revision is read-only: the agent goes back to the current project before it writes.
+    assert_eq!(c.exec("closerevision", json!({}))["closed"], json!("A"));
     // Review W4: a plain undo by the agent across the issue is refused with the question; the
     // agent confirms with `undoissue`, recorded as the agent.
     c.exec("revision", json!({"description": "Second issue", "drawn": "CVA"}));

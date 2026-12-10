@@ -47,6 +47,12 @@ pub const CLOSE: &str = "Close the Agent panel";
 /// Section titles.
 pub const STATUS: &str = "Status";
 pub const NOW: &str = "Now";
+/// The head's name with no agent connected or finished.
+pub const NO_AGENT: &str = "No agent";
+/// What an agent may do: the choice's element name.
+pub const MAY: &str = "agent.access.may";
+/// Why Review and Merge into main are greyed.
+pub const BRANCH_LATER: &str = "An agent changes the project itself today, and undo is the way back. Working on its own branch comes later.";
 pub const CHANGES: &str = "Changes";
 /// The Now line with no agent connected, by whether access is on.
 pub const NO_AGENT_ON: &str = "No agent connected. Start ecad-mcp --connect with this port in your agent's MCP settings.";
@@ -144,7 +150,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
     crate::shell::in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.agent.panel.head", |ui| {
         ui.horizontal_centered(|ui| {
-            prim::heading(ui, crate::text::label(TITLE));
+            // Who it is, as every panel's head says what is shown.
+            let who = view.as_ref().map_or_else(|| crate::text::label(NO_AGENT).to_string(), |v| v.agent.clone());
+            prim::heading(ui, &who);
             ecad_widgets::panel::state_pill_pulsing(ui, state.mark(), state.color(), phase, &state.short(), &state.words());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(prim::IconButton::new(Icon::Close, crate::text::label(CLOSE))).clicked() {
@@ -159,11 +167,19 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::live::region(ui, controls::LIVE);
         egui::ScrollArea::vertical().id_salt("ecad.agent.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
-            status_section(t, ui, &state, view.as_ref(), writes.as_deref(), &mut acts);
-            if section(ui, "mode", crate::text::label(controls::AGENT_MODE), "") {
-                controls::mode_cards(t, ui, true);
+            // What kind of thing it is, what it may do and since when.
+            let mut rest: Vec<String> = Vec::new();
+            if let Some(v) = view.as_ref().filter(|v| v.live()) {
+                rest.extend(writes.clone());
+                rest.push(format!("{} {}", tr!("agent.panel.since_2"), status::clock_short(v.since_ms)));
+                if v.others > 0 {
+                    rest.push(format!("{} {}", tr!("agent.panel.also_reading"), tr!("agent.panel.n_agent", n = v.others as u64)));
+                }
             }
-            now_section(ui, &state, view.as_ref(), &mut acts);
+            let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+            prim::caption(ui, &crate::workspace::detail::kind_line(crate::text::label(TITLE), &rest));
+            status_section(t, ui, &state, view.as_ref(), &mut acts);
+            now_section(t, ui, &state, view.as_ref(), &mut acts);
             match &view {
                 Some(v) => changes(ui, v, undo.as_ref(), busy, &mut acts),
                 None => {
@@ -191,33 +207,50 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 }
 
-/// The Status section: the switch, what listens, the port, and the session shown.
-fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, writes: Option<&str>, acts: &mut Vec<Act>) {
+/// The Status section: the switch, the state, and what an agent may do. What listens and on which port is in
+/// Settings \u{25b8} Agent access, a link away.
+fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, acts: &mut Vec<Act>) {
     if !section(ui, "status", crate::text::label(STATUS), "") {
         return;
     }
     controls::switch(t, ui);
-    prim::property_row(ui, tr!("agent.panel.listening"), |ui| prim::read_value(ui, &t.agent.status_text()));
+    // The state is the head's pill: not said twice.
     if let AgentState::Stopped { .. } = state {
         prim::note(ui, &state.words(), Tone::Warning);
     }
-    controls::port_field(t, ui);
-    match v {
-        Some(v) if v.live() => {
-            prim::property_row(ui, tr!("widgets.tokens.icon.agent"), |ui| prim::pill(ui, &v.agent, Tone::Agent));
-            // How long it has been connected, in whole minutes; the panel redraws at the next one.
-            let elapsed = (crate::shell::host::host().now_ms)().saturating_sub(v.since_ms);
-            let mins = elapsed / 60_000;
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(60_000 - elapsed % 60_000));
-            prim::property_row(ui, tr!("agent.panel.since"), |ui| {
-                prim::read_value(ui, &tr!("agent.panel.t_m_min", t = status::clock_short(v.since_ms), m = mins.to_string()))
-            });
-            if let Some(w) = writes {
-                prim::property_row(ui, tr!("history.release_dialog.writes"), |ui| prim::read_value(ui, w));
-            }
-            if v.others > 0 {
-                prim::property_row(ui, tr!("agent.panel.also_reading"), |ui| prim::read_value(ui, &tr!("agent.panel.n_agent", n = v.others as u64)));
-            }
+    // What an agent may do: with access off, what the switch turns on.
+    let shown = if t.agent.on() { t.agent.pref.mode } else { t.agent.last_on };
+    let now = controls::CARD_MODES.iter().position(|m| *m == shown).unwrap_or(0);
+    let mut i = now;
+    // On a line of its own: beside a label the two words do not fit the panel.
+    prim::caption(ui, tr!("agent.panel.an_agent_may"));
+    prim::Segmented::new(&mut i, &[tr!("agent.mode.read_only"), tr!("agent.mode.read_and_change")]).name(MAY).show(ui);
+    if i != now
+        && let Some(mode) = controls::CARD_MODES.get(i).copied()
+    {
+        t.agent_choose(mode);
+    }
+    if v.is_some_and(|v| !v.live()) && ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(Kind::Quiet).small()).clicked() {
+        acts.push(Act::Session(SessionDo::Dismiss, None));
+    }
+    if ecad_widgets::control::link(ui, crate::text::label(controls::SETTINGS)).clicked() {
+        acts.push(Act::Settings);
+    }
+}
+
+/// The Now section: one line from the live state (or the finished record's), how to connect an
+/// agent while none is connected, and the last refusal under it.
+fn now_section(t: &App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, acts: &mut Vec<Act>) {
+    if !section(ui, "now", crate::text::label(NOW), "") {
+        return;
+    }
+    if let Some(v) = v {
+        prim::body(ui, &now_line(state, v), false);
+        if let Some(note) = &v.role_note {
+            prim::body(ui, note, true);
+        }
+        // Pause holds its changes back; Stop disconnects it.
+        if v.live() {
             ui.horizontal_wrapped(|ui| {
                 let (label, what) = if t.agent.paused {
                     (crate::text::label(controls::RESUME), SessionDo::Resume)
@@ -227,31 +260,13 @@ fn status_section(t: &mut App, ui: &mut egui::Ui, state: &AgentState, v: Option<
                 if ui.add(prim::Button::new(label).small()).clicked() {
                     acts.push(Act::Session(what, None));
                 }
-                if ui.add(prim::Button::new(crate::text::label(controls::DISCONNECT)).kind(Kind::Quiet).small()).clicked() {
+                let stop = ui
+                    .add(prim::Button::new(crate::text::label(controls::STOP)).kind(Kind::Quiet).small())
+                    .on_hover_text(crate::text::label(controls::DISCONNECT));
+                if stop.clicked() {
                     acts.push(Act::Session(SessionDo::Disconnect, None));
                 }
             });
-        }
-        Some(_) if ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(Kind::Quiet).small()).clicked() => {
-            acts.push(Act::Session(SessionDo::Dismiss, None));
-        }
-        _ => {}
-    }
-    if ecad_widgets::control::link(ui, crate::text::label(controls::SETTINGS)).clicked() {
-        acts.push(Act::Settings);
-    }
-}
-
-/// The Now section: one line from the live state (or the finished record's), how to connect an
-/// agent while none is connected, and the last refusal under it.
-fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, acts: &mut Vec<Act>) {
-    if !section(ui, "now", crate::text::label(NOW), "") {
-        return;
-    }
-    if let Some(v) = v {
-        prim::body(ui, &now_line(state, v), false);
-        if let Some(note) = &v.role_note {
-            prim::body(ui, note, true);
         }
     }
     if !v.is_some_and(AgentView::live) {
@@ -390,6 +405,11 @@ fn changes(ui: &mut egui::Ui, v: &AgentView, undo: Option<&(String, Option<&'sta
             acts.push(Act::Session(SessionDo::Undo, None));
         }
     }
+    // An agent on its own branch, reviewed and merged, is placed and not built: it changes the project itself.
+    ui.horizontal_wrapped(|ui| {
+        ui.add(prim::Button::new(tr!("agent.panel.review")).small().disabled(crate::text::label(BRANCH_LATER)));
+        ui.add(prim::Button::new(tr!("agent.panel.merge_into_main")).small().disabled(crate::text::label(BRANCH_LATER)));
+    });
 }
 
 /// Whether `line` is the `ui.agentpanel` command.
@@ -401,20 +421,22 @@ impl App {
     /// Whether the Agent panel is open: the right rail's Agent tab in Draw and Lists, drawn over the
     /// right column in Library and Publish.
     pub fn agent_panel_open(&self) -> bool {
-        use crate::shell::{RightTab, Workspace};
-        match self.shell.state.workspace {
-            Workspace::Library | Workspace::Publish => self.shell.state.agent_over,
-            _ => !self.shell.state.right_collapsed && self.shell.state.right_tab == RightTab::Agent,
+        use crate::shell::RightTab;
+        if self.shell.state.own_right() {
+            self.shell.state.agent_over
+        } else {
+            !self.shell.state.right_collapsed && self.shell.state.right_tab == RightTab::Agent
         }
     }
 
     /// Open or close the Agent panel (`ui.agentpanel on|off`).
     pub fn set_agent_panel(&mut self, on: bool) {
-        use crate::shell::{RightTab, Workspace};
+        use crate::shell::RightTab;
         if on {
-            match self.shell.state.workspace {
-                Workspace::Library | Workspace::Publish => self.shell.state.agent_over = true,
-                _ => self.open_inspector(RightTab::Agent),
+            if self.shell.state.own_right() {
+                self.shell.state.agent_over = true;
+            } else {
+                self.open_inspector(RightTab::Agent);
             }
             self.shell.state.text_panel = false;
             self.developer.open = false;

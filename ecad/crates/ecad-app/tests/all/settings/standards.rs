@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ecad_app::settings::{Section, standards};
-use ecad_app::shell::{Workspace, status_bar, top_bar};
+use ecad_app::shell::{Workspace, status_bar};
 use ecad_model::registry::{Scope, Source};
 use eframe::egui::Key;
 use egui_kittest::Harness;
@@ -57,8 +57,7 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     let page = crate::pages::project_panel::active(&mut h);
 
     // Project menu ▸ Settings.
-    click(&mut h, top_bar::PROJECT_MENU);
-    click(&mut h, ecad_app::shell::SETTINGS);
+    crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
     for s in Section::ALL {
         assert!(h.query_by_label(s.name()).is_some(), "{}", s.name());
@@ -260,14 +259,13 @@ fn each_catalogue_table_has_its_own_empty_text() {
 #[test]
 fn back_from_settings_names_and_returns_to_the_workspace_it_opened_over() {
     let (mut h, _) = fixture(None);
-    h.state_mut().set_workspace(Workspace::Lists);
+    h.state_mut().set_workspace(Workspace::Devices);
     h.run_steps(3);
-    click(&mut h, top_bar::PROJECT_MENU);
-    click(&mut h, ecad_app::shell::SETTINGS);
+    crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
     let back = h.state().settings_back_words();
-    assert!(back.contains(Workspace::Lists.label()), "{back}");
+    assert!(back.contains(Workspace::Devices.label()), "{back}");
     click(&mut h, ecad_app::settings::CLOSE);
     assert!(!h.state().shell.settings_open);
-    assert_eq!(h.state().shell.state.workspace, Workspace::Lists);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Devices);
 }

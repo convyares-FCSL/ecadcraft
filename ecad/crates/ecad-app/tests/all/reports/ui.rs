@@ -7,10 +7,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ecad_app::pages::project_panel;
 use ecad_electrical::checks::Kind;
 use ecad_model::PageId;
 use egui_kittest::Harness;
-use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
@@ -163,21 +163,32 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().export_report(&csv.to_string_lossy());
     let text = std::fs::read_to_string(&csv).unwrap();
     assert!(text.contains("'-S01") && text.contains("'+CP1"), "{text}");
-    h.state_mut().dialogs.reports.as_mut().unwrap().tab = panel::Tab::Wires;
+    // The wire and cable reports are Wiring's tables.
+    h.state_mut().show_list(ecad_app::shell::ListsView::Wires);
     h.run_steps(4);
-    let wires = h.state().dialogs.reports.as_ref().unwrap().table().clone();
+    let wires = &h.state().dialogs.reports.as_ref().unwrap().wires.source.rows;
     // -W01 continues on page 3 (F4, F5): each core is one wire from -K01 to -X02, listed with its
     // cable.
-    let cored = wires.rows.iter().filter(|row| row[9].text.starts_with("-W01 core")).count();
+    let cored = wires.rows.iter().filter(|row| row.iter().any(|c| c.text.starts_with("-W01 core"))).count();
     assert_eq!(cored, 3, "the three cores with their cable");
     save(&h, &deltas, "024-reports-wires.png");
-    h.state_mut().dialogs.reports.as_mut().unwrap().tab = panel::Tab::Cables;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Cables);
     h.run_steps(4);
-    let cables = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-    let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
-    // Cores is the offer read from the type. -W01 continues on page 3, so its ends read
-    // +CP1 (-K01) and +JB1 (-X02); 3 used and 1 open (GNYE).
-    assert_eq!(row[..7], ["-W01", "4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
+    {
+        use ecad_widgets::table::TableSource;
+        let v = &h.state().dialogs.reports.as_ref().unwrap().cables;
+        let k = v.source.keys()[0];
+        let words = ecad_widgets::table::Words::default();
+        let row: Vec<String> = v.source.columns().iter().map(|c| v.source.cell(k, c.id).text(&words).to_string()).collect();
+        // Cores is the offer read from the type. -W01 continues on page 3, so its ends read +CP1 (-K01) and
+        // +JB1 (-X02); 3 of its 4 cores used.
+        for want in ["-W01", "H07RN-F 4G1.5", "4", "3 of 4"] {
+            assert!(row.iter().any(|t| t == want), "{want} in {row:?}");
+        }
+        for end in ["+CP1", "+JB1"] {
+            assert!(row.iter().any(|t| t.starts_with(end)), "the {end} end in {row:?}");
+        }
+    }
     h.state_mut().dialogs.reports = None;
 
     // 5. Generated pages: a cover and contents, the BOM page.

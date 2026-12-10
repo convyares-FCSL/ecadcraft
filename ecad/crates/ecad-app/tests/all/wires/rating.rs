@@ -5,7 +5,6 @@
 
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::Workspace;
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -41,7 +40,6 @@ fn harness(deltas: Deltas) -> H {
 }
 
 fn show(h: &mut H, v: ListsView) {
-    h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
 }
@@ -117,8 +115,8 @@ fn the_wire_and_cable_rating_sections_show_their_rows() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A drawn cable: each core in its cable type's colour, the
-/// Colour column filled, Cores only hides the drawing, Swap ends mirrors it.
+/// A drawn cable: each core in its cable type's colour, the Colour column filled; folding the Detail panel
+/// hides the drawing; the ribbon's Swap ends swaps the cable's ends in the project, and Undo puts them back.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -126,22 +124,24 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let dir = std::env::temp_dir().join(format!("ecad-057-cable-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (_, w01) = rated(&mut h, &dir);
-    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"H07RN-F 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let d = doc(&mut h);
-    let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
+    let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)
+        .into_iter()
+        .find(|r| r.name == "NYM-J 4G1.5")
+        .unwrap()
+        .id
+        .text();
     ok(&mut h, &format!(r#"rating {{"cable":"{}","cable_type":"{ty}"}}"#, w01.hex()));
     show(&mut h, ListsView::Cables);
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([k]);
     h.run_steps(8);
-    // A plain list until Details opens the selected cable below it.
-    assert!(h.query_by_label_contains("drawn end to end").is_none(), "a plain list");
+    // The Detail panel draws the selected cable end to end.
+    assert!(h.query_by_label_contains("-W01 drawn end to end, 4 cores").is_some(), "the drawing");
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-list.png"));
     }
-    h.get_by_label(ecad_app::workspace::frame::DETAILS).click();
-    h.run_steps(8);
-    assert!(h.query_by_label_contains("-W01 drawn end to end, 4 cores").is_some(), "the drawing");
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let colours: Vec<Option<String>> = r.cables.cores.rows.keys.iter().map(|i| r.cables.cores.colour(*i)).collect();
     assert_eq!(colours, ["BN", "BK", "GY", "GNYE"].map(|c| Some(c.to_string())).to_vec());
@@ -158,7 +158,6 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let fix = doc_checks(&mut h).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).and_then(|c| c.fix);
     assert_eq!(fix, Some(ecad_electrical::checks::Fix::CoreOpen(w01, 0)));
     assert!(h.query_by_label(ecad_app::checks::panel::GO_TO_OPEN_END).is_some(), "the panel's Go to the open end");
-    assert!(h.query_by_label(ecad_app::cables::list::SPLIT).is_some(), "the splitter");
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v3.png"));
     }
@@ -177,19 +176,41 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     }
     ok(&mut h, "u");
     assert_eq!(open_rows(&mut h), 1, "one undo takes the tick back");
-    // Cores only hides it; Swap ends keeps it, mirrored.
-    h.get_by_label("Cores only").click();
+    // Folding the Detail panel hides the drawing; unfolded, the ribbon's Swap ends swaps the ends in the project.
+    h.get_by_label("Detail").click();
     h.run_steps(4);
     assert!(h.query_by_label_contains("drawn end to end").is_none());
-    h.get_by_label("Cable view").click();
+    h.get_by_label("Detail").click();
+    h.run_steps(4);
+    let ends = |h: &H| {
+        let d = h.state().dialogs.reports.as_ref().unwrap().cables.drawing(k);
+        (d.cores.iter().map(|c| (c.from.clone(), c.to.clone())).collect::<Vec<_>>(), d.glands.clone())
+    };
+    let before = ends(&h);
+    assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
+    // Each core's wire at the cabinet end and at the field end (the core table's two wire columns): they swap
+    // with the ends, as From and To do, and the undo puts them back.
+    let wires = |h: &H| {
+        let c = &h.state().dialogs.reports.as_ref().unwrap().cables.cores;
+        (0..c.rows.rows.len()).map(|k| c.end_wires(k)).collect::<Vec<_>>()
+    };
+    let wires_before = wires(&h);
+    assert!(wires_before.iter().any(|(c, f)| !c.is_empty() && !f.is_empty()), "both ends have a wire: {wires_before:?}");
     h.get_by_label("Swap ends").click();
-    h.run_steps(4);
-    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.swapped);
+    h.run_steps(6);
+    let crossed: Vec<(String, String)> = wires_before.iter().map(|(c, f)| (f.clone(), c.clone())).collect();
+    assert_eq!(wires(&h), crossed, "the two ends' wire columns swap");
+    assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::B, "written to the project");
+    let swapped = ends(&h);
+    let flipped: Vec<(String, String)> = before.0.iter().map(|(f, t)| (t.clone(), f.clone())).collect();
+    let used = |v: &[(String, String)]| v.iter().filter(|(f, t)| !f.is_empty() && !t.is_empty()).cloned().collect::<Vec<_>>();
+    assert_eq!(used(&swapped.0), used(&flipped), "each core's From and To are swapped");
     assert!(h.query_by_label_contains("drawn end to end").is_some());
-    // Esc closes the details; the list stays.
-    h.key_press(egui::Key::Escape);
+    ok(&mut h, "u");
     h.run_steps(4);
-    assert!(!h.state().dialogs.reports.as_ref().unwrap().cables.details);
+    assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::A, "one undo puts it back");
+    assert_eq!(used(&ends(&h).0), used(&before.0));
+    assert_eq!(wires(&h), wires_before, "the wire columns are back");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

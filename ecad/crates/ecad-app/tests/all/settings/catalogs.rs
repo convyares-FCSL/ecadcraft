@@ -161,6 +161,29 @@ fn every_command_label_and_menu_word_is_an_english_message() {
     assert!(lines.is_empty(), "add these to a pending file in locales/pending:\n{}", lines.join("\n"));
 }
 
+/// The words the re-check saw in English in French are each carried by a catalog id, so the languages worker can
+/// translate them (a constant shown through `text::label` with no id stays English in every language). "ECAD"
+/// is the product's name and is not translated.
+#[test]
+fn the_words_left_in_english_each_have_an_id() {
+    let words = [
+        "Home",
+        "No part",
+        "Not in panel",
+        "Loss",
+        "To place",
+        "Enclosures",
+        "Rails",
+        "Layout page",
+        "Has a door",
+        "No door",
+        "Merge into",
+        "Remove unused",
+    ];
+    let missing: Vec<&str> = words.into_iter().filter(|w| text::id_of(w).is_none()).collect();
+    assert!(missing.is_empty(), "no catalog id carries {missing:?}");
+}
+
 /// A word with two meanings has two ids (`plc.tag`, `cables.editor.tag`); English kept as data (a Core
 /// property row's "Tag") still finds one of them, the re-key map's, and is translated.
 #[test]

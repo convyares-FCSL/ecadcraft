@@ -85,14 +85,18 @@ properties; nothing is drawn by hand.
 
 **Library ▸ Title blocks** is the editor:
 
-- The built-in block is read only; **+ Title block** makes your own, from the built-in or blank, for A3
-  to A0. **Import DXF** imports a block from a DXF at 1:1.
-- Drag fields from the palette onto the block (project, page and revision fields, **Project field…** for
-  a project property of your own, **Logo**). Tools: Select, Line, Text, Field, Logo, with **Sample** and
-  **Snap** switches. **Frame…** sets the sheet the frame is drawn for.
+- The built-in block is read only; **Title block** in the ribbon makes your own, from the built-in or
+  blank, for A3 to A0. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
+  **Title blocks** card at the left.
+- Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
+  field…** for a project property of your own, **Logo**). The tools are in the ribbon: Select, Line, Text,
+  Field, Logo, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
+  drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
-- Logos are vector drawings from a DXF, fitted to their box.
+- **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
+  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
+  vector drawings from a DXF, fitted to their box.
 
 Checks: **A value is cut in the title block**, **Title block fields this build cannot fill**, **Page
 sheet differs from its frame's; the frame wins** (with **Clear the page's sheet**).

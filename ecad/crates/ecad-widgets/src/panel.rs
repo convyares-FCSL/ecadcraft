@@ -118,12 +118,25 @@ pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::contr
 /// description.
 pub fn status_pill(ui: &mut Ui, tone: Tone, words: &str, name: &str) -> Response {
     let s = crate::SHELL;
-    let g = ui.painter().layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
     let h = size::CONTROL_SMALL;
     let mark = size::ICON * 0.75;
-    let w = space::M + mark + space::XS + g.size().x + space::M;
+    let edges = space::M + mark + space::XS + space::M;
+    // Never wider than its room: long words end in an ellipsis and show whole under the pointer, so a
+    // pill cannot widen the panel it is in.
+    let whole = ui.painter().layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
+    let room = (ui.available_width() - edges).max(0.0);
+    let cut = whole.size().x > room;
+    let g = if cut {
+        let mut job = egui::text::LayoutJob::simple_singleline(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
+        job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+        ui.painter().layout_job(job)
+    } else {
+        whole
+    };
+    let w = edges + g.size().x;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     crate::prim::accessible(&resp, || egui::WidgetInfo::labeled(egui::Role::Label, true, name), Some(tone.name()));
+    let resp = if cut { resp.on_hover_text(words) } else { resp };
     if !ui.is_rect_visible(rect) {
         return resp;
     }
@@ -194,3 +207,48 @@ pub fn hairline(ui: &mut Ui, full: Rangef) {
 pub const BODY_GAP: f32 = space::XXS;
 /// The smallest a label in the label column gets, in points, before a word wider than the column breaks.
 pub const SMALLEST_LABEL: f32 = 8.0;
+
+/// A watermark across `rect` saying what is drawn there is work in progress: `mark` large, slanted and
+/// faint in the warning tone, over what is there and taking no room. `name` is what a screen reader hears.
+pub fn wip_watermark(ui: &mut Ui, rect: Rect, mark: &str, name: &str) {
+    let s = crate::SHELL;
+    // Named for a screen reader without taking room in the layout.
+    ui.interact(Rect::from_min_size(rect.min, egui::Vec2::ZERO), ui.scope_id().with("wip"), Sense::hover())
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+    let size = (rect.height() * 0.4).clamp(ui_type::TITLE.size, 120.0);
+    let ink = color(s.warning).gamma_multiply(0.12);
+    let g = ui.painter().layout_no_wrap(mark.to_string(), fonts::font(ui.ctx(), ui_type::TypeStyle { size, ..ui_type::TITLE }), ink);
+    // Turned about its middle, which stays on the rect's middle.
+    let angle = -0.2_f32;
+    let half = g.size() / 2.0;
+    let turned = vec2(half.x * angle.cos() - half.y * angle.sin(), half.x * angle.sin() + half.y * angle.cos());
+    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(egui::epaint::TextShape::new(rect.center() - turned, g, ink).with_angle(angle));
+}
+
+/// The pages of a list too long for its room: Prev, the page numbers (the one shown filled), Next, then
+/// `range` (`1–10 of 48`). `page` counts from 0. Returns true when the page changed.
+pub fn pager(ui: &mut Ui, page: &mut usize, pages: usize, prev: &str, next: &str, range: &str) -> bool {
+    use crate::prim::{Button, Kind};
+    let s = crate::SHELL;
+    let was = *page;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::S;
+        if ui.add_enabled(*page > 0, Button::new(prev).kind(Kind::Secondary).small()).clicked() {
+            *page -= 1;
+        }
+        // At most seven numbers, round the page shown.
+        let first = page.saturating_sub(3).min(pages.saturating_sub(7));
+        for n in first..pages.min(first + 7) {
+            let kind = if n == *page { Kind::Primary } else { Kind::Secondary };
+            if ui.add(Button::new(&(n + 1).to_string()).kind(kind).small()).clicked() {
+                *page = n;
+            }
+        }
+        if ui.add_enabled(*page + 1 < pages, Button::new(next).kind(Kind::Secondary).small()).clicked() {
+            *page += 1;
+        }
+        ui.add_space(space::S);
+        ui.label(egui::RichText::new(range).size(ui_type::SMALL.size).color(color(s.text_3)));
+    });
+    *page != was
+}

@@ -1,6 +1,7 @@
 //! [`Database`]: a redb database as generic storage, the handle a file format builds on.
 //!
-//! - **Open**: a new file with create-new semantics, an existing file for writing or read-only,
+//! - **Open**: a new file with create-new semantics, an existing file for writing (opened for reading until the first
+//!   write: opening and closing a file that is not changed never writes it, not even redb's header) or read-only,
 //!   any storage backend (memory, or a fault-injecting one in tests; writable or read-only), or a copy of a database's
 //!   bytes held in memory.
 //! - **Transactions**: a consistent read view, and one write transaction with quick-repair on.
@@ -118,6 +119,9 @@ pub struct Database {
     repaired: bool,
     /// Halted once a call into redb panicked.
     halt: Halt,
+    /// An existing file opened for writing, held for reading until the first write needs it: its path, to open it
+    /// for writing then ([`Database::open`]).
+    lazy: Option<std::path::PathBuf>,
 }
 
 impl Drop for Database {
@@ -137,7 +141,53 @@ impl std::fmt::Debug for Database {
 
 impl Database {
     fn new(db: Db, reopen: Reopen, repaired: bool, halt: Halt) -> Self {
-        Self { db: RwLock::new(Some(db)), reopen, repaired, halt }
+        Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None }
+    }
+
+    /// After a save, a file opened for writing goes back to a read handle: closing the writable handle writes
+    /// redb's close state now, as part of the save, so a later close with nothing new writes nothing. The next write
+    /// opens it for writing again. A handle not opened so is left as it is.
+    pub fn settle(&self) {
+        let Some(path) = &self.lazy else { return };
+        let Ok(mut g) = self.db.write() else { return };
+        if !matches!(g.as_ref(), Some(Db::Writable(_))) {
+            return;
+        }
+        self.halt.drop_guarded(g.take());
+        // Without a read handle (the reopen failed) the next use reopens the file, as after an I/O error.
+        *g = self.halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly)).ok().flatten();
+    }
+
+    /// A file opened for writing but held for reading: the first write opens it for writing ([`Database::writable`]
+    /// says true already). redb writes its header whenever it opens a file for writing, so a file only read is never
+    /// touched.
+    ///
+    /// # Errors
+    /// The engine could not open the file for writing (another process has it: [`DbError::Busy`]); the read handle
+    /// stays.
+    fn upgrade(&self) -> Result<(), DbError> {
+        let Some(path) = &self.lazy else { return Ok(()) };
+        if matches!(self.db.read().map_err(|_| poisoned())?.as_ref(), Some(Db::Writable(_))) {
+            return Ok(());
+        }
+        let mut g = self.db.write().map_err(|_| poisoned())?;
+        if matches!(g.as_ref(), Some(Db::Writable(_))) {
+            return Ok(());
+        }
+        // The read handle goes first: redb lets one handle in this process have the file.
+        self.halt.drop_guarded(g.take());
+        let opened = self.halt.run(|| builder(&Arc::new(AtomicBool::new(false))).open(path).map_err(open_err))?;
+        match opened {
+            Ok(db) => {
+                *g = Some(Db::Writable(db));
+                Ok(())
+            }
+            Err(e) => {
+                // Back to reading, so what was read stays readable; the write is refused with the reason.
+                *g = self.halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly)).ok().flatten();
+                Err(e)
+            }
+        }
     }
 
     /// The handle's halt flag: reads through the views it hands out run under it ([`Halt::run`]).
@@ -185,6 +235,17 @@ impl Database {
     /// # Errors
     /// The file could not be opened, is not a redb database, or [`DbError::Busy`].
     pub fn open(path: &std::path::Path, writable: bool) -> Result<Self, DbError> {
+        // For writing: held for reading until the first write, when the file reads cleanly so (one not closed
+        // cleanly needs redb's repair, which only a writable open makes: it is opened for writing at once).
+        if writable {
+            let halt = Halt::new();
+            let read = halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).map_err(open_err))?;
+            if let Ok(db) = read {
+                let mut me = Self::new(Db::ReadOnly(db), Self::reopen_path(path, true), false, halt);
+                me.lazy = Some(path.to_path_buf());
+                return Ok(me);
+            }
+        }
         let flag = Arc::new(AtomicBool::new(false));
         let halt = Halt::new();
         let db = halt.run(|| {
@@ -284,7 +345,7 @@ impl Database {
 
     /// Whether this handle may write.
     pub fn writable(&self) -> bool {
-        self.db.read().is_ok_and(|g| matches!(g.as_ref(), Some(Db::Writable(_))))
+        self.lazy.is_some() || self.db.read().is_ok_and(|g| matches!(g.as_ref(), Some(Db::Writable(_))))
     }
 
     /// Whether redb repaired the file while opening it.
@@ -311,6 +372,7 @@ impl Database {
     /// # Errors
     /// [`DbError::ReadOnly`], or the engine could not start a write.
     pub fn write(&self) -> Result<WriteTransaction, DbError> {
+        self.upgrade()?;
         self.with_db(|db| {
             let Db::Writable(db) = db else { return Err(DbError::ReadOnly) };
             let mut txn = db.begin_write().map_err(begin_err)?;
@@ -324,6 +386,7 @@ impl Database {
     /// # Errors
     /// [`DbError::ReadOnly`], or the engine failed.
     pub fn compact(&mut self) -> Result<bool, DbError> {
+        self.upgrade()?;
         let halt = self.halt.clone();
         let g = self.db.get_mut().map_err(|_| poisoned())?;
         let Some(Db::Writable(db)) = g.as_mut() else { return Err(DbError::ReadOnly) };
@@ -335,6 +398,7 @@ impl Database {
     /// # Errors
     /// [`DbError::ReadOnly`], or the engine failed.
     pub fn check_integrity(&mut self) -> Result<bool, DbError> {
+        self.upgrade()?;
         let halt = self.halt.clone();
         let g = self.db.get_mut().map_err(|_| poisoned())?;
         let Some(Db::Writable(db)) = g.as_mut() else { return Err(DbError::ReadOnly) };

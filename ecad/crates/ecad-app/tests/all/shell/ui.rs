@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
 use ecad_app::shell::state::{Companion, LeftTab, PageView, ShellState, Views, Workspace};
-use ecad_app::shell::{layout, layout::Slots, tool_strip, top_bar};
+use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -29,12 +29,12 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
     let w = at(&s, 1920.0, 1080.0);
     let (main, comp) = (w.main, w.companion.expect("room for two"));
     assert!(main.width() >= layout::HALF_MIN && comp.width() >= layout::HALF_MIN);
-    assert_eq!(main.width() + layout::SPLIT_HANDLE + comp.width(), 1920.0 - 56.0 - 56.0, "UI rev 3: strip and rail");
+    assert_eq!(main.width() + layout::SPLIT_HANDLE + comp.width(), comp.right() - main.left(), "the two halves fill the main view");
     // 1366: a 0.9 split is held at 360 px for the companion.
     let n = at(&s, 1366.0, 768.0);
     assert_eq!(n.companion.map(|r| r.width()), Some(layout::HALF_MIN));
-    // Below the 900 px window minimum, the main view cannot hold two halves.
-    let none = at(&s, 800.0, 560.0);
+    // In a window too narrow for two halves beside the inspector's rail, there is no split.
+    let none = at(&s, 700.0, 560.0);
     assert!(none.companion.is_none() && none.handle.is_none(), "too narrow for two halves: no split");
 }
 
@@ -42,7 +42,7 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
     let mut s = ShellState { workspace: Workspace::Publish, right_collapsed: false, cad_chrome: true, ..ShellState::default() };
     s.left.tab = LeftTab::Devices;
-    s.left.width_per_tab[1] = 333.0;
+    s.left.book_view = ecad_app::shell::state::BookView::List;
     let (back, line) = ShellState::from_stored(Some(&s.to_stored()));
     assert_eq!((back, line), (s, None));
     assert_eq!(ShellState::from_stored(None), (ShellState::default(), None), "nothing stored: no line");
@@ -101,6 +101,14 @@ fn keys(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
     h.run_steps(3);
 }
 
+/// Ctrl and the workspace's number: its place in the switcher.
+fn ctrl_workspace(h: &mut Harness<'static, App>, w: Workspace) {
+    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let i = Workspace::ALL.iter().position(|x| *x == w).unwrap_or_default();
+    keys(h, Modifiers::COMMAND, numbers[i]);
+    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", i + 1);
+}
+
 /// The pointer over the middle of the main view.
 fn over_page(h: &mut Harness<'static, App>) {
     let r = h.state().shell.slots.expect("laid out").main;
@@ -112,21 +120,22 @@ fn over_page(h: &mut Harness<'static, App>) {
 fn workspaces_left_tabs_and_the_text_panel() {
     let mut h = shell_harness();
     assert_eq!(h.state().shell_state().workspace, Workspace::Draw);
-    assert!(h.query_by_label(tool_strip::GROUPS[1].label).is_some(), "the tool strip in Draw");
-    for (i, k) in [Key::Num2, Key::Num3, Key::Num4, Key::Num1].into_iter().enumerate() {
+    assert!(h.query_by_label("Device (A)").is_some(), "a schematic page's tools in Draw");
+    let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num1];
+    for (i, k) in numbers.into_iter().enumerate() {
         keys(&mut h, Modifiers::COMMAND, k);
-        let w = Workspace::ALL[(i + 1) % 4];
+        let w = Workspace::ALL[(i + 1) % Workspace::ALL.len()];
         assert_eq!(h.state().shell_state().workspace, w);
-        assert_eq!(h.query_by_label(tool_strip::GROUPS[1].label).is_some(), w == Workspace::Draw, "{w:?}");
+        assert_eq!(h.query_by_label("Device (A)").is_some(), w == Workspace::Draw, "{w:?}");
     }
-    // Lists hosts Reports; Library its browser; Publish Release and Print Book.
-    keys(&mut h, Modifiers::COMMAND, Key::Num2);
-    assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Lists ▸ Device list");
-    keys(&mut h, Modifiers::COMMAND, Key::Num3);
-    assert!(h.query_by_label(ecad_app::library::browser::NEW).is_some(), "Library ▸ the browser");
-    keys(&mut h, Modifiers::COMMAND, Key::Num4);
+    // Devices hosts the Device list; Library its browser; Publish Release and Print Book.
+    ctrl_workspace(&mut h, Workspace::Devices);
+    assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
+    ctrl_workspace(&mut h, Workspace::Library);
+    assert!(h.query_by_label(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
+    ctrl_workspace(&mut h, Workspace::Publish);
     assert!(h.state().dialogs.print_book.is_some());
-    keys(&mut h, Modifiers::COMMAND, Key::Num1);
+    ctrl_workspace(&mut h, Workspace::Draw);
 
     // Each left tab shows today's content.
     assert!(h.query_by_label("Page 1: 1").is_some(), "Pages");
@@ -193,7 +202,7 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
     // The search field has the keyboard: the letters are typed, no tool starts.
-    h.get_by_label(top_bar::SEARCH).click();
+    h.get_by_label(ribbon::SEARCH).click();
     h.run_steps(2);
     for (letter, k) in tool_strip::GROUPS.iter().filter_map(|g| g.key) {
         h.event(Event::Text(letter.to_string()));
@@ -214,12 +223,16 @@ fn nothing_from_the_old_panels_is_lost() {
     }
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
-    click(&mut h, top_bar::PROJECT_MENU);
-    for label in [top_bar::NEW, top_bar::OPEN, top_bar::SAVE, top_bar::SAVE_AS, top_bar::CLOSE, ecad_app::shell::SETTINGS, "Standards"] {
-        assert!(h.query_by_label(label).is_some(), "project menu: {label}");
+    // (Settings is also the title bar's gear: the menu brings one more of it.)
+    let publish = ecad_app::shell::Workspace::Publish.label();
+    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
+    let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
+    click(&mut h, title_bar::FILE_MENU);
+    for (label, n) in entries.iter().zip(before) {
+        assert_eq!(h.query_all_by_label(label).count(), n + 1, "project menu: {label}");
     }
-    // One entry each: Settings holds Project info and the project's settings, History the revisions.
-    for gone in ["Project info", "Project settings", "Revisions"] {
+    // One entry each: Settings holds Project info, the project's settings and Standards, Publish the revisions.
+    for gone in ["Project info", "Project settings", "Revisions", "Standards"] {
         assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }
     h.key_press(Key::Escape);
@@ -230,13 +243,17 @@ fn nothing_from_the_old_panels_is_lost() {
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
         assert!(h.query_by_label(label).is_some(), "Pages: {label}");
     }
-    for tab in [LeftTab::Pages, LeftTab::Devices, LeftTab::History] {
-        let label = tool_strip::panel_label(tab);
-        assert!(h.query_by_label(&label).is_some(), "panel: {label}");
+    // The panels: View ▸ Panels.
+    let panels = ["Browser", "Devices", "History", "Properties", "Checks (F8)"];
+    let before: Vec<usize> = panels.iter().map(|l| h.query_all_by_label(l).count()).collect();
+    click(&mut h, "View");
+    for (label, n) in panels.iter().zip(before) {
+        assert!(h.query_all_by_label(label).count() > n, "View ▸ Panels: {label}");
     }
+    click(&mut h, "Schematic");
     let checks = ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks);
     assert!(h.query_by_label(&checks).is_some(), "the inspector's Checks tab");
-    assert!(h.query_by_label_contains(top_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
+    assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
     // Agent access is in Settings, not on the Commands tab.
@@ -248,13 +265,17 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Properties section: drawn in the right panel.
     let frames = h.state().props.lock().map(|p| p.frames).unwrap_or(0);
     assert!(frames > 0, "the ECAD properties are drawn");
-    // Every flyout opens on hover and lists its entries.
-    for g in tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)) {
-        h.get_by_label(g.label).hover();
-        h.run_steps(2);
-        for a in g.tools() {
-            assert!(h.query_by_label(a.label).is_some(), "{} lists {}", g.label, a.label);
+    // Every tool of the old flyouts is listed under a ribbon group's caption.
+    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    for g in tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false) && g.group != ecad_app::commands::actions::ToolGroup::Select) {
+        let rg = groups.iter().find(|r| r.tools.contains(&g.group)).unwrap_or_else(|| panic!("{} is on the ribbon", g.label));
+        h.get_by_label(&ecad_app::shell::ribbon::group_name(rg)).click();
+        h.run_steps(3);
+        for a in g.tools().into_iter().filter(|a| !rg.buttons.iter().any(|b| b.run == ecad_app::commands::ribbon::Run::Action(a.id))) {
+            assert!(h.query_all_by_label_contains(a.label).count() >= 1, "{} lists {}", rg.caption, a.label);
         }
+        h.key_press(Key::Escape);
+        h.run_steps(2);
     }
 }
 
@@ -341,7 +362,7 @@ fn screenshots_of_the_four_workspaces() {
     h.run_steps(3);
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
-    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Lists, "lists"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
+    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Devices, "devices"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
         h.state_mut().set_workspace(w);
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
@@ -349,9 +370,14 @@ fn screenshots_of_the_four_workspaces() {
     // The flyout, the Text panel and the developer switch.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(3);
-    h.get_by_label(tool_strip::GROUPS[1].label).hover();
+    let place = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
+        .first()
+        .map(ecad_app::shell::ribbon::group_name)
+        .unwrap_or_default();
+    h.get_by_label(&place).click();
     h.run_steps(3);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-flyout.png"));
+    h.key_press(Key::Escape);
     let centre = h.state().shell.slots.map(|s| s.main.center()).unwrap_or_default();
     h.event(Event::PointerMoved(centre));
     h.run_steps(3);
@@ -449,7 +475,7 @@ fn hover_tooltips_stay_off_hosted_views() {
         h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>())
     };
     assert!(reference_end(&mut h).is_some(), "Draw: the reference end is described");
-    keys(&mut h, Modifiers::COMMAND, Key::Num2);
+    ctrl_workspace(&mut h, Workspace::Devices);
     h.state_mut().shell.lists = ecad_app::shell::ListsView::Reports;
     h.run_steps(3);
     assert!(reference_end(&mut h).is_none(), "Lists: no tooltip from the hidden page");
@@ -464,15 +490,14 @@ fn hover_tooltips_stay_off_hosted_views() {
 fn lists_shows_the_device_list_at_the_main_views_width() {
     let mut h = shell_harness();
     click(&mut h, project_panel::DEVICES_TAB);
-    keys(&mut h, Modifiers::COMMAND, Key::Num2);
+    ctrl_workspace(&mut h, Workspace::Devices);
     assert_eq!(h.state().shell.lists, ecad_app::shell::ListsView::Devices);
     let main = h.state().shell.slots.unwrap().main;
     let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::FILTER).map(|n| n.rect()).collect();
     assert_eq!(filters.len(), 1, "one Devices view");
     assert!(filters.iter().all(|r| main.contains(r.center())), "in the main view");
-    assert!(h.state().shell.slots.unwrap().panel.is_none(), "UI rev 3: Project has no panel slot");
+    assert!(h.state().shell.slots.unwrap().panel.is_none(), "a table workspace has no panel slot");
     assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.hidden), "Reports is not drawn over it");
-    h.get_by_label(ecad_app::shell::LISTS_TERMINAL_STRIPS).click();
-    h.run_steps(3);
+    ctrl_workspace(&mut h, Workspace::Terminals);
     assert_eq!(h.state().dialogs.reports.as_ref().map(|r| r.tab), Some(ecad_app::reports::panel::Tab::TerminalBlocks));
 }

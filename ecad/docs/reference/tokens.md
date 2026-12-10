@@ -20,34 +20,38 @@ note draws inside CADCraft's chrome.
 
 ## Shell colours
 
-The Graphite shell, `ecad_widgets::tokens::GRAPHITE`, and the light shell, `ecad_widgets::tokens::LIGHT`.
-The person picks one with the top bar's light/dark switch; neither follows the operating system's setting.
-Code reads the one in use through `ecad_widgets::SHELL`.
+The Slate Dark shell, `ecad_widgets::tokens::SLATE`, and the Light shell, `ecad_widgets::tokens::LIGHT`.
+The person picks one in Preferences ▸ Appearance; neither follows the operating system's setting. Code reads
+the one in use through `ecad_widgets::SHELL`. The design's other four themes (Classic CAD, High contrast,
+Colour-vision safe, Print check) also change the drawing colours and line weights, so they are not token sets
+alone and are not built yet.
 
-| Token | Graphite | Light | Use |
+| Token | Slate Dark | Light | Use |
 | --- | --- | --- | --- |
-| `shell.bg` | `#131416` | `#E6E8EB` | Window ground, the desk behind the sheet |
-| `shell.panel` | `#1C1D20` | `#F7F8F9` | Panels, top bar, status bar |
-| `shell.raised` | `#25272B` | `#FFFFFF` | Fields, buttons, group rows, chips |
-| `shell.hover` | `#2D3035` | `#EDEFF2` | Hovered row or button |
-| `shell.active` | `#353941` | `#E1E5EB` | Pressed button, active mode, active side panel |
-| `shell.line` | `#32353B` | `#D5D9DF` | 1 px hairlines between regions and rows |
-| `shell.line_strong` | `#464A52` | `#BCC3CC` | Popover borders, key caps, badges |
-| `shell.text` | `#E8E9EB` | `#16191D` | Primary text |
-| `shell.text_2` | `#A9ADB5` | `#474D56` | Secondary text; values read from the drawing |
-| `shell.text_3` | `#8A8F98` | `#5F6670` | Field labels, placeholders (4.6:1 on `raised`; never text on `hover` or `active`) |
-| `shell.accent` | `#2F6BE0` | `#2F6BE0` | Primary button, active tool (white text 4.9:1) |
-| `shell.accent_text` | `#7FB0FF` | `#1F5FCC` | Selected outline, focus ring, links |
-| `shell.accent_soft` | `#2F6BE0 at 18 %` | `#2F6BE0 at 12 %` | Selected row |
-| `shell.ok` | `#55D68B` | `#116E3E` | Saved, check passed |
-| `shell.warning` | `#F2B84B` | `#8A5200` | Warning |
-| `shell.error` | `#FF6B5E` | `#C4231A` | Error, delete |
-| `shell.provisional` | `#FF7AB8` | `#B0186A` | Provisional and pending values |
+| `shell.bg` | `#141820` | `#F3F4F6` | Window ground |
+| `shell.panel` | `#1B202A` | `#FFFFFF` | Panels and bars |
+| `shell.raised` | `#242A36` | `#FFFFFF` | Fields, buttons, cards, chips |
+| `shell.hover` | `#2A3140` | `#ECEEF1` | Hovered row or button |
+| `shell.active` | `#333B4C` | `#E1E5EA` | Pressed button, selected row, open tab |
+| `shell.line` | `#2E3543` | `#D9DDE3` | 1 px hairlines between regions and rows |
+| `shell.line_strong` | `#6B7486` | `#8A929E` | Control borders (3:1), popover borders, key caps, badges |
+| `shell.text` | `#E8E9EB` | `#15181C` | Primary text |
+| `shell.text_2` | `#B1B5BC` | `#454C57` | Secondary text; values read from the drawing |
+| `shell.text_3` | `#959AA4` | `#5C6470` | Field labels, hints, placeholders (never text on a pressed control) |
+| `shell.accent` | `#2F6BE0` | `#1E5CCB` | Primary button, active tool, the open ribbon tab (white text 4.5:1 or more) |
+| `shell.accent_text` | `#86B4FF` | `#1A51B3` | Selected outline, focus ring, links |
+| `shell.accent_soft` | `#2F6BE0 at 18 %` | `#1E5CCB at 12 %` | Selected row |
+| `shell.ok` | `#55D68B` | `#16794A` | Saved, check passed |
+| `shell.warning` | `#F2B84B` | `#8A5300` | Warning |
+| `shell.error` | `#FF7B6E` | `#C0281C` | Error, delete |
+| `shell.provisional` | `#FF7AB8` | `#B21A68` | Provisional and pending values |
 | `shell.agent` | `#B9E34A` | `#4A7200` | Agent presence and agent-made changes |
 | `shell.cable` | `#B48CFF` | `#6A35C8` | Cable names in lists |
 | `shell.connect` | `#45CFD3` | `#066A6E` | Links and connection points in lists |
 | `shell.on_accent` | `#FFFFFF` | `#FFFFFF` | Ink on the accent and on a filled status ground (primary button label, a ticked box) |
 | `shell.ai_ink` | `#14180A` | `#FFFFFF` | Ink on the agent's colour: the `AI` chip's letters |
+| `shell.backdrop` | `#232B3B` | `#DDE3EC` | The canvas behind the sheet, under every floating panel; no text sits on it |
+| `shell.backdrop_dot` | `#3F4A60` | `#AEB9C9` | The backdrop's dot grid |
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -57,7 +61,8 @@ Code reads the one in use through `ecad_widgets::SHELL`.
 Every text colour reaches 4.5:1 on the backgrounds it is used on (`Shell::text_pairs`, tested):
 `text`, `text_2` and `accent_text` on every ground; `text_3` on `bg`, `panel` and `raised`; the
 status and list colours on every ground but `active`; `on_accent` on `accent`; `ai_ink` on `agent`. The same holds for the
-light shell (tested too); its status and list colours are darker than Graphite's for that reason.
+Light shell (tested too); its status and list colours are darker than Slate Dark's for that reason. Light's
+`shell.agent` is `#4A7200`, darker than the design's `#4F7A00`, which falls to 4.4:1 on `hover`.
 
 ## UI type
 
@@ -95,10 +100,16 @@ px at 100 % UI scale (`ecad_widgets::tokens::space`, `ecad_widgets::tokens::size
 | `size.row_list` | `28 px` | List row |
 | `size.row_table` | `30 px` | Table row |
 | `size.row_group` | `32 px` | Group row |
-| `size.top_bar` | `40 px` | Top bar |
+| `size.title_bar` | `34 px` | Title bar: ECAD, Home, File, save, undo, redo, project and page, the buttons at the right |
+| `size.ribbon` | `100 px` | The ribbon in two rows: tabs, tools and the groups' captions |
+| `size.ribbon_one_row` | `64 px` | The ribbon in one row: tabs over tools with their labels beside the icons |
+| `size.ribbon_tabs` | `28 px` | The ribbon's tab row |
+| `size.ribbon_caption` | `16 px` | The ribbon's group captions |
+| `size.workspace_tile` | `88 px` | The workspace tile at the ribbon's left |
 | `size.panel_header` | `36 px` | Panel header |
 | `size.status_mark` | `6 px` | A status mark beside a state's words: the agent icon, the Agent panel's pill, Settings ▸ Agent access |
-| `size.status_bar` | `32 px` | Bottom bar: status, page well, view |
+| `size.status_bar` | `36 px` | Bottom bar: status, page well, view, on one floating line |
+| `size.float_inset` | `10 px` | How far the floating bottom bar and Properties sit in from the window's edges |
 | `size.tool_button` | `44 px` | Tool button height |
 | `size.tool_button_w` | `54 px` | Tool button width: an icon over a label |
 | `size.tool_strip` | `56 px` | Tool strip width; the inspector's collapsed rail |
@@ -246,6 +257,19 @@ Tool icons echo the schematic.
 | `icon.location_box` | Location tools | A dashed box with a marked corner (the Location group) |
 | `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |
 | `icon.share` | Share | An arrow rising out of a tray (the top bar) |
+| `icon.home` | Home | A house (the title bar's home page) |
+| `icon.save` | Save | A disk with its label (the title bar) |
+| `icon.undo` | Undo | An arrow curving back to the left (the title bar) |
+| `icon.redo` | Redo | An arrow curving on to the right (the title bar) |
+| `icon.gear` | Settings | A gear (the title bar's Preferences) |
+| `icon.bug` | Report a bug | A beetle with six legs (the title bar) |
+| `icon.power` | Calculations | The power symbol (the Calculations workspace) |
+| `icon.minimize` | Minimize | A bar (the window buttons) |
+| `icon.maximize` | Maximize | A square (the window buttons) |
+| `icon.restore` | Restore | Two overlapping squares (the window buttons) |
+| `icon.filter` | Filter | A funnel (the ribbon) |
+| `icon.table` | Table | A grid with a header row (the ribbon) |
+| `icon.cube` | 3D | A cube in three faces (the ribbon) |
 
 # Drawing style
 

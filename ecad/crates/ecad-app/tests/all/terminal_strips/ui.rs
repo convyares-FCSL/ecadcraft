@@ -56,7 +56,9 @@ fn terminal_strips_in_the_app() {
     ok(&mut h, r#"wire {"points":[[250,210],[250,70]]}"#);
     ok(&mut h, r#"cableslash {"from":[90,120],"to":[260,120],"tag":"-W01"}"#);
     let cable = *doc(&mut h).cables().keys().next().unwrap();
-    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"type","value":"YSLY-JZ 7G1.5"}}"#, cable.hex()));
+    // Its type is one of the project's cable types (the Cables table's Cable type column names it).
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"YSLY-JZ 7G1.5","fields":{"size":"1.5"}}"#);
+    ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"YSLY-JZ 7G1.5"}}}}"#, cable.hex()));
     // Place Terminals and a bridge.
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[260,170]}"#);
     let d = doc(&mut h);
@@ -115,16 +117,29 @@ fn terminal_strips_in_the_app() {
     for (c, v) in proposals {
         ok(&mut h, &format!(r#"setlocation {{"device":"{}","value":"{v}"}}"#, c.hex()));
     }
-    h.state_mut().dialogs.reports.as_mut().unwrap().tab = panel::Tab::Cables;
+    use ecad_widgets::table::TableSource;
+    // The cable report: Wiring ▸ Cables reads -W01 with its type, cores, ends, used and spare.
+    h.state_mut().show_list(ecad_app::shell::ListsView::Cables);
     h.run_steps(4);
-    let t = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-    let row: Vec<String> = t.rows[0].iter().map(|c| c.text.clone()).collect();
-    assert_eq!(row[..7], ["-W01", "YSLY-JZ 7G1.5", "7", "+CP1", "+FIELD", "4", "3 (5, 6, GNYE)"], "{row:?}");
+    {
+        let v = &h.state().dialogs.reports.as_ref().unwrap().cables;
+        let k = v.ids.iter().position(|c| *c == cable).expect("-W01 is listed");
+        let words = ecad_widgets::table::Words::default();
+        let row: Vec<String> = v.source.columns().iter().map(|c| v.source.cell(k, c.id).text(&words).to_string()).collect();
+        for want in ["-W01", "YSLY-JZ 7G1.5", "7", "4 of 7"] {
+            assert!(row.iter().any(|t| t == want), "{want} in {row:?}");
+        }
+        for end in ["+CP1", "+FIELD"] {
+            assert!(row.iter().any(|t| t.starts_with(end)), "the {end} end in {row:?}");
+        }
+    }
     save(&h, &deltas, "028-reports-cables.png");
+    // Show cores: the cable selected, one core row per offered core.
     h.state_mut().show_cores(cable);
-    h.run_steps(4);
-    let t = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-    assert_eq!(t.rows.len(), 7, "one row per offered core");
+    h.run_steps(6);
+    let v = &h.state().dialogs.reports.as_ref().unwrap().cables;
+    assert_eq!(v.selected().and_then(|k| v.ids.get(k).copied()), Some(cable), "-W01 is selected");
+    assert_eq!(v.cores.keys().len(), 7, "one row per offered core");
     h.state_mut().dialogs.reports = None;
     // A terminal plan page.
     ok(&mut h, &format!(r#"newpage {{"generated":"terminal_blocks","strip":"{}"}}"#, x1.hex()));

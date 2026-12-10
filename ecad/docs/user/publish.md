@@ -9,18 +9,22 @@ nothing. To issue a revision with its PDF and lists, use a release ([releases.md
 
 Press **Publish** in the top bar (Ctrl+4).
 
+- **Ribbon ▸ Output**: **Tick all** ticks every page again; **Release** opens the Release dialog for the
+  pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
+  **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
+  greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
+  **Changed only**, **Compare** and **Print** are greyed for now.
 - **Left: output sets.** **Full booklet** is the print you have today, with how many pages it
   includes. **Panel builder pack**, **Customer approval** and **Site wiring** are placeholders until
-  output sets exist. At the foot, **Release Rev B…** opens the Release dialog for the pending
-  revision; released revisions are in Draw ▸ History.
-- **Centre: every page**, drawn from the project and grouped as in the book, each with its place in
-  the output. **Untick a page to leave it out**; **Select all** ticks every page again. Click a page
-  to preview it on the right. Pages print in book order.
-- **Right: PDF or DXF settings.** Choose **PDF** or **DXF** at the top. For PDF: **Colour** (colour or
-  black), **Line weights**, and the **File** to write; the paper is each sheet's own size, and
-  **Export PDF…** prints the ticked pages. For DXF: **Colour**, the DXF **Version** and the
-  **Folder** to write into; **Export DXF…** exports the ticked pages (below). **As it will print**
-  shows the chosen page.
+  output sets exist.
+- **Centre: every page**, drawn from the project and grouped as in the book, with its number and name under
+  it. **Untick a page to leave it out**. Click a page to preview it on the right. Pages print in book order.
+- **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
+  or black, and **Line weights**; the paper is each sheet's own size), **On every page** (the pending
+  revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
+  **Folder** and the **Name** to write; **Choose…** is greyed, type the folder). **Export PDF…** prints the
+  ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into; **Export DXF…**
+  exports the ticked pages (below). **As it will print** shows the chosen page.
 
 The PDF is written to the file you type: the app has no file dialogs. The result says how many
 sheets were printed (and how many were generated pages), where, and the file's size.

@@ -1,6 +1,5 @@
-//! Project ▸ Power: the head's Current | Heat switch (at its left, after the tabs) and Peak and
-//! Diversity toggles (with the head's actions), Current's source tree, and Heat's enclosure cards over
-//! the heat sources table.
+//! Calculations: Power's source tree and Heat's enclosure cards over the heat sources table. The
+//! ribbon's Power and Heat tabs choose which; Peak, Diversity and Above warn are ribbon buttons.
 //!
 //! **Update map:** none of its own. The load tree is the project's kept view (it keeps its own); the
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
@@ -41,14 +40,9 @@ pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 /// The element names.
 pub const TABLE: &str = "ecad.project.power.table";
 pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
-pub const MODE: &str = "ecad.project.power.mode";
-pub const TOGGLE_PEAK: &str = "ecad.project.power.toggle.peak";
-pub const TOGGLE_DIVERSITY: &str = "ecad.project.power.toggle.diversity";
 /// A card's element name: this, a dot, its location code.
 pub const CARD: &str = "ecad.project.power.heat.card";
 
-/// The switch's two modes.
-pub const MODES: [&str; 2] = ["Current", "Heat"];
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
 pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (+ Page \u{25b8} Panel layout) to make one.";
 /// Heat's table with enclosures but no device losing heat in them.
@@ -91,6 +85,8 @@ pub struct CurrentSource {
     pub warn: f64,
     /// Sorted by a column other than Source: every row shown, flat, with no chevrons.
     pub flat: bool,
+    /// Only the sources above the warn level are shown (flat).
+    pub above_only: bool,
 }
 
 impl CurrentSource {
@@ -99,8 +95,8 @@ impl CurrentSource {
             Column::read(SOURCE.0, tr!("library.browser.source"), Width::Initial(160.0)),
             Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, tr!("wires.detail.potential"), Width::Initial(90.0)),
-            Column::read(CAPACITY.0, tr!("power.detail.capacity"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(RUNNING.0, tr!("power.detail.running"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(CAPACITY.0, tr!("devices.rating"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(RUNNING.0, tr!("wires.rating.load"), Width::Initial(90.0)).align(Align::Right),
         ];
         if peak {
             v.push(Column::read(PEAK.0, tr!("power.detail.peak"), Width::Initial(90.0)).align(Align::Right));
@@ -113,6 +109,11 @@ impl CurrentSource {
     /// The rows shown: every line but those under a folded one (every line while flat).
     fn refold(&mut self) {
         self.keys.clear();
+        if self.above_only {
+            let warn = self.warn * 100.0;
+            self.keys = (0..self.lines.len()).filter(|i| self.lines.get(*i).is_some_and(|l| l.row.used.is_some_and(|u| u >= warn))).collect();
+            return;
+        }
         if self.flat {
             self.keys = (0..self.lines.len()).collect();
             return;
@@ -152,7 +153,7 @@ impl TableSource for CurrentSource {
         let Some(l) = self.lines.get(k) else { return Cell::Empty };
         let r = &l.row;
         match col {
-            SOURCE if self.flat => Cell::Tree { depth: 0, open: None, text: r.source.clone() },
+            SOURCE if self.flat || self.above_only => Cell::Tree { depth: 0, open: None, text: r.source.clone() },
             SOURCE => Cell::Tree {
                 depth: u16::try_from(r.depth).unwrap_or(u16::MAX),
                 open: l.branches.then(|| !self.folded.contains(&l.key)),
@@ -164,6 +165,8 @@ impl TableSource for CurrentSource {
             RUNNING => amps(Some(r.running)),
             PEAK => amps(r.peak),
             USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
+            // Fine is a tick; anything else says what in words.
+            CHECK if r.check == "ok" => Cell::Badge("\u{2713}".into(), Tone::Ok),
             CHECK => Cell::Badge(crate::text::label(&r.check).to_string(), tone_of(&r.check)),
             _ => Cell::Empty,
         }
@@ -217,6 +220,10 @@ impl TableSource for HeatTable {
             LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| Cell::Number(p.round(), "%")),
             SCALING => Cell::read(scaling_words(src.scaling)),
             HEAT => Cell::Number(round(r.heat), "W"),
+            // Counted at its rated loss, its load not being known.
+            HEAT_CHECK if r.note.is_empty() && r.load.is_none() && r.loss.is_some() && src.scaling != Scaling::Fixed => {
+                Cell::Badge(tr!("power.list.rated").to_string(), Tone::Neutral)
+            }
             HEAT_CHECK if src.no_loss() => Cell::Badge(tr!("power.list.no_loss_typed").into(), Tone::Neutral),
             HEAT_CHECK if src.from_efficiency => Cell::read(tr!("power.list.from_efficiency")),
             HEAT_CHECK => Cell::Empty,
@@ -228,8 +235,16 @@ impl TableSource for HeatTable {
 /// Project ▸ Power's state and its copies of the rows.
 #[derive(Debug)]
 pub struct PowerView {
-    /// 0: Current, 1: Heat.
+    /// 0: Current, 1: Heat. The ribbon's Power and Heat tabs choose it.
     pub mode: usize,
+    /// The mode a go-to asked for, taken by the frame to show that tab.
+    pub go_mode: Option<usize>,
+    /// Each source device's derating as it is typed (`40C 2%/K`).
+    pub derating: BTreeMap<DeviceId, String>,
+    /// Each enclosure's panel layout page, where it has one.
+    pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
+    /// Each enclosure's heat transfer as it is typed: an entry's name, or `11.9 W/K`.
+    pub transfers: BTreeMap<EnclosureId, String>,
     pub peak: bool,
     pub diversity: bool,
     pub current: CurrentSource,
@@ -262,6 +277,10 @@ impl Default for PowerView {
         heat_table.empty = crate::text::label(EMPTY_HEAT);
         Self {
             mode: 0,
+            go_mode: None,
+            derating: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            transfers: BTreeMap::new(),
             peak: true,
             diversity: true,
             current: CurrentSource { cols: CurrentSource::columns(true), ..CurrentSource::default() },
@@ -304,14 +323,27 @@ fn scaling_words(s: Scaling) -> &'static str {
 pub struct CardSize {
     /// Width × height × depth in mm, as numbers.
     pub dims: String,
+    /// The size as the `enclosure` command takes it: `600x800x250`.
+    pub typed: String,
+    /// Its plate and its door as that command takes them (`530x730`; the door `none` without one), and its
+    /// own manufacturer and part number.
+    pub plate: String,
+    pub door: String,
+    pub maker: String,
+    pub part_number: String,
     pub stand: ecad_model::objects::power::Stand,
 }
 
 impl CardSize {
-    fn of(e: &ecad_model::objects::panel::Enclosure) -> Self {
+    pub(crate) fn of(e: &ecad_model::objects::panel::Enclosure) -> Self {
         let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
         Self {
             dims: format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth)),
+            typed: format!("{}x{}x{}", n(e.size.width), n(e.size.height), n(e.size.depth)),
+            plate: format!("{}x{}", n(e.plate.width), n(e.plate.height)),
+            door: e.door.map_or_else(|| "none".to_string(), |d| format!("{}x{}", n(d.width), n(d.height))),
+            maker: e.part.manufacturer.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+            part_number: e.part.part_number.as_ref().map(|t| t.to_string()).unwrap_or_default(),
             stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),
         }
     }
@@ -409,7 +441,26 @@ impl PowerView {
                 .collect();
             let sizes: BTreeMap<EnclosureId, CardSize> =
                 heat.iter().filter_map(|b| doc.enclosures().get(&b.enclosure).map(|e| (b.enclosure, CardSize::of(e)))).collect();
-            (lines, b, (heat, heat_rows), warn, (cards, sizes))
+            let number = |v: f64| ecad_model::geometry::units::number_text(v, "");
+            let derating: BTreeMap<DeviceId, String> = lines
+                .iter()
+                .filter_map(|l| {
+                    let d = doc.devices().get(&l.key.device)?.datasheet.power.usable().derating?;
+                    Some((l.key.device, format!("{}C {}%/K", number(d.from.0), number(d.slope.0))))
+                })
+                .collect();
+            let pages: BTreeMap<EnclosureId, ecad_model::PageId> =
+                heat.iter().filter_map(|b| ecad_electrical::panel::page_of(doc, b.enclosure).map(|p| (b.enclosure, p))).collect();
+            let transfers: BTreeMap<EnclosureId, String> = cards
+                .iter()
+                .filter_map(|(id, row)| {
+                    let t = row.transfer.as_ref()?;
+                    // A value typed for the whole enclosure reads back as that value.
+                    let typed = row.ua.filter(|_| t == "typed").map(|ua| format!("{} W/K", ecad_model::geometry::units::number_text(ua, "")));
+                    Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
+                })
+                .collect();
+            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -423,7 +474,10 @@ impl PowerView {
         self.current.refold();
         self.budget = budget;
         let (heat, heat_rows) = heat;
-        let (cards, sizes) = cards;
+        let (cards, sizes, derating, pages, transfers) = cards;
+        self.derating = derating;
+        self.pages = pages;
+        self.transfers = transfers;
         self.sizes = sizes;
         self.heat_budgets = heat;
         self.card = was_card.and_then(|id| cards.iter().position(|(e, _)| *e == id));
@@ -465,6 +519,19 @@ impl PowerView {
             .collect()
     }
 
+    /// How enclosure `id` is cooled, in words: `no fan`, or how many fans.
+    fn cooling_words(&self, id: EnclosureId) -> String {
+        match self.heat_budgets.iter().find(|b| b.enclosure == id).map_or(0, |b| b.fans.len()) {
+            0 => tr!("power.detail.no_fan").to_string(),
+            n => tr!("power.list.n_fan", n = n as u64).to_string(),
+        }
+    }
+
+    /// The picked enclosure's panel layout page.
+    pub fn picked_page(&self) -> Option<ecad_model::PageId> {
+        self.selected_card().and_then(|(_, (id, _))| self.pages.get(id).copied())
+    }
+
     /// Forget the copy: it is taken again on the next show.
     pub fn invalidate(&mut self) {
         self.seen = None;
@@ -491,6 +558,7 @@ impl PowerView {
     /// its rows unfolded).
     pub fn select_device(&mut self, c: DeviceId) {
         self.mode = 0;
+        self.go_mode = Some(0);
         self.current.folded.clear();
         self.current.refold();
         self.table.update(&self.current, Changed::All);
@@ -504,6 +572,7 @@ impl PowerView {
     /// Select enclosure `e`'s card (Heat shown).
     pub fn select_enclosure(&mut self, e: EnclosureId) {
         self.mode = 1;
+        self.go_mode = Some(1);
         self.card = self.cards.iter().position(|(id, _)| *id == e);
         self.seen = None;
     }
@@ -523,12 +592,12 @@ impl PowerView {
             let no_loss: usize = shown.iter().filter(|(id, _)| with_data(id)).map(|(_, c)| c.no_loss).sum();
             let watts: f64 = shown.iter().map(|(_, c)| c.heat_in).sum();
             let mut v = match shown.as_slice() {
-                [(_, one)] if self.card.is_some() => vec![(format!("{}:", one.enclosure), Tone::Neutral)],
+                [(_, one)] if self.card.is_some() => vec![(one.enclosure.clone(), Tone::Neutral)],
                 _ => vec![(tr!("power.list.n_enclosure", n = self.cards.len() as u64), Tone::Neutral)],
             };
             v.push((tr!("workspace.frame.n_device", n = devices as u64), Tone::Neutral));
             if not_placed > 0 {
-                v.push((tr!("power.list.n_not_placed", n = not_placed.to_string()), Tone::Neutral));
+                v.push((tr!("power.list.n_not_placed", n = not_placed.to_string()), Tone::Warning));
             }
             v.push((format!("{} W", (watts * 10.0).round() / 10.0), Tone::Neutral));
             if no_loss > 0 {
@@ -541,6 +610,9 @@ impl PowerView {
         let over = rows().filter(|r| r.check == "over").count();
         let no_data: usize = self.budget.sources.values().map(|b| b.no_data).sum();
         let mut v = vec![(tr!("power.list.n_source", n = self.current.lines.len() as u64), Tone::Neutral)];
+        if above == 0 && over == 0 && !self.current.lines.is_empty() {
+            v.push((tr!("power.list.none_above_warn", warn = (self.current.warn * 100.0).round().to_string()), Tone::Neutral));
+        }
         if above > 0 {
             v.push((tr!("power.list.n_above_warn", n = above.to_string(), warn = (self.current.warn * 100.0).round().to_string()), Tone::Warning));
         }
@@ -558,28 +630,11 @@ impl PowerView {
         if self.mode == 1 { self.heat_table.csv(&self.heat) } else { self.table.csv(&self.current) }
     }
 
-    /// The Current | Heat switch, at the left of the head after the tabs.
-    pub fn switch(&mut self, ui: &mut egui::Ui) {
-        let before = self.mode;
-        let labels = [crate::text::label(MODES[0]), crate::text::label(MODES[1])];
-        ecad_widgets::prim::Segmented::new(&mut self.mode, &labels).name(MODE).show(ui);
-        if self.mode != before {
+    /// Show Current (0) or Heat (1), as the ribbon's Power and Heat tabs choose.
+    pub fn set_mode(&mut self, mode: usize) {
+        if self.mode != mode {
+            self.mode = mode;
             self.seen = None;
-        }
-    }
-
-    /// Current's Peak and Diversity toggles, laid out right to left (the head's actions are), so
-    /// they read Peak, Diversity.
-    pub fn head(&mut self, ui: &mut egui::Ui) {
-        let s = ecad_widgets::SHELL;
-        if self.mode == 0 {
-            for (on, words, name) in
-                [(&mut self.diversity, tr!("power.detail.diversity"), TOGGLE_DIVERSITY), (&mut self.peak, tr!("power.detail.peak"), TOGGLE_PEAK)]
-            {
-                ecad_widgets::control::Toggle::new(on, name).show(ui);
-                ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
-                ui.add_space(space::S);
-            }
         }
     }
 
@@ -646,7 +701,7 @@ impl PowerView {
             let (heat_words, inside_words) = card_lines(c);
             // Each line's words whole: the card is as wide as they need, at least its usual width,
             // with room for a meter beside a line that has one.
-            let label_w = cell_w(ui, &heat_words).max(cell_w(ui, &inside_words));
+            let label_w = cell_w(ui, &heat_words).max(cell_w(ui, &format!("{inside_words} \u{b7} {}", self.cooling_words(*id))));
             let meter_min = ecad_widgets::tokens::size::LABEL_COLUMN;
             let w = (ecad_widgets::tokens::size::DIALOG_S - space::XXL).max(cell_w(ui, &head).max(label_w + meter_min) + 2.0 * space::M);
             let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
@@ -680,18 +735,22 @@ impl PowerView {
             let row_h = (inner.height() / 3.0).max(1.0);
             let row = |n: f32| egui::Rect::from_min_size(egui::pos2(inner.left(), inner.top() + n * row_h), vec2(inner.width(), row_h));
             ecad_widgets::table::cells::text(ui, row(0.0), &head, ecad_widgets::color(s.text), Align::Left);
-            let half = label_w.max(inner.width() * 0.55).min(inner.width() - meter_min);
-            let label_r = |n: f32| egui::Rect::from_min_size(row(n).min, vec2(half, row_h));
-            let meter_r = |n: f32| egui::Rect::from_min_max(egui::pos2(inner.left() + half, row(n).top()), row(n).max);
-            ecad_widgets::table::cells::text(ui, label_r(1.0), &heat_words, ecad_widgets::color(s.text_2), Align::Left);
-            if let Some(u) = c.used {
-                ecad_widgets::table::cells::meter(ui, meter_r(1.0), u / 100.0, 1.0, space::S);
+            // The heat line: a bar of heat in against what it can lose with the watts after it, or,
+            // while that is not known, the words that say why.
+            match (c.used, c.can_lose) {
+                (Some(u), Some(lose)) => {
+                    let watts = tr!("power.list.heat_w_of_lose_w", heat = c.heat_in.round().to_string(), lose = lose.round().to_string());
+                    let words_w = cell_w(ui, &watts);
+                    let bar =
+                        egui::Rect::from_min_max(row(1.0).min, egui::pos2((row(1.0).right() - words_w).max(row(1.0).left()), row(1.0).bottom()));
+                    ecad_widgets::table::cells::meter(ui, bar, u / 100.0, 1.0, space::S);
+                    let at = egui::Rect::from_min_max(egui::pos2(bar.right(), row(1.0).top()), row(1.0).max);
+                    ecad_widgets::table::cells::text(ui, at, &watts, ecad_widgets::color(s.text), Align::Left);
+                }
+                _ => ecad_widgets::table::cells::text(ui, row(1.0), &heat_words, ecad_widgets::color(s.text_2), Align::Left),
             }
-            ecad_widgets::table::cells::text(ui, label_r(2.0), &inside_words, ecad_widgets::color(s.text_2), Align::Left);
-            // No meter while the limit is not above the ambient: Checks says so.
-            if let Some(t) = c.inside.filter(|_| c.limit > c.ambient) {
-                ecad_widgets::table::cells::meter(ui, meter_r(2.0), (t - c.ambient).max(0.0) / (c.limit - c.ambient), 1.0, space::S);
-            }
+            let cooling = self.cooling_words(*id);
+            ecad_widgets::table::cells::text(ui, row(2.0), &format!("{inside_words} \u{b7} {cooling}"), ecad_widgets::color(s.text_2), Align::Left);
             if resp.clicked() {
                 clicked = Some(i);
             }

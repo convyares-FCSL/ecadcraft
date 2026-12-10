@@ -19,16 +19,13 @@ use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, PageId};
 use ecad_widgets::control::{self, Select, TextEntry};
 use ecad_widgets::panel;
-use ecad_widgets::prim::{self, Tone};
+use ecad_widgets::prim::Tone;
 use eframe::egui;
 
 use crate::cables::manager::ASSIGN_IN_DRAWING;
 
 /// The shield segments, in [`Shield::ALL`] order.
 pub const SHIELDS: [&str; 4] = ["None", "Overall", "Pairs", "Both"];
-/// The pane's footer buttons.
-pub(crate) const CHANGE_TYPE: &str = "Change cable type\u{2026}";
-pub(crate) const ADD_CORE: &str = "Add a core";
 pub const REMOVE: &str = "Remove";
 /// Where it is drawn, when it is not.
 pub(crate) const NOT_DRAWN_YET: &str = "Not drawn yet";
@@ -135,7 +132,7 @@ pub struct Editor {
     pub error: Option<(CableField, String)>,
     /// A drawn cable's Remove refused: the words and its pages (each a Go to).
     pub refused: Option<(String, Vec<(PageId, String)>)>,
-    /// Put focus in the Tag box (after + Cable).
+    /// Put focus in the Tag box (after Add cable).
     pub focus_tag: bool,
 }
 
@@ -153,7 +150,7 @@ impl Editor {
         self.copy = c;
     }
 
-    fn value(&self, f: CableField) -> (String, &'static str) {
+    pub(crate) fn value(&self, f: CableField) -> (String, &'static str) {
         self.copy.values.get(&f).map_or((String::new(), ""), |(v, h)| (v.clone(), *h))
     }
 }
@@ -166,12 +163,24 @@ pub enum Ask {
     Remove,
     Assign,
     Go(PageId),
+    /// Open Settings ▸ Standards on the cable types, where a cable type is made.
+    CableTypes,
 }
 
 impl Ask {
     /// `cableedit` with the fields `set`, changing `field`.
     pub fn edit(field: CableField, set: CablenewParams) -> Ask {
         Ask::Edit(field, Box::new(set))
+    }
+}
+
+impl Editor {
+    /// The ask that adds the next core the cable offers.
+    pub(crate) fn add_core(&self) -> Ask {
+        Ask::edit(
+            CableField::Cores,
+            CablenewParams { cores: Some(Some(TextOrNumber::Text(self.copy.next_offer.clone()))), ..CablenewParams::default() },
+        )
     }
 }
 
@@ -236,54 +245,47 @@ fn type_value(c: &Copy, i: usize) -> CablenewParams {
     CablenewParams { cable_type: Some(id), ..CablenewParams::default() }
 }
 
-/// The cable's editable sections and footer, in the Details pane. `ends` are its
-/// drawn ends (`+CAB1 -X01`); `middle` draws the sections that go between Part and Ends (the
-/// Rating section). Returns what was asked for; the caller runs it.
+/// The cable's own sections in Properties: Identity, then `middle` (the panel's Parts (BOM) and Rating),
+/// then Ends and where it is drawn. `ends` are its drawn ends (`+CAB1 -X01`). Returns what was asked for; the caller runs it.
 pub fn show(
     ui: &mut egui::Ui, ed: &mut Editor, ends: [String; 2], writable: bool, rule: &dyn Fn(&mut egui::Ui), middle: &mut dyn FnMut(&mut egui::Ui),
 ) -> Vec<Ask> {
     let mut out = Vec::new();
-    let s = ecad_widgets::SHELL;
-    // Identity.
+    // Identity: its tag, the cable type it is (which gives its cores), how long, how it is shielded.
     panel::section_header(ui, true, tr!("cables.editor.identity"), tr!("cables.editor.set_here"));
     entry(ui, ed, CableField::Tag, tr!("cables.editor.tag"), "ecad.project.detail.cable.tag", writable, &mut out);
-    let runs = if ed.copy.drawn { format!("{} \u{2192} {}", nonempty(&ends[0]), nonempty(&ends[1])) } else { ed.copy.runs.clone() };
-    control::row(ui, tr!("cables.editor.runs"), |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
-    rule(ui);
-    // Part.
-    panel::section_header(ui, true, tr!("cables.editor.part"), tr!("cables.editor.sets_the_cores"));
     let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = ed.copy.type_index;
     control::row(ui, tr!("cables.editor.cable_type"), |ui| {
         Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
     });
+    // No cable type in the project yet: say where one is made.
+    if ed.copy.types.is_empty() && control::link(ui, tr!("cables.editor.make_a_cable_type")).clicked() {
+        out.push(Ask::CableTypes);
+    }
     if ti != ed.copy.type_index {
         out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
     }
-    entry(ui, ed, CableField::Type, tr!("cables.editor.type"), "ecad.project.detail.cable.type", writable, &mut out);
-    entry(ui, ed, CableField::Cores, tr!("cables.editor.cores"), "ecad.project.detail.cable.cores", writable, &mut out);
-    let line = ed.copy.cores_line.clone();
-    control::row(ui, "", |ui| control::read_text(ui, &line, control::Decor::default(), "ecad.project.detail.cable.cores_used"));
+    entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
+    // A selector, not a row of four choices: it fits the panel at any width.
     let mut sh = ed.copy.shield;
-    let hint = ed.copy.shield_hint;
+    let shields: Vec<&str> = SHIELDS.iter().map(|w| crate::text::label(w)).collect();
     control::row(ui, tr!("cables.editor.shield"), |ui| {
-        prim::Segmented::new(&mut sh, &SHIELDS).read_only(!writable).name("ecad.project.detail.cable.shield").show(ui);
-        if !hint.is_empty() {
-            ui.label(egui::RichText::new(hint).size(ecad_widgets::tokens::ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
-        }
+        Select::new(&mut sh, &shields, "ecad.project.detail.cable.shield").hint(ed.copy.shield_hint).read_only(!writable).show(ui)
     });
     if sh != ed.copy.shield
         && let Some(w) = Shield::ALL.get(sh)
     {
         out.push(Ask::edit(CableField::Shield, CablenewParams { shield: Some(Some(*w)), ..CablenewParams::default() }));
     }
-    entry(ui, ed, CableField::Maker, tr!("cables.editor.maker"), "ecad.project.detail.cable.maker", writable, &mut out);
-    entry(ui, ed, CableField::PartNumber, tr!("cables.editor.part_number"), "ecad.project.detail.cable.part_number", writable, &mut out);
-    entry(ui, ed, CableField::Description, tr!("cables.editor.description"), "ecad.project.detail.cable.description", writable, &mut out);
-    entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
+    // What its tag shows on the sheet is not kept yet.
+    control::row(ui, tr!("cables.editor.show_on_sheet"), |ui| {
+        let mut off = false;
+        control::switch_row(ui, &mut off, tr!("cables.editor.tag_and_type"), false).on_disabled_hover_text(tr!("cables.editor.show_on_sheet_later"))
+    });
     rule(ui);
-    // The Rating section (after Part).
+    // Parts (BOM) and Rating, the panel's own sections.
     middle(ui);
     // Ends: each end's drawn end, then its planned function and location.
     panel::section_header(ui, true, tr!("cables.editor.ends"), tr!("cables.editor.planned_and_drawn"));
@@ -344,39 +346,84 @@ pub fn show(
         });
     }
     rule(ui);
-    // The footer.
-    ui.horizontal(|ui| {
-        let button = |label| match writable {
-            true => prim::Button::new(label).small(),
-            false => prim::Button::new(label).small().disabled(crate::text::label(READ_ONLY)),
-        };
-        let r = ui.add(button(crate::text::label(CHANGE_TYPE)));
-        egui::Popup::menu(&r).show(|ui| {
-            for (i, n) in opts.iter().enumerate() {
-                if ui.selectable_label(i == ed.copy.type_index, *n).clicked() && i != ed.copy.type_index {
-                    out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, i)));
-                }
-            }
-        });
-        if ui.add(button(crate::text::label(ADD_CORE))).clicked() {
-            out.push(Ask::edit(
-                CableField::Cores,
-                CablenewParams { cores: Some(Some(TextOrNumber::Text(ed.copy.next_offer.clone()))), ..CablenewParams::default() },
-            ));
-        }
-        if ui.add(button(crate::text::label(REMOVE)).kind(prim::Kind::Danger)).clicked() {
-            out.push(Ask::Remove);
-        }
-    });
     out
 }
 
 impl crate::shell::app::App {
     /// Run what the cable editor asked for, on cable `k`.
+    /// The ribbon's Remove: the core picked in Cores when the person last clicked there (the cable's offer
+    /// without it, one `cableedit`; a cable with a type marks it spare instead, [`App::cable_mark_spare`]), else the
+    /// cable.
+    pub fn cable_remove(&mut self, k: CableId) {
+        let Some(core) = self.dialogs.reports.as_ref().and_then(|r| r.cables.picked_core()) else {
+            self.cable_ask(k, Ask::Remove);
+            return;
+        };
+        if self.dialogs.reports.as_ref().is_some_and(|r| r.cables.selected_typed) {
+            self.cable_mark_spare(k);
+            return;
+        }
+        use ecad_electrical::cables::commands::cables::offer_without;
+        let offer = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| offer_without(p.ledger.document(), k, &core)));
+        let refusal = match offer {
+            Some(Ok(Ok(o))) => self
+                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
+                .err()
+                .map(|e| e.to_string()),
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),
+            _ => Some(core_kept_words(ecad_electrical::cables::commands::cables::CoreKept::NotOffered, &core, "")),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
+    /// The wire number core `core` of the picked cable carries, as its Cores row shows it (`?` with none yet).
+    fn core_wire(&self, core: &str) -> String {
+        let Some(r) = self.dialogs.reports.as_ref() else { return "?".into() };
+        let c = &r.cables.cores.rows;
+        let header = ecad_electrical::reports::kept::CoreColumn::WireNumber.header();
+        let core_h = ecad_electrical::reports::kept::CoreColumn::Core.header();
+        c.keys.iter().find(|k| c.text(**k, core_h) == core).map(|k| c.text(*k, header)).filter(|w| !w.is_empty()).unwrap_or_else(|| "?".into())
+    }
+
+    /// The ribbon's Mark spare: the core picked in Cores of a cable with a type is set aside (ticked Not used, one
+    /// step that Undo takes back); the cable keeps its type and its cores. The earth core and a wired core are
+    /// refused in words.
+    pub fn cable_mark_spare(&mut self, k: CableId) {
+        let Some(core) = self.dialogs.reports.as_ref().and_then(|r| r.cables.picked_core()) else { return };
+        use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check};
+        let check = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| mark_spare_check(p.ledger.document(), k, &core)));
+        let refusal = match check {
+            Some(Ok(Ok(()))) => {
+                let key = ecad_electrical::styles::cable::unused_key(&core);
+                self.run_value("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": "yes"})).err().map(|e| e.to_string())
+            }
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),
+            _ => Some(core_kept_words(CoreKept::NotOffered, &core, "")),
+        };
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
+    /// Swap cable `k`'s ends in the project (`cableedit {swap_ends}`): one step, undone by Undo. A refusal
+    /// shows under the cores.
+    pub fn cable_swap_ends(&mut self, k: CableId) {
+        let refusal =
+            self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::default(), swap_ends: true }).err().map(|e| e.to_string());
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.cables.core_refusal = refusal;
+            r.invalidate();
+        }
+    }
+
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
-                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set });
+                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set, swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
                 }
@@ -399,13 +446,14 @@ impl crate::shell::app::App {
                 }
             }
             Ask::Assign => self.assign_in_drawing(k),
+            Ask::CableTypes => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
             Ask::Go(page) => {
                 let _ = self.show_page(page);
             }
         }
     }
 
-    /// **+ Cable**: a new cable at once, its row selected and its details open,
+    /// **Add cable**: a new cable at once, its row selected and its details open,
     /// focus in its Tag box. No dialog.
     pub(crate) fn new_cable(&mut self) {
         let Ok(made) = self.call::<Cablenew>(CablenewParams::default()) else { return };
@@ -415,5 +463,17 @@ impl crate::shell::app::App {
             r.cables.details = true;
             r.cables.edit.focus_tag = true;
         }
+    }
+}
+
+/// Why core `core` stays, in words.
+fn core_kept_words(why: ecad_electrical::cables::commands::cables::CoreKept, core: &str, wire: &str) -> String {
+    use ecad_electrical::cables::commands::cables::CoreKept;
+    let core = core.to_string();
+    match why {
+        CoreKept::Earth => ecad_text_macros::tr!("cables.editor.core_is_the_earth", core = core).to_string(),
+        CoreKept::LastOne => ecad_text_macros::tr!("cables.editor.core_is_the_only_one", core = core).to_string(),
+        CoreKept::Wired => ecad_text_macros::tr!("cables.editor.core_carries_wire", core = core.clone(), wire = wire.to_string()).to_string(),
+        CoreKept::NotOffered => ecad_text_macros::tr!("cables.editor.core_not_offered", core = core).to_string(),
     }
 }

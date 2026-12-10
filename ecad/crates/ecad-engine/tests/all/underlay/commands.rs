@@ -142,7 +142,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
 }
 
 #[test]
-fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_and_a_page_that_is_not_drawn() {
+fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_a_page_that_is_not_drawn_and_a_missing_file() {
     let (mut h, x, d) = project();
     let other = map(&x, &d).replace(x["exchange"]["enclosure"]["id"].as_str().unwrap(), "enc-000000000000000000000000000000ff");
     let before = log_len(&mut h);
@@ -154,6 +154,11 @@ fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_and_a_page_that_is_not_
     let panel_page = h.doc().page_order().last().copied().unwrap();
     let e = h.run("underlay", json!({"page": panel_page, "dxf": dxf("")})).unwrap_err();
     assert!(e.contains("drawn page of its own"), "{e}");
+    // A DXF the 3D program has not written yet: its path and the steps that make it.
+    let missing = std::env::temp_dir().join(format!("ecad no drawing {}", ecad_store::disk::unique())).join("+CP1.dxf");
+    let missing = missing.to_str().unwrap();
+    let e = h.run("underlay", json!({"location": "+CP1", "path": missing})).unwrap_err();
+    assert!(e.contains(&format!("No drawing at {missing} yet")) && e.contains("Export for 3D"), "{e}");
     assert_eq!(log_len(&mut h), before, "nothing recorded");
 }
 

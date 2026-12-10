@@ -54,8 +54,6 @@ const ENTRY_ROW_H: f32 = 46.0;
 const CHIP: f32 = 22.0;
 /// The current branch's tick.
 const TICK: f32 = 10.0;
-/// The footer's padding.
-const FOOTER_PAD: egui::Vec2 = egui::vec2(10.0, 5.0);
 
 /// Accessible names: a session group's row (`history.session: claude · 14 changes ·
 /// 20:31–20:44`), its Undo session button, and an author chip (`history.author: You`).
@@ -114,12 +112,10 @@ impl Write {
     }
 }
 
-/// The panel's texts.
-pub(crate) const FOOTER: &str = "Selecting a change marks it on the page. Compare opens the full view with clouds.";
 pub(crate) const NEW_BRANCH: &str = "New branch";
-pub const NAME_THIS: &str = "Name this one";
+pub const NAME_THIS: &str = "Mark a checkpoint";
 pub const EARLIER: &str = "Show earlier changes";
-pub const OLDER: &str = "Show older versions";
+pub const OLDER: &str = "Show older checkpoints";
 /// How many changes the panel shows before "Show n earlier changes" (about 8, so
 /// Versions stays in view).
 pub const FIRST_CHANGES: usize = 8;
@@ -248,6 +244,8 @@ pub struct HistoryPanel {
     /// How many times the graph was read (tests: only when the update map says so).
     pub builds: u64,
     pub rows_drawn: usize,
+    /// The height the panel's content asks for, read when it was last drawn.
+    pub wanted_h: f32,
 }
 
 impl HistoryPanel {
@@ -366,7 +364,7 @@ impl HistoryPanel {
         let v = history::points::point(p, &sel.params()).map_err(AppError::from).and_then(|mut pt| {
             pt.kind = sel.kind;
             if let Some(n) = &sel.name {
-                pt.title = if sel.kind == NodeKind::Version { tr!("history.panel.version_n", n = n.to_string()) } else { n.clone() };
+                pt.title = if sel.kind == NodeKind::Version { tr!("history.panel.checkpoint_n", n = n.to_string()) } else { n.clone() };
             }
             history::points::point_info(p, &pt).map_err(AppError::from)
         });
@@ -406,7 +404,7 @@ impl HistoryPanel {
     /// `writable`: a project that can be changed; `read_only`: its file cannot be written.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool, read_only: bool, header: &crate::pages::project_panel::Header) -> Vec<Action> {
         let mut out = Vec::new();
-        let (next_version, next_branch, unsaved, cur_name, has_file) = self.defaults.clone();
+        let (_, next_branch, unsaved, cur_name, has_file) = self.defaults.clone();
         let s = ecad_widgets::SHELL;
         let r = ui.max_rect();
         // F2 renames the branch shown.
@@ -425,31 +423,41 @@ impl HistoryPanel {
                 }
             });
         }
-        let footer_h = 40.0;
-        let body_h = (ui.available_height() - footer_h).max(ROW_H * 4.0);
+        let body_h = ui.available_height().max(ROW_H * 4.0);
+        let above = ui.cursor().top() - r.top();
         let mut drawn = 0;
-        egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
+        let shown = egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
             // Rows are as wide as the panel (the content never widens it).
             ui.set_max_width(r.width());
             ui.spacing_mut().item_spacing.y = 0.0;
             self.revision_card(ui, header, &mut out);
             drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
-            drawn += self.versions(ui, writable, &next_version, &mut out);
+            drawn += self.versions(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
-        // The footer.
-        let foot = egui::Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-        crate::shell::in_rect(ui, foot.shrink2(FOOTER_PAD), "ecad.history.footer", |ui| {
-            ui.add(egui::Label::new(RichText::new(crate::text::label(FOOTER)).small().color(ecad_widgets::color(s.text_3))).wrap());
-        });
+        self.wanted_h = above + shown.content_size.y;
         self.dialogs(ui, unsaved, &cur_name, &mut out);
         out
     }
 
-    /// The pending revision: `Rev D* pending`, after which revision, the checks' verdict, Release
-    /// and Compare (a placeholder until Compare comes).
+    /// Mark a checkpoint of now: asks for its name (the card's "…" menu).
+    pub fn mark_checkpoint(&mut self) {
+        let next = self.defaults.0.clone();
+        self.dialog = Some(Dialog::NewVersion { name: next, description: String::new(), error: None });
+    }
+
+    /// What the History card's "…" menu offers for Compare: its words (with the last revision) and,
+    /// while it is a placeholder, why it is off.
+    pub fn compare_words(&self) -> (String, &'static str) {
+        let last = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Revision);
+        let words =
+            last.map_or_else(|| tr!("history.panel.compare").to_string(), |l| tr!("history.panel.compare_with_label", label = l.label.to_string()));
+        (words, crate::text::label(COMPARE_LATER))
+    }
+
+    /// The pending revision: `Rev D*` with a pending chip and Release, after which revision, and the
+    /// checks' verdict. Compare is in the card's "…" menu.
     fn revision_card(&mut self, ui: &mut egui::Ui, header: &crate::pages::project_panel::Header, out: &mut Vec<Action>) {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
@@ -461,23 +469,26 @@ impl HistoryPanel {
                 ui.label(RichText::new(tr!("history.panel.no_revision_pending")).color(c(s.text_2)));
                 return;
             };
+            // `Rev C*`, a pending chip, and Release at the right, on one row.
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let title = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::TITLE);
                 ui.label(RichText::new(tr!("history.panel.rev")).font(title.clone()).color(c(s.text)));
-                ui.label(RichText::new(format!("{rev}*")).font(title.clone()).color(c(s.provisional)));
-                ui.label(RichText::new(" pending").font(title).color(c(s.text)));
-                if let Some(l) = &last {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let after = tr!(
-                            "history.panel.after_label_today",
-                            label = l.label.to_string(),
-                            today = (history::short_time(l.time_ms, today)).to_string()
-                        );
-                        ui.label(RichText::new(after).small().color(c(s.text_3)));
-                    });
-                }
+                ui.label(RichText::new(format!("{rev}*")).font(title).color(c(s.provisional)));
+                ui.add_space(ecad_widgets::tokens::space::S);
+                ui.add(ecad_widgets::prim::Chip::new(tr!("history.panel.pending")));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let release = tr!("history.panel.release_rev", rev = rev.to_string());
+                    if ui.add(ecad_widgets::prim::Button::new(&release).kind(ecad_widgets::prim::Kind::Primary).small()).clicked() {
+                        out.push(Action::Release);
+                    }
+                });
             });
+            if let Some(l) = &last {
+                let after =
+                    tr!("history.panel.after_label_today", label = l.label.to_string(), today = (history::short_time(l.time_ms, today)).to_string());
+                ui.label(RichText::new(after).small().color(c(s.text_3)));
+            }
             let verdict = match checks {
                 None => tr!("history.panel.checks_run_at_release").to_string(),
                 Some((0, 0)) => tr!("history.panel.no_problems_ready_to_release").to_string(),
@@ -485,18 +496,7 @@ impl HistoryPanel {
                 Some((e, _)) => tr!("history.panel.n_error_stops_a_full_release", n = *e as u64),
             };
             ui.label(RichText::new(verdict).small().color(c(s.text_2)));
-            ui.add_space(ecad_widgets::tokens::space::XXS);
-            ui.horizontal(|ui| {
-                let release = tr!("history.panel.release_rev", rev = rev.to_string());
-                if ui.add(ecad_widgets::prim::Button::new(&release).kind(ecad_widgets::prim::Kind::Primary).small()).clicked() {
-                    out.push(Action::Release);
-                }
-                let compare = last.as_ref().map_or_else(
-                    || tr!("history.panel.compare").to_string(),
-                    |l| tr!("history.panel.compare_with_label", label = l.label.to_string()),
-                );
-                ui.add(ecad_widgets::prim::Button::new(&compare).small().disabled(crate::text::label(COMPARE_LATER)));
-            });
+            // Compare is in the card's "…" menu ([`Self::compare_words`]).
         });
         separator(ui);
     }
@@ -812,12 +812,10 @@ impl HistoryPanel {
     }
 
     /// Versions: named versions and issued revisions, newest first, each with Compare (a
-    /// placeholder); Name this one makes a version of now. Returns the rows drawn.
-    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, next_version: &str, out: &mut Vec<Action>) -> usize {
-        let (open, name) = self.section(ui, "versions", tr!("history.panel.versions"), writable.then_some((crate::text::label(NAME_THIS), true)));
-        if name {
-            self.dialog = Some(Dialog::NewVersion { name: next_version.to_string(), description: String::new(), error: None });
-        }
+    /// placeholder); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
+    /// rows drawn.
+    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
+        let (open, _) = self.section(ui, "versions", tr!("history.panel.checkpoints_title"), None);
         if !open {
             return 0;
         }
@@ -894,7 +892,7 @@ impl HistoryPanel {
         if nodes.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);
-                ui.label(RichText::new(tr!("history.panel.name_a_version_to_keep_this")).small().color(c(s.text_3)));
+                ui.label(RichText::new(tr!("history.panel.mark_a_checkpoint_to_come_back")).small().color(c(s.text_3)));
             });
         }
         drawn
@@ -910,7 +908,7 @@ impl HistoryPanel {
                 b = b.to_string(),
                 time_ms = (history::full_time(n.time_ms)).to_string()
             ),
-            _ => tr!("history.panel.version_label_on_b", label = n.label.to_string(), b = b.to_string()),
+            _ => tr!("history.panel.checkpoint_label_on_b", label = n.label.to_string(), b = b.to_string()),
         }
     }
 
@@ -1066,7 +1064,7 @@ impl HistoryPanel {
         let ctx = ui.ctx().clone();
         let mut next = d.clone();
         let (title, id, ok_label) = match &d {
-            Dialog::NewVersion { .. } => ("New version", "ecad.newversion", "Create"),
+            Dialog::NewVersion { .. } => ("New checkpoint", "ecad.newversion", "Create"),
             Dialog::NewBranch { .. } => ("New branch", "ecad.newbranch", "Create"),
             Dialog::Rename { .. } => ("Rename branch", "ecad.renamebranch", "Rename"),
             Dialog::Archive { .. } => ("Archive branch", "ecad.archivebranch", "Archive"),

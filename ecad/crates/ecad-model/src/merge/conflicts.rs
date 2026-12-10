@@ -6,7 +6,7 @@ use crate::naming::id::{DeviceId, FolderId};
 use crate::naming::tag::{self};
 use crate::objects::route::Route;
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-use crate::{Cable, ConnectionPoint, Core, CorePosition, Device, Document, Folder, Item, Page, Properties, Representation, Subject, Wire};
+use crate::{Cable, CableEnd, ConnectionPoint, Core, CorePosition, Device, Document, Folder, Item, Page, Properties, Representation, Subject, Wire};
 
 use super::state::*;
 
@@ -407,6 +407,7 @@ pub(super) fn with_texts(ctx: &mut Ctx<'_, '_>, what: &str, mut d: Device, t: &D
 
 /// Merge every object of the scope into `m` (a copy of the target).
 pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[Obj]) {
+    use crate::naming::words::Word;
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     let docs = [t, s, a];
     let all = |_: &str| true;
@@ -546,6 +547,16 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                         &t.protected_by,
                         &s.protected_by,
                         &|x| x.map_or_else(|| "(none)".to_string(), |p| name_of(&docs, Obj::Device(p.device))),
+                    ),
+                    cabinet_end: field(
+                        ctx,
+                        obj,
+                        "cabinet_end",
+                        format!("{what} · cabinet end"),
+                        &a.cabinet_end,
+                        &t.cabinet_end,
+                        &s.cabinet_end,
+                        &|x: &CableEnd| x.word().to_string(),
                     ),
                 });
                 set(&mut m.cables, id, v);

@@ -126,7 +126,7 @@ fn the_demo_nets_and_wire_numbers() {
     // Checks: -M01:PE, and the three L continuations whose partners are not drawn; the count of
     // devices without a part number (-S01 among them); -W01's open core (its unwired GNYE core is an
     // error until ticked Not used). -K01's function =PUMP is stored, and no box, page or project
-    // says =PUMP. -W01 has no gland size at either end (Info). -W01 continues on page 3: no orphan
+    // says =PUMP. -W01's cable type gives it glands and makes it rated. -W01 continues on page 3: no orphan
     // reference and no loose lines.
     assert_eq!(
         checks,
@@ -149,11 +149,13 @@ fn the_demo_nets_and_wire_numbers() {
             "LonelyContinuation 2/D3 L1",
             "LonelyContinuation 2/D3 L2",
             "LonelyContinuation 2/D3 L3",
-            "NoGland 2/E3 -W01 has no gland size at the cabinet end.",
-            "NoGland 2/E3 -W01 has no gland size at the field end.",
+            // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
+            "RatingNoTable 2/E3 -W01: No rating table chosen",
             "Unconnected 3/E3 -M01:PE",
             "NoFunction  10 devices have no function",
             "NoPartNumber  7 devices have no part number",
+            "RatingNoDevice  1 rated wire or cable has no protective device upstream",
+            "RatingNoData  8 protected wires and cables have no rating data",
             // Its loads have no current data (a symbol placed on a wire's free end joins it, so four
             // loads are under a source), `L` and `24V` no supply typed, and the L continuations' nets
             // on page 3 reach no source.
@@ -226,7 +228,7 @@ fn the_demo_locations_reports_and_generated_pages() {
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
     // Cores is the offer read from the type (4G). -W01 continues on page 3, so each
     // core is a wire from -K01 (+CP1) to -X02 (+JB1): 3 used, GNYE spare.
-    assert_eq!(row[..7], ["-W01", "4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
+    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
     let s01 = o.bom_table(ecad_electrical::reports::Group::Location);
     assert!(s01.rows.iter().any(|r| r[2].text == "-S01" && r[4].text == "?" && r[4].flag.is_some()), "-S01 has no maker");
     // The generated pages.

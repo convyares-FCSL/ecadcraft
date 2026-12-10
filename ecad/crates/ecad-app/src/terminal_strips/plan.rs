@@ -18,7 +18,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Lane, LaneCell, Table, TableEvent, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, GroupHead, Lane, LaneCell, Table, TableEvent, TableSource, TerminalCell, Width};
 use serde_json::json;
 
 use crate::workspace::ListAction;
@@ -40,25 +40,37 @@ pub const CABLE: ColumnId = ColumnId(10);
 pub const CORE: ColumnId = ColumnId(11);
 pub const OUT_TARGET: ColumnId = ColumnId(12);
 pub const PLACE: ColumnId = ColumnId(13);
+/// The accessories on a position (a marker, a fuse with its rating) and, on a gap row, what is in the gap.
+pub const ACCESSORY: ColumnId = ColumnId(14);
+/// The cable and core on the strip's other side (either side can be wired or cabled).
+pub const IN_CABLE: ColumnId = ColumnId(15);
+pub const IN_CORE: ColumnId = ColumnId(16);
+/// The room left, empty.
+pub const REST: ColumnId = ColumnId(17);
 
 /// The columns, laid out as a terminal plan: inside (read from the
 /// drawing, right-aligned towards the strip), the strip (what you set), outside (read, left-aligned
 /// away from it). Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(PLACE.0, tr!("cables.detail.page"), Width::Initial(90.0)),
+        // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
+        // assumed to be wires or a cable.
+        Column::read(PLACE.0, tr!("cables.detail.page"), Width::Initial(80.0)),
         Column::read(IN_TARGET.0, tr!("cables.list.from"), Width::Initial(150.0)).align(Align::Right),
-        Column::read(IN_WIRE.0, tr!("cables.list.wire"), Width::Initial(100.0)).align(Align::Right),
-        Column::read(JUMPER_BARS.0, tr!("inspector.device.jumper_bar"), Width::Initial(64.0)).unsorted(),
-        Column::set(POSITION.0, tr!("commands.actions.terminal"), Width::Initial(80.0)).align(Align::Center),
-        Column::set(LABEL.0, tr!("terminal_strips.plan.label"), Width::Initial(72.0)).align(Align::Center),
-        Column::read(LEVEL.0, tr!("terminal_strips.detail.level"), Width::Initial(56.0)).align(Align::Center),
-        Column::read(TYPE.0, tr!("terminal_strips.plan.type_and_part"), Width::Initial(170.0)).groupable(),
-        Column::set(RATING.0, tr!("devices.rating"), Width::Initial(90.0)).align(Align::Center),
-        Column::read(OUT_WIRE.0, tr!("cables.list.wire"), Width::Initial(100.0)),
-        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
-        Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
-        Column::read(OUT_TARGET.0, tr!("cables.list.to"), Width::Remainder),
+        Column::read(IN_CABLE.0, tr!("cables.list.cable"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.from_cable")).align(Align::Right),
+        Column::read(IN_CORE.0, tr!("cables.list.core"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.from_core")).align(Align::Right),
+        Column::read(IN_WIRE.0, tr!("cables.list.wire"), Width::Initial(80.0)).long(tr!("terminal_strips.plan.from_wire")).align(Align::Right),
+        // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its links;
+        // its part number.
+        Column::set(POSITION.0, tr!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
+        Column::read(JUMPER_BARS.0, tr!("terminal_strips.plan.link"), Width::Initial(48.0)),
+        Column::read(TYPE.0, tr!("cables.editor.part_number"), Width::Initial(160.0)).groupable(),
+        Column::read(ACCESSORY.0, tr!("commands.actions.accessory"), Width::Initial(120.0)),
+        Column::read(OUT_WIRE.0, tr!("cables.list.wire"), Width::Initial(80.0)).long(tr!("terminal_strips.plan.to_wire")),
+        Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.to_core")),
+        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.to_cable")),
+        Column::read(OUT_TARGET.0, tr!("cables.list.to"), Width::Initial(150.0)),
+        Column::read(REST.0, "", Width::Remainder),
     ]
 }
 
@@ -67,8 +79,8 @@ pub fn bands() -> Vec<ecad_widgets::table::Band> {
     use ecad_widgets::table::Band;
     vec![
         Band { caption: tr!("terminal_strips.plan.inside_panel_side_read_from_the"), first: PLACE, last: JUMPER_BARS },
-        Band { caption: tr!("terminal_strips.plan.the_strip_what_you_set"), first: POSITION, last: RATING },
-        Band { caption: tr!("terminal_strips.plan.outside_field_side_read_from_the"), first: OUT_WIRE, last: OUT_TARGET },
+        Band { caption: tr!("terminal_strips.plan.the_strip_what_you_set"), first: POSITION, last: ACCESSORY },
+        Band { caption: tr!("terminal_strips.plan.outside_field_side_read_from_the"), first: CABLE, last: OUT_TARGET },
     ]
 }
 
@@ -84,6 +96,10 @@ pub enum PlanRow {
         marker: bool,
         lanes: LaneCell,
         place: String,
+        /// How it is drawn in the strip column.
+        term: TerminalCell,
+        /// Its type's part number, from the strip's part set.
+        part: String,
     },
     /// An accessory in a gap.
     Gap { tag: String, mark: String, words: String },
@@ -97,11 +113,13 @@ pub struct TerminalStripPlanSource {
     rows: HashMap<BlockKey, PlanRow>,
     /// Each strip's keys, in plan order.
     by_strip: BTreeMap<DeviceId, Vec<BlockKey>>,
+    /// Each strip's header line, by its tag (the group the rows are under).
+    heads: HashMap<String, GroupHead>,
 }
 
 impl Default for TerminalStripPlanSource {
     fn default() -> Self {
-        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), by_strip: BTreeMap::new() }
+        Self { cols: columns(), keys: Vec::new(), rows: HashMap::new(), by_strip: BTreeMap::new(), heads: HashMap::new() }
     }
 }
 
@@ -112,6 +130,15 @@ fn side(cells: &[SideCell], f: fn(&SideCell) -> Option<String>) -> String {
 /// Strip `s`'s plan rows.
 fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle) -> Vec<PlanRow> {
     let mut out = Vec::new();
+    // The levels of each position, to number and join them; the strip's first and last row, for the rail.
+    let mut levels: HashMap<&str, u32> = HashMap::new();
+    for r in &s.rows {
+        let n = levels.entry(r.label.as_str()).or_default();
+        *n = (*n).max(r.level);
+    }
+    let first_row = s.rows.first().map(|r| (r.label.clone(), r.level));
+    let last_row = s.rows.last().map(|r| (r.label.clone(), r.level));
+    let earth = crate::workspace::detail::swatch("GNYE").and_then(|(a, b)| b.map(|b| (a, b)));
     for item in s.plan(accessories) {
         match item {
             PlanItem::Gap { acc, .. } => {
@@ -139,6 +166,22 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                     marker: s.acc.markers.contains(&r.label),
                     lanes: LaneCell { lanes, text },
                     place: r.place.as_ref().map(|p| p.text(style)).unwrap_or_default(),
+                    part: s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).and_then(|t| t.part_number.clone()).unwrap_or_default(),
+                    term: {
+                        let n = levels.get(r.label.as_str()).copied().unwrap_or(1);
+                        let at = Some((r.label.clone(), r.level));
+                        TerminalCell {
+                            label: r.shown.clone(),
+                            level: (n > 1).then(|| format!("{}.{}", r.label, r.level)),
+                            pe: if r.pe { earth } else { None },
+                            first: at == first_row,
+                            last: at == last_row,
+                            joins_next: r.level < n,
+                            faint: r.connection_point.is_none(),
+                            // The position's number is typed on its first level, once it is drawn.
+                            editable: s.first_of_position(i) && r.connection_point.is_some(),
+                        }
+                    },
                     row: Box::new(r.clone()),
                 });
             }
@@ -154,7 +197,10 @@ impl TerminalStripPlanSource {
 
     /// Replace strip `c`'s rows with `rows` (none: the strip went). Returns the keys touched: its
     /// old and new rows.
-    fn set_strip(&mut self, c: DeviceId, rows: Vec<PlanRow>) -> Vec<BlockKey> {
+    fn set_strip(&mut self, c: DeviceId, rows: Vec<PlanRow>, head: Option<GroupHead>) -> Vec<BlockKey> {
+        if let Some(h) = head {
+            self.heads.insert(h.title.clone(), h);
+        }
         let mut touched = self.by_strip.remove(&c).unwrap_or_default();
         for k in &touched {
             self.rows.remove(k);
@@ -196,18 +242,31 @@ impl TableSource for TerminalStripPlanSource {
     fn cell(&self, key: BlockKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let (tag, row, first, marker, lanes, place) = match r {
-            PlanRow::Gap { tag, mark, words } => {
+            PlanRow::Gap { tag, words, .. } => {
                 return match col {
                     STRIP => Cell::read(tag.clone()),
-                    POSITION => Cell::read(mark.clone()),
-                    LABEL => Cell::read(words.clone()),
+                    ACCESSORY => Cell::read(words.clone()),
                     _ => Cell::Empty,
                 };
             }
-            PlanRow::Block { tag, row, first, marker, lanes, place } => (tag, row, *first, *marker, lanes, place),
+            PlanRow::Block { tag, row, first, marker, lanes, place, term, part } => {
+                if col == POSITION {
+                    return Cell::Terminal(term.clone());
+                }
+                if col == TYPE {
+                    // Its part number (the type is in Properties).
+                    return Cell::read(part.clone());
+                }
+                if col == IN_CABLE || col == IN_CORE {
+                    return side_cable(&row.inside, col == IN_CORE);
+                }
+                if col == CABLE || col == CORE {
+                    return side_cable(&row.outside, col == CORE);
+                }
+                (tag, row, *first, *marker, lanes, place)
+            }
         };
         let drawn = row.connection_point.is_some();
-        let cable = |c: &SideCell| c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_else(|| "?".into()));
         match col {
             STRIP => Cell::read(tag.clone()),
             IN_TARGET => Cell::read(side(&row.inside, |c| c.target.clone())),
@@ -223,14 +282,28 @@ impl TableSource for TerminalStripPlanSource {
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
             OUT_WIRE => Cell::read(side(&row.outside, |c| c.wire.clone())),
-            CABLE => Cell::read(row.outside.iter().filter_map(cable).collect::<Vec<_>>().join(", ")),
-            CORE => Cell::read(
-                row.outside.iter().filter(|c| c.cable.is_some()).map(|c| c.core.clone().unwrap_or_else(|| "?".into())).collect::<Vec<_>>().join(", "),
-            ),
+            // A marker on the position, a fuse with its rating.
+            ACCESSORY => {
+                let mut v = Vec::new();
+                if marker && first {
+                    v.push(tr!("wires.detail.marker").to_string());
+                }
+                if row.breaks() && first {
+                    v.push(match &row.rating {
+                        Some(r) if !r.is_empty() => tr!("terminal_strips.plan.fuse_rating", rating = r.to_string()),
+                        _ => tr!("terminal_strips.plan.fuse").to_string(),
+                    });
+                }
+                if v.is_empty() { Cell::Empty } else { Cell::Badge(v.join(" \u{b7} "), ecad_widgets::prim::Tone::Neutral) }
+            }
             OUT_TARGET => Cell::read(side(&row.outside, |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
             _ => Cell::Empty,
         }
+    }
+
+    fn group_head(&self, group: &str) -> Option<GroupHead> {
+        self.heads.get(group).cloned()
     }
 
     fn row_label(&self, key: BlockKey, _: &ecad_widgets::table::Words) -> String {
@@ -244,6 +317,45 @@ impl TableSource for TerminalStripPlanSource {
             None => String::new(),
         }
     }
+}
+
+/// A side's cable, or its core (a colour bar when the core is named by its colour).
+fn side_cable(cells: &[SideCell], core: bool) -> Cell {
+    let cabled: Vec<&SideCell> = cells.iter().filter(|c| c.cable.is_some()).collect();
+    if !core {
+        return Cell::read(
+            cabled.iter().map(|c| c.cable.as_ref().and_then(|(_, t)| t.clone()).unwrap_or_else(|| "?".into())).collect::<Vec<_>>().join(", "),
+        );
+    }
+    let cores: Vec<String> = cabled.iter().map(|c| c.core.clone().unwrap_or_else(|| "?".into())).collect();
+    match cores.as_slice() {
+        [one] => match crate::workspace::detail::swatch(one) {
+            Some((a, b)) => Cell::Colour(std::iter::once(a).chain(b).collect(), one.clone()),
+            None => Cell::read(one.clone()),
+        },
+        _ => Cell::read(cores.join(", ")),
+    }
+}
+
+/// Strip `s`'s header line: its tag, its description and part, and at the right where it is, how many
+/// positions, links and levels it has.
+fn strip_head(s: &StripData) -> GroupHead {
+    let positions = s.rows.iter().map(|r| r.label.as_str()).collect::<BTreeSet<_>>().len();
+    let levels = s.rows.iter().map(|r| r.level).max().unwrap_or(1);
+    let links = s.acc.jumper_bars.len();
+    let words = [s.description.clone(), s.part_number.clone()].into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    let mut right = Vec::new();
+    if let Some(l) = s.location.clone().filter(|l| !l.is_empty()) {
+        right.push(l);
+    }
+    right.push(tr!("terminal_strips.plan.n_position", n = positions as u64));
+    if links > 0 {
+        right.push(tr!("terminal_strips.plan.n_link", n = links as u64));
+    }
+    if levels > 1 {
+        right.push(tr!("terminal_strips.plan.n_levels", n = u64::from(levels)));
+    }
+    GroupHead { title: s.tag.clone(), words, right: right.join(" \u{b7} ") }
 }
 
 /// The command line an edit of `col` on `row` (of strip `c`) runs, `value` trimmed.
@@ -297,8 +409,7 @@ impl Default for TerminalStripPlanView {
     fn default() -> Self {
         let mut table = Table::new("ecad.terminal_blocks", tr!("reports.panel.terminals"));
         table.empty = tr!("reports.panel.no_terminal_strips_yet");
-        // The plan's bands, a group of rows per strip.
-        table.bands = bands();
+        // A group of rows per strip; no side captions: neither side is always the panel or the field.
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));
         Self { source: TerminalStripPlanSource::default(), table, built: None, revision: 0, strips: BTreeMap::new(), pending: None, rebuilds: 0 }
     }
@@ -321,7 +432,7 @@ impl TerminalStripPlanView {
         if self.built != Some(key) {
             self.source = TerminalStripPlanSource::default();
             for s in &shown {
-                self.source.set_strip(s.component, plan_rows(s, accessories, style));
+                self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
             self.source.order(&order);
             self.strips = shown.iter().map(|s| (s.component, o.strips.changed_at(Some(s.component)))).collect();
@@ -344,13 +455,13 @@ impl TerminalStripPlanView {
             let at = o.strips.changed_at(Some(s.component));
             if self.strips.get(&s.component) != Some(&at) {
                 self.strips.insert(s.component, at);
-                touched.extend(self.source.set_strip(s.component, plan_rows(s, accessories, style)));
+                touched.extend(self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s))));
             }
         }
         let gone: Vec<DeviceId> = self.strips.keys().copied().filter(|c| !now.contains(c)).collect();
         for c in gone {
             self.strips.remove(&c);
-            touched.extend(self.source.set_strip(c, Vec::new()));
+            touched.extend(self.source.set_strip(c, Vec::new(), None));
         }
         if touched.is_empty() {
             return;

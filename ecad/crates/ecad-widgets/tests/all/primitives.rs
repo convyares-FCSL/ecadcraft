@@ -9,7 +9,7 @@ use ecad_widgets::prim::{
 use ecad_widgets::showcase::{self, Showcase};
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
-use {ecad_widgets::tokens::GRAPHITE, ecad_widgets::tokens::Icon, ecad_widgets::tokens::line};
+use {ecad_widgets::tokens::Icon, ecad_widgets::tokens::SLATE, ecad_widgets::tokens::line};
 
 use crate::common::{harness, strokes_in};
 
@@ -35,7 +35,11 @@ fn every_primitive_in_every_state_is_found_by_its_label() {
         let node = h.get_by_label(&label);
         assert_eq!(node.accesskit_node().description().as_deref(), Some(tone.name()));
     }
-    for label in ["1", "2", "6", "IEC", "project", "Ctrl+K", "Alt+Left", "Esc"] {
+    // (The table's terminal cells in the gallery read "1" and "2" too: the badges are the labels.)
+    for label in ["1", "2"] {
+        h.get_by_role_and_label(Role::Label, label);
+    }
+    for label in ["6", "IEC", "project", "Ctrl+K", "Alt+Left", "Esc"] {
         h.get_by_label(label);
     }
     for label in ["Chip", "Chip hover", "Chip selected", "Closable", "Remove Closable"] {
@@ -102,7 +106,7 @@ fn a_disabled_button_reports_its_reason() {
 /// A focused field draws the 2 px `accent_text` ring; unfocused, it does not.
 #[test]
 fn a_focused_field_shows_the_focus_ring() {
-    let ring = color(GRAPHITE.accent_text);
+    let ring = color(SLATE.accent_text);
     let mut h = harness(|ui, text: &mut String| drop(Field::new(text, FieldKind::Text, "Tag").show(ui)), String::from("-K01"));
     assert!(!strokes_in(&h, ring).contains(&line::FOCUS_RING_PX), "no ring before focus");
     h.get_by_label("Tag").focus();
@@ -124,7 +128,7 @@ fn an_invalid_field_says_why() {
         },
         ("2,5".to_string(), "-K01".to_string()),
     );
-    let error = color(GRAPHITE.error);
+    let error = color(SLATE.error);
     assert_eq!(strokes_in(&h, error).iter().filter(|w| **w == line::FOCUS_RING_PX).count(), 2);
     assert_eq!(h.get_by_label("Height").accesskit_node().description().as_deref(), Some("Not a number"));
     assert_eq!(h.get_by_label("Tag").accesskit_node().description().as_deref(), Some("Tag already used"));
@@ -275,4 +279,29 @@ fn a_long_word_in_the_label_column_does_not_break_inside_itself() {
     let words = lines("Gruppiert und sortiert nach Einbauort");
     assert!(words.len() > 1, "{words:?}");
     assert!(words.iter().all(|l| l.split_whitespace().all(|w| "Gruppiert und sortiert nach Einbauort".split(' ').any(|x| x == w))), "{words:?}");
+}
+
+/// A required dialog (a question its footer must answer) draws no close cross and Esc does not close it; a plain
+/// dialog has the cross.
+#[test]
+fn a_required_dialog_has_no_cross_and_esc_does_not_close_it() {
+    use ecad_widgets::dialog::{CLOSE, Dialog};
+    let mut h = crate::common::harness(
+        |ui, closed: &mut (bool, bool)| {
+            let required = *closed == (false, true);
+            let d = Dialog::new(egui::Id::unique("q"), "Question", "ecad.q").small();
+            let d = if required { d.required() } else { d };
+            let shown = d.show(ui.ctx(), |ui| ui.label("Answer below"), |ui| ui.button("Yes").clicked());
+            closed.0 |= shown.closed;
+        },
+        (false, false),
+    );
+    assert!(h.query_by_label(CLOSE).is_some(), "a plain dialog has its cross");
+    h.state_mut().1 = true;
+    h.run();
+    h.run();
+    assert!(h.query_by_label(CLOSE).is_none(), "a required one has none");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(!h.state().0, "Esc does not close it");
 }

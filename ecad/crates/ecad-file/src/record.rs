@@ -35,7 +35,8 @@ use crate::records;
 ///   `heattransfer` style catalogue, the project's diversity groups (`power.groups`), a potential's
 ///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
-pub const SCHEMA_VERSION: u64 = 5;
+/// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
+pub const SCHEMA_VERSION: u64 = 6;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

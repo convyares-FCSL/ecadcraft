@@ -1,6 +1,6 @@
 //! ecad-widgets: ECAD's interface kit: generic controls and screen tokens, with no ECAD knowledge.
 //!
-//! - [`tokens`]: the one table of interface tokens: shell colours (Graphite and light), spacing, type, sizes.
+//! - [`tokens`]: the one table of interface tokens: shell colours (Slate Dark and Light), spacing, type, sizes.
 //! - [`style`]: egui's visuals, spacing and text styles from the tokens (the shell in use: [`set_theme`]).
 //! - [`control`]: the component set for values (text entry, number with unit, selector, toggle, value box, read
 //!   value, link), one per kind of control, every state from tokens.
@@ -9,6 +9,7 @@
 //! - [`panel`]: a right-hand panel's section headers, value rows, status pill and rules.
 //! - [`table`]: the one table every manager uses: sort, filter, group, multi-select, inline edit, go-to, change
 //!   tint, CSV; virtualised.
+//! - [`ribbon`]: the ribbon's tool button (icon, label and key cap) and tab.
 //! - [`dialog`], [`popover`], [`splitter`], [`wheel`]: a dialog over the dimmed page, a small panel anchored to
 //!   the control that opened it, the handle between two panes, and the radial wheel.
 //! - [`fonts`]: IBM Plex Sans (interface) and Barlow Semi Condensed (sheet), embedded, registered on top of the
@@ -35,6 +36,7 @@ pub mod live;
 pub mod panel;
 pub mod popover;
 pub mod prim;
+pub mod ribbon;
 pub mod showcase;
 pub mod splitter;
 pub mod style;
@@ -48,8 +50,8 @@ pub use crate::tokens::Icon;
 ///
 /// # Example
 /// ```
-/// let c = ecad_widgets::color(ecad_widgets::tokens::GRAPHITE.accent_soft);
-/// assert_eq!(c.a(), ecad_widgets::tokens::GRAPHITE.accent_soft.a);
+/// let c = ecad_widgets::color(ecad_widgets::tokens::SLATE.accent_soft);
+/// assert_eq!(c.a(), ecad_widgets::tokens::SLATE.accent_soft.a);
 /// ```
 pub fn color(c: ecad_model::palette::Color) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
@@ -63,7 +65,7 @@ pub fn rgba_image(size: [usize; 2], rgba: &[u8]) -> egui::ColorImage {
 /// The interface theme: which shell colour set [`SHELL`] reads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Theme {
-    /// Graphite, the default.
+    /// Slate Dark, the default.
     #[default]
     Dark,
     /// The light shell.
@@ -74,7 +76,7 @@ impl Theme {
     /// The shell colour set of this theme.
     pub const fn shell(self) -> &'static crate::tokens::Shell {
         match self {
-            Theme::Dark => &crate::tokens::GRAPHITE,
+            Theme::Dark => &crate::tokens::SLATE,
             Theme::Light => &crate::tokens::LIGHT,
         }
     }
@@ -105,7 +107,7 @@ pub fn theme() -> Theme {
 /// ecad_widgets::set_theme(ecad_widgets::Theme::Light);
 /// assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::LIGHT.panel);
 /// ecad_widgets::set_theme(ecad_widgets::Theme::Dark);
-/// assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::GRAPHITE.panel);
+/// assert_eq!(ecad_widgets::SHELL.panel, ecad_widgets::tokens::SLATE.panel);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurrentShell;
@@ -118,5 +120,5 @@ impl std::ops::Deref for CurrentShell {
     }
 }
 
-/// The shell's colour set in use (Graphite or light, [`set_theme`]).
+/// The shell's colour set in use (Slate Dark or Light, [`set_theme`]).
 pub const SHELL: CurrentShell = CurrentShell;

@@ -562,22 +562,15 @@ impl App {
                 let _ = self.run_typed::<props::Pageprops>(&props::PagepropsParams { page: Some(page), sheet: Some(None), ..Default::default() });
             }
             A::ShowCables => {
-                self.reports_view();
-                if let Some(r) = &mut self.dialogs.reports {
-                    r.tab = crate::reports::panel::Tab::Cables;
-                    r.cores_of = None;
-                    r.only_flagged = true;
-                    r.invalidate();
-                }
+                // Wiring ▸ Cables, where each cable's checks are a column.
+                self.open_reports();
+                self.show_list(crate::shell::ListsView::Cables);
             }
             A::Reports => self.reports_view(),
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::OpenPotentials => self.open_potentials(),
-            A::ProjectDevices => {
-                self.shell.lists = shell::ListsView::Devices;
-                self.set_workspace(shell::Workspace::Lists);
-            }
+            A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);
                 self.publish_view(shell::PublishTab::PrintBook);

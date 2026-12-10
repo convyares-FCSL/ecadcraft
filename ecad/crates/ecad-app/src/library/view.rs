@@ -2,6 +2,7 @@
 //! panel (the selected symbol's details, or the builder's Details) and the drawer's review.
 
 use crate::AppError;
+use crate::shell::ribbon::Greyed;
 use ecad_electrical::defaults::symbols::{Field, project_value};
 use ecad_electrical::symbols;
 use ecad_model::DefinitionId;
@@ -19,6 +20,7 @@ use crate::shell::app::App;
 impl App {
     /// The Library's main view this frame.
     pub(crate) fn library_view(&mut self, ui: &mut egui::Ui, main: Rect) {
+        self.library_tab_sync();
         let sheet = self.shell.state.sheet.tokens();
         let writable = self.project_open() && self.writable();
         if let Some(b) = self.library.builder.as_mut() {
@@ -48,6 +50,11 @@ impl App {
             self.title_blocks_view(ui, main);
             return;
         }
+        // The Parts tab: the parts this project uses.
+        if self.library.browser.tab == browser::LibraryTab::Parts {
+            self.library_parts_view(ui, main);
+            return;
+        }
         let key = self.drafts_key();
         let drafts = key.as_deref().map(|k| self.library.drafts.of(k).to_vec()).unwrap_or_default();
         let listing = match self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
@@ -59,7 +66,18 @@ impl App {
         self.browser_acts(acts);
     }
 
-    fn browser_acts(&mut self, acts: Vec<browser::Act>) {
+    /// The ribbon's tab is the Library's: Symbols, Parts or Title blocks (View keeps the last).
+    pub(crate) fn library_tab_sync(&mut self) {
+        use crate::shell::Tab;
+        self.library.browser.tab = match self.shell.state.tab() {
+            Tab::Symbols => browser::LibraryTab::Symbols,
+            Tab::Parts => browser::LibraryTab::Parts,
+            Tab::TitleBlocks => browser::LibraryTab::TitleBlocks,
+            _ => self.library.browser.tab,
+        };
+    }
+
+    pub(crate) fn browser_acts(&mut self, acts: Vec<browser::Act>) {
         for a in acts {
             let r = match a {
                 browser::Act::New => {
@@ -74,7 +92,7 @@ impl App {
                     Ok(())
                 }
                 browser::Act::Place(Tile::Builtin(k)) => {
-                    self.set_workspace(Workspace::Draw);
+                    self.go_to_a_drawing_page();
                     self.start_pick(crate::library::search::Pick::Symbol(k))
                 }
                 browser::Act::Edit(Tile::Project(l)) => {
@@ -124,14 +142,18 @@ impl App {
 
     /// The right panel in the Library: the builder's Details, or the selected symbol's.
     pub(crate) fn library_right(&mut self, ui: &mut egui::Ui) {
+        self.library_tab_sync();
         let writable = self.project_open() && self.writable();
         if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::TitleBlocks {
             self.title_blocks_right(ui);
             return;
         }
+        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Parts {
+            self.library_parts_right(ui);
+            return;
+        }
         if self.library.builder.is_none() {
-            let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
-            let acts = browser::details(ui, &self.library.browser, &self.library.listing, writable, page.as_deref());
+            let acts = browser::details(ui, &self.library.browser, &self.library.listing);
             self.browser_acts(acts);
             return;
         }
@@ -259,6 +281,87 @@ impl App {
             Some(crate::text::label(review::COMPARE_TAB))
         } else {
             None
+        }
+    }
+}
+
+impl App {
+    /// Whether a Library ribbon button can run now, and why not.
+    pub(crate) fn library_run_enabled(&mut self, run: crate::commands::ribbon::LibraryRun) -> Result<(), Greyed> {
+        use crate::commands::ribbon::LibraryRun;
+        let read_only = || Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()));
+        let writable = self.project_open() && self.writable();
+        let ed = &self.library.tb;
+        let builtin = ed.draft.as_ref().is_some_and(|d| d.builtin);
+        match run {
+            LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
+                Err(Greyed::from(tr!("library.view.pick_a_symbol_first").to_string()))
+            }
+            LibraryRun::Edit if !writable => read_only(),
+            LibraryRun::Place if self.panel.active.is_none() => Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())),
+            LibraryRun::Edit | LibraryRun::Place => Ok(()),
+            LibraryRun::Tool(0) | LibraryRun::Sample | LibraryRun::Snap => Ok(()),
+            LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
+                Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
+            }
+            LibraryRun::Tool(_) if builtin => Err(Greyed::from(tr!("title_blocks.built_in_duplicate_it_to_make").to_string())),
+            LibraryRun::Tool(_) | LibraryRun::Frame => Ok(()),
+            LibraryRun::NewBlock | LibraryRun::ImportDxf if !writable => read_only(),
+            LibraryRun::NewBlock | LibraryRun::ImportDxf => Ok(()),
+        }
+    }
+
+    /// Whether a Library ribbon button shows as on.
+    pub(crate) fn library_run_lit(&self, run: crate::commands::ribbon::LibraryRun) -> bool {
+        use crate::commands::ribbon::LibraryRun;
+        let ed = &self.library.tb;
+        match run {
+            LibraryRun::Tool(i) => crate::title_blocks::Tool::ALL.get(usize::from(i)) == Some(&ed.tool),
+            LibraryRun::Sample => ed.sample,
+            LibraryRun::Snap => ed.snap,
+            LibraryRun::Frame => ed.frame.is_some(),
+            LibraryRun::NewBlock => ed.new_menu,
+            LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
+            LibraryRun::Edit | LibraryRun::Place => false,
+        }
+    }
+
+    /// Run a Library ribbon button.
+    pub(crate) fn library_run(&mut self, run: crate::commands::ribbon::LibraryRun) {
+        use crate::commands::ribbon::LibraryRun;
+        let tile = self.library.browser.selected;
+        let ed = &mut self.library.tb;
+        match run {
+            LibraryRun::Edit => {
+                if let Some(t) = tile {
+                    self.browser_acts(vec![browser::Act::Edit(t)]);
+                }
+            }
+            LibraryRun::Place => {
+                if let Some(t) = tile {
+                    self.browser_acts(vec![browser::Act::Place(t)]);
+                }
+            }
+            LibraryRun::Tool(i) => {
+                if let Some(t) = crate::title_blocks::Tool::ALL.get(usize::from(i)) {
+                    ed.tool = *t;
+                }
+            }
+            LibraryRun::Sample => ed.sample = !ed.sample,
+            LibraryRun::Snap => ed.snap = !ed.snap,
+            LibraryRun::Frame => {
+                ed.frame = match ed.frame {
+                    Some(_) => None,
+                    None => ed.draft.as_ref().map(|d| crate::title_blocks::frame_popover::FrameEdit::of(&d.now.fields)),
+                };
+            }
+            LibraryRun::NewBlock => ed.new_menu = !ed.new_menu,
+            LibraryRun::ImportDxf => {
+                ed.dxf = match ed.dxf {
+                    Some(_) => None,
+                    None => Some(crate::title_blocks::DxfAsk { sheet: "A3".into(), ..Default::default() }),
+                };
+            }
         }
     }
 }

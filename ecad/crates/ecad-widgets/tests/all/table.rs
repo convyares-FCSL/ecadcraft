@@ -240,6 +240,17 @@ fn csv_has_the_shown_rows_and_columns() {
     assert_eq!(csv, "Tag,Description,Page,Kind\r\n-Q1,\"Main, \"\"big\"\" switch\",1,switch\r\n-K2,Fan contactor,1,coil\r\n");
 }
 
+/// The toolbar's CSV button says what it does: it copies the shown rows (the app puts them on the clipboard),
+/// so it reads "Copy as CSV", never "Export", until a file can be chosen.
+#[test]
+fn the_csv_button_says_it_copies() {
+    let mut h = widget(demo());
+    assert!(h.query_by_label("Export CSV").is_none());
+    h.get_by_label("Copy as CSV").click();
+    h.run();
+    assert!(h.state().2.iter().any(|e| matches!(e, TableEvent::Export(csv) if csv.starts_with("Tag,"))), "the shown rows as CSV");
+}
+
 /// A synthetic source of `n` rows.
 fn big(n: u32) -> Demo {
     let rows: Vec<(u32, String, String, String, String)> = (0..n)
@@ -339,6 +350,28 @@ fn enter_edits_enter_commits_esc_reverts_tab_moves() {
     h.run();
     assert_eq!(commits(h.state()), [(2, TAG, "-K29".to_string())]);
     assert!(h.state().0.edit.as_ref().is_some_and(|e| e.key == 2 && e.col == DESC && e.text == "Fan contactor"), "{:?}", h.state().0.edit);
+}
+
+/// Typing on a picked cell that is set here starts its edit with what is typed (it replaces the value): no
+/// double-click or Enter needed, and nothing typed is lost; Ctrl+A in the edit is the editor's, not every row.
+#[test]
+fn typing_on_a_picked_cell_starts_its_edit() {
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    h.run();
+    h.event(egui::Event::Text("-K7".into()));
+    h.run();
+    assert!(h.state().0.edit.as_ref().is_some_and(|e| e.key == 2 && e.col == TAG && e.text == "-K7"), "{:?}", h.state().0.edit);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run();
+    assert_eq!(h.state().0.selection.keys().len(), 1, "Ctrl+A in the edit selects no rows, only the editor's text");
+    h.get_by_label("Edit Tag").type_text("-K8");
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(commits(h.state()), [(2, TAG, "-K8".to_string())], "what was typed, whole");
 }
 
 /// Criterion 2: read cells cannot be edited; Enter or a click on one with a target emits `GoTo`.
@@ -654,4 +687,75 @@ fn a_toggle_cell_sorts_by_its_value_and_reads_in_the_language_shown() {
     t.query = "nein".into();
     h.run();
     assert_eq!(h.state().0.view.visible_keys(), vec![2, 4], "the filter matches the words shown");
+}
+
+/// A filter that hides every row says so: the table's own empty words are for a table with no rows at all.
+#[test]
+fn a_filter_that_hides_every_row_says_nothing_matches() {
+    let mut h = widget(demo());
+    h.run();
+    {
+        let s = h.state_mut();
+        s.0.empty = "No devices yet.";
+        s.0.query = "no such device".into();
+    }
+    h.run();
+    assert!(h.query_by_label(ecad_widgets::table::NO_MATCH).is_some(), "the filter's words");
+    assert!(h.query_by_label("No devices yet.").is_none(), "not the empty table's");
+    let mut h = widget(Demo::new(&[]));
+    h.state_mut().0.empty = "No devices yet.";
+    h.run();
+    assert!(h.query_by_label("No devices yet.").is_some(), "a table with no rows says its own words");
+}
+
+/// While every table is locked, an edit of a set cell is refused: the editor does not open, the reason shows under
+/// the cell and is announced (not a silent no-op); unlocked, the same edit starts.
+#[test]
+fn a_locked_table_refuses_an_edit_in_words() {
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    ecad_widgets::table::lock_all(&h.ctx, Some("Revision A is open read-only, so nothing was changed."));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(h.state().0.edit.is_none(), "no editor");
+    assert!(h.state().0.refusal.as_ref().is_some_and(|r| r.message.contains("open read-only")), "the reason under the cell");
+    assert_eq!(ecad_widgets::live::last(&h.ctx).as_deref(), Some("Revision A is open read-only, so nothing was changed."), "announced");
+    ecad_widgets::table::lock_all(&h.ctx, None);
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(h.state().0.edit.is_some(), "unlocked: the edit starts");
+}
+
+/// A refusal under its cell is shown whole (wrapped), never cut off with "…": every word of a long reason is drawn.
+#[test]
+fn a_long_refusal_is_shown_whole() {
+    let why = "Revision A is open read-only, so nothing was changed. Use Back to current to edit the project; the revision stays as it was issued, and every page, table and field reads it until you go back to the current project, then type the tag again.";
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    ecad_widgets::table::lock_all(&h.ctx, Some(why));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    h.run();
+    let mut drawn = Vec::new();
+    for c in &h.output().shapes {
+        collect_text(&c.shape, &mut drawn);
+    }
+    let note = drawn.iter().find(|(text, _)| text == why).unwrap_or_else(|| panic!("the reason is drawn: {drawn:?}"));
+    assert!(!note.1, "drawn whole, not cut off with an ellipsis");
+}
+
+/// Each text drawn, and whether it was cut off to fit (elided).
+fn collect_text(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
+    match shape {
+        egui::Shape::Vec(v) => v.iter().for_each(|s| collect_text(s, out)),
+        egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.elided)),
+        _ => {}
+    }
 }

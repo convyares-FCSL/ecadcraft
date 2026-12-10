@@ -202,7 +202,8 @@ pub fn notation_size(kind: &str) -> Option<f64> {
 }
 
 /// Read a core offer: `7`, `7G`, `5X`, a type's notation (`4x2x0.25`, `4(2x0.25)`,
-/// `3x1.5`, `12G0.5`), or a list `BN,BK,GY,BU,GNYE`.
+/// `3x1.5`, `12G0.5`), or a list `BN,BK,GY,BU,GNYE` (one core that would read as a count is listed with a comma:
+/// `2,` is the core labelled 2, `2` is two cores).
 ///
 /// # Errors
 /// Unreadable text, no cores, more than [`MAX_CORES`], an empty or repeated list entry.
@@ -236,7 +237,8 @@ pub fn parse_cores(text: &str) -> Result<Vec<String>, CmdError> {
         return Ok(n.labels());
     }
     let mut out: Vec<String> = Vec::new();
-    for part in t.split(',') {
+    // A list of one core that reads as a count (`2`) is written with a comma (`2,`).
+    for part in t.strip_suffix(',').unwrap_or(t).split(',') {
         let label = crate::terminal_strips::core_label(Some(part))
             .map_err(|e| CmdError::refused(format!("{e} {}", cores_refusal(text))))?
             .ok_or_else(|| cores_refusal(text))?;
@@ -266,7 +268,12 @@ pub fn cores_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
     if !v.contains(',') && v.chars().any(|c| c.is_ascii_digit()) {
         return Ok(Some(v.to_string()));
     }
-    Ok(Some(cores.join(",")))
+    // A list of one core keeps its comma when without it the core would read as a count (`2,`).
+    let list = cores.join(",");
+    if cores.len() == 1 && parse_cores(&list).ok().as_deref() != Some(&cores[..]) {
+        return Ok(Some(format!("{list},")));
+    }
+    Ok(Some(list))
 }
 
 /// The core count a cable type names, as shown (`YSLY-JZ 7G1.5` → `7G`, `4x2x0.25` → `4x2`).

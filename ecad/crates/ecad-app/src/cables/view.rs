@@ -1,7 +1,8 @@
 //! The drawn cable at the top of Project ▸ Cables: the cabinet end
 //! and the field end with their connection points, the cable body with its tag, type and length,
 //! a gland at each end, each core in its own colour through to its point, and open ends in red.
-//! **Swap ends** draws it mirrored; **Cores only** hides it. The core colours come from the
+//! **Swap ends** (the ribbon's) swaps the cable's ends in the project, so the other end is drawn as the cabinet end;
+//! **Cores only** hides it. The core colours come from the
 //! cable's cable type (`core_colours`, [`ecad_electrical::styles::cable::core_colours`]); a core
 //! labelled with a colour code (`GNYE`) is drawn in it.
 //!
@@ -154,45 +155,37 @@ fn core_line(p: &egui::Painter, points: &[Pos2], solid: Color32, dashes: Option<
     }
 }
 
-/// The row pitch of the drawing.
-const PITCH: f32 = 34.0;
+/// The row pitch of the drawing, the head over the rows (an end's name) and the foot under them (the
+/// gland's size, an open end's words).
+const HEAD: f32 = 26.0;
+const FOOT: f32 = 32.0;
+const PITCH: f32 = 26.0;
 /// An end box's width.
 const END_W: f32 = 300.0;
 
 /// The height the drawing takes for `n` cores.
 pub(crate) fn height(n: usize) -> f32 {
-    (n.max(1) as f32) * PITCH + 120.0
+    (n.max(1) as f32) * PITCH + HEAD + FOOT
 }
 
-/// Draw `d` in the width available; `swapped` draws the field end at the left.
-pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
+/// Draw `d` in the width available, the cabinet end at the left.
+pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     let s = ecad_widgets::SHELL;
     let (area, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height(d.cores.len())), Sense::hover());
     let info = tr!("cables.view.tag_drawn_end_to_end_count", tag = d.tag.to_string(), count = d.cores.len().to_string());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &info));
-    let area = area.shrink2(vec2(space::L, space::XS));
     let p = ui.painter().clone();
-    p.rect_stroke(
-        area,
-        ecad_widgets::style::corner(radius::CARD),
-        Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
-        egui::StrokeKind::Inside,
-    );
     let small = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
     let body = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY);
     let emph = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
     let n = d.cores.len().max(1);
     let end_w = END_W.min(area.width() / 4.5);
-    let top = area.top() + space::XL;
-    let rows_top = top + 48.0;
-    let end_h = 48.0 + n as f32 * PITCH + space::S;
-    let left = Rect::from_min_size(pos2(area.left() + space::XL, top), vec2(end_w, end_h));
-    let right = Rect::from_min_size(pos2(area.right() - space::XL - end_w, top), vec2(end_w, end_h));
-    let (l_title, r_title, l_sub, r_sub) = if swapped {
-        (&d.to, &d.from, tr!("cables.editor.field_end"), tr!("cables.editor.cabinet_end"))
-    } else {
-        (&d.from, &d.to, tr!("cables.editor.cabinet_end"), tr!("cables.editor.field_end"))
-    };
+    let top = area.top();
+    let rows_top = top + HEAD;
+    let end_h = HEAD + n as f32 * PITCH + space::XS;
+    let left = Rect::from_min_size(pos2(area.left(), top), vec2(end_w, end_h));
+    let right = Rect::from_min_size(pos2(area.right() - end_w, top), vec2(end_w, end_h));
+    let (l_title, r_title, l_sub, r_sub) = (&d.from, &d.to, tr!("cables.editor.cabinet_end"), tr!("cables.editor.field_end"));
     let planned = |t: &String| if d.not_drawn && !t.is_empty() { format!("{t} (planned)") } else { t.clone() };
     let (l_title, r_title) = (&planned(l_title), &planned(r_title));
     // The two end boxes.
@@ -206,26 +199,21 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         );
         let title = if title.is_empty() { "\u{2014}".to_string() } else { title.replace(' ', " \u{b7} ").replace("\u{b7} (planned)", "(planned)") };
         let ink = if d.not_drawn { s.text_3 } else { s.text };
-        p.text(r.left_top() + vec2(space::L, space::M), egui::Align2::LEFT_TOP, title, emph.clone(), ecad_widgets::color(ink));
-        p.text(
-            r.left_top() + vec2(space::L, space::M + ui_type::BODY.line + 2.0),
-            egui::Align2::LEFT_TOP,
-            sub,
-            small.clone(),
-            ecad_widgets::color(s.text_3),
-        );
+        // One line: the end's name, then which end it is.
+        let named = p.text(pos2(r.left() + space::L, r.top() + HEAD / 2.0), egui::Align2::LEFT_CENTER, title, emph.clone(), ecad_widgets::color(ink));
+        p.text(pos2(named.right() + space::M, r.top() + HEAD / 2.0), egui::Align2::LEFT_CENTER, sub, small.clone(), ecad_widgets::color(s.text_3));
     }
     // The glands: a bar outside each end, the size under it (2.7 gives it; a dash until then).
     let bar_h = n as f32 * PITCH + space::S;
     let l_bar = Rect::from_min_size(pos2(left.right() + space::L, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let r_bar = Rect::from_min_size(pos2(right.left() - space::L - END_BAR_W, rows_top - space::XS), vec2(END_BAR_W, bar_h));
-    let (l_gland, r_gland) = if swapped { (&d.glands[1], &d.glands[0]) } else { (&d.glands[0], &d.glands[1]) };
+    let (l_gland, r_gland) = (&d.glands[0], &d.glands[1]);
     for (b, g) in [(l_bar, l_gland), (r_bar, r_gland)] {
         p.rect_filled(b, ecad_widgets::style::corner(3.0), ecad_widgets::color(s.line_strong));
         let words = if g.is_empty() { tr!("cables.view.gland").to_string() } else { tr!("cables.view.gland_g", g = g.to_string()) };
         p.text(pos2(b.center().x, b.bottom() + space::S), egui::Align2::CENTER_TOP, words, small.clone(), ecad_widgets::color(s.text_3));
     }
-    // The cable body between the glands, with its words over it.
+    // The cable body between the glands (its name is in the panel's head).
     let jacket = Rect::from_min_max(pos2(l_bar.right() + 110.0, rows_top - space::S), pos2(r_bar.left() - 110.0, rows_top + bar_h));
     // The cable token, as cables are drawn on the canvas.
     let accent = ecad_widgets::color(s.cable);
@@ -237,9 +225,6 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
             Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent),
             egui::StrokeKind::Inside,
         );
-        let tag = if d.not_drawn { tr!("cables.view.tag_not_drawn", tag = d.tag.to_string()) } else { d.tag.clone() };
-        let words = if d.words.is_empty() { tag } else { format!("{tag} \u{b7} {}", d.words) };
-        p.text(pos2(jacket.center().x, jacket.top() - space::S), egui::Align2::CENTER_BOTTOM, words, small.clone(), accent);
     }
     // The cores.
     let red = ecad_widgets::color(s.error);
@@ -273,8 +258,8 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     }
     for (i, c) in d.cores.iter().enumerate() {
         let y = rows_top + PITCH * i as f32 + PITCH / 2.0;
-        let (l_pt, r_pt) = if swapped { (&c.to, &c.from) } else { (&c.from, &c.to) };
-        let (l_open, r_open) = if swapped { (c.open(false), c.open(true)) } else { (c.open(true), c.open(false)) };
+        let (l_pt, r_pt) = (&c.from, &c.to);
+        let (l_open, r_open) = (c.open(true), c.open(false));
         // The points at each end: a small box with the point's label.
         let l_box = Rect::from_center_size(pos2(left.right() - space::L - END_BOX.x / 2.0, y), END_BOX);
         let r_box = Rect::from_center_size(pos2(right.left() + space::L + END_BOX.x / 2.0, y), END_BOX);
@@ -301,7 +286,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         }
         // The cabinet end's words: the wire and the point.
         // Each end's words: the wire there and the point (the field end too).
-        let (l_wire, r_wire) = if swapped { (&c.field_wire, &c.wire) } else { (&c.wire, &c.field_wire) };
+        let (l_wire, r_wire) = (&c.wire, &c.field_wire);
         let words = |wire: &String, pt: &String| match (wire.is_empty(), pt.is_empty()) {
             (_, true) if c.unused => tr!("cables.list.not_used_2").to_string(),
             (_, true) => "open".to_string(),

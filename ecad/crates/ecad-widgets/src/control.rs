@@ -261,6 +261,8 @@ pub struct TextEntry<'a> {
     char_limit: Option<usize>,
     code: bool,
     look: Look,
+    /// One of a list as well as typed: a chevron inside the box at its right ([`TextEntry::show_choice`]).
+    choice: bool,
 }
 
 /// Why a number entry is invalid.
@@ -281,6 +283,7 @@ impl<'a> TextEntry<'a> {
             char_limit: None,
             code: false,
             look: Look::Auto,
+            choice: false,
         }
     }
     /// At most `limit` characters can be typed.
@@ -341,9 +344,29 @@ impl<'a> TextEntry<'a> {
 
     /// Draw it. The response is the editor's (`changed`, `has_focus`, `lost_focus`).
     pub fn show(self, ui: &mut Ui) -> Response {
+        self.draw(ui).0
+    }
+
+    /// Draw it with a chevron inside the box at its right, for a value typed or chosen from a list.
+    /// Returns the editor's response and the chevron's (named `choose`; the caller opens its list).
+    pub fn show_choice(mut self, ui: &mut Ui, choose: &str) -> (Response, Response) {
+        self.choice = true;
+        let (r, at) = self.draw(ui);
+        let c = ui.interact(at, r.id.with("choice"), Sense::click());
+        accessible(&c, || WidgetInfo::labeled(Role::Button, ui.is_enabled(), choose), None);
+        if c.hovered() {
+            let s = crate::SHELL;
+            ui.painter().rect_filled(at.shrink(space::XXS), corner(radius::FIELD), color(s.hover));
+            icons::paint(ui.painter(), Rect::from_center_size(at.center(), vec2(size::ICON, size::ICON)), Icon::ChevronDown, color(s.text));
+        }
+        (r, c)
+    }
+
+    /// Draw it; returns the editor's response and where its chevron is (when it is one of a list).
+    fn draw(self, ui: &mut Ui) -> (Response, Rect) {
         let s = crate::SHELL;
         if self.read_only {
-            return read_text(ui, self.text, self.decor, self.name);
+            return (read_text(ui, self.text, self.decor, self.name), Rect::NOTHING);
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
@@ -368,7 +391,9 @@ impl<'a> TextEntry<'a> {
         let shown = if self.text.is_empty() { if self.placeholder.is_empty() { EMPTY } else { self.placeholder } } else { self.text.as_str() };
         let typed_w = ui.painter().layout_no_wrap(shown.to_string(), body.clone(), egui::Color32::PLACEHOLDER).size().x;
         let keep = typed_w + unit_w + space::XS + swatch_width(self.decor.swatch);
-        let room = paint_trailing(ui, inner(b), self.decor.hint, false, disabled, keep);
+        let room = paint_trailing(ui, inner(b), self.decor.hint, self.choice, disabled, keep);
+        let chevron_at =
+            if self.choice { Rect::from_min_max(pos2(inner(b).right() - size::ICON - space::XS, b.top()), b.max) } else { Rect::NOTHING };
         let room = paint_swatch(ui, room, self.decor.swatch);
         let body_font = body.clone();
         let line_h = ui.fonts_mut(|f| f.row_height(&body)) + space::XXS;
@@ -414,7 +439,7 @@ impl<'a> TextEntry<'a> {
                 ui.painter().galley(pos2(x, b.center().y - g.size().y / 2.0), g, color(s.text_2));
             }
         }
-        r
+        (r, chevron_at)
     }
 }
 

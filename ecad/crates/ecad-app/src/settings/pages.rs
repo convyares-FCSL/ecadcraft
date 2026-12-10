@@ -805,7 +805,7 @@ fn project_section(t: &mut App, ui: &mut egui::Ui) {
     ecad_widgets::prim::SectionHeader::new(&mut open, tr!("settings.pages.project_sheet_and_numbering")).summary(&summary).name(PROJECT).show(ui);
     t.settings.pages.project_open = open;
     if open {
-        ui.set_max_width(900.0);
+        ui.set_max_width(ui.available_width().min(900.0));
         crate::settings::project::body(t, ui, crate::settings::sheets::Popout::Settings, crate::settings::sheets::Part::Settings);
     }
 }

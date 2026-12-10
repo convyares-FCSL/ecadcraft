@@ -42,7 +42,7 @@ impl SortVal {
     fn of(cell: &Cell, words: &Words) -> SortVal {
         match cell {
             Cell::Number(v, _) | Cell::Meter { value: v, .. } => SortVal::Num(*v),
-            Cell::Toggle(on) => SortVal::Num(f64::from(u8::from(*on))),
+            Cell::Toggle(on) | Cell::Check(on) => SortVal::Num(f64::from(u8::from(*on))),
             Cell::Empty => SortVal::Text(String::new()),
             c => SortVal::Text(c.text(words).into_owned()),
         }
@@ -207,6 +207,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
 
     pub fn chip_on(&self, chip: usize) -> bool {
         chip < 64 && self.chips_on & (1 << chip) != 0
+    }
+
+    /// Whether any chip is on.
+    pub fn any_chip(&self) -> bool {
+        self.chips_on != 0
+    }
+
+    /// How many rows pass chip `chip`, whatever else is filtered.
+    pub fn chip_count(&self, chip: usize) -> usize {
+        if chip >= 64 {
+            return 0;
+        }
+        self.entries.values().filter(|e| e.chips & (1 << chip) != 0).count()
+    }
+
+    /// How many rows the source has.
+    pub fn row_count(&self) -> usize {
+        self.entries.len()
     }
 
     /// The index of `key`'s row among the shown rows.

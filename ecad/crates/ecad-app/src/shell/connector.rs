@@ -88,7 +88,7 @@ pub(crate) fn section_of(label: &str) -> Option<usize> {
 impl App {
     /// Whether the connector maker shows: Device ▸ Connector runs in Draw.
     pub fn maker_shown(&self) -> bool {
-        self.shell.state.workspace == crate::shell::Workspace::Draw
+        self.shell.state.workspace.shows_page(self.shell.state.tab())
             && !self.shell.state.cad_chrome
             && self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("connector"))
     }

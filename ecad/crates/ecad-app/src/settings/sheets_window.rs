@@ -176,7 +176,7 @@ impl App {
     }
 
     /// The issued rows' release folders, read from disk now.
-    fn fill_folders(&mut self, r: &mut crate::settings::sheets::Revisions) {
+    pub(crate) fn fill_folders(&mut self, r: &mut crate::settings::sheets::Revisions) {
         if let Some(p) = self.project.clone() {
             let _ = p.read(&mut self.cad.session, |p, _| crate::history::release_dialog::fill_folders(&mut r.issued, p));
         }
@@ -208,11 +208,15 @@ impl App {
                     }
                 }
                 Some(crate::settings::sheets::Out::Open(rev)) => {
-                    if let Some(e) = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
+                    match self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
                         &ecad_engine::pages::commands::sheets::OpenrevisionParams { rev },
-                    ) && let Some(d) = &mut self.dialogs.revisions
-                    {
-                        d.error = Some(e);
+                    ) {
+                        Some(e) => {
+                            if let Some(d) = &mut self.dialogs.revisions {
+                                d.error = Some(e);
+                            }
+                        }
+                        None => self.show_opened_revision(),
                     }
                     self.refresh_panel();
                 }

@@ -1,6 +1,7 @@
-//! Project ▸ Wires: every wire, grouped by potential (or none, page,
-//! cable), as the one table over the wire report (`ReportModels::wire_table`). Number, from, to,
-//! colour, size, category, page and status are read from the drawing; ferrules and length belong
+//! Wiring ▸ Wires: every wire, grouped by potential (or page, cable, none), as the one table over
+//! the wire report (`ReportModels::wire_table`). Number, potential, from, to, colour (with its bar),
+//! size, category, page and status (a tick when fine) are read from the drawing, and Rating from
+//! the kept rating results; ferrules and length belong
 //! to the cable manager (not built yet), and show a dash. A provisional wire number
 //! is marked. Nothing here is set: a wire is changed on its page.
 //!
@@ -67,13 +68,14 @@ pub(crate) const FERRULES: ColumnId = ColumnId(6);
 pub(crate) const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
 pub const STATUS: ColumnId = ColumnId(9);
-/// Group columns, not shown.
+pub(crate) const RATING: ColumnId = ColumnId(10);
 pub const POTENTIAL: ColumnId = ColumnId(20);
+/// Group columns, not shown.
 pub const CABLE: ColumnId = ColumnId(21);
 pub(crate) const ON_PAGE: ColumnId = ColumnId(22);
 
-/// The grouping switch (None, Potential, Page, Cable).
-pub const GROUPS: [&str; 4] = ["None", "Potential", "Page", "Cable"];
+/// The grouping switch (Potential, Page, Cable, None).
+pub const GROUPS: [&str; 4] = ["Potential", "Page", "Cable", "None"];
 
 /// The status words.
 pub const OK: &str = "ok";
@@ -91,6 +93,12 @@ enum Shows {
     Placeholder(&'static str),
     /// The row's status.
     Status,
+    /// The wire report's colour, with its swatch.
+    Colour,
+    /// The wire report's cross-section, as a number with its unit.
+    Size,
+    /// What the wire may carry, from its rating.
+    Rating,
 }
 
 impl Shows {
@@ -100,6 +108,9 @@ impl Shows {
             Shows::Report(c) | Shows::Marked(c) => c.header(),
             Shows::Placeholder(t) => t,
             Shows::Status => tr!("cables.list.status"),
+            Shows::Colour => WireColumn::Colour.header(),
+            Shows::Size => WireColumn::CrossSection.header(),
+            Shows::Rating => tr!("cables.detail.rating"),
         }
     }
 
@@ -108,19 +119,21 @@ impl Shows {
         match self {
             Shows::Report(c) => From::Header(c.header()),
             Shows::Placeholder(_) => From::Placeholder,
-            Shows::Marked(_) | Shows::Status => From::Derived,
+            Shows::Marked(_) | Shows::Status | Shows::Colour | Shows::Size | Shows::Rating => From::Derived,
         }
     }
 }
 
 /// The Wires tab's columns, in order: each one's id, what it shows, its width and whether it sorts.
-const SHOWN: [(ColumnId, Shows, Width, bool); 10] = [
+const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (WIRE, Shows::Marked(WireColumn::WireNumber), Width::Initial(120.0), true),
-    (FROM, Shows::Report(WireColumn::From), Width::Initial(330.0), true),
-    (TO, Shows::Report(WireColumn::To), Width::Initial(330.0), true),
-    (COLOUR, Shows::Report(WireColumn::Colour), Width::Initial(110.0), true),
-    (SIZE, Shows::Report(WireColumn::CrossSection), Width::Initial(110.0), true),
+    (POTENTIAL, Shows::Report(WireColumn::Potential), Width::Initial(90.0), true),
+    (FROM, Shows::Report(WireColumn::From), Width::Initial(260.0), true),
+    (TO, Shows::Report(WireColumn::To), Width::Initial(260.0), true),
+    (COLOUR, Shows::Colour, Width::Initial(110.0), true),
+    (SIZE, Shows::Size, Width::Initial(110.0), true),
     (CATEGORY, Shows::Report(WireColumn::Category), Width::Initial(110.0), true),
+    (RATING, Shows::Rating, Width::Initial(90.0), true),
     (FERRULES, Shows::Placeholder("Ferrules"), Width::Initial(140.0), false),
     (LENGTH, Shows::Placeholder("Length"), Width::Initial(76.0), false),
     (PAGE, Shows::Report(WireColumn::Page), Width::Initial(76.0), true),
@@ -128,16 +141,10 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 10] = [
 ];
 
 /// The columns the grouping reads, not shown.
-const HIDDEN: [(ColumnId, Shows); 2] = [(POTENTIAL, Shows::Report(WireColumn::Potential)), (CABLE, Shows::Report(WireColumn::Cable))];
+const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
 
 pub fn columns() -> Vec<Column> {
-    SHOWN
-        .iter()
-        .map(|(id, shows, width, sorted)| {
-            let c = Column::read(id.0, shows.title(), *width);
-            if *sorted { c } else { c.unsorted() }
-        })
-        .collect()
+    SHOWN.iter().map(|(id, shows, width, _)| Column::read(id.0, shows.title(), *width)).collect()
 }
 
 /// The wire report as a table source.
@@ -183,13 +190,40 @@ impl ReportColumns for WiresSource {
             WIRE if self.provisional(k) => Cell::Provisional(self.rows.text(k, WireColumn::WireNumber.header())),
             WIRE => self.rows.cell(k, WireColumn::WireNumber.header()),
             ON_PAGE => Cell::Text(self.pages.get(k).cloned().unwrap_or_default()),
+            // The colour's bar, then its code; a value the report marks stays as the report gives it.
+            COLOUR => {
+                let code = self.rows.text(k, WireColumn::Colour.header());
+                match crate::workspace::detail::swatch(&code) {
+                    Some((solid, dashes)) => Cell::Colour(std::iter::once(solid).chain(dashes).collect(), code),
+                    None => self.rows.cell(k, WireColumn::Colour.header()),
+                }
+            }
+            SIZE => match self.rows.text(k, WireColumn::CrossSection.header()).trim().parse::<f64>() {
+                Ok(mm2) => Cell::Number(mm2, "mm\u{b2}"),
+                Err(_) => self.rows.cell(k, WireColumn::CrossSection.header()),
+            },
+            // What it may carry, in the tone of its worst rating row.
+            RATING => match self.rating(k).and_then(|r| r.iz.map(|iz| (iz, r.fails(), r.status().is_some()))) {
+                Some((iz, fails, issue)) => Cell::Badge(
+                    format!("{} A", ecad_model::geometry::units::number_text((iz * 10.0).round() / 10.0, "")),
+                    if fails {
+                        Tone::Error
+                    } else if issue {
+                        Tone::Warning
+                    } else {
+                        Tone::Ok
+                    },
+                ),
+                None => Cell::Empty,
+            },
             // The worst rating row in words.
             STATUS if let Some((w, fails)) = self.rating(k).and_then(|r| r.status().map(|w| (w, r.fails()))) => {
                 Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
             }
             STATUS if self.provisional(k) => Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional),
             STATUS if self.rows.flag(k).is_some() => Cell::Badge(CHECK.into(), Tone::Warning),
-            STATUS => Cell::Badge(OK.into(), Tone::Ok),
+            // Fine is a tick; anything else says what in words.
+            STATUS => Cell::Badge("\u{2713}".into(), Tone::Ok),
             _ => Cell::Empty,
         }
     }
@@ -233,7 +267,7 @@ impl Default for WiresView {
         let mut table = Table::new("ecad.lists.wires", "wires");
         table.toolbar = false;
         table.empty = tr!("reports.panel.no_wires_yet");
-        Self { source: WiresSource::default(), table, group: 1, gos: Vec::new(), own: Vec::new(), seen: None, copies: 0 }
+        Self { source: WiresSource::default(), table, group: 0, gos: Vec::new(), own: Vec::new(), seen: None, copies: 0 }
     }
 }
 
@@ -291,9 +325,9 @@ impl WiresView {
 
     fn apply_group(&mut self) {
         let by = match self.group {
-            1 => Some(POTENTIAL),
-            2 => Some(ON_PAGE),
-            3 => Some(CABLE),
+            0 => Some(POTENTIAL),
+            1 => Some(ON_PAGE),
+            2 => Some(CABLE),
             _ => None,
         };
         self.table.view.set_group(&self.source, by);

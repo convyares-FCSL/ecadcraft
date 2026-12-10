@@ -494,9 +494,15 @@ pub enum Chosen {
 /// on `button` and kept inside the window. `width` and `height` are its content's size.
 pub(crate) fn popover<R>(ui: &mut egui::Ui, id: &str, button: Rect, size: egui::Vec2, add: impl FnOnce(&mut egui::Ui, Rect) -> R) -> (R, Rect) {
     let screen = ui.ctx().content_rect();
-    let top =
-        (button.center().y - size.y / 2.0).clamp(screen.top() + size::TOP_BAR + space::XS, (screen.bottom() - size.y - space::XS).max(screen.top()));
-    let rect = Rect::from_min_size(pos2(button.right() + space::XS, top.round()), size);
+    // A ribbon button's popover opens under it; a strip button's beside it.
+    let rect = if button.top() < screen.top() + size::TITLE_BAR + size::RIBBON {
+        let left = button.left().min(screen.right() - size.x - space::XS).max(screen.left());
+        Rect::from_min_size(pos2(left.round(), (button.bottom() + space::XS).round()), size)
+    } else {
+        let top = (button.center().y - size.y / 2.0)
+            .clamp(screen.top() + size::TITLE_BAR + size::RIBBON + space::XS, (screen.bottom() - size.y - space::XS).max(screen.top()));
+        Rect::from_min_size(pos2(button.right() + space::XS, top.round()), size)
+    };
     let area =
         egui::Area::new(egui::Id::unique(("ecad.shell.popover", id))).order(egui::Order::Foreground).fixed_pos(rect.min).show(ui.ctx(), |ui| {
             let s = ecad_widgets::SHELL;

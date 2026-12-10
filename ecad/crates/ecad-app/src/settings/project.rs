@@ -36,7 +36,7 @@ const REMOVE_WIDTH: f32 = 30.0;
 /// Pages and sheets' two tabs.
 /// The tabs' element name: each tab is this, a dot, its words in lower case.
 pub(crate) const TABS_NAME: &str = "ecad.settings.pages.tabs";
-pub(crate) const TABS: [&str; 3] = ["Page types", "Text styles", "Potentials"];
+pub(crate) const TABS: [&str; 2] = ["Page types", "Text styles"];
 /// Said where a project is needed.
 pub(crate) const NO_PROJECT: &str = "No project is open.";
 /// Save and Cancel (the popouts' names).
@@ -63,10 +63,12 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let pages = t.panel.rows().len();
     // The project's list, read again only after a commit that could change it.
     let designation_rows = crate::settings::designations::rows(t, ui.ctx());
+    // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
     if let Some(a) = t.settings.adding.take() {
-        crate::settings::designations::start_adding(ui.ctx(), a);
+        t.open_structure(Some(a));
+        return;
     }
-    let mut designation_ask: crate::settings::designations::Ask = None;
+    let mut to_structure = false;
     let sheet = match t.shell.state.sheet {
         crate::canvas::Sheet::Paper => tr!("publish.paper"),
         crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
@@ -130,17 +132,12 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
             );
             ui.add_space(space::L);
-            card(
-                ui,
-                tr!("settings.project.people_and_approval"),
-                |_| {},
-                |ui| {
-                    later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
-                    later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
-                    later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
-                    later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
-                },
-            );
+            crate::settings::folding_card(ui, tr!("settings.project.people_and_approval"), tr!("settings.project.comes_later"), |ui| {
+                later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
+                later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
+                later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
+                later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
+            });
             ui.add_space(space::L);
             card(
                 ui,
@@ -160,11 +157,28 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
                     );
                     ui.add_space(space::S);
-                    designation_ask = crate::settings::designations::body(ui, &designation_rows, ro);
+                    // The lists themselves are in Devices \u{25b8} Structure: one place to edit them.
+                    let n = |a| designation_rows.entries(a).len();
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} \u{b7} {}",
+                            tr!("devices.structure.n_location", n = n(ecad_electrical::locations::designations::Aspect::Location) as u64),
+                            tr!("devices.structure.n_function", n = n(ecad_electrical::locations::designations::Aspect::Function) as u64)
+                        ))
+                        .small()
+                        .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+                    );
+                    if ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.open_devices_structure")).small()).clicked() {
+                        to_structure = true;
+                    }
                 },
             );
         });
     });
+    if to_structure {
+        t.open_structure(None);
+        return;
+    }
     let title = d.fields.get("title").cloned().unwrap_or_default();
     let number = d.fields.get("drawing_number").cloned().unwrap_or_default();
     let function = d.fields.get("function").cloned().unwrap_or_default();
@@ -265,14 +279,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         });
     });
     if revisions {
-        t.open_revisions();
+        // The revisions are Publish's own tab now.
+        t.open_revisions_tab();
     }
     if let Some(o) = out {
         t.project_props_out(o);
-    }
-    // The card's edits are immediate commands.
-    if let Some(cmd) = designation_ask {
-        let _ = t.run_line(&cmd);
     }
 }
 
@@ -330,35 +341,20 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
 /// numbering, wires) on its first tab, the text styles on the second, the potentials on the third.
 pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
     use crate::settings::Section;
-    let now = match t.settings.section {
-        Section::TextStyles => 1,
-        Section::Potentials => 2,
-        _ => 0,
-    };
+    // The potentials are Wiring's now: asked for here, the first tab shows.
+    let now = usize::from(t.settings.section == Section::TextStyles);
     let mut i = now;
     ecad_widgets::prim::Segmented::new(&mut i, &TABS.map(crate::text::label)).name(TABS_NAME).show(ui);
     if i != now {
-        t.settings.section = [Section::Pages, Section::TextStyles, Section::Potentials].get(i).copied().unwrap_or(Section::Pages);
+        t.settings.section = [Section::Pages, Section::TextStyles].get(i).copied().unwrap_or(Section::Pages);
     }
     ui.add_space(space::M);
-    match i {
-        // The page type table; the sheet and numbering rows are folded under it.
-        0 => {
-            crate::settings::pages::show(t, ui);
-            return;
-        }
-        2 => {
-            if !t.project_open() {
-                ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
-                return;
-            }
-            ui.set_max_width(900.0);
-            egui::ScrollArea::vertical().id_salt("settings.potentials.scroll").auto_shrink([false, false]).show(ui, |ui| t.potentials_section(ui));
-            return;
-        }
-        _ => {}
+    // The page type table; the sheet and numbering rows are folded under it.
+    if i == 0 {
+        crate::settings::pages::show(t, ui);
+        return;
     }
-    ui.set_max_width(900.0);
+    ui.set_max_width(ui.available_width().min(900.0));
     ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
     ui.add_space(space::S);
     body(t, ui, Popout::Settings, Part::Text);

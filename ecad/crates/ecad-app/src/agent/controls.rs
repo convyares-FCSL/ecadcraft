@@ -51,6 +51,8 @@ pub const AGENT_THIS_RUN: &str = "Set by --control: changes hold for this run.";
 /// Visible labels (and accessible names) of the session's buttons.
 pub const PAUSE: &str = "Pause writes";
 pub const RESUME: &str = "Resume";
+/// The Agent panel's Stop (it disconnects the agent; its hover says so).
+pub const STOP: &str = "Stop";
 pub const DISCONNECT: &str = "Disconnect";
 pub const OPEN_PANEL: &str = "Open the Agent panel";
 pub const SETTINGS: &str = "Agent access settings";

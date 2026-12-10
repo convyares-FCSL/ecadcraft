@@ -146,10 +146,10 @@ impl crate::shell::app::App {
         let at = match self.shell.slots {
             Some(sl) => {
                 let m = ecad_widgets::tokens::wheel::OUTER_RADIUS + ecad_widgets::tokens::space::XXL;
-                let (x0, x1) = (sl.top_bar.left() + m, (sl.top_bar.right() - m).max(sl.top_bar.left() + m));
+                let (x0, x1) = (sl.ribbon.left() + m, (sl.ribbon.right() - m).max(sl.ribbon.left() + m));
                 let (y0, y1) = (
-                    sl.top_bar.bottom() + m + ecad_widgets::tokens::space::XXL,
-                    (sl.status.top() - m - 2.0 * ecad_widgets::tokens::space::XXL).max(sl.top_bar.bottom() + m),
+                    sl.ribbon.bottom() + m + ecad_widgets::tokens::space::XXL,
+                    (sl.status.top() - m - 2.0 * ecad_widgets::tokens::space::XXL).max(sl.ribbon.bottom() + m),
                 );
                 egui::pos2(at.x.clamp(x0, x1), at.y.clamp(y0.min(y1), y1))
             }
@@ -358,13 +358,12 @@ impl crate::shell::app::App {
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
             App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcRacks => {
-                self.set_workspace(Workspace::Lists);
-                self.shell.lists = match app {
+                self.show_list(match app {
                     App::DeviceRow => ListsView::Devices,
                     App::TerminalStripRow => ListsView::TerminalBlocks,
                     App::PlcRacks => ListsView::Plc,
                     _ => ListsView::Reports,
-                };
+                });
             }
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,

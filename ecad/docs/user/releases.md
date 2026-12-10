@@ -8,9 +8,20 @@ can send, with the PDF book and every list stamped with that revision.
 Revisions are issued on main only (see [history.md](history.md)), and the project must have been
 saved once: `Save the project first, so the revision is kept with it and the folder has a place.`
 
+## Publish ▸ Revisions
+
+**Publish ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
+then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
+to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
+shows the picked revision: Identity, People, the project's own revision columns, and where it was
+released to. Settings ▸ Project info ▸ **Revisions…** and the Output ribbon's **Revisions** come here.
+
+The ribbon: **Release** (below), **Issue** (it opens the Revisions window, which asks first), **Reopen**
+and **Open folder** for the picked issued revision, **History**, and **Compare** greyed.
+
 ## The Revisions window
 
-Project menu (the project name at the top left) ▸ **Revisions**. The table lists every issued
+**Issue** in Publish ▸ Revisions opens it. The table lists every issued
 revision (Rev, Date, Description, Drawn, Checked, Approved, **Folder**) and the pending one, whose
 fields you fill in place. Rev, Description and Drawn are needed: until they are filled, the issue
 buttons say `Fill in Rev, Description and Drawn first.`
@@ -19,8 +30,8 @@ buttons say `Fill in Rev, Description and Drawn first.`
   read-only.` **Issue** issues it as one step; the title block's revision box shows `B` and the
   revision list gains a row.
 - **Release Rev B…** checks, issues and writes the release folder (below).
-- **Reopen** on an issued row opens that revision read-only: a bar names it with **Back to
-  current**, and the Book shows its pages as previews.
+- **Reopen** on an issued row opens that revision read-only and shows its pages in Draw: the bottom bar
+  names it, in every workspace, with **Back to current**, and the Book shows its pages as previews.
 - An issued row's **Folder** cell has **Open** (the folder in the file manager) or **Write…** (write
   its folder again, below).
 
@@ -45,7 +56,7 @@ Typed: `projectprops {"revision_pending":"draft"}`,
 
 ## Release
 
-Open the Release dialog from **Publish ▸ Release Rev B…** (foot of the left column), the History
+Open the Release dialog from **Publish ▸ Revisions ▸ Release** in the ribbon, the History
 panel's **Release B…**, or the Revisions window's **Release Rev B…**. The dialog `RELEASE REV B`
 shows:
 

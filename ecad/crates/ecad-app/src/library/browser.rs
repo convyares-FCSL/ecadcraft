@@ -32,15 +32,12 @@ const TILE_TEXT_INSET: f32 = 10.0;
 const TILE_TEXT_H: f32 = 36.0;
 /// The preview's height in the details.
 const PREVIEW_H: f32 = 170.0;
-/// A swatch row's width.
-const SWATCH_W: f32 = 100.0;
 
 /// Element names.
 pub(crate) const BROWSER: &str = "library.browser";
 pub const NEW: &str = "library.browser.new";
 pub const SEARCH: &str = "library.browser.search";
 pub const PLACE: &str = "library.browser.place";
-pub(crate) const EDIT: &str = "library.browser.edit";
 pub(crate) const RESUME: &str = "library.browser.resume";
 pub(crate) const FORGET: &str = "library.browser.forget";
 pub const PLACED_NEXT: &str = "library.browser.placed-next";
@@ -53,9 +50,10 @@ pub(crate) const TREE_W: f32 = 236.0;
 /// A tile's size.
 pub const TILE_W: f32 = 164.0;
 pub const TILE_H: f32 = 150.0;
-/// The tab row's and the filter row's heights.
-pub(crate) const TABS_H: f32 = 44.0;
+/// The filter row's height.
 pub(crate) const FILTERS_H: f32 = 40.0;
+/// The search field's width in the filter row.
+const SEARCH_W: f32 = 280.0;
 
 /// The Library's tabs. Only Symbols has data today.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -450,34 +448,9 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let mut acts = Vec::new();
     ui.painter().rect_filled(main, 0.0, c32(s.bg));
 
-    // The tab row: the tabs, the search, Open an .ecadlib and New symbol.
-    let head = Rect::from_min_size(main.min, vec2(main.width(), TABS_H));
-    ui.painter().rect_filled(head, 0.0, c32(s.panel));
-    ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
+    // No row of its own tabs: the ribbon's tabs are the Library's, and New symbol is the ribbon's.
+    let head = Rect::from_min_size(main.min, vec2(main.width(), 0.0));
     let total = list.entries.len();
-    ui.scope_builder(egui::UiBuilder::new().max_rect(head.shrink2(vec2(space::M, space::S))), |ui| {
-        ui.horizontal_centered(|ui| {
-            tabs(ui, b, list);
-            ui.add_space(space::M);
-            let f = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
-                .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
-                .width(420.0)
-                .show(ui);
-            let _ = f;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let n = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.new_symbol")).kind(ecad_widgets::prim::Kind::Primary).small());
-                n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(NEW)));
-                if n.clicked() {
-                    acts.push(Act::New);
-                }
-                ui.add(
-                    ecad_widgets::prim::Button::new(tr!("library.browser.open_an_ecadlib"))
-                        .small()
-                        .disabled(tr!("library.browser.shared_libraries_come_later")),
-                );
-            });
-        });
-    });
 
     if b.tab != LibraryTab::Symbols {
         let body = Rect::from_min_max(pos2(main.left(), head.bottom()), main.max);
@@ -501,6 +474,11 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     ui.scope_builder(egui::UiBuilder::new().max_rect(filters.shrink2(vec2(space::M, space::XS))), |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
+            ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
+                .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
+                .width(SEARCH_W)
+                .show(ui);
+            ui.add_space(space::M);
             filter_label(ui, tr!("library.browser.poles"));
             chip(ui, tr!("library.browser.any"), true, false, later);
             for n in ["1", "2", "3", "4"] {
@@ -741,7 +719,7 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
 }
 
 /// The selected symbol in the right panel.
-pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, page: Option<&str>) -> Vec<Act> {
+pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
     let Some(e) = b.selected.and_then(|t| list.get(t)) else {
@@ -757,35 +735,30 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     }
     ui.add_space(space::M);
     ui.label(egui::RichText::new(&e.name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
-    ui.horizontal_wrapped(|ui| {
-        let (pill, rest) = match e.tile {
-            Tile::Builtin(_) => (tr!("library.browser.iec_built_in"), tr!("library.browser.read_only_editing_makes_a_project")),
-            Tile::Project(_) => ("project", ""),
-            Tile::Draft(_) => ("draft", tr!("library.browser.not_saved")),
-        };
-        ecad_widgets::prim::pill(ui, pill, ecad_widgets::prim::Tone::Neutral);
-        if !rest.is_empty() {
-            ui.label(egui::RichText::new(rest).small().color(c32(s.text_2)));
-        }
-    });
-    if let Some(f) = &e.from {
-        ui.label(egui::RichText::new(tr!("library.browser.project_f", f = f.to_string())).small().color(c32(s.text_2)));
+    // What kind of thing it is, then where it comes from, as on every Properties panel.
+    let source = match e.tile {
+        Tile::Builtin(_) => tr!("library.browser.iec_built_in"),
+        Tile::Project(_) => tr!("library.browser.this_project"),
+        Tile::Draft(_) => tr!("library.browser.not_saved"),
+    };
+    let from = e.from.as_ref().map(|f| tr!("library.browser.project_f", f = f.to_string()).to_string()).unwrap_or_default();
+    let kind = crate::workspace::detail::kind_line(tr!("commands.actions.symbol"), &[source, &from]);
+    ui.label(egui::RichText::new(kind).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_2)));
+    if matches!(e.tile, Tile::Builtin(_)) {
+        ui.label(
+            egui::RichText::new(tr!("library.browser.read_only_editing_makes_a_project")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)),
+        );
     }
     ui.add_space(space::M);
-    let fold = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-        egui::CollapsingHeader::new(egui::RichText::new(title).strong().color(c32(s.text)))
-            .id_salt(("library.details", title))
-            .default_open(true)
-            .show(ui, add);
+    // Sections fold like the other panels' (the same head).
+    let fold = |ui: &mut egui::Ui, title: &str, hint: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+        if crate::workspace::detail::section_head(ui, egui::Id::unique(("library.details", title)), title, hint) {
+            add(ui);
+        }
+        ui.add_space(space::S);
     };
-    let kv = |ui: &mut egui::Ui, k: &str, v: &str| {
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(SWATCH_W, CHIP_H), Sense::hover());
-            ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, k, bar::font(ui, ui_type::SMALL), c32(s.text_2));
-            ui.label(egui::RichText::new(v).color(c32(s.text)));
-        });
-    };
-    fold(ui, tr!("library.browser.about_this_symbol"), &mut |ui| {
+    let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
+    fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
         let category = match (e.tile, e.family) {
             (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| x.1).to_string(),
             (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
@@ -810,7 +783,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     });
     if !matches!(e.tile, Tile::Draft(_)) {
         let n = e.placed;
-        fold(ui, &tr!("library.browser.used_n_time_in_this_project", n = n as u64), &mut |ui| {
+        fold(ui, tr!("library.browser.used_in_this_project"), &n.to_string(), &mut |ui| {
             if n == 0 {
                 ui.label(egui::RichText::new(tr!("library.browser.not_placed_yet")).small().color(c32(s.text_3)));
             } else {
@@ -819,8 +792,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         });
     }
     ui.add_space(space::M);
-    ui.horizontal(|ui| match e.tile {
-        Tile::Draft(n) => {
+    ui.horizontal(|ui| {
+        // Place and Edit are in the ribbon; a draft is resumed or discarded here.
+        if let Tile::Draft(n) = e.tile {
             let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.resume")).kind(ecad_widgets::prim::Kind::Primary).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RESUME));
             if r.clicked() {
@@ -832,24 +806,6 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
                 acts.push(Act::Forget(n));
             }
         }
-        t => {
-            let words = page.map_or_else(|| tr!("library.browser.place").to_string(), |p| tr!("library.browser.place_on_page_p", p = p.to_string()));
-            let r = ui.add(ecad_widgets::prim::Button::new(&words).kind(ecad_widgets::prim::Kind::Primary).small());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACE));
-            if r.clicked() {
-                acts.push(Act::Place(t));
-            }
-            let label = if matches!(t, Tile::Builtin(_)) { tr!("library.browser.edit_a_copy") } else { tr!("commands.actions.edit_symbol") };
-            let r = ui.add(ecad_widgets::prim::Button::new(label).small());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EDIT));
-            if r.clicked() {
-                acts.push(Act::Edit(t));
-            }
-        }
     });
-    if !matches!(e.tile, Tile::Draft(_)) {
-        ui.label(egui::RichText::new(tr!("library.browser.place_switches_to_draw_with_this")).small().color(c32(s.text_3)));
-    }
-    let _ = writable;
     acts
 }

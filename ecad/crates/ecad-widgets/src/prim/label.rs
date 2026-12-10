@@ -50,28 +50,83 @@ pub fn badge(ui: &mut Ui, text: impl ToString, tone: Tone) -> Response {
 
 /// A key or chord in key caps: `"Ctrl+K"` draws two caps. Its accessible label is the text.
 pub fn keycap(ui: &mut Ui, keys: &str) -> Response {
-    let s = crate::SHELL;
+    let w = keycap_width(ui, keys, KeycapSize::Regular);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, small_height()), Sense::hover());
+    accessible(&response, || WidgetInfo::labeled(Role::Label, true, keys), None);
+    if ui.is_rect_visible(rect) {
+        paint_keycap(ui, rect.min, keys, KeycapSize::Regular);
+    }
+    response
+}
+
+/// A key cap's size: in a row of text ([`keycap`]), or the mini cap at a ribbon button's icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeycapSize {
+    Regular,
+    Mini,
+}
+
+impl KeycapSize {
+    fn height(self) -> f32 {
+        match self {
+            KeycapSize::Regular => small_height(),
+            KeycapSize::Mini => MINI_KEYCAP,
+        }
+    }
+
+    fn style(self) -> crate::tokens::ui_type::TypeStyle {
+        match self {
+            KeycapSize::Regular => ui_type::CAPTION,
+            KeycapSize::Mini => MINI_KEYCAP_TYPE,
+        }
+    }
+
+    fn pad(self) -> f32 {
+        match self {
+            KeycapSize::Regular => space::S,
+            KeycapSize::Mini => space::XXS,
+        }
+    }
+}
+
+/// The mini key cap's height and letters.
+const MINI_KEYCAP: f32 = 13.0;
+const MINI_KEYCAP_TYPE: crate::tokens::ui_type::TypeStyle = crate::tokens::ui_type::TypeStyle { size: 9.0, line: 11.0, weight: 600 };
+
+/// The keys of a shortcut, `Ctrl+K` as two caps.
+fn keycap_parts(keys: &str) -> Vec<&str> {
     let mut parts: Vec<&str> = keys.split('+').filter(|k| !k.is_empty()).collect();
     if keys.ends_with("++") || keys == "+" {
         parts.push("+");
     }
-    let galleys: Vec<_> = parts.iter().map(|k| galley(ui, k, ui_type::CAPTION)).collect();
-    let h = small_height();
-    let widths: Vec<f32> = galleys.iter().map(|g| (g.size().x + 2.0 * space::S).max(h)).collect();
-    let total = widths.iter().sum::<f32>() + space::XXS * (widths.len().saturating_sub(1)) as f32;
-    let (rect, response) = ui.allocate_exact_size(vec2(total, h), Sense::hover());
-    accessible(&response, || WidgetInfo::labeled(Role::Label, true, keys), None);
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        let mut x = rect.left();
-        for (g, w) in galleys.into_iter().zip(widths) {
-            let cap = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(w, h));
-            p.rect(cap, corner(radius::KEYCAP), color(s.raised), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)), StrokeKind::Inside);
-            p.galley(cap.center() - g.size() / 2.0, g, color(s.text_2));
-            x += w + space::XXS;
-        }
+    parts
+}
+
+/// The width of `keys`' caps.
+pub fn keycap_width(ui: &Ui, keys: &str, size: KeycapSize) -> f32 {
+    let h = size.height();
+    let widths: Vec<f32> = keycap_parts(keys).iter().map(|k| (galley(ui, k, size.style()).size().x + 2.0 * size.pad()).max(h)).collect();
+    widths.iter().sum::<f32>() + space::XXS * (widths.len().saturating_sub(1)) as f32
+}
+
+/// Paint `keys`' caps from `at` (their top left); returns their rect. For a cap drawn on another
+/// control (a ribbon button's key), which names its key itself.
+pub fn paint_keycap(ui: &Ui, at: egui::Pos2, keys: &str, size: KeycapSize) -> Rect {
+    let s = crate::SHELL;
+    let h = size.height();
+    let p = ui.painter();
+    let mut x = at.x;
+    for k in keycap_parts(keys) {
+        let g = galley(ui, k, size.style());
+        let w = (g.size().x + 2.0 * size.pad()).max(h);
+        let cap = Rect::from_min_size(egui::pos2(x, at.y), vec2(w, h));
+        // Outlined on the window's ground, the letter quiet: a hint beside the label, not a control.
+        p.rect(cap, corner(radius::KEYCAP), color(s.bg), Stroke::new(line::HAIRLINE_PX, color(s.line_strong)), StrokeKind::Inside);
+        // Centred on the letter's ink, not its line box (which holds room for descenders).
+        p.galley(cap.center() - g.mesh_bounds.center().to_vec2(), g, color(s.text_3));
+        x += w + space::XXS;
     }
-    response
+    Rect::from_min_max(at, egui::pos2(x - space::XXS, at.y + h))
 }
 
 /// What a chip reports.

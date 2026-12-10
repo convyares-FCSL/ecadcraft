@@ -126,8 +126,7 @@ fn the_coil_table_the_contact_texts_properties_and_checks() {
     crate::pages::project_panel::click(&mut h, panel::CHECKS_TAB);
     // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
     let row = rows.iter().find(|r| r.check.kind == ecad_electrical::checks::Kind::TooManyContacts).expect("the too-many-contacts row").clone();

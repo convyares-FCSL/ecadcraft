@@ -255,8 +255,15 @@ impl ReportModels {
     }
 
     /// The From and To of core `i` of cable row `r` (a core chain runs from its
-    /// first member's outer end to its last member's), in reference style `style`.
+    /// first member's outer end to its last member's), in reference style `style`: the other way round when
+    /// the cable's cabinet end is its wires' end B.
     pub fn chain_ends(&self, r: &CableRow, i: usize, style: ecad_model::ReferenceStyle) -> (Option<String>, Option<String>) {
+        let [from, to] = r.cabinet_end.order(<[Option<String>; 2]>::from(self.wire_ends(r, i, style)));
+        (from, to)
+    }
+
+    /// The ends of core `i` of cable row `r` from its wires' end A to end B ([`ReportModels::chain_ends`]).
+    fn wire_ends(&self, r: &CableRow, i: usize, style: ecad_model::ReferenceStyle) -> (Option<String>, Option<String>) {
         let w = r.members.get(i).and_then(|w| self.wires.get(w));
         let tail = r.tails.get(i).filter(|t| Some(**t) != r.members.get(i).copied()).and_then(|t| self.wires.get(t));
         match (w, tail) {

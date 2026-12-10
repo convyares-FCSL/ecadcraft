@@ -1,7 +1,7 @@
 //! Headless in the app: Settings ▸ Agent access (the switch, status, port, Remember, the two cards
 //! and their arrow keys), the settings file, `--control` holding changes for this run, the top-bar
 //! icon opening and closing the Agent panel, the panel's own controls in every state (the switch,
-//! the port, the cards, Pause writes, Resume, Disconnect) and Undo session with and without the
+//! what an agent may do, Pause writes, Resume, Stop) and Undo session with and without the
 //! person's steps on top, by element name.
 
 use ecad_app::agent::controls as ac;
@@ -48,6 +48,11 @@ fn panel_app_with(settings: &std::path::Path) -> H {
     h.state_mut().shell.settings_open = false;
     h.run_steps(2);
     h
+}
+
+/// The Agent panel's "An agent may" choice named `words`.
+fn may_choice(words: &str) -> String {
+    format!("{}.{}", ecad_app::agent::panel::MAY, words.to_lowercase())
 }
 
 /// A card's accessible label: its title and its line.
@@ -169,7 +174,7 @@ fn control_flag_holds_changes_for_this_run() {
 }
 
 /// The top-bar icon opens and closes the Agent panel, with access off too: the panel then shows
-/// the switch, the port and the cards, all of them editable.
+/// the switch and what an agent may do, both editable, and a link to the port in Settings.
 #[test]
 fn the_icon_opens_and_closes_the_panel_with_its_controls_editable_while_off() {
     let d = dir("icon");
@@ -178,15 +183,17 @@ fn the_icon_opens_and_closes_the_panel_with_its_controls_editable_while_off() {
     click_icon(&mut h);
     assert!(h.state().agent_panel_open(), "one click opens the panel");
     assert!(h.query_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).is_some_and(|n| !n.accesskit_node().is_disabled()));
-    assert!(h.query_by_role_and_label(Role::TextInput, ac::AGENT_PORT).is_some_and(|n| !n.accesskit_node().is_disabled()));
-    assert!(h.query_by_role_and_label(Role::RadioGroup, ac::AGENT_MODE).is_some());
+    for may in [READ.0, WRITE.0] {
+        assert!(h.query_by_role_and_label(Role::RadioButton, &may_choice(may)).is_some_and(|n| !n.accesskit_node().is_disabled()), "{may}");
+    }
+    assert!(h.query_by_role_and_label(Role::Link, ac::SETTINGS).is_some(), "the port is in Settings, a link away");
     assert!(h.query_by_label(ecad_app::agent::panel::NO_AGENT_OFF).is_some(), "how to start, not empty space");
     assert!(ecad_app::agent::panel::NO_AGENT_OFF.contains("ecad-mcp --connect"), "it names the server to start");
     assert!(h.query_by_role_and_label(Role::Link, ecad_app::agent::panel::HOW_TO).is_some(), "and the guide's link");
     let port = crate::common::free_port();
     type_port(&mut h, port);
     assert_eq!(access::load(&Settings::at(&d)).preference.port, port, "the port is saved while off");
-    click(&mut h, &card(WRITE.0, WRITE.1));
+    click(&mut h, &may_choice(WRITE.0));
     click(&mut h, ac::AGENT_SWITCH);
     assert_eq!(h.state().agent.pref, Preference { mode: Mode::Write, port });
     assert!(h.state().agent_panel_open(), "the panel stays open as access turns on");
@@ -205,9 +212,9 @@ fn the_switch_turns_access_off_with_an_agent_connected() {
     a.exec(&mut h, "wire", wire(0.0));
     h.state_mut().set_agent_panel(true);
     h.run_steps(2);
-    // Port and mode stay editable while connected.
-    assert!(!h.get_by_label(&card(READ.0, READ.1)).accesskit_node().is_disabled());
-    assert!(!h.get_by_role_and_label(Role::TextInput, ac::AGENT_PORT).accesskit_node().is_disabled());
+    // What an agent may do stays editable while connected; the port is in Settings, a link away.
+    assert!(!control(&h, &may_choice(READ.0)).accesskit_node().is_disabled());
+    assert!(h.query_by_role_and_label(Role::Link, ac::SETTINGS).is_some());
     click(&mut h, ac::AGENT_SWITCH);
     assert_eq!(h.state().agent.state(), AgentState::Off);
     assert!(h.state().agent_view().is_some_and(|v| !v.live()), "the session ended, its record kept");
@@ -249,7 +256,7 @@ fn the_panel_pauses_resumes_and_disconnects() {
     click(&mut h, ac::RESUME);
     assert!(!h.state().agent.paused, "resumed");
     a.exec(&mut h, "wire", wire(5.0));
-    click(&mut h, ac::DISCONNECT);
+    click(&mut h, ac::STOP);
     assert!(h.state().agent_view().is_some_and(|v| !v.live()), "finished, kept");
     assert_eq!(a.exec_refused(&mut h, "wire", wire(10.0)), agent::DISCONNECTED);
     h.state_mut().agent_run_session(SessionDo::Dismiss, None);
@@ -359,11 +366,14 @@ fn the_switches_words_are_never_cut() {
         let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
         h.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), font, eframe::egui::Color32::WHITE).size().x)
     };
+    // Every such words node (Settings' section list names Agent access too).
     for words in [sa::AGENT_REMEMBER, ac::AGENT_SWITCH] {
-        let n = h.get_by_role_and_label(Role::Label, words);
-        let r = n.rect();
-        assert!(r.width() + 0.5 >= width(words), "{words}: {} for {}", r.width(), width(words));
-        assert!(r.right() <= 1400.0, "{words} inside the window");
+        let nodes: Vec<_> = h.query_all_by_role_and_label(Role::Label, words).map(|n| n.rect()).collect();
+        assert!(!nodes.is_empty(), "{words}");
+        for r in nodes {
+            assert!(r.width() + 0.5 >= width(words), "{words}: {} for {}", r.width(), width(words));
+            assert!(r.right() <= 1400.0, "{words} inside the window");
+        }
     }
     let _ = std::fs::remove_dir_all(&d);
     // A long label in a narrow column wraps instead of being cut.

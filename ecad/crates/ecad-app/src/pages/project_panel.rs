@@ -649,21 +649,7 @@ impl ProjectPanel {
             let r = shown.response.rect;
             ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, t.accent);
         }
-        // The revision opened read-only: its bar and Back to current.
-        if let Some(bar) = self.revision.clone() {
-            let shown = egui::Frame::NONE.fill(t.chrome_dark).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::Label::new(RichText::new(&bar).small().strong()).wrap())
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.project.revision"));
-                    if ui.small_button(crate::text::label(BACK_TO_CURRENT)).clicked() {
-                        out.push(Action::BackToCurrent);
-                    }
-                });
-            });
-            // `ecad.revision-bar`: a 3 px accent bar on its left.
-            let r = shown.response.rect;
-            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, t.accent);
-        }
+        // The revision opened read-only is said in the bottom bar, with Back to current, in every workspace.
         // Writes are off while an issued revision is open read-only.
         let writable = writable && self.revision.is_none();
         match self.tab {

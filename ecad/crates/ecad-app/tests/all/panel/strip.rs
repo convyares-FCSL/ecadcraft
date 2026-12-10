@@ -40,21 +40,29 @@ fn running(h: &H) -> Option<String> {
 }
 
 #[test]
-fn a_panel_layout_page_has_its_own_strip_and_a_flyout_item_starts_its_tool() {
+fn a_panel_layout_page_opens_in_panels_with_its_tools_and_a_listed_item_starts_its_tool() {
     let mut h = shell();
-    assert_eq!((h.query_by_label("Wire (W)").is_some(), h.query_by_label("Rail group").is_some()), (true, false), "a schematic page's set");
+    assert_eq!((h.query_by_label("Wire (W)").is_some(), h.query_by_label("Rail (I)").is_some()), (true, false), "a schematic page's set");
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
     run(&mut h, "newpage", json!({"location": "+CP1"}));
     let d = doc(&mut h);
     assert!(d.pages().values().any(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })));
-    for g in ["Select (V)", "Draw (D)", "Text (T)", "Panel device group", "Rail group", "Trunking group", "Cut-out group", "Dimension group"] {
+    h.run_steps(3);
+    // The page decides the workspace: a panel layout page is shown in Panels ▸ Layout.
+    let s = h.state().shell_state();
+    assert_eq!((s.workspace, s.tab()), (ecad_app::shell::Workspace::Panels, ecad_app::shell::Tab::Layout));
+    for g in ["Rail (I)", "Trunking (U)", "Cut-out (O)", "Dimension (J)", "From list", "By tag", "Text (T)"] {
         assert!(h.query_by_label(g).is_some(), "{g} on a panel layout page");
     }
-    for g in ["Wire (W)", "Cable (C)", "Terminal group", "PLC group", "Location group"] {
+    for g in ["Wire (W)", "Cable (C)", "Terminal (N)", "PLC card", "Location (L)"] {
         assert!(h.query_by_label(g).is_none(), "{g} is not");
     }
-    h.get_by_label("Rail group").hover();
+    let mount = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Panels, ecad_app::shell::Tab::Layout, Default::default())
+        .iter()
+        .find(|g| g.caption == "Mount")
+        .unwrap();
+    h.get_by_label(&ecad_app::shell::ribbon::group_name(mount)).click();
     h.run_steps(3);
     h.get_by_label("TS35 \u{d7} 15").click();
     h.run_steps(3);

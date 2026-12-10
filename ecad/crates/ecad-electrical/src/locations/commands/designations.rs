@@ -3,6 +3,8 @@
 //! the document (and the use index, [`Uses`], caught up by the caller) and returns the ops to
 //! commit and what to report. The commands are generic ([`crate::commands::run`]).
 
+use std::collections::BTreeMap;
+
 use ecad_model::{Document, IdAllocator, ListDescription, ObjectRef, Op};
 
 use crate::locations::designations::{self, Aspect, Entry, Uses};
@@ -304,7 +306,8 @@ pub struct DesignationRow {
     pub overrides: usize,
     /// How many location boxes have it.
     pub boxes: usize,
-    /// How many pages have it.
+    /// How many pages are in it: a page that names it, and one that takes it from its enclosure (a
+    /// layout page) or from the project default.
     pub pages: usize,
     /// Whether it is the project default.
     pub default: bool,
@@ -352,10 +355,17 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
     let mut out = DesignationsReply::default();
     for a in Aspect::ALL.into_iter().filter(|a| only.is_none_or(|o| o == *a)) {
         let default = designations::default_key(doc.project(), a);
+        let mut pages: BTreeMap<String, usize> = BTreeMap::new();
+        for p in doc.pages().keys() {
+            if let Some(k) = designations::inherited_key(doc, *p, a) {
+                *pages.entry(k).or_default() += 1;
+            }
+        }
         let entries = designations::entries(doc, a)
             .into_iter()
             .map(|e| {
                 let c = uses.counts(a, &e.key);
+                let in_it = pages.get(&e.key).copied().unwrap_or(0);
                 DesignationRow {
                     default: default.as_ref() == Some(&e.key),
                     key: e.key,
@@ -364,7 +374,7 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
                     devices: c.devices,
                     overrides: c.overrides,
                     boxes: c.boxes,
-                    pages: c.pages,
+                    pages: in_it,
                     unused: c.unused(),
                     uses: c.words(),
                 }

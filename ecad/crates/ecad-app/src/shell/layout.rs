@@ -1,28 +1,28 @@
 //! The shell's layout: pure arithmetic from the window's rect and the [`ShellState`] to the rect of every
 //! slot. No egui context, so every size rule is a plain unit test.
 //!
-//! One bar at each edge: the top bar (40 px) and the bottom bar (32 px). Between them, in Draw:
-//! the tool strip (56 px) at the left edge, the panel slot beside it while a panel is open (Book
-//! and Devices 248 px, History 280 px), the canvas, and its mirror at the right: the inspector's
-//! permanent 56 px rail at the right edge, with the inspector (320 px) beside it while open. A
-//! pinned panel docks and the canvas moves over for it; an unpinned one floats over the canvas. Project, Library and Publish have no strip and no panel slot; their
-//! inspector is 340 px open. Nothing sits between the top bar and the main view: the agent's status
-//! is the top bar's agent icon and the right rail's Agent panel.
+//! At the top, the title bar (34 px) and under it the ribbon with the workspace tile at its left
+//! (100 px in two rows; 64 px in one row, in a window under [`TWO_ROW_MIN_H`] tall or when Preferences
+//! ▸ Layout asks for one row). The bottom bar is one line (36 px) floating 10 px in from the window's
+//! edges. The inspector's tabs float at the top right under the ribbon, and Properties (320 px) opens
+//! under them.
 //!
-//! The symbol builder (Library) has a strip too, and a 380 px right panel. Its review
+//! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and Properties
+//! to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
+//! where Fit puts the sheet. The open left card (Browser, Devices or History) floats over the canvas at the
+//! left, which never moves for it. The table workspaces, Library and Publish keep clear of the bars and keep a
+//! column for the inspector (340 px) or their own right column; they have no panel slot.
+
+//! The symbol builder (Library) has a tool strip at the left edge, and a 380 px right panel. Its review
 //! ("Before saving") and Compare take a drawer under the canvas while one is shown; there is no
 //! drawer otherwise (Checks are the inspector's tab).
 
 use ecad_widgets::tokens::size;
-use eframe::egui::{Rect, pos2, vec2};
+use eframe::egui::{Pos2, Rect, pos2, vec2};
 
-use crate::shell::state::{LeftTab, ShellState, Workspace};
+use crate::shell::cards::{BarPlace, Card, CardPlaces, CardSize, Column, Drop, drop_at};
+use crate::shell::state::{ShellState, Workspace};
 
-/// The panel slot's default width (Book, Devices), its drag range, and History's default.
-pub(crate) const LEFT_W: f32 = 248.0;
-pub(crate) const LEFT_MIN: f32 = 200.0;
-pub(crate) const LEFT_MAX: f32 = 420.0;
-pub(crate) const HISTORY_W: f32 = 280.0;
 /// The inspector's collapsed rail: the tool strip's width, its mirror image. Both grow past it when a
 /// label in the language shown needs more ([`layout_with`]).
 pub(crate) const RAIL_W: f32 = size::TOOL_STRIP;
@@ -41,6 +41,9 @@ pub(crate) const DRAWER_BODY_LIBRARY: f32 = 300.0;
 /// Compare revisions: its header row over the canvas and its list of changes under it.
 pub const COMPARE_HEADER: f32 = 44.0;
 pub const COMPARE_LIST: f32 = 172.0;
+/// The window height from which the ribbon shows two rows.
+pub const TWO_ROW_MIN_H: f32 = 1080.0;
+
 /// Below this main-view width the shell collapses panels (the inspector, then the panel slot).
 pub(crate) const MAIN_MIN_W: f32 = 760.0;
 /// The companion split's handle, and the least width of each half.
@@ -50,11 +53,24 @@ pub const HALF_MIN: f32 = 360.0;
 /// Every slot's rect, and the collapses the window size forced (view state, never saved).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
-    pub top_bar: Rect,
-    /// The panel slot beside the strip, while a panel is open (Draw only).
+    pub title_bar: Rect,
+    /// The six floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// when not shown). The open left card's body is [`Slots::panel`], the open inspector card's
+    /// [`Slots::right`], each under its header.
+    pub card_heads: [Rect; 6],
+    /// Where the card being dragged would land, and the gap it would take in a column.
+    pub drop: Option<(Drop, Option<Rect>)>,
+    /// The right column's left edge while a card open in it covers the page.
+    pub right_cover: Option<f32>,
+    /// The ribbon under the title bar, the workspace tile at its left.
+    pub ribbon: Rect,
+    /// The ribbon shows one row.
+    pub one_row: bool,
+    /// The panel slot at the left, while a panel is open (on a page only).
     pub panel: Option<Rect>,
-    /// The open panel is unpinned: it floats over the drawing, which does not move for it.
+    /// The open left card floats over the drawing, which does not move for it.
     pub panel_floats: bool,
+    /// The symbol builder's tool strip (Library only).
     pub tool_strip: Option<Rect>,
     pub main: Rect,
     pub companion: Option<Rect>,
@@ -62,13 +78,16 @@ pub struct Slots {
     pub drawer: Option<Rect>,
     /// The companion split's drag handle, between `main` and `companion`.
     pub handle: Option<Rect>,
-    /// The inspector beside the rail while open; a zero-width rect at the rail's left edge while
-    /// closed.
+    /// Properties under its tabs while open (floating over the canvas on a page); a zero-size rect
+    /// under the tabs while closed. Library's and Publish's own right column.
     pub right: Rect,
-    /// The inspector's rail at the right edge, always shown (the strip's mirror).
+    /// The inspector's tabs, floating at the top right under the ribbon (none in Library and Publish).
     pub rail: Rect,
     /// The bottom bar.
     pub status: Rect,
+    /// Where the bottom bar is (while dragged: where it would land), and the dock it would take.
+    pub bar_place: BarPlace,
+    pub bar_snap: Option<Rect>,
     /// Whether the inspector is closed (only its rail shows), after forced collapses.
     pub right_rail: bool,
     /// Compare revisions' header over the canvas and its list of changes
@@ -76,16 +95,60 @@ pub struct Slots {
     pub compare: Option<(Rect, Rect)>,
 }
 
-/// The panel slot's width for its tab, kept within the drag range.
-pub(crate) fn left_width(state: &ShellState) -> f32 {
-    let w = state.left.width_per_tab.get(state.left.tab.index()).copied().unwrap_or(LEFT_W);
-    if w.is_finite() { w.clamp(LEFT_MIN, LEFT_MAX) } else { LEFT_W }
+impl Slots {
+    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar and Properties leave clear.
+    pub fn clear_of_ribbon(&self, rect: Rect) -> Rect {
+        let right = self.right_cover.map_or(rect.right(), |l| rect.right().min(l - size::FLOAT_INSET));
+        // The bar takes the foot when docked there, the head under the ribbon when docked there; left
+        // anywhere else it floats over the page like a card.
+        let bottom = if self.bar_place == BarPlace::Bottom { rect.bottom().min(self.status.top() - size::FLOAT_INSET) } else { rect.bottom() };
+        let top = if self.bar_place == BarPlace::Top { self.status.bottom() + size::FLOAT_INSET } else { self.ribbon.bottom() };
+        Rect::from_min_max(pos2(rect.left(), rect.top().max(top)), pos2(right.max(rect.left()), bottom.max(rect.top())))
+    }
+
+    /// The part of the main view no bar covers: where Fit puts the sheet.
+    pub fn clear(&self) -> Rect {
+        self.clear_of_ribbon(self.main)
+    }
+}
+
+/// A floating panel header's height, and the gap between floating cards.
+pub const HEAD_H: f32 = 32.0;
+pub const HEAD_GAP: f32 = 6.0;
+/// The left panels' width (Browser, Devices, History).
+pub const LEFT_FLOAT_W: f32 = 262.0;
+
+/// How near either end a dragged bottom bar docks there.
+pub const BAR_SNAP: f32 = 48.0;
+/// An open card's least body height.
+pub const MIN_BODY: f32 = 120.0;
+/// A free card's open body, at most.
+pub const FREE_BODY_H: f32 = 480.0;
+
+/// Stack one header per entry from `top` at `x0..x1`; the open ones (`Some`: the body height each
+/// wants) share what is left down to `bottom` as their bodies, each under its header and no taller
+/// than it wants. Returns each header and body.
+fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<(Rect, Option<Rect>)> {
+    let n = opens.len() as f32;
+    let heads = n * HEAD_H + (n - 1.0).max(0.0) * HEAD_GAP;
+    let k = opens.iter().filter(|o| o.is_some()).count();
+    let share = if k > 0 { ((bottom - top - heads) / k as f32).max(0.0) } else { 0.0 };
+    let mut y = top;
+    opens
+        .iter()
+        .map(|open| {
+            let h = Rect::from_min_max(pos2(x0, y), pos2(x1, (y + HEAD_H).min(bottom.max(y))));
+            let body = open.map(|want| Rect::from_min_max(pos2(x0, h.bottom()), pos2(x1, h.bottom() + share.min(want))));
+            y = body.map_or(h.bottom(), |b| b.bottom()) + HEAD_GAP;
+            (h, body)
+        })
+        .collect()
 }
 
 /// The inspector's open width in `workspace` (`builder`: the symbol builder is shown).
 pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
-        Workspace::Draw => RIGHT_W,
+        Workspace::Draw | Workspace::Panels => RIGHT_W,
         Workspace::Library if builder => RIGHT_W_BUILDER,
         Workspace::Publish => RIGHT_W_PUBLISH,
         _ => RIGHT_W_WIDE,
@@ -96,65 +159,279 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
 pub fn layout(window: Rect, state: &ShellState) -> Slots {
     layout_with(window, state, RAIL_W)
 }
-/// [`layout`] with the tool strip and the rail `bar_w` wide (at least [`RAIL_W`]), so their labels fit in
-/// the language shown.
+/// [`layout`] with the builder's tool strip and the rail `bar_w` wide (at least [`RAIL_W`]), so their
+/// labels fit in the language shown.
 pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let bar_w = bar_w.max(RAIL_W);
-    let draw = state.workspace == Workspace::Draw;
+    let draw = state.workspace.shows_page(state.tab());
     let builder = state.workspace == Workspace::Library && state.builder;
     let right_w = right_width(state.workspace, state.builder);
+    let inset = size::FLOAT_INSET;
     let mut panel_open = draw && !state.left.collapsed;
-    // Library and Publish keep their own right column, with no
-    // inspector rail.
-    let own_right = matches!(state.workspace, Workspace::Library | Workspace::Publish);
-    let rail_w = if own_right { 0.0 } else { bar_w };
-    // An unpinned panel floats over the drawing: it takes no width from the canvas.
-    let panel_floats = state.left.floats();
-    let mut right_rail = !own_right && state.right_collapsed && !state.text_panel;
-    let strip_w = if draw || builder { bar_w } else { 0.0 };
-    let main_w = |panel_open: bool, right_rail: bool| {
-        let l = if panel_open && !panel_floats { left_width(state) } else { 0.0 };
-        let r = if right_rail { 0.0 } else { right_w };
-        window.width() - strip_w - l - r - rail_w
-    };
-    // Collapse order: the inspector to its rail, then the panel slot closes. The Text panel keeps
+    // Library and Publish keep their own right column, with no inspector.
+    let own_right = state.own_right();
+    // A table workspace: the table is a card, Properties beside it (at the left when swapped).
+    let table = !draw && !own_right;
+    let swapped = table && state.table_swapped;
+    // Beside a table Properties is always open (it says to select a row when none is).
+    let mut right_rail = !own_right && !table && state.right_collapsed && !state.text_panel;
+    let strip_w = if builder { bar_w } else { 0.0 };
+    // On a page Properties floats over the canvas; a table keeps the inspector's column clear.
+    let column = |_right_rail: bool| if own_right || draw { 0.0 } else { right_w + 2.0 * inset };
+    // The left card floats over the drawing and takes no width from it.
+    let main_w = |right_rail: bool| window.width() - strip_w - column(right_rail);
+    // Collapse order: the inspector to its tabs, then the left card closes. The Text panel keeps
     // the inspector open (it is drawn over it).
-    if main_w(panel_open, right_rail) < MAIN_MIN_W {
+    if main_w(right_rail) < MAIN_MIN_W {
         right_rail = !own_right && !state.text_panel;
-        if main_w(panel_open, right_rail) < MAIN_MIN_W {
+        if main_w(right_rail) < MAIN_MIN_W {
             panel_open = false;
         }
     }
-    let top_bar = Rect::from_min_size(window.min, vec2(window.width(), size::TOP_BAR));
-    let y = top_bar.bottom();
-    let status = Rect::from_min_max(pos2(window.left(), window.bottom() - size::STATUS_BAR), window.max);
-    let bottom = status.top().max(y);
-    let rail = Rect::from_min_max(pos2((window.right() - rail_w).max(window.left()), y), pos2(window.right(), bottom));
-    let rw = if right_rail { 0.0 } else { right_w };
-    let right = Rect::from_min_max(pos2((rail.left() - rw).max(window.left()), y), pos2(rail.left(), bottom));
-    let tool_strip = (draw || builder).then(|| Rect::from_min_max(pos2(window.left(), y), pos2((window.left() + strip_w).min(right.left()), bottom)));
-    let mut x = tool_strip.map_or(window.left(), |s| s.right());
-    let panel = panel_open.then(|| {
-        let r = Rect::from_min_max(pos2(x, y), pos2((x + left_width(state)).min(right.left()), bottom));
-        if !panel_floats {
-            x = r.right();
+    let title_bar = Rect::from_min_size(window.min, vec2(window.width(), size::TITLE_BAR));
+    let one_row = state.ribbon_one_row || window.height() < TWO_ROW_MIN_H;
+    let ribbon_h = if one_row { size::RIBBON_ONE_ROW } else { size::RIBBON };
+    let ribbon = Rect::from_min_size(pos2(window.left(), title_bar.bottom()), vec2(window.width(), ribbon_h));
+    let y = ribbon.bottom().min(window.bottom());
+    // The bottom bar floats on one line, in from the window's edges: docked at the bottom, docked under
+    // the ribbon, or where it was left. Dragged, it follows the pointer and docks within BAR_SNAP of
+    // either end.
+    let at_bottom = (window.bottom() - inset - size::STATUS_BAR).max(y);
+    let at_top = (y + inset).min(at_bottom);
+    let (bar_top, bar_place) = match state.bar_drag {
+        Some(d) => {
+            let t = (d.pointer - d.grab).clamp(at_top, at_bottom);
+            let place = if at_bottom - t < BAR_SNAP {
+                BarPlace::Bottom
+            } else if t - at_top < BAR_SNAP {
+                BarPlace::Top
+            } else {
+                BarPlace::At(t - window.top())
+            };
+            (t, place)
         }
-        r
+        None => match state.bar_place {
+            BarPlace::Bottom => (at_bottom, BarPlace::Bottom),
+            BarPlace::Top => (at_top, BarPlace::Top),
+            BarPlace::At(v) if v.is_finite() => ((window.top() + v).clamp(at_top, at_bottom), state.bar_place),
+            BarPlace::At(_) => (at_bottom, BarPlace::Bottom),
+        },
+    };
+    let bar_x = (window.left() + inset, (window.right() - inset).max(window.left() + inset));
+    let status = Rect::from_min_max(pos2(bar_x.0, bar_top), pos2(bar_x.1, bar_top + size::STATUS_BAR));
+    let bar_snap = state.bar_drag.and_then(|_| match bar_place {
+        BarPlace::Bottom => Some(Rect::from_min_max(pos2(bar_x.0, at_bottom), pos2(bar_x.1, at_bottom + size::STATUS_BAR))),
+        BarPlace::Top => Some(Rect::from_min_max(pos2(bar_x.0, at_top), pos2(bar_x.1, at_top + size::STATUS_BAR))),
+        BarPlace::At(_) => None,
     });
+    // What the floating bars leave: a panel's and a table's bottom, and the top under the ribbon.
+    let bottom = if bar_place == BarPlace::Bottom { (status.top() - inset).max(y) } else { (window.bottom() - inset).max(y) };
+    let top0 = if bar_place == BarPlace::Top { status.bottom() + inset } else { y + inset };
+    // The inspector's tabs float at the top right under the ribbon, Properties under them.
+    let rail = if own_right {
+        Rect::from_min_size(pos2(window.right(), y), vec2(0.0, 0.0))
+    } else {
+        let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
+        Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
+    };
+    let right = if right_rail || own_right {
+        Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom()))
+    } else {
+        Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.right(), bottom.max(rail.bottom())))
+    };
+    // Library and Publish draw their own right column there.
+    let right =
+        if own_right { Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), y), pos2(window.right(), bottom)) } else { right };
+    // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
+    // when the table was dragged to the right.
+    let view_right = if own_right {
+        right.left()
+    } else if swapped {
+        window.right() - inset
+    } else {
+        window.right() - column(right_rail)
+    };
+    let tool_strip = builder.then(|| Rect::from_min_max(pos2(window.left(), y), pos2((window.left() + strip_w).min(view_right), bottom)));
+    let x = tool_strip.map_or(window.left(), |s| s.right());
+    let x = if swapped {
+        window.left() + column(right_rail)
+    } else if table {
+        x + inset
+    } else {
+        x
+    };
+    // The six cards: Browser, Devices and History on a page only, Page, Layout and Checks wherever the
+    // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
+    let left_col = draw.then(|| {
+        let x0 = window.left() + inset;
+        Rect::from_min_max(pos2(x0, top0), pos2((x0 + LEFT_FLOAT_W).min(view_right).max(x0), bottom))
+    });
+    let right_col = (!own_right).then(|| Rect::from_min_max(pos2(rail.left(), top0), pos2(rail.right(), bottom)));
+    let col_rect = |c: Column| match c {
+        Column::Left => left_col,
+        Column::Right => right_col,
+    };
+    let left_open = panel_open.then(|| Card::of_left(state.left.tab));
+    let right_open = (!right_rail && !own_right).then(|| if draw { Card::of_right(state.right_tab) } else { Card::Page });
+    let is_open = |c: Card| Some(c) == left_open || Some(c) == right_open;
+    // The body height a card wants: all there is, the least, what its resize bar set, or what its
+    // content asks for (all there is when it does not say).
+    let want = |c: Card| match if draw { state.card_size[c.index()] } else { CardSize::Max } {
+        CardSize::Max => f32::INFINITY,
+        CardSize::Min => MIN_BODY,
+        CardSize::Set(h) if h.is_finite() => h.max(MIN_BODY),
+        _ => {
+            let asked = state.card_want[c.index()];
+            if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
+        }
+    };
+    // A table shows only Properties (the Page card) beside it, as tall as there is room.
+    let shown = |c: Card| if c.is_left() { draw } else { !own_right && (draw || c == Card::Page) };
+    let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
+    let drag = state.card_drag.filter(|d| draw && shown(d.card));
+    if let Some(d) = drag {
+        places.remove(d.card);
+    }
+    // A column's entries (None: the gap a dragged card would take) stacked in its span.
+    let stack_col = |col: Column, entries: &[Option<Card>]| -> Vec<(Rect, Option<Rect>)> {
+        let opens: Vec<Option<f32>> = entries.iter().map(|e| e.filter(|c| is_open(*c)).map(want)).collect();
+        match col_rect(col) {
+            Some(r) => stack(&opens, r.left(), r.right(), r.top(), r.bottom()),
+            None => vec![(Rect::NOTHING, None); entries.len()],
+        }
+    };
+    let entries = |col: Column| -> Vec<Option<Card>> { places.column(col).iter().copied().filter(|c| shown(*c)).map(Some).collect() };
+    let drop = drag.map(|d| drop_at(&d, left_col, right_col, |c| stack_col(c, &entries(c)).into_iter().map(|(h, _)| h).collect()));
+    let mut card_heads = [Rect::NOTHING; 6];
+    let mut bodies: [Option<Rect>; 6] = [None; 6];
+    let mut gap = None;
+    let mut right_cover = None;
+    for col in [Column::Left, Column::Right] {
+        let mut list = entries(col);
+        if let Some(Drop::Column(c, i)) = drop
+            && c == col
+        {
+            list.insert(i.min(list.len()), None);
+        }
+        for (e, (h, b)) in list.iter().zip(stack_col(col, &list)) {
+            match e {
+                Some(c) => {
+                    card_heads[c.index()] = h;
+                    bodies[c.index()] = b;
+                    if col == Column::Right && b.is_some() {
+                        right_cover = Some(h.left());
+                    }
+                }
+                None => gap = Some(h),
+            }
+        }
+    }
+    // A free card keeps its spot, kept inside the window; the dragged one follows the pointer.
+    let width = |c: Card| if c.is_left() { LEFT_FLOAT_W } else { right_w };
+    let free_at = |c: Card, at: Pos2| {
+        let w = width(c);
+        let x = at.x.clamp(window.left() + inset, (window.right() - inset - w).max(window.left() + inset));
+        let yy = at.y.clamp(top0, (bottom - HEAD_H).max(top0));
+        let h = Rect::from_min_size(pos2(x, yy), vec2(w, HEAD_H));
+        let b = is_open(c)
+            .then(|| Rect::from_min_max(pos2(x, h.bottom()), pos2(x + w, (h.bottom() + want(c).min(FREE_BODY_H)).min(bottom).max(h.bottom()))));
+        (h, b)
+    };
+    let free: Vec<(Card, Pos2)> = places
+        .free
+        .iter()
+        .filter(|f| shown(f.card))
+        .map(|f| (f.card, window.min + vec2(f.at[0], f.at[1])))
+        .chain(drag.map(|d| (d.card, d.top_left())))
+        .collect();
+    for (c, at) in free {
+        let (mut h, mut b) = free_at(c, at);
+        // Over a column the dragged card takes the column's width, as it will when dropped.
+        if drag.is_some_and(|d| d.card == c)
+            && let Some(Drop::Column(col, _)) = drop
+            && let Some(r) = col_rect(col)
+        {
+            let w = r.width();
+            h = Rect::from_min_size(h.min, vec2(w, h.height()));
+            b = b.map(|b| Rect::from_min_size(b.min, vec2(w, b.height())));
+        }
+        card_heads[c.index()] = h;
+        bodies[c.index()] = b;
+    }
+    let panel = left_open.and_then(|c| bodies[c.index()]);
+    let column_heads: Vec<Rect> =
+        places.column(Column::Right).iter().filter(|c| shown(**c)).map(|c| card_heads[c.index()]).filter(|h| h.width() > 0.0).collect();
+    let rail = if own_right {
+        rail
+    } else {
+        column_heads
+            .iter()
+            .fold(None, |a: Option<Rect>, b| Some(a.map_or(*b, |a| a.union(*b))))
+            .unwrap_or(Rect::from_min_size(pos2(rail.right(), rail.top()), vec2(0.0, 0.0)))
+    };
+    let right = match right_open.and_then(|c| bodies[c.index()]) {
+        Some(b) if !own_right => b,
+        _ if own_right => right,
+        _ => Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom())),
+    };
+    let drop = drop.map(|d| (d, gap));
+    // On a page the canvas runs under the ribbon and the bottom bar to the window's edges; a table, the
+    // Library and Publish keep clear of them.
+    // With the developer switch CADCraft's own interface fills the main view, its tabs and command line
+    // at the foot: it keeps clear of the bars and of the card columns, as a table does.
+    let under = draw && !state.cad_chrome;
+    let (x, view_right) = if draw && state.cad_chrome {
+        (left_col.map_or(x, |c| c.right() + inset), right_col.map_or(view_right, |c| c.left() - inset).max(x))
+    } else {
+        (x, view_right)
+    };
+    let view_bottom = if under { window.bottom() } else { bottom };
     // The Library's symbol review is taller.
     let drawer_body = if state.workspace == Workspace::Library { DRAWER_BODY_LIBRARY } else { DRAWER_BODY };
-    let drawer_top = if state.review { (bottom - DRAWER_HEADER - drawer_body).max(y) } else { bottom };
-    let drawer = state.review.then(|| Rect::from_min_max(pos2(x, drawer_top), pos2(right.left().max(x), bottom)));
-    let mut view = Rect::from_min_max(pos2(x, y), pos2(right.left().max(x), drawer_top));
+    let drawer_top = if state.review { (bottom - DRAWER_HEADER - drawer_body).max(y) } else { view_bottom };
+    let drawer = state.review.then(|| Rect::from_min_max(pos2(x, drawer_top), pos2(view_right.max(x), bottom)));
+    let view_top = if under {
+        title_bar.bottom()
+    } else if table {
+        top0
+    } else {
+        y
+    };
+    let mut view = Rect::from_min_max(pos2(x, view_top), pos2(view_right.max(x), drawer_top));
     let compare = (draw && state.compare).then(|| {
-        let head = Rect::from_min_max(view.min, pos2(view.right(), (view.top() + COMPARE_HEADER).min(view.bottom())));
-        let list = Rect::from_min_max(pos2(view.left(), (view.bottom() - COMPARE_LIST).max(head.bottom())), view.max);
+        // Compare's header sits under the floating ribbon and left of Properties' tabs, its list over the
+        // bottom bar.
+        let top = view.top().max(y);
+        let right_end = if own_right { view.right() } else { view.right().min(rail.left() - inset) }.max(view.left());
+        let head = Rect::from_min_max(pos2(view.left(), top), pos2(right_end, (top + COMPARE_HEADER).min(view.bottom())));
+        let list = Rect::from_min_max(pos2(view.left(), (bottom - COMPARE_LIST).max(head.bottom())), pos2(right_end, bottom));
         view = Rect::from_min_max(pos2(view.left(), head.bottom()), pos2(view.right(), list.top()));
         (head, list)
     });
     let (main, handle, companion) = split(view, state);
-    let panel_floats = panel_floats && panel.is_some();
-    Slots { top_bar, panel, panel_floats, tool_strip, main, companion, handle, drawer, right, rail, status, right_rail, compare }
+    let panel_floats = panel.is_some();
+    Slots {
+        card_heads,
+        drop,
+        right_cover,
+        title_bar,
+        ribbon,
+        one_row,
+        panel,
+        panel_floats,
+        tool_strip,
+        main,
+        companion,
+        handle,
+        drawer,
+        right,
+        rail,
+        status,
+        bar_place,
+        bar_snap,
+        right_rail,
+        compare,
+    }
 }
 
 /// The main view split for the companion: each half at least [`HALF_MIN`] wide, or no split.
@@ -170,12 +447,4 @@ fn split(view: Rect, state: &ShellState) -> (Rect, Option<Rect>, Option<Rect>) {
     let handle = Rect::from_min_size(pos2(main.right(), view.top()), vec2(SPLIT_HANDLE, view.height()));
     let companion = Rect::from_min_max(pos2(handle.right(), view.top()), view.max);
     (main, Some(handle), Some(companion))
-}
-
-/// The panel slot's default width for `tab`.
-pub(crate) fn default_width(tab: LeftTab) -> f32 {
-    match tab {
-        LeftTab::History => HISTORY_W,
-        LeftTab::Pages | LeftTab::Devices => LEFT_W,
-    }
 }

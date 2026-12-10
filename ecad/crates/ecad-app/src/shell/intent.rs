@@ -119,7 +119,10 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
         }
         let rect = match (self.shell.page_rect, self.shell.state.workspace) {
-            (Some(r), crate::shell::Workspace::Draw) if !self.shell.state.cad_chrome => Rect::from_min_size(r.min, egui::vec2(r.width(), HEIGHT)),
+            (Some(r), w) if w.shows_page(self.shell.state.tab()) && !self.shell.state.cad_chrome => {
+                let r = self.shell.slots.map_or(r, |s| s.clear_of_ribbon(r));
+                Rect::from_min_size(r.min, egui::vec2(r.width(), HEIGHT))
+            }
             _ => {
                 self.shell.tools.intent_text.clear();
                 return;

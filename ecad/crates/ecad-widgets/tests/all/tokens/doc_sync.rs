@@ -57,8 +57,8 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     let mut put = |name: String, cells: Vec<String>| {
         assert!(m.insert(name.clone(), cells).is_none(), "constant {name} listed twice");
     };
-    // Each shell token's Graphite value, then its light value.
-    for ((name, c), (_, l)) in ecad_widgets::tokens::GRAPHITE.rows().into_iter().zip(ecad_widgets::tokens::LIGHT.rows()) {
+    // Each shell token's Slate Dark value, then its light value.
+    for ((name, c), (_, l)) in ecad_widgets::tokens::SLATE.rows().into_iter().zip(ecad_widgets::tokens::LIGHT.rows()) {
         put(name.into(), vec![c.to_token(), l.to_token()]);
     }
     put("shell.soft".into(), vec![format!("{} %", ecad_widgets::tokens::shell::SOFT_PERCENT)]);

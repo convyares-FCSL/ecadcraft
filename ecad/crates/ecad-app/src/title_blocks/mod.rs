@@ -48,9 +48,8 @@ use crate::shell::app::App;
 /// Element names.
 pub(crate) const LIST: &str = "library.tb.list";
 pub const CANVAS: &str = "library.tb.canvas";
-pub const SAMPLE: &str = "library.tb.sample";
-pub(crate) const SNAP: &str = "library.tb.snap";
-pub const FRAME: &str = "library.tb.frame";
+/// The Logo prompt's Cancel.
+pub const LOGO_CANCEL: &str = "library.tb.logo.cancel";
 pub(crate) const USED_BY: &str = "library.tb.usedby";
 pub(crate) const RELOAD: &str = "library.tb.banner.reload";
 pub(crate) const KEEP: &str = "library.tb.banner.keep";
@@ -177,6 +176,8 @@ pub struct Editor {
     pub project_key: Option<String>,
     /// A Checks row's item to select once its frame opens.
     pub pending_select: Option<usize>,
+    /// The left column's two cards (Title blocks, Fields): their heads.
+    pub(crate) stack: crate::workspace::panels::Stack,
 }
 
 impl Default for Editor {
@@ -201,6 +202,7 @@ impl Default for Editor {
             dxf: None,
             project_key: None,
             pending_select: None,
+            stack: crate::workspace::panels::Stack::new(2),
         }
     }
 }
@@ -289,6 +291,7 @@ impl App {
     pub fn open_title_blocks(&mut self, at: Option<(PageId, u16)>) {
         self.library.browser.tab = crate::library::browser::LibraryTab::TitleBlocks;
         self.set_workspace(crate::shell::Workspace::Library);
+        self.shell.state.set_tab(crate::shell::Tab::TitleBlocks);
         if let Some((page, item)) = at {
             let id =
                 self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| sheet::frame_style(p.ledger.document(), page).text()).ok());
@@ -512,8 +515,10 @@ impl App {
         let sheet = self.shell.state.sheet.tokens();
         let key = self.drafts_key().unwrap_or_default();
         let acts = crate::shell::in_rect(ui, main, CANVAS, |ui| {
-            let mut acts = list::head(ui, main, &mut self.library.browser, &self.library.listing, &mut self.library.tb);
-            acts.extend(list::show(ui, main, &mut self.library.tb, &key, writable));
+            list::head(ui, main);
+            // Frame… opens under the ribbon, at the view's top right.
+            self.library.tb.canvas.frame_button = Some(Rect::from_min_size(egui::pos2(main.right() - 8.0, main.top()), egui::vec2(0.0, 0.0)));
+            let mut acts = list::show(ui, main, &mut self.library.tb, &key, writable);
             acts.extend(canvas::show(ui, main, &mut self.library.tb, sheet, writable));
             frame_popover::show(ui.ctx(), &mut self.library.tb);
             acts

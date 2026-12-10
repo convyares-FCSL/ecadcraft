@@ -1,71 +1,97 @@
-//! Project ▸ PLC: the workspace's right panel for the selected channel.
+//! PLC: Properties for a picked node (a group, like a terminal strip) and a picked channel (like a
+//! connection point). A picked slot is a device with its own sections, in `card_editor`.
 
 use crate::shell::app::App;
 use crate::workspace::detail::*;
 use ecad_text_macros::tr;
 
-/// A channel row: its signal, where it is drawn and its test.
-pub(crate) fn channel(t: &App, k: crate::plc::list::IoKey) -> Option<Detail> {
-    use ecad_electrical::plc::signals;
-    let r = t.dialogs.reports.as_ref()?;
-    let row = r.io.source.row(k)?;
-    let addr = row.address.clone().unwrap_or_default();
-    let mut subtitle = vec![addr.clone(), row.ty.to_string()];
-    if let Some(tag) = &row.tag {
-        subtitle.push(tag.clone());
-    }
-    let go = row.page.zip(row.at).map(|(pg, at)| (row.place.clone().unwrap_or_else(|| tr!("cables.detail.page").into()), Go::Place(pg, at)));
-    let checks = Vec::new();
-    let safe = match row.safe_shown() {
-        Some((s, true)) => set(tr!("plc.detail.safe"), signals::safe_words(s), "default"),
-        Some((s, false)) => set(tr!("plc.detail.safe"), signals::safe_words(s), tr!("cables.editor.set_here")),
-        None => read(tr!("plc.detail.safe"), crate::reports::report::DASH),
-    };
-    let (drives, through) = signals::drives(&row.targets);
-    let mut drawn: Vec<(String, String)> = drives
-        .iter()
-        .map(|d| (format!("{}:{}{}", d.device, d.point, if through { tr!("plc.detail.passes_through") } else { "" }), d.place.clone()))
-        .collect();
-    if drawn.is_empty() {
-        drawn.push((tr!("plc.detail.drives").into(), crate::reports::report::DASH.into()));
-    }
+/// A node: a group like a terminal strip (its name, description, location and function are edited as the
+/// device it is), then its network and what it holds.
+pub(crate) fn node(t: &App) -> Option<Detail> {
+    let io = &t.dialogs.reports.as_ref()?.io;
+    let pick = io.picks.get(io.chip)?;
+    let (network, address) = io.node_net.clone();
     Some(Detail {
-        title: tr!("plc.detail.card_tag_channel_channel", card_tag = row.card_tag.to_string(), channel = row.channel.to_string()),
-        provisional: false,
-        subtitle: subtitle.join(" \u{b7} "),
-        go,
-        checks,
-        editor: false,
-        cable_editor: None,
-        core_fixes: Vec::new(),
+        title: pick.title.clone(),
+        subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
+        editor: true,
+        slot: false,
+        group: true,
         sections: vec![
+            // One connection is stored today: its network and its address there, typed here.
             Section {
-                title: tr!("plc.detail.signal"),
-                hint: tr!("plc.detail.set_in_the_table").into(),
-                props: vec![
-                    set(tr!("plc.detail.plc_tag"), nonempty(row.tag.as_deref().unwrap_or_default()), ""),
-                    set(tr!("cables.editor.description"), nonempty(row.text.as_deref().unwrap_or_default()), ""),
-                    safe,
-                    set(
-                        tr!("plc.detail.address"),
-                        nonempty(&ecad_electrical::plc::iolist::address_words(row)),
-                        if row.typed { "typed" } else { "automatic" },
-                    ),
-                    set(tr!("commands.run.pins"), nonempty(&ecad_electrical::plc::iolist::pins_words(&row.pins)), ""),
-                ],
+                title: tr!("page_types.network"),
+                fields: match io.node() {
+                    Some(c) => vec![
+                        FieldEdit {
+                            label: tr!("page_types.network").into(),
+                            on: FieldOn::Device(c),
+                            key: "plc.network",
+                            value: network,
+                            choices: &[],
+                        },
+                        FieldEdit {
+                            label: tr!("plc.detail.address").into(),
+                            on: FieldOn::Device(c),
+                            key: "plc.network.address",
+                            value: address,
+                            choices: &[],
+                        },
+                    ],
+                    None => Vec::new(),
+                },
+                later: vec![(tr!("plc.detail.add_connection"), tr!("plc.detail.one_connection_for_now"))],
+                ..Section::default()
+            },
+            // How its slots' channels are addressed: the node's rule, not each slot's.
+            Section {
+                title: tr!("plc.card_editor.addresses"),
+                props: vec![read(tr!("plc.card_editor.rule"), tr!("plc.card_editor.follow_slot_order"))],
                 ..Section::default()
             },
             Section {
-                title: tr!("history.release_dialog.drawn"),
-                hint: tr!("devices.detail.read_from_the_drawing").into(),
-                props: vec![
-                    read(tr!("library.browser.place"), nonempty(row.place.as_deref().unwrap_or_default())),
-                    read(tr!("cables.list.wire"), nonempty(row.wire.as_deref().unwrap_or_default())),
-                ],
-                lines: drawn,
+                title: tr!("terminal_strips.strips.holds"),
+                props: vec![read(tr!("plc.list.slots"), nonempty(&io.slots_line)), read(tr!("plc.list.channels"), nonempty(&io.totals))],
                 ..Section::default()
             },
-            Section { title: tr!("plc.detail.test"), lines: vec![(tr!("plc.detail.no_tests_yet").into(), String::new())], ..Section::default() },
         ],
+        ..Detail::default()
+    })
+}
+
+/// A slot: the same layout as a device (Identity, Parts (BOM), Symbol), its Identity carrying what only a
+/// slot has. Tile `i`'s values were read into the view just before.
+pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
+    let io = &t.dialogs.reports.as_ref()?.io;
+    let info = io.slot_info.as_ref()?;
+    let c = info.card?;
+    let store = &t.panel.devices.store;
+    let lines =
+        part_lines((&info.maker, &info.part_number, &info.description), if store.part_lines.0 == Some(c) { &store.part_lines.1 } else { &[] });
+    let reps = io.symbols.get(i).cloned().unwrap_or_default();
+    let head_reps = reps.clone();
+    let rows = match &info.page {
+        Some((_, n, _)) => {
+            let (d, u) = info.drawn;
+            vec![(
+                tr!("plc.detail.d_of_u_channels_drawn", d = d.to_string(), u = u.to_string()),
+                n.clone(),
+                Vec::new(),
+                (!reps.is_empty()).then_some(Go::Symbols(reps)),
+            )]
+        }
+        None => Vec::new(),
+    };
+    let mut symbol = symbol_section(rows);
+    symbol.actions = crate::plc::card_editor::page_actions(info);
+    Some(Detail {
+        title: info.tag.clone(),
+        subtitle: kind_line(tr!("inspector.layout_tab.slot"), &[&info.subtitle]),
+        // To its symbols on the page, as a device has; the go-to names the page.
+        go: (!head_reps.is_empty())
+            .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),
+        slot: true,
+        sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), symbol],
+        ..Detail::default()
     })
 }

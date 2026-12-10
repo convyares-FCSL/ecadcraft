@@ -21,6 +21,7 @@
 
 pub mod detail;
 pub mod frame;
+pub(crate) mod panels;
 
 use crate::pages::project_panel::Action;
 
@@ -60,6 +61,12 @@ pub enum ListAction {
     /// list, Export tags, the path row's OK, and unfold the free channels.
     AddRack,
     ImportTags,
+    /// Make tags for the picked slot's channels, and the page of a slot not drawn yet.
+    MakeTags,
+    MakePage,
+    /// Add a slot in the node's first free place, and go to the picked slot's page.
+    AddSlot,
+    GoSlotPage,
     ExportTags,
     PathOk,
     Unfold,
@@ -85,7 +92,9 @@ pub fn show(ui: &mut eframe::egui::Ui, tab: Tab, lists: Lists<'_>, writable: boo
     }
 }
 
-/// Copy `csv` to the clipboard (Checks and Devices until the shell gives Lists a save path).
+/// Copy `csv` to the clipboard and say so in the bottom bar (a table's own Copy as CSV).
 pub(crate) fn copy_csv(ui: &eframe::egui::Ui, csv: String) {
+    let rows = csv.lines().count().saturating_sub(1);
     ui.ctx().copy_text(csv);
+    crate::shell::status_bar::say(ui.ctx(), &ecad_text_macros::tr!("workspace.csv_copied", n = rows as u64));
 }

@@ -37,6 +37,7 @@ pub struct Field<'a> {
     id: Option<egui::Id>,
     char_limit: Option<usize>,
     look: Look,
+    height: Option<f32>,
 }
 
 /// Why a number field is invalid.
@@ -45,8 +46,27 @@ pub(crate) const NOT_A_NUMBER: &str = "Not a number";
 impl<'a> Field<'a> {
     /// A field editing `text`; `label` is its accessible name.
     pub fn new(text: &'a mut String, kind: FieldKind, label: &'a str) -> Self {
-        Self { text, kind, label, placeholder: "", invalid: None, read_only: false, width: None, id: None, char_limit: None, look: Look::Auto }
+        Self {
+            text,
+            kind,
+            label,
+            placeholder: "",
+            invalid: None,
+            read_only: false,
+            width: None,
+            id: None,
+            char_limit: None,
+            look: Look::Auto,
+            height: None,
+        }
     }
+    /// A height other than its kind's: a search field in a row shorter than `size.search_field` (the
+    /// ribbon's tab row).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
     /// The editor's id, when another part of the app gives it the focus.
     pub fn id(mut self, id: egui::Id) -> Self {
         self.id = Some(id);
@@ -93,7 +113,7 @@ impl<'a> Field<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let s = crate::SHELL;
         let problem = self.problem(ui.ctx());
-        let h = if self.kind == FieldKind::Search { size::SEARCH_FIELD } else { size::CONTROL };
+        let h = self.height.unwrap_or(if self.kind == FieldKind::Search { size::SEARCH_FIELD } else { size::CONTROL });
         let w = self.width.unwrap_or(ui.spacing().text_edit_width);
         let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
         // The frame goes behind the editor, which is laid out first.

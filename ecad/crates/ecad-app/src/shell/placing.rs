@@ -105,7 +105,7 @@ impl App {
     /// folded while it asks for anything else, nothing when it is not running.
     pub fn picker_shown(&self) -> Shown {
         let placing = self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("place"));
-        if !placing || self.shell.state.workspace != crate::shell::Workspace::Draw || self.shell.state.cad_chrome {
+        if !placing || !self.shell.state.workspace.shows_page(self.shell.state.tab()) || self.shell.state.cad_chrome {
             return Shown::Nothing;
         }
         let asks_symbol =

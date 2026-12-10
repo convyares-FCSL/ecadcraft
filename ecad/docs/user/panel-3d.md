@@ -9,9 +9,12 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 ## Export for 3D
 
-On `+CP1`'s panel layout page, with nothing selected, the right panel's **3D layout** section holds the file to
-write (`<project folder>/+CP1.panel.json` until changed) and **Export for 3D**; the message below shows whole
-under the section. The command does the same:
+A panel is drawn one of two ways: in ECAD on its layout page, or sent to a 3D program and its 2D drawing placed
+on a page of its own. On either you add the tags, dimensions and notes. **Panels ▸ 3D** is where the second
+way lives. For an enclosure with no drawing yet it shows a card with the two steps and their two files: the
+file to write (`<project folder>/+CP1.panel.json` until changed) and the DXF to read (`+CP1.dxf`). The steps
+are in the ribbon: **Export for 3D** writes the first file, and its message shows on the card. The command does
+the same:
 
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
@@ -84,13 +87,16 @@ reply's `dxf` and `map` to `underlay`.
 The 3D program (the plugin, above) writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
 (`<same name>.map.json`) that says where each device lies on the sheet.
 
-In the same section, type the DXF's path under **Drawing** and click **Place drawing from 3D**; or run
+On the same card, type the DXF's path under step 2 and click **Place drawing** in the ribbon; or run
 `underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
 project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted inside the page's
-frame and above its title block. The new page opens, with this message under its **Drawing from 3D** section:
+frame and above its title block. The new page opens in Panels ▸ 3D (a drawing from 3D is never shown in Draw),
+with this message under its **Drawing from 3D** section:
 
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
 
+- Before the 3D program has written the DXF, **Place drawing** places nothing and says
+  `No drawing at <path> yet.` with the steps that make it.
 - `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
 - A file under the project's folder is kept by its path relative to that folder, so the project folder can be
   moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.
@@ -117,8 +123,10 @@ its DXF and map files, the export it was built from, its devices, its scale and 
 is not drawn, and what changed since the map was built. The status is a pill: a tick when current, a dot
 otherwise. When the map gives its views' scale, the section's head and its **Drawing scale** row show the scale the
 drawing shows the panel at on paper (`1:5`; the view's scale times the placement scale), and `underlayinfo` gives
-it as `drawing_scale`; **Scale** is the scale the sheet is placed at. Changing a file, the scale or the crop there is one step; **Reload** reads the files again, and its
-message shows under the section. `underlayinfo {"page":…}` says the same and records nothing:
+it as `drawing_scale`; **Scale** is the scale the sheet is placed at. Changing a file, the scale or the crop there is one step; the ribbon's **Update drawing** reads the files again, and its
+message shows under the section. The ribbon's **Text** and **Line** add notes on the drawing; **Tags** and
+**Dimension** are shown greyed: the tags come from the map and have no switch yet, and a dimension cannot
+measure a drawing from 3D yet. `underlayinfo {"page":…}` says the same and records nothing:
 
 | Status | Shown as | Means |
 | --- | --- | --- |
@@ -142,7 +150,7 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 ## Limits
 
 - The section reads the files' status when the project changes or the page is shown again: a DXF written while
-  the page is open shows as changed after the next edit, or on **Reload**.
+  the page is open shows as changed after the next edit, or on **Update drawing**.
 - Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
   There is no **Go to ▸ Drawing from 3D** from a symbol, no **Export again** in the section, and no link from
   its devices to the Devices panel yet.

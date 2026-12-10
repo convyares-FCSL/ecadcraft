@@ -1,6 +1,6 @@
-//! The sheet: the area around the sheet frame in the shell's colour with the
-//! one shadow, so the page reads as paper on a desk, and the 0.25 mm dot grid every 5 mm
-//! inside the frame only. Worked out from the view each frame; nothing is read from the project.
+//! The sheet: the backdrop around the sheet frame (`shell.backdrop` with its screen dot grid,
+//! `shell.backdrop_dot`) with the one shadow, so the page reads as paper on a desk, and the
+//! 0.25 mm dot grid every 5 mm inside the frame. Worked out from the view each frame; nothing is read from the project.
 
 use cadcraft_ui_egui::canvas::Xf;
 use ecad_engine::cad::Vec2;
@@ -13,8 +13,11 @@ pub(crate) const DOT_MM: f64 = 0.25;
 pub(crate) const MIN_PITCH_PX: f64 = 10.0;
 /// Most dots drawn in one frame; above it the grid is left out.
 pub(crate) const MAX_DOTS: usize = 20_000;
-/// How much of the drawing outside the sheet still shows through the surround, % opaque.
-const SURROUND_PERCENT: u8 = 88;
+/// The backdrop's dot grid: pitch and dot radius on screen, px.
+const BACKDROP_PITCH: f32 = 22.0;
+const BACKDROP_DOT: f32 = 2.0;
+/// Most backdrop dots drawn in one frame.
+const MAX_BACKDROP_DOTS: usize = 40_000;
 
 /// A drawing rectangle on screen.
 pub(crate) fn screen_rect(xf: &Xf, lo: ecad_model::Pt, hi: ecad_model::Pt) -> Rect {
@@ -33,9 +36,10 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
     }
 }
 
-/// The shell's colour around the sheet, and the shadow beneath it, outside the sheet only.
+/// The backdrop around the sheet, its dots, and the shadow beneath the sheet, outside the sheet
+/// only.
 fn surround(p: &egui::Painter, rect: Rect, sheet: Rect) {
-    let colour = ecad_widgets::color(ecad_widgets::SHELL.bg.at_percent(SURROUND_PERCENT));
+    let colour = ecad_widgets::color(ecad_widgets::SHELL.backdrop);
     let shadow = egui::epaint::Shadow {
         offset: [ecad_widgets::tokens::shadow::OFFSET_X as i8, ecad_widgets::tokens::shadow::OFFSET_Y as i8],
         blur: ecad_widgets::tokens::shadow::BLUR as u8,
@@ -52,8 +56,32 @@ fn surround(p: &egui::Painter, rect: Rect, sheet: Rect) {
     for band in bands.into_iter().map(|b| b.intersect(rect)).filter(|b| b.is_positive()) {
         let clipped = p.with_clip_rect(band);
         clipped.rect_filled(band, 0.0, colour);
+        backdrop_dots(&clipped, rect, band);
         clipped.add(shadow.as_shape(sheet, 0.0));
     }
+}
+
+/// The backdrop's dots in `band`, on a grid fixed to the canvas `rect` so they stay put while the
+/// sheet pans.
+pub(crate) fn backdrop_dots(p: &egui::Painter, rect: Rect, band: Rect) {
+    let first = |lo: f32, origin: f32| origin + ((lo - origin) / BACKDROP_PITCH).ceil() * BACKDROP_PITCH;
+    let (x0, y0) = (first(band.min.x, rect.min.x), first(band.min.y, rect.min.y));
+    let n = (((band.max.x - x0) / BACKDROP_PITCH).max(0.0) + 1.0) * (((band.max.y - y0) / BACKDROP_PITCH).max(0.0) + 1.0);
+    if !n.is_finite() || n > MAX_BACKDROP_DOTS as f32 {
+        return;
+    }
+    let colour = ecad_widgets::color(ecad_widgets::SHELL.backdrop_dot);
+    let mut shapes = Vec::new();
+    let mut y = y0;
+    while y <= band.max.y {
+        let mut x = x0;
+        while x <= band.max.x {
+            shapes.push(egui::Shape::rect_filled(Rect::from_min_size(pos2(x, y), egui::vec2(BACKDROP_DOT, BACKDROP_DOT)), 0.0, colour));
+            x += BACKDROP_PITCH;
+        }
+        y += BACKDROP_PITCH;
+    }
+    p.extend(shapes);
 }
 
 /// The dot grid inside `sheet` (screen), clipped to what shows.

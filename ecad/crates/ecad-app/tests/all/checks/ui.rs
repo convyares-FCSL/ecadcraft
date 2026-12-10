@@ -203,19 +203,18 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     click(&mut h, panel::CHECKS_TAB);
     // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
     // Four wiring rows (-M01:PE's among them), the count of devices without a part number, two function
     // rows (-K01 is =PUMP, which no page or box says; the others have none), the open core (-W01's
-    // unwired GNYE core is an error until ticked Not used) and two `no-gland` rows (-W01 has no gland
-    // size at either end). -W01 continues on page 3: no orphan reference, no loose lines, every core
+    // unwired GNYE core is an error until ticked Not used) and -W01's rating rows (its cable type makes it rated:
+    // no rating table chosen, and the two project rows). -W01 continues on page 3: no orphan reference, no loose lines, every core
     // landed at both ends.
     // Six `no-rating` rows, for the demo's devices with no typed rating (as the MCP
     // demo test lists). Seven power rows: `-Q02` has loads and no rated current, its loads have no
     // current data, `L` and `24V` have no supply typed, and `L1`–`L3` nets on page 3 reach no source.
-    assert_eq!(rows.len(), 23, "{rows:?}");
+    assert_eq!(rows.len(), 24, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
@@ -232,7 +231,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     );
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 6, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::CoreOneEnd).count(), 0, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 2, "{rows:?}");
+    // -W01's glands come from its cable type; it is rated, and no rating table is chosen yet.
+    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 0, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::RatingNoTable).count(), 1, "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::FunctionUnused), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::NoFunction), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");
@@ -273,7 +274,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(h.state().cad.session.pending_window.is_none());
     h.run_steps(3);
     // Back to Lists ▸ Check list for the rows.
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     click(&mut h, &panel::row_label(&pe));
 

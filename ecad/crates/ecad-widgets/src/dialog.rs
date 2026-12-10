@@ -23,6 +23,8 @@ pub struct Dialog<'a> {
     title: &'a str,
     name: &'a str,
     width: f32,
+    /// A question that has to be answered by its footer: no cross, and Esc does not close it.
+    required: bool,
 }
 
 /// What [`Dialog::show`] returns: the body's and the footer's results, and whether the person
@@ -63,7 +65,14 @@ pub const CLOSE: &str = "ecad.dialog.close";
 impl<'a> Dialog<'a> {
     /// A dialog titled `title`, its accessible name `name`.
     pub fn new(id: Id, title: &'a str, name: &'a str) -> Self {
-        Self { id, title, name, width: 480.0 }
+        Self { id, title, name, width: 480.0, required: false }
+    }
+
+    /// A question its footer must answer (nothing else can be done until it is): no close cross is drawn and Esc
+    /// does not close it, so nothing looks closable that is not.
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
     }
 
     /// The content's width, px. Prefer [`Self::small`] or [`Self::medium`].
@@ -93,6 +102,7 @@ impl<'a> Dialog<'a> {
             .shadow(shadow())
             .inner_margin(Margin::same(space::L.round().clamp(0.0, 127.0) as i8));
         let name = self.name;
+        let required = self.required;
         let r = egui::Modal::new(self.id)
             // Opaque from its first frame: no fade-in that shows the page through it.
             .area(egui::Modal::default_area(self.id).fade_in(false))
@@ -106,8 +116,12 @@ impl<'a> Dialog<'a> {
                 let cross = ui
                     .allocate_ui_with_layout(vec2(self.width, size::CONTROL), Layout::left_to_right(Align::Center), |ui| {
                         ui.label(egui::RichText::new(self.title).font(fonts::font(ui.ctx(), ui_type::TITLE)).color(color(s.text)));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.add(crate::prim::IconButton::new(Icon::Close, CLOSE)).clicked())
-                            .inner
+                        !required
+                            && ui
+                                .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.add(crate::prim::IconButton::new(Icon::Close, CLOSE)).clicked()
+                                })
+                                .inner
                     })
                     .inner;
                 ui.add_space(space::S);
@@ -117,7 +131,7 @@ impl<'a> Dialog<'a> {
                 (body, footer, cross)
             });
         let (body, footer, cross) = r.inner;
-        let esc = r.is_top_modal && crate::keys::take_escape(ctx);
+        let esc = !required && r.is_top_modal && crate::keys::take_escape(ctx);
         Shown { body, footer, closed: cross || esc }
     }
 }

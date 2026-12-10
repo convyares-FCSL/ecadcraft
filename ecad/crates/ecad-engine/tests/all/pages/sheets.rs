@@ -332,6 +332,43 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     s.h.check();
 }
 
+/// An issued revision opened read-only takes no write: a command (a page title), a drawing on the page and an
+/// undo are each refused in words, record nothing and leave nothing unsaved; Back to current edits again. A point
+/// of the history shown with `showpoint` is read-only the same way, and Restore from it is the one write.
+#[test]
+fn a_revision_open_read_only_refuses_every_write() {
+    let mut s = fixture();
+    s.h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
+    s.h.run("issuerevision", json!({"date": "2026-11-08"})).unwrap();
+    let issued = s.h.head();
+    s.h.run("openrevision", json!({"rev": "A"})).unwrap();
+    let unsaved = |h: &mut H| h.p(|p| p.unsaved_transactions());
+    let before = unsaved(&mut s.h);
+    let e = s.h.run("renamepage", json!({"page": s.supply.hex(), "title": "SupplyZ"})).unwrap_err();
+    assert!(e.contains("Revision A is open read-only, so nothing was changed") && e.contains("Back to current"), "{e}");
+    let e = s.h.run("pageprops", json!({"page": s.supply.hex(), "number": "77"})).unwrap_err();
+    assert!(e.contains("open read-only"), "{e}");
+    s.h.cmdline("line 0,40 60,40");
+    let e = s.h.run("u", Value::Null).unwrap_err();
+    assert!(e.contains("open read-only"), "an undo is a write too: {e}");
+    assert_eq!(s.h.head(), issued, "nothing recorded");
+    assert_eq!(unsaved(&mut s.h), before, "nothing unsaved");
+    assert_eq!(s.h.doc().pages()[&s.supply].title.to_string(), "Supply");
+    s.h.run("closerevision", json!({})).unwrap();
+    s.h.run("renamepage", json!({"page": s.supply.hex(), "title": "Supply 2"})).unwrap();
+    assert_eq!(s.h.head(), issued + 1, "Back to current edits again");
+    // A point of the history: read-only the same way; Restore from it closes the view and is the one write.
+    s.h.run("showpoint", json!({"revision": "A"})).unwrap();
+    let e = s.h.run("renamepage", json!({"page": s.supply.hex(), "title": "SupplyZ"})).unwrap_err();
+    assert!(e.contains("is open read-only"), "{e}");
+    assert_eq!(s.h.head(), issued + 1);
+    s.h.run("restore", json!({"revision": "A"})).unwrap();
+    assert_eq!(s.h.head(), issued + 2, "the restore");
+    assert!(s.h.p(|p| p.display.revision_view.is_none()), "the view closed");
+    assert_eq!(s.h.doc().pages()[&s.supply].title.to_string(), "Supply");
+    s.h.check();
+}
+
 /// Save and reopen keep numbers, folders, a page's sheet, project properties and
 /// revisions; Rev A still opens.
 #[test]

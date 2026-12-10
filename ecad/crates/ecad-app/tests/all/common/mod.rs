@@ -292,3 +292,15 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
     ];
     p.apply_ops(&mut t.cad.session, "Reference end", ops).unwrap();
 }
+
+/// `p`, or the first point right of it that no card (header or open body) covers: the cards float over the
+/// page, and a click meant for the page must land on it.
+pub(crate) fn off_cards(h: &Harness<'static, App>, p: Pos2) -> Pos2 {
+    let Some(s) = h.state().shell.slots else { return p };
+    let covers: Vec<egui::Rect> = s.card_heads.iter().copied().chain(s.panel).chain([s.right]).filter(|r| r.width() > 0.0).collect();
+    let mut p = p;
+    while let Some(r) = covers.iter().find(|r| r.contains(p)) {
+        p.x = r.right() + 20.0;
+    }
+    p
+}

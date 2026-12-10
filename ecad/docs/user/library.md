@@ -8,19 +8,25 @@ placed, so a project never depends on a library file.
 
 **Library** in the top bar (Ctrl+3) opens the browser.
 
-- **Tabs** across the top: **Symbols** (with its count), Snippets, Parts, Makers and Title blocks.
-  Title blocks are described in [Pages](pages.md); the other tabs say what they will hold.
-- **Search**: "Find a symbol by name, tag letter or pin". A family word finds a family:
+- **Tabs** in the ribbon: **Symbols**, **Parts** and **Title blocks**. Title blocks are described in
+  [Pages](pages.md).
+- **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
+  **Find symbol**.
+- **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
   `protection`, `sensors`, `connectors`, `plc`.
 - **Filters**: **Source** (All, Built-in, Project) works; Poles, Contact, Standard and Maker are
   greyed with their reason.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
   tile for its connection points and text slots.
-- **The selected symbol** on the right: its picture, its source, what it is, how often it is used,
-  then **Place on page N** and **Edit a copy** (a built-in) or **Edit symbol** (a project symbol).
+- **Properties** on the right shows the picked symbol: its picture, its name, what it is and where it comes
+  from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
+  project**. A draft shows **Resume** and **Discard** there.
 
-There is no inspector in the Library.
+**Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
+number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says
+so: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
+A device with no part number is not listed; the panel's head counts them.
 
 ## Built-in symbols
 
@@ -39,15 +45,16 @@ Pages and sheets ▸ Tags** or with `tagsettings` ([Devices](devices.md#tag-sett
 ## Place a symbol
 
 - From the page: **Device ▸ Symbol** and its picker ([Devices](devices.md#place-a-device)).
-- From the Library: select a tile and click **Place on page N**; then click on the page.
+- From the Library: select a tile and click **Place** in the ribbon; then click on the page.
 - From search: Ctrl+K and a symbol's name.
 - Typed: `place {"symbol":"<key>","at":[x,y]}`. A project symbol's key places its newest version.
 
 ## Draw a new symbol
 
-1. **Library ▸ + New symbol.** The builder opens on an empty sheet with a grid. The right panel's
+1. **Library ▸ Symbol** (in the ribbon's New group). The builder opens on an empty sheet with a grid. The right panel's
    **Before it can be placed** list shows what is missing.
-2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Text** (T) adds fixed text such as a
+2. **Draw** (D): Line, Polyline, Rectangle, Circle, Arc. **Line** takes two clicks for one line (as in
+   Title blocks); **Polyline** chains corners until Enter. **Text** (T) adds fixed text such as a
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
@@ -106,7 +113,8 @@ by hand stays.
 
 ## Limits
 
-- No shared library files: **Open an .ecadlib** is greyed, and a symbol lives in the project that
+- No shared library files: **Open .ecadlib** is greyed, and a symbol lives in the project that
   made it.
-- Snippets, Parts and Makers are not built yet.
+- There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
+- Snippets and Makers are not built and are not shown.
 - The builder cannot yet set how many wires a connection point accepts (two).

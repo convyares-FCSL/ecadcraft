@@ -3,23 +3,58 @@
 A project is one `.ecad` file: every page, device, wire and cable, its settings and its whole
 history. ECAD has one project open at a time.
 
+## Home
+
+**Home** is the start page: one floating panel over most of the window. It shows while no project is open (ECAD started without a
+file starts here). With a project open, the house button in the title bar shows it over the workspace, and
+its cross, Esc or the house button again goes back.
+
+- **Search projects** (top right) narrows the recent projects by name or folder.
+- **Side list**: **New project**, **Open project…** and **Import…** (greyed, not built yet); then the views
+  **Recent**, **Templates** (greyed, not built yet) and **Samples**, each with how many it holds. At the
+  foot, **Recover** (greyed: unsaved work is offered by itself, see [Recovery](recovery.md)) and the
+  standard a new project starts on.
+- **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
+  one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
+  the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
+  **Fix checks** opens Checks of the open project. **Lay out the panel** and **Issue a revision** are
+  greyed for now.
+- **Recent projects**: the project files opened or saved on this computer, newest first, at most 12, with
+  the date (`30-Nov-2026`), the pages and the checks at the last save here (`—` until it is saved here).
+  A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a
+  project file.
+- **Samples**: the demo project, when `demo.ecad` is in the default projects folder.
+- At the bottom of the side list: **Settings**; **Help** (the user guides, read here: the list of guides in
+  groups at the left, the picked guide at the right; Home's search box then finds guides by title or text; the
+  guides are in English and are those of this build); **About ECAD** (the version, the language shown, the standard and the projects
+  folder); **Report a bug** (greyed, not built yet).
+
+Opening or creating a project always leaves Home; the house button brings it back.
+
+**Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel;
+**F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
+in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
+selector's order; **Ctrl+K** searches commands. In ECAD these three function keys no longer do what the
+drawing engine uses them for (command list, polar tracking, dynamic input).
+
 ## New, open, save, close
 
-All of these are in the **Project menu**: click the project name at the far left of the top bar.
+All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Publish**
+and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | A new, unsaved project; an open one is closed first, as **Close project** does |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. An open project is closed first, as **Close project** does. **Standard**, **Language** and templates cannot be chosen here yet |
 | **Open project…** | Lists the `.ecad` files in a folder to pick from, or takes a typed path; an open project is closed first |
 | **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
 | **Save As…** | Saves under a new name; the old file keeps its last saved state |
-| **Close project** | Closes; with unsaved changes it asks first |
+| **Close project** | Closes; with unsaved changes it asks first. Home shows again |
 
 The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
 until it is saved).
 
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
-`ecad-desktop` alone starts a new project.
+`ecad-desktop` alone starts on Home.
 
 **The file dialog** is ECAD's own: type a path and press Enter. `.ecad` is added when missing.
 In **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
@@ -80,9 +115,9 @@ keeps your work in a new file and leaves the original untouched.
 A project does not open at all, and the file is kept as it is, when:
 
 - it is of another format version and this build cannot read all of it. When it can read part of the history, the
-  message says how much, for example "older format version (file 3, this build 5): only 4 of its 18 transactions
+  message says how much, for example "older format version (file 4, this build 6): only 4 of its 18 transactions
   could be read by this build"; when it cannot read the file's records at all, it says "written by another format
-  version (file 4, this build 5); this build cannot read it". Open it with a build that reads its format;
+  version (file 5, this build 6); this build cannot read it". Open it with a build that reads its format;
 - the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
   If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
   branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
@@ -105,9 +140,8 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 
 ## Project info and project settings
 
-The project menu (the project name, top left) has one entry for each place: **Settings** holds the
-project's facts and settings, and the revisions are in History (the **Rev** pill in the status bar) and in
-**Settings ▸ Versions and backups**.
+The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
+the revisions are in **Publish ▸ Revisions** and in History.
 
 - **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
@@ -123,13 +157,18 @@ project's facts and settings, and the revisions are in History (the **Rev** pill
     or per wire ([Wires](wires.md#wire-settings)).
 
   A second tab holds the text styles ([Styles](styles.md)).
-- **Settings ▸ Versions and backups ▸ Revisions…** leaves Settings and opens the revision list over the drawing
+- **Settings ▸ Project info ▸ Revisions…** leaves Settings and goes to Publish ▸ Revisions
   ([Releases](releases.md)).
-- **Project menu ▸ Settings** and **Standards** open Settings itself. Settings covers the window
-  between the same top and bottom bars; Esc, **Back to Draw** or choosing a workspace leaves it,
-  with the workspace, page and selection as they were. Its list: Project info, Standards, Pages
-  and sheets, Libraries, Agent access, Versions and backups; then, for this computer, Appearance
-  and Shortcuts.
+- **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
+  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or
+  **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list: Project
+  info, Standards, Pages and sheets, Agent access; then, for this computer, Appearance and Shortcuts.
+  The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
+  info, **People and approval** is folded until it is clicked: nothing in it works yet.
+- **Settings ▸ Shortcuts** lists the keys in two columns: F1 Help, F10 the agent panel, F12 Home, F8
+  Checks, Ctrl+1 to Ctrl+9 for the nine workspaces, then the drawing keys.
+- **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
+  is, and where its value comes from, level by level.
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
   no restart, and the project is not touched. `ui.language auto|en|fr|de` in the Text panel's Commands tab does

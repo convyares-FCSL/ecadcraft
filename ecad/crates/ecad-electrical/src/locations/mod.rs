@@ -386,7 +386,7 @@ pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>
 
 /// A panel layout page's location: its enclosure's (a footprint on it is in that location). `None` for other
 /// pages and for the function.
-fn panel_page_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Option<String> {
+pub(crate) fn panel_page_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Option<String> {
     let ecad_model::PageKind::PanelLayout { enclosure, .. } = page.kind else { return None };
     (a == Aspect::Location).then(|| doc.enclosures().get(&enclosure).map(|e| e.location.hex())).flatten()
 }

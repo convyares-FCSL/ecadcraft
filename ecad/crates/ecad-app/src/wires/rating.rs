@@ -343,21 +343,17 @@ impl crate::shell::app::App {
                 self.open_settings(crate::settings::Section::Standards);
                 self.settings.standards.focus_key("rating.table");
             }
-            Fix::ShowRatedWires => {
-                self.shell.lists = crate::shell::ListsView::Wires;
-                self.set_workspace(crate::shell::Workspace::Lists);
-            }
+            Fix::ShowRatedWires => self.show_list(crate::shell::ListsView::Wires),
             _ => {}
         }
     }
 
     /// Select subject `s` in Project ▸ Wires or Cables (its Rating section is open by default).
     pub(crate) fn show_rating(&mut self, s: RatedSubject) {
-        self.shell.lists = match s {
+        self.show_list(match s {
             RatedSubject::Wire(_) => crate::shell::ListsView::Wires,
             RatedSubject::Cable(_) => crate::shell::ListsView::Cables,
-        };
-        self.set_workspace(crate::shell::Workspace::Lists);
+        });
         if let Some(r) = &mut self.dialogs.reports {
             match s {
                 RatedSubject::Wire(c) => {

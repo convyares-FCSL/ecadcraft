@@ -156,11 +156,37 @@ pub enum Icon {
     DeviceGrid,
     /// Share: an arrow rising out of a tray (the top bar).
     Share,
+    /// Home: a house (the title bar's home page).
+    Home,
+    /// Save: a disk with its label (the title bar).
+    Save,
+    /// Undo: an arrow curving back to the left (the title bar).
+    Undo,
+    /// Redo: an arrow curving on to the right (the title bar).
+    Redo,
+    /// Settings: a gear (the title bar's Preferences).
+    Gear,
+    /// Report a bug: a beetle with six legs (the title bar).
+    Bug,
+    /// Calculations: the power symbol (the Calculations workspace).
+    Power,
+    /// Minimize: a bar (the window buttons).
+    Minimize,
+    /// Maximize: a square (the window buttons).
+    Maximize,
+    /// Restore: two overlapping squares (the window buttons).
+    Restore,
+    /// Filter: a funnel (the ribbon).
+    Filter,
+    /// Table: a grid with a header row (the ribbon).
+    Table,
+    /// 3D: a cube in three faces (the ribbon).
+    Cube,
 }
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 73] = [
+    pub const ALL: [Icon; 86] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -234,6 +260,19 @@ impl Icon {
         Icon::LocationBox,
         Icon::DeviceGrid,
         Icon::Share,
+        Icon::Home,
+        Icon::Save,
+        Icon::Undo,
+        Icon::Redo,
+        Icon::Gear,
+        Icon::Bug,
+        Icon::Power,
+        Icon::Minimize,
+        Icon::Maximize,
+        Icon::Restore,
+        Icon::Filter,
+        Icon::Table,
+        Icon::Cube,
     ];
 
     /// A readable name, used as the accessible label of an icon with no label of its own.
@@ -312,6 +351,19 @@ impl Icon {
             Icon::LocationBox => "Location tools",
             Icon::DeviceGrid => "Devices panel",
             Icon::Share => "Share",
+            Icon::Home => "Home",
+            Icon::Save => "Save",
+            Icon::Undo => "Undo",
+            Icon::Redo => "Redo",
+            Icon::Gear => "Settings",
+            Icon::Bug => "Report a bug",
+            Icon::Power => "Calculations",
+            Icon::Minimize => "Minimize",
+            Icon::Maximize => "Maximize",
+            Icon::Restore => "Restore",
+            Icon::Filter => "Filter",
+            Icon::Table => "Table",
+            Icon::Cube => "3D",
         }
     }
 }

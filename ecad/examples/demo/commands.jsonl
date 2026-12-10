@@ -118,6 +118,11 @@
 // -S01 is left without maker and part number, so the BOM shows ?. Generated pages close the book
 // (the quick start adds a cover and contents at the front by clicking).
 {"command":"locationbox","params":{"location":"+JB1","corners":[[100,100],[160,122]],"proposal":"move"}}
-{"command":"setprop","params":{"cable":"$w1.cable","key":"type","value":"4G1.5"}}
+// The project's cable types (Settings ▸ Standards ▸ Cable types): three common ones; -W01 is the 4G1.5 one, so its
+// cores, size and colours come from its type.
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 3G1.5","fields":{"size":"1.5","core_colours":"BN,BU,GNYE","gland":"M20"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE","gland":"M20"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"H07RN-F 5G2.5","fields":{"size":"2.5","core_colours":"BN,BK,GY,BU,GNYE","gland":"M25"}}}
+{"command":"cableedit","params":{"cable":"$w1.cable","set":{"cable_type":"H07RN-F 4G1.5"}}}
 {"command":"newpage","params":{"generated":"revisions"}}
 {"command":"newpage","params":{"generated":"bom-location"}}

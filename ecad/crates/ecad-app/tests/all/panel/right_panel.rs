@@ -2,7 +2,7 @@
 //! run's sections when one is selected, each edit one transaction; and a device's Datasheet values fold.
 
 use crate::pages::project_panel::{doc, head, new_app};
-use ecad_app::inspector::panel_page::{self, ENCLOSURE, RAIL, TRUNKING};
+use ecad_app::inspector::panel_page::{self, RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
@@ -70,26 +70,31 @@ fn select_item(h: &mut H, item: &str) {
     h.run_steps(4);
 }
 
+/// Properties on Panels ▸ Layout with nothing selected: the enclosure, a bought part.
+const SIZE: &str = "W x H x D (mm)";
+const DOOR: &str = "Door";
+
 #[test]
 fn the_enclosure_section_edits_its_size_door_and_scale_one_transaction_each() {
     let (mut h, _) = panel_page();
-    assert!(h.query_by_label(&section_name(ENCLOSURE)).is_some(), "Enclosure with nothing selected");
-    assert_eq!(h.query_by_label(panel_page::LOCATION).map(|_| ()), Some(()));
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Panels, "a layout page shows in Panels");
+    assert!(h.query_by_label(SIZE).is_some(), "the enclosure with nothing selected");
     let before = head(&mut h);
-    type_into(&mut h, &format!("{}.0", panel_page::SIZE), "700");
+    let e = doc(&mut h).enclosures().values().next().unwrap().clone();
+    type_into(&mut h, SIZE, &format!("700x{}x{}", e.size.height.0, e.size.depth.0));
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    let d = doc(&mut h);
-    let e = d.enclosures().values().next().unwrap();
-    assert_eq!(e.size.width.0, 700.0);
-    // The door off, then the scale.
-    h.get_by_label(panel_page::DOOR).click();
+    assert_eq!(doc(&mut h).enclosures().values().next().unwrap().size.width.0, 700.0);
+    // The door taken away, by its selector.
+    h.get_by_label(DOOR).click();
+    h.run_steps(3);
+    h.get_by_label("No door").click();
     h.run_steps(4);
     assert!(doc(&mut h).enclosures().values().next().unwrap().door.is_none(), "the door taken away");
     assert_eq!(head(&mut h), before + 2);
     // A size that does not read is refused in words and writes nothing.
-    type_into(&mut h, &format!("{}.1", panel_page::SIZE), "tall");
+    type_into(&mut h, SIZE, "tall");
     assert_eq!(head(&mut h), before + 2, "nothing written");
-    assert!(h.state().settings.panel_tab.error.is_some(), "the refusal is shown");
+    assert!(h.state().panel.devices.store.refusal().is_some(), "the refusal is shown");
 }
 
 #[test]
@@ -207,8 +212,7 @@ fn checks_lists_the_panel_rows_of_placed_devices() {
     let (mut h, page) = panel_page();
     let k2 = run(&mut h, "place", json!({"symbol": "coil", "at": [160, 100]}));
     run(&mut h, "setprop", json!({"device": k2["device"], "key": "location", "value": "+CP1"}));
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
-    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(6);
     let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
     let devices: Vec<String> = doc(&mut h).devices().keys().map(|k| k.hex()).collect();
@@ -223,17 +227,53 @@ fn checks_lists_the_panel_rows_of_placed_devices() {
     assert!(!kinds.contains(&Kind::LocationUnused), "placed on +CP1's page, they are in +CP1: {kinds:?}");
 }
 
-/// The Enclosure section's W × H × D boxes each have room for their value: `600  800  250 mm`, nothing cut off.
+/// The enclosure's size box has room for its whole value (`600x800x250`), nothing cut off.
 #[test]
 fn the_enclosure_size_boxes_show_their_whole_values() {
     let (mut h, _) = panel_page();
     let e = doc(&mut h).enclosures().values().next().unwrap().clone();
-    let values = [e.size.width.0, e.size.height.0, e.size.depth.0];
-    for (k, v) in values.iter().enumerate() {
-        let field = h.get_by_label(&format!("{}.{k}", panel_page::SIZE)).rect();
-        let text = format!("{v}");
-        let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
-        let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
-        assert!(field.width() >= need, "box {k} is {} wide for {text} ({need})", field.width());
+    let field = h.get_by_label(SIZE).rect();
+    let text = format!("{}x{}x{}", e.size.width.0, e.size.height.0, e.size.depth.0);
+    let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
+    let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
+    assert!(field.width() >= need, "the box is {} wide for {text} ({need})", field.width());
+}
+
+/// One place to edit the enclosure: with nothing selected on its layout page, Properties shows the standard
+/// form whichever right card is open (Layout too), and the old enclosure form and 3D export section are gone.
+#[test]
+fn the_enclosure_has_one_form_whichever_card_is_open() {
+    let (mut h, _) = panel_page();
+    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Layout] {
+        h.state_mut().open_inspector(tab);
+        h.run_steps(4);
+        assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");
+        assert!(h.query_by_label("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
+        assert!(h.query_by_label("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
     }
+}
+
+/// A size that no longer fits the layout page at its scale steps the page down to the first scale at which it
+/// does, in the same transaction: the plate, its dimensions and caption stay in the drawing area, never over
+/// the title block.
+#[test]
+fn a_larger_enclosure_steps_its_page_down_to_a_scale_that_fits() {
+    let (mut h, page) = panel_page();
+    let page = ecad_model::PageId::parse(&page).unwrap();
+    let scale_of = |h: &mut H| match doc(h).pages()[&page].kind {
+        ecad_model::PageKind::PanelLayout { scale, .. } => scale,
+        other => panic!("{other:?}"),
+    };
+    let was = scale_of(&mut h);
+    let before = head(&mut h);
+    type_into(&mut h, SIZE, "1800x2000x500");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let now = scale_of(&mut h);
+    assert!(now.n() > was.n(), "{was:?} stepped down, now {now:?}");
+    let d = doc(&mut h);
+    let e = d.enclosures().values().next().unwrap().clone();
+    assert!(ecad_electrical::panel::layout::layout(&d, page, &e).unwrap().fits, "the faces fit the drawing area");
+    // A smaller enclosure keeps the page's scale.
+    type_into(&mut h, SIZE, "600x800x250");
+    assert_eq!(scale_of(&mut h), now, "a smaller size keeps the scale");
 }

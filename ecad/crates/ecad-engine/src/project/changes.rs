@@ -367,11 +367,21 @@ impl Project {
         if let Some(m) = self.recovery_refusal() {
             return Err(ProjectError::refused(m));
         }
+        // A past state shown read-only takes no edit, from the person or an agent.
+        if let Some(m) = self.view_refusal() {
+            return Err(ProjectError::refused(m));
+        }
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {
             return Err(ProjectError::refused(m));
         }
         Ok(ops)
+    }
+
+    /// The refusal of every write while a revision or a point of the history is open read-only
+    /// ([`crate::pages::commands::sheets::RevisionView::refusal`]); `None` otherwise.
+    pub(crate) fn view_refusal(&self) -> Option<String> {
+        self.display.revision_view.as_ref().map(crate::pages::commands::sheets::RevisionView::refusal)
     }
 
     fn apply_tx(

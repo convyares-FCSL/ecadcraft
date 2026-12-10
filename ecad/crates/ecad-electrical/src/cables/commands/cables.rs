@@ -351,7 +351,7 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
 /// # Errors
 /// A bad value, a taken tag, or cores in use.
 pub(crate) fn edit_ops(
-    doc: &Document, ids: &mut IdAllocator, tag_high: &mut TagHigh, k: CableId, set: &CableInput,
+    doc: &Document, ids: &mut IdAllocator, tag_high: &mut TagHigh, k: CableId, set: &CableInput, swap_ends: bool,
 ) -> Result<(Vec<Op>, Vec<CableField>, Option<String>), CmdError> {
     let cab = doc.cables().get(&k).ok_or_else(|| no_cable(&k.hex()))?;
     let mut ops = Vec::new();
@@ -365,6 +365,18 @@ pub(crate) fn edit_ops(
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();
+    // Swapped ends take each end's plan and gland with them.
+    if swap_ends {
+        for [from, to] in [
+            [CableField::EndLocation(Side::From), CableField::EndLocation(Side::To)],
+            [CableField::EndFunction(Side::From), CableField::EndFunction(Side::To)],
+            [CableField::Gland(Side::From), CableField::Gland(Side::To)],
+        ] {
+            let (a, b) = (after.remove(from.key()), after.remove(to.key()));
+            after.extend(b.map(|v| (from.key().to_string(), v)));
+            after.extend(a.map(|v| (to.key().to_string(), v)));
+        }
+    }
     for (field, v) in set.entries() {
         let value = if field == CableField::Tag {
             match as_text(field, v)? {
@@ -413,6 +425,9 @@ pub(crate) fn edit_ops(
     // Never fewer cores than those in use.
     check_offer(doc, k, &take_fields(ecad_model::Cable { properties: after.clone(), ..cab.clone() }, state))?;
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
+    if swap_ends {
+        cable.cabinet_end = cab.cabinet_end.other();
+    }
     crate::styles::cable::sync_offered_cores(doc, cab, &mut cable);
     ops.extend(Op::modify_cable(k, cab, cable));
     Ok((ops, changed, pending.words()))
@@ -505,6 +520,86 @@ pub fn next_offer(doc: &Document, k: CableId) -> String {
     let mut v = cores;
     v.push((high + 1).to_string());
     v.join(",")
+}
+
+/// Why a core cannot be taken off a cable's offer ([`offer_without`]) or marked spare ([`mark_spare_check`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreKept {
+    /// It is the cable's only core: a cable keeps at least one.
+    LastOne,
+    /// It is the green/yellow earth (PE) core of a `G` cable, which a `G` cable always has.
+    Earth,
+    /// It carries a wire: it is in use.
+    Wired,
+    /// The cable has no core offer, or no such core.
+    NotOffered,
+}
+
+/// Whether core `label` is an earth core by its name (`GNYE`, `PE`).
+fn is_earth(label: &str) -> bool {
+    label.eq_ignore_ascii_case("GNYE") || label.eq_ignore_ascii_case("PE")
+}
+
+/// The offer of cable `k` without its core `label`, as `cableedit` takes it: for a cable with no cable type (one
+/// with a type keeps its type's cores, and a core is marked spare instead, [`mark_spare_check`]).
+///
+/// # Semantics
+/// - The core leaves the list of the cable's cores (`BN,BK,GY` → `BN,GY`; a count turns into its cores less that
+///   one, `4G` → `1,2,GNYE`).
+/// - A `G` cable keeps its green/yellow earth (PE) core.
+///
+/// # Errors
+/// [`CoreKept`]: the only core, a `G` cable's earth core, a core with a wire, or a core the offer does not have.
+pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, CoreKept> {
+    let (cores, _, text) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
+    if !cores.iter().any(|c| c == label) {
+        return Err(CoreKept::NotOffered);
+    }
+    if cores.len() <= 1 {
+        return Err(CoreKept::LastOne);
+    }
+    let t = text.trim();
+    let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
+    let g_cable = digits.parse::<usize>().is_ok() && t[digits.len()..].eq_ignore_ascii_case("G");
+    // The earth core of a G cable (its last) stays.
+    if g_cable && (is_earth(label) || cores.last().is_some_and(|c| c == label)) {
+        return Err(CoreKept::Earth);
+    }
+    if wired(doc, k, label) {
+        return Err(CoreKept::Wired);
+    }
+    let left: Vec<&str> = cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect();
+    let mut offer = left.join(",");
+    // One core left whose label reads as a count (`2`: two cores): listed with a comma, so it stays that core.
+    if left.len() == 1 && crate::cables::cores::parse_cores(&offer).ok().as_deref() != Some(&[offer.clone()][..]) {
+        offer.push(',');
+    }
+    Ok(offer)
+}
+
+/// Whether core `label` of cable `k` may be marked spare (the cable keeps its type and its cores; the core is set
+/// aside, as **Not used** ticks it).
+///
+/// # Errors
+/// [`CoreKept::Earth`] for the green/yellow earth (PE) core, [`CoreKept::Wired`] for a core that carries a wire,
+/// [`CoreKept::NotOffered`] for a core the cable does not have.
+pub fn mark_spare_check(doc: &Document, k: CableId, label: &str) -> Result<(), CoreKept> {
+    let (cores, _, _) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
+    if !cores.iter().any(|c| c == label) {
+        return Err(CoreKept::NotOffered);
+    }
+    if is_earth(label) {
+        return Err(CoreKept::Earth);
+    }
+    if wired(doc, k, label) {
+        return Err(CoreKept::Wired);
+    }
+    Ok(())
+}
+
+/// Whether core `label` of cable `k` carries a wire.
+fn wired(doc: &Document, k: CableId, label: &str) -> bool {
+    doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.label_str() == Some(label) && m.wire().is_some()))
 }
 
 /// One item of the slash and Add to cable pickers.
@@ -664,15 +759,22 @@ impl Request for Cablenew {
 }
 
 /// Changes a cable's fields in one transaction; null clears a field. Reducing the cores below those in use is
-/// refused.
+/// refused. `swap_ends` swaps its ends in the same transaction: the cabinet end becomes the field end, with
+/// each end's plan and gland; `set` then names the ends as they are after the swap.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableeditParams {
     /// The cable: an ID or a tag.
     pub cable: String,
-    /// The fields to change, as `cablenew` takes them; null clears one.
+    /// The fields to change, as `cablenew` takes them; null clears one (`{}` to change none).
     pub set: CablenewParams,
+    /// Swap the cable's cabinet end and field end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_ends: bool,
 }
+
+/// The key `cableedit`'s answer lists as changed when the ends were swapped.
+pub const CABINET_END: &str = "cabinet_end";
 
 /// `cableedit`'s answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -775,12 +877,24 @@ impl Generic for Cableedit {
         let set = CableInput::from(p.set);
         cx.tag_high.catch_up(cx.ledger);
         let k = cable_named(cx.doc, &p.cable)?;
-        let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set)?;
-        let changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
+        let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set, p.swap_ends)?;
+        let mut changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
         if ops.is_empty() {
             return Ok(Outcome::answer(CableeditReply { cable: k, changed, written: false, message: None }));
         }
-        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message: words }).echo_message())
+        let mut message = words;
+        if p.swap_ends {
+            changed.push(CABINET_END.to_string());
+            // `cx.doc` is the project before the edit.
+            let now = cx.doc.cables().get(&k).map_or(ecad_model::CableEnd::B, |c| c.cabinet_end.other());
+            let swapped = format!(
+                "{}'s ends are swapped: its cabinet end is now its wires' end {}. Undo with Ctrl Z.",
+                crate::cables::cable_title(cx.doc, k),
+                now.word()
+            );
+            message = Some(message.map_or_else(|| swapped.clone(), |w| format!("{w} {swapped}")));
+        }
+        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message }).echo_message())
     }
 }
 

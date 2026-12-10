@@ -192,6 +192,10 @@ pub struct Clash {
 /// The tab's state.
 #[derive(Debug)]
 pub struct DevicesPanel {
+    /// The texts typed in Properties' own fields (part lines, a node's network).
+    pub store: crate::workspace::detail::FieldStore,
+    /// The editor is showing a group (a terminal strip): no maker or part number.
+    pub(crate) group: bool,
     /// The search text (the table's search field).
     pub filter: String,
     /// The list of every device, kept up to date by `ecad-engine`.
@@ -239,6 +243,8 @@ impl Default for DevicesPanel {
             followed: Vec::new(),
             selected: None,
             editing: None,
+            store: Default::default(),
+            group: false,
             grouping: Grouping::default(),
             folded: BTreeSet::new(),
             unfolded: BTreeSet::new(),
@@ -701,6 +707,15 @@ impl DevicesPanel {
 
     /// The selected device's properties (Project ▸ Devices shows them in the right
     /// panel); nothing when no device is selected.
+    /// [`Self::show_editor`] for a group (a terminal strip): its tag, description, location and
+    /// function; no maker or part number (its terminals carry those).
+    pub fn show_group_editor(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Action> {
+        self.group = true;
+        let out = self.show_editor(ui, writable);
+        self.group = false;
+        out
+    }
+
     pub fn show_editor(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Action> {
         let mut out = Vec::new();
         if let Some(c) = self.selected {
@@ -845,6 +860,9 @@ impl DevicesPanel {
         // Where a blank value comes from: the location box the device is drawn in.
         let derived_location = self.source.row(c).map(|r| r.location.clone()).filter(|l| !l.trim().is_empty());
         for (i, (key, name)) in PROPERTIES.iter().enumerate() {
+            if self.group && matches!(*key, "maker" | "part_number") {
+                continue;
+            }
             let stored = e.properties.get(i).cloned().flatten().unwrap_or_default();
             let mine = self.editing.as_ref().filter(|(d, k, _)| *d == c && k == key);
             let mut text = mine.map_or_else(|| stored.clone(), |(_, _, x)| x.clone());

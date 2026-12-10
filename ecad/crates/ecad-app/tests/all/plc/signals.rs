@@ -40,7 +40,7 @@ fn harness(deltas: Deltas) -> H {
 
 /// Fixture P56, as `ecad-engine`'s PLC signal tests build it, with the `plcrack` page added last (no page
 /// is added by itself), then page 1 open again.
-fn p56(h: &mut H) {
+pub(crate) fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
         ok(h, &format!(r#"place {{"symbol":"{key}","at":[{},250]}}"#, 70 + 40 * i));
@@ -85,8 +85,7 @@ fn p56(h: &mut H) {
 }
 
 fn show_plc(h: &mut H) {
-    h.state_mut().set_workspace(Workspace::Lists);
-    h.state_mut().shell.lists = ListsView::Plc;
+    h.state_mut().show_list(ListsView::Plc);
     h.run_steps(4);
 }
 
@@ -104,7 +103,7 @@ fn tagged(h: &mut H, tag: &str) -> DeviceId {
     doc(h).components_tagged(tag).first().copied().unwrap_or_else(|| panic!("{tag}"))
 }
 
-fn import(h: &mut H) {
+pub(crate) fn import(h: &mut H) {
     let line = format!("plcimport {}", json!({"text": TAGS, "name": "P56-tags.csv"}));
     ok(h, &line);
     h.run_steps(4);
@@ -125,21 +124,25 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert_eq!(v.strip[2].kind, "16 outputs, relay");
     assert_eq!(v.strip[2].lines, ["Outputs, pumps and valves"]);
     assert_eq!(v.strip[1].kind, "16 inputs, 24 V");
-    assert_eq!(v.strip[6].lines, ["Slot 6 is free"], "the free slot");
+    assert_eq!(v.strip[6].head, "Slot 6", "the free slot says which it is");
+    assert!(v.strip[6].dashed && v.strip[6].title.is_empty(), "and has no tag");
     assert!(view(&h).book_page.is_some(), "the overview page is in the book");
 
-    // B: -A03 selected: the card header, the columns, free channels folded.
+    // B: -A03 selected: the slot named in the Channels head, the columns, every channel listed.
     h.get_by_label("ecad.plc.tile.2").click();
     h.run_steps(4);
     let v = view(&h);
     assert_eq!(v.source.only(), Some(a03));
     let head = v.head.clone().unwrap();
-    assert_eq!(head.title, "-A03 \u{b7} output card \u{b7} slot 2");
+    assert_eq!(head.title, "Slot: 2, Tag: -A03, Desc: Outputs, pumps and valves");
     assert!(head.words.starts_with("16 channels, 9 in use, drawn in detail on page "), "{}", head.words);
     let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title).collect();
-    assert_eq!(titles, ["Ch", "Address", "Tag", "Description", "Type", "Safe", "Drives", "Page", "Test"], "no PLC column (owner, 2026-11-14)");
-    assert_eq!(v.source.folded, 6, "the first free channel shows, six fold");
-    assert!(h.query_by_label("6 more free channels.").is_some());
+    assert_eq!(
+        titles,
+        ["Ch", "Address", "Tag", "Description", "Type", "Signal", "Min", "Max", "Unit", "Safe state", "Safety", "Not used", "Drives", "Page"],
+        "no PLC or Test column"
+    );
+    assert_eq!((v.source.total, v.source.folded), (16, 0), "every channel of the slot is listed, free ones too");
     let r2 = v.source.row((a03, 2)).unwrap();
     assert!(list::edit_line(r2, list::TAG, "Valve_In").is_some_and(|l| l.contains(r#""tag":"Valve_In""#)));
     assert!(list::edit_line(r2, list::SAFE, "On").is_some_and(|l| l.contains(r#""safe":"On""#)));
@@ -154,13 +157,21 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let v = view(&h);
     assert_eq!(v.source.row((a03, 2)).and_then(|r| r.tag.clone()).as_deref(), Some("Valve_In"));
     assert_eq!(v.source.row((a03, 12)).and_then(|r| r.tag.clone()).as_deref(), Some("Spare_Out4"));
-    assert!(v.source.folded < 6, "a channel that took a tag is no longer free");
+    assert!(!v.source.is_free((a03, 12)), "a channel that took a tag is no longer free");
     take(&h, &deltas, "056-plc.png");
 
     // The light theme of the list.
-    h.get_by_label(ecad_app::shell::top_bar::THEME_LIGHT).click();
+    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Light;
     h.run_steps(4);
     take(&h, &deltas, "056-plc-light.png");
+}
+
+/// Pick `option` in the slot's Type list.
+fn pick_type(h: &mut H, option: &str) {
+    h.get_by_label("ecad.plc.card.editor.type").click();
+    h.run_steps(4);
+    h.get_by_label(option).click();
+    h.run_steps(4);
 }
 
 fn head_of(h: &mut H) -> u64 {
@@ -224,9 +235,11 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     h.get_by_label("ecad.plc.tile.2").click();
     h.run_steps(4);
     let a03 = tagged(&mut h, "-A03");
-    for label in ["tag", "description", "rack", "slot", "function", "location", "start", "rule", "maker", "part_number"] {
+    // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
+    for label in ["tag", "description", "type", "rack", "slot", "start"] {
         assert!(h.query_by_label(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
+    assert!(h.query_by_label("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");
     // The card's Parts: the main part (what the card is, maker and part number, `main part`),
     // then the front connector, each with its quantity; Function and Location with their source.
     let info = ecad_app::plc::card_editor::info(h.state_mut(), 2).unwrap();
@@ -262,8 +275,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     // The type: picking one shows the confirm step, which says what happens to the signals.
     use ecad_electrical::plc::rack::CardType;
     let before = head_of(&mut h);
-    h.get_by_label("ecad.plc.card.editor.type.ao").click();
-    h.run_steps(4);
+    pick_type(&mut h, "AO · Analogue output card");
     assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
     let confirm = "Change -A03 to an AO card? Its channels become analogue outputs (they were digital outputs); tags and descriptions stay.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
@@ -276,8 +288,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Dq));
     take(&h, &deltas, "056-card-type-refused.png");
     // DI has room: one transaction; tags and descriptions stay.
-    h.get_by_label("ecad.plc.card.editor.type.di").click();
-    h.run_steps(4);
+    pick_type(&mut h, "DI · Input card");
     h.get_by_label("Change type").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before + 1);

@@ -12,17 +12,6 @@ fn stroke(c: Color32) -> Stroke {
     Stroke::new(GLYPH_PX, c)
 }
 
-/// A push pin: a head, a collar and a needle, upright in `r`.
-pub(crate) fn pin(p: &Painter, r: Rect, c: Color32) {
-    let (cx, w, h) = (r.center().x, r.width(), r.height());
-    let top = r.top() + h * 0.12;
-    let head = Rect::from_min_max(pos2(cx - w * 0.2, top), pos2(cx + w * 0.2, top + h * 0.38));
-    p.rect_stroke(head, 1.0, stroke(c), StrokeKind::Inside);
-    let collar = top + h * 0.38;
-    p.line_segment([pos2(cx - w * 0.34, collar), pos2(cx + w * 0.34, collar)], stroke(c));
-    p.line_segment([pos2(cx, collar), pos2(cx, r.bottom() - h * 0.06)], stroke(c));
-}
-
 /// List view: three lines.
 pub(crate) fn list(p: &Painter, r: Rect, c: Color32) {
     let r = r.shrink(r.width() * 0.15);

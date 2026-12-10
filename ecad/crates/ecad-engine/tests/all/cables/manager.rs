@@ -283,6 +283,89 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     assert_eq!(checks_of(&mut h, "cable-end-off-plan").len(), 1);
 }
 
+/// Which core Remove may take, and what the offer becomes: the rule its refusals say. A cable with no type loses
+/// the core from its list (a count becomes its cores less that one, never one fewer of the count); a G cable keeps
+/// its earth core; a cable keeps at least one core. A cable with a type keeps its cores: one is marked spare, never
+/// its earth core and never a core with a wire.
+#[test]
+fn removing_a_core_follows_one_rule() {
+    use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check, offer_without};
+    let mut h = H::new(5912);
+    h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}})).unwrap();
+    let ty = ecad_model::registry::styles::rows(&h.doc(), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
+    // Its cores from its type: numbered, the last the earth (the type colours them by place).
+    let typed = new_cable(&mut h, json!({"cable_type": ty, "type": "H07RN-F 4G1.5"}));
+    let listed = new_cable(&mut h, json!({"cores": "BN,BK,GY"}));
+    let counted_g = new_cable(&mut h, json!({"cores": "4G"}));
+    let counted = new_cable(&mut h, json!({"cores": "7"}));
+    let one = new_cable(&mut h, json!({"cores": "1"}));
+    let d = h.doc();
+    let typed_offer = ecad_electrical::styles::cable::offer(&d, typed);
+    assert_eq!(typed_offer.as_ref().map(|o| o.0.clone()), Some(vec!["1".into(), "2".into(), "3".into(), "GNYE".into()]), "{typed_offer:?}");
+    for (k, label, want) in [
+        (listed, "BK", Ok("BN,GY".to_string())),
+        (counted_g, "3", Ok("1,2,GNYE".to_string())),
+        (counted_g, "2", Ok("1,3,GNYE".to_string())),
+        (counted_g, "GNYE", Err(CoreKept::Earth)),
+        (counted, "7", Ok("1,2,3,4,5,6".to_string())),
+        (counted, "3", Ok("1,2,4,5,6,7".to_string())),
+        (one, "1", Err(CoreKept::LastOne)),
+        (listed, "BU", Err(CoreKept::NotOffered)),
+    ] {
+        assert_eq!(offer_without(&d, k, label), want, "{label} of {:?}", d.cables()[&k].properties.get("cores"));
+    }
+    for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
+        assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");
+    }
+}
+
+/// `cableedit {swap_ends}` swaps a drawn cable's ends in the project, in one transaction: each core's From and
+/// To, the cable's From and To, and each end's plan and gland go with it (so the plan still matches the
+/// drawing); one undo puts every one back.
+#[test]
+fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
+    let mut h = H::new(5911);
+    let a = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "device");
+    let b = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "device");
+    h.run("setlocation", json!({"device": a.hex(), "value": "+CAB1"})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": "+JB1"})).unwrap();
+    let doc = h.doc();
+    let page = h.first_page();
+    let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
+    let pos = |c: ecad_model::DeviceId| {
+        let (rid, _) = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap();
+        tp.iter().find(|(_, r, _)| *r == rid).unwrap().2
+    };
+    let (pa, pb) = (pos(a), pos(b));
+    h.run("wire", json!({"points": pts(&[(pa.x, pa.y), (pa.x, 0.0), (pb.x, 0.0), (pb.x, pb.y)])})).unwrap();
+    let k = new_cable(&mut h, json!({"from": {"location": "+CAB1", "gland": "M20"}, "to": {"location": "+JB1", "gland": "M25"}}));
+    let y = (pa.y + 0.0) / 2.0;
+    h.run("cableslash", json!({"from": [pa.x - 5.0, y], "to": [pa.x + 5.0, y], "cable": k.hex()})).unwrap_or_else(|e| panic!("slash: {e}"));
+    let core_ends = |h: &mut H| {
+        let v = h.run("cablecores", json!({"cable": k.hex()})).unwrap();
+        let c = &v["cores"][0];
+        (c["from"].as_str().unwrap_or_default().to_string(), c["to"].as_str().unwrap_or_default().to_string())
+    };
+    let glands = |h: &mut H| Side::BOTH.map(|s| cables::gland(&h.doc(), k, s).map(|(g, _)| g));
+    let (from, to) = core_ends(&mut h);
+    assert!(!from.is_empty() && !to.is_empty() && from != to, "a drawn core has two ends: {from} {to}");
+    assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
+    assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "drawn as planned");
+    let head = h.head();
+    let v = h.run("cableedit", json!({"cable": k.hex(), "set": {}, "swap_ends": true})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    assert!(v["changed"].as_array().is_some_and(|c| c.iter().any(|x| x == "cabinet_end")), "{v}");
+    assert!(v["message"].as_str().is_some_and(|m| m.contains("its wires' end b")), "the end in its word: {v}");
+    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::B, "written to the project");
+    assert_eq!(core_ends(&mut h), (to.clone(), from.clone()), "the core's From and To are swapped");
+    assert_eq!(glands(&mut h), [Some("M25".to_string()), Some("M20".to_string())], "the glands go with their ends");
+    assert!(checks_of(&mut h, "cable-end-off-plan").is_empty(), "each end's plan goes with it");
+    h.cmdline("u");
+    assert_eq!(h.doc().cables()[&k].cabinet_end, ecad_model::CableEnd::A);
+    assert_eq!(core_ends(&mut h), (from, to), "one undo puts them back");
+    assert_eq!(glands(&mut h), [Some("M20".to_string()), Some("M25".to_string())]);
+}
+
 #[test]
 fn hostile_cable_values_are_ignored_and_reported() {
     let mut h = H::new(5911);

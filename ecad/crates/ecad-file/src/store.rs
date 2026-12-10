@@ -197,6 +197,12 @@ impl Store {
         Ok(Writer { txn: Some(self.db.write()?), halt: self.db.halt().clone() })
     }
 
+    /// After a save: the file goes back to a read handle, so a close with nothing new writes nothing
+    /// ([`Database::settle`]).
+    pub fn settle(&self) {
+        self.db.settle();
+    }
+
     /// Engine compaction: returns free pages; drops nothing ECAD stored.
     ///
     /// # Errors

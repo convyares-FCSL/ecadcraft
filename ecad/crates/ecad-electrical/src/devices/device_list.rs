@@ -33,6 +33,34 @@ pub struct SymbolEntry {
     pub name: String,
     /// Its project symbol has a newer version.
     pub update: bool,
+    /// Its part in the device, as stored on the symbol (head, contact…).
+    pub part: ecad_model::PartRole,
+    /// The type of the page it is drawn on.
+    pub page_type: SymbolPage,
+}
+
+/// The type of page a device's symbol is drawn on, from the page's kind and its stored page type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SymbolPage {
+    #[default]
+    Schematic,
+    SingleLine,
+    Panel,
+    Generated,
+}
+
+impl SymbolPage {
+    /// The type of page `page`.
+    pub fn of(doc: &Document, page: PageId) -> SymbolPage {
+        match doc.pages().get(&page).map(|x| &x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { .. }) => SymbolPage::Panel,
+            Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => SymbolPage::Generated,
+            _ => match crate::styles::page::type_of(doc, page) {
+                ecad_model::StyleRef::Builtin(w) if w == "singleline" => SymbolPage::SingleLine,
+                _ => SymbolPage::Schematic,
+            },
+        }
+    }
 }
 
 /// One device in the list.
@@ -143,6 +171,11 @@ fn symbol_entry(doc: &Document, book: &Book, rid: RepresentationId, r: &ecad_mod
             place: place.map_or_else(|| ecad_model::connectivity::derive::unlocated(style).to_string(), |p| p.text(style)),
             name,
             update: crate::symbols::graphics::update_available(doc, rid).is_some(),
+            part: match r.role {
+                ecad_model::Role::Part(p) => p,
+                _ => ecad_model::PartRole::Other,
+            },
+            page_type: SymbolPage::of(doc, r.page),
         },
     )
 }

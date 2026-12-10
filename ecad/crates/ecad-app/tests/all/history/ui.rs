@@ -73,7 +73,8 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert_eq!(h.state().panel.tab, project_panel::Tab::History);
     let kinds: Vec<_> = h.state().panel.history.graph().nodes.iter().map(|n| n.kind).collect();
     assert!(kinds.contains(&ecad_file::history::NodeKind::Now) && kinds.contains(&ecad_file::history::NodeKind::Root), "{kinds:?}");
-    click(&mut h, panel::NAME_THIS);
+    // The History card's "…" menu marks a checkpoint.
+    crate::pages::project_panel::brought(&mut h, "History card menu", panel::NAME_THIS);
     assert!(matches!(h.state().panel.history.dialog, Some(Dialog::NewVersion { .. })));
     type_into(&mut h, "ecad.newversion.name", "Before change");
     click(&mut h, "ecad.newversion.ok");
@@ -86,7 +87,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     save(&h, &deltas, "020-history.png");
 
     // The details of the version, then Show (read only) and Back to current.
-    click(&mut h, "Version Before change on main");
+    click(&mut h, "Checkpoint Before change on main");
     assert!(h.state().panel.history.selected.is_some());
     save(&h, &deltas, "020-details.png");
     let head = doc(&mut h).versions().len();
@@ -99,7 +100,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert_eq!(doc(&mut h).versions().len(), head, "showing recorded nothing");
 
     // B: Branch from here, the bar and the title.
-    click(&mut h, "Version Before change on main");
+    click(&mut h, "Checkpoint Before change on main");
     click(&mut h, "ecad.history.branchfrom");
     type_into(&mut h, "ecad.newbranch.name", "Option B");
     save(&h, &deltas, "020-newbranch.png");

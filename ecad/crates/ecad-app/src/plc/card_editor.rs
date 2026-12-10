@@ -25,11 +25,10 @@ use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
 use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
 use ecad_electrical::plc::overview;
 use ecad_electrical::plc::rack::{CardType, IO_TYPES, IoType, RackRef};
-use ecad_electrical::reports::commands::bom;
 use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, PageId};
-use eframe::egui::{self, Rect, vec2};
+use eframe::egui;
 use serde_json::json;
 
 use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
@@ -39,16 +38,12 @@ use crate::shell::app::App;
 
 /// Element names.
 pub const PANEL: &str = "ecad.plc.card.editor";
-/// The greyed catalogue button's reason.
-pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
 /// The card's symbols read for the Function and Location hints (a card draws a body and channels).
 const MAX_SYMBOLS: usize = 256;
 /// The main part's note in Parts.
 pub(crate) const MAIN_PART: &str = "main part";
 /// The Rack choice for a card in no rack.
 pub(crate) const NO_RACK: &str = "None";
-/// The Detailed page note.
-pub(crate) const PAGE_NOTE: &str = "A card can be drawn across several pages. Each channel remembers which.";
 
 /// What the editor shows of one card, read from the project.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -83,8 +78,6 @@ pub struct Info {
 pub struct State {
     card: Option<DeviceId>,
     fields: BTreeMap<&'static str, (String, String)>,
-    /// The `+ Accessory` form: description, part number, maker.
-    accessory: Option<[String; 3]>,
     /// A refusal and the field it belongs to.
     error: Option<(&'static str, String)>,
     /// A type picked and waiting for **Change type** (the confirm step says what changes).
@@ -295,264 +288,111 @@ fn error_line(ui: &mut egui::Ui, st: &State, key: &str) {
     }
 }
 
-/// Draw the editor for tile `i` in `rect`; runs what it is asked to.
-pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
-    let Some(info) = info(t, i) else { return };
-    let Some(c) = info.card else { return };
-    let writable = t.project_writable();
-    let (mut st, mut folded) = match t.dialogs.reports.as_mut() {
-        Some(r) => (std::mem::take(&mut r.io.card_editor), std::mem::take(&mut r.io.card_folded)),
-        None => return,
-    };
-    if st.card != Some(c) {
-        st = State { card: Some(c), ..State::default() };
+/// Bring the editor's fields in step with slot `info` before it is drawn (another slot starts afresh).
+pub(crate) fn begin(st: &mut State, info: &Info) {
+    if st.card != info.card {
+        *st = State { card: info.card, ..State::default() };
     }
-    for (k, v) in [
-        ("tag", info.tag.as_str()),
-        ("description", info.description.as_str()),
-        ("function", info.function.0.as_str()),
-        ("location", info.location.0.as_str()),
-        ("slot", info.slot.as_str()),
-        ("start", info.start.as_str()),
-        ("maker", info.maker.as_str()),
-        ("part_number", info.part_number.as_str()),
-    ] {
+    for (k, v) in
+        [("tag", info.tag.as_str()), ("description", info.description.as_str()), ("slot", info.slot.as_str()), ("start", info.start.as_str())]
+    {
         st.sync(k, v);
     }
-    let mut lines: Vec<(&'static str, String)> = Vec::new();
-    let mut go: Option<PageId> = None;
-    crate::shell::in_rect(ui, rect.shrink2(vec2(ecad_widgets::tokens::space::L, ecad_widgets::tokens::space::M)), PANEL, |ui| {
-        egui::ScrollArea::vertical().id_salt("ecad.plc.card.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            let full = ui.max_rect().x_range();
-            ui.label(w::rich(ui, &info.tag, ecad_widgets::tokens::ui_type::OBJECT, w::text()));
-            ui.label(w::rich(ui, &info.subtitle, ecad_widgets::tokens::ui_type::SMALL, w::text_2()));
-            // Identity (with the editable type, ID, rack and slot).
-            w::section(ui, &mut folded, full, "plc.identity", tr!("cables.editor.identity"), "", false, |ui| {
-                let types: Vec<&str> = IO_TYPES.iter().map(|t| t.code()).collect();
-                let at = info.ty.and_then(|ty| IO_TYPES.iter().position(|t| *t == ty));
-                let shown = st.pending_type.and_then(|p| IO_TYPES.iter().position(|t| *t == p)).or(at);
-                w::row(ui, tr!("cables.editor.type"), |ui| {
-                    if at.is_some() {
-                        let why = if writable { "" } else { crate::text::label(crate::plc::list::WRITES_OFF) };
-                        if let Some(k) = w::segmented(ui, &types, shown, writable, &format!("{PANEL}.type"), why)
-                            && let Some(to) = IO_TYPES.get(k)
-                        {
-                            st.pending_type = (Some(*to) != info.ty).then_some(*to);
-                            st.error = None;
-                        }
-                    } else {
-                        read_text(ui, info.ty.map_or("", |t| overview::type_name(t)), Decor::default(), &format!("{PANEL}.type"));
-                    }
-                });
-                // The confirm step: what the change does to the signals.
-                if let (Some(to), Some(from)) = (st.pending_type, info.ty) {
-                    let words = tr!(
-                        "plc.card_editor.change_tag_to_to_to2",
-                        tag = info.tag.to_string(),
-                        to = (ecad_electrical::plc::rack::with_article(to)).to_string(),
-                        to2 = (ecad_electrical::plc::rack::change_words(from, to)).to_string()
-                    );
-                    ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
-                    let (yes, no) = ui
-                        .horizontal(|ui| {
-                            let yes = ui
-                                .push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, tr!("plc.card_editor.change_type"), true, None))
-                                .inner
-                                .clicked();
-                            (yes, w::button(ui, tr!("agent.undo_session.cancel"), false, None).clicked())
-                        })
-                        .inner;
-                    if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(IoType(to)) }) {
-                        lines.push(("type", l));
-                    }
-                    if yes || no {
-                        st.pending_type = None;
-                    }
-                }
-                if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
-                    ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
-                }
-                field(ui, &mut st, &mut lines, c, writable, "tag", "ID", "-A03", "");
-                field(
-                    ui,
-                    &mut st,
-                    &mut lines,
-                    c,
-                    writable,
-                    "description",
-                    tr!("cables.editor.description"),
-                    tr!("plc.card_editor.what_the_card_is_for"),
-                    "",
-                );
-                w::row(ui, tr!("plc.card_editor.rack"), |ui| {
-                    let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
-                    let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
-                    let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
-                    let mut picked = at;
-                    let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.rack")).show(ui)).inner;
-                    if r.changed()
-                        && picked != at
-                        && let Some(to) = options.get(picked)
-                    {
-                        let rack = Some((*to != NO_RACK).then(|| (*to).to_string()));
-                        if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
-                            lines.push(("rack", l));
-                        }
-                    }
-                });
-                field(ui, &mut st, &mut lines, c, writable, "slot", tr!("plc.slot"), "", "");
-                field(ui, &mut st, &mut lines, c, writable, "function", tr!("cables.editor.function"), "", info.function.1);
-                field(ui, &mut st, &mut lines, c, writable, "location", tr!("cables.editor.location"), "", info.location.1);
-            });
-            // Addresses.
-            w::section(ui, &mut folded, full, "plc.addresses", tr!("plc.card_editor.addresses"), "", false, |ui| {
-                field(
-                    ui,
-                    &mut st,
-                    &mut lines,
-                    c,
-                    writable,
-                    "start",
-                    tr!("devices.renumber_dialog.start"),
-                    "",
-                    if info.pinned { "pinned" } else { "automatic" },
-                );
-                // The rule is the project's (Settings ▸ PLC), read here.
-                w::row(ui, tr!("plc.card_editor.rule"), |ui| {
-                    read_text(ui, tr!("plc.card_editor.follow_slot_order"), Decor { hint: &info.rule, ..Decor::default() }, &format!("{PANEL}.rule"));
-                });
-            });
-            // Detailed page.
-            let summary = info.page.as_ref().map(|(_, n, _)| tr!("plc.card_editor.page_n", n = n.to_string())).unwrap_or_default();
-            w::section(ui, &mut folded, full, "plc.page", tr!("plc.card_editor.detailed_page"), &summary, false, |ui| {
-                match &info.page {
-                    Some((pg, n, title)) => {
-                        let (d, u) = info.drawn;
-                        // A page with no title of its own shows its number once.
-                        let head = if title.trim().is_empty() || title.trim() == n.as_str() { n.clone() } else { format!("{n} \u{b7} {title}") };
-                        ui.label(w::rich(
-                            ui,
-                            tr!("plc.card_editor.head_d_of_u_channels_drawn", head = head.to_string(), d = d.to_string(), u = u.to_string()),
-                            ecad_widgets::tokens::ui_type::BODY,
-                            w::text(),
-                        ));
-                        ui.horizontal(|ui| {
-                            if w::button(ui, &tr!("plc.card_editor.go_to_page_n", n = n.to_string()), false, None).clicked() {
-                                go = Some(*pg);
-                            }
-                            if u > d {
-                                let words = if u - d == 1 {
-                                    tr!("plc.card_editor.draw_the_missing_channel")
-                                } else {
-                                    tr!("plc.card_editor.draw_the_missing_channels")
-                                };
-                                if w::button(ui, words, false, (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF))).clicked() {
-                                    let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
-                                    if let Ok(l) = line::<Plcchannels>(&p) {
-                                        lines.push(("page", l));
-                                    }
-                                }
-                            }
-                        });
-                    }
-                    None => {
-                        ui.label(w::rich(ui, tr!("plc.card_editor.not_drawn_yet"), ecad_widgets::tokens::ui_type::BODY, w::text_2()));
-                        if w::button(
-                            ui,
-                            tr!("plc.card_editor.make_its_page"),
-                            false,
-                            (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF)),
-                        )
-                        .clicked()
-                            && let Ok(l) = line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
-                        {
-                            lines.push(("page", l));
-                        }
-                    }
-                }
-                ui.add(egui::Label::new(w::rich(ui, crate::text::label(PAGE_NOTE), ecad_widgets::tokens::ui_type::SMALL, w::text_3())).wrap());
-            });
-            // Parts, with the accessories (the part lines).
-            let summary = match info.parts.len() {
-                0 => tr!("inspector.device.none_yet").to_string(),
-                1 => tr!("plc.card_editor.n1_line_qty").to_string(),
-                n => tr!("plc.card_editor.n_lines_qty", n = n.to_string()),
-            };
-            w::section(ui, &mut folded, full, "plc.parts", tr!("devices.detail.parts"), &summary, false, |ui| {
-                for p in &info.parts {
-                    crate::inspector::device::part_card(ui, p);
-                }
-                field(ui, &mut st, &mut lines, c, writable, "maker", tr!("cables.editor.maker"), "", tr!("devices.detail.main_part"));
-                field(ui, &mut st, &mut lines, c, writable, "part_number", tr!("cables.editor.part_number"), "", tr!("devices.detail.main_part"));
-                if let Some(mut form) = st.accessory.take() {
-                    for (k, label) in
-                        [tr!("cables.editor.description"), tr!("cables.editor.part_number"), tr!("cables.editor.maker")].iter().enumerate()
-                    {
-                        if let Some(buf) = form.get_mut(k) {
-                            w::row(ui, label, |ui| TextEntry::new(buf, &format!("{PANEL}.accessory.{k}")).show(ui));
-                        }
-                    }
-                    let (add, cancel) = ui
-                        .horizontal(|ui| {
-                            (
-                                w::button(ui, tr!("plc.card_editor.add"), true, None).clicked(),
-                                w::button(ui, tr!("agent.undo_session.cancel"), false, None).clicked(),
-                            )
-                        })
-                        .inner;
-                    if add {
-                        let [d, pn, m] = form.clone();
-                        // A field left empty is not given.
-                        let given = |v: &str| {
-                            (!v.trim().is_empty()).then(|| Some(ecad_electrical::commands::input::TextOrNumber::Text(v.trim().to_string())))
-                        };
-                        let line = bom::LineParams { description: given(&d), part_number: given(&pn), maker: given(&m), ..Default::default() };
-                        let params = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
-                        match ecad_engine::commands::line::<bom::Partline>(&params) {
-                            Ok(l) => lines.push(("accessory", l)),
-                            Err(e) => st.error = Some(("accessory", e.to_string())),
-                        }
-                    }
-                    if !cancel {
-                        st.accessory = Some(form);
-                    }
-                } else {
-                    ui.horizontal(|ui| {
-                        if w::button(
-                            ui,
-                            tr!("devices.detail.accessory"),
-                            false,
-                            (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF)),
-                        )
-                        .clicked()
-                        {
-                            st.accessory = Some(Default::default());
-                        }
-                        w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(CATALOGUE_COMES)));
-                    });
-                }
-                if let Some(("accessory", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
-                    ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
-                }
-            });
-        });
-    });
-    for (key, line) in lines {
-        match t.run_line(&line) {
-            Some(e) => st.error = Some((key, e)),
-            None => {
+}
+
+/// A slot's Identity: what a device has (tag, description), then what only a slot has (its type, its
+/// node, its place there and where its addresses start). Each commit is pushed to `lines` with its
+/// field's key.
+pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lines: &mut Vec<(&'static str, String)>) {
+    let Some(c) = info.card else { return };
+    field(ui, st, lines, c, writable, "tag", tr!("cables.editor.tag"), "-A03", "");
+    field(ui, st, lines, c, writable, "description", tr!("cables.editor.description"), tr!("plc.card_editor.what_the_card_is_for"), "");
+    let at = info.ty.and_then(|ty| IO_TYPES.iter().position(|t| *t == ty));
+    let shown = st.pending_type.and_then(|p| IO_TYPES.iter().position(|t| *t == p)).or(at);
+    w::row(ui, tr!("cables.editor.type"), |ui| {
+        if at.is_some() {
+            // Every slot type by its code and name: a list, as there are more than fit a row.
+            let names: Vec<String> = IO_TYPES.iter().map(|t| format!("{} \u{b7} {}", t.code(), overview::type_name(*t))).collect();
+            let options: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut picked = shown.unwrap_or(0);
+            let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.type")).show(ui)).inner;
+            if r.changed()
+                && let Some(to) = IO_TYPES.get(picked)
+            {
+                st.pending_type = (Some(*to) != info.ty).then_some(*to);
                 st.error = None;
-                if key == "accessory" {
-                    st.accessory = None;
-                }
             }
+        } else {
+            read_text(ui, info.ty.map_or("", |t| overview::type_name(t)), Decor::default(), &format!("{PANEL}.type"));
+        }
+    });
+    // The confirm step: what the change does to the signals.
+    if let (Some(to), Some(from)) = (st.pending_type, info.ty) {
+        let words = tr!(
+            "plc.card_editor.change_tag_to_to_to2",
+            tag = info.tag.to_string(),
+            to = (ecad_electrical::plc::rack::with_article(to)).to_string(),
+            to2 = (ecad_electrical::plc::rack::change_words(from, to)).to_string()
+        );
+        ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
+        let (yes, no) = ui
+            .horizontal(|ui| {
+                let yes =
+                    ui.push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, tr!("plc.card_editor.change_type"), true, None)).inner.clicked();
+                (yes, w::button(ui, tr!("agent.undo_session.cancel"), false, None).clicked())
+            })
+            .inner;
+        if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(IoType(to)) }) {
+            lines.push(("type", l));
+        }
+        if yes || no {
+            st.pending_type = None;
         }
     }
-    if let Some(r) = t.dialogs.reports.as_mut() {
-        r.io.card_editor = st;
-        r.io.card_folded = folded;
+    if let Some(("type", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {
+        ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
     }
-    if let Some(pg) = go {
-        t.plc_action(crate::workspace::ListAction::GoToCard(pg, Some(c)));
+    w::row(ui, tr!("shell.ribbon.node"), |ui| {
+        let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([crate::text::label(NO_RACK)]).collect();
+        let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
+        let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
+        let mut picked = at;
+        let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.rack")).show(ui)).inner;
+        if r.changed()
+            && picked != at
+            && let Some(to) = options.get(picked)
+        {
+            let rack = Some((*to != NO_RACK).then(|| (*to).to_string()));
+            if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
+                lines.push(("rack", l));
+            }
+        }
+    });
+    field(ui, st, lines, c, writable, "slot", tr!("plc.slot"), "", "");
+    field(ui, st, lines, c, writable, "start", tr!("devices.renumber_dialog.start"), "", if info.pinned { "pinned" } else { "automatic" });
+}
+
+/// What running `key`'s command said: a refusal shows under its field.
+pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
+    st.error = refusal.map(|m| (key, m));
+}
+
+/// What can be done about where slot `info` is drawn, each as a label and its command line: draw the
+/// channels not drawn yet, or make its page when it is on none.
+pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
+    let Some(c) = info.card else { return Vec::new() };
+    let (d, u) = info.drawn;
+    match &info.page {
+        Some(_) if u > d => {
+            let words = if u - d == 1 { tr!("plc.card_editor.draw_the_missing_channel") } else { tr!("plc.card_editor.draw_the_missing_channels") };
+            let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
+            line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
+        }
+        Some(_) => Vec::new(),
+        None => line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
+            .ok()
+            .map(|l| (tr!("plc.card_editor.make_its_page").to_string(), l))
+            .into_iter()
+            .collect(),
     }
 }

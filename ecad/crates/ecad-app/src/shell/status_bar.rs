@@ -1,5 +1,6 @@
-//! The bottom bar (32 px, one bar): status at the left, the page well in the centre,
-//! the view at the right. Every group sits in its own bordered pill.
+//! The bottom bar: one rounded line (36 px) floating 10 px in from the window's edges, over the
+//! backdrop and, on a page, over the canvas. Status at the left, the page well in the centre, the
+//! view at the right. Every group sits in its own bordered pill.
 //!
 //! - Status: the save state and time; the revision, "Rev C D*" (opens History); the checks
 //!   counter (opens the inspector's Checks tab).
@@ -11,7 +12,8 @@
 //! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
 //!   colour, then Fit, zoom out, zoom %, zoom in.
 //!
-//! In Project, Library and Publish the well and the view groups are hidden; the status stays.
+//! Off a page (the table workspaces, Library and Publish) the well and the view groups are hidden; the
+//! status stays.
 //!
 //! **Update map.** The well's groups are rebuilt only when the Pages copy is
 //! ([`crate::pages::project_panel::ProjectPanel::rebuilds`]); the revision and sheet text only when the
@@ -42,6 +44,20 @@ const TICK: [egui::Vec2; 3] = [egui::vec2(-5.0, 0.0), egui::vec2(-1.5, 3.5), egu
 
 /// Accessible labels.
 pub const SAVE_STATE: &str = "Save state";
+/// What the bar says for a moment (a result with no place of its own), and for how long, s.
+const SAID: &str = "ecad.status.said";
+const SAID_FOR: f64 = 4.0;
+
+/// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
+/// own on screen (a table copied as CSV).
+pub(crate) fn say(ctx: &egui::Context, words: &str) {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), (words.to_string(), now)));
+    ecad_widgets::live::announce(ctx, words);
+}
+
+/// The issued revision open read-only (its words are its name), beside Back to current.
+pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
 /// The standard: opens Settings ▸ Standards.
 pub const STANDARD: &str = "Standard: IEC (built in)";
 pub(crate) const SHEET_SIZE: &str = "Sheet size";
@@ -97,6 +113,8 @@ pub struct Well {
     facts_at: Option<(u64, u64, Option<PageId>)>,
     /// `("C", true)`: the last issued revision and whether a pending one has changes.
     pub rev: Option<(String, String, bool)>,
+    /// The project's devices (the Devices card's summary).
+    pub devices: Option<usize>,
     pub sheet: String,
     /// How many times the groups were rebuilt (tests).
     pub rebuilds: u64,
@@ -148,10 +166,11 @@ impl App {
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
             let sheet = sheet.preset_name().map_or_else(|| format!("{}×{}", sheet.width, sheet.height), str::to_string);
-            ((last, pending, dirty), sheet)
+            ((last, pending, dirty), sheet, doc.devices().len())
         });
-        if let Ok((rev, sheet)) = facts {
+        if let Ok((rev, sheet, devices)) = facts {
             self.shell.well.rev = Some(rev);
+            self.shell.well.devices = Some(devices);
             self.shell.well.sheet = sheet;
             self.shell.well.facts_at = Some((serial, now, page));
         }
@@ -232,16 +251,108 @@ impl SaveState {
     }
 }
 
-/// Draw the bottom bar in `rect`.
+/// Draw the bottom bar in `rect`: one rounded line floating over the backdrop (on a page, over the
+/// canvas), in a layer above it.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
+    let area = egui::Area::new(egui::Id::unique("ecad.status_bar.float"))
+        .order(egui::Order::Middle)
+        .fixed_pos(rect.min)
+        .constrain(false)
+        .movable(false)
+        .interactable(true);
+    area.show(&ui.ctx().clone(), |ui| {
+        ui.set_clip_rect(rect.expand(SHADOW_ROOM));
+        let s = ecad_widgets::SHELL;
+        let corner = ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE);
+        ui.painter().add(ecad_widgets::style::shadow().as_shape(rect, corner));
+        ui.allocate_rect(rect, egui::Sense::hover());
+        ui.painter().rect(
+            rect,
+            corner,
+            ecad_widgets::color(s.panel),
+            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+            egui::StrokeKind::Inside,
+        );
+        // The grip at the left drags the bar; its groups follow it.
+        let grip = Rect::from_min_max(rect.min, pos2(rect.left() + BAR_GRIP_W, rect.bottom()));
+        grip_drag(t, ui, grip, rect);
+        show_in(t, ui, Rect::from_min_max(pos2(grip.right() - space::S, rect.top()), rect.max));
+    });
+    // While it is dragged: the dock it would take.
+    if let Some(snap) = t.shell.slots.and_then(|s| s.bar_snap) {
+        let s = ecad_widgets::SHELL;
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("ecad.status_bar.snap")));
+        painter.rect(
+            snap,
+            ecad_widgets::style::corner(ecad_widgets::tokens::radius::TILE),
+            ecad_widgets::color(s.accent).gamma_multiply(0.18),
+            egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(s.accent)),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// The grip's width at the bar's left.
+const BAR_GRIP_W: f32 = 22.0;
+
+/// The bar's grip: drag it up or down (it docks at the bottom or under the ribbon, or stays where it
+/// is left); Esc puts it back; a double-click sends it home to the bottom.
+fn grip_drag(t: &mut App, ui: &mut egui::Ui, grip: Rect, bar: Rect) {
     let s = ecad_widgets::SHELL;
-    crate::shell::fill(ui, rect, s.panel);
-    ui.painter().hline(rect.x_range(), rect.top() + 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    let r = ui.interact(grip, egui::Id::unique("ecad.status_bar.grip"), egui::Sense::click_and_drag());
+    let label = tr!("shell.status_bar.move");
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let r = r.on_hover_text(tr!("shell.status_bar.move_how"));
+    let held = r.hovered() || r.dragged();
+    let ink = if held { s.text } else { s.line_strong };
+    let c = grip.center();
+    for (dx, dy) in [(-1.75, -3.5), (-1.75, 0.0), (-1.75, 3.5), (1.75, -3.5), (1.75, 0.0), (1.75, 3.5)] {
+        ui.painter().circle_filled(pos2(c.x + dx, c.y + dy), 0.8, ecad_widgets::color(ink));
+    }
+    let state = &mut t.shell.state;
+    let pointer = r.interact_pointer_pos().or_else(|| ui.ctx().pointer_latest_pos());
+    if r.double_clicked() {
+        state.bar_drag = None;
+        state.bar_place = crate::shell::cards::BarPlace::Bottom;
+        return;
+    }
+    if r.drag_started()
+        && let Some(p) = pointer
+    {
+        state.bar_drag = Some(crate::shell::cards::BarDrag { pointer: p.y, grab: p.y - bar.top() });
+    }
+    if state.bar_drag.is_some() && crate::shell::keys::escape_pressed(ui.ctx()) {
+        state.bar_drag = None;
+        return;
+    }
+    if r.dragged()
+        && let (Some(d), Some(p)) = (state.bar_drag.as_mut(), pointer)
+    {
+        d.pointer = p.y;
+        ui.ctx().request_repaint();
+    }
+    if held {
+        ui.ctx().set_cursor_icon(if r.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+    }
+    if r.drag_stopped() && state.bar_drag.is_some() {
+        if let Some(sl) = t.shell.slots {
+            t.shell.state.bar_place = sl.bar_place;
+        }
+        t.shell.state.bar_drag = None;
+    }
+}
+
+/// Room round the floating bar for its shadow.
+const SHADOW_ROOM: f32 = 24.0;
+
+/// The bar's groups in `rect`.
+fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
+    let s = ecad_widgets::SHELL;
     t.sync_well();
     let y = rect.center().y;
     let pill_at = |x: f32, w: f32| Rect::from_min_size(pos2(x, y - PILL_H / 2.0), vec2(w, PILL_H));
     // Settings shows only the status, as Project, Library and Publish.
-    let draw = t.shell.state.workspace == Workspace::Draw && !t.shell.settings_open;
+    let draw = t.shell.state.workspace.shows_page(t.shell.state.tab()) && !t.shell.settings_open;
 
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
@@ -278,7 +389,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         bar::pill(ui, pill);
         let label = tr!(
             "shell.status_bar.pill_first_star",
-            pill = crate::text::label(crate::shell::top_bar::REVISION_PILL).to_string(),
+            pill = crate::text::label(crate::shell::title_bar::REVISION_PILL).to_string(),
             first = first.to_string(),
             star = star.to_string()
         );
@@ -304,7 +415,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let r = bar::hit(
         ui,
         pill.shrink(1.0),
-        &tr!("shell.status_bar.pill_checks_n", pill = crate::text::label(crate::shell::top_bar::CHECKS_PILL).to_string(), n = n.to_string()),
+        &tr!("shell.status_bar.pill_checks_n", pill = crate::text::label(crate::shell::title_bar::CHECKS_PILL).to_string(), n = n.to_string()),
         false,
         false,
         true,
@@ -317,7 +428,38 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         cx = bar::text_at(ui, cx + 10.0, y, &c.to_string(), ui_type::SMALL, ecad_widgets::color(s.text_2)) + space::S;
     }
     bar::text_at(ui, cx, y, &label, ui_type::SMALL, ecad_widgets::color(s.text_2));
-    let status_right = pill.right();
+    let mut status_right = pill.right();
+    // An issued revision open read-only: said in every workspace, with the way back.
+    let mut back = false;
+    if let Some(words) = t.panel.revision.clone() {
+        let x = status_right + space::M;
+        let w = bar::text_width(ui, &words, ui_type::SMALL) + 2.0 * space::M + 12.0;
+        let open = pill_at(x, w);
+        bar::pill(ui, open);
+        bar::dot(ui, pos2(open.left() + space::M + 3.0, y), 3.5, ecad_widgets::color(s.warning));
+        bar::text_at(ui, open.left() + space::M + 12.0, y, &words, ui_type::SMALL, ecad_widgets::color(s.text));
+        ui.interact(open, egui::Id::unique(REVISION_OPEN), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        let back_words = crate::text::label(crate::pages::project_panel::BACK_TO_CURRENT);
+        let b = pill_at(open.right() + space::S, bar::text_width(ui, back_words, ui_type::SMALL) + 2.0 * space::M);
+        bar::pill(ui, b);
+        back = bar::hit(ui, b.shrink(1.0), back_words, false, false, true).clicked();
+        bar::text_at(ui, b.left() + space::M, y, back_words, ui_type::SMALL, ecad_widgets::color(s.accent_text));
+        status_right = b.right();
+    }
+    if back {
+        t.panel_action(crate::pages::project_panel::Action::BackToCurrent);
+    }
+    // A result said for a moment.
+    let now = ui.input(|i| i.time);
+    if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
+        let end = bar::text_at(ui, status_right + space::M, y, &words, ui_type::SMALL, ecad_widgets::color(s.text_2));
+        let shown = Rect::from_min_max(pos2(status_right + space::M, rect.top()), pos2(end, rect.bottom()));
+        ui.interact(shown, egui::Id::unique(SAID).with("shown"), egui::Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((SAID_FOR - (now - at)).max(0.0)));
+        status_right = end;
+    }
 
     if open_history {
         t.set_workspace(Workspace::Draw);

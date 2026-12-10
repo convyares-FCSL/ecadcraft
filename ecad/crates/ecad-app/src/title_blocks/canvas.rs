@@ -10,7 +10,6 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
-use crate::library::browser;
 use crate::shell::bar;
 use crate::title_blocks::draft::{self, Draft};
 use crate::title_blocks::list::{Drops, PALETTE};
@@ -105,6 +104,8 @@ pub struct CanvasState {
     pub edit_text: Option<usize>,
     /// The point a snap dot shows at.
     pub snapped: Option<(f64, f64)>,
+    /// The Line tool's first click, waiting for the second (a drag also draws a line).
+    pub line_from: Option<(f64, f64)>,
 }
 
 /// The next free place in the block's top-left for a box of `size` (its top-left corner).
@@ -447,7 +448,7 @@ fn tag_of(item: &BlockItem) -> String {
 pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
-    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top() + browser::TABS_H), main.max);
+    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top() + crate::title_blocks::list::HEAD_H), main.max);
     let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - FOOTER_H), body.max);
     let area = Rect::from_min_max(body.min, pos2(body.right(), footer.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));
@@ -578,28 +579,40 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
 
     // The Logo tool's prompt.
     let mut logo_go = None;
+    let mut logo_cancel = false;
     if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_some()) {
         let at = ask.logo_at.map(|r| v.rect(&r)).unwrap_or(area);
         let pop = Rect::from_min_size(pos2(at.left(), at.bottom() + ecad_widgets::tokens::space::M), FIELD_POPOVER);
-        ui.painter().rect(pop, 6.0, c32(s.raised), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)), egui::StrokeKind::Inside);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(pop.shrink(space::S)), |ui| {
-            ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-            ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
-            if let Some(e) = &ask.error {
-                ui.label(egui::RichText::new(e).small().color(c32(s.error)));
-            }
-            ui.horizontal(|ui| {
-                let b = ui.small_button(tr!("title_blocks.canvas.insert"));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
-                if b.clicked() {
-                    logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
+        // In a layer of its own over the canvas, so its buttons get their clicks (the canvas under it takes none).
+        let frame = egui::Frame::new()
+            .fill(c32(s.raised))
+            .stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::same(space::S.round().clamp(0.0, 127.0) as i8));
+        egui::Area::new(egui::Id::unique("ecad.tb.logo_prompt")).order(egui::Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
+            frame.show(ui, |ui| {
+                ui.set_width(pop.width() - 2.0 * space::S);
+                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
+                ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
+                if let Some(e) = &ask.error {
+                    ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }
-                if ui.small_button(tr!("agent.undo_session.cancel")).clicked() {
-                    ask.path.clear();
-                    ask.logo_at = None;
-                }
+                ui.horizontal(|ui| {
+                    let b = ui.small_button(tr!("title_blocks.canvas.insert"));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
+                    if b.clicked() {
+                        logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
+                    }
+                    let cancel = ui.small_button(tr!("agent.undo_session.cancel"));
+                    cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, super::LOGO_CANCEL));
+                    logo_cancel = cancel.clicked();
+                });
             });
         });
+    }
+    // Cancel closes the prompt whatever it holds (a path typed, a refusal shown): nothing is placed.
+    if logo_cancel {
+        ed.dxf = None;
     }
     if let Some((at, path)) = logo_go {
         acts.push(Act::Logo { at, path });
@@ -751,6 +764,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         if esc {
             d.selected.clear();
             ed.canvas.drag = None;
+            ed.canvas.line_from = None;
             if ed.tool != Tool::Select {
                 ed.tool = Tool::Select;
             }
@@ -763,6 +777,24 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let tool = if read_only { Tool::Select } else { ed.tool };
     let tol = f64::from(4.0 / k);
 
+    // The Field and Logo tools place by a dragged box: a plain click says so.
+    if resp.clicked() && matches!(tool, Tool::Field | Tool::Logo) {
+        ed.notice = Some(drag_a_box(tool));
+    }
+    // The Line tool takes two clicks, as the symbol builder's does: the first sets the start, the second
+    // the end. A drag still draws one.
+    if tool != Tool::Line {
+        ed.canvas.line_from = None;
+    } else if let Some(from) = ed.canvas.line_from {
+        let to = if shift { sq } else { ortho(from, sq) };
+        line_preview(ui, &v, from, to, shift, accent);
+        if resp.clicked() && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
+            add_line(d, from, to, shift);
+            ed.canvas.line_from = None;
+        }
+    } else if resp.clicked() {
+        ed.canvas.line_from = Some(sq);
+    }
     if resp.drag_started() {
         ed.canvas.drag = match tool {
             Tool::Select => {
@@ -858,24 +890,10 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             }
             Drag::Line { from } => {
                 let to = if shift { sq } else { ortho(from, sq) };
-                if shift {
-                    let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
-                    ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
-                } else {
-                    ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
-                }
+                line_preview(ui, &v, from, to, shift, accent);
                 if released && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
-                    if shift {
-                        d.step();
-                        let (x0, y0, x1, y1) = (from.0.min(to.0), from.1.min(to.1), from.0.max(to.0), from.1.max(to.1));
-                        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
-                            d.now.layout.items.push(BlockItem::Line { a, b, weight: LineWeight::Thin });
-                        }
-                        let n = d.now.layout.items.len();
-                        d.selected = (n - 4..n).collect();
-                    } else {
-                        d.add(BlockItem::Line { a: from, b: to, weight: LineWeight::Thin });
-                    }
+                    add_line(d, from, to, shift);
+                    ed.canvas.line_from = None;
                 }
             }
             Drag::Box { from } => {
@@ -890,6 +908,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                     } else {
                         ed.dxf = Some(DxfAsk { logo_at: Some(r), ..DxfAsk::default() });
                     }
+                } else if released {
+                    ed.notice = Some(drag_a_box(tool));
                 }
             }
         }
@@ -955,5 +975,35 @@ fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, 
             d.selected = (start..d.now.layout.items.len()).collect();
             acts.push(Act::Resample);
         }
+    }
+}
+
+/// What a Field or Logo click without a box says.
+fn drag_a_box(tool: Tool) -> String {
+    tr!("title_blocks.canvas.drag_a_box_where_it_goes", tool = tool.label().to_string()).to_string()
+}
+
+/// The Line tool's line from `from` to `to` as it will be drawn: a rectangle with Shift.
+fn line_preview(ui: &egui::Ui, v: &View, from: (f64, f64), to: (f64, f64), shift: bool, accent: Color32) {
+    if shift {
+        let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
+        ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
+    } else {
+        ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
+    }
+}
+
+/// Add the Line tool's line from `from` to `to` (with Shift, the rectangle of four), selected, in one step.
+fn add_line(d: &mut Draft, from: (f64, f64), to: (f64, f64), shift: bool) {
+    if shift {
+        d.step();
+        let (x0, y0, x1, y1) = (from.0.min(to.0), from.1.min(to.1), from.0.max(to.0), from.1.max(to.1));
+        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
+            d.now.layout.items.push(BlockItem::Line { a, b, weight: LineWeight::Thin });
+        }
+        let n = d.now.layout.items.len();
+        d.selected = (n - 4..n).collect();
+    } else {
+        d.add(BlockItem::Line { a: from, b: to, weight: LineWeight::Thin });
     }
 }

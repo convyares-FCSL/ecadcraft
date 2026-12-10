@@ -79,6 +79,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **column**, **row** | The frame's zones, used in reference texts. A new project writes the page, then the zone, letter first: `105/B3` is page 105, row B, column 3. The reference style can also be `105-B-3` or `/105.3` (page and column). |
 | **title block** | The box along the bottom of the frame showing the project's and the page's facts and the revisions. Derived from the properties, never drawn by hand. |
 | **revision** | One step in the project's release history (`Rev A`, `B`…), with its date, description and who drew, checked and approved it. Users only ever see "revision", never "version". |
+| **checkpoint** | A point in the project's history that someone named (History ▸ Mark a checkpoint) to compare with or come back to. Not issued, and not a revision. Never called a "version" on screen (that word belongs to symbols). |
 | **issue** | Releasing a revision: its fields are fixed and the project as it is then can be reopened read-only (**Reopen**). Undoing an issue asks first. |
 | **release** | Issuing a revision and writing its outputs to one folder. Also the folder itself. |
 | **release folder** | `release/Rev B/` beside the project file (by default): the PDF book, the CSV lists, the check rows accepted at release and `release.json`, all stamped `Rev B`. Outside the project file. |
@@ -178,21 +179,20 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **internal bridge** | Levels of one position joined inside the block by its type (a bridged two-level terminal block). |
 | **free level** | A level of a drawn position that no symbol draws yet. |
 
-## PLC racks and cards
+## PLC nodes, slots and channels
 
 | Word | Means |
 | --- | --- |
-| **rack** | A CPU or a head (interface) module and the cards in its slots. The rack **is** the head device: no new object. |
-| **slot** | A numbered place in a rack. A card is in at most one slot. |
-| **card** | A device in a slot (or in none yet): an input, output, analogue, RTD, IO-Link, power or communication module. Its type comes from its card body. |
-| **card type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
-| **channel** | One input or output of a card: one or more **channel points**, one per **role**. |
+| **node** | A physical collection of PLC devices in one location with one function: a CPU or a bus coupler with its I/O, power and communication modules. It usually has one or more network connections. The node **is** its head device (slot 0): no new object. |
+| **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part number and symbols like any device. Its type comes from its card body. |
+| **slot type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
+| **channel** | One function of a slot, usually one to four connections: one analogue input, a two-wire digital output, a nine-pin serial port. It has one or more **channel points**, one per **role**. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
-| **channel number** | The channel's index shown from the card's first number (0 or 1): `channel 3`. |
+| **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **spare** | A channel with no wire and no description. **Reserved**: no wire, but a description. |
-| **I/O list** | One row per channel of every card: rack, slot, card, channel, address, pins, description, what it is wired to, wire number, place. |
+| **I/O list** | One row per channel of every slot: node, slot, channel, address, pins, description, what it is wired to, wire number, place. |
 
 ## Connectors
 

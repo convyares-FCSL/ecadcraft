@@ -2,3 +2,4 @@
 
 pub(crate) mod detail;
 pub mod plan;
+pub mod strips;

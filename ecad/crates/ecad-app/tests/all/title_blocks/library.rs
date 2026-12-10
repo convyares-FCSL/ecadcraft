@@ -97,10 +97,10 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     h.run_steps(3);
     save(&h, &deltas, "055-editor.png");
     // Sample off shows the binding names.
-    click(&mut h, title_blocks::SAMPLE);
+    click(&mut h, "Sample values");
     assert!(!h.state().library.tb.sample);
     save(&h, &deltas, "055-editor-sample-off.png");
-    click(&mut h, title_blocks::SAMPLE);
+    click(&mut h, "Sample values");
     // Nothing selected: the consequence line, then Save, one transaction.
     h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
     h.run_steps(3);
@@ -115,4 +115,71 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     h.run_steps(3);
     click(&mut h, inspector::DISCARD);
     assert!(h.state().library.tb.ask_discard);
+}
+
+/// The Logo tool places by a dragged box: a plain click on the block says so instead of doing nothing.
+#[test]
+fn a_click_with_the_logo_tool_says_to_drag_a_box() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    h.state_mut().library.tb.tool = title_blocks::Tool::Logo;
+    h.run_steps(2);
+    let centre = h.get_by_label(title_blocks::CANVAS).rect().center();
+    crate::common::click(&mut h, centre);
+    h.run_steps(3);
+    let said = h.state().library.tb.notice.clone().expect("a notice");
+    assert!(said.contains(title_blocks::Tool::Logo.label()), "{said}");
+    assert!(h.state().library.tb.dxf.is_none(), "a click opens no prompt");
+    assert!(h.query_all_by_label(&said).next().is_some(), "the notice is shown");
+}
+
+/// The Logo tool's DXF prompt closes on Cancel, with a path typed and a refusal shown: no prompt is left (not
+/// the Import DXF one either) and nothing is placed.
+#[test]
+fn the_logo_prompt_closes_on_cancel() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
+    h.state_mut().library.tb.dxf = Some(title_blocks::DxfAsk {
+        path: "C:\\nowhere\\logo.dxf".into(),
+        logo_at: Some(ecad_model::objects::title_block::Rect { x: 10.0, y: 10.0, w: 30.0, h: 15.0 }),
+        error: Some("not found".into()),
+        ..title_blocks::DxfAsk::default()
+    });
+    h.run_steps(3);
+    click(&mut h, title_blocks::LOGO_CANCEL);
+    h.run_steps(3);
+    assert!(h.state().library.tb.dxf.is_none(), "the prompt is closed");
+    assert!(h.query_by_label(title_blocks::LOGO_CANCEL).is_none());
+    assert_eq!(h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len(), items, "nothing placed");
+}
+
+/// The Line tool takes two clicks, as the symbol builder's does: the first click starts the line, the
+/// second ends it, one line added.
+#[test]
+fn the_line_tool_takes_two_clicks() {
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    h.run_steps(3);
+    h.state_mut().library.tb.tool = title_blocks::Tool::Line;
+    h.run_steps(2);
+    let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
+    let c = h.get_by_label(title_blocks::CANVAS).rect().center();
+    crate::common::click(&mut h, c);
+    h.run_steps(2);
+    assert!(h.state().library.tb.canvas.line_from.is_some(), "the first click starts the line");
+    crate::common::click(&mut h, c + eframe::egui::vec2(120.0, 0.0));
+    h.run_steps(3);
+    let d = h.state().library.tb.draft.clone().unwrap();
+    assert_eq!(d.now.layout.items.len(), items + 1, "the second click adds one line");
+    assert!(matches!(d.now.layout.items.last(), Some(BlockItem::Line { .. })));
+    assert!(h.state().library.tb.canvas.line_from.is_none());
 }

@@ -87,19 +87,20 @@ With nothing selected, Device shows the page's properties and Layout its default
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
 **Terminals**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
 
-- The head has the filter, **Import**, **Export** (copies the rows shown as CSV) and **Open beside
-  the page** (the page opens beside the table; press again to close it). When they do not fit beside
+- The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
+  how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside
   the tabs (a narrow window, a wide panel rail, or long words in another language), they move to a row
   of their own under the tabs, and in very little room the tabs' padding shrinks: the tabs are never
   covered.
-- The foot says what the colours mean and gives the tab's counts.
+- The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
+  it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
 - Click a row: the inspector shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Maker, Part
   number…), which runs the same commands as editing on the page.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows
-(Shift-click, Ctrl-click, Ctrl+A, ↑ ↓) and edit in place: select a row, then Enter or F2 (or
-double-click a field); Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
+(Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓) and edit in place: click a field and
+type (what you type replaces it), or Enter or F2 (or double-click) to change it; Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
 on. A refused edit shows its reason under the cell. A value you set looks like a field; a value
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere
 tints the changed cells for a moment.

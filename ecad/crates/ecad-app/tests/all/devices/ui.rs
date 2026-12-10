@@ -240,3 +240,27 @@ fn the_devices_list_shows_location_and_function_codes() {
     assert_eq!(e.properties[at("location")].as_deref(), Some("+CP1"));
     assert_eq!(e.properties[at("function")].as_deref(), Some("=F1"));
 }
+
+/// A filter on Devices: the head counts what it shows of all (`1 of 3 devices`), and a filter that hides
+/// every row says nothing matches it, not that there are no devices.
+#[test]
+fn a_filter_on_devices_counts_what_it_shows_and_says_when_nothing_matches() {
+    let mut h = harness_with(None);
+    for x in [0, 40, 80] {
+        ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},0]}}"#));
+    }
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Devices);
+    h.run_steps(4);
+    assert!(h.query_by_label("3 devices").is_some(), "every device, no filter");
+    let filter = "Filter Devices";
+    h.get_by_label(filter).focus();
+    h.run_steps(1);
+    h.get_by_label(filter).type_text("-K02");
+    h.run_steps(4);
+    assert!(h.query_by_label("1 of 3 devices").is_some(), "what the filter shows of all");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_label(filter).type_text("no such device");
+    h.run_steps(4);
+    assert!(h.query_by_label(ecad_widgets::table::NO_MATCH).is_some(), "the filter hides every row");
+    assert!(h.query_by_label("0 of 3 devices").is_some());
+}
