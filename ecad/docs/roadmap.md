@@ -9,7 +9,7 @@ Near releases are firm; later ones are headlines and will change as we learn. Ba
 **How we work.** Each feature has its own long-lived `feature/<name>` branch, and its steps are commits on
 that branch, not separate PRs. The whole feature reaches `dev` by one PR after one review and one fix round.
 A release is a QA gate from `dev` to `main`: the full suite, the slow tests, the full bench and an owner
-trial. `dev` carries the next version with `-dev` (now `0.3.0-dev`); the gate drops the suffix and the
+trial. `dev` carries the next version with `-dev`; the gate drops the suffix and the
 `ecad-v…` tag follows. Every visible change is checked side by side against the UI design boards.
 
 ## In progress
@@ -19,21 +19,9 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-**0.2.5, features** ([brief](briefs/release-0.2.5.md)):
+**0.2.6, UI improvement** ([brief](briefs/release-0.2.6.md), draft): being planned; no feature branch has started yet.
 
-| Feature | Branch | State |
-| --- | --- | --- |
-| Recovery journal for unsaved work | `feature/0.2.5-journal` | on `dev` |
-| Agent tool set: typed reads, `connectpoints`, dry runs | `feature/0.2.5-agenttools` | on `dev` |
-| Panel layout page | `feature/0.2.5-panel` | on `dev` |
-| DXF export | `feature/0.2.5-dxf` | on `dev` |
-| Power, enclosure heat and the potentials editor | `feature/0.2.5-power` | in review |
-| SolidCraft link: export for 3D, drawing from 3D | `feature/0.2.5-solidlink` | in review |
-| SolidCraft plugin that builds the panel | `feature/0.2.5-solidcraft-plugin` | in review |
-| French and German | `feature/0.2.5-languages` | in review |
-| Agent panel and status in the app | `feature/0.2.5-agentpanel` | in review |
-
-**Next:** [0.2.6, UI improvement](briefs/release-0.2.6.md) (draft). Work that is planned but not started is in the
+**Next:** [0.2.7, the format release](briefs/release-0.2.7.md). Work that is planned but not started is in the
 releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
 
 ## What we aim for
@@ -54,9 +42,21 @@ A panel book an engineer would hand to a panel builder, done better than the too
 
 ## Released
 
+### v0.2.5, December 2026
+
+Tagged `ecad-v0.2.5` on `main`; the build reports `0.2.5`. [Brief](briefs/release-0.2.5.md).
+
+- **Features:** a recovery journal for unsaved work; typed agent reads, `connectpoints` and dry runs; the panel
+  layout page (enclosure, plate, door, devices at size); DXF export; power, enclosure heat and the potentials editor;
+  the SolidCraft link (export for 3D, drawing from 3D) and the SolidCraft plugin that builds the panel; French and
+  German; the agent panel and its status in the app.
+- **UI:** a new title bar and Home, a ribbon per workspace, nine workspaces (Ctrl+1 to Ctrl+9), Settings as a
+  floating panel and built-in Help.
+- **Format:** record version 6.
+
 ### v0.2.0, 14 November 2026
 
-Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions follow the tag from 0.3.0.
+Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions follow the tag from 0.2.5.
 
 - **Engine:** a live MCP bridge, so an agent can draw in the running app; multi-level terminal blocks;
   connector devices with mating halves; PLC racks, cards, channels and an I/O list; graphical terminal-strip

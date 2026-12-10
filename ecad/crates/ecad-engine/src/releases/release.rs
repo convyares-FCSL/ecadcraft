@@ -712,7 +712,7 @@ pub fn manifest(
         "checks": {"errors": e, "warnings": w, "info": i, "accepted_errors": b.accepted && e > 0}})
 }
 
-/// `ECAD 0.3.0-dev (CADCraft e07c3f0)`.
+/// `ECAD <version> (CADCraft <commit>)`, for example `ECAD 0.2.5 (CADCraft e07c3f0)`.
 pub fn app() -> String {
     format!("ECAD {} (CADCraft {})", env!("CARGO_PKG_VERSION"), crate::UPSTREAM_COMMIT.get(..7).unwrap_or_default())
 }
