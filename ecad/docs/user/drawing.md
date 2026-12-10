@@ -119,13 +119,13 @@ connection point follows it.
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
-| F | Fit the drawing |
+| F | Fit the whole sheet, frame and title block, as View ▸ Fit does (wherever the pointer is) |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
-Single-letter keys count only while the pointer is over the page and no text field has the
-keyboard. **Settings ▸ Shortcuts** lists them.
+Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
+page. **Settings ▸ Shortcuts** lists them.
 
 ## The canvas
 

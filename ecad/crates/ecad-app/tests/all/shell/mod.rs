@@ -1,4 +1,5 @@
 pub(crate) mod app;
+pub(crate) mod fit_key;
 pub(crate) mod frame;
 pub(crate) mod home;
 pub(crate) mod host;
