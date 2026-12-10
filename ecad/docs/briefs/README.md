@@ -11,7 +11,7 @@ by topic; a brief gets a number when it is approved.
 | Release | Brief | Status |
 | --- | --- | --- |
 | 0.2.5 | [Features](release-0.2.5.md) | Approved, in progress |
-| 0.2.6 | [UI improvement](release-0.2.6.md) | Draft |
+| 0.2.6 | [Good to draw with, good to print](release-0.2.6.md) | Approved |
 | 0.2.7 | [The format release](release-0.2.7.md) | Draft |
 
 ## Briefs and drafts
