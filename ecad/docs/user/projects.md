@@ -45,9 +45,9 @@ and **Settings**.
 | Item | Does |
 | --- | --- |
 | **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. An open project is closed first, as **Close project** does. **Standard**, **Language** and templates cannot be chosen here yet |
-| **Open project…** | Lists the `.ecad` files in a folder to pick from, or takes a typed path; an open project is closed first |
+| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it |
 | **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
-| **Save As…** | Saves under a new name; the old file keeps its last saved state |
+| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
 | **Close project** | Closes; with unsaved changes it asks first. Home shows again |
 
 The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
@@ -56,8 +56,12 @@ until it is saved).
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 `ecad-desktop` alone starts on Home.
 
-**The file dialog** is ECAD's own: type a path and press Enter. `.ecad` is added when missing.
-In **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
+**The file dialogs** are the system's own: Open, Save As, and **Choose…** beside the paths in Publish,
+the Release dialog, Panels ▸ 3D and New project. Each starts in the folder of the path it replaces (or the
+default projects folder) and fills that path in; the step itself then runs as with a typed path, which you can
+still type. Where the system cannot show its dialog (some Linux desktops without a file-chooser portal), the
+message says so and ECAD's own path dialog asks instead: type a path and press Enter. `.ecad` is added when
+missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). The dialog suggests
 `C:\dev\ecad-projects` on Windows and `~/ecad-projects` elsewhere, and the first save into that
@@ -184,7 +188,6 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 ## Limits
 
 - One project at a time. Only `.ecad` projects are saved.
-- No native file dialogs: paths are typed in ECAD's own dialog.
 - Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.

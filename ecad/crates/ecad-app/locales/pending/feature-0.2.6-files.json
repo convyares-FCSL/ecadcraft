@@ -1,0 +1,16 @@
+{
+  "en": {
+    "shell.pick.open_project": "Open project",
+    "shell.pick.ecad_project": "ECAD project",
+    "shell.pick.save_project_as": "Save project as",
+    "shell.pick.save_the_pdf": "Save the PDF as",
+    "shell.pick.folder_for_the_dxf_files": "Folder for the DXF files",
+    "shell.pick.folder_for_the_release": "Folder for the release",
+    "shell.pick.export_for_3d": "Export for 3D as",
+    "shell.pick.drawing_to_place": "Drawing to place",
+    "shell.pick.folder_for_the_project": "Folder for the project",
+    "shell.pick.the_file_dialog_could_not_be_shown": "The system's file dialog could not be shown ({why}). Type the path instead.",
+    "shell.pick.type_the_path_no_file_dialog": "No file dialog here: type the path.",
+    "shell.files.saved_to_path": "Saved to {path}."
+  }
+}

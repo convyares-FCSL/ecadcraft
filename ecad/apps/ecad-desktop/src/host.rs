@@ -65,9 +65,10 @@ fn local_time(ms: u64, seconds: bool) -> String {
     i64::try_from(ms).ok().and_then(|ms| Local.timestamp_millis_opt(ms).single()).map_or_else(String::new, |t| t.format(format).to_string())
 }
 
-/// The app has no native file dialogs. When CADCraft asks for a file name to save a drawing,
-/// the request is passed on (`requested` is set) and the app opens its own path dialog for the
-/// ECAD project; CADCraft itself gets no path, so it writes nothing. Exports get no path and stop.
+/// CADCraft's own file hooks stay off: the app asks for files through its picker service (installed in
+/// `main`). When CADCraft asks for a file name to save a drawing, the request is passed on (`requested`
+/// is set) and the app runs its own Save As for the ECAD project; CADCraft itself gets no path, so it
+/// writes nothing. CADCraft's exports get no path and stop.
 #[must_use]
 pub fn services(requested: Arc<AtomicBool>) -> Services {
     Services {

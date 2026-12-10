@@ -659,6 +659,8 @@ impl App {
         let versions = ecad_engine::export::dxf::DxfVersion::ALL;
         let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
         let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
+        let can_pick = self.can_pick();
+        let mut choose: Option<crate::shell::pick::PickFor> = None;
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
@@ -689,6 +691,11 @@ impl App {
                         });
                         kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
                             TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
+                        });
+                        kv(ui, "", &mut |ui| {
+                            if crate::shell::pick::choose_button(ui, can_pick) {
+                                choose = Some(crate::shell::pick::PickFor::DxfFolder);
+                            }
                         });
                         kv(ui, "", &mut |ui| {
                             ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
@@ -753,7 +760,9 @@ impl App {
                                 TextEntry::new(&mut dir, PATH).show(ui);
                             });
                             kv(ui, "", &mut |ui| {
-                                ui.add(ecad_widgets::prim::Button::new(tr!("publish.choose")).small().disabled(tr!("publish.choose_later")));
+                                if crate::shell::pick::choose_button(ui, can_pick) {
+                                    choose = Some(crate::shell::pick::PickFor::PdfFile);
+                                }
                             });
                             kv(ui, tr!("history.panel.name"), &mut |ui| {
                                 TextEntry::new(&mut name, FILE_NAME).show(ui);
@@ -834,6 +843,9 @@ impl App {
         self.publish.dxf_folder = folder;
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
+        }
+        if let Some(w) = choose {
+            self.choose_file(w);
         }
         if export {
             self.publish_export(dxf);

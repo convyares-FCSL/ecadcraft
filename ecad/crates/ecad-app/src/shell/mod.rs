@@ -50,6 +50,7 @@ pub mod layout;
 pub mod left;
 pub(crate) mod name_box;
 pub mod new_page;
+pub mod pick;
 pub mod placing;
 pub mod ribbon;
 pub mod state;

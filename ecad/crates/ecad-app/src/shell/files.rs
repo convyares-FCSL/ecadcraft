@@ -279,9 +279,31 @@ impl App {
         self.files.dialog.as_ref().map(|d| (d.kind, d.path.as_str(), d.error.as_deref()))
     }
 
-    /// Open the Save As dialog, suggesting a name in the default folder (or the current file).
+    /// Save As: the system's Save dialog where there is one ([`crate::shell::pick`]), else the app's path dialog,
+    /// suggesting the current file or a name in the default folder.
     pub fn request_save_as(&mut self) {
-        self.open_dialog(DialogKind::SaveAs, None);
+        self.save_as_with(None);
+    }
+
+    /// Save As, with the close that waits for it (if any).
+    pub(crate) fn save_as_with(&mut self, closing: Option<Closing>) {
+        if self.can_pick() {
+            self.files.pick_close = closing;
+            self.choose_file(crate::shell::pick::PickFor::SaveAs);
+        } else {
+            self.show_path_dialog(DialogKind::SaveAs, closing);
+        }
+    }
+
+    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's).
+    pub(crate) fn save_as_for_close(&self) -> bool {
+        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) || self.files.pick_close.is_some()
+    }
+
+    /// Open from the menus and Home: the system's Open dialog first, and the current project closes only once a
+    /// file is chosen; without one, the current project closes and the app's path dialog asks.
+    pub fn open_project_dialog(&mut self) {
+        self.choose_file(crate::shell::pick::PickFor::OpenProject);
     }
 
     /// New or Open from the menus: an open project is closed first, as **Close** does (unsaved
@@ -307,10 +329,7 @@ impl App {
             self.after_close(then);
             return;
         }
-        let asking = self.files.held.is_some()
-            || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some())
-            || self.files.confirming_close
-            || self.cad.closing.is_some();
+        let asking = self.files.held.is_some() || self.save_as_for_close() || self.files.confirming_close || self.cad.closing.is_some();
         if !asking {
             self.files.after_close = None;
             self.files.pending_new = None;
@@ -339,10 +358,11 @@ impl App {
 
     /// Open the Open dialog.
     pub fn request_open(&mut self) {
-        self.open_dialog(DialogKind::Open, None);
+        self.show_path_dialog(DialogKind::Open, None);
     }
 
-    fn open_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
+    /// The app's own path dialog, for Open or Save As where the system's pickers are not available.
+    pub(crate) fn show_path_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
         let suggested = match (kind, self.status()) {
             (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.ecad", s.name.to_lowercase()))),
             _ => self.in_default_folder(""),
@@ -432,7 +452,7 @@ impl App {
     }
 
     pub(crate) fn hold_close(&mut self) {
-        if self.files.held.is_some() || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) {
+        if self.files.held.is_some() || self.save_as_for_close() {
             // One question at a time: a further close request waits until this one is answered.
             self.cad.closing = None;
             return;
@@ -448,19 +468,27 @@ impl App {
         self.files.held = Some(Held { closing, title, changes });
     }
 
-    /// Show a failed save in a dialog and a successful one at the command line.
+    /// Show a failed save in a dialog and a successful one at the command line ("Saved to <file>"), and in the
+    /// status bar as saved now.
     pub(crate) fn report_saves(&mut self) {
         let Some(p) = self.project.as_ref() else { return };
         let seen = self.seen.events;
-        let Ok(new) = p.read(&mut self.cad.session, |p, _| {
-            p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.message.clone())).collect::<Vec<_>>()
+        let Ok((new, path)) = p.read(&mut self.cad.session, |p, _| {
+            (
+                p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.message.clone())).collect::<Vec<_>>(),
+                p.path.clone().unwrap_or_default(),
+            )
         }) else {
             return;
         };
         for (n, kind, message) in new {
             self.seen.events = n + 1;
             match kind {
-                EventKind::Saved => self.cad.session.echo(tr!("shell.files.saved_message", message = message.to_string())),
+                EventKind::Saved => {
+                    self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                    let h = crate::shell::host::host();
+                    self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));
+                }
                 EventKind::JournalFailed => self.cad.session.echo(tr!("shell.files.unsaved_work_is_not_being_kept", message = message.to_string())),
                 EventKind::SaveFailed => {
                     self.cad.session.echo(tr!("shell.files.not_saved_message", message = message.to_string()));
@@ -492,7 +520,7 @@ impl App {
                     self.cad.answer_close(Choice::Save);
                     self.after_logic();
                 } else {
-                    self.open_dialog(DialogKind::SaveAs, Some(held.closing));
+                    self.save_as_with(Some(held.closing));
                 }
             }
             Answer::Discard => {
@@ -582,10 +610,7 @@ impl App {
 
     /// `keep_open` is on except while a close of the project or a quit is being asked about.
     pub(crate) fn sync_keep_open(&mut self) {
-        let closing = self.files.confirming_close
-            || self.cad.closing.is_some()
-            || self.files.held.is_some()
-            || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some());
+        let closing = self.files.confirming_close || self.cad.closing.is_some() || self.files.held.is_some() || self.save_as_for_close();
         if !closing {
             self.set_keep_open(true);
         }

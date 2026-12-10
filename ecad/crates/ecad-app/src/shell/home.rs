@@ -778,6 +778,8 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     // A new project starts on the built-in standard, in the language shown.
     let language =
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
+    let can_pick = t.can_pick();
+    let mut choose = false;
     let Some(d) = &mut t.shell.home.new else { return };
     let unnamed = d.name.trim().is_empty().then_some(tr!("history.panel.name"));
     let title = crate::text::label(title_bar::NEW);
@@ -791,6 +793,7 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                 d.focused = true;
             }
             control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| TextEntry::new(&mut d.folder, NEW_FOLDER).show(ui));
+            control::row(ui, "", |ui| choose = crate::shell::pick::choose_button(ui, can_pick));
             prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral);
             let fixed = tr!("shell.home.why_fixed");
             control::row(ui, tr!("library.browser.standard"), |ui| {
@@ -831,5 +834,8 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     };
     if let Some(step) = step {
         t.home_do(step);
+    }
+    if choose {
+        t.choose_file(crate::shell::pick::PickFor::NewProjectFolder);
     }
 }

@@ -298,7 +298,7 @@ pub fn file_name(project: &str, number: &str, title: &str) -> String {
 }
 
 /// `numbers` with their leading digits zero-padded to the widest leading run among them, and at
-/// least two: `1`, `2`, `10` are `01`, `02`, `10`; `100`, `5a` are `100`, `005a`. A number that does
+/// least two: `1`, `2`, `10` are `01`, `02`, `10`; `1000`, `5a` are `1000`, `0005a`. A number that does
 /// not start with a digit stays as it is. File names then sort in book order.
 #[must_use]
 pub fn padded_numbers(numbers: &[String]) -> Vec<String> {

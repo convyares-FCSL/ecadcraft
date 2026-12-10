@@ -240,6 +240,13 @@ pub struct Files {
     pub(crate) pending_new: Option<(String, String)>,
     /// The file Home asked to open (a recent project or a sample), taken by the next Open.
     pub(crate) pending_open: Option<String>,
+    /// The system's file pickers ([`crate::shell::pick`]): the program installs them; by default none, and Open
+    /// and Save As show the app's path dialog.
+    pub picker: std::sync::Arc<dyn craft_host::Files>,
+    /// The picks waiting for their answer, and what each is for.
+    pub(crate) picks: Vec<(craft_host::PickId, crate::shell::pick::PickFor)>,
+    /// A close waiting for the Save As pick: it continues once the project is saved.
+    pub(crate) pick_close: Option<Closing>,
 }
 
 /// What follows the close that New or Open started.
@@ -466,6 +473,9 @@ impl App {
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
+                picker: std::sync::Arc::new(craft_host::NoPickFiles::default()),
+                picks: Vec::new(),
+                pick_close: None,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY },
@@ -630,6 +640,8 @@ impl App {
         self.ecad_clicks(ctx);
         self.sync_cursor_tooltip();
         self.sync_interface_scale();
+        // The system's file pickers that answered since the last frame.
+        self.take_picks();
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

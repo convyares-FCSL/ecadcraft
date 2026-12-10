@@ -257,3 +257,77 @@ fn the_demo_exports_with_project_names_in_its_export_folder() {
     assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()), Some(typed), "the file name stays after the export");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The system's file dialogs, answered by a script in place of the person.
+fn picker(h: &mut H, answers: Vec<craft_host::Picked>) -> std::sync::Arc<craft_host::ScriptedFiles> {
+    let files = std::sync::Arc::new(craft_host::ScriptedFiles::answering(answers));
+    h.state_mut().files.picker = files.clone();
+    files
+}
+
+fn file_of(h: &mut H) -> Option<String> {
+    h.state_mut().status().and_then(|s| s.file.path)
+}
+
+/// Open on the demo: the system's Open dialog asks first, and the demo stays open until a file is chosen;
+/// Cancel keeps it. Choosing a file opens it.
+#[test]
+fn open_keeps_the_demo_until_a_file_is_chosen() {
+    let (mut h, dir, path) = demo("open");
+    let other_dir = dir.join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = crate::checks::ui::demo_file(&other_dir);
+    let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
+    h.run_steps(4);
+    assert_eq!(asked.requests().len(), 1, "the system's Open dialog was asked for");
+    assert_eq!(file_of(&mut h), Some(path.clone()), "Cancel keeps the demo open");
+    assert!(h.state().dialog().is_none(), "no path dialog of the app's own");
+
+    picker(&mut h, vec![craft_host::Picked::Paths(vec![other.clone().into()])]);
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
+    h.run_steps(6);
+    assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Save As on the demo through the system's Save dialog: the project is saved where chosen, the command line says
+/// "Saved to <file>" (no transaction numbers), and the status bar says it was saved now.
+#[test]
+fn save_as_saves_the_demo_where_the_dialog_chose() {
+    let (mut h, dir, _) = demo("saveas");
+    let folder = dir.join("made by the dialog");
+    std::fs::create_dir_all(&folder).unwrap();
+    let target = folder.join("conveyor.ecad");
+    let asked = picker(&mut h, vec![craft_host::Picked::Saved { path: target.clone(), file_type: None }]);
+    h.state_mut().request_save_as();
+    h.run_steps(6);
+    let request = asked.requests().first().cloned().expect("the system's Save dialog was asked for");
+    assert_eq!(request.kind, craft_host::PickKind::Save);
+    assert_eq!(request.file_name.as_deref(), Some("demo.ecad"), "it suggests the current file's name");
+    assert_eq!(file_of(&mut h), Some(target.to_string_lossy().into_owned()), "saved where chosen");
+    assert!(std::fs::metadata(&target).is_ok_and(|m| m.len() > 0));
+    let log: Vec<String> = h.state().cad.session.log.iter().rev().take(10).cloned().collect();
+    assert!(log.iter().any(|l| l.starts_with("Saved to ") && l.contains("conveyor.ecad")), "{log:?}");
+    assert!(log.iter().filter(|l| l.starts_with("Saved")).all(|l| !l.contains("transaction")), "{log:?}");
+    assert!(matches!(h.state().shell.saved_at, Some((_, ecad_app::shell::status_bar::Since::Saved))), "the status bar says saved");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Publish's Choose… on the demo: the folder the system's dialog chose becomes the DXF folder, and Export DXF
+/// writes there through `exportdxf` as a typed folder does.
+#[test]
+fn choose_fills_the_demo_dxf_folder() {
+    let (mut h, dir, _) = demo("choose");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.run_steps(4);
+    let chosen = dir.join("for the customer");
+    std::fs::create_dir_all(&chosen).unwrap();
+    picker(&mut h, vec![craft_host::Picked::Paths(vec![chosen.clone()])]);
+    h.state_mut().choose_file(ecad_app::shell::pick::PickFor::DxfFolder);
+    h.run_steps(3);
+    assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), chosen);
+    let v = h.state_mut().export_dxf_from_publish().unwrap();
+    assert!(v.files.iter().all(|f| f.path.as_deref().is_some_and(|p| std::path::Path::new(p).starts_with(&chosen))), "{v:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

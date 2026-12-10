@@ -254,6 +254,8 @@ impl App {
         let error = self.settings.underlay_tab.error.clone();
         let w = CARD_W.min(main.width() - 2.0 * space::XL).max(0.0);
         let card = Rect::from_center_size(main.center(), egui::vec2(w, CARD_H));
+        let can_pick = self.can_pick();
+        let mut choose = None;
         let state = &mut self.shell.panels.three_d;
         crate::shell::in_rect(ui, card, CARD, |ui| {
             crate::workspace::panels::Stack::frame().show(ui, |ui| {
@@ -279,10 +281,16 @@ impl App {
                 text(ui, ecad_text_macros::tr!("panels.three_d.1_export_for_3d_writes_this"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
                 ecad_widgets::control::TextEntry::new(&mut state.export_path, EXPORT_PATH).width(w - 2.0 * space::L).show(ui);
+                if crate::shell::pick::choose_button(ui, can_pick) {
+                    choose = Some(crate::shell::pick::PickFor::ThreeDExport);
+                }
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.2_place_drawing_reads_the_dxf"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
                 ecad_widgets::control::TextEntry::new(&mut state.drawing_path, DRAWING_PATH).width(w - 2.0 * space::L).show(ui);
+                if crate::shell::pick::choose_button(ui, can_pick) {
+                    choose = Some(crate::shell::pick::PickFor::PlaceDrawing);
+                }
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.both_are_in_the_ribbon_in"), ui_type::SMALL, s.text_3);
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {
@@ -297,5 +305,8 @@ impl App {
                 }
             });
         });
+        if let Some(w) = choose {
+            self.choose_file(w);
+        }
     }
 }
