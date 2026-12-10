@@ -11,7 +11,8 @@ its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project**, **Open project…** and **Import…** (greyed, not built yet); then the views
-  **Recent**, **Templates** (greyed, not built yet) and **Samples**, each with how many it holds. At the
+  **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
+  release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
   foot, **Recover** (greyed: unsaved work is offered by itself, see [Recovery](recovery.md)) and the
   standard a new project starts on.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
@@ -44,8 +45,8 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. An open project is closed first, as **Close project** does. **Standard**, **Language** and templates cannot be chosen here yet |
-| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
 | **Close project** | Closes; with unsaved changes it asks first. Home shows again |

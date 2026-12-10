@@ -116,7 +116,7 @@ impl App {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let asked = self.files.pending_new.take();
-        let name = asked.as_ref().map(|(n, _)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
+        let name = asked.as_ref().map(|(n, ..)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
         let p = Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?;
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
@@ -124,8 +124,16 @@ impl App {
         for line in INTRO {
             self.cad.session.echo(*line);
         }
+        // New project's dialog chose another project's standard: it is copied first (one transaction).
+        let (folder, from) = asked.map(|(_, f, s)| (f, s)).unwrap_or_default();
+        if let Some(from) = from {
+            let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
+            if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
+                self.dialogs.notice = Some(e);
+            }
+        }
         // New project's dialog named a folder: the project is saved there at once.
-        if let Some((_, folder)) = asked.filter(|(_, f)| !f.trim().is_empty()) {
+        if let Some(folder) = Some(folder).filter(|f| !f.trim().is_empty()) {
             let file = format!("{}{}{}.ecad", folder.trim().trim_end_matches(['/', '\\']), std::path::MAIN_SEPARATOR, name);
             if let Err(e) = self.save_as_checked(&file, false) {
                 self.dialogs.notice = Some(e.to_string());
@@ -145,7 +153,63 @@ impl App {
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
         let settings = crate::shell::host::host().settings.clone();
-        let (p, summary) = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        Ok(self.opened(opened))
+    }
+
+    /// Open the project file at `path` on the background pool: the file is read and checked there while the window
+    /// says "Opening…" ([`crate::shell::app::Files::opening`]), and the project is shown on a later frame
+    /// ([`App::take_opened`]). A failure is shown in a dialog. Open, Home's recent list and its sample open this way.
+    pub fn open_project_in_background(&mut self, path: &str) {
+        if self.project_open() || self.files.opening.is_some() {
+            self.dialogs.notice = Some(OpenProjectError::AlreadyOpen.to_string());
+            return;
+        }
+        let path = match self.resolve_ecad(path) {
+            Ok(p) => p,
+            Err(e) => {
+                self.dialogs.notice = Some(OpenProjectError::from(ProjectFileError::from(e)).to_string());
+                return;
+            }
+        };
+        let settings = crate::shell::host::host().settings.clone();
+        let seed = session_seed();
+        self.files.open_serial += 1;
+        self.files.opening = Some(path.clone());
+        let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
+        self.files.open_job.spawn(at, move || ProjectHandle::read_file(&path, seed, settings));
+    }
+
+    /// Show the project read on the background pool once it is ready. Called every frame.
+    pub fn take_opened(&mut self) {
+        if self.files.opening.is_none() {
+            return;
+        }
+        let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
+        let Some(done) = self.files.open_job.take(at).pop() else { return };
+        self.files.opening = None;
+        let opened = match done {
+            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).map_err(OpenProjectError::from),
+            Err(e) => Err(OpenProjectError::from(ProjectFileError::Other(e.to_string()))),
+        };
+        match opened {
+            Ok(o) => {
+                self.opened(o);
+            }
+            Err(e) => self.dialogs.notice = Some(e.to_string()),
+        }
+    }
+
+    /// Wait for a project being read on the background pool, at most `timeout`, and show it (tests and headless
+    /// runs; the window never waits). Whether it is open now.
+    pub fn wait_opened(&mut self, timeout: std::time::Duration) -> bool {
+        self.files.open_job.wait(timeout);
+        self.take_opened();
+        self.project_open()
+    }
+
+    /// Attach a project just opened: echo what opening found and offer its unsaved work. Returns the summary.
+    fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
         self.attach(p);
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
@@ -163,7 +227,7 @@ impl App {
         } else if summary.lines().count() > 1 {
             self.dialogs.notice = Some(summary.clone());
         }
-        Ok(summary)
+        summary
     }
 
     fn attach(&mut self, p: ProjectHandle) {
@@ -345,12 +409,9 @@ impl App {
                 }
             }
             AfterClose::Open => match self.files.pending_open.take() {
-                // Home's recent list or sample: the file is known, nothing is asked.
-                Some(path) => {
-                    if let Err(e) = self.open_project(&path) {
-                        self.dialogs.notice = Some(e.to_string());
-                    }
-                }
+                // The file is known (the system's Open dialog, Home's recent list or sample): it is read on the
+                // background pool.
+                Some(path) => self.open_project_in_background(&path),
                 None => self.request_open(),
             },
         }

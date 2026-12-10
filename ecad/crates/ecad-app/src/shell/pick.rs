@@ -41,6 +41,8 @@ pub enum PickFor {
     PlaceDrawing,
     /// The folder of Home's New project.
     NewProjectFolder,
+    /// The project whose standard Home's New project copies.
+    NewProjectStandard,
 }
 
 /// The purposes the service remembers a last folder for.
@@ -155,6 +157,12 @@ impl App {
                 let at = self.shell.home.new.as_ref().map(|d| d.folder.clone()).and_then(|f| self.resolve(&f).ok());
                 start(at, PickRequest::folder(PROJECTS).title(tr!("shell.pick.folder_for_the_project")))
             }
+            PickFor::NewProjectStandard => start(
+                None,
+                PickRequest::open(PROJECTS)
+                    .title(tr!("shell.pick.project_to_copy_the_standard_of"))
+                    .filter(tr!("shell.pick.ecad_project"), &["ecad"]),
+            ),
         })
     }
 
@@ -213,6 +221,11 @@ impl App {
             PickFor::NewProjectFolder => {
                 if let Some(d) = &mut self.shell.home.new {
                     d.folder = text;
+                }
+            }
+            PickFor::NewProjectStandard => {
+                if let Some(d) = &mut self.shell.home.new {
+                    d.standard_from = text;
                 }
             }
         }

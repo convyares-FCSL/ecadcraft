@@ -60,6 +60,7 @@ pub(crate) mod text_panel;
 pub mod title_bar;
 pub mod toggles;
 pub mod tool_strip;
+pub mod whats_new;
 pub(crate) mod wheel;
 
 use ecad_text_macros::tr;

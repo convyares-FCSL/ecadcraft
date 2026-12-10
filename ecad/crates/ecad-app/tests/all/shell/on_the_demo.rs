@@ -286,7 +286,8 @@ fn open_keeps_the_demo_until_a_file_is_chosen() {
 
     picker(&mut h, vec![craft_host::Picked::Paths(vec![other.clone().into()])]);
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
-    h.run_steps(6);
+    h.run_steps(4);
+    assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "the chosen file opens");
     assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -329,5 +330,67 @@ fn choose_fills_the_demo_dxf_folder() {
     assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), chosen);
     let v = h.state_mut().export_dxf_from_publish().unwrap();
     assert!(v.files.iter().all(|f| f.path.as_deref().is_some_and(|p| std::path::Path::new(p).starts_with(&chosen))), "{v:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Opening the demo runs on the background pool: the window says "Opening…" (no project yet) until the read is done,
+/// then the demo is open on its first page.
+#[test]
+fn the_demo_opens_on_the_background_pool() {
+    let (mut h, dir, path) = demo("pool");
+    h.state_mut().close_project();
+    h.run_steps(2);
+    assert!(file_of(&mut h).is_none(), "closed");
+    h.state_mut().open_project_in_background(&path);
+    assert_eq!(h.state().files.opening.as_deref(), Some(path.as_str()), "the window says what is opening");
+    assert!(file_of(&mut h).is_none(), "not open until the read is done");
+    assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "then it opens");
+    h.run_steps(2);
+    assert!(h.state().files.opening.is_none());
+    assert_eq!(file_of(&mut h), Some(path), "the demo is open");
+    assert!(h.state().panel.active.is_some(), "on a page");
+
+    // A file that is no project: nothing opens and a dialog says why.
+    h.state_mut().close_project();
+    h.run_steps(2);
+    let not = dir.join("not a project.ecad");
+    std::fs::write(&not, b"text").unwrap();
+    h.state_mut().open_project_in_background(&not.to_string_lossy());
+    assert!(!h.state_mut().wait_opened(std::time::Duration::from_secs(20)));
+    assert!(h.state().files.opening.is_none());
+    assert!(h.state().notice().is_some(), "the reason is shown");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Close on the demo goes back to Home.
+#[test]
+fn closing_the_demo_goes_back_to_home() {
+    let (mut h, dir, _) = demo("home");
+    assert!(!h.state().home_shown(), "the demo is shown");
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::CloseProject);
+    h.run_steps(4);
+    assert!(file_of(&mut h).is_none(), "closed");
+    assert!(h.state().home_shown(), "Home shows");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// New project copying the demo's standard: the new project starts on the demo's standard, not the built-in one.
+#[test]
+fn a_new_project_copies_the_demos_standard() {
+    let (mut h, dir, path) = demo("standard");
+    ok(&mut h, r#"standard {"new": "Panel shop"}"#);
+    h.state_mut().save().unwrap();
+    h.run_steps(2);
+    h.state_mut().ask_new_project();
+    if let Some(d) = h.state_mut().shell.home.new.as_mut() {
+        d.name = "copy".into();
+        d.folder = String::new();
+        d.standard = ecad_app::shell::home::StartStandard::FromProject;
+        d.standard_from = path.clone();
+    }
+    h.state_mut().create_new_project();
+    h.run_steps(6);
+    let name = doc(&mut h).standard().map(|s| s.header.name.to_string());
+    assert_eq!(name.as_deref(), Some("Panel shop"), "the new project's standard is the demo's");
     let _ = std::fs::remove_dir_all(&dir);
 }

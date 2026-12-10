@@ -11,6 +11,17 @@
     "shell.pick.folder_for_the_project": "Folder for the project",
     "shell.pick.the_file_dialog_could_not_be_shown": "The system's file dialog could not be shown ({why}). Type the path instead.",
     "shell.pick.type_the_path_no_file_dialog": "No file dialog here: type the path.",
-    "shell.files.saved_to_path": "Saved to {path}."
+    "shell.files.saved_to_path": "Saved to {path}.",
+    "shell.home.opening_name": "Opening {name}…",
+    "shell.home.whats_new": "What's new",
+    "shell.home.standard_from_project": "A copy of another project's",
+    "shell.home.standard_project": "From project",
+    "shell.pick.project_to_copy_the_standard_of": "Project to copy the standard of",
+    "shell.home.whats_new_in": "What's new in {release}",
+    "shell.home.nothing_new_yet": "Nothing is listed for this release yet.",
+    "shell.home.all_n_changes": {
+      "one": "The {n} change",
+      "other": "All {n} changes"
+    }
   }
 }
