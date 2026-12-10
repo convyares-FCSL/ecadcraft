@@ -23,8 +23,8 @@
 use ecad_model::DeviceType;
 use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Watts};
 use ecad_model::objects::devices::{
-    Breaker, ContactSet, ContactTable, Indicator, IndicatorColour, Motor, Output, Phases, PowerSupply, Protection, ProtectionKind, Rcbo, Rcd,
-    Sensing, Sensor, SignalType, Switching,
+    Breaker, ContactSet, ContactTable, Indicator, IndicatorColour, Motor, MotorBreaker, Output, Overload, Phases, PowerSupply, Protection,
+    ProtectionKind, Rcbo, Rcd, Sensing, Sensor, SignalType, Switching,
 };
 
 /// A device that supplies a circuit: a power supply or a transformer.
@@ -138,7 +138,7 @@ macro_rules! contacts_field {
         }
     )*};
 }
-contacts_field!(Breaker, Rcd, Rcbo, Sensor);
+contacts_field!(Breaker, Rcd, Rcbo, MotorBreaker, Overload, Sensor);
 
 impl DeviceKind for DeviceType {
     fn as_supply(&self) -> Option<&dyn Supply> {
@@ -233,6 +233,8 @@ impl DeviceKind for DeviceType {
             DeviceType::Protection(Protection::Mcb(b)) => Some(b),
             DeviceType::Protection(Protection::Rcd(r)) => Some(r),
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
+            DeviceType::Protection(Protection::MotorBreaker(m)) => Some(m),
+            DeviceType::Protection(Protection::Overload(o)) => Some(o),
             DeviceType::Protection(Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_))
             | DeviceType::PowerSupply(_)
             | DeviceType::Motor(_)
@@ -253,6 +255,8 @@ impl DeviceKind for DeviceType {
             DeviceType::Protection(Protection::Mcb(b)) => Some(b),
             DeviceType::Protection(Protection::Rcd(r)) => Some(r),
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
+            DeviceType::Protection(Protection::MotorBreaker(m)) => Some(m),
+            DeviceType::Protection(Protection::Overload(o)) => Some(o),
             DeviceType::Protection(Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_))
             | DeviceType::PowerSupply(_)
             | DeviceType::Motor(_)
@@ -346,8 +350,14 @@ impl Protects for Protection {
 
     fn overcurrent(&self) -> bool {
         match self.kind() {
-            ProtectionKind::Rcd => false,
-            ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb | ProtectionKind::Rcbo | ProtectionKind::FuseBank => true,
+            // An overload relay opens a control contact, not the circuit it watches.
+            ProtectionKind::Rcd | ProtectionKind::Overload => false,
+            ProtectionKind::Fuse
+            | ProtectionKind::FuseTerminalBlock
+            | ProtectionKind::Mcb
+            | ProtectionKind::Rcbo
+            | ProtectionKind::FuseBank
+            | ProtectionKind::MotorBreaker => true,
         }
     }
 }

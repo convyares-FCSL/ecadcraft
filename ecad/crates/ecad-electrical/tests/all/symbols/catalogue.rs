@@ -60,6 +60,10 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("fusebank8", 0x0000_ecad_0018_5ea1_0000_0000_0001_010c),
     ("fusebank10", 0x0000_ecad_0018_5ea1_0000_0000_0001_010d),
     ("fusebank12", 0x0000_ecad_0018_5ea1_0000_0000_0001_010e),
+    ("isolator3", 0x0000_ecad_0018_5ea1_0000_0000_0001_010f),
+    ("mcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0110),
+    ("mpcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0111),
+    ("overload3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0112),
     ("prox3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0201),
     ("floatno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0202),
     ("floatnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0203),
@@ -173,9 +177,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 20 basic symbols (with the continuation and the PE terminal block), the families'
-    // 14 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
+    // 18 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
     // and channel cells (6).
-    assert_eq!(STARTERS.len(), 20 + 14 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
+    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -206,6 +210,10 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("fusebank8", 90.0, 35.0, "L+/M/1/2/3/4/5/6/7/8"),
     ("fusebank10", 110.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10"),
     ("fusebank12", 130.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10/11/12"),
+    ("isolator3", 26.5, 20.0, "1/2/3/4/5/6"),
+    ("mcb3", 25.5, 20.0, "1/2/3/4/5/6"),
+    ("mpcb3", 27.0, 20.0, "1/2/3/4/5/6"),
+    ("overload3", 28.0, 20.0, "1/2/3/4/5/6"),
     ("prox3", 20.0, 20.0, "1/3/4"),
     ("floatno", 9.5, 20.0, "13/14"),
     ("floatnc", 11.5, 20.0, "11/12"),
@@ -392,9 +400,9 @@ fn every_tagged_starter_has_anchors() {
 #[test]
 fn search_table() {
     let keys = |q: &str| search(q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
-    assert_eq!(keys("-Q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4"]);
+    assert_eq!(keys("-Q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
     // A bare letter is also a substring of an alias (`dq`).
-    assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "plcdq", "chdq"]);
+    assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3", "plcdq", "chdq"]);
     assert_eq!(
         keys("plc"),
         [
@@ -409,7 +417,21 @@ fn search_table() {
     );
     assert_eq!(
         keys("protection"),
-        ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"]
+        [
+            "rcbo2",
+            "rcd2",
+            "rcd4",
+            "fuse_terminal_block",
+            "fusebank4",
+            "fusebank6",
+            "fusebank8",
+            "fusebank10",
+            "fusebank12",
+            "isolator3",
+            "mcb3",
+            "mpcb3",
+            "overload3"
+        ]
     );
     assert!(keys("xyz").is_empty());
     assert!(keys("basic").is_empty());

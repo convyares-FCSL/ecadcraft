@@ -462,7 +462,7 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
 }
 
 /// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
-/// terminal blocks, by stage (60 keys).
+/// terminal blocks, by stage (64 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
@@ -524,6 +524,15 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         quiet.extend((1..=n).map(|i| i.to_string()));
         v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 20.0, 35.0)), quiet, block: S1 });
     }
+    // Power circuit switchgear.
+    const SIX: &[(&str, f64, f64)] =
+        &[("1", 0.0, 10.0), ("2", 0.0, -10.0), ("3", 10.0, 10.0), ("4", 10.0, -10.0), ("5", 20.0, 10.0), ("6", 20.0, -10.0)];
+    v.extend([
+        sym("isolator3", "Q", "switch-disconnector", SIX, Some((26.5, 20.0)), &[], S1),
+        sym("mcb3", "Q", "mcb", SIX, Some((25.5, 20.0)), &[], S1),
+        sym("mpcb3", "Q", "motor circuit breaker", SIX, Some((27.0, 20.0)), &[], S1),
+        sym("overload3", "F", "overload", SIX, Some((28.0, 20.0)), &[], S1),
+    ]);
     // Stage 2.
     v.extend([
         sym("prox3", "B", "proximity", &[("1", -5.0, 10.0), ("3", -5.0, -10.0), ("4", 5.0, -10.0)], Some((20.0, 20.0)), &[], S2),
@@ -725,7 +734,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 60, "the test table");
+    assert_eq!(cat.len(), 64, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -796,7 +805,7 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(prot.contains(k), "protection finds {k}: {prot:?}");
     }
     let q = search_keys(&mut h, "-Q");
-    for k in ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4"] {
+    for k in ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"] {
         assert!(q.contains(k), "-Q finds {k}: {q:?}");
     }
     let conn = search_keys(&mut h, "connectors");

@@ -174,6 +174,10 @@ impl Connector {
             | K::Power3
             | K::Mcb1
             | K::Mcb2
+            | K::Isolator3
+            | K::Mcb3
+            | K::Mpcb3
+            | K::Overload3
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -409,6 +413,49 @@ fn contact_nc() -> Vec<Primitive> {
     vec![line((0.0, 10.0), (0.0, 4.0)), line((0.0, -10.0), (0.0, -4.0)), line((0.0, 4.0), (3.0, 4.0)), line((0.0, -4.0), (4.0, 5.5))]
 }
 
+/// Three poles of `pole` at x = 0, 10 and 20.
+fn three_poles(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
+    [0.0, 10.0, 20.0].into_iter().flat_map(|x| shifted(pole(), x)).collect()
+}
+
+/// Three poles of `pole` worked together: joined by a dashed link.
+fn three_pole(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
+    let mut g = three_poles(pole);
+    g.extend(dashed(-2.0, 18.0, 0.5));
+    g
+}
+
+/// A hand operator at the left end of a dashed link: a lever with a grip.
+fn hand(at_x: f64) -> Vec<Primitive> {
+    vec![line((at_x, 0.5), (at_x - 3.0, 0.5)), line((at_x - 3.0, -2.0), (at_x - 3.0, 3.0))]
+}
+
+/// A switch-disconnector's pole: a make contact with the disconnector bar across its fixed end.
+fn isolator_pole() -> Vec<Primitive> {
+    let mut g = contact_no();
+    g.push(line((-1.5, 4.0), (1.5, 4.0)));
+    g
+}
+
+/// A thermal element in a pole's line: a step out and back, the bimetal (overload relay, motor circuit breaker).
+fn thermal(y: f64) -> Vec<Primitive> {
+    vec![poly(&[(0.0, y + 2.0), (2.0, y + 2.0), (2.0, y - 2.0), (0.0, y - 2.0)], false)]
+}
+
+/// A motor circuit breaker's pole: a breaker pole (the cross is its magnetic trip) with a thermal element below.
+fn mpcb_pole() -> Vec<Primitive> {
+    let mut g = mcb();
+    g.extend(thermal(-7.0));
+    g
+}
+
+/// An overload relay's pole: a straight line through a thermal element.
+fn overload_pole() -> Vec<Primitive> {
+    let mut g = vec![line((0.0, 10.0), (0.0, 2.0)), line((0.0, -2.0), (0.0, -10.0))];
+    g.extend(thermal(0.0));
+    g
+}
+
 fn mcb() -> Vec<Primitive> {
     let mut g = contact_no();
     g.push(line((-1.5, 2.5), (1.5, 5.5)));
@@ -449,6 +496,23 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
             g
         }
         K::Fuse => vec![rect((-2.0, -5.0), (2.0, 5.0)), line((0.0, 10.0), (0.0, -10.0))],
+        K::Isolator3 => {
+            let mut g = three_pole(isolator_pole);
+            g.extend(hand(-2.0));
+            g
+        }
+        K::Mcb3 => three_pole(mcb),
+        K::Mpcb3 => {
+            let mut g = three_pole(mpcb_pole);
+            g.extend(hand(-2.0));
+            g
+        }
+        // The thermal elements in one box, the relay's housing.
+        K::Overload3 => {
+            let mut g = three_poles(overload_pole);
+            g.push(rect((-4.0, -4.0), (24.0, 4.0)));
+            g
+        }
         K::Psu => {
             let mut g = vec![
                 rect((-15.0, -10.0), (15.0, 10.0)),
@@ -711,6 +775,9 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
         K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
+        K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
+            vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0), t("5", 20.0, 10.0), t("6", 20.0, -10.0)]
+        }
         K::Psu => {
             vec![t("L", -10.0, 15.0), t("N", 0.0, 15.0), t("PE", 10.0, 15.0), t("+", -5.0, -15.0), t("-", 5.0, -15.0)]
         }

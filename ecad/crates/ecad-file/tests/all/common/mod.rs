@@ -367,6 +367,22 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
+            DeviceType::Protection(Protection::MotorBreaker(MotorBreaker {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                breaking: Some(KiloAmps(50.0)),
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Overload(Overload {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                trip_class: Some(TripClass::Class10),
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
             DeviceType::Switching(Switching {
                 operator: Operator::Coil(Control { voltage: v(24.0, Current::Dc), power: Some(Watts(3.5)) }),
                 ac3_current: Some(Amps(12.0)),

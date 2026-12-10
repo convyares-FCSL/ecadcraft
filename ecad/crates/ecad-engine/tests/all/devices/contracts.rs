@@ -267,7 +267,7 @@ fn a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     assert_eq!(tags, ["-K01", "-K1A"]);
     let q = f.h.run("symbols", json!({"query": "-Q"})).unwrap();
     let keys: Vec<&str> = q["symbols"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4"]);
+    assert_eq!(keys, ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
 }
 
 #[test]

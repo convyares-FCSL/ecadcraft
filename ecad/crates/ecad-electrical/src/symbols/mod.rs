@@ -176,6 +176,10 @@ ecad_model::word_enum! {
         Fusebank8,
         Fusebank10,
         Fusebank12,
+        Isolator3,
+        Mcb3,
+        Mpcb3,
+        Overload3,
         Prox3,
         Floatno,
         Floatnc,
@@ -293,8 +297,11 @@ impl StarterKey {
             | K::Fusebank6
             | K::Fusebank8
             | K::Fusebank10
-            | K::Fusebank12 => DeviceGroup::Protection,
-            K::Coil | K::No | K::Nc | K::Co | K::Power3 | K::Power4 | K::Ssrin | K::Ssrout | K::Pbno | K::Pbnc | K::Sel | K::Swco => {
+            | K::Fusebank12
+            | K::Mcb3
+            | K::Mpcb3
+            | K::Overload3 => DeviceGroup::Protection,
+            K::Coil | K::No | K::Nc | K::Co | K::Power3 | K::Power4 | K::Ssrin | K::Ssrout | K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3 => {
                 DeviceGroup::Switching
             }
             K::Prox3 | K::Floatno | K::Floatnc | K::Rollerno | K::Rollernc | K::Interlockno | K::Interlocknc | K::Tc => DeviceGroup::Sensor,
@@ -389,6 +396,10 @@ impl StarterKey {
             | K::Power3
             | K::Mcb1
             | K::Mcb2
+            | K::Isolator3
+            | K::Mcb3
+            | K::Mpcb3
+            | K::Overload3
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -671,8 +682,12 @@ impl Starter {
             use ecad_model::objects::devices::ProtectionKind as P;
             let kind = if self.key.fuse_bank_ways().is_some() {
                 P::FuseBank
-            } else if matches!(self.key, K::Mcb1 | K::Mcb2) {
+            } else if matches!(self.key, K::Mcb1 | K::Mcb2 | K::Mcb3) {
                 P::Mcb
+            } else if self.key == K::Mpcb3 {
+                P::MotorBreaker
+            } else if self.key == K::Overload3 {
+                P::Overload
             } else if self.key == K::Rcbo2 {
                 P::Rcbo
             } else if matches!(self.key, K::Rcd2 | K::Rcd4) {
@@ -696,7 +711,7 @@ impl Starter {
             use ecad_model::objects::devices::OperatorKind as O;
             let kind = if matches!(self.key, K::Ssrin | K::Ssrout) {
                 O::SolidState
-            } else if matches!(self.key, K::Pbno | K::Pbnc | K::Sel | K::Swco) {
+            } else if matches!(self.key, K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3) {
                 O::Manual
             } else {
                 O::Coil

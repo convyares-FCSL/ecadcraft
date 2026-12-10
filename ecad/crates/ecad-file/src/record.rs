@@ -36,7 +36,9 @@ use crate::records;
 ///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 /// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
-pub const SCHEMA_VERSION: u64 = 6;
+/// - 7: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
+///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts).
+pub const SCHEMA_VERSION: u64 = 7;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
