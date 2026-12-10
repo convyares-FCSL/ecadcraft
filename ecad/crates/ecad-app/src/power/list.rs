@@ -241,6 +241,8 @@ pub struct PowerView {
     pub go_mode: Option<usize>,
     /// Each source device's derating as it is typed (`40C 2%/K`).
     pub derating: BTreeMap<DeviceId, String>,
+    /// Each device's tag as shown, for the right panel's Feeds, fans and heaters.
+    pub tags: BTreeMap<DeviceId, String>,
     /// Each enclosure's panel layout page, where it has one.
     pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
     /// Each enclosure's heat transfer as it is typed: an entry's name, or `11.9 W/K`.
@@ -279,6 +281,7 @@ impl Default for PowerView {
             mode: 0,
             go_mode: None,
             derating: BTreeMap::new(),
+            tags: BTreeMap::new(),
             pages: BTreeMap::new(),
             transfers: BTreeMap::new(),
             peak: true,
@@ -412,7 +415,7 @@ impl PowerView {
         self.seen = Some(key);
         self.copies += 1;
         let (peak, diversity) = (self.peak, self.diversity);
-        let (lines, budget, heat, warn, cards) = p.power(|doc, view| {
+        let (lines, budget, heat, warn, cards, tags) = p.power(|doc, view| {
             use ecad_electrical::circuits::{budget, heat_command, power_command};
             let opts = Options { diversity, all_start: ecad_electrical::defaults::power::all_start(doc) };
             let warn = ecad_electrical::defaults::power::warn_level(doc);
@@ -460,7 +463,10 @@ impl PowerView {
                     Some((*id, typed.unwrap_or_else(|| t.split(" \u{b7} ").next().unwrap_or(t).to_string())))
                 })
                 .collect();
-            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers))
+            // Every tag, read from the project (not from a list another workspace keeps).
+            let tags: BTreeMap<DeviceId, String> =
+                doc.devices().keys().filter_map(|c| ecad_electrical::devices::tags::tag_shown_of(doc, *c).map(|t| (*c, t))).collect();
+            (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages, transfers), tags)
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -476,6 +482,7 @@ impl PowerView {
         let (heat, heat_rows) = heat;
         let (cards, sizes, derating, pages, transfers) = cards;
         self.derating = derating;
+        self.tags = tags;
         self.pages = pages;
         self.transfers = transfers;
         self.sizes = sizes;
@@ -599,7 +606,7 @@ impl PowerView {
             if not_placed > 0 {
                 v.push((tr!("power.list.n_not_placed", n = not_placed.to_string()), Tone::Warning));
             }
-            v.push((format!("{} W", (watts * 10.0).round() / 10.0), Tone::Neutral));
+            v.push((format!("{} W", ecad_model::geometry::units::number_text((watts * 10.0).round() / 10.0, "")), Tone::Neutral));
             if no_loss > 0 {
                 v.push((tr!("power.list.n_with_no_dissipation_typed", n = no_loss.to_string()), Tone::Neutral));
             }

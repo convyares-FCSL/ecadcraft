@@ -19,9 +19,9 @@ fn w(v: f64) -> String {
     format!("{} W", ecad_model::geometry::units::number_text((v * 10.0).round() / 10.0, ""))
 }
 
-/// The tag of device `c`, from the Devices list.
+/// The tag of device `c`, as Power read it from the project; a dash for a device with no tag.
 fn tag(t: &App, c: ecad_model::DeviceId) -> String {
-    t.panel.devices.source.row(c).and_then(|r| r.entry.shown()).unwrap_or_else(|| DASH.into())
+    t.dialogs.reports.as_ref().and_then(|r| r.power.tags.get(&c).cloned()).unwrap_or_else(|| DASH.into())
 }
 
 /// A source's words: the tag, with `:3` for a fuse position.
@@ -138,7 +138,8 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         // Each load and branch by name with what it draws, then the sums.
         Section {
             title: tr!("wires.rating.load"),
-            hint: format!("{} \u{b7} {used} \u{b7} {feeds_hint}", a(b.running)),
+            // Running, how much of the capacity it uses (when there is one), and what it feeds.
+            hint: [a(b.running), used.clone(), feeds_hint.to_string()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" \u{b7} "),
             lines: feeds,
             props: load,
             ..Section::default()
