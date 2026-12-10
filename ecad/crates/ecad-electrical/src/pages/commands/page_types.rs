@@ -124,19 +124,23 @@ pub(crate) fn plan_renumber(doc: &Document, reports: Option<&ReportModels>, scop
 /// What `deletepage` records and says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Deleted {
-    /// One `RemovePage` per page, from the back.
+    /// The erase of what is drawn on the pages, then one `RemovePage` per page, from the back.
     pub ops: Vec<Op>,
     /// The page to show instead, when the page shown goes.
     pub show: Option<PageId>,
     pub message: String,
 }
 
-/// `deletepage {page | pages}`: the pages `pages` removed (one transaction), each with its drawing from 3D, with
-/// `active` the page shown.
+/// `deletepage {page | pages}`: the pages `pages` removed (one transaction), each with its drawing from 3D and what
+/// is drawn on it, with `active` the page shown. `content` gives the ops erasing everything drawn on the pages (and
+/// what that erase takes along, such as a device whose last symbol was there), with notes to say; they come first.
 ///
 /// # Errors
-/// None named, no such page, a page [`deletable`](crate::pages::page_types::deletable) refuses, or every page.
-pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Result<Deleted, CmdError> {
+/// None named, no such page, a page [`deletable`](crate::pages::page_types::deletable) refuses (a panel layout
+/// page), or every page.
+pub fn plan_deletepage(
+    doc: &Document, pages: &[PageId], active: PageId, content: &dyn Fn(&Document, &BTreeSet<PageId>) -> (Vec<Op>, Vec<String>),
+) -> Result<Deleted, CmdError> {
     if pages.is_empty() {
         return Err(CmdError::input("Give the page to delete."));
     }
@@ -146,7 +150,7 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
         if !crate::pages::page_types::deletable(doc, *page) {
-            return Err(CmdError::refused(DRAWN_PAGE));
+            return Err(CmdError::refused(LAYOUT_PAGE));
         }
     }
     let remaining: Vec<PageId> = doc.page_order().iter().copied().filter(|p| !set.contains(p)).collect();
@@ -157,7 +161,7 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
     // reversed, puts them back in order).
     let mut placed: Vec<(usize, PageId)> = doc.page_order().iter().enumerate().filter(|(_, p)| set.contains(p)).map(|(i, p)| (i, *p)).collect();
     placed.sort_by_key(|p| std::cmp::Reverse(p.0));
-    let mut ops = Vec::new();
+    let (mut ops, notes) = content(doc, &set);
     let mut words = Vec::new();
     let book = Book::of(doc);
     for (index, page) in &placed {
@@ -177,7 +181,13 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
     } else {
         None
     };
-    Ok(Deleted { ops, show, message: format!("Removed {}. Press u to bring it back.", words.join(", ")) })
+    let mut message = format!("Removed {}", words.join(", "));
+    for n in notes {
+        message.push_str("; ");
+        message.push_str(n.trim_end_matches('.'));
+    }
+    message.push_str(". Press u to bring it back.");
+    Ok(Deleted { ops, show, message })
 }
 
 // ---------------------------------------------------------------------------------------------

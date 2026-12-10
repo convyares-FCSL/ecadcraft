@@ -82,7 +82,7 @@ fn a_version_1_file_whose_records_do_not_read_is_refused_as_another_format() {
         Ok(o) => panic!("a part of an older file opens as if it were all of it: {}", o.report.describe()),
         Err(e) => e.to_string(),
     };
-    let want = format!("written by another format version (file 1, this build {SCHEMA_VERSION}); this build cannot read it");
+    let want = format!("older format version (file 1, this build {SCHEMA_VERSION}); this build cannot read it");
     assert!(said.contains(&want) && !said.contains("damaged") && !said.contains("Save As"), "{said}");
 }
 
@@ -125,7 +125,7 @@ fn records_of_another_format_that_do_not_read_are_another_format_not_damage() {
     for (file, want, not) in [
         (
             SCHEMA_VERSION - 1,
-            format!("written by another format version (file {}, this build {SCHEMA_VERSION}); this build cannot read it", SCHEMA_VERSION - 1),
+            format!("older format version (file {}, this build {SCHEMA_VERSION}); this build cannot read it", SCHEMA_VERSION - 1),
             "damaged",
         ),
         (SCHEMA_VERSION, "damaged".to_string(), "format version"),
@@ -174,4 +174,45 @@ fn the_report_of_a_damaged_file_of_another_format_says_both() {
     assert!(!said.contains("Save As"), "{said}");
     let current = ecad_file::Report { schema_version: SCHEMA_VERSION, ..report };
     assert!(current.describe().contains("Opened read-only: at transaction 16") && current.describe().contains("use Save As"));
+}
+
+/// A file made by an older ECAD is refused as older before anything of it is decoded: its `meta.cache` in a shape
+/// this build does not read is never called damage.
+#[test]
+fn an_older_file_whose_meta_does_not_read_is_refused_as_older_not_damaged() {
+    let dir = TempDir::new("format-old-meta");
+    let p = dir.path("p.ecad");
+    with_version(&p, SCHEMA_VERSION - 1);
+    {
+        let db = redb::Database::open(&p).unwrap();
+        let w = db.begin_write().unwrap();
+        w.open_table(META).unwrap().insert("cache", br#"{"revision":{"every":64}}"#.as_slice()).unwrap();
+        w.commit().unwrap();
+    }
+    let said = match DiskProject::open(&p, SEED ^ 1, WRITER) {
+        Ok(o) => panic!("an older file with a meta this build does not read opened: {}", o.report.describe()),
+        Err(e) => e.to_string(),
+    };
+    let want = format!("older format version (file {}, this build {SCHEMA_VERSION})", SCHEMA_VERSION - 1);
+    assert!(said.contains(&want) && !said.contains("damaged"), "{said}");
+}
+
+/// Opening a real version 1 file from disk fails in the words of an older format and leaves the file exactly as it
+/// was: the same bytes and the same modified time.
+#[test]
+fn a_failed_open_of_an_older_file_leaves_it_untouched() {
+    let dir = TempDir::new("format-v1-untouched");
+    let p = dir.path("old.ecad");
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/v1-cable-tag-in-bag.ecad"), &p).unwrap();
+    let bytes = std::fs::read(&p).unwrap();
+    let modified = std::fs::metadata(&p).unwrap().modified().unwrap();
+    let said = match DiskProject::open(&p, SEED ^ 1, WRITER) {
+        Ok(o) => panic!("a version 1 file opened: {}", o.report.describe()),
+        Err(e) => e.to_string(),
+    };
+    assert!(said.contains("older format version (file 1,") && !said.contains("damaged"), "{said}");
+    assert_eq!(std::fs::metadata(&p).unwrap().modified().unwrap(), modified, "the modified time is kept");
+    assert!(std::fs::read(&p).unwrap() == bytes, "the bytes are kept");
+    let lock = p.with_extension("ecad.lock");
+    assert!(!lock.exists(), "no writer lock is left beside it");
 }
