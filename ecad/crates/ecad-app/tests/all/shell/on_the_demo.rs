@@ -16,7 +16,7 @@ type H = Harness<'static, App>;
 
 /// The demo, saved to a folder of its own and opened as the hand test opens it; its path.
 fn demo(tag: &str) -> (H, std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("ecad-recheck-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ecad-on-demo-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);

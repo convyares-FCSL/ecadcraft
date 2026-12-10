@@ -1,10 +1,10 @@
 pub(crate) mod app;
-pub(crate) mod demo_recheck;
 pub(crate) mod frame;
 pub(crate) mod home;
 pub(crate) mod host;
 pub(crate) mod layouts_and_hover;
 pub(crate) mod look;
+pub(crate) mod on_the_demo;
 pub(crate) mod panels;
 pub(crate) mod paths;
 pub(crate) mod recovery;
