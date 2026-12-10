@@ -170,7 +170,7 @@ fn scene(h: &mut H, by_prompts: bool) {
         assert_eq!(prompt(h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
         let p = px(h);
         click(h, Vec2::new(40.0 + 3.0 * p, 10.0 - 2.0 * p));
-        assert_eq!(prompt(h), "Specify next point or [Undo/Join]:");
+        assert_eq!(prompt(h), "Specify next point or [Potential/Undo/Join]:");
         typed(h, "70,10");
         typed(h, "70,0");
         click(h, Vec2::new(90.0, 3.0 * p));

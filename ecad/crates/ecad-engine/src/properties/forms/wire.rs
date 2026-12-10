@@ -181,7 +181,7 @@ impl Wire {
             return Ok(Step::Continue);
         }
         match i {
-            Input::Keyword(k) if k == "Potential" && self.points.is_empty() => {
+            Input::Keyword(k) if k == "Potential" => {
                 self.asking_potential = true;
                 Ok(Step::Continue)
             }
@@ -259,7 +259,9 @@ impl Interactive for Wire {
         }
         if self.asking_potential {
             let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
-            let mut p = Prompt::new(format!("Potential for new wires [{}]", names.join("/")), Accept::TEXT);
+            // The potentials are the prompt's keywords: chips to click in the intent line.
+            let keys: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut p = Prompt::new("Potential for new wires", Accept::TEXT).kw(&keys);
             p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));
             return p;
         }
@@ -278,7 +280,7 @@ impl Interactive for Wire {
                     (true, true) => "Specify next point (double-click or Enter: end the line here; Esc: drop it)",
                     (true, false) => "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it)",
                 };
-                Prompt::new(text, Accept::POINT).kw(&["Undo", "Join"]).base(v2(*last))
+                Prompt::new(text, Accept::POINT).kw(&["Potential", "Undo", "Join"]).base(v2(*last))
             }
         }
     }

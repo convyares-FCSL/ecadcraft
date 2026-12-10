@@ -124,3 +124,65 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
+/// the `24V` chip gives the wire being drawn 24V.
+#[test]
+fn a_potential_is_picked_from_its_chip_while_drawing() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (mut h, dir, _) = demo("b2chips");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 50.0)]);
+    // The Potential chip stays where it was when the pointer moves onto it from the page.
+    let potential_chip =
+        |h: &H| h.query_all_by_label("Potential").rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
+    let still = potential_chip(&h);
+    crate::common::pointer_to(&mut h, still.center());
+    assert_eq!(potential_chip(&h), still, "the chip stays under the mouse");
+    // The intent line's chips: its keywords, shown in its text, and the last buttons of their name (the ribbon,
+    // above it, may have a button of the same name).
+    let chip = |h: &H, label: &str| h.state().intent_text().split_whitespace().any(|w| w == label);
+    let click_chip = |h: &mut H, label: &str| {
+        let at = h.query_all_by_label(label).rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
+        crate::common::click(h, at.center());
+    };
+    assert!(chip(&h, "Potential"), "Potential is offered while drawing: {}", h.state().intent_text());
+    click_chip(&mut h, "Potential");
+    assert!(prompt(&h).starts_with("Potential for new wires"), "{}", prompt(&h));
+    for p in ["auto", "24V", "0V", "L1"] {
+        assert!(chip(&h, p), "{p} is a chip: {}", h.state().intent_text());
+    }
+    click_chip(&mut h, "24V");
+    h.run_steps(3);
+    clicks(&mut h, &[(180.0, 50.0)]);
+    let new = new_wires(&mut h, &before);
+    assert_eq!(new.len(), 1);
+    assert_eq!(doc(&mut h).wires()[&new[0]].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Power on the demo: the power supply -G01 feeds the 24 V side, so the coil -K01 and the lamp -H01 on page 2,
+/// reached over the demo's 24V and 0V continuations, are among its loads (through the branches it feeds).
+#[test]
+fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
+    let (mut h, dir, _) = demo("m2");
+    let (mut loads, mut todo, mut seen) = (Vec::new(), vec!["-G01".to_string()], Vec::new());
+    while let Some(s) = todo.pop() {
+        let r = h.state_mut().cad.run("power", json!({ "source": s })).unwrap();
+        for l in r["loads"].as_array().into_iter().flatten() {
+            let d = l["device"].as_str().unwrap_or_default().to_string();
+            if l["branch"].as_bool() == Some(true) {
+                todo.push(d);
+            } else {
+                loads.push(d);
+            }
+        }
+        seen.push(r);
+    }
+    for want in ["-K01", "-H01"] {
+        assert!(loads.iter().any(|l| l.starts_with(want)), "{want} under -G01: {seen:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -731,7 +731,7 @@ fn json_calls_during_a_running_form_do_not_prompt_or_corrupt_it() {
     assert_eq!(h.head(), head, "no JSON call committed while the form was running");
     let still = h.s.running.as_ref().map(|r| r.id.clone());
     if still.as_deref() == Some("wire") {
-        assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:");
+        assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:");
         typed(&mut h, "50,300");
         typed(&mut h, "");
         end_wire_tool(&mut h);
@@ -784,9 +784,9 @@ fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     let head = h.head();
     start(&mut h, "wire");
     typed(&mut h, "200,200");
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:", "one point: nothing to keep yet");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "one point: nothing to keep yet");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (double-click or Enter: end the line here; Esc: drop it) or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point (double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
     h.s.cancel();
     assert!(h.s.running.is_none());
     assert_eq!(h.head(), head, "Esc drops the line not finished yet");
@@ -794,7 +794,7 @@ fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     typed(&mut h, "J");
     typed(&mut h, "200,200");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it) or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
     typed(&mut h, "");
     end_wire_tool(&mut h);
     assert!(h.s.running.is_none());

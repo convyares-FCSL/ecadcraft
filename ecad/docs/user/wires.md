@@ -61,9 +61,9 @@ wire of the net on this page.
 
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It sets the wire number's
 prefix and the default colour and cross-section. Set it on a wire with the wheel's **Set
-potential** (a short list of the project's potentials), or before drawing: type `P` at the Wire
-tool's first prompt and give a potential; it stays for new wires in this session (`auto` clears
-it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
+potential** (a short list of the project's potentials), or while drawing: click **Potential** in the
+intent line (or type `P`), before the first point or during a line, and click one of the project's potentials
+offered there (or type it); it stays for new wires in this session (`auto` clears it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
 `potential {"wire":"<id>","value":"24V"}` sets the whole net.
 
 A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you
