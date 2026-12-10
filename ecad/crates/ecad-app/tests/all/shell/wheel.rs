@@ -602,3 +602,33 @@ fn esc_with_nothing_focused_closes_the_wheel_and_the_name_box_and_the_command_li
     let echoed = h.state().cad.session.log_since(mark).to_vec();
     assert!(!echoed.iter().any(|l| l.contains("*Cancel*")), "the command line heard no Escape: {echoed:?}");
 }
+
+/// The wire wheel's Wire settings opens the wire's own settings: it selects the wire and Properties shows its
+/// section (number, potential, size, colour), with the right panel open; project settings stay closed.
+#[test]
+fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
+    let F { mut h, wire, .. } = fixture();
+    let mid = {
+        let d = doc(&mut h);
+        let page = d.page_order()[0];
+        let (_, drawn) = ecad_model::connectivity::derive::route_on_page(&d, wire, page).expect("the wire is drawn");
+        let v = ecad_electrical::wires::labels::path_vertices(&drawn).expect("a path");
+        let (a, b) = (v[0], v[1]);
+        Vec2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
+    };
+    h.state_mut().shell.state.right_collapsed = true;
+    let at = to_screen(&h, mid);
+    pointer(&mut h, at, PointerButton::Secondary, true);
+    pointer(&mut h, at, PointerButton::Secondary, false);
+    assert_eq!(h.state().wheel_target().map(|t| t.kind), Some(ObjectKind::Wire), "the wire's wheel");
+    wheel_slot(&h, "Wire settings").click();
+    h.run_steps(4);
+    assert!(!h.state().shell.state.right_collapsed, "the right panel opens");
+    let view = h.state().props.lock().unwrap().view.clone();
+    assert_eq!(view.sections.first().map(|s| s.title.as_str()), Some("ECAD · WIRE"), "{:?}", view.sections.first().map(|s| &s.title));
+    let labels: Vec<&str> = view.sections[0].rows.iter().map(|r| r.label.as_str()).collect();
+    for want in ["Wire number", "Potential", "Cross-section", "Colour"] {
+        assert!(labels.contains(&want), "{want} in {labels:?}");
+    }
+    assert!(h.state().dialogs.project_props.is_none(), "project settings stay closed");
+}

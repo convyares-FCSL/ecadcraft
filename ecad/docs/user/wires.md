@@ -133,7 +133,8 @@ label; Print Book can print in colour ([Publish](publish.md)).
 
 ## Wire settings
 
-**Settings ▸ Pages and sheets ▸ Wires** (the wire wheel's **Wire settings** opens it):
+**Settings ▸ Pages and sheets ▸ Wires** holds the project's wire settings (a wire's own, its number, potential, size and
+colour, are in Properties: the wire wheel's **Wire settings** opens them):
 
 | Setting | Choices |
 | --- | --- |
