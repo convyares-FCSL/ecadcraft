@@ -28,6 +28,7 @@ pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
 pub mod offers;
+mod printed;
 pub mod project;
 pub mod proposals;
 pub mod reps;
@@ -637,10 +638,11 @@ impl Starter {
         };
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
+        let (graphics, connection_points) = printed::printed(self);
         let mut d = Definition {
             bridges,
-            graphics: graphics(self.key),
-            connection_points: connection_points(self.key),
+            graphics,
+            connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
             ..Definition::new(name)

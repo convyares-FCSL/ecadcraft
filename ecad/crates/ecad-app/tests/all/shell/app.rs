@@ -442,10 +442,10 @@ fn the_quick_start_runs_headless() {
         .map(|e| e.handle)
         .unwrap();
     ok(&mut t, &format!("addconnectionpoint {{\"handle\":\"{}\",\"at\":[40,10]}}", right.hex()));
-    // 2. Place a second component (a coil symbol), rotated: its terminals land at 90,0 and 110,0.
+    // 2. Place a second component (a coil symbol), rotated: its terminals land at 95,0 and 105,0.
     ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
     // 3. Connect the two terminals with a wire.
-    ok(&mut t, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+    ok(&mut t, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
     let dc = doc(&mut t);
     let cid = dc.wires().keys().next().unwrap();
     let cid = *cid; // a wire: both ends landed on connection points

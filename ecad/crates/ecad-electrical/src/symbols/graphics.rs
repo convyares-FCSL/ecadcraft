@@ -1,4 +1,5 @@
-//! The drawn graphics and connection points of every starter.
+//! The drawn graphics and connection points of every starter, on a 10 mm design grid (a contact 20 mm from point to
+//! point). What a starter prints at is [`super::printed`]'s.
 
 use super::*;
 

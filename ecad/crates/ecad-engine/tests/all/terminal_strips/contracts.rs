@@ -43,16 +43,16 @@ fn fixture(seed: u64) -> T {
     let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
+    let m1: DeviceId = id(&place(&mut h, "motor3", (105.0, 50.0)), "device");
     let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
     // The boxes only propose; the devices store their locations.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
     let routes = [
-        vec![(100.0, 210.0), (100.0, 65.0)],
-        vec![(150.0, 210.0), (150.0, 100.0), (110.0, 100.0), (110.0, 65.0)],
-        vec![(200.0, 210.0), (200.0, 95.0), (120.0, 95.0), (120.0, 65.0)],
-        vec![(250.0, 210.0), (250.0, 70.0)],
+        vec![(100.0, 215.0), (100.0, 60.0)],
+        vec![(150.0, 215.0), (150.0, 100.0), (105.0, 100.0), (105.0, 60.0)],
+        vec![(200.0, 215.0), (200.0, 95.0), (110.0, 95.0), (110.0, 60.0)],
+        vec![(250.0, 215.0), (250.0, 65.0)],
     ];
     let mut wires = Vec::new();
     for r in &routes {
@@ -125,7 +125,7 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     assert!(!after.devices().contains_key(&x1));
     same_as_built(&mut t.h);
     // Refusals with a way forward.
-    let e = t.h.run("place", json!({"symbol": "terminal_block", "at": [100, 210]})).unwrap_err();
+    let e = t.h.run("place", json!({"symbol": "terminal_block", "at": [100, 215]})).unwrap_err();
     assert!(e.contains("That is the end of the wire at -K01:A2"), "{e}");
     place(&mut t.h, "terminal_block", (100.0, 170.0));
     let e = t.h.run("place", json!({"symbol": "terminal_block", "at": [100, 170]})).unwrap_err();
@@ -239,11 +239,11 @@ fn setting_a_field_device_to_the_strip_location_flips_only_its_rows() {
     let lamp = place(&mut t.h, "lamp", (340.0, 60.0));
     let h1: DeviceId = id(&lamp, "device");
     t.h.run("setlocation", json!({"device": h1.hex(), "value": "+FIELD"})).unwrap();
-    // A wire from a point in +CP1 at (330, 200) to the lamp's X1 (340, 70).
+    // A wire from a point in +CP1 at (330, 200) to the lamp's X1 (340, 65).
     let top = t.h.points_at(&[(330.0, 200.0)])[0];
     let top_device = t.h.doc().connection_points()[&top].device().unwrap();
     t.h.run("setlocation", json!({"device": top_device.hex(), "value": "+CP1"})).unwrap();
-    let k = t.h.wire_pp(&[(330.0, 200.0), (330.0, 70.0), (340.0, 70.0)]).unwrap();
+    let k = t.h.wire_pp(&[(330.0, 200.0), (330.0, 65.0), (340.0, 65.0)]).unwrap();
     let _w: WireId = id(&k, "wire");
     // Land -X01:5 on it inside +CP1.
     let x = t.h.run("place", json!({"symbol": "terminal_block", "at": [330, 170], "tag": "-X01"})).unwrap();
@@ -637,13 +637,13 @@ fn fixture_strips(seed: u64) -> TStrips {
     let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    place(&mut h, "motor3", (110.0, 50.0));
+    place(&mut h, "motor3", (105.0, 50.0));
     place(&mut h, "pbno", (250.0, 60.0));
     let routes = [
-        vec![(100.0, 210.0), (100.0, 65.0)],
-        vec![(150.0, 210.0), (150.0, 100.0), (110.0, 100.0), (110.0, 65.0)],
-        vec![(200.0, 210.0), (200.0, 95.0), (120.0, 95.0), (120.0, 65.0)],
-        vec![(250.0, 210.0), (250.0, 70.0)],
+        vec![(100.0, 215.0), (100.0, 60.0)],
+        vec![(150.0, 215.0), (150.0, 100.0), (105.0, 100.0), (105.0, 60.0)],
+        vec![(200.0, 215.0), (200.0, 95.0), (110.0, 95.0), (110.0, 60.0)],
+        vec![(250.0, 215.0), (250.0, 65.0)],
     ];
     let mut wires = Vec::new();
     for r in &routes {

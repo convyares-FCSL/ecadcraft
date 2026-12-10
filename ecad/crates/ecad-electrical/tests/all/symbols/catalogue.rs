@@ -196,35 +196,35 @@ fn every_starter_is_valid_and_on_the_grid() {
 
 /// Each new symbol's box (width, height) and labels in definition order.
 const NEW: &[(&str, f64, f64, &str)] = &[
-    ("co", 5.0, 20.0, "11/12/14"),
-    ("swco", 13.0, 20.0, "11/12/14"),
-    ("power4", 34.0, 20.0, "1/2/3/4/5/6/7/8"),
-    ("rcbo2", 23.0, 20.0, "1/2/N1/N2"),
-    ("rcd2", 23.0, 20.0, "1/2/N1/N2"),
-    ("rcd4", 43.0, 20.0, "1/2/3/4/5/6/N1/N2"),
-    ("ssrin", 12.0, 20.0, "A1/A2"),
-    ("ssrout", 9.0, 20.0, "1/2"),
-    ("fuse_terminal_block", 7.0, 20.0, "1/2"),
-    ("fusebank4", 50.0, 35.0, "L+/M/1/2/3/4"),
-    ("fusebank6", 70.0, 35.0, "L+/M/1/2/3/4/5/6"),
-    ("fusebank8", 90.0, 35.0, "L+/M/1/2/3/4/5/6/7/8"),
-    ("fusebank10", 110.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10"),
-    ("fusebank12", 130.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10/11/12"),
-    ("isolator3", 26.5, 20.0, "1/2/3/4/5/6"),
-    ("mcb3", 25.5, 20.0, "1/2/3/4/5/6"),
-    ("mpcb3", 27.0, 20.0, "1/2/3/4/5/6"),
-    ("overload3", 28.0, 20.0, "1/2/3/4/5/6"),
-    ("prox3", 20.0, 20.0, "1/3/4"),
-    ("floatno", 9.5, 20.0, "13/14"),
-    ("floatnc", 11.5, 20.0, "11/12"),
-    ("rollerno", 9.2, 20.0, "13/14"),
-    ("rollernc", 11.2, 20.0, "11/12"),
-    ("interlocknc", 17.0, 20.0, "11/12"),
-    ("interlockno", 13.0, 20.0, "13/14"),
-    ("valve", 20.0, 20.0, "A1/A2"),
-    ("valve2", 32.0, 20.0, "A1/A2/B1/B2"),
-    ("tc", 10.5, 15.5, "+/-"),
-    ("heater", 5.0, 20.0, "1/2"),
+    ("co", 5.0, 10.0, "11/12/14"),
+    ("swco", 13.0, 10.0, "11/12/14"),
+    ("power4", 17.0, 10.0, "1/2/3/4/5/6/7/8"),
+    ("rcbo2", 11.5, 20.0, "1/2/N1/N2"),
+    ("rcd2", 11.5, 20.0, "1/2/N1/N2"),
+    ("rcd4", 21.5, 20.0, "1/2/3/4/5/6/N1/N2"),
+    ("ssrin", 5.0, 10.0, "A1/A2"),
+    ("ssrout", 4.5, 10.0, "1/2"),
+    ("fuse_terminal_block", 3.5, 10.0, "1/2"),
+    ("fusebank4", 25.0, 35.0, "L+/M/1/2/3/4"),
+    ("fusebank6", 35.0, 35.0, "L+/M/1/2/3/4/5/6"),
+    ("fusebank8", 45.0, 35.0, "L+/M/1/2/3/4/5/6/7/8"),
+    ("fusebank10", 55.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10"),
+    ("fusebank12", 65.0, 35.0, "L+/M/1/2/3/4/5/6/7/8/9/10/11/12"),
+    ("isolator3", 13.25, 10.0, "1/2/3/4/5/6"),
+    ("mcb3", 12.75, 15.0, "1/2/3/4/5/6"),
+    ("mpcb3", 13.5, 15.0, "1/2/3/4/5/6"),
+    ("overload3", 14.0, 10.0, "1/2/3/4/5/6"),
+    ("prox3", 20.0, 10.0, "1/3/4"),
+    ("floatno", 4.75, 10.0, "13/14"),
+    ("floatnc", 5.75, 10.0, "11/12"),
+    ("rollerno", 4.6, 10.0, "13/14"),
+    ("rollernc", 5.6, 10.0, "11/12"),
+    ("interlocknc", 8.5, 10.0, "11/12"),
+    ("interlockno", 6.5, 10.0, "13/14"),
+    ("valve", 8.5, 10.0, "A1/A2"),
+    ("valve2", 16.0, 10.0, "A1/A2/B1/B2"),
+    ("tc", 10.5, 7.75, "+/-"),
+    ("heater", 2.5, 10.0, "1/2"),
     ("socket2", 12.0, 7.5, "1/2"),
     ("socket3", 17.0, 7.5, "1/2/3"),
     ("socket4", 22.0, 7.5, "1/2/3/4"),
@@ -299,26 +299,26 @@ fn new_symbols_have_the_designed_box_and_labels() {
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
     let want: &[(&str, &str)] = &[
-        ("coil", "05b6bddc45534d29fc93c421e06a13084cae82ef44285f4482d39cda4c99ea78"),
-        ("no", "e6e1e24b6c7bd33d35e3d024514ce5dd6f62a105422ce42c0750183040271dab"),
-        ("nc", "de13074bc1f72b98a93f83f896e4b07a25bb7f4ef541d0b3cf91c899d0501631"),
-        ("power3", "82faf1478e1d9b589cc8462365a97147b4d14228e66ae81de26188d080b50032"),
-        ("mcb1", "f71a787bc5231e494dd4d3b212338bc5aa9ebb2f386d080077329c081b335e9e"),
-        ("mcb2", "83da96479e58451044ca0ec7df3b7eeb06ff201b964f0be2e4834ea973f8b400"),
-        ("fuse", "5ad58d42b7db9a3be54f4a7e7ed9656579d2eb0d3163be839fdd37b01a6f24c6"),
-        ("psu", "8533d527e794630088786d9150259f7507252d805af325b88f380e095558af0a"),
-        ("pbno", "b07c02ed07473d84b2f622453bd9bfa446731eded74dc1bd622c6e410fc716eb"),
-        ("pbnc", "9faea62fe300da57a72e512639a89c9c4a41b272d84b06b8aaa1fef204f4d0ab"),
-        ("sel", "c60160c8e3add0fb75d9f17df4a57401226a54ae530da9a5982a560bcfaaa5bd"),
-        ("lamp", "57775972955d04b3b45cfdd7875d86b6fb899c8e0194fcfaf79c7565e1b428bc"),
-        ("motor3", "9455fc346ec441fff99e4c88506343755b6009e95e7ddea374ef219852a25d9c"),
-        ("motor1", "6d9866b2882a1748cd5a0dc1e19c65954f5e2dbce192ff8b3006987b3b7857e9"),
-        ("trafo", "b700be20cb69c8cee00ee1bea53d3c281305df697d7ef6975b0ce95f9dba7ae2"),
-        ("terminal_block", "c904e326ee49fd84e63370c40f64130178894087d5e791e0b8030dbc0ce0d550"),
-        ("terminal_block_pe", "7884a98a0463a90da4d3b49bb72b2929dd65a829ffd0b02027f904e4f9805da8"),
+        ("coil", "5ba65deb8035eb52f274bbd45fe5c7a7df8400197a2fa501a33caceae0f6c973"),
+        ("no", "9f3afa690b6aa667b36eaf209f13467a6eac97fa5b848305993fcf48f02d0022"),
+        ("nc", "8b9835845f2c3e9df1ac77d8597592a9df6756d16a01585bb5ed957f9f9a6a73"),
+        ("power3", "dfcc731a0b3de1df9d163fff1c1e5a0523cf04d13f5ec5c63c2639b165a4a8b2"),
+        ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
+        ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
+        ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
+        ("psu", "b7c6f1224e2b12473b63d26fa7bf7b6f308dab7d519965d952d919ce4a5d5cf5"),
+        ("pbno", "64bca5481c21a0cbf715097b4ad29b33b4813e0f6c4c9e559442c7b092fa56ea"),
+        ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
+        ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
+        ("lamp", "c6aeb045a7b01cefc90859cf9840429bff4354bb89a34fd15a5270d36aa80703"),
+        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
+        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
+        ("terminal_block", "738db026fbe655581f916a09235f80edb97326981ff54ff09a46461c90d96971"),
+        ("terminal_block_pe", "4593ca1263e672550c90e5ee8a84147f702044d246a28c89bee5a844ff524d60"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "934a7f03dce20dd5bbc8697f0440c92b2b7e0e2da486b70df0327408407b25f4"),
+        ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),
     ];
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
@@ -326,10 +326,14 @@ fn the_basic_starters_keep_their_content_hashes() {
         .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
         .collect();
     assert_eq!(basic.len(), want.len());
-    for (key, hash) in want {
-        let o = by_key(key).unwrap().definition().unwrap().origin.clone().unwrap();
-        assert_eq!(o.content_hash.hex(), *hash, "{key}'s content hash changed");
-    }
+    let changed: Vec<String> = want
+        .iter()
+        .filter_map(|(key, hash)| {
+            let got = by_key(key).unwrap().definition().unwrap().origin.clone().unwrap().content_hash.hex();
+            (got != *hash).then(|| format!("(\"{key}\", \"{got}\"),"))
+        })
+        .collect();
+    assert!(changed.is_empty(), "content hashes changed:\n{}", changed.join("\n"));
 }
 
 /// Definition IDs are unique within each block (and overall: `every_starter_is_valid…`).
@@ -385,10 +389,10 @@ fn every_tagged_starter_has_anchors() {
         assert!(a.iter().all(|x| x.at.is_finite()), "{}", s.key);
     }
     let coil = anchors(by_key("coil").unwrap());
-    assert_eq!(coil[0], Anchor { role: TextRole::Tag, at: Pt::new(-8.0, 0.0), h: HAlign::Right, v: VAlign::Middle, rotation: 0.0 });
+    assert_eq!(coil[0], Anchor { role: TextRole::Tag, at: Pt::new(-4.5, 0.0), h: HAlign::Right, v: VAlign::Middle, rotation: 0.0 });
     let bank = anchors(by_key("fusebank4").unwrap());
     let fuse3 = bank.iter().find(|x| x.role == TextRole::RatingOf("3".into())).unwrap();
-    assert_eq!((fuse3.at.x, fuse3.at.y, fuse3.rotation), (23.0, -8.0, 90.0));
+    assert_eq!((fuse3.at.x, fuse3.at.y, fuse3.rotation), (13.0, -8.0, 90.0));
     assert_eq!(bank.iter().filter(|x| matches!(x.role, TextRole::RatingOf(_))).count(), 4);
     // RCBO: rating under the tag, description under that.
     let rcbo = anchors(by_key("rcbo2").unwrap());

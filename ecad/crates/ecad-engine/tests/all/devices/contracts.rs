@@ -286,7 +286,7 @@ fn merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
     let k2v = place(&mut f.h, "no", [100.0, 0.0]);
     let k2: DeviceId = id(&k2v, "device");
     assert_eq!(labels(&k2v), ["13", "14"]);
-    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[100, 10], [140, 10]]})).unwrap(), "route");
+    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[100, 5], [140, 5]]})).unwrap(), "route");
     assert!(f.h.doc().routes()[&w].ends[0].point().is_some());
     let r = f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "-K01", "merge": true})).unwrap();
     assert_eq!(r["merged"], json!(true));
@@ -591,14 +591,14 @@ fn delete_device_asks_first() {
 #[test]
 fn moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_next_tag() {
     let mut f = k1();
-    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[0, 10], [0, 40]]})).unwrap(), "route");
+    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[0, 5], [0, 40]]})).unwrap(), "route");
     let t13: ConnectionPointId = id(&f.no["connection_points"][0], "connection_point");
     assert_eq!(f.h.doc().routes()[&w].ends[0], ecad_model::RouteEnd::Point(t13));
     let item: ItemId = id(&f.no, "item");
     let h = f.h.handle_of(f.p2, item);
     f.h.run("move", json!({"handles": [h.hex()], "delta": [5, 0]})).unwrap();
     let a = f.h.doc().routes()[&w].points[0];
-    assert!(a.near(ecad_model::Pt::new(5.0, 10.0), 1e-9), "the wire end followed its connection_point: {a:?}");
+    assert!(a.near(ecad_model::Pt::new(5.0, 5.0), 1e-9), "the wire end followed its connection_point: {a:?}");
     f.h.activate(f.p1);
     let coil = f.h.symbol_item(f.k1);
     let ch = f.h.handle_of(f.p1, coil);

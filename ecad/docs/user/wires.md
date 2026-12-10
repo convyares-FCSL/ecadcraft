@@ -16,7 +16,7 @@ Press **W** (or **Wire ▸ Wire** on the tool strip).
    Once a segment is drawn the prompt says so: `Specify next point (Enter: end the line here; Esc:
    drop it)`.
 
-Typed: `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`; an end exactly on a connection point
+Typed: `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point
 attaches to it.
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it

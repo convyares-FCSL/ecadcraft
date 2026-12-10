@@ -131,26 +131,26 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
-            "CoreOpen 2/E3 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
             // The demo's MCBs have no typed rating.
             "NoRating 1/D1 -Q01 has no rating",
             "NoRating 2/C1 -Q02 has no rating",
-            "FunctionUnused 2/E1 -K01 is =PUMP, but none of its symbols is in =PUMP",
+            "FunctionUnused 2/D1 -K01 is =PUMP, but none of its symbols is in =PUMP",
             // The demo's coil has no typed rating either.
-            "NoRating 2/E1 -K01 has no rating",
+            "NoRating 2/D1 -K01 has no rating",
             // The demo's lamps have no typed rating either.
-            "NoRating 2/E2 -H01 has no rating",
+            "NoRating 2/D2 -H01 has no rating",
             "NoRating 3/E1 -H02 has no rating",
             // The demo's motor has no typed rating either.
             "NoRating 3/E3 -M01 has no rating",
             // A source of the demo has a capacity, so Power's rows show: -Q02 feeds loads with no
             // rated current of its own.
             "PowerNoCapacity 2/C1 -Q02 has loads but no rated current",
-            "LonelyContinuation 2/D3 L1",
-            "LonelyContinuation 2/D3 L2",
-            "LonelyContinuation 2/D3 L3",
+            "LonelyContinuation 2/D2 L1",
+            "LonelyContinuation 2/D2 L2",
+            "LonelyContinuation 2/D2 L3",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
-            "RatingNoTable 2/E3 -W01: No rating table chosen",
+            "RatingNoTable 2/D2 -W01: No rating table chosen",
             "Unconnected 3/E3 -M01:PE",
             "NoFunction  10 devices have no function",
             "NoPartNumber  7 devices have no part number",

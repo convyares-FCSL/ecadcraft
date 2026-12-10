@@ -252,7 +252,7 @@ fn anchors() {
             for i in 1..=n {
                 let a =
                     per.iter().find(|a| matches!(&a.role, TextRole::RatingOf(l) if *l == i.to_string())).unwrap_or_else(|| panic!("{key} fuse {i}"));
-                assert!(close(a.at.x, 10.0 * (i as f64 - 1.0) + 3.0) && close(a.at.y, -8.0), "{key} fuse {i} {:?}", a.at);
+                assert!(close(a.at.x, 5.0 * (i as f64 - 1.0) + 3.0) && close(a.at.y, -8.0), "{key} fuse {i} {:?}", a.at);
                 assert!(matches!((a.h, a.v), (HAlign::Left, VAlign::Middle)) && close(a.rotation, 90.0), "{key} fuse {i}");
             }
         } else {

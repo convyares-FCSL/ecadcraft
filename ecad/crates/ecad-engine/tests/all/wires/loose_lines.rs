@@ -90,8 +90,8 @@ fn a_symbol_placed_on_a_free_line_end_connects_it() {
     let line: RouteId = id(&h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap(), "route");
     assert!(h.doc().wires().is_empty());
     let head = h.head();
-    // A coil's A1 sits 10 above its insertion point.
-    let v = h.run("place", json!({"symbol": "coil", "at": [60, -10]})).unwrap();
+    // A coil's A1 sits 5 above its insertion point.
+    let v = h.run("place", json!({"symbol": "coil", "at": [60, -5]})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     let coil: DeviceId = id(&v, "device");
     let doc = h.doc();

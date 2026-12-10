@@ -35,17 +35,17 @@ fn fixture(seed: u64) -> G {
     let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
+    let m1: DeviceId = id(&place(&mut h, "motor3", (105.0, 50.0)), "device");
     h.run("setprop", json!({"device": m1.hex(), "key": "description", "value": "Pump"})).unwrap();
     let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
     // The boxes only propose; the devices store the location of the box they are in.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
     for r in [
-        vec![(100.0, 210.0), (100.0, 65.0)],
-        vec![(150.0, 210.0), (150.0, 100.0), (110.0, 100.0), (110.0, 65.0)],
-        vec![(200.0, 210.0), (200.0, 95.0), (120.0, 95.0), (120.0, 65.0)],
-        vec![(250.0, 210.0), (250.0, 70.0)],
+        vec![(100.0, 215.0), (100.0, 60.0)],
+        vec![(150.0, 215.0), (150.0, 100.0), (105.0, 100.0), (105.0, 60.0)],
+        vec![(200.0, 215.0), (200.0, 95.0), (110.0, 95.0), (110.0, 60.0)],
+        vec![(250.0, 215.0), (250.0, 65.0)],
     ] {
         h.wire_pp(&r).unwrap();
     }
@@ -230,7 +230,7 @@ fn text_heights_follow_the_text_styles() {
     // `location` text style.
     g.h.run("setstyle", json!({"catalogue": "text", "id": "location", "fields": {"height": 3.5}})).unwrap();
     let after = height(&parts(&mut g.h, page));
-    assert!((after - 3.5).abs() < 1e-9 && (before - 1.6).abs() < 1e-9, "{before} → {after}");
+    assert!((after - 3.5).abs() < 1e-9 && (before - 1.5).abs() < 1e-9, "{before} → {after}");
 }
 
 /// The redraw. A wire on -X01:3 redraws the shown page once; an edit no strip shows projects nothing;

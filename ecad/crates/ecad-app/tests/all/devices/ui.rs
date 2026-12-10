@@ -120,7 +120,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     h.run_steps(2);
 
     // The lens on the NO contact (its upper lead).
-    let lead = screen(&h, 0.0, 7.0);
+    let lead = screen(&h, 0.0, 3.0);
     pointer_to(&mut h, lead);
     h.run_steps(3);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();

@@ -83,7 +83,7 @@ fn route_from(d: &Document, page: PageId, x: f64, y: f64) -> ecad_model::RouteId
 }
 
 /// Base scene, by JSON: rectangle component (terminal "1" at 40,10), coil at 100,0 rotated 90
-/// (A1 at 90,0), a loose wire 0,30 -> 20,30 and a wire 40,10 -> 90,0 attached at both ends.
+/// (A1 at 95,0), a loose wire 0,30 -> 20,30 and a wire 40,10 -> 95,0 attached at both ends.
 fn base(h: &mut H) -> DeviceId {
     h.cmdline("line 0,0 40,0 40,20 0,20 c");
     let lines: Vec<String> =
@@ -94,7 +94,7 @@ fn base(h: &mut H) -> DeviceId {
     h.run("addconnectionpoint", json!({"handle": right.hex(), "at": [40, 10], "label": "1"})).unwrap();
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
     h.run("wire", json!({"points": [[0, 30], [20, 30]]})).unwrap();
-    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [90, 0]]})).unwrap();
+    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [95, 0]]})).unwrap();
     c
 }
 
@@ -169,12 +169,12 @@ fn each_interactive_case_records_the_json_forms_transaction() {
                 start(h, "wire");
                 typed(h, "40,10");
                 typed(h, "40,-30");
-                typed(h, "90,-30");
-                typed(h, "90,0");
+                typed(h, "95,-30");
+                typed(h, "95,0");
                 assert!(h.s.running.is_none(), "a point on a terminal finishes the wire");
             },
             |h| {
-                h.run("wire", json!({"points": [[40, 10], [40, -30], [90, -30], [90, 0]]})).unwrap();
+                h.run("wire", json!({"points": [[40, 10], [40, -30], [95, -30], [95, 0]]})).unwrap();
             },
         ),
         (
@@ -310,7 +310,7 @@ fn esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
             start(&mut h, tool);
             assert!(h.s.running.is_some(), "{tool} prompts");
             // The cursor moves over the drawing (previews are drawn) before Esc.
-            for at in [Vec2::new(40.0, 10.0), Vec2::new(90.0, 0.0), Vec2::new(10.0, 30.0)] {
+            for at in [Vec2::new(40.0, 10.0), Vec2::new(95.0, 0.0), Vec2::new(10.0, 30.0)] {
                 h.s.cursor = at;
                 let _ = h.s.preview(at);
             }
@@ -405,9 +405,9 @@ fn preview_and_click_agree_inside_and_outside_the_aperture() {
                 click(&mut h, Vec2::new(19.0, 30.0));
             }
             let px = h.s.pixel_size();
-            // Diagonal approach to the coil's A2 at 110,0 (free terminal).
+            // Diagonal approach to the coil's A2 at 105,0 (free terminal).
             let off = pixels * px / std::f64::consts::SQRT_2;
-            let at = Vec2::new(110.0 + off, -off);
+            let at = Vec2::new(105.0 + off, -off);
             h.s.cursor = at;
             let preview = h.s.preview(at);
             let shows = preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.contains("A2")));
@@ -418,7 +418,7 @@ fn preview_and_click_agree_inside_and_outside_the_aperture() {
             }
             let pg = h.first_page();
             let d = h.doc();
-            let a2 = connection_point_at(&d, pg, 110.0, 0.0);
+            let a2 = connection_point_at(&d, pg, 105.0, 0.0);
             let attached = d.routes_at(a2).next().is_some();
             assert_eq!(attached, inside, "{tool} at {pixels} px: click");
             h.check();
@@ -547,7 +547,7 @@ fn a_busy_project_refuses_to_start_any_tool_and_previews_nothing() {
     start(&mut h, "wire");
     typed(&mut h, "40,10");
     let guard = owner.lock().unwrap();
-    let _ = h.s.preview(Vec2::new(90.0, 0.0));
+    let _ = h.s.preview(Vec2::new(95.0, 0.0));
     assert!(h.s.owner_overlay().is_empty(), "a busy owner draws no marks");
     drop(guard);
     h.s.cancel();
@@ -634,8 +634,8 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     click(&mut h, Vec2::new(0.0 - 3.0 * px, 10.0));
     typed(&mut h, "-20,10");
     typed(&mut h, "-20,-20");
-    typed(&mut h, "110,-20");
-    click(&mut h, Vec2::new(110.0, 2.0 * px));
+    typed(&mut h, "105,-20");
+    click(&mut h, Vec2::new(105.0, 2.0 * px));
     assert!(h.s.running.is_none());
     h.run("saveas", json!({ "path": path })).unwrap();
     let live = h.doc();

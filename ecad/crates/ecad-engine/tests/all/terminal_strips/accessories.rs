@@ -489,13 +489,13 @@ fn fixture_json(seed: u64, parts: bool) -> A {
     let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    place(&mut h, "motor3", (110.0, 50.0));
+    place(&mut h, "motor3", (105.0, 50.0));
     place(&mut h, "pbno", (250.0, 60.0));
     let routes = [
-        vec![(100.0, 210.0), (100.0, 65.0)],
-        vec![(150.0, 210.0), (150.0, 100.0), (110.0, 100.0), (110.0, 65.0)],
-        vec![(200.0, 210.0), (200.0, 95.0), (120.0, 95.0), (120.0, 65.0)],
-        vec![(250.0, 210.0), (250.0, 70.0)],
+        vec![(100.0, 215.0), (100.0, 60.0)],
+        vec![(150.0, 215.0), (150.0, 100.0), (105.0, 100.0), (105.0, 60.0)],
+        vec![(200.0, 215.0), (200.0, 95.0), (110.0, 95.0), (110.0, 60.0)],
+        vec![(250.0, 215.0), (250.0, 65.0)],
     ];
     for r in &routes {
         h.run("wire", json!({"points": pts(r)})).unwrap();

@@ -215,8 +215,8 @@ fn toposition_turns_a_fuse_terminal_block_into_a_fuse_position() {
     let ft = fence(&mut h, None, "Feedthrough", "1", 20.0);
     let x1: DeviceId = id(&ft, "strip");
     let f5: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [100, 100]})).unwrap(), "device");
-    let w1: WireId = id(&h.wire_pp(&[(100.0, 110.0), (100.0, 140.0)]).unwrap(), "wire");
-    let w2: WireId = id(&h.wire_pp(&[(100.0, 90.0), (100.0, 60.0)]).unwrap(), "wire");
+    let w1: WireId = id(&h.wire_pp(&[(100.0, 105.0), (100.0, 140.0)]).unwrap(), "wire");
+    let w2: WireId = id(&h.wire_pp(&[(100.0, 95.0), (100.0, 60.0)]).unwrap(), "wire");
     h.run("setprop", json!({"device": f5.hex(), "key": "rating", "value": "4A"})).unwrap();
     let nets_before = {
         let d = h.doc();
@@ -721,8 +721,8 @@ fn fixture_m(seed: u64) -> M {
     drops(&mut h, &[500.0]);
     let f = h.run("place", json!({"symbol": "fuse_terminal_block", "at": [400, 200]})).unwrap();
     let fuse_dev: DeviceId = id(&f, "device");
-    h.wire_pp(&[(400.0, 210.0), (400.0, 260.0)]).unwrap();
-    h.wire_pp(&[(400.0, 190.0), (400.0, 140.0)]).unwrap();
+    h.wire_pp(&[(400.0, 205.0), (400.0, 260.0)]).unwrap();
+    h.wire_pp(&[(400.0, 195.0), (400.0, 140.0)]).unwrap();
     h.run("setprop", json!({"device": fuse_dev.hex(), "key": "rating", "value": "4A"})).unwrap();
     h.activate(p1);
     M { h, p1, p2, fuse_dev }
