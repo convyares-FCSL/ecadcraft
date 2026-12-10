@@ -79,7 +79,6 @@ fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
 /// Wire tool, Potential, `L1`, a free point then -K09:A1 (a line with a free end, no wire yet), then from that free
 /// end on to -K10:A1: the wire that forms carries L1.
 #[test]
-#[ignore = "known fault: a free line drops the potential chosen for it"]
 fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     let (mut h, dir, _) = demo("m1f");
     coils_on_page_one(&mut h);

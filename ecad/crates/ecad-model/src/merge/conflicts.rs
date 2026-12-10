@@ -598,6 +598,9 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                         format!("{} points", p.len())
                     }),
                     ends: field(ctx, obj, "ends", format!("{what} · ends"), &a.ends, &t.ends, &s.ends, &|e| format!("{e:?}")),
+                    potential: field(ctx, obj, "potential", format!("{what} · potential"), &a.potential, &t.potential, &s.potential, &|x| {
+                        shown_value(x.as_ref())
+                    }),
                 });
                 set(&mut m.routes, id, v);
             }

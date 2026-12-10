@@ -49,7 +49,7 @@ more. A point with more is an error in Checks: **Connection point has more wires
 - **Join Wires** (Ctrl+K **Join wires**, or the wire wheel's **Join**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
-  would short them.` Nothing is drawn.
+  would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
@@ -65,6 +65,10 @@ potential** (a short list of the project's potentials), or before drawing: type 
 tool's first prompt and give a potential; it stays for new wires in this session (`auto` clears
 it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
 `potential {"wire":"<id>","value":"24V"}` sets the whole net.
+
+A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you
+draw on from the free end to a connection point, or place a symbol on it), the wire takes that potential. Two
+lines carrying different potentials are not joined, as for wires.
 
 ### The potentials table
 
