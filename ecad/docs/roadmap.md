@@ -19,7 +19,7 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-**0.2.6, UI improvement** ([brief](briefs/release-0.2.6.md), draft): being planned; no feature branch has started yet.
+**0.2.6, good to draw with, good to print** ([brief](briefs/release-0.2.6.md), approved 2026-12-10): the lanes are about to start.
 
 **Next:** [0.2.7, the format release](briefs/release-0.2.7.md). Work that is planned but not started is in the
 releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
@@ -67,7 +67,7 @@ Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions f
 
 ## Next: v0.3.0, the functional core
 
-The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 UI improvement → 0.2.7 the format release →
+The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 drawing and UI → 0.2.7 the format release →
 0.3.0, the functional core done well: good structure, a good build checked against the reference drawing
 pack, and the solid foundation the `.ecadlib` libraries build on. Datasheet values (ratings, dissipation,
 sizes) are typed on a device's part set until the parts catalogue arrives in 0.4.0. Each release from 0.2.4
@@ -121,11 +121,13 @@ languages for the UI string table, the panel layout page (plate and door, rails,
 cut-outs, dimensions, devices placed at real size), power (the load tree, budgets per source, enclosure heat),
 a potentials editor and DXF export. Brief: [release-0.2.5.md](briefs/release-0.2.5.md).
 
-### 0.2.6: UI improvement
+### 0.2.6: good to draw with, good to print
 
-Reports as a mode of their own, paged reports, report tables, a home screen, opening off the UI thread, BOM
-rating columns, and a locations and functions editor on the shared table (search, keyboard, counts), the
-groundwork for trees. Brief: [release-0.2.6.md](briefs/release-0.2.6.md).
+Wiring that carries its data (potentials, sizes, colours, a wire panel, orthogonal routing), data entry that never
+loses an edit, drawings at printed density from the reference drawings with movable tags, the missing isolator
+and motor-breaker symbols, system file dialogs and a Home screen, a sample drawing and README screenshots that
+show it; then cables made up in their cores, paged reports and the locations editor. Brief:
+[release-0.2.6.md](briefs/release-0.2.6.md).
 
 ### 0.2.7: the format release
 
