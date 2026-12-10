@@ -202,6 +202,8 @@ pub enum Action {
     NewGenerated(ecad_model::GenKind),
     /// `newpage {generated: "terminals", style: "graphic"}`.
     NewStripPage,
+    /// The new page picker on Panel layout's list of locations (a panel layout page is made for a location).
+    NewPanelLayout,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
     /// **Show** (Reports ▸ Cables, Only ?).
     OfferDrawn(ecad_model::DeviceId),
@@ -1356,6 +1358,12 @@ impl ProjectPanel {
                             ui.close();
                         }
                     }
+                }
+                // A panel layout page is made for a location: the picker's list of them.
+                let b = ui.button(tr!("pages.project_panel.panel_layout_more")).on_hover_text("ecad.project.newpage.panel_layout");
+                if b.clicked() {
+                    out.push(Action::NewPanelLayout);
+                    ui.close();
                 }
             })
             .response

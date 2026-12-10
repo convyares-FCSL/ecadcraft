@@ -56,9 +56,11 @@ fn counts_of(rows: &[&Row]) -> String {
 fn sentence(r: &Row) -> String {
     let what = r.check.what();
     let mut s = what.clone();
-    if !r.check.which.is_empty() && !what.contains(&r.check.which) {
+    // A `which` may be a sentence of its own: its full stop goes, so the card ends with one.
+    let which = r.check.which.trim_end_matches('.');
+    if !which.is_empty() && !what.contains(which) {
         s.push_str(": ");
-        s.push_str(&r.check.which);
+        s.push_str(which);
     }
     if !r.locator.is_empty() {
         s.push_str(", ");

@@ -583,6 +583,8 @@ impl App {
                 let folder = self.panel.target_folder();
                 let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
             }
+            // New page ▸ Panel layout…: the picker on its locations.
+            A::NewPanelLayout => self.open_panel_layout_picker(),
             // New page ▸ Terminal strips.
             A::NewStripPage => {
                 let p = NewpageParams {

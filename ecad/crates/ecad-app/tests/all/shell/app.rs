@@ -15,12 +15,12 @@ fn new_app(snapshots: Option<PathBuf>) -> App {
     t
 }
 
-/// The window title and the Project panel's note name the product once, as ECADCraft.
+/// The window title and the Project panel's note name the product once, as ECAD.
 #[test]
-fn the_title_and_note_say_ecadcraft() {
-    assert_eq!(ecad_app::shell::app::TITLE, "ECADCraft");
+fn the_title_and_note_say_ecad() {
+    assert_eq!(ecad_app::shell::app::TITLE, "ECAD");
     let note = ecad_app::shell::app::NOTE;
-    assert!(note.starts_with("ECADCraft") && !note.to_lowercase().contains("experiment"), "{note}");
+    assert!(note.starts_with("ECAD") && !note.to_lowercase().contains("experiment"), "{note}");
 }
 
 /// A fresh folder under the system temp folder, removed when dropped.

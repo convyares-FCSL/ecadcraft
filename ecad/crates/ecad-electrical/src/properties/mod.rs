@@ -546,8 +546,8 @@ pub fn device_section(
                 this.push_str(&labels.join("/"));
             }
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
-            // The symbol's type, from its definition.
-            let rep_type = crate::symbols::reps::rep_type(doc, r).word().to_string();
+            // The symbol's part in its device, from its definition, in words.
+            let rep_type = crate::symbols::reps::part_words(crate::symbols::reps::rep_type(doc, r)).to_string();
             rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);

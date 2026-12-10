@@ -50,7 +50,7 @@ and **Settings**.
 | **Save As…** | Saves under a new name; the old file keeps its last saved state |
 | **Close project** | Closes; with unsaved changes it asks first. Home shows again |
 
-The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
+The window title names the open project: `Panel A – ECAD` (a new project is `Untitled`
 until it is saved).
 
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;

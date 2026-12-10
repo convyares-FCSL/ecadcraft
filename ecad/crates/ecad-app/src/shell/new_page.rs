@@ -186,6 +186,18 @@ impl App {
         }
     }
 
+    /// Open the picker on Panel layout's list of locations, for a page last in the Book's target folder (the Book's
+    /// ▾ menu): a panel layout page is made for a location.
+    pub fn open_panel_layout_picker(&mut self) {
+        self.open_new_page_picker(None, false, None, self.panel.target_folder());
+        if let Some(pk) = self.shell.new_page.as_mut()
+            && let Some(i) = pk.rows.iter().position(|r| r.id == StyleRef::Builtin(ptype::PANEL.into()))
+        {
+            pk.hi = i;
+            pk.sub = Some(0);
+        }
+    }
+
     /// Run the row (and kind) chosen: one `newpage`, then show the page and put the Book's
     /// rename field on its title.
     fn add_from_picker(&mut self, row: usize, kind: Option<usize>) {

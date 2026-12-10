@@ -1,0 +1,11 @@
+{
+  "en": {
+    "properties.part.main_symbol": "Main symbol",
+    "properties.part.pole": "Pole",
+    "properties.part.terminal_block": "Terminal block",
+    "properties.part.plc_channel": "PLC channel",
+    "properties.part.connector_half": "Connector half",
+    "properties.part.connector_pin": "Connector pin",
+    "pages.project_panel.panel_layout_more": "Panel layout…"
+  }
+}

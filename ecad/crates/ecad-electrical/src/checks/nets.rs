@@ -96,7 +96,8 @@ pub(super) fn looks_connected_fix(at: Pt) -> Fix {
 
 /// The checks of route `r`: an open end (one free end), a loose route (no end
 /// on a connection point or another route), a line with no wire yet (any free end), a free end
-/// that looks connected, an end drawn away from its connection point.
+/// that looks connected, an end drawn away from its connection point. A supply's feed (one free end, the other on a
+/// connection point whose wires carry a potential) has no open end and no "no wire yet".
 pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) -> Vec<Check> {
     let mut out = Vec::new();
     let Some(route) = doc.routes().get(&r) else { return out };
@@ -104,19 +105,28 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     let page = route.page;
     let v = &route.points;
     let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
+    // A supply's feed: one end free, the other on a connection point whose wires carry a potential. Its open end is
+    // where the supply goes on, not a mistake.
+    let feed = loose.len() == 1
+        && route
+            .ends
+            .iter()
+            .filter_map(|e| e.point())
+            .any(|t| doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some())));
     match loose.len() {
         2 => {
             let (page, at) = route_place(doc, r, None);
             out.push(Check { kind: Kind::LooseWire, page, at, object: Object::Route(r), which: which.clone(), fix: None });
         }
+        1 if feed => {}
         1 => {
             let (page, at) = route_place(doc, r, loose.first().copied());
             out.push(Check { kind: Kind::OpenEnd, page, at, object: Object::Route(r), which: which.clone(), fix: None });
         }
         _ => {}
     }
-    // A line with a free end carries no wire yet: at its first free end.
-    if let Some(end) = loose.first().copied() {
+    // A line with a free end carries no wire yet: at its first free end (a feed's is where the supply goes on).
+    if let Some(end) = loose.first().copied().filter(|_| !feed) {
         let (page, at) = route_place(doc, r, Some(end));
         out.push(Check { kind: Kind::NoWireYet, page, at, object: Object::Route(r), which: which.clone(), fix: None });
     }

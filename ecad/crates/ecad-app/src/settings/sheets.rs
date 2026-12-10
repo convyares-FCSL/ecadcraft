@@ -582,7 +582,9 @@ impl ProjectProps {
             prim::property_row(ui, tr!("settings.sheets.prefixes"), |ui| {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
                     for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
-                        prim::body(ui, k.as_str(), true);
+                        // The symbol by its name, as the library shows it; its key only names the box for tests.
+                        let name = ecad_electrical::symbols::catalogue::by_key(k).map_or(k.as_str(), |s| s.name);
+                        prim::body(ui, name, true);
                         TextEntry::new(v, &format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                         if i % 2 == 1 {
                             ui.end_row();

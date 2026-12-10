@@ -51,7 +51,8 @@ adds its code to the list too. `newpage {"location":"+CP1"}` opens the location'
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing. The page type alone does not make one: `newpage {"type":"panel"}` is refused
-(`A panel layout page is made by location: …`).
+(`A panel layout page is made for a location: …`, which says how). The Book's ▾ menu has **Panel layout…** too: it opens
+the new page list on Panel layout's locations.
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
 dimensions and page, in one transaction; the devices and their locations stay. A page with drawing on it
