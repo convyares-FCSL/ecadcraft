@@ -729,3 +729,33 @@ fn a_locked_table_refuses_an_edit_in_words() {
     h.run();
     assert!(h.state().0.edit.is_some(), "unlocked: the edit starts");
 }
+
+/// A refusal under its cell is shown whole (wrapped), never cut off with "…": every word of a long reason is drawn.
+#[test]
+fn a_long_refusal_is_shown_whole() {
+    let why = "Revision A is open read-only, so nothing was changed. Use Back to current to edit the project; the revision stays as it was issued, and every page, table and field reads it until you go back to the current project, then type the tag again.";
+    let mut h = widget(demo());
+    h.get_by_label("Device -K2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(TAG);
+    ecad_widgets::table::lock_all(&h.ctx, Some(why));
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    h.run();
+    let mut drawn = Vec::new();
+    for c in &h.output().shapes {
+        collect_text(&c.shape, &mut drawn);
+    }
+    let note = drawn.iter().find(|(text, _)| text == why).unwrap_or_else(|| panic!("the reason is drawn: {drawn:?}"));
+    assert!(!note.1, "drawn whole, not cut off with an ellipsis");
+}
+
+/// Each text drawn, and whether it was cut off to fit (elided).
+fn collect_text(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
+    match shape {
+        egui::Shape::Vec(v) => v.iter().for_each(|s| collect_text(s, out)),
+        egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.elided)),
+        _ => {}
+    }
+}

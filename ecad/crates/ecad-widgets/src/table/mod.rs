@@ -987,14 +987,16 @@ pub fn locked(ctx: &egui::Context) -> Option<String> {
     ctx.data(|d| d.get_temp::<String>(lock_id()))
 }
 
-/// A refusal under its cell (where the attempt was made), in the error colour.
+/// A refusal under its cell (where the attempt was made), in the error colour, whole: wrapped, never cut off.
 fn refusal_note(ui: &Ui, rect: Rect, message: &str, id: Id) {
     let s = crate::SHELL;
     egui::Area::new(id.with("refusal")).order(egui::Order::Foreground).fade_in(false).fixed_pos(rect.left_bottom()).interactable(false).show(
         ui.ctx(),
         |ui| {
             egui::Frame::NONE.fill(color(s.raised)).stroke(Stroke::new(line::HAIRLINE_PX, color(s.error))).inner_margin(space::S).show(ui, |ui| {
-                let g = cells::fitted(ui, message, ui_type::SMALL, color(s.error), 420.0);
+                // Whole, wrapped at the note's width: a reason is never cut off.
+                let font = crate::fonts::font(ui.ctx(), ui_type::SMALL);
+                let g = ui.fonts_mut(|f| f.layout(message.to_string(), font, color(s.error), 420.0));
                 let (r, resp) = ui.allocate_exact_size(g.size(), Sense::hover());
                 resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, message));
                 ui.painter().galley(r.min, g, color(s.error));
