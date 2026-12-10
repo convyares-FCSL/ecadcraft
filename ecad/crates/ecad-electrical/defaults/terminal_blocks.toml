@@ -1,0 +1,42 @@
+# Terminal blocks.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
+# field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
+
+[values]
+"terminal_block.level.separator" = "."
+"terminal_block.terminal_block2.levels" = "1,2"
+"terminal_block.terminal_block2_bridged.levels" = "1,2"
+"terminal_block.terminal_block3.levels" = "1,2,3"
+"terminal_block.terminal_block_lnpe.levels" = "L,N,PE"
+"terminal_block.terminal_block_sensor.levels" = "S,+,-"
+"terminal_block.terminal_block.description" = "Feed-through terminal"
+"terminal_block.terminal_block_pe.description" = "PE terminal"
+"terminal_block.terminal_block2.description" = "Two-level terminal"
+"terminal_block.terminal_block2_bridged.description" = "Two-level terminal, bridged"
+"terminal_block.terminal_block3.description" = "Three-level terminal"
+"terminal_block.terminal_block_lnpe.description" = "L/N/PE terminal"
+"terminal_block.terminal_block_sensor.description" = "Sensor terminal"
+"terminal_block.terminal_block_disconnect.description" = "Disconnect terminal"
+"terminal_block.terminal_block_fuse.description" = "Fuse terminal"
+"terminal_block.terminal_block2.1.prefix" = "X"
+"terminal_block.terminal_block2.2.prefix" = "X"
+"terminal_block.terminal_block2.prefix" = "X"
+"terminal_block.terminal_block2_bridged.1.prefix" = "X"
+"terminal_block.terminal_block2_bridged.2.prefix" = "X"
+"terminal_block.terminal_block2_bridged.prefix" = "X"
+"terminal_block.terminal_block3.1.prefix" = "X"
+"terminal_block.terminal_block3.2.prefix" = "X"
+"terminal_block.terminal_block3.3.prefix" = "X"
+"terminal_block.terminal_block3.prefix" = "X"
+"terminal_block.terminal_block_lnpe.1.prefix" = "X"
+"terminal_block.terminal_block_lnpe.2.prefix" = "X"
+"terminal_block.terminal_block_lnpe.3.prefix" = "X"
+"terminal_block.terminal_block_lnpe.prefix" = "X"
+"terminal_block.terminal_block_sensor.1.prefix" = "X"
+"terminal_block.terminal_block_sensor.2.prefix" = "X"
+"terminal_block.terminal_block_sensor.3.prefix" = "X"
+"terminal_block.terminal_block_sensor.prefix" = "X"
+"terminal_block.terminal_block_disconnect.prefix" = "X"
+"terminal_block.terminal_block_fuse.prefix" = "X"

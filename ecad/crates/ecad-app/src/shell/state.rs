@@ -1,0 +1,664 @@
+//! What the shell remembers: the [`ShellState`] (the tab of each workspace, panels, the developer
+//! switch; its workspace is stored but a project always opens on Draw) and, per project, each page's zoom and centre and the
+//! last page ([`Views`]). Both live in eframe's app storage, never in the `.ecad` file: a view is
+//! how one person looks at a project, not part of it.
+//!
+//! An unreadable stored value falls back to the default and says so in one line; it never stops
+//! start-up. Hover, selection, open flyouts and scroll positions are not kept.
+
+use ecad_text_macros::tr;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// The eframe storage keys.
+pub const SHELL_KEY: &str = "shell";
+pub const VIEWS_KEY: &str = "views";
+/// At most this many projects' views are kept (the least recently opened is dropped).
+pub(crate) const MAX_PROJECTS: usize = 32;
+/// At most this many pages' views are kept per project.
+pub const MAX_PAGES: usize = 4096;
+/// The companion's default share of the main view.
+pub(crate) const COMPANION_RATIO: f32 = 0.5;
+
+/// The workspaces: one per job, each a focused space with its own ribbon tabs. The switcher
+/// lists them under four headings ([`WorkspaceGroup`]) in this order, and Ctrl+1 to Ctrl+9 follow
+/// it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Workspace {
+    /// Schematic, single-line and generated pages, and drawings made from 3D: the book's pages.
+    #[default]
+    Draw,
+    /// Panel layout pages: the layout editor, and the enclosure side.
+    Panels,
+    Devices,
+    /// Terminal strips and their bridges.
+    Terminals,
+    Plc,
+    /// Wires, cables and potentials.
+    Wiring,
+    /// Power and heat.
+    Calculations,
+    /// Output, reports and revisions.
+    Publish,
+    Library,
+}
+
+/// The switcher's headings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceGroup {
+    Design,
+    Data,
+    Output,
+    Library,
+}
+
+impl WorkspaceGroup {
+    pub const ALL: [WorkspaceGroup; 4] = [WorkspaceGroup::Design, WorkspaceGroup::Data, WorkspaceGroup::Output, WorkspaceGroup::Library];
+
+    /// Its heading in the switcher.
+    pub fn label(self) -> &'static str {
+        match self {
+            WorkspaceGroup::Design => tr!("shell.workspace.group_design"),
+            WorkspaceGroup::Data => tr!("shell.workspace.group_data"),
+            WorkspaceGroup::Output => tr!("reports.detail.output"),
+            WorkspaceGroup::Library => tr!("shell.state.library"),
+        }
+    }
+}
+
+impl Workspace {
+    /// In switcher order, which is the order of the work (Ctrl+1 to Ctrl+9).
+    pub const ALL: [Workspace; 9] = [
+        Workspace::Draw,
+        Workspace::Devices,
+        Workspace::Terminals,
+        Workspace::Plc,
+        Workspace::Wiring,
+        Workspace::Panels,
+        Workspace::Calculations,
+        Workspace::Library,
+        Workspace::Publish,
+    ];
+
+    /// Its name on the tile and in the switcher.
+    pub fn label(self) -> &'static str {
+        match self {
+            Workspace::Draw => tr!("commands.actions.draw"),
+            Workspace::Panels => tr!("shell.workspace.panels"),
+            Workspace::Devices => tr!("devices.panel.devices"),
+            Workspace::Terminals => tr!("reports.panel.terminals"),
+            Workspace::Plc => crate::text::label(crate::shell::LISTS_PLC),
+            Workspace::Wiring => tr!("commands.tools.wiring"),
+            Workspace::Calculations => tr!("shell.workspace.calculations"),
+            Workspace::Publish => tr!("shell.state.publish"),
+            Workspace::Library => tr!("shell.state.library"),
+        }
+    }
+
+    /// What it is for, one line in the switcher.
+    pub fn purpose(self) -> &'static str {
+        match self {
+            Workspace::Draw => tr!("shell.workspace.draw_purpose"),
+            Workspace::Panels => tr!("shell.workspace.panels_purpose"),
+            Workspace::Devices => tr!("shell.switcher.devices_purpose"),
+            Workspace::Terminals => tr!("shell.workspace.terminals_purpose"),
+            Workspace::Plc => tr!("shell.switcher.plc_purpose"),
+            Workspace::Wiring => tr!("shell.workspace.wiring_purpose"),
+            Workspace::Calculations => tr!("shell.workspace.calculations_purpose"),
+            Workspace::Publish => tr!("shell.switcher.publish_purpose"),
+            Workspace::Library => tr!("shell.workspace.library_purpose"),
+        }
+    }
+
+    /// The kind of workspace it is (the data workspaces keep the tables' rows ready).
+    pub fn group(self) -> WorkspaceGroup {
+        match self {
+            Workspace::Draw | Workspace::Panels => WorkspaceGroup::Design,
+            Workspace::Devices | Workspace::Terminals | Workspace::Plc | Workspace::Wiring | Workspace::Calculations => WorkspaceGroup::Data,
+            Workspace::Publish => WorkspaceGroup::Output,
+            Workspace::Library => WorkspaceGroup::Library,
+        }
+    }
+
+    /// Its icon on the tile and in the switcher.
+    pub fn icon(self) -> ecad_widgets::Icon {
+        use ecad_widgets::Icon;
+        match self {
+            Workspace::Draw => Icon::Pencil,
+            Workspace::Panels => Icon::Rectangle,
+            Workspace::Devices => Icon::DeviceGrid,
+            Workspace::Terminals => Icon::TerminalBlockPin,
+            Workspace::Plc => Icon::Plc,
+            Workspace::Wiring => Icon::WireBend,
+            Workspace::Calculations => Icon::Power,
+            Workspace::Publish => Icon::WorkspacePublish,
+            Workspace::Library => Icon::WorkspaceLibrary,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Workspace::ALL.iter().position(|w| *w == self).unwrap_or(0)
+    }
+
+    pub fn from_index(i: usize) -> Option<Workspace> {
+        Workspace::ALL.get(i).copied()
+    }
+
+    /// Its ribbon tabs, in order; every workspace ends with View. Draw's first tab is the open
+    /// page's type ([`Tab::Page`]).
+    pub fn tabs(self) -> &'static [Tab] {
+        match self {
+            Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
+            Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
+            Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
+            Workspace::Terminals => &[Tab::Strips, Tab::Bridges, Tab::View],
+            Workspace::Plc => &[Tab::Cards, Tab::Network, Tab::View],
+            Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
+            Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
+            Workspace::Publish => &[Tab::Output, Tab::Revisions, Tab::View],
+            Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::View],
+        }
+    }
+
+    /// The tab it opens on.
+    pub fn first_tab(self) -> Tab {
+        self.tabs().first().copied().unwrap_or(Tab::View)
+    }
+
+    /// Whether its main view is the page (Draw, and Panels' layout editor).
+    pub fn shows_page(self, tab: Tab) -> bool {
+        match self {
+            Workspace::Draw => true,
+            Workspace::Panels => matches!(tab, Tab::Layout | Tab::ThreeD | Tab::View),
+            _ => false,
+        }
+    }
+}
+
+/// A ribbon tab. Which workspace shows it is [`Workspace::tabs`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Tab {
+    /// Draw's first tab, named after the open page's type (Schematic, Single-line, Report, From 3D).
+    #[default]
+    Page,
+    Pages,
+    Check,
+    View,
+    /// Panels ▸ Panels: the enclosures, rails and trunking of every location.
+    PanelsManager,
+    Layout,
+    ThreeD,
+    Devices,
+    Structure,
+    Strips,
+    Bridges,
+    Cards,
+    Network,
+    Wires,
+    Cables,
+    Potentials,
+    Power,
+    Heat,
+    Output,
+    /// Devices' parts list: one row per part with its quantity (the BOM).
+    PartsList,
+    Revisions,
+    Symbols,
+    Parts,
+    TitleBlocks,
+}
+
+impl Tab {
+    /// Its name on the ribbon (Draw's first tab is named by the page: [`crate::shell::ribbon`]).
+    pub fn label(self) -> &'static str {
+        match self {
+            Tab::Page => tr!("terminal_strips.detail.schematic"),
+            Tab::Pages => tr!("developer.debugger.pages"),
+            Tab::Check => tr!("shell.workspace.check"),
+            Tab::View => tr!("developer.debugger.view"),
+            Tab::PanelsManager => tr!("shell.workspace.panels"),
+            Tab::Layout => tr!("reports.detail.layout"),
+            Tab::ThreeD => tr!("shell.workspace.three_d"),
+            Tab::Devices => tr!("devices.panel.devices"),
+            Tab::Structure => tr!("shell.workspace.structure"),
+            Tab::Strips => tr!("shell.workspace.strips"),
+            Tab::Bridges => tr!("shell.workspace.bridges"),
+            Tab::Cards => tr!("shell.workspace.plc_tab"),
+            Tab::Network => tr!("page_types.network"),
+            Tab::Wires => tr!("devices.renumber_dialog.wires"),
+            Tab::Cables => tr!("devices.renumber_dialog.cables"),
+            Tab::Potentials => tr!("shell.workspace.potentials"),
+            Tab::Power => crate::text::label(crate::shell::LISTS_POWER),
+            Tab::Heat => tr!("shell.workspace.heat"),
+            Tab::Output => tr!("reports.detail.output"),
+            Tab::PartsList => tr!("reports.list.parts_list"),
+            Tab::Revisions => tr!("inspector.page.revisions"),
+            Tab::Symbols => tr!("library.browser.symbols"),
+            Tab::Parts => tr!("devices.detail.parts"),
+            Tab::TitleBlocks => tr!("library.browser.title_blocks"),
+        }
+    }
+}
+
+/// The panels the tool strip opens beside it (Book, Devices, History; navigation
+/// only). `Pages` is the Book.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LeftTab {
+    #[default]
+    Pages,
+    Devices,
+    History,
+}
+
+impl LeftTab {
+    pub const ALL: [LeftTab; 3] = [LeftTab::Pages, LeftTab::Devices, LeftTab::History];
+
+    pub fn index(self) -> usize {
+        match self {
+            LeftTab::Pages => 0,
+            LeftTab::Devices => 1,
+            LeftTab::History => 2,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LeftTab::Pages => crate::text::label(BOOK),
+            LeftTab::Devices => crate::text::label(crate::pages::project_panel::DEVICES_TAB),
+            LeftTab::History => crate::text::label(crate::history::panel::HISTORY_TAB),
+        }
+    }
+}
+
+/// The Browser panel's name (the Project panel's Pages tab).
+pub(crate) const BOOK: &str = "Browser";
+
+/// How the Book panel shows its pages: a thumbnail beside each row, or
+/// plain rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BookView {
+    #[default]
+    Thumbnails,
+    List,
+}
+
+/// The left cards' state: which one is open, if any, and how Book shows its pages.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeftState {
+    pub tab: LeftTab,
+    /// No panel is open (the default, both sides closed).
+    pub collapsed: bool,
+    /// Book's thumbnails or list.
+    pub book_view: BookView,
+}
+
+impl Default for LeftState {
+    fn default() -> Self {
+        LeftState { tab: LeftTab::Pages, collapsed: true, book_view: BookView::Thumbnails }
+    }
+}
+
+/// What the companion half shows: Reports beside the page in Draw, the page beside
+/// Reports in Lists.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Companion {
+    /// The main view's share of the width (the companion takes the rest).
+    pub ratio: f32,
+}
+
+impl Default for Companion {
+    fn default() -> Self {
+        Companion { ratio: COMPANION_RATIO }
+    }
+}
+
+/// The inspector's tabs: one labelled button each on its collapsed rail.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RightTab {
+    #[default]
+    Device,
+    Layout,
+    Checks,
+    /// The Agent panel: on the rail while agent access is on, a finished session's record is
+    /// kept, or the panel is open; never open at the start.
+    Agent,
+}
+
+impl RightTab {
+    /// The inspector's own tabs (the Agent tab joins them on the rail when it is shown).
+    pub const ALL: [RightTab; 3] = [RightTab::Device, RightTab::Layout, RightTab::Checks];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RightTab::Device => tr!("commands.actions.device"),
+            RightTab::Layout => tr!("reports.detail.layout"),
+            RightTab::Checks => tr!("cables.list.checks"),
+            RightTab::Agent => tr!("widgets.tokens.icon.agent"),
+        }
+    }
+}
+
+/// The interface theme a person chose, kept with the shell state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    /// Slate Dark, the default.
+    #[default]
+    Dark,
+    Light,
+}
+
+impl Theme {
+    /// The interface kit's theme.
+    pub fn ui(self) -> ecad_widgets::Theme {
+        match self {
+            Theme::Dark => ecad_widgets::Theme::Dark,
+            Theme::Light => ecad_widgets::Theme::Light,
+        }
+    }
+}
+
+/// The shell's remembered state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShellState {
+    pub workspace: Workspace,
+    /// The tab each workspace last showed.
+    pub tabs: BTreeMap<Workspace, Tab>,
+    /// The ribbon in one row at any window height (Preferences ▸ Layout); otherwise one row only
+    /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.
+    pub ribbon_one_row: bool,
+    pub left: LeftState,
+    /// Where the six floating panel cards sit on a page ([`crate::shell::cards`]).
+    pub cards: crate::shell::cards::CardPlaces,
+    /// A card being dragged by its grip. View state, never stored.
+    #[serde(skip)]
+    pub card_drag: Option<crate::shell::cards::CardDrag>,
+    /// The body height each open card's content asks for, in [`crate::shell::cards::Card::index`]
+    /// order (0: as tall as there is room). View state, read each frame, never stored.
+    #[serde(skip)]
+    pub card_want: [f32; 6],
+    /// In the table workspaces the table sits at the right and Properties at the left.
+    pub table_swapped: bool,
+    /// How the PLC workspace's panels are arranged.
+    #[serde(default)]
+    pub plc_panels: PlcPanels,
+    /// Wiring ▸ Cables' three panels: their order, top to bottom, and which are folded.
+    pub cable_panels: ([usize; 3], [bool; 3]),
+    /// The table's grip is being dragged (the pointer's x). View state, never stored.
+    #[serde(skip)]
+    pub table_drag: Option<f32>,
+    /// The ribbon's Export asked for the shown table's rows (done where the clipboard is). View state.
+    #[serde(skip)]
+    pub table_export: bool,
+    /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
+    pub bar_place: crate::shell::cards::BarPlace,
+    /// The bottom bar being dragged. View state, never stored.
+    #[serde(skip)]
+    pub bar_drag: Option<crate::shell::cards::BarDrag>,
+    /// How tall each open card is (its "…" menu and its resize bar).
+    pub card_size: [crate::shell::cards::CardSize; 6],
+    /// The inspector shows as its 56 px rail (the default).
+    pub right_collapsed: bool,
+    /// The inspector's tab.
+    pub right_tab: RightTab,
+    pub companion: Option<Companion>,
+    /// The Text panel over the right panel (Ctrl+/).
+    pub text_panel: bool,
+    /// The developer switch: CADCraft's own interface inside the main view.
+    pub cad_chrome: bool,
+    /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
+    /// (the interface theme) or Dark; the screen only.
+    pub sheet: crate::canvas::Sheet,
+    /// The interface theme, the top bar's light/dark switch.
+    pub theme: Theme,
+    /// The interface scale (Ctrl+= and Ctrl+-, or CADCraft's Options): the size of every panel,
+    /// menu and dialog, 1 being the system's own.
+    pub interface_scale: f32,
+    /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
+    pub language: crate::languages::Language,
+    /// The Library shows the symbol builder (its tool strip, and the 380 px right
+    /// panel). View state, never stored.
+    #[serde(skip)]
+    pub builder: bool,
+    /// A symbol review or Compare is shown in the drawer under the canvas. View
+    /// state, set each frame, never stored.
+    #[serde(skip)]
+    pub review: bool,
+    /// Compare revisions is open over the canvas. View state, never stored.
+    #[serde(skip)]
+    pub compare: bool,
+    /// The Agent panel is drawn over Library's or Publish's right column (`ui.agentpanel on`
+    /// there). View state, never stored.
+    #[serde(skip)]
+    pub agent_over: bool,
+}
+
+impl Default for ShellState {
+    fn default() -> Self {
+        ShellState {
+            workspace: Workspace::Draw,
+            tabs: BTreeMap::new(),
+            ribbon_one_row: false,
+            left: LeftState::default(),
+            cards: crate::shell::cards::CardPlaces::default(),
+            card_drag: None,
+            card_want: [0.0; 6],
+            card_size: [crate::shell::cards::CardSize::Auto; 6],
+            bar_place: crate::shell::cards::BarPlace::Bottom,
+            table_swapped: false,
+            plc_panels: PlcPanels::default(),
+            cable_panels: ([0, 1, 2], [false; 3]),
+            table_drag: None,
+            table_export: false,
+            bar_drag: None,
+            right_collapsed: true,
+            right_tab: RightTab::Device,
+            companion: None,
+            text_panel: false,
+            cad_chrome: false,
+            sheet: crate::canvas::Sheet::Paper,
+            theme: Theme::Dark,
+            interface_scale: 1.0,
+            language: crate::languages::Language::Auto,
+            builder: false,
+            review: false,
+            compare: false,
+            agent_over: false,
+        }
+    }
+}
+
+impl ShellState {
+    /// The tab `w` shows: the one it last showed, or its first.
+    pub fn tab_of(&self, w: Workspace) -> Tab {
+        self.tabs.get(&w).copied().filter(|t| w.tabs().contains(t)).unwrap_or_else(|| w.first_tab())
+    }
+
+    /// Whether the view shown draws its own right column (Library, and Publish's own views) instead
+    /// of the inspector.
+    pub fn own_right(&self) -> bool {
+        match self.workspace {
+            // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
+            Workspace::Library => self.builder,
+            // Publish \u{25b8} Output has its own settings column; Revisions is a table with Properties.
+            Workspace::Publish => self.tab() != Tab::Revisions,
+            _ => false,
+        }
+    }
+
+    /// The tab the workspace shown shows.
+    pub fn tab(&self) -> Tab {
+        self.tab_of(self.workspace)
+    }
+
+    /// Show tab `t` in the workspace shown (a tab it does not have is ignored).
+    pub fn set_tab(&mut self, t: Tab) {
+        if self.workspace.tabs().contains(&t) {
+            self.tabs.insert(self.workspace, t);
+        }
+    }
+
+    /// The state stored under [`SHELL_KEY`], or the default and the line saying why when the
+    /// value cannot be read. `None` (nothing stored) is the default without a line.
+    pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
+        let (mut state, line): (ShellState, _) = read(stored, tr!("shell.state.shell_layout"));
+        state.interface_scale = usable_scale(state.interface_scale);
+        (state, line)
+    }
+
+    /// The text stored under [`SHELL_KEY`].
+    pub fn to_stored(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
+/// The interface scales kept: anything outside (or not a number) is the system's own size.
+pub const INTERFACE_SCALES: std::ops::RangeInclusive<f32> = 0.25..=4.0;
+
+/// `scale` when it is a usable interface scale ([`INTERFACE_SCALES`]), else 1.
+pub(crate) fn usable_scale(scale: f32) -> f32 {
+    if INTERFACE_SCALES.contains(&scale) { scale } else { 1.0 }
+}
+
+/// One page's view: centre and visible height, in drawing units.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PageView {
+    pub cx: f64,
+    pub cy: f64,
+    pub height: f64,
+}
+
+impl PageView {
+    /// Usable as a view: finite, with a positive height.
+    pub fn usable(&self) -> bool {
+        self.cx.is_finite() && self.cy.is_finite() && self.height.is_finite() && self.height > 0.0
+    }
+}
+
+/// One project's views.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectViews {
+    /// By page ID (hex).
+    pub pages: BTreeMap<String, PageView>,
+    pub last_page: Option<String>,
+    /// When it was last opened, as a counter (larger is more recent).
+    pub opened: u64,
+}
+
+/// Every project's views, by project ID (hex), at most [`MAX_PROJECTS`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Views {
+    pub projects: BTreeMap<String, ProjectViews>,
+    /// The project files opened or saved on this computer, newest first, at most [`MAX_RECENT`]
+    /// (Home's recent projects).
+    pub recent: Vec<Recent>,
+}
+
+/// At most this many recent project files are kept.
+pub const MAX_RECENT: usize = 12;
+
+/// One recent project file, as Home lists it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recent {
+    pub name: String,
+    /// The file's full path.
+    pub path: String,
+    /// When it was last opened or saved here, milliseconds since the epoch.
+    pub changed_ms: u64,
+    pub pages: usize,
+    /// Errors and warnings at the last save here; `None` until it is saved here.
+    pub checks: Option<(usize, usize)>,
+}
+
+impl Views {
+    /// The views stored under [`VIEWS_KEY`], as [`ShellState::from_stored`].
+    pub fn from_stored(stored: Option<&str>) -> (Views, Option<String>) {
+        let (mut v, line): (Views, _) = read(stored, tr!("shell.state.page_views"));
+        v.cap();
+        (v, line)
+    }
+
+    pub fn to_stored(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The project's views, marked as the most recently opened; the oldest project is dropped
+    /// beyond [`MAX_PROJECTS`].
+    pub fn open(&mut self, project: &str) -> &mut ProjectViews {
+        let next = self.projects.values().map(|p| p.opened).max().unwrap_or(0).saturating_add(1);
+        let entry = self.projects.entry(project.to_string()).or_default();
+        entry.opened = next;
+        self.cap();
+        self.projects.entry(project.to_string()).or_default()
+    }
+
+    /// Put `r` first in the recent list, replacing the entry of the same file (whose checks are
+    /// kept when `r` has none).
+    pub fn note_recent(&mut self, mut r: Recent) {
+        if let Some(i) = self.recent.iter().position(|x| x.path.eq_ignore_ascii_case(&r.path)) {
+            let old = self.recent.remove(i);
+            r.checks = r.checks.or(old.checks);
+        }
+        self.recent.insert(0, r);
+        self.recent.truncate(MAX_RECENT);
+    }
+
+    /// Keep the [`MAX_PROJECTS`] most recently opened projects and [`MAX_PAGES`] pages each.
+    fn cap(&mut self) {
+        self.recent.truncate(MAX_RECENT);
+        while self.projects.len() > MAX_PROJECTS {
+            let Some(oldest) = self.projects.iter().min_by_key(|(_, p)| p.opened).map(|(k, _)| k.clone()) else { break };
+            self.projects.remove(&oldest);
+        }
+        for p in self.projects.values_mut() {
+            p.pages.retain(|_, v| v.usable());
+            while p.pages.len() > MAX_PAGES {
+                if p.pages.pop_last().is_none() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Read a stored JSON value, or the default and one line naming `what` when it is unreadable.
+fn read<T: Default + for<'de> Deserialize<'de>>(stored: Option<&str>, what: &str) -> (T, Option<String>) {
+    match stored {
+        None => (T::default(), None),
+        Some(text) => match serde_json::from_str(text) {
+            Ok(v) => (v, None),
+            Err(e) => (T::default(), Some(format!("The saved {what} could not be read ({e}); starting with the default."))),
+        },
+    }
+}
+
+/// How the PLC workspace's panels are arranged, as the person left them: the order of Node, Slots and
+/// Channels (0, 1, 2) and of the Network view's Topology and Nodes (3, 4), which are folded, and whether
+/// the slots lie in two rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlcPanels {
+    pub order: [usize; 3],
+    pub net_order: [usize; 2],
+    pub folded: [bool; 5],
+    pub two_rows: bool,
+}
+
+impl Default for PlcPanels {
+    fn default() -> Self {
+        Self { order: [0, 1, 2], net_order: [3, 4], folded: [false; 5], two_rows: false }
+    }
+}
+
+impl PlcPanels {
+    /// This arrangement, or the default when a stored one does not name each panel once.
+    pub fn checked(self) -> Self {
+        let each_once = |have: &[usize], want: &[usize]| want.iter().all(|w| have.iter().filter(|h| *h == w).count() == 1);
+        if each_once(&self.order, &[0, 1, 2]) && each_once(&self.net_order, &[3, 4]) { self } else { Self::default() }
+    }
+}

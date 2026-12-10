@@ -1,0 +1,221 @@
+//! `heat`: Power ▸ Heat as a command. Every enclosure's heat in against what it can lose, or one
+//! enclosure with its heat sources, free faces, fans and heater result. Reads only.
+
+use ecad_model::{Document, EnclosureId};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
+use crate::error::CmdError;
+use crate::panel::heat::{EnclosureBudget, UaFrom, budgets};
+
+/// Each enclosure's heat budget: what its devices give off against what it can lose at its inside
+/// limit; or one enclosure with its heat sources, the faces counted, its fans and its heater need.
+/// Every value is worked from what the user typed: devices' dissipations, the enclosure's heat
+/// transfer, fans' airflows.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct HeatParams {
+    /// One enclosure, by its location code (`+CAB1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enclosure: Option<String>,
+}
+
+/// One enclosure's card.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct EnclosureRow {
+    /// Its location code (`+CAB1`).
+    pub enclosure: String,
+    /// Its outer size and installation: `800 × 1200 × 300, wall`.
+    pub size: String,
+    /// What its devices give off, watts.
+    pub heat_in: f64,
+    /// What it can lose at its inside limit, watts; none without a heat transfer, or with a limit not
+    /// above its ambient.
+    pub can_lose: Option<f64>,
+    /// Heat in over what it can lose, percent.
+    pub used: Option<f64>,
+    /// Its mean inside air temperature, °C.
+    pub inside: Option<f64>,
+    pub ambient: f64,
+    pub limit: f64,
+    /// Its free surface, m².
+    pub area: f64,
+    /// What its surface loses per kelvin, W/K.
+    pub ua: Option<f64>,
+    /// The heat-transfer entry it uses (`Sheet steel · 5.5 W/m²K`), `typed`, or none.
+    pub transfer: Option<String>,
+    /// Its fans' and surface's W/K together.
+    pub conductance: Option<f64>,
+    /// The heating it needs, watts, when heated.
+    pub heater_needed: Option<f64>,
+    /// Its heaters' power together, watts.
+    pub heating: f64,
+    /// Its devices, those not placed yet and those with no dissipation typed.
+    pub devices: usize,
+    pub not_placed: usize,
+    pub no_loss: usize,
+    /// `ok`, `above <n> %`, `over`, `limit not above ambient`, `no heat transfer`, `heater short`.
+    pub check: String,
+}
+
+/// One heat source row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct HeatSourceRow {
+    pub device: String,
+    /// `plate`, `door`, `not placed`.
+    pub placed: String,
+    /// Its dissipation at rated load, watts.
+    pub loss: Option<f64>,
+    /// Its load, percent.
+    pub load: Option<f64>,
+    /// `fixed`, `× load`, `× load²`.
+    pub scaling: String,
+    /// What it gives off now, watts.
+    pub heat: f64,
+    /// `no loss typed`, `from efficiency`, or empty.
+    pub note: String,
+}
+
+/// What `heat` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct HeatReply {
+    pub enclosures: Vec<EnclosureRow>,
+    /// With `enclosure`: its heat sources.
+    pub sources: Vec<HeatSourceRow>,
+    /// With `enclosure`: the faces counted and their m².
+    pub faces: Vec<(String, f64)>,
+    /// With `enclosure`: each fan, its airflow (m³/h) and what it removes (W/K).
+    pub fans: Vec<(String, f64, f64)>,
+    /// With `enclosure`: each heater and its power (W).
+    pub heaters: Vec<(String, f64)>,
+}
+impl Reply for HeatReply {}
+
+/// `heat`: the enclosures' heat budgets.
+pub enum Heat {}
+impl Request for Heat {
+    const ID: &'static str = "heat";
+    type Params = HeatParams;
+    type Reply = HeatReply;
+}
+
+/// Enclosure `e`'s location code.
+pub fn enclosure_code(doc: &Document, e: EnclosureId) -> String {
+    let loc = doc.enclosures().get(&e).map(|x| x.location);
+    doc.project().locations.iter().find(|l| Some(l.id) == loc).map_or_else(|| e.hex(), |l| l.code.to_string())
+}
+
+/// The check word of `b`, the warn level a share.
+pub fn check_word(b: &EnclosureBudget, warn: f64) -> String {
+    if b.limit <= b.ambient {
+        return "limit not above ambient".into();
+    }
+    if b.ua.is_none() {
+        return "no heat transfer".into();
+    }
+    match b.used() {
+        Some(u) if u > 1.0 => return "over".into(),
+        Some(u) if u > warn => return format!("above {} %", (warn * 100.0).round()),
+        _ => {}
+    }
+    if b.heater_needed().is_some_and(|n| b.heating() < n) {
+        return "heater short".into();
+    }
+    "ok".into()
+}
+
+/// Enclosure `b`'s card, `warn` the warn level as a share: what the `heat` command answers and Project ▸
+/// Power ▸ Heat shows.
+pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
+    let e = doc.enclosures().get(&b.enclosure);
+    let size = e.map_or_else(String::new, |e| {
+        let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
+        let stand = match e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default() {
+            ecad_model::objects::power::Stand::Wall => "wall",
+            ecad_model::objects::power::Stand::FreeStanding => "free-standing",
+        };
+        format!("{} \u{d7} {} \u{d7} {}, {stand}", n(e.size.width), n(e.size.height), n(e.size.depth))
+    });
+    EnclosureRow {
+        enclosure: enclosure_code(doc, b.enclosure),
+        size,
+        heat_in: b.heat_in,
+        can_lose: b.can_lose(),
+        used: b.used().map(|u| u * 100.0),
+        inside: b.inside(),
+        ambient: b.ambient,
+        limit: b.limit,
+        area: b.area,
+        ua: b.ua.as_ref().map(|u| u.0),
+        transfer: b.ua.as_ref().map(|(_, from)| match from {
+            UaFrom::Typed => "typed".to_string(),
+            UaFrom::Entry { name, k } => format!("{name} \u{b7} {k} W/m\u{b2}K"),
+        }),
+        conductance: b.conductance(),
+        heater_needed: b.heater_needed(),
+        heating: b.heating(),
+        devices: b.sources.len(),
+        not_placed: b.not_placed(),
+        no_loss: b.no_loss(),
+        check: check_word(b, warn),
+    }
+}
+
+/// One heat source's row: what the `heat` command answers and the heat sources table shows.
+pub fn source_row(doc: &Document, s: &crate::panel::heat::HeatSource) -> HeatSourceRow {
+    HeatSourceRow {
+        device: crate::devices::tags::tag_words(doc, s.device),
+        placed: match s.placed {
+            Some(ecad_model::objects::panel::Face::Plate) => "plate".into(),
+            Some(ecad_model::objects::panel::Face::Door) => "door".into(),
+            None => "not placed".into(),
+        },
+        loss: s.loss,
+        load: s.load.map(|l| l * 100.0),
+        scaling: s.scaling.words().into(),
+        heat: s.heat,
+        note: if s.no_loss() {
+            "no loss typed".into()
+        } else if s.from_efficiency {
+            "from efficiency".into()
+        } else {
+            String::new()
+        },
+    }
+}
+
+impl Generic for Heat {
+    const TITLE: &'static str = "Heat";
+    const PAGES: Pages = Pages::Any;
+    const ACCESS: Access = Access::Reads;
+
+    fn run(p: HeatParams, cx: &mut Cx<'_>) -> Result<Outcome<HeatReply>, CmdError> {
+        let doc = cx.doc;
+        let warn = crate::defaults::power::warn_level(doc);
+        let all = budgets(doc);
+        let Some(text) = p.enclosure else {
+            return Ok(Outcome::answer(HeatReply {
+                enclosures: all.iter().map(|b| row(doc, b, warn)).collect(),
+                sources: Vec::new(),
+                faces: Vec::new(),
+                fans: Vec::new(),
+                heaters: Vec::new(),
+            }));
+        };
+        let want = text.trim();
+        let b = all
+            .iter()
+            .find(|b| enclosure_code(doc, b.enclosure).eq_ignore_ascii_case(want))
+            .ok_or_else(|| CmdError::refused(format!("No enclosure at {want}.")))?;
+        let tag = |c| crate::devices::tags::tag_words(doc, c);
+        let sources = b.sources.iter().map(|s| source_row(doc, s)).collect();
+        Ok(Outcome::answer(HeatReply {
+            enclosures: vec![row(doc, b, warn)],
+            sources,
+            faces: b.faces.iter().map(|(f, a)| ((*f).to_string(), *a)).collect(),
+            fans: b.fans.iter().map(|(c, a, w)| (tag(*c), *a, *w)).collect(),
+            heaters: b.heaters.iter().map(|(c, w)| (tag(*c), *w)).collect(),
+        }))
+    }
+}

@@ -1,0 +1,35 @@
+# The SolidCraft plugin for ECAD's panel link: its own workspace, outside ECAD's (the ECAD workspace never
+# builds or depends on it). The contract between the two programs is the panel exchange file and the drawing
+# map (docs/reference/panel-exchange.md); no ECAD crate is a dependency. See README.md.
+[workspace]
+resolver = "3"
+members = ["plugin", "pack", "e2e"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/convyares-FCSL/ecadcraft"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+
+[workspace.lints.rust]
+# `deny`, not `forbid`: the Component Model glue that wit-bindgen generates (`plugin/src/bindings.rs`) is the one
+# place allowed it; no hand-written code uses `unsafe`.
+unsafe_code = "deny"
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+# The component SolidCraft loads: small and fast.
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

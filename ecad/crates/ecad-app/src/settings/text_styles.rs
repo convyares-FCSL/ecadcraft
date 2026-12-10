@@ -1,0 +1,346 @@
+//! The Text section of the Project settings popout. A copy of
+//! `textstyle {}` taken when the popout opens; OK writes every changed field as one `textstyle`
+//! call (one transaction, "Text styles"); Cancel or Esc writes nothing.
+
+use crate::AppError;
+use ecad_drawing_style::text::commands::{KindRowParams, Textstyle, TextstyleParams, TextstyleReply};
+use ecad_electrical::commands::input::{Bounded, Said};
+use ecad_model::Word;
+use ecad_model::objects::styles::text::Weight;
+use ecad_text_macros::tr;
+use ecad_widgets::control::{Select, TextEntry};
+use eframe::egui::{self, RichText};
+
+use {ecad_model::look::Shown, ecad_model::look::TextKind};
+
+/// Entry widths: the project font, a kind's font, its height and its Shown choice.
+const FONT_WIDTH: f32 = 200.0;
+const ROW_FONT_WIDTH: f32 = 110.0;
+const HEIGHT_WIDTH: f32 = 36.0;
+const SHOWN_WIDTH: f32 = 110.0;
+
+/// The section's element name.
+pub(crate) const SECTION_ID: &str = "ecad.projectsettings.text";
+/// The height refusal under a field.
+pub(crate) const BAD_HEIGHT: &str = ecad_electrical::styles::commands::text::BAD_HEIGHT;
+
+/// One row: a kind's fields as shown and as they were.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub kind: TextKind,
+    pub label: &'static str,
+    /// The kind's own font; empty: the project font.
+    pub font: String,
+    font_orig: String,
+    pub height: String,
+    height_orig: String,
+    builtin_height: String,
+    pub bold: bool,
+    bold_orig: bool,
+    builtin_bold: bool,
+    /// `on`, `off` or `first`; `None` for kinds whose visibility is not set here.
+    pub show: Option<String>,
+    show_orig: Option<String>,
+    builtin_show: Option<String>,
+    /// Wire labels and kinds with no show setting: Shown is fixed here.
+    pub show_fixed: bool,
+}
+
+/// The Text section's state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextSection {
+    pub font: String,
+    font_orig: String,
+    /// `drawn with …` or why another font is used.
+    pub status: String,
+    status_for: String,
+    /// The font is not drawn as named (the status line is a warning).
+    pub warn: bool,
+    pub rows: Vec<Row>,
+    /// Families offered by the drop-down: those the build and the machine can find.
+    pub families: Vec<String>,
+}
+
+/// The words of a kind's row.
+fn label_of(k: TextKind) -> &'static str {
+    match k {
+        TextKind::Tag => tr!("cables.editor.tag"),
+        TextKind::PointLabel => tr!("library.builder.connection_point"),
+        TextKind::Description => tr!("cables.editor.description"),
+        TextKind::PartNumber => tr!("cables.editor.part_number"),
+        TextKind::ContinuationName => tr!("settings.text_styles.continuation_name"),
+        TextKind::Reference => tr!("inspector.device.reference"),
+        TextKind::ContinuationCaption => tr!("settings.text_styles.continuation_caption"),
+        TextKind::WireLabel => tr!("settings.text_styles.wire_label"),
+        TextKind::CableText => tr!("settings.text_styles.cable_text"),
+        TextKind::LocationLabel => tr!("settings.text_styles.location_label"),
+        TextKind::TitleValue => tr!("settings.text_styles.title_block_value"),
+        TextKind::TitleCaption => tr!("settings.text_styles.title_block_caption"),
+        TextKind::TitleMain => tr!("settings.project.title"),
+        TextKind::Grid => tr!("settings.text_styles.grid_label"),
+        TextKind::Table => tr!("settings.text_styles.table_text"),
+        TextKind::TableHeader => tr!("settings.text_styles.table_header"),
+        TextKind::Free => tr!("settings.text_styles.free_text"),
+        TextKind::TitlePage => tr!("settings.text_styles.page_number_box"),
+        TextKind::TitleRev => tr!("settings.text_styles.revision_box"),
+        TextKind::TableHeading => tr!("settings.text_styles.table_heading"),
+        TextKind::Cover => tr!("settings.text_styles.cover_title"),
+        TextKind::ChannelText => tr!("settings.text_styles.plc_channel_text"),
+        TextKind::Address => tr!("settings.text_styles.plc_address"),
+    }
+}
+
+/// The visibility words a Shown drop-down shows.
+fn show_words(w: &str) -> &'static str {
+    crate::text::label(<Shown as ecad_model::Word>::parse(w).unwrap_or_default().label())
+}
+
+/// A number as a field shows it.
+fn number(x: f64) -> String {
+    format!("{x}")
+}
+
+impl TextSection {
+    /// The section filled from `textstyle {}`'s reply.
+    pub fn from_reply(v: &TextstyleReply) -> Self {
+        let mut rows = Vec::new();
+        for k in &v.kinds {
+            if k.kind == TextKind::Free {
+                continue;
+            }
+            // Wire labels and kinds with no show setting keep their visibility rules.
+            let show_fixed = k.kind == TextKind::WireLabel || k.show.is_none();
+            let font = k.font.clone().unwrap_or_default();
+            rows.push(Row {
+                kind: k.kind,
+                label: label_of(k.kind),
+                font_orig: font.clone(),
+                font,
+                height: number(k.height),
+                height_orig: number(k.height),
+                builtin_height: number(k.builtin.height),
+                bold: k.weight == Weight::Bold.word(),
+                bold_orig: k.weight == Weight::Bold.word(),
+                builtin_bold: k.builtin.weight == Weight::Bold.word(),
+                show_orig: k.show.clone(),
+                show: k.show.clone(),
+                builtin_show: k.builtin.show.clone(),
+                show_fixed,
+            });
+        }
+        let font = v.font.clone();
+        let mut families: Vec<String> = ecad_engine::cad::installed_fonts().into_iter().filter_map(|f| f.family).collect();
+        families.sort();
+        families.dedup();
+        families.truncate(MAX_FAMILIES);
+        let warn = v.drawn_with != font;
+        TextSection { font_orig: font.clone(), status: v.status.clone(), status_for: font.clone(), font, warn, rows, families }
+    }
+
+    /// Why OK cannot write, if a field is invalid.
+    pub fn error(&self) -> Option<&'static str> {
+        if self.rows.iter().any(|r| ecad_electrical::fields::text_height(&r.height).is_err()) {
+            return Some(BAD_HEIGHT);
+        }
+        if self.rows.iter().any(|r| !r.font.trim().is_empty() && ecad_drawing_style::defaults::text::FONT.parse(&r.font).is_none()) {
+            return Some(ecad_drawing_style::text::commands::BAD_FONT);
+        }
+        if ecad_drawing_style::defaults::text::FONT.parse(&self.font).is_none() {
+            return Some(ecad_drawing_style::text::commands::BAD_FONT);
+        }
+        None
+    }
+
+    /// Every row back to the built-in defaults (fields only; nothing is written until OK).
+    pub fn reset(&mut self) {
+        for r in &mut self.rows {
+            r.height.clone_from(&r.builtin_height);
+            r.bold = r.builtin_bold;
+            r.font.clear();
+            if !r.show_fixed {
+                r.show.clone_from(&r.builtin_show);
+            }
+        }
+    }
+
+    /// The `textstyle` call writing what changed; `None` when nothing did. A field set back to its
+    /// default is written as `null` (the project keeps no key for it).
+    pub fn params(&self) -> Result<Option<TextstyleParams>, AppError> {
+        if let Some(e) = self.error() {
+            return Err(AppError::refused(e.to_string()));
+        }
+        let mut p = TextstyleParams::default();
+        if self.font.trim() != self.font_orig {
+            p.font = Some(Some(self.font.trim().to_string()));
+        }
+        let mut kinds = Vec::new();
+        for r in &self.rows {
+            let mut k = KindRowParams::default();
+            if r.font.trim() != r.font_orig {
+                k.font = Some((!r.font.trim().is_empty()).then(|| r.font.trim().to_string()));
+            }
+            if r.height.trim() != r.height_orig {
+                let h = ecad_electrical::fields::text_height(&r.height).map_err(|_| BAD_HEIGHT).map_err(AppError::refused)?;
+                k.height = Some((r.height.trim() != r.builtin_height).then_some(h));
+            }
+            if r.bold != r.bold_orig {
+                k.weight = Some((r.bold != r.builtin_bold).then_some(if r.bold { Weight::Bold } else { Weight::Regular }));
+            }
+            if !r.show_fixed && r.show != r.show_orig {
+                let show = if r.show == r.builtin_show { None } else { r.show.as_deref().and_then(<Shown as Word>::parse).map(Said) };
+                k.show = Some(show);
+            }
+            if k.font.is_some() || k.height.is_some() || k.weight.is_some() || k.show.is_some() {
+                k.kind = Some(r.kind);
+                kinds.push(k);
+            }
+        }
+        if !kinds.is_empty() {
+            p.kinds = Some(Some(Bounded(kinds)));
+        }
+        Ok((p.font.is_some() || p.kinds.is_some()).then_some(p))
+    }
+
+    /// The `textstyle` line writing what changed; `None` when nothing did.
+    pub fn line(&self) -> Result<Option<String>, AppError> {
+        match self.params()? {
+            Some(p) => ecad_engine::commands::line::<Textstyle>(&p).map(Some).map_err(AppError::from),
+            None => Ok(None),
+        }
+    }
+
+    /// Keep the status line in step with the typed font name.
+    fn refresh_status(&mut self) {
+        if self.status_for == self.font {
+            return;
+        }
+        let mut doc = ecad_model::Document::default();
+        doc.edit_parts(|parts| {
+            parts.display.insert(ecad_drawing_style::defaults::text::FONT.key.into(), self.font.trim().to_string());
+        });
+        let f = ecad_engine::styles::draw::Fonts::resolve(&doc);
+        self.status = f.status();
+        self.warn = !f.is_wanted();
+        self.status_for.clone_from(&self.font);
+    }
+
+    /// Draw the section.
+    pub fn show(&mut self, ui: &mut egui::Ui, read_only: bool, warn: egui::Color32, error: egui::Color32) {
+        self.refresh_status();
+        ui.label(RichText::new(tr!("commands.actions.text")).small().strong()).on_hover_text(SECTION_ID);
+        ui.add_enabled_ui(!read_only, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(tr!("settings.text_styles.font"));
+                TextEntry::new(&mut self.font, "ecad.projectsettings.text.font").width(FONT_WIDTH).show(ui);
+                ui.menu_button("v", |ui| {
+                    egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                        for f in &self.families {
+                            if ui.button(f).clicked() {
+                                self.font.clone_from(f);
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            });
+        });
+        let status = RichText::new(&self.status).small();
+        ui.label(if self.warn { status.color(warn) } else { status }).on_hover_text("ecad.projectsettings.text.font.status");
+        ui.add_enabled_ui(!read_only, |ui| {
+            egui::Grid::new(SECTION_ID).num_columns(5).show(ui, |ui| {
+                ui.label(RichText::new(tr!("settings.text_styles.kind")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.font")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.height")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.bold")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.shown")).small());
+                ui.end_row();
+                for r in &mut self.rows {
+                    ui.label(r.label);
+                    let font_name = format!("ecad.projectsettings.text.{}.font", r.kind.word());
+                    TextEntry::new(&mut r.font, &font_name).placeholder(tr!("settings.text_styles.project_font")).width(ROW_FONT_WIDTH).show(ui);
+                    let height_name = format!("ecad.projectsettings.text.{}.height", r.kind.word());
+                    TextEntry::new(&mut r.height, &height_name).width(HEIGHT_WIDTH).show(ui);
+                    ui.checkbox(&mut r.bold, "").accessible_name(format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
+                    let current = r.show.clone().unwrap_or_else(|| Shown::On.word().into());
+                    ui.add_enabled_ui(!r.show_fixed, |ui| {
+                        // First (once per run) is for tags only.
+                        let all = [Shown::On, Shown::Off, Shown::First];
+                        let offered: Vec<&str> = (if r.kind == TextKind::Tag { &all[..] } else { &all[..2] }).iter().map(|s| s.word()).collect();
+                        let labels: Vec<&str> = offered.iter().map(|w| show_words(w)).collect();
+                        let mut at = offered.iter().position(|w| *w == current).unwrap_or(usize::MAX);
+                        let name = format!("ecad.projectsettings.text.{}.show", r.kind.word());
+                        if Select::new(&mut at, &labels, &name).placeholder(show_words(&current)).width(SHOWN_WIDTH).show(ui).changed()
+                            && let Some(w) = offered.get(at)
+                        {
+                            r.show = Some((*w).to_string());
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+            if ui.button(tr!("library.details.defaults")).accessible_name("ecad.projectsettings.text.defaults").clicked() {
+                self.reset();
+            }
+        });
+        if let Some(e) = self.error() {
+            ui.label(RichText::new(e).small().color(error));
+        }
+    }
+}
+
+/// Most font families the drop-down lists (a machine may have thousands).
+const MAX_FAMILIES: usize = 400;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn read() -> TextSection {
+        let doc = ecad_model::Document::default();
+        let fonts = ecad_engine::styles::draw::Fonts::resolve(&doc);
+        TextSection::from_reply(&ecad_drawing_style::text::commands::textstyle_reply(&doc, &fonts, false))
+    }
+
+    fn written(t: &TextSection) -> Value {
+        serde_json::from_str(t.line().unwrap().unwrap().strip_prefix("textstyle ").unwrap()).unwrap()
+    }
+
+    #[test]
+    fn nothing_changed_writes_nothing_and_a_change_is_one_line() {
+        let mut t = read();
+        assert_eq!(t.line(), Ok(None));
+        assert!(t.rows.iter().all(|r| r.kind != TextKind::Free));
+        let tag = t.rows.iter_mut().find(|r| r.kind == TextKind::Tag).unwrap();
+        tag.height = "3".into();
+        tag.bold = false;
+        let pl = t.rows.iter_mut().find(|r| r.kind == TextKind::PointLabel).unwrap();
+        pl.show = Some(Shown::Off.word().into());
+        assert_eq!(written(&t), json!({"kinds": [{"kind": "tag", "height": 3.0, "weight": "regular"}, {"kind": "point_label", "show": "no"}]}));
+        // A kind's own font, then back to the project font.
+        let tag = t.rows.iter_mut().find(|r| r.kind == TextKind::Tag).unwrap();
+        tag.font = "Arial".into();
+        let v = written(&t);
+        assert_eq!(v["kinds"][0]["font"], json!("Arial"), "{v}");
+        // Defaults puts every field back: nothing to write.
+        t.reset();
+        assert_eq!(t.line(), Ok(None));
+    }
+
+    #[test]
+    fn an_out_of_range_height_blocks_ok() {
+        let mut t = read();
+        t.rows[0].height = "11".into();
+        assert_eq!(t.error(), Some(BAD_HEIGHT));
+        assert!(t.line().is_err());
+    }
+
+    #[test]
+    fn fixed_kinds_always_show_and_a_tag_does_not() {
+        let t = read();
+        for k in [TextKind::WireLabel, TextKind::Grid, TextKind::TitleValue, TextKind::Table] {
+            assert!(t.rows.iter().find(|r| r.kind == k).unwrap().show_fixed, "{k:?}");
+        }
+        assert!(!t.rows.iter().find(|r| r.kind == TextKind::Tag).unwrap().show_fixed);
+    }
+}

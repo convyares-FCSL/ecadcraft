@@ -1,0 +1,937 @@
+//! The shell: ECAD's window around CADCraft's
+//! drawing. One bar at each edge; the drawing comes first.
+//!
+//! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
+//!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
+//! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
+//!   the workspace's tabs with Search commands (Ctrl+K) at the right, and the tools in captioned
+//!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
+//!   kept in [`tool_strip`];
+//! - the panel slot at the left while a panel is open on a page: Book, Devices or History,
+//!   navigation only ([`left`]);
+//! - main view: the page (CADCraft's drawing through the host's drawing seam, `CadApp::ui_embedded`)
+//!   in Draw and in Panels' layout, or a table workspace, Library and Publish hosting today's
+//!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
+//!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
+//!   Draw;
+//! - the inspector at the right, a 56 px rail of its Device, Layout and Checks tabs when
+//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]); the
+//!   rail's Agent tab is the Agent panel ([`crate::agent::panel`]) while agent access is on or a
+//!   finished session's record is kept, drawn over Library's and Publish's right column there;
+//! - the bottom bar: status, the page well and the view ([`status_bar`]);
+//! - the review drawer under the canvas, only while a symbol review or Compare shows
+//!   ([`drawer`]);
+//! - Settings, a full-window overlay opened from the project menu ([`crate::settings`]);
+//!   its Developer section has the developer switch, which shows CADCraft's own interface
+//!   inside the main view (`--cad-ui`, `ui.cadchrome`).
+//!
+//! Panels keep their contents; only their framing is the shell's. The shell's state
+//! and the per-project page views persist in eframe's storage ([`state`]).
+
+pub mod app;
+pub(crate) mod bar;
+pub mod cards;
+pub(crate) mod clicks;
+pub mod compare;
+pub(crate) mod conflicts;
+pub mod connector;
+pub(crate) mod dialogs;
+pub(crate) mod drawer;
+pub(crate) mod empty;
+pub(crate) mod files;
+pub(crate) mod glyphs;
+pub(crate) mod help;
+pub mod home;
+pub mod host;
+pub(crate) mod hover;
+pub mod intent;
+pub(crate) mod keys;
+pub mod layout;
+pub mod left;
+pub(crate) mod name_box;
+pub mod new_page;
+pub mod placing;
+pub mod ribbon;
+pub mod state;
+pub mod status_bar;
+pub mod table_editor;
+pub(crate) mod text_panel;
+pub mod title_bar;
+pub mod toggles;
+pub mod tool_strip;
+pub(crate) mod wheel;
+
+use ecad_text_macros::tr;
+use std::collections::BTreeSet;
+
+use cadcraft_ui_egui::Embedding;
+use ecad_model::PageId;
+use eframe::egui::{self, Rect};
+
+use crate::shell::app::App;
+pub use files::OpenProjectError;
+pub use layout::{Slots, layout};
+pub use state::{LeftTab, RightTab, ShellState, Tab, Views, Workspace, WorkspaceGroup};
+
+/// The margin round the sheet when it fits the canvas, px.
+pub const FIT_MARGIN: f32 = 24.0;
+
+/// Accessible labels of the shell's own elements (tests find them by label).
+pub const SETTINGS: &str = "Settings";
+pub(crate) const DEVELOPER_SWITCH: &str = "Show CADCraft's interface (developer)";
+/// The Text panel command that flips the developer switch.
+pub(crate) const CAD_CHROME_COMMAND: &str = "ui.cadchrome";
+/// The Agent panel's shell command (`on`, `off`, alone to flip, or `{"show": seq}`).
+pub(crate) const AGENT_PANEL_COMMAND: &str = "ui.agentpanel";
+
+/// One place visited, for Back and Forward (Alt+Left, Alt+Right).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Visit {
+    pub workspace: Workspace,
+    pub page: Option<PageId>,
+}
+
+/// The tables the data workspaces show ([`ListsView::home`]): Devices, Terminals, PLC, Wiring,
+/// Calculations and Publish ▸ Reports. The Check list is no tab (its checks are the right panel's
+/// Checks) but is still shown when asked for. While a workspace shows a view the left panel or the
+/// drawer also hosts, that one defers to it (one table is drawn once a frame).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ListsView {
+    #[default]
+    Devices,
+    TerminalBlocks,
+    /// Project ▸ PLC (the I/O list).
+    Plc,
+    Wires,
+    Cables,
+    /// Project ▸ Power (Current and Heat).
+    Power,
+    Checks,
+    Reports,
+}
+
+impl ListsView {
+    /// The tabs (the Check list is none).
+    pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
+
+    /// The workspace and tab that show it.
+    pub fn home(self) -> (Workspace, Tab) {
+        match self {
+            ListsView::Devices | ListsView::Checks => (Workspace::Devices, Tab::Devices),
+            ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
+            ListsView::Plc => (Workspace::Plc, Tab::Cards),
+            ListsView::Wires => (Workspace::Wiring, Tab::Wires),
+            ListsView::Cables => (Workspace::Wiring, Tab::Cables),
+            ListsView::Power => (Workspace::Calculations, Tab::Power),
+            ListsView::Reports => (Workspace::Devices, Tab::PartsList),
+        }
+    }
+
+    /// The table a workspace's tab shows, if it shows one of these.
+    pub fn of(w: Workspace, tab: Tab) -> Option<ListsView> {
+        Some(match (w, tab) {
+            (Workspace::Devices, Tab::Devices) => ListsView::Devices,
+            (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
+            // Network is PLC's second view of the same nodes.
+            (Workspace::Plc, Tab::Cards | Tab::Network) => ListsView::Plc,
+            (Workspace::Wiring, Tab::Wires) => ListsView::Wires,
+            (Workspace::Wiring, Tab::Cables) => ListsView::Cables,
+            (Workspace::Calculations, Tab::Power | Tab::Heat) => ListsView::Power,
+            // The parts list is Devices' second view: one row per part, with how many.
+            (Workspace::Devices, Tab::PartsList) => ListsView::Reports,
+            _ => return None,
+        })
+    }
+
+    /// Its name in the Project workspace's tab strip.
+    pub fn label(self) -> &'static str {
+        match self {
+            ListsView::Devices => crate::text::label(LISTS_DEVICES),
+            ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
+            ListsView::Plc => LISTS_PLC,
+            ListsView::Wires => crate::text::label(LISTS_WIRES),
+            ListsView::Cables => crate::text::label(LISTS_CABLES),
+            ListsView::Power => crate::text::label(LISTS_POWER),
+            ListsView::Checks => crate::text::label(LISTS_CHECKS),
+            ListsView::Reports => crate::text::label(LISTS_REPORTS),
+        }
+    }
+}
+
+pub(crate) const LISTS_DEVICES: &str = "Devices";
+pub const LISTS_TERMINAL_STRIPS: &str = "Terminals";
+/// The rack overview and the I/O list.
+pub(crate) const LISTS_PLC: &str = "PLC";
+pub(crate) const LISTS_WIRES: &str = "Wires";
+pub(crate) const LISTS_CABLES: &str = "Cables";
+pub(crate) const LISTS_POWER: &str = "Power";
+pub(crate) const LISTS_CHECKS: &str = "Check list";
+pub(crate) const LISTS_REPORTS: &str = "Reports";
+/// Said in the inspector's Checks tab while Lists shows the Check list.
+pub(crate) const CHECKS_IN_LISTS: &str = "The checks are shown in Project ▸ Check list.";
+/// Said in the left panel's Devices tab while Lists shows the same view.
+pub(crate) const DEVICES_IN_LISTS: &str = "The devices are shown in Project ▸ Devices.";
+
+/// Publish's two hosted bodies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PublishTab {
+    #[default]
+    Release,
+    PrintBook,
+}
+
+/// Build counters of the hosted views (a commit changing nothing a view shows leaves
+/// its counter unchanged).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counters {
+    /// How many times the changed-elsewhere dots were worked out from the change feed.
+    pub dots: u64,
+}
+
+/// The shell's state in the app.
+pub struct Shell {
+    pub state: ShellState,
+    pub views: Views,
+    /// The start page.
+    pub home: home::Home,
+    /// Whether Cables' panels have taken their stored order and folds this run.
+    pub(crate) cables_arranged: bool,
+    /// The texts last written to storage, so `save` writes only when something changed.
+    stored: (String, String),
+    /// Lines to put in the command history once the window runs (an unreadable stored value).
+    pub notes: Vec<String>,
+    /// The slots of the last frame.
+    pub slots: Option<Slots>,
+    /// The project change count and serial the dots were worked out at.
+    seen: Option<(u64, u64)>,
+    pub counters: Counters,
+    /// Back and forward over page and workspace visits.
+    pub back: Vec<Visit>,
+    pub forward: Vec<Visit>,
+    last_visit: Option<Visit>,
+    pub tools: tool_strip::ToolStrip,
+    /// The Cable slash tool's cable picker.
+    pub slash_picker: crate::inspector::slash_picker::Picker,
+    pub settings_open: bool,
+    pub publish: PublishTab,
+    /// The view Lists shows.
+    pub lists: ListsView,
+    /// The Project workspace's selected row last frame (a new one opens the right
+    /// panel on it).
+    pub project_selected: Option<crate::workspace::detail::Selected>,
+    /// How the Project head's tabs, switch and actions share its rows (planned from last frame's widths).
+    pub head_rows: crate::workspace::frame::HeadRows,
+    /// The rect the page is shown in this frame (Draw's main view, Lists' companion), or `None`
+    /// when it is laid out hidden under a hosted view: ECAD's hover, the zone and the go-to
+    /// ring's click react only inside it.
+    pub page_rect: Option<Rect>,
+    /// A plain page switch (tree click, PgUp/PgDn, Back) asked for the page's stored view; a
+    /// go-to keeps the view it set.
+    pub restore_view: bool,
+    /// Library opened the symbol search: it closes again when another workspace is shown.
+    search_from_library: bool,
+    /// The project whose views were applied, and the page whose view is shown.
+    view_of: Option<(String, Option<PageId>)>,
+    /// The shell's own share of the last frame, in milliseconds.
+    pub frame_ms: f64,
+    /// The bottom bar's page well.
+    pub well: status_bar::Well,
+    /// When the project last became saved in this session (`HH:MM`, local) and whether that was
+    /// a save or the open; the save state last frame and the project it was for.
+    pub saved_at: Option<(String, status_bar::Since)>,
+    pub saved_was: Option<(status_bar::SaveState, u64)>,
+    /// The + Page picker while it is open.
+    pub new_page: Option<new_page::Picker>,
+    /// ECAD draws the window's frame: the title bar has the window's buttons and moves the window.
+    pub window_buttons: bool,
+    /// The page the workspace was last decided for ([`App::page_decides_workspace`]), and the last
+    /// page shown in Draw and in Panels.
+    decided_for: Option<PageId>,
+    last_page: [Option<PageId>; 2],
+    /// The workspace and tab whose table [`Shell::lists`] was last set for.
+    synced: Option<(Workspace, Tab)>,
+    /// Panels shows no panel layout page (the project has none, or another kind is shown).
+    pub no_panel_page: bool,
+    /// Panels ▸ Panels' tables and picture.
+    pub panels: crate::panels::PanelsView,
+    /// Devices ▸ Structure's two lists.
+    pub structure: crate::devices::structure::StructureView,
+    /// Publish ▸ Revisions' table.
+    pub revisions: crate::publish::revisions::RevisionsView,
+    /// Library ▸ Parts' table.
+    pub lib_parts: crate::library::parts::PartsView,
+    /// Panels ▸ 3D with no drawing from 3D to show: its card stands in for the page.
+    pub no_drawing: bool,
+}
+
+impl std::fmt::Debug for Shell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct(tr!("shell.shell")).field("state", &self.state).finish_non_exhaustive()
+    }
+}
+
+impl Shell {
+    /// A shell with the default state. (The right panel reads the app's `props` copy itself;
+    /// the argument is kept for its callers.)
+    pub fn new(_props: crate::settings::sheets::Shared) -> Self {
+        Shell {
+            state: ShellState::default(),
+            home: home::Home::default(),
+            cables_arranged: false,
+            views: Views::default(),
+            stored: (String::new(), String::new()),
+            notes: Vec::new(),
+            slots: None,
+            seen: None,
+            counters: Counters::default(),
+            back: Vec::new(),
+            forward: Vec::new(),
+            last_visit: None,
+            tools: tool_strip::ToolStrip::default(),
+            slash_picker: crate::inspector::slash_picker::Picker::default(),
+            settings_open: false,
+            publish: PublishTab::default(),
+            lists: ListsView::default(),
+            project_selected: None,
+            head_rows: crate::workspace::frame::HeadRows::One,
+            page_rect: None,
+            restore_view: false,
+            search_from_library: false,
+            view_of: None,
+            frame_ms: 0.0,
+            well: status_bar::Well::default(),
+            saved_at: None,
+            saved_was: None,
+            new_page: None,
+            window_buttons: false,
+            decided_for: None,
+            last_page: [None; 2],
+            synced: None,
+            no_panel_page: false,
+            panels: crate::panels::PanelsView::default(),
+            lib_parts: crate::library::parts::PartsView::default(),
+            revisions: crate::publish::revisions::RevisionsView::default(),
+            structure: crate::devices::structure::StructureView::default(),
+            no_drawing: false,
+        }
+    }
+
+    /// Take the stored shell state and views (eframe storage); an unreadable value starts with
+    /// the default and leaves one line for the command history. The project always opens on
+    /// Draw, whichever workspace was shown when the app last closed, and the Agent panel is never
+    /// open at the start (it never opens by itself): a stored Agent tab starts as the closed rail
+    /// on Device.
+    pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
+        let (state, a) = ShellState::from_stored(shell);
+        let (views, b) = Views::from_stored(views);
+        let cad_ui = self.state.cad_chrome;
+        self.state = state;
+        self.state.workspace = Workspace::Draw;
+        if self.state.right_tab == RightTab::Agent {
+            self.state.right_tab = RightTab::Device;
+            self.state.right_collapsed = true;
+        }
+        self.state.cad_chrome |= cad_ui;
+        self.views = views;
+        self.notes.extend(a.into_iter().chain(b));
+        self.stored = (self.state.to_stored(), self.views.to_stored());
+    }
+
+    /// What to store when it changed since the last call: `(shell, views)`, each `None` when
+    /// unchanged.
+    pub fn to_save(&mut self) -> (Option<String>, Option<String>) {
+        let (s, v) = (self.state.to_stored(), self.views.to_stored());
+        let shell = (s != self.stored.0).then(|| s.clone());
+        let views = (v != self.stored.1).then(|| v.clone());
+        self.stored = (s, v);
+        (shell, views)
+    }
+}
+
+/// The ECAD style of a slot's background.
+pub(crate) fn fill(ui: &egui::Ui, rect: Rect, c: ecad_model::palette::Color) {
+    ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(c));
+}
+
+/// A child `Ui` filling `rect`.
+pub(crate) fn in_rect<R>(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope_builder(egui::UiBuilder::new().id_salt(id).max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+        ui.set_clip_rect(rect);
+        add(ui)
+    })
+    .inner
+}
+
+/// A floating window of today's (Reports, Release, Print Book, symbol search) hosted in a slot:
+/// filling `host`, without a title bar, not movable. `None` leaves the window as it was.
+pub(crate) fn hosted(window: egui::Window<'_>, host: Option<Rect>) -> egui::Window<'_> {
+    match host {
+        Some(r) => window.title_bar(false).movable(false).resizable(false).collapsible(false).fixed_rect(r.shrink(ecad_widgets::tokens::space::XS)),
+        None => window,
+    }
+}
+
+/// [`hosted`] as a method, so a window's builder chain (and its body's indentation) stays as it
+/// was: `egui::Window::new(..).open(&mut open).hosted(self.host).show(ctx, ..)`.
+pub(crate) trait Hosted {
+    fn hosted(self, host: Option<Rect>) -> Self;
+}
+
+impl Hosted for egui::Window<'_> {
+    fn hosted(self, host: Option<Rect>) -> Self {
+        hosted(self, host)
+    }
+}
+
+impl App {
+    /// The shell's state (workspace, panels, the developer switch).
+    pub fn shell_state(&self) -> &ShellState {
+        &self.shell.state
+    }
+
+    /// Switch workspace, remembering the visit for Back. The page shown stays: a panel layout page
+    /// still shows in Panels ([`App::page_decides_workspace`]).
+    pub fn set_workspace(&mut self, w: Workspace) {
+        if self.shell.state.workspace == w {
+            return;
+        }
+        self.shell.state.workspace = w;
+        self.end_command_off_the_page();
+        self.enter_workspace();
+    }
+
+    /// A command runs on the page shown: in a workspace that shows no page (Library, a table without the page
+    /// beside it, Publish) it ends, as Esc ends it, so nothing waits unseen and refuses what is done there ("finish
+    /// or cancel the current command first"). A command with a prompt inside another takes more than one cancel;
+    /// at most a few are tried.
+    fn end_command_off_the_page(&mut self) {
+        let w = self.shell.state.workspace;
+        let beside = self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data;
+        if w.shows_page(self.shell.state.tab()) || beside {
+            return;
+        }
+        for _ in 0..4 {
+            if self.cad.session.running.is_none() {
+                break;
+            }
+            self.cad.session.cancel();
+        }
+        self.after_logic();
+    }
+
+    /// Show `view` in its workspace and tab.
+    pub fn show_list(&mut self, view: ListsView) {
+        let (w, tab) = view.home();
+        self.set_workspace(w);
+        self.shell.state.set_tab(tab);
+        self.shell.lists = view;
+        self.shell.synced = Some((w, tab));
+    }
+
+    /// The book's first panel layout page (`panel`), or its first other page.
+    fn first_page_of(&mut self, panel: bool) -> Option<PageId> {
+        let ids: Vec<PageId> = self.panel.rows().iter().map(|r| r.id).collect();
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| {
+            let pages = p.ledger.document().pages();
+            // A drawing from 3D is Panels' page, not Draw's.
+            let doc = p.ledger.document();
+            ids.into_iter().find(|id| {
+                pages.get(id).is_some_and(|x| (matches!(x.kind, ecad_model::PageKind::PanelLayout { .. }) || doc.underlay_on(*id).is_some()) == panel)
+            })
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Whether the main view shows one of the data tables now.
+    pub fn table_shown(&self) -> Option<ListsView> {
+        ListsView::of(self.shell.state.workspace, self.shell.state.tab())
+    }
+
+    /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9): Draw and Panels each show
+    /// their own kind of page, the last one shown there, else the book's first.
+    pub fn choose_workspace(&mut self, w: Workspace) {
+        self.set_workspace(w);
+        if matches!(w, Workspace::Draw | Workspace::Panels) && self.panel.active.is_some() {
+            let want_panel = w == Workspace::Panels;
+            if (self.page_type() == crate::commands::ribbon::PageType::Panel || self.page_from_3d()) != want_panel {
+                let last = self.shell.last_page.get(usize::from(want_panel)).copied().flatten();
+                if let Some(page) = last.or_else(|| self.first_page_of(want_panel)) {
+                    self.shell.decided_for = Some(page);
+                    let _ = self.show_page(page);
+                }
+            }
+        }
+    }
+
+    /// The page decides the workspace: a panel layout page is shown in Panels ▸ Layout, any other page
+    /// in Draw. Draw never shows a panel layout page; Panels gives way to Draw when another kind of
+    /// page is opened there (`page_changed`), and otherwise shows that it has no panel layout page.
+    pub fn page_decides_workspace(&mut self, page_changed: bool) {
+        // A drawing from 3D is a panel's page too: it is shown in Panels ▸ 3D.
+        let from_3d = self.page_from_3d();
+        let panel = self.page_type() == crate::commands::ribbon::PageType::Panel || from_3d;
+        if let Some(slot) = self.shell.last_page.get_mut(usize::from(panel)) {
+            *slot = self.panel.active.or(*slot);
+        }
+        match self.shell.state.workspace {
+            Workspace::Draw if panel => {
+                self.shell.state.workspace = Workspace::Panels;
+                self.shell.state.set_tab(if from_3d { Tab::ThreeD } else { Tab::Layout });
+            }
+            Workspace::Panels if !panel && page_changed && self.shell.state.workspace.shows_page(self.shell.state.tab()) => {
+                self.shell.state.workspace = Workspace::Draw;
+            }
+            _ => {}
+        }
+        self.shell.no_panel_page = self.shell.state.workspace == Workspace::Panels && !panel;
+        self.three_d_sync(page_changed);
+    }
+
+    /// What the workspace shown needs open: Reports for the tables; Print Book's choices in Publish.
+    fn enter_workspace(&mut self) {
+        match self.shell.state.workspace {
+            w if self.project_open() && w.group() == crate::shell::WorkspaceGroup::Data => self.open_reports(),
+            // Publish shows Print Book's choices as its own view; Release
+            // opens from its button (and History), floating.
+            Workspace::Publish if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
+            _ => {}
+        }
+    }
+
+    /// Turn the developer switch on or off.
+    pub fn set_cad_chrome(&mut self, on: bool) {
+        self.shell.state.cad_chrome = on;
+    }
+
+    /// Lay out the shell and everything in it, for one frame.
+    pub(crate) fn shell_ui(&mut self, ui: &mut egui::Ui) {
+        let t0 = cadcraft_ui_egui::now_ms();
+        for line in std::mem::take(&mut self.shell.notes) {
+            self.cad.session.echo(line);
+        }
+        // A past revision open read-only: every table cell refuses its edit in the engine's words, as Properties.
+        let why = match (&self.panel.revision, self.project.clone()) {
+            (Some(_), Some(p)) => p.read(&mut self.cad.session, |p, _| p.display.revision_view.as_ref().map(|v| v.refusal())).ok().flatten(),
+            _ => None,
+        };
+        ecad_widgets::table::lock_all(ui.ctx(), why.as_deref());
+        // The Developer section and the Text panel are one: either opened opens both.
+        let open = self.developer.open || self.shell.state.text_panel;
+        (self.developer.open, self.shell.state.text_panel) = (open, open);
+        // The review drawer shows while a review or Compare is open.
+        self.shell.state.review = self.drawer_review_tab().is_some();
+        // A new workspace tab shows its table (the Check list, which is no tab, stays until then).
+        let at = (self.shell.state.workspace, self.shell.state.tab());
+        if self.shell.synced != Some(at) {
+            self.shell.synced = Some(at);
+            if let Some(view) = self.table_shown() {
+                self.shell.lists = view;
+            }
+        }
+        // Publish ▸ Output is Print Book's choices, Publish ▸ Revisions the release.
+        match (self.shell.state.workspace, self.shell.state.tab()) {
+            (Workspace::Publish, Tab::Output) => self.shell.publish = PublishTab::PrintBook,
+            (Workspace::Publish, Tab::Revisions) => self.shell.publish = PublishTab::Release,
+            _ => {}
+        }
+        let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
+        self.shell.slots = Some(slots);
+        // Settings, over everything; it takes Esc before the shell's keys.
+        crate::settings::show(self, ui);
+        // The + Page picker takes its keys before the shell's.
+        self.new_page_frame(ui.ctx());
+        self.track_recent();
+        home::new_dialog(self, ui.ctx());
+        keys::function_keys(self, ui.ctx());
+        // With no project open only the title bar and Home show.
+        if !self.project_open() {
+            self.home_frame(ui, &slots);
+            self.shell.frame_ms = cadcraft_ui_egui::now_ms() - t0;
+            return;
+        }
+        // Home over the project: the workspace is drawn under it and takes no keys.
+        let home = self.shell.home.open;
+        if home {
+            let asking = self.shell.home.new.is_some() || self.shell.settings_open || self.files.dialog.is_some();
+            if !asking && crate::shell::keys::take_escape(ui.ctx()) {
+                self.shell.home.open = false;
+            }
+        } else {
+            self.shell.home.sample = None;
+            keys::handle(self, ui.ctx(), &slots);
+        }
+        self.refresh_panel();
+        self.sync_props();
+        self.track_pages();
+        self.track_visit();
+        let page_changed = self.panel.active != self.shell.decided_for;
+        self.shell.decided_for = self.panel.active;
+        self.page_decides_workspace(page_changed);
+
+        // CADCraft's interface stays behind the developer switch; ECAD owns the style.
+        let chrome = self.shell.state.cad_chrome;
+        self.cad.embedding = Embedding { chrome, idle_typing: chrome, canvas_menus: chrome, style: false };
+        // The intent line replaces the command line, at rest and while prompting.
+        self.cad.ui.show_command_line = chrome;
+
+        // The backdrop behind everything that floats (on a page the canvas covers it).
+        fill(ui, ui.max_rect(), ecad_widgets::SHELL.backdrop);
+        title_bar::show(self, ui, slots.title_bar);
+        ribbon::show(self, ui, slots.ribbon, slots.one_row);
+        // History's session groups and their Undo session.
+        self.history_agent_sync();
+        status_bar::show(self, ui, slots.status);
+        left::show(self, ui, &slots);
+        // Library and Publish's own views draw their own right column (no inspector rail).
+        let own_right = self.shell.state.own_right();
+        match self.shell.state.workspace {
+            _ if own_right && self.shell.state.agent_over && !self.shell.state.text_panel => {
+                crate::agent::panel::show(self, ui, slots.right);
+            }
+            Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
+            Workspace::Publish if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
+            _ => crate::inspector::show(self, ui, &slots),
+        }
+        drawer::show(self, ui, &slots);
+        compare::show(self, ui, &slots);
+        if let Some(r) = slots.tool_strip
+            && let Some(b) = self.library.builder.as_mut().filter(|_| self.shell.state.workspace == Workspace::Library)
+        {
+            crate::library::builder::strip(ui, r, b);
+        }
+        self.shell.frame_ms = cadcraft_ui_egui::now_ms() - t0;
+        self.main_view(ui, &slots);
+        self.take_props();
+        if home {
+            let under = Rect::from_min_max(egui::pos2(ui.max_rect().left(), slots.title_bar.bottom()), ui.max_rect().max);
+            home::show(self, ui.ctx(), under);
+        }
+    }
+
+    /// One frame with no project open: the title bar, the dotted backdrop and Home on it, with
+    /// CADCraft's frame laid out hidden (its input, dialogs and protective prompts run every frame).
+    fn home_frame(&mut self, ui: &mut egui::Ui, slots: &Slots) {
+        fill(ui, ui.max_rect(), ecad_widgets::SHELL.backdrop);
+        self.shell.page_rect = None;
+        in_rect(ui, slots.main, "ecad.shell.page", |ui| {
+            ui.set_invisible();
+            self.cad.ui_embedded(ui);
+        });
+        let under = Rect::from_min_max(egui::pos2(ui.max_rect().left(), slots.title_bar.bottom()), ui.max_rect().max);
+        crate::canvas::sheet::backdrop_dots(&ui.painter().with_clip_rect(under), under, under);
+        title_bar::show(self, ui, slots.title_bar);
+        home::show(self, ui.ctx(), under);
+    }
+
+    /// The main view (and the companion half): the page through CADCraft, or a hosted body.
+    fn main_view(&mut self, ui: &mut egui::Ui, slots: &Slots) {
+        let w = self.shell.state.workspace;
+        let page_rect = if w.shows_page(self.shell.state.tab()) && !self.shell.no_panel_page && !self.shell.no_drawing {
+            Some(slots.main)
+        } else if self.table_shown().is_some() {
+            slots.companion
+        } else {
+            None
+        };
+        self.shell.page_rect = page_rect;
+        // Read before CADCraft's drawing takes the keys: Esc, or a click on the page shown.
+        // A click on a bar or panel floating over the page is not a click on the page.
+        let ctx = ui.ctx().clone();
+        let (clicked, at) = ctx.input(|i| (i.pointer.primary_clicked(), i.pointer.interact_pos()));
+        let click = clicked
+            && self.cad.canvas.hover.is_none()
+            && at.is_some_and(|at| {
+                page_rect.is_some_and(|r| r.contains(at)) && ctx.layer_id_at(at).is_none_or(|l| l.order == egui::Order::Background)
+            });
+        let ring_input = (crate::shell::keys::escape_pressed(ui.ctx()), click);
+        // CADCraft's frame runs every frame (input, capture, its dialogs and protective prompts);
+        // when no page is shown its drawing is laid out hidden under the hosted view.
+        let rect = page_rect.unwrap_or(slots.main);
+        in_rect(ui, rect, "ecad.shell.page", |ui| {
+            if page_rect.is_none() {
+                ui.set_invisible();
+            }
+            self.cad.ui_embedded(ui);
+        });
+        crate::canvas::paint(self, ui, page_rect);
+        crate::agent::last_write::paint(self, ui, page_rect);
+        self.clear_goto_ring(ring_input);
+        // Right-click opens the wheel (no tool running); then the intent line.
+        self.wheel_frame(ui);
+        if let Some(h) = slots.handle {
+            self.split_handle(ui, h, slots);
+        }
+        if let Some(c) = slots.companion
+            && self.shell.state.workspace == Workspace::Draw
+        {
+            fill(ui, c, ecad_widgets::SHELL.bg);
+        }
+        let tab = self.shell.state.tab();
+        match self.shell.state.workspace {
+            _ if self.table_shown().is_some() => self.project_view(ui, slots.main),
+            Workspace::Library => self.library_view(ui, slots.main),
+            Workspace::Publish if tab == Tab::Revisions && self.project_open() => self.revisions_view(ui, slots.main),
+            Workspace::Publish => self.publish_main(ui, slots.main),
+            Workspace::Wiring if tab == Tab::Potentials && self.project_open() => self.potentials_view(ui, slots.main),
+            Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
+            Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
+            Workspace::Panels if tab == Tab::ThreeD && self.shell.no_drawing && self.project_open() => self.three_d_card(ui, slots.main),
+            w if !w.shows_page(tab) => crate::shell::empty::not_built(ui, slots.main, w, tab),
+            Workspace::Panels if self.shell.no_panel_page => crate::shell::empty::no_panel_page(ui, slots.main),
+            _ => {}
+        }
+    }
+
+    /// Whether a workspace shows the Device list now (the left panel's Devices tab then defers to it).
+    pub fn lists_shows_devices(&self) -> bool {
+        self.table_shown().is_some() && self.shell.lists == ListsView::Devices
+    }
+
+    /// Whether a workspace shows the Check list now (the drawer then defers to it).
+    pub fn lists_shows_checks(&self) -> bool {
+        self.table_shown().is_some() && self.shell.lists == ListsView::Checks
+    }
+
+    /// Whether `at` is over the page shown, with no window or popup above it there.
+    pub fn over_shown_page(&self, ctx: &egui::Context, at: egui::Pos2) -> bool {
+        self.shell.page_rect.is_some_and(|r| r.contains(at)) && ctx.layer_id_at(at).is_none_or(|l| l.order == egui::Order::Background)
+    }
+
+    /// Fit the page shown with its frame and title block visible and a 24 px margin;
+    /// a page without a frame fits its drawing.
+    pub fn fit_sheet(&mut self) -> bool {
+        let Some(rect) = self.shell.slots.map(|s| s.clear()) else { return false };
+        self.fit_sheet_in(rect)
+    }
+
+    /// [`App::fit_sheet`] in `rect`.
+    pub fn fit_sheet_in(&mut self, rect: Rect) -> bool {
+        let Ok(d) = self.cad.session.doc() else { return false };
+        let mut b = ecad_engine::cad::Bounds2::default();
+        for e in d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER) {
+            b = b.union(&ecad_engine::cad::entity_bounds(d, e, 0));
+        }
+        if b.is_empty() {
+            return self.zoom_to_drawing();
+        }
+        self.fit_bounds(b, rect)
+    }
+
+    /// Fit `b` (drawing units) in `rect` with [`FIT_MARGIN`] px all round.
+    pub fn fit_bounds(&mut self, b: ecad_engine::cad::Bounds2, rect: Rect) -> bool {
+        let (bw, bh) = (b.max.x - b.min.x, b.max.y - b.min.y);
+        let (w, h) = (f64::from(rect.width() - 2.0 * FIT_MARGIN), f64::from(rect.height() - 2.0 * FIT_MARGIN));
+        if !(bw > 0.0 && bh > 0.0 && w > 0.0 && h > 0.0) {
+            return false;
+        }
+        let scale = (w / bw).min(h / bh);
+        // The view spans the whole canvas, which on a page runs under the floating ribbon: the sheet is
+        // centred in `rect`, the part left clear.
+        let canvas = self.cad.canvas.rect.filter(|c| c.contains_rect(rect)).unwrap_or(rect);
+        let (dx, dy) = (f64::from(canvas.center().x - rect.center().x) / scale, f64::from(rect.center().y - canvas.center().y) / scale);
+        let Ok(st) = self.cad.session.state_mut() else { return false };
+        let mut view = st.view();
+        view.center = ecad_engine::cad::Vec2::new((b.min.x + b.max.x) / 2.0 + dx, (b.min.y + b.max.y) / 2.0 + dy);
+        view.height = f64::from(canvas.height()) / scale;
+        view.height.is_finite() && st.set_view(view)
+    }
+
+    /// The companion split's handle: drag to resize, double-click for the default.
+    fn split_handle(&mut self, ui: &mut egui::Ui, h: Rect, slots: &Slots) {
+        let r = ui.interact(h, egui::Id::unique("ecad.shell.split"), egui::Sense::click_and_drag());
+        fill(ui, h, if r.hovered() || r.dragged() { ecad_widgets::SHELL.line_strong } else { ecad_widgets::SHELL.line });
+        if r.hovered() || r.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+        let Some(c) = &mut self.shell.state.companion else { return };
+        if r.double_clicked() {
+            c.ratio = state::COMPANION_RATIO;
+        } else if r.dragged()
+            && let Some(p) = r.interact_pointer_pos()
+            && let Some(comp) = slots.companion
+        {
+            let room = (comp.right() - slots.main.left() - layout::SPLIT_HANDLE).max(1.0);
+            c.ratio = ((p.x - slots.main.left()) / room).clamp(0.0, 1.0);
+        }
+    }
+
+    /// Where the hosted windows go this frame, and which are drawn at all: Reports in Lists (or
+    /// as Draw's companion), symbol search in Library (floating elsewhere), Release or Print Book
+    /// in Publish.
+    pub(crate) fn host_windows(&mut self) {
+        let Some(slots) = self.shell.slots else { return };
+        let w = self.shell.state.workspace;
+        // Reports and Print Book closed (Cancel) are opened again while their workspace shows;
+        // Release only when Publish is entered or asked for (it closes after releasing).
+        let table = self.table_shown().is_some();
+        match w {
+            _ if table && self.project_open() => self.open_reports(),
+            Workspace::Publish if self.project_open() && self.dialogs.print_book.is_none() => self.open_print_book(None),
+            _ => {}
+        }
+        // Project ▸ Reports hosts the window as its preview.
+        let preview = table && self.shell.lists == ListsView::Reports;
+        let reports = match w {
+            // The Parts list is drawn as a table of the workspace's own ([`crate::reports::list::show`]).
+            _ if preview => None,
+            Workspace::Draw => slots.companion,
+            _ => None,
+        };
+        if let Some(r) = &mut self.dialogs.reports {
+            r.host = reports;
+            r.hidden = reports.is_none();
+            r.preview = preview;
+        }
+        // The Library shows its own browser; the search (Ctrl+K) floats everywhere.
+        self.search.host = None;
+        if w != Workspace::Library && std::mem::take(&mut self.shell.search_from_library) {
+            self.search.open = false;
+        }
+        // Release floats over Publish; Print Book's dialog is never drawn, Publish's
+        // own view sets its choices ([`crate::publish`]).
+        if let Some(d) = &mut self.dialogs.release {
+            d.host = None;
+            d.hidden = w != Workspace::Publish;
+        }
+        if let Some(d) = &mut self.dialogs.print_book {
+            d.host = None;
+            d.hidden = true;
+        }
+    }
+
+    /// The dots on pages changed while another page was shown (Pages): from the
+    /// change feed, only when its count moved; the Pages rows are not rebuilt for it.
+    fn track_pages(&mut self) {
+        let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
+            self.panel.changed.clear();
+            self.shell.seen = None;
+            return;
+        };
+        let serial = self.seen.project_serial;
+        let seen = self.shell.seen;
+        let r = p.read(&mut self.cad.session, |p, _| {
+            let now = p.change_count();
+            match seen {
+                Some((s, n)) if s == serial && n == now => None,
+                Some((s, n)) if s == serial => Some((now, p.changes_since(n), p.active_page())),
+                _ => Some((now, Some(BTreeSet::new()), p.active_page())),
+            }
+        });
+        let Ok(Some((now, touched, active))) = r else { return };
+        if seen.is_some_and(|(s, _)| s != serial) || seen.is_none() {
+            self.panel.changed.clear();
+        }
+        // A rolled-over feed marks nothing: what changed is no longer known page by page.
+        for page in touched.unwrap_or_default() {
+            if Some(page) != active {
+                self.panel.changed.insert(page);
+            }
+        }
+        self.shell.counters.dots += 1;
+        self.shell.seen = Some((serial, now));
+    }
+
+    /// Note the page and workspace shown for Back, clear the shown page's dot and keep each
+    /// page's view (zoom and centre) for the project.
+    fn track_visit(&mut self) {
+        let page = self.panel.active;
+        if let Some(pg) = page {
+            self.panel.changed.remove(&pg);
+        }
+        let now = Visit { workspace: self.shell.state.workspace, page };
+        if self.shell.last_visit != Some(now) {
+            if let Some(prev) = self.shell.last_visit
+                && self.shell.back.last() != Some(&prev)
+            {
+                self.shell.back.push(prev);
+                if self.shell.back.len() > 64 {
+                    self.shell.back.remove(0);
+                }
+            }
+            self.shell.last_visit = Some(now);
+        }
+        self.sync_page_view(page);
+    }
+
+    /// Go back (or forward) one visit.
+    pub fn go_back(&mut self, forward: bool) {
+        let (from, to) = if forward { (&mut self.shell.forward, &mut self.shell.back) } else { (&mut self.shell.back, &mut self.shell.forward) };
+        let Some(v) = from.pop() else { return };
+        if let Some(cur) = self.shell.last_visit {
+            to.push(cur);
+        }
+        // The visit we go to is not pushed again.
+        self.shell.last_visit = Some(v);
+        self.shell.state.workspace = v.workspace;
+        self.enter_workspace();
+        if let Some(pg) = v.page
+            && self.panel.active != Some(pg)
+        {
+            self.shell.restore_view = true;
+            let _ = self.show_page(pg);
+        }
+    }
+
+    /// Show the page before or after the shown one in page order (PgUp, PgDn).
+    pub fn step_page(&mut self, next: bool) {
+        let rows = self.panel.rows();
+        let at = self.panel.active.and_then(|a| rows.iter().position(|r| r.id == a));
+        let to = match at {
+            Some(i) if next => rows.get(i + 1),
+            Some(i) => i.checked_sub(1).and_then(|j| rows.get(j)),
+            None => rows.first(),
+        };
+        if let Some(pg) = to.map(|r| r.id) {
+            self.shell.restore_view = true;
+            let _ = self.show_page(pg);
+        }
+    }
+
+    /// Keep the page views: the shown page's view is recorded every frame it
+    /// changes; a page shown again (or a project opened again) gets its view back.
+    fn sync_page_view(&mut self, page: Option<PageId>) {
+        let Some(pid) = self.project_key() else {
+            self.shell.view_of = None;
+            return;
+        };
+        let changed = self.shell.view_of.as_ref() != Some(&(pid.clone(), page));
+        // Taken every frame: it asks for the page change it came with (or none).
+        let restore = std::mem::take(&mut self.shell.restore_view);
+        if changed {
+            let opened = self.shell.view_of.as_ref().is_none_or(|(p, _)| *p != pid);
+            // The workspace is not restored: a project always opens on Draw.
+            if opened {
+                self.shell.views.open(&pid);
+            }
+            // Only a plain page switch, or the project opened again, restores the stored view: a
+            // go-to (a check, a device, a Terminals row's place, a reference) keeps the view it set.
+            if (restore || opened)
+                && let Some(v) = page.and_then(|pg| self.shell.views.projects.get(&pid).and_then(|p| p.pages.get(&pg.hex())).copied())
+                && let Ok(st) = self.cad.session.state_mut()
+            {
+                let mut view = st.view();
+                view.center = ecad_engine::cad::Vec2::new(v.cx, v.cy);
+                view.height = v.height;
+                let _ = st.set_view(view);
+            }
+            self.shell.view_of = Some((pid.clone(), page));
+        }
+        let Some(pg) = page else { return };
+        let Ok(st) = self.cad.session.state() else { return };
+        let v = st.view();
+        let now = state::PageView { cx: v.center.x, cy: v.center.y, height: v.height };
+        let entry = self.shell.views.projects.entry(pid).or_default();
+        if now.usable() && entry.pages.get(&pg.hex()) != Some(&now) {
+            entry.pages.insert(pg.hex(), now);
+        }
+        entry.last_page = Some(pg.hex());
+    }
+
+    /// The open project's stable ID, as the views key.
+    fn project_key(&mut self) -> Option<String> {
+        let p = self.project.clone().filter(|p| p.is_attached(&self.cad.session))?;
+        p.read(&mut self.cad.session, |p, _| p.id.hex()).ok()
+    }
+}

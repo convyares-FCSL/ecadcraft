@@ -1,0 +1,680 @@
+//! The Rating section of Project ▸ Wires and Cables: the basis, the factors with where each came from, what the
+//! conductor carries
+//! against its protective device, and for a cable its volt drop. It reads one kept result
+//! ([`ecad_electrical::circuits::circuit::Rating`], copied by the tab's view) and writes through `rating`.
+//!
+//! **Update map.** Nothing of its own: it shows the result the view holds this frame.
+
+use crate::AppError;
+use ecad_electrical::circuits::circuit::Rating;
+use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
+use ecad_electrical::circuits::{self, RatedSubject};
+use ecad_electrical::commands::input::{Said, TextOrNumber};
+use ecad_electrical::devices::ratings::dataset;
+use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
+use ecad_model::Word;
+use ecad_model::objects::wire::Basis;
+use ecad_model::registry::Level;
+use ecad_text_macros::tr;
+use ecad_widgets::prim::{self, Tone};
+use ecad_widgets::tokens::{line, space, ui_type};
+use eframe::egui::{self, Stroke, pos2, vec2};
+
+/// Element names.
+pub(crate) const SECTION: &str = "ecad.project.detail.rating";
+
+/// What the section shows.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Panel {
+    pub rating: Rating,
+    /// The methods the project's rating table has rows for (all IEC names when none).
+    pub methods: Vec<&'static str>,
+    pub writable: bool,
+}
+
+/// One row: label, value, note, the note's tone, a tooltip, and the `rating` key it edits.
+struct Row {
+    label: &'static str,
+    value: String,
+    note: String,
+    tone: Option<Tone>,
+    tip: String,
+    edit: Option<&'static str>,
+    strong: bool,
+    /// The location a panel temperature is written to.
+    loc: Option<String>,
+}
+
+fn row(label: &'static str, value: impl Into<String>, note: impl Into<String>) -> Row {
+    Row { label, value: value.into(), note: note.into(), tone: None, tip: String::new(), edit: None, strong: false, loc: None }
+}
+
+/// A write the Rating section asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RatingWrite {
+    /// A `rating` call.
+    Rating(Box<RatingParams>),
+    /// The project's panel temperature, when the wire has no location.
+    Default(Box<SetdefaultParams>),
+}
+
+/// A typed value as a rating key's value: text, or null when cleared.
+fn value_of(t: &str, clear: bool) -> Option<TextOrNumber> {
+    (!clear).then(|| TextOrNumber::Text(t.to_string()))
+}
+
+fn factor<'a>(r: &'a Rating, name: &str) -> Option<&'a circuits::circuit::Factor> {
+    r.factors.iter().find(|f| f.name == name)
+}
+
+fn rows(r: &Rating) -> Vec<Row> {
+    let cable = matches!(r.subject, RatedSubject::Cable(_));
+    let mut v = Vec::new();
+    let temp_row = |v: &mut Vec<Row>, name: &'static str, label: &'static str| {
+        if let Some(f) = factor(r, name) {
+            let mut x = row(label, format!("\u{d7} {}", circuits::circuit::fmt_factor(f.factor)), f.input.clone());
+            x.tip = format!("{} \u{b7} {}", f.input, f.from.words());
+            if cable {
+                x.edit = Some("ambient");
+            } else {
+                // The panel temperature is set here, on the wire's location (else the
+                // project default).
+                x.edit = Some("panel");
+                x.loc = match &f.from {
+                    circuits::circuit::FactorSource::Location(l) => Some(l.clone()),
+                    _ => r.locations.first().cloned(),
+                };
+            }
+            if f.from.is_computed() {
+                x.note = tr!("wires.rating.input_computed", input = f.input.to_string());
+            }
+            v.push(x);
+        }
+    };
+    let group_row = |v: &mut Vec<Row>| {
+        let (name, label, key) =
+            if cable { ("grouping", tr!("wires.rating.grouping"), "grouped") } else { ("bundling", tr!("wires.rating.bundled"), "bundling") };
+        if let Some(f) = factor(r, name) {
+            let mut x = row(label, format!("\u{d7} {}", circuits::circuit::fmt_factor(f.factor)), f.input.clone());
+            match &f.from {
+                circuits::circuit::FactorSource::NotSet => {
+                    x.note = f.from.words();
+                    x.tone = Some(Tone::Warning);
+                }
+                circuits::circuit::FactorSource::SetHere => {
+                    if f.is_plain_number() {
+                        x.note = f.from.words();
+                    }
+                }
+                from => x.note = format!("{} \u{b7} {}", f.input, from.words()),
+            }
+            x.tip = f.from.words();
+            x.edit = Some(key);
+            v.push(x);
+        } else if cable {
+            let mut x = row(label, "\u{d7} 1.00", tr!("wires.rating.n1_circuit"));
+            x.edit = Some(key);
+            v.push(x);
+        }
+    };
+    match r.basis {
+        Basis::Datasheet => {
+            if let Some((a, at)) = r.rated {
+                v.push(row(
+                    tr!("wires.rating.rated"),
+                    dataset::amps_text(a),
+                    tr!("wires.rating.at_at", at = (dataset::celsius_text(at)).to_string()),
+                ));
+                temp_row(
+                    &mut v,
+                    if cable { "ambient" } else { "panel" },
+                    if cable { tr!("wires.rating.ambient") } else { tr!("wires.rating.panel") },
+                );
+                group_row(&mut v);
+            }
+        }
+        Basis::Table => {
+            if let Some((a, size, method)) = r.table_value {
+                let name = r.table.as_ref().map(|(n, _)| n.clone()).unwrap_or_default();
+                let mut x = row(
+                    tr!("title_blocks.inspector.table"),
+                    dataset::amps_text(a),
+                    format!("{} \u{b7} {method} \u{b7} {name}", dataset::area_text(size)),
+                );
+                x.tip = r
+                    .table
+                    .as_ref()
+                    .map(|(n, src)| {
+                        tr!(
+                            "wires.rating.rating_table_n_source_src",
+                            n = n.to_string(),
+                            src = (if src.is_empty() { tr!("wires.rating.not_given") } else { src }).to_string()
+                        )
+                    })
+                    .unwrap_or_default();
+                if !cable {
+                    x.tip.push_str(tr!("wires.rating.iec_b1_a_panel_datasheet_usually"));
+                }
+                v.push(x);
+                temp_row(
+                    &mut v,
+                    if cable { "ambient" } else { "panel" },
+                    if cable { tr!("wires.rating.ambient") } else { tr!("wires.rating.panel") },
+                );
+                group_row(&mut v);
+            }
+        }
+        Basis::Manual => {
+            let mut x =
+                row(tr!("wires.rating.carries"), r.iz.map(dataset::amps_text).unwrap_or_else(|| "\u{2014}".into()), tr!("wires.rating.set_by_hand"));
+            x.edit = Some("manual");
+            v.push(x);
+        }
+    }
+    v
+}
+
+fn carries(r: &Rating) -> Row {
+    let iz =
+        r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))).unwrap_or_else(|| "\u{2014}".into());
+    let mut x = row(tr!("wires.rating.carries"), iz, tr!("wires.rating.no_protective_device"));
+    x.strong = true;
+    if let Some(d) = &r.device {
+        match (d.amps, r.iz) {
+            (Some(a), Some(iz)) => {
+                let ok = iz >= a;
+                x.note = format!("{} {} A {}", d.tag, dataset::fmt_num(a), if ok { "\u{2713}" } else { "\u{2717}" });
+                x.tone = Some(if ok { Tone::Ok } else { Tone::Error });
+                x.tip = tr!("wires.rating.tag_how_ib_in_iz_for", tag = d.tag.to_string(), how = d.how.word().to_string());
+            }
+            (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = d.tag.to_string()),
+            (Some(a), None) => x.note = format!("{} {} A", d.tag, dataset::fmt_num(a)),
+        }
+    }
+    x
+}
+
+fn after(r: &Rating) -> Vec<Row> {
+    let mut v = Vec::new();
+    if let Some(vd) = &r.voltdrop {
+        let mut x = row(tr!("settings.potentials.supply"), vd.supply.clone(), vd.supply_from.words());
+        x.tip = tr!("wires.rating.the_cable_s_own_voltage_and").to_string();
+        v.push(x);
+        let ok = vd.percent <= vd.limit;
+        let mut x = row(
+            tr!("wires.rating.volt_drop"),
+            format!("{} %", circuits::circuit::fmt_percent(vd.percent)),
+            format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" }),
+        );
+        x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
+        x.tip = tr!("wires.rating.at_amps_a_why_this_cable", amps = (dataset::fmt_num(vd.amps)).to_string(), why = vd.why.to_string());
+        x.edit = Some("vd_limit");
+        v.push(x);
+    }
+    let cable = matches!(r.subject, RatedSubject::Cable(_));
+    if let Some(l) = r.load {
+        let mut x = row(
+            tr!("wires.rating.load"),
+            dataset::amps_text(l.amps),
+            if l.from == circuits::load::LoadFrom::Typed { "typed" } else { tr!("wires.rating.from_power") },
+        );
+        x.edit = Some("load");
+        v.push(x);
+    } else if cable {
+        let mut x = row(tr!("wires.rating.load"), "\u{2014}", tr!("wires.rating.not_set"));
+        x.edit = Some("load");
+        v.push(x);
+    }
+    v
+}
+
+/// The basis words of the segment ("Table" on cables too).
+const BASIS_WORDS: [&str; 3] = ["Datasheet", "Table", "Manual"];
+
+/// Draw the section's body. Returns the `rating` calls asked for.
+pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
+    let s = ecad_widgets::SHELL;
+    let r = &p.rating;
+    let cable = matches!(r.subject, RatedSubject::Cable(_));
+    let id = r.subject;
+    let mut out = Vec::new();
+    // Basis.
+    let mut basis = match r.basis {
+        Basis::Datasheet => 0,
+        Basis::Table => 1,
+        Basis::Manual => 2,
+    };
+    let was = basis;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        label_w(ui, tr!("wires.rating.basis"), BASIS_LABEL_W);
+        prim::Segmented::new(&mut basis, &BASIS_WORDS)
+            .read_only(!p.writable)
+            .name("ecad.project.detail.rating.basis")
+            .hover_text(if p.writable { "" } else { tr!("wires.rating.this_project_is_read_only_here") })
+            .show(ui);
+    });
+    if basis != was {
+        let word = [Basis::Datasheet, Basis::Table, Basis::Manual].get(basis).map_or("datasheet", |b| b.word());
+        let mut call = RatingParams::of(id);
+        call.basis = Some(Some(TextOrNumber::Text(word.to_string())));
+        out.push(RatingWrite::Rating(Box::new(call)));
+    }
+    // Method (cables).
+    if cable && r.basis == Basis::Table {
+        let current = r.table_value.map(|t| t.2).unwrap_or("E");
+        let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", dataset::method_words(m))).collect();
+        let options: Vec<&str> = words.iter().map(String::as_str).collect();
+        let mut chosen = p.methods.iter().position(|m| *m == current).unwrap_or(usize::MAX);
+        ecad_widgets::control::row(ui, tr!("wires.rating.method"), |ui| {
+            if ecad_widgets::control::Select::new(&mut chosen, &options, "ecad.project.detail.rating.method")
+                .read_only(!p.writable)
+                .show(ui)
+                .changed()
+                && let Some(m) = p.methods.get(chosen).filter(|m| **m != current)
+            {
+                let mut call = RatingParams::of(id);
+                call.method = Some(Some(TextOrNumber::Text(m.to_string())));
+                out.push(RatingWrite::Rating(Box::new(call)));
+            }
+        });
+    }
+    let body = rows(r);
+    if body.is_empty() {
+        let msg = match r.basis {
+            Basis::Table if r.table.is_none() => {
+                tr!("wires.rating.no_rating_table_chosen_choose_one")
+            }
+            _ if cable => tr!("wires.rating.no_rating_data_set_rated_in"),
+            _ => tr!("wires.rating.no_rating_data_set_rated_in_2"),
+        };
+        ui.add(egui::Label::new(egui::RichText::new(msg).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_3))).wrap());
+    }
+    for x in &body {
+        if let Some(call) = value_row(ui, x, id, p.writable) {
+            out.push(call);
+        }
+    }
+    // A rule, then what it carries against its device.
+    let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width(), space::S), egui::Sense::hover());
+    ui.painter().hline(rr.x_range(), rr.center().y, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    let _ = value_row(ui, &carries(r), id, p.writable);
+    for x in after(r) {
+        if let Some(call) = value_row(ui, &x, id, p.writable) {
+            out.push(call);
+        }
+    }
+    out
+}
+
+impl crate::shell::app::App {
+    /// Run a write the Rating section asked for; a refusal is said on the command line.
+    pub(crate) fn rating_write(&mut self, w: RatingWrite) {
+        let _ = match w {
+            RatingWrite::Rating(p) => self.call::<ecad_electrical::circuits::commands::Rating>(*p).map(|_| ()),
+            RatingWrite::Default(p) => self.call::<Setdefault>(*p).map(|_| ()),
+        };
+    }
+
+    /// Act on a rating row's fix.
+    pub(crate) fn rating_fix(&mut self, f: ecad_electrical::checks::Fix) {
+        use ecad_electrical::checks::Fix;
+        match f {
+            Fix::ShowRating(s) => self.show_rating(s),
+            Fix::UseSize(c, size) => {
+                let _ = self.call::<ecad_electrical::properties::commands::Setprop>(ecad_electrical::properties::commands::SetpropParams::wire(
+                    c,
+                    "size",
+                    Some(dataset::fmt_num(size)),
+                ));
+            }
+            Fix::PickCableType(..) => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
+            Fix::SetBasis(s, b) => {
+                let mut call = RatingParams::of(s);
+                call.basis = Some(Some(TextOrNumber::Text(b.word().to_string())));
+                self.rating_write(RatingWrite::Rating(Box::new(call)));
+            }
+            Fix::ClearProtectedBy(s) => {
+                let mut call = RatingParams::of(s);
+                call.protected_by = Some(None);
+                self.rating_write(RatingWrite::Rating(Box::new(call)));
+            }
+            Fix::ChooseRatingTable => {
+                self.open_settings(crate::settings::Section::Standards);
+                self.settings.standards.focus_key("rating.table");
+            }
+            Fix::ShowRatedWires => self.show_list(crate::shell::ListsView::Wires),
+            _ => {}
+        }
+    }
+
+    /// Select subject `s` in Project ▸ Wires or Cables (its Rating section is open by default).
+    pub(crate) fn show_rating(&mut self, s: RatedSubject) {
+        self.show_list(match s {
+            RatedSubject::Wire(_) => crate::shell::ListsView::Wires,
+            RatedSubject::Cable(_) => crate::shell::ListsView::Cables,
+        });
+        if let Some(r) = &mut self.dialogs.reports {
+            match s {
+                RatedSubject::Wire(c) => {
+                    if let Some(k) = r.wires.source.ids.iter().position(|x| *x == c) {
+                        r.wires.table.selection.set([k]);
+                        r.wires.table.reveal(&[k]);
+                    }
+                }
+                RatedSubject::Cable(c) => {
+                    if let Some(k) = r.cables.ids.iter().position(|x| *x == c) {
+                        r.cables.table.selection.set([k]);
+                        r.cables.table.reveal(&[k]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Standards ▸ Rating tables: the licensing line, then the focused table's
+/// source and rows (editable), Import CSV… and Export CSV; with no table focused, New. Standards ▸
+/// Cable types with nothing focused: New. Returns whether it drew the detail (else the shared
+/// style detail is drawn).
+pub(crate) fn catalogue_ui(
+    t: &mut crate::shell::app::App, ui: &mut egui::Ui, writable: bool, word: ecad_model::StyleCatalogue, focus: Option<ecad_model::StyleRef>,
+) -> bool {
+    use ecad_electrical::styles::ratingtable;
+    let s = ecad_widgets::SHELL;
+    if matches!(word, ecad_model::StyleCatalogue::RatingTable | ecad_model::StyleCatalogue::HeatTransfer) {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(tr!("wires.rating.enter_only_values_you_are_licensed"))
+                    .size(ui_type::SMALL.size)
+                    .color(ecad_widgets::color(s.text_3)),
+            )
+            .wrap(),
+        );
+        ui.add_space(space::S);
+    }
+    let new_id = egui::Id::unique(("ecad.standards.new", word));
+    let msg_id = egui::Id::unique(("ecad.standards.message", word));
+    let mut msg: Option<String> = ui.data(|d| d.get_temp(msg_id));
+    let Some(id) = focus else {
+        let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
+        let one = match word {
+            ecad_model::StyleCatalogue::RatingTable => tr!("wires.rating.rating_table"),
+            ecad_model::StyleCatalogue::HeatTransfer => tr!("wires.rating.heat_transfer_entry"),
+            _ => tr!("wires.rating.cable_type"),
+        };
+        ui.label(
+            egui::RichText::new(tr!("wires.rating.choose_a_one_or_make_one", one = one.to_string()))
+                .size(ui_type::SMALL.size)
+                .color(ecad_widgets::color(s.text_2)),
+        );
+        ui.horizontal(|ui| {
+            ecad_widgets::control::TextEntry::new(&mut name, tr!("history.panel.name"))
+                .placeholder(tr!("history.panel.name"))
+                .read_only(!writable)
+                .width(180.0)
+                .show(ui);
+            let new = tr!("wires.rating.new_one", one = one.to_string());
+            let button = if writable && !name.trim().is_empty() {
+                prim::Button::new(&new).small()
+            } else {
+                prim::Button::new(&new).small().disabled(tr!("wires.rating.give_it_a_name"))
+            };
+            if ui.add(button).clicked() {
+                let r = if word == ecad_model::StyleCatalogue::RatingTable {
+                    table_write(
+                        t,
+                        RatingtableParams {
+                            name: Some(name.trim().to_string()),
+                            csv: Some(tr!("wires.rating.rows_kind_method_insulation").into()),
+                            ..RatingtableParams::default()
+                        },
+                    )
+                } else {
+                    let p = ecad_electrical::styles::commands::styles::SetstyleParams {
+                        catalogue: word,
+                        id: None,
+                        name: Some(name.trim().to_string()),
+                        new: Some(true),
+                        copy_of: None,
+                        rename: None,
+                        fields: None,
+                        layer: None,
+                    };
+                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| ()).map_err(AppError::from)
+                };
+                msg = r.err().map(|e| e.to_string());
+                name.clear();
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(new_id, name));
+        show_msg(ui, msg_id, msg);
+        return true;
+    };
+    if word != ecad_model::StyleCatalogue::RatingTable {
+        return false;
+    }
+    // The rows are user data of up to 256 KiB: read and parsed once per change, not per frame.
+    let cache_id = egui::Id::unique(("ecad.standards.ratingtable.read", id.text()));
+    let count = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| p.change_count()).ok()).unwrap_or(0);
+    let cached: Option<(u64, std::sync::Arc<ratingtable::Table>)> = ui.data(|d| d.get_temp(cache_id));
+    let table = match cached.filter(|(n, _)| *n == count) {
+        Some((_, t)) => t,
+        None => {
+            let read = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| ratingtable::read(p.ledger.document(), &id)).ok());
+            let Some(table) = read else { return true };
+            let table = std::sync::Arc::new(table);
+            ui.data_mut(|d| d.insert_temp(cache_id, (count, table.clone())));
+            table
+        }
+    };
+    ui.label(egui::RichText::new(&table.name).size(ui_type::BODY_EMPHASIS.size).color(ecad_widgets::color(s.text)));
+    ui.label(
+        egui::RichText::new(tr!(
+            "wires.rating.count_source_source",
+            count = tr!("wires.rating.n_row", n = table.data.rows.len() as u64),
+            source = (if table.source.is_empty() { tr!("wires.rating.not_given") } else { table.source.as_str() }).to_string()
+        ))
+        .size(ui_type::SMALL.size)
+        .color(ecad_widgets::color(s.text_2)),
+    );
+    if let Some(odd) = table.data.odd() {
+        ui.label(egui::RichText::new(odd).size(ui_type::SMALL.size).color(ecad_widgets::color(s.warning)));
+    }
+    ui.add_space(space::S);
+    // The rows, as CSV, editable (Apply writes them; a bad row refuses the whole text).
+    let rows_id = egui::Id::unique(("ecad.standards.ratingtable.rows", id.text()));
+    // Shared, not copied each frame: the text may be 256 KiB.
+    type Buf = std::sync::Arc<std::sync::Mutex<String>>;
+    let buf: Buf = match ui.data(|d| d.get_temp::<Buf>(rows_id)) {
+        Some(b) => b,
+        None => {
+            let b: Buf = std::sync::Arc::new(std::sync::Mutex::new(dataset::to_csv(&table.data)));
+            ui.data_mut(|d| d.insert_temp(rows_id, b.clone()));
+            b
+        }
+    };
+    if let Ok(mut g) = buf.lock() {
+        ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextArea::new(&mut g, "ecad.standards.ratingtable.rows").rows(12).show(ui));
+    }
+    let path_id = egui::Id::unique(("ecad.standards.ratingtable.path", id.text()));
+    let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
+    ui.horizontal(|ui| {
+        let apply = if writable {
+            prim::Button::new(tr!("wires.rating.apply_rows")).small()
+        } else {
+            prim::Button::new(tr!("wires.rating.apply_rows")).small().disabled(tr!("wires.rating.this_project_is_read_only_here"))
+        };
+        if ui.add(apply).clicked() {
+            let text = buf.lock().map(|g| g.clone()).unwrap_or_default();
+            msg = (table_write(t, RatingtableParams { name: Some(table.name.clone()), csv: Some(text), ..RatingtableParams::default() }).err())
+                .map(|e| e.to_string());
+            ui.data_mut(|d| d.remove::<Buf>(rows_id));
+        }
+    });
+    ui.horizontal(|ui| {
+        ecad_widgets::control::TextEntry::new(&mut path, tr!("wires.rating.csv_file_path"))
+            .placeholder(tr!("wires.rating.csv_file_path"))
+            .width(200.0)
+            .show(ui);
+        let has = !path.trim().is_empty();
+        let import = if writable && has {
+            prim::Button::new(tr!("wires.rating.import_csv")).small()
+        } else {
+            prim::Button::new(tr!("wires.rating.import_csv")).small().disabled(tr!("wires.rating.give_a_csv_file_path"))
+        };
+        if ui.add(import).clicked() {
+            msg = (table_write(
+                t,
+                RatingtableParams { import: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
+            )
+            .err())
+            .map(|e| e.to_string());
+            ui.data_mut(|d| d.remove::<Buf>(rows_id));
+        }
+        let export = if has {
+            prim::Button::new(tr!("wires.rating.export_csv")).small()
+        } else {
+            prim::Button::new(tr!("wires.rating.export_csv")).small().disabled(tr!("wires.rating.give_a_csv_file_path"))
+        };
+        if ui.add(export).clicked() {
+            msg = (table_write(
+                t,
+                RatingtableParams { export: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
+            )
+            .err())
+            .map(|e| e.to_string());
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(path_id, path));
+    show_msg(ui, msg_id, msg);
+    true
+}
+
+/// Run `ratingtable`; a refusal comes back in words.
+fn table_write(t: &mut crate::shell::app::App, p: RatingtableParams) -> Result<(), AppError> {
+    t.call::<ecad_electrical::circuits::commands::Ratingtable>(p).map(|_| ()).map_err(AppError::from)
+}
+
+fn show_msg(ui: &mut egui::Ui, id: egui::Id, msg: Option<String>) {
+    match msg {
+        Some(m) => {
+            ui.add(egui::Label::new(egui::RichText::new(&m).size(ui_type::SMALL.size).color(ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
+            ui.data_mut(|d| d.insert_temp(id, m));
+        }
+        None => ui.data_mut(|d| d.remove::<String>(id)),
+    }
+}
+
+const LABEL_W: f32 = 96.0;
+const VALUE_W: f32 = 84.0;
+
+/// The Basis row's label is narrower, so the three-word segment fits the panel.
+const BASIS_LABEL_W: f32 = 64.0;
+
+fn label_w(ui: &mut egui::Ui, text: &str, w: f32) {
+    let s = ecad_widgets::SHELL;
+    let (rect, _) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
+    ui.painter().text(
+        pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL),
+        ecad_widgets::color(s.text_2),
+    );
+}
+
+fn tone_colour(t: Tone) -> ecad_model::palette::Color {
+    let s = ecad_widgets::SHELL;
+    match t {
+        Tone::Ok => s.ok,
+        Tone::Error => s.error,
+        Tone::Warning => s.warning,
+        _ => s.text_3,
+    }
+}
+
+/// One value row; an editable row's note is an input (Enter applies). Returns a `rating` call.
+fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Option<RatingWrite> {
+    let s = ecad_widgets::SHELL;
+    let h = ecad_widgets::tokens::size::CONTROL;
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
+    let small = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
+    let body = ecad_widgets::fonts::font(ui.ctx(), if x.strong { ui_type::BODY_EMPHASIS } else { ui_type::BODY });
+    let p = ui.painter();
+    let label_font = if x.strong { ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS) } else { small.clone() };
+    p.text(
+        pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        x.label,
+        label_font,
+        ecad_widgets::color(if x.strong { s.text } else { s.text_2 }),
+    );
+    p.text(pos2(rect.left() + LABEL_W, rect.center().y), egui::Align2::LEFT_CENTER, &x.value, body, ecad_widgets::color(s.text));
+    let note_x = rect.left() + LABEL_W + VALUE_W;
+    let name = format!("{SECTION}.{}", x.label.to_ascii_lowercase().replace(' ', "_"));
+    let info = format!("{}: {} {}", x.label, x.value, x.note);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &info));
+    let _ = name;
+    let mut call = None;
+    match x.edit.filter(|_| writable) {
+        Some(key) => {
+            // An editable value: the shared entry box.
+            let note_rect = egui::Rect::from_min_max(pos2(note_x, rect.top()), rect.max);
+            let buf_id = egui::Id::unique(("ecad.rating.edit", id, key));
+            let mut text = ui.data(|d| d.get_temp::<String>(buf_id)).unwrap_or_else(|| x.note.clone());
+            let edit_name = format!("{SECTION}.{key}");
+            let edit = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(note_rect), |ui| {
+                    ecad_widgets::control::TextEntry::new(&mut text, &edit_name).id(buf_id.with("entry")).width(note_rect.width()).show(ui)
+                })
+                .inner;
+            if edit.changed() {
+                ui.data_mut(|d| d.insert_temp(buf_id, text.clone()));
+            }
+            if edit.lost_focus() {
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && text.trim() != x.note.trim() {
+                    let t = text.trim();
+                    let clear = t.is_empty() || t == "\u{2014}" || t == "not set";
+                    let v = value_of(t, clear);
+                    let ambient = ecad_electrical::devices::ratings::parse::ambient(t);
+                    let panel = |value: Option<TextOrNumber>, reset: Option<bool>| SetdefaultParams {
+                        key: "rating.panel_temperature".into(),
+                        level: Some(Said(Level::Project)),
+                        value,
+                        reset,
+                        ..SetdefaultParams::default()
+                    };
+                    call = match (key, &x.loc) {
+                        // A typed °C goes to the location, or to the project when the wire has none.
+                        ("panel", Some(loc)) => {
+                            let n = ambient.and_then(serde_json::Number::from_f64).map(TextOrNumber::Number);
+                            Some(RatingWrite::Rating(Box::new(RatingParams::temperature(loc, n.or(v)))))
+                        }
+                        ("panel", None) if clear => Some(RatingWrite::Default(Box::new(panel(None, Some(true))))),
+                        ("panel", None) => {
+                            Some(RatingWrite::Default(Box::new(panel(ambient.map(|n| TextOrNumber::Text(n.to_string())).or(v), None))))
+                        }
+                        _ => {
+                            let mut c = RatingParams::of(id);
+                            c.set(key, v).then_some(RatingWrite::Rating(Box::new(c)))
+                        }
+                    };
+                }
+                ui.data_mut(|d| d.remove::<String>(buf_id));
+            }
+            if !x.tip.is_empty() {
+                edit.on_hover_text(&x.tip);
+            }
+        }
+        None => {
+            let colour = ecad_widgets::color(x.tone.map_or(s.text_3, tone_colour));
+            let g = ecad_widgets::table::cells::fitted(ui, &x.note, ui_type::SMALL, colour, (rect.right() - note_x).max(0.0));
+            ui.painter().galley(pos2(note_x, rect.center().y - g.size().y / 2.0), g, colour);
+            if !x.tip.is_empty() {
+                resp.on_hover_text(&x.tip);
+            }
+        }
+    }
+    call
+}

@@ -71,7 +71,7 @@ impl TestOwner {
 impl DocumentOwner for TestOwner {
     fn refuse_start(&self, _s: &Session, _uid: u64, start: Start<'_>) -> Option<String> {
         assert!(!self.panic_in_start, "injected start failure");
-        let refused = matches!(start, Start::Command("circle") | Start::Lisp);
+        let refused = matches!(start, Start::Command("circle" | "pastetable") | Start::Lisp);
         (self.refuse_starts && refused).then(|| "not started by the test owner".into())
     }
     fn commit(&mut self, s: &mut Session, c: &Commit<'_>) -> Verdict {
@@ -484,6 +484,29 @@ fn the_owner_refuses_commands_and_lisp_before_they_start() {
 }
 
 #[test]
+fn a_table_pasted_from_the_clipboard_asks_the_owner_before_it_starts() {
+    let (mut s, owner, log, _uid) = owned_session();
+    owner.lock().unwrap().refuse_starts = true;
+    let before = s.state().unwrap().doc.clone();
+    let r = s.start_paste_table(
+        "a	b
+1	2", None,
+    );
+    assert!(r.unwrap_err().to_string().contains("not started by the test owner"));
+    assert!(s.running.is_none());
+    assert!(Arc::ptr_eq(&before, &s.state().unwrap().doc), "the drawing is untouched");
+    assert!(log.lock().unwrap().commits.is_empty(), "nothing reached the commit gate");
+    // Allowed, it starts through the same path and waits for its insertion point.
+    owner.lock().unwrap().refuse_starts = false;
+    s.start_paste_table(
+        "a	b
+1	2", None,
+    )
+    .unwrap();
+    assert!(s.running.is_some());
+}
+
+#[test]
 fn a_panicking_start_check_refuses_and_recovers() {
     let (mut s, owner, log, _) = owned_session();
     owner.lock().unwrap().panic_in_start = true;
@@ -491,4 +514,29 @@ fn a_panicking_start_check_refuses_and_recovers() {
     assert!(r.is_err());
     assert!(lines(&s).is_empty());
     assert_eq!(log.lock().unwrap().recovered, 1);
+}
+
+/// Two lines in a group named "Pair": the document's group count after COPY and after COPYCLIP + PASTECLIP of both.
+fn group_counts_after_copies(s: &mut Session) -> (usize, usize) {
+    s.execute("line", &json!({"points": [[0, 0], [10, 0]]})).unwrap();
+    s.execute("line", &json!({"points": [[0, 5], [10, 5]]})).unwrap();
+    let hs: Vec<String> = lines(s).iter().map(|h| h.hex()).collect();
+    s.execute("group", &json!({"name": "Pair", "handles": hs})).unwrap();
+    s.execute("copy", &json!({"handles": hs, "delta": [0, 20]})).unwrap();
+    let after_copy = s.doc().unwrap().groups.len();
+    s.execute("copyclip", &json!({"handles": hs})).unwrap();
+    s.execute("pasteclip", &json!({"at": [50, 50]})).unwrap();
+    (after_copy, s.doc().unwrap().groups.len())
+}
+
+#[test]
+fn copies_on_an_owned_document_copy_no_groups_but_still_report_provenance() {
+    let (mut s, _owner, log, _) = owned_session();
+    // GROUP itself is a change the owner sees; the copies add no group to it.
+    assert_eq!(group_counts_after_copies(&mut s), (1, 1), "COPY and PASTECLIP leave the owned document's groups as they were");
+    let commits = log.lock().unwrap().commits.clone();
+    assert_eq!(commits.iter().find(|c| c.0 == "copy").map(|c| c.1), Some(2), "COPY reports both copies");
+    assert_eq!(commits.iter().find(|c| c.0 == "pasteclip").map(|c| c.1), Some(2), "PASTECLIP reports both pastes");
+    // A plain document still copies whole groups.
+    assert_eq!(group_counts_after_copies(&mut Session::new()), (2, 3), "unowned: each copy of the whole group makes a new group");
 }

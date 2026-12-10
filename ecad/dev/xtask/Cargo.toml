@@ -1,0 +1,17 @@
+[package]
+name = "ecad-xtask"
+description = "ECAD workspace checks: layering of ecad-* crates, the upstream patch guard and the interface catalogs tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The interface catalogs' review sheet (`cargo xtask i18n`): read back with calamine (MIT), written with
+# rust_xlsxwriter (MIT OR Apache-2.0). Developer tool only, never shipped.
+calamine = { version = "0.39.0", default-features = false }
+rust_xlsxwriter = { version = "0.105.0", default-features = false }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,619 @@
+//! Panel layout: enclosures, what is drawn on their plate and door, and where a device's footprint sits.
+//!
+//! # Semantics
+//! - An [`Enclosure`] is the cabinet or box at one location entry (`+CP1`): its outer size, its mounting
+//!   plate and its door. At most one enclosure names a location entry. Enclosures are kept in
+//!   `Document.enclosures` by [`EnclosureId`], made, changed and removed by `CreateEnclosure`,
+//!   `ModifyEnclosure` and `DeleteEnclosure` (the whole record before and after).
+//! - A [`Face`] is the plate or the door. Every position on a panel layout page is a [`FacePt`]: millimetres
+//!   on one face from its bottom-left corner, never page coordinates, so changing the page's [`Scale`]
+//!   moves nothing stored.
+//! - A [`PanelItem`] is something drawn on a face that is not a device: a rail, a trunking run, a cut-out
+//!   or a dimension. Panel items are kept in `Document.panel_items` by [`PanelItemId`], made, changed and
+//!   removed by `CreatePanelItem`, `ModifyPanelItem` and `DeletePanelItem`. Rails and trunking are straight
+//!   runs along an [`Axis`]; `from` is the run's left or bottom end, on its centre line.
+//! - A footprint is a device's representation on its enclosure's panel layout page
+//!   ([`crate::Role::Footprint`], [`crate::Form::Footprint`]): its [`PanelPlacement`] says the face, the
+//!   centre, the quarter turn and the rail it sits on. Its outline comes from the device's [`Datasheet`].
+//! - A dimension measures between two [`Anchor`]s and follows them; an anchor whose object is gone leaves
+//!   the dimension in place (an orphan, which Checks lists).
+//! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
+//!   mounts, its door cut-out and, for a terminal strip, its pitch.
+//!
+//! This module excludes how a panel layout page is drawn, what Checks says about it and the fill estimate
+//! (ecad-electrical's `panel`), and the commands that edit it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::geometry::units::{Mm, Percent};
+use crate::naming::id::{EnclosureId, LocationId, PanelItemId, RepresentationId};
+use crate::naming::text::Text;
+use crate::objects::devices::PartText;
+
+/// The largest length on a panel, in millimetres (100 m): keeps sums far from overflow.
+pub const MAX_MM: f64 = 100_000.0;
+
+/// Most characters of a cut-out's note.
+pub const MAX_NOTE: usize = 80;
+
+/// A cut-out's note (`Fan`): one line.
+pub type CutOutNote = Text<MAX_NOTE>;
+
+/// Whether `v` is a usable size: a number more than 0 and at most [`MAX_MM`].
+fn size_ok(v: Mm) -> bool {
+    v.0.is_finite() && v.0 > 0.0 && v.0 <= MAX_MM
+}
+
+/// Whether `v` is a usable position: a number within ± [`MAX_MM`].
+fn pos_ok(v: Mm) -> bool {
+    v.0.is_finite() && v.0.abs() <= MAX_MM
+}
+
+crate::word_enum! {
+    /// The plate or the door of an enclosure.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Face {
+        /// The mounting plate, seen from the front.
+        #[default]
+        Plate,
+        /// The door, seen from outside.
+        Door,
+    }
+}
+
+crate::word_enum! {
+    /// The direction of a straight run.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Axis {
+        #[default]
+        Horizontal,
+        Vertical,
+    }
+}
+
+crate::word_enum! {
+    /// A footprint's turn, in quarter turns anticlockwise.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum QuarterTurn {
+        #[default]
+        #[strum(serialize = "0")]
+        R0,
+        #[strum(serialize = "90")]
+        R90,
+        #[strum(serialize = "180")]
+        R180,
+        #[strum(serialize = "270")]
+        R270,
+    }
+}
+
+impl QuarterTurn {
+    /// Whether width and height swap.
+    pub fn is_sideways(self) -> bool {
+        matches!(self, QuarterTurn::R90 | QuarterTurn::R270)
+    }
+
+    /// The next quarter turn anticlockwise.
+    pub fn next(self) -> QuarterTurn {
+        match self {
+            QuarterTurn::R0 => QuarterTurn::R90,
+            QuarterTurn::R90 => QuarterTurn::R180,
+            QuarterTurn::R180 => QuarterTurn::R270,
+            QuarterTurn::R270 => QuarterTurn::R0,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A panel layout page's scale, `1:n`, from a fixed list.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum Scale {
+        #[strum(serialize = "1:1")]
+        S1,
+        #[strum(serialize = "1:2")]
+        S2,
+        #[strum(serialize = "1:2.5")]
+        S2_5,
+        #[default]
+        #[strum(serialize = "1:4")]
+        S4,
+        #[strum(serialize = "1:5")]
+        S5,
+        #[strum(serialize = "1:10")]
+        S10,
+        #[strum(serialize = "1:20")]
+        S20,
+    }
+}
+
+impl Scale {
+    /// `n` of `1:n`: face millimetres per paper millimetre.
+    pub fn n(self) -> f64 {
+        match self {
+            Scale::S1 => 1.0,
+            Scale::S2 => 2.0,
+            Scale::S2_5 => 2.5,
+            Scale::S4 => 4.0,
+            Scale::S5 => 5.0,
+            Scale::S10 => 10.0,
+            Scale::S20 => 20.0,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A DIN rail's profile. Its width is 35 or 15 mm.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum RailProfile {
+        #[default]
+        #[strum(serialize = "ts35x7.5")]
+        Ts35x7_5,
+        #[strum(serialize = "ts35x15")]
+        Ts35x15,
+        #[strum(serialize = "ts15")]
+        Ts15,
+    }
+}
+
+impl RailProfile {
+    /// Its width across the run.
+    pub fn width(self) -> Mm {
+        match self {
+            RailProfile::Ts35x7_5 | RailProfile::Ts35x15 => Mm(35.0),
+            RailProfile::Ts15 => Mm(15.0),
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A trunking run's type.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum TrunkingStyle {
+        #[default]
+        Slotted,
+        Closed,
+        Tray,
+    }
+}
+
+crate::word_enum! {
+    /// How a device mounts.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Mounting {
+        /// On a DIN rail.
+        Rail,
+        /// Screwed to the plate.
+        Plate,
+        /// In the door.
+        Door,
+        /// Somewhere else (a side wall, the roof, the field): never asked for on a face.
+        Elsewhere,
+    }
+}
+
+crate::word_enum! {
+    /// A point of a face, a panel item or a footprint that a dimension can measure from.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ItemPoint {
+        /// A run's left or bottom end.
+        Start,
+        /// A run's right or top end.
+        End,
+        /// The centre (a run's centre line at its middle).
+        Centre,
+        /// The left edge's midpoint.
+        Left,
+        /// The right edge's midpoint.
+        Right,
+        /// The bottom edge's midpoint.
+        Bottom,
+        /// The top edge's midpoint.
+        Top,
+        #[strum(serialize = "bottom-left")]
+        BottomLeft,
+        #[strum(serialize = "bottom-right")]
+        BottomRight,
+        #[strum(serialize = "top-left")]
+        TopLeft,
+        #[strum(serialize = "top-right")]
+        TopRight,
+    }
+}
+
+/// A point on a face: millimetres from the face's bottom-left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FacePt {
+    pub x: Mm,
+    pub y: Mm,
+}
+
+impl FacePt {
+    pub const fn new(x: f64, y: f64) -> FacePt {
+        FacePt { x: Mm(x), y: Mm(y) }
+    }
+
+    fn ok(&self) -> bool {
+        pos_ok(self.x) && pos_ok(self.y)
+    }
+}
+
+/// Millimetre numbers typed as `45x90x75` (`x`, `X`, `×` or `*` between them, spaces allowed): exactly `n`
+/// of them, each more than 0 and at most 100 000 mm; `None` when the text does not read so.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{CutOutShape, Size3, read_mm};
+/// assert_eq!(read_mm("45 x 90\u{d7}75", 3), Some(vec![45.0, 90.0, 75.0]));
+/// assert_eq!(read_mm("45x90", 3), None);
+/// assert_eq!(Size3::read("45x90x75"), Some(Size3::new(45.0, 90.0, 75.0)));
+/// assert!(matches!(CutOutShape::read("22.5"), Some(CutOutShape::Round { .. })));
+/// assert!(matches!(CutOutShape::read("92x92"), Some(CutOutShape::Rect { .. })));
+/// ```
+pub fn read_mm(text: &str, n: usize) -> Option<Vec<f64>> {
+    let v: Vec<f64> = text
+        .split(['x', 'X', '\u{d7}', '*'])
+        .map(|t| t.trim().trim_end_matches("mm").trim().parse::<f64>().ok().filter(|v| size_ok(Mm(*v))))
+        .collect::<Option<Vec<f64>>>()?;
+    (v.len() == n).then_some(v)
+}
+
+/// A width and height.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Size2 {
+    pub width: Mm,
+    pub height: Mm,
+}
+
+impl Size2 {
+    pub const fn new(width: f64, height: f64) -> Size2 {
+        Size2 { width: Mm(width), height: Mm(height) }
+    }
+
+    /// `60x80` ([`read_mm`]).
+    pub fn read(text: &str) -> Option<Size2> {
+        let v = read_mm(text, 2)?;
+        Some(Size2::new(v[0], v[1]))
+    }
+
+    fn ok(&self) -> bool {
+        size_ok(self.width) && size_ok(self.height)
+    }
+}
+
+/// A width, height and depth.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Size3 {
+    pub width: Mm,
+    pub height: Mm,
+    pub depth: Mm,
+}
+
+impl Size3 {
+    pub const fn new(width: f64, height: f64, depth: f64) -> Size3 {
+        Size3 { width: Mm(width), height: Mm(height), depth: Mm(depth) }
+    }
+
+    /// `45x90x75` ([`read_mm`]).
+    pub fn read(text: &str) -> Option<Size3> {
+        let v = read_mm(text, 3)?;
+        Some(Size3::new(v[0], v[1], v[2]))
+    }
+
+    fn ok(&self) -> bool {
+        size_ok(self.width) && size_ok(self.height) && size_ok(self.depth)
+    }
+
+    /// Its front: width and height.
+    pub fn front(&self) -> Size2 {
+        Size2 { width: self.width, height: self.height }
+    }
+}
+
+/// A part on the BOM: part number, maker and article number, each optional.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<PartText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<PartText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<PartText>,
+}
+
+impl PartFields {
+    /// Whether no field is set (left out of records).
+    pub fn is_empty(&self) -> bool {
+        self.part_number.is_none() && self.manufacturer.is_none() && self.article_number.is_none()
+    }
+}
+
+/// The cabinet or box at one location entry (stored intent).
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{Enclosure, Size2, Size3};
+/// let e = Enclosure::new(ecad_model::LocationId(1), Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
+/// assert!(e.problem().is_none());
+/// let json = serde_json::to_string(&e).unwrap();
+/// assert!(json.contains(r#""door":{"width":600.0,"height":800.0}"#), "{json}");
+/// assert!(serde_json::from_str::<Enclosure>(&json.replace("\"door\"", "\"lid\"")).is_err());
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Enclosure {
+    /// The location entry it is.
+    pub location: LocationId,
+    /// Its outer size.
+    pub size: Size3,
+    /// Its mounting plate.
+    pub plate: Size2,
+    /// Its door; `None` for an enclosure without one.
+    pub door: Option<Size2>,
+    /// Its own part, for the BOM.
+    #[serde(default, skip_serializing_if = "PartFields::is_empty")]
+    pub part: PartFields,
+    /// Its heat conditions, once any is typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heat: Option<crate::objects::power::EnclosureHeat>,
+}
+
+impl Enclosure {
+    /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
+    pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartFields::default(), heat: None }
+    }
+
+    /// The size of `face`, if the enclosure has it.
+    pub fn face(&self, face: Face) -> Option<Size2> {
+        match face {
+            Face::Plate => Some(self.plate),
+            Face::Door => self.door,
+        }
+    }
+
+    /// Why it is not well formed, if it is not: a size that is not a number more than 0 and at most 100 m.
+    pub fn problem(&self) -> Option<String> {
+        if !self.size.ok() {
+            return Some("its outer size must be more than 0 and at most 100000 mm each way".into());
+        }
+        if !self.plate.ok() {
+            return Some("its plate must be more than 0 and at most 100000 mm each way".into());
+        }
+        if self.door.is_some_and(|d| !d.ok()) {
+            return Some("its door must be more than 0 and at most 100000 mm each way".into());
+        }
+        self.heat.as_ref().and_then(|h| h.problem())
+    }
+}
+
+/// A cut-out's shape.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CutOutShape {
+    Rect { width: Mm, height: Mm },
+    Round { diameter: Mm },
+}
+
+impl CutOutShape {
+    fn ok(&self) -> bool {
+        match self {
+            CutOutShape::Rect { width, height } => size_ok(*width) && size_ok(*height),
+            CutOutShape::Round { diameter } => size_ok(*diameter),
+        }
+    }
+
+    /// `22.5` (round, its diameter) or `92x92` (a rectangle) ([`read_mm`]).
+    pub fn read(text: &str) -> Option<CutOutShape> {
+        if let Some(v) = read_mm(text, 1) {
+            return Some(CutOutShape::Round { diameter: Mm(v[0]) });
+        }
+        let v = read_mm(text, 2)?;
+        Some(CutOutShape::Rect { width: Mm(v[0]), height: Mm(v[1]) })
+    }
+
+    /// Its bounding width and height.
+    pub fn extent(&self) -> Size2 {
+        match *self {
+            CutOutShape::Rect { width, height } => Size2 { width, height },
+            CutOutShape::Round { diameter } => Size2 { width: diameter, height: diameter },
+        }
+    }
+}
+
+/// What a dimension measures from or to.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Anchor {
+    /// A face's corner, edge midpoint or centre.
+    Face { face: Face, point: ItemPoint },
+    /// A run's end or centre line, a cut-out's centre or edge.
+    Item { item: PanelItemId, point: ItemPoint },
+    /// A footprint's corner, edge midpoint or centre.
+    Footprint { rep: RepresentationId, point: ItemPoint },
+}
+
+/// What a panel item is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum PanelItemKind {
+    /// A DIN rail run.
+    Rail {
+        from: FacePt,
+        length: Mm,
+        axis: Axis,
+        profile: RailProfile,
+        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
+        part: PartFields,
+    },
+    /// A wiring duct run.
+    Trunking {
+        from: FacePt,
+        length: Mm,
+        axis: Axis,
+        width: Mm,
+        depth: Mm,
+        style: TrunkingStyle,
+        /// Its fill limit; `None` takes the standard's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill_limit: Option<Percent>,
+        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
+        part: PartFields,
+    },
+    /// A hole drawn by hand, by its centre.
+    CutOut {
+        at: FacePt,
+        shape: CutOutShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<CutOutNote>,
+    },
+    /// A dimension between two anchors, its line `offset` from the measured points.
+    Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
+}
+
+/// Something drawn on a face that is not a device (stored intent).
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{Axis, Face, FacePt, PanelItem, PanelItemKind, RailProfile};
+/// use ecad_model::geometry::units::Mm;
+/// let rail = PanelItem {
+///     enclosure: ecad_model::EnclosureId(1),
+///     face: Face::Plate,
+///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
+/// };
+/// assert!(rail.problem().is_none());
+/// let json = serde_json::to_string(&rail).unwrap();
+/// assert!(json.contains(r#""rail":{"from":{"x":20.0,"y":600.0},"length":500.0,"axis":"horizontal","profile":"ts35x7.5"}"#), "{json}");
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelItem {
+    /// The enclosure it is in.
+    pub enclosure: EnclosureId,
+    /// The face it is on.
+    pub face: Face,
+    pub kind: PanelItemKind,
+}
+
+impl PanelItem {
+    /// Whether it is a rail.
+    pub fn is_rail(&self) -> bool {
+        matches!(self.kind, PanelItemKind::Rail { .. })
+    }
+
+    /// Why it is not well formed, if it is not: a position or size that is not a usable number, or a fill
+    /// limit outside 1 to 100 %.
+    pub fn problem(&self) -> Option<String> {
+        match &self.kind {
+            PanelItemKind::Rail { from, length, .. } => {
+                if !from.ok() || !size_ok(*length) {
+                    return Some("a rail needs a start within 100 m and a length more than 0 and at most 100000 mm".into());
+                }
+            }
+            PanelItemKind::Trunking { from, length, width, depth, fill_limit, .. } => {
+                if !from.ok() || !size_ok(*length) || !size_ok(*width) || !size_ok(*depth) {
+                    return Some("a trunking run needs a start within 100 m and a length, width and depth more than 0".into());
+                }
+                if fill_limit.is_some_and(|p| !(p.0.is_finite() && p.0 >= 1.0 && p.0 <= 100.0)) {
+                    return Some("a fill limit is 1 to 100 %".into());
+                }
+            }
+            PanelItemKind::CutOut { at, shape, .. } => {
+                if !at.ok() || !shape.ok() {
+                    return Some("a cut-out needs a centre within 100 m and a size more than 0".into());
+                }
+            }
+            PanelItemKind::Dimension { offset, .. } => {
+                if !pos_ok(*offset) {
+                    return Some("a dimension's offset must be a number within 100 m".into());
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Where a footprint sits: the data of [`crate::Form::Footprint`].
+///
+/// # Semantics
+/// `at` is the footprint's centre on `face`; `turn` turns its outline; `rail`, when set, is a rail of the
+/// same enclosure and face that the footprint sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelPlacement {
+    pub face: Face,
+    pub at: FacePt,
+    #[serde(default, skip_serializing_if = "is_r0")]
+    pub turn: QuarterTurn,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail: Option<PanelItemId>,
+}
+
+fn is_r0(t: &QuarterTurn) -> bool {
+    *t == QuarterTurn::R0
+}
+
+impl PanelPlacement {
+    /// Whether its centre is a usable position.
+    pub fn is_valid(&self) -> bool {
+        self.at.ok()
+    }
+}
+
+/// The typed values from a device's datasheet that the drawing needs. Each is optional; the record leaves out
+/// what is not set and the whole struct while empty.
+///
+/// # Semantics
+/// - `size` is the whole assembled device, front width × height as mounted, and depth.
+/// - A terminal strip's footprint is its positions × `pitch` wide and `size`'s height high; `pitch` is set
+///   only on a terminal strip.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{Datasheet, Mounting, Size3};
+/// let d = Datasheet { size: Some(Size3::new(45.0, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+/// assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"size":{"width":45.0,"height":90.0,"depth":75.0},"mounting":"rail"}"#);
+/// assert!(Datasheet::default().is_empty());
+/// ```
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Datasheet {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<Size3>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mounting: Option<Mounting>,
+    /// The door hole it needs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_out: Option<CutOutShape>,
+    /// A terminal strip's width per position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<Mm>,
+    /// Its power values: dissipation, currents, efficiency, derating, fan or heater, diversity group.
+    #[serde(default, skip_serializing_if = "crate::objects::power::PowerValues::is_empty")]
+    pub power: crate::objects::power::PowerValues,
+}
+
+impl Datasheet {
+    /// Whether nothing is set (left out of the device's record).
+    pub fn is_empty(&self) -> bool {
+        *self == Datasheet::default()
+    }
+
+    /// Why it is not well formed, if it is not: a size that is not a number more than 0 and at most 100 m.
+    pub fn problem(&self) -> Option<String> {
+        if self.size.is_some_and(|s| !s.ok()) {
+            return Some("its size must be more than 0 and at most 100000 mm each way".into());
+        }
+        if self.cut_out.is_some_and(|c| !c.ok()) {
+            return Some("its cut-out must be more than 0 and at most 100000 mm".into());
+        }
+        if self.pitch.is_some_and(|p| !size_ok(p)) {
+            return Some("its pitch must be more than 0 and at most 100000 mm".into());
+        }
+        self.power.problem()
+    }
+}

@@ -1,0 +1,273 @@
+//! The rows of `setprop` for a device's keys that became
+//! [`ecad_model::Device`] fields. Each builds one `ModifyDevice`.
+
+use ecad_model::naming::text::TextError;
+use ecad_model::{Device, DeviceId, Document, ObjectRef, Op, TextField};
+
+use crate::error::CmdError;
+use crate::properties::commands::{Build, PropRule};
+
+/// These rows, asked before [`crate::properties::commands::PROP_RULES`].
+pub(crate) static RULES: &[PropRule] = &[
+    PropRule {
+        what: "user fields",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
+        build: Build::Record(crate::devices::commands::device_links::user_value),
+    },
+    PropRule {
+        what: "device text fields",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && TextField::of_key(k).is_some(),
+        build: Build::Record(text_value),
+    },
+    PropRule {
+        what: "connector fields",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && crate::connectors::is_field_key(k),
+        build: Build::Record(connector_value),
+    },
+    PropRule {
+        what: "datasheet values",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && DATASHEET_KEYS.contains(&k),
+        build: Build::Record(datasheet_value),
+    },
+    PropRule {
+        what: "contacts",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::CONTACTS_KEY,
+        build: Build::Record(contacts_value),
+    },
+    PropRule {
+        what: "contact table",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::MIRROR_KEY,
+        build: Build::Record(table_value),
+    },
+    PropRule {
+        what: "a rating field",
+        claims: |doc, o, k| match o {
+            ObjectRef::Device(c) => rating_field(doc, c, k).is_some(),
+            _ => false,
+        },
+        build: Build::Record(rating_field_value),
+    },
+    PropRule {
+        what: "device rating",
+        claims: |doc, o, k| match o {
+            ObjectRef::Device(c) => {
+                k == ecad_model::objects::devices::RATING_KEY
+                    || (k.starts_with(ecad_model::objects::devices::RATING_OF_PREFIX)
+                        && doc.devices().get(&c).is_some_and(|d| {
+                            matches!(d.device_type, ecad_model::DeviceType::Protection(_) | ecad_model::DeviceType::TerminalStrip(_))
+                        }))
+            }
+            _ => false,
+        },
+        build: Build::Record(rating_value),
+    },
+];
+
+/// A device's rating (its typed fields, or its note), a fuse bank's fuse rating or a strip's fuse
+/// position rating, read by its group's reader ([`crate::devices::ratings`]): one `ModifyDevice`.
+///
+/// # Errors
+/// The reader's refusals: ambiguous text (what is missing), a value the group does not have.
+pub(crate) fn rating_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let who = crate::devices::tags::tag_words(doc, c);
+    let after = match key.strip_prefix(ecad_model::objects::devices::RATING_OF_PREFIX) {
+        Some(p) if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) => {
+            crate::devices::ratings::with_position_rating(d, &who, &crate::terminal_strips::terminal_blocks::fuse_positions(doc, c), p, value)
+        }
+        Some(n) => crate::devices::ratings::with_output_rating(d, &who, &crate::symbols::rules::bank_outputs(doc, c), n, value),
+        None => crate::devices::ratings::with_rating(d, &who, value),
+    }?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// The rating field `rating.<word>` names on device `c`: a field of its group.
+fn rating_field(doc: &Document, c: DeviceId, key: &str) -> Option<&'static ecad_model::objects::devices::RatingField> {
+    let word = key.strip_prefix(ecad_model::objects::devices::RATING_OF_PREFIX)?;
+    doc.devices().get(&c)?.device_type.group().rating_field(word)
+}
+
+/// One rating field (`rating.voltage` = `400 V`; empty clears it), read through the field's type:
+/// one `ModifyDevice`.
+///
+/// # Errors
+/// Refused with the field's label: not a value of its type, out of the group's range, or a kind of
+/// device in the group without the field.
+pub(crate) fn rating_field_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    use ecad_model::objects::devices::fields::FieldError;
+    let (c, d) = device_of(doc, o)?;
+    let Some(f) = rating_field(doc, c, key) else { return Ok(None) };
+    let mut device_type = d.device_type.clone();
+    (f.set)(&mut device_type, value).map_err(|e| {
+        CmdError::refused(match e {
+            FieldError::Bad(reason) => format!("{} takes {reason}.", f.label),
+            FieldError::NotHere => format!("{} has no {}.", crate::devices::tags::tag_words(doc, c), f.label.to_lowercase()),
+        })
+    })?;
+    if d.device_type.problem().is_none()
+        && let Some(p) = device_type.problem()
+    {
+        return Err(CmdError::refused(format!("{}: {p}.", f.label)));
+    }
+    let after = Device { device_type, ..d.clone() };
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// The contacts a part offers: one `ModifyDevice` of its group's `contacts`.
+///
+/// # Errors
+/// A device whose group has no contacts; an unreadable offer ([`crate::references::devices::parse::with_contacts`]).
+pub(crate) fn contacts_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let after = crate::references::devices::parse::with_contacts(d, &crate::devices::tags::tag_words(doc, c), value)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// Where a switching device's contact table goes: one `ModifyDevice` of its
+/// `contact_table`.
+///
+/// # Errors
+/// An unreadable placement; not a switching device ([`crate::references::devices::parse::with_table`]).
+pub(crate) fn table_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let table = crate::references::devices::parse::table_of_typed(value)?;
+    let after = crate::references::devices::parse::with_table(d, &crate::devices::tags::tag_words(doc, c), table)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// A connector's pins, pin names, half parts or ignored rows: one `ModifyDevice`.
+///
+/// # Errors
+/// [`crate::connectors::with_field`]'s refusals.
+pub(crate) fn connector_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let after = crate::connectors::with_field(d, &crate::devices::tags::tag_words(doc, c), key, value)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+fn device_of(doc: &Document, o: ObjectRef) -> Result<(DeviceId, &Device), CmdError> {
+    match o {
+        ObjectRef::Device(c) => doc.devices().get(&c).map(|d| (c, d)).ok_or(CmdError::NotFound(ecad_model::Noun::Object)),
+        _ => Err(CmdError::NotFound(ecad_model::Noun::Object)),
+    }
+}
+
+/// The refusal of a text field's value, in words.
+pub(crate) fn text_refusal(f: TextField, e: TextError) -> CmdError {
+    let max = f.max_chars();
+    CmdError::refused(match e {
+        TextError::TooLong { .. } => format!("`{}` can be at most {max} characters.", f.key()),
+        TextError::Hidden { .. } | TextError::Lines => format!("`{}` is one line with no control or hidden characters.", f.key()),
+        TextError::Empty => format!("`{}` is empty.", f.key()),
+    })
+}
+
+/// The device `d` with text field `f` set to `value`, checked.
+///
+/// # Errors
+/// [`text_refusal`]'s words.
+pub(crate) fn with_text(d: &Device, f: TextField, value: Option<&str>) -> Result<Device, CmdError> {
+    d.with_text(f, value).map_err(|e| text_refusal(f, e))
+}
+
+/// A device's description, part number, maker, article number or type text: one `ModifyDevice`.
+///
+/// # Errors
+/// [`text_refusal`].
+pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let (c, d) = device_of(doc, o)?;
+    let f = TextField::of_key(key).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    let after = with_text(d, f, value)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
+/// terminal strip's) pitch, and its power values.
+pub(crate) const DATASHEET_KEYS: [&str; 11] =
+    ["size", "mounting", "cut_out", "pitch", "dissipation", "supply_current", "peak_current", "peak_limit", "derating", "climate", "diversity_group"];
+
+/// The refusal of a size that does not read.
+pub(crate) const SIZE_WORDS: &str = "Size is width x height x depth in mm, e.g. 45x90x75.";
+/// The refusal of a cut-out that does not read.
+pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
+/// The refusal of a pitch that does not read.
+pub(crate) const PITCH_WORDS: &str = "Pitch is the width of one position in mm, e.g. 5.2.";
+/// The refusal of a pitch on a device that is not a terminal strip.
+pub(crate) const PITCH_STRIPS_ONLY: &str = "Only a terminal strip has a pitch.";
+/// The refusal of a derating that does not read.
+pub(crate) const DERATING_WORDS: &str = "A derating is the temperature it starts at and the share lost per kelvin, e.g. 40C 2.5%/K.";
+/// The refusal of a fan or heater that does not read.
+pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or a heater's power, e.g. fan 100 (m³/h) or heater 150 (W).";
+
+/// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `pitch`
+/// `5.2`, `dissipation` `12` W, `supply_current`, `peak_current` and `peak_limit` in A, `derating` `40C
+/// 2.5%/K`, `climate` `fan 100` or `heater 150`, `diversity_group` a name; null clears it), read through the
+/// model's one reader and stored typed: one `ModifyDevice`.
+///
+/// # Errors
+/// A value that does not read, in words ([`SIZE_WORDS`], [`CUT_OUT_WORDS`], [`PITCH_WORDS`],
+/// [`DERATING_WORDS`], [`CLIMATE_WORDS`], the mounting words); a pitch on a device that is not a terminal
+/// strip ([`PITCH_STRIPS_ONLY`]); a power value out of its range.
+pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    use ecad_model::Word;
+    use ecad_model::geometry::units::{Amps, Watts};
+    use ecad_model::objects::panel::{CutOutShape, Mounting, Size3, read_mm};
+    use ecad_model::objects::power::{Climate, Derating};
+    let (c, d) = device_of(doc, o)?;
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    let mut sheet = (*d.datasheet).clone();
+    let number = |unit: &str| -> Result<Option<f64>, CmdError> {
+        value
+            .map(|v| {
+                // A number is short: anything longer is refused without echoing it whole.
+                let shown: String = v.chars().take(32).collect();
+                let more = if v.chars().count() > 32 { "…" } else { "" };
+                ecad_model::objects::power::read_quantity(v, unit)
+                    .filter(|_| v.chars().count() <= 32)
+                    .ok_or_else(|| CmdError::refused(format!("{key}: give a number of {unit}, not \"{shown}{more}\".")))
+            })
+            .transpose()
+    };
+    match key {
+        "size" => sheet.size = value.map(|v| Size3::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
+        "mounting" => {
+            sheet.mounting = value
+                .map(|v| {
+                    Mounting::parse(&v.to_lowercase())
+                        .ok_or_else(|| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "mounting", <Mounting as Word>::WORDS)))
+                })
+                .transpose()?;
+        }
+        "cut_out" => sheet.cut_out = value.map(|v| CutOutShape::read(v).ok_or_else(|| CmdError::refused(CUT_OUT_WORDS))).transpose()?,
+        "pitch" => {
+            if value.is_some() && !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
+                return Err(CmdError::refused(PITCH_STRIPS_ONLY));
+            }
+            sheet.pitch = value
+                .map(|v| read_mm(v, 1).map(|n| ecad_model::geometry::units::Mm(n[0])).ok_or_else(|| CmdError::refused(PITCH_WORDS)))
+                .transpose()?;
+        }
+        "dissipation" => sheet.power.dissipation = number("W")?.map(Watts),
+        "supply_current" => sheet.power.supply_current = number("A")?.map(Amps),
+        "peak_current" => sheet.power.peak_current = number("A")?.map(Amps),
+        "peak_limit" => sheet.power.peak_limit = number("A")?.map(Amps),
+        "derating" => sheet.power.derating = value.map(|v| Derating::read(v).ok_or_else(|| CmdError::refused(DERATING_WORDS))).transpose()?,
+        "climate" => sheet.power.climate = value.map(|v| Climate::read(v).ok_or_else(|| CmdError::refused(CLIMATE_WORDS))).transpose()?,
+        "diversity_group" => {
+            // A group the project has is stored in its own spelling.
+            let groups = &doc.settings().power;
+            sheet.power.diversity_group = value
+                .map(|v| {
+                    let v = groups.group(v).map_or(v, |g| g.name.as_str());
+                    ecad_model::objects::power::GroupName::new(v).map_err(|e| CmdError::refused(format!("diversity_group: {e}")))
+                })
+                .transpose()?;
+        }
+        _ => return Err(CmdError::NotFound(ecad_model::Noun::Object)),
+    }
+    if let Some(why) = sheet.power.problem() {
+        return Err(CmdError::refused(format!("{key}: {why}.")));
+    }
+    let after = Device { datasheet: Box::new(sheet), ..d.clone() };
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}

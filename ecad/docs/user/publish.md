@@ -1,0 +1,106 @@
+# Publish: Print Book, PDF and DXF
+
+Print Book prints the project's pages, generated pages included, as one PDF: each page on its own
+sheet with its frame and title block, in book order. The same pages can be exported as DXF, one
+file per page, for another CAD program. Printing and exporting read the project and record
+nothing. To issue a revision with its PDF and lists, use a release ([releases.md](releases.md)).
+
+## The Publish workspace
+
+Press **Publish** in the top bar (Ctrl+4).
+
+- **Ribbon ▸ Output**: **Tick all** ticks every page again; **Release** opens the Release dialog for the
+  pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
+  **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
+  greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
+  **Changed only**, **Compare** and **Print** are greyed for now.
+- **Left: output sets.** **Full booklet** is the print you have today, with how many pages it
+  includes. **Panel builder pack**, **Customer approval** and **Site wiring** are placeholders until
+  output sets exist.
+- **Centre: every page**, drawn from the project and grouped as in the book, with its number and name under
+  it. **Untick a page to leave it out**. Click a page to preview it on the right. Pages print in book order.
+- **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
+  or black, and **Line weights**; the paper is each sheet's own size), **On every page** (the pending
+  revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
+  **Folder** and the **Name** to write; **Choose…** is greyed, type the folder). **Export PDF…** prints the
+  ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into; **Export DXF…**
+  exports the ticked pages (below). **As it will print** shows the chosen page.
+
+The PDF is written to the file you type: the app has no file dialogs. The result says how many
+sheets were printed (and how many were generated pages), where, and the file's size.
+
+## What prints
+
+- Every sheet of every page in scope, in book order, with its frame and title block. A report page
+  that runs onto several sheets prints all of them.
+- **Black** prints everything in ink (a wire label still names the colour code); **Colour** prints
+  wire colours and the colours of text styles. The default is the project's print setting.
+- A missing value in a generated table prints as `?` in a thin box, black in either mode.
+- What is drawn only on screen never prints: the marks of connection points, the agent's last-write
+  outline, a selected change's outline, and hidden texts shown dimmed.
+- Each PDF page holds only what lies on that page, so a book's file size grows with its sheets.
+
+## DXF
+
+**Export DXF…** writes one DXF file per ticked page into the folder you type (made if it is
+missing), and one per sheet of a report page that runs onto several sheets. A file is named by its
+page: `100 Supply.dxf`; a continuation sheet by its own number, `401 Terminal plan.dxf`. A file of
+the same name in the folder is replaced. Before anything is written, every file to be replaced is
+checked: if one is open in another program that keeps others from changing it (a CAD program
+showing the drawing, on Windows) or is read-only, nothing is written and the error names the file.
+Close it and export again. The result line says how many pages and files were written, where, in
+which version and how large.
+
+Each file holds the page as Print Book prints it, at 1:1 in model space, with the sheet's
+lower-left corner at the origin, in the project's unit (millimetres or inches):
+
+- **Symbols** are blocks named by their symbol (`Coil`, `NO contact`), inserted where they are.
+- **Wires**, cable views, the frame, the title block and generated tables are lines and text.
+- **Text** (device tags, connection point labels, wire labels, references, title block fields) is
+  plain text in ECAD's text styles. The sheet font's styles name its font files:
+  `BarlowSemiCondensed-Regular.ttf`, and `BarlowSemiCondensed-SemiBold.ttf` or
+  `BarlowSemiCondensed-Bold.ttf` for bold (Bold when the whole family is installed where you
+  export). The font is not in the file; install Barlow Semi Condensed (from the Google Fonts site,
+  free under the SIL Open Font Licence) where the DXF is opened, or the program shows another font.
+  A style in another font (a project or text kind set to another family) names the family, not a
+  file.
+- **Colour** works as in print: **Colour** keeps wire colours and text-style colours, everything
+  else is ink (colour 7, black on white and white on black); **Black** writes everything, and every
+  layer, in ink, cable views and frame labels too.
+- **Layers** are ECAD's own, all on and unlocked. Line weights are on each line.
+- What never prints is not written: the marks of connection points and hidden texts.
+
+The version is DXF 2018 unless you choose another (2000 to 2013). Before 2007 a DXF holds text in
+one code page: a character outside it (`Ω`, for example) is written as a `\U+03A9` code, which
+CAD programs show as the character; a very old reader may show the code instead.
+
+## Paper and large books
+
+Each sheet is printed on the smallest ISO A paper it fits. A sheet that is not exactly that size is
+printed fitted, and the result says so. A book of more than 256 sheets is written as volumes:
+`name.pdf`, `name-2.pdf`, …, breaking between pages where possible.
+
+## Typed
+
+`printbook {"path":"C:/tmp/demo.pdf"}` prints every page; `"scope":{"pages":"1, 3"}` a page list
+(`100, 105-110`: a range runs in book order), `"scope":{"folder":"<id>"}` a folder with its
+sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`. A page number that does not
+exist is left out and named in the reply's notes. It records nothing.
+
+An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
+
+`exportdxf {"folder":"C:/tmp/dxf"}` exports every page as DXF; `scope` and `colour` as for
+`printbook`, `"version":"2013"` (`2000`, `2004`, `2007`, `2010`, `2013` or `2018`). It records nothing.
+An agent cannot give a `folder`: without one, `exportdxf` returns each file as data.
+
+## Limits
+
+- No printing to a printer: it is greyed in Publish.
+- A DXF is a drawing, not a project: it holds no devices, connections or ids, and ECAD does not
+  read it back as pages.
+- In a DXF, device tags are plain text, not block attributes; everything is in model space (no
+  layouts); there is no DWG or binary DXF, and no choice to explode symbols into lines.
+- Revision clouds, a watermark, bookmarks and cross-reference links, and page numbering options are
+  greyed: they come later.
+- Pages print in book order only: reordering comes with output sets.
+- No A4 or portrait sheets.

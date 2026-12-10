@@ -1,0 +1,549 @@
+//! The wheel in the window: a right-click on the page while no tool runs
+//! classifies what is under the cursor (`ecad_engine::pointer::kind`) and opens that kind's
+//! wheel there; a right-click on a page row in the Pages tab opens the page row's wheel. Choosing
+//! a slot runs its action ([`crate::shell::app::App::run_action`]), the same path the tool strip, the keys and
+//! Ctrl+K use.
+//!
+//! While a tool runs, a right-click is Enter (it finishes the step, CADCraft's default) and opens
+//! no wheel. Over Lists, Library and Publish the page is hidden and does not answer.
+//!
+//! Update map: the wheel reads the object's kind and each slot's `enabled` once, when it opens;
+//! nothing while it is closed.
+
+use crate::AppError;
+use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
+use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
+use ecad_engine::cad::Input;
+use ecad_engine::cad::Vec2;
+use ecad_engine::pointer::kind::{self, Target};
+use ecad_model::{PageId, Subject};
+use ecad_text_macros::tr;
+use ecad_widgets::wheel::{Event, SlotSpec, Wheel};
+use eframe::egui;
+use serde_json::{Value, json};
+
+use crate::shell::{LeftTab, ListsView, Workspace};
+
+/// The open wheel: its widget state, the object and its eight slots.
+#[derive(Debug, Clone)]
+pub struct Open {
+    pub widget: Wheel,
+    pub target: Target,
+    pub slots: [Option<&'static Action>; 8],
+    pub specs: [Option<SlotSpec>; 8],
+    /// Each slot's list values (what a row of its short list passes).
+    pub values: [Vec<Value>; 8],
+    /// How many times the project was read to open it (once; the update map).
+    pub reads: u64,
+}
+
+/// A refusal: what was refused, why, and where (for **Show it**).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusal {
+    pub what: String,
+    pub why: String,
+    pub page: Option<PageId>,
+    pub at: Option<[f64; 2]>,
+    /// Refused by the window or a command run from it; a running tool's echoed line is not marked.
+    pub refused: bool,
+}
+
+impl crate::shell::app::App {
+    /// The project takes writes now (open, not read only, no revision shown).
+    /// A drawing with no ECAD project is CADCraft's and always takes writes.
+    pub fn writable(&mut self) -> bool {
+        if self.project.is_none() {
+            return true;
+        }
+        let h = self.header();
+        h.name.is_some() && !h.read_only && self.panel.revision.is_none()
+    }
+
+    /// Whether the wheel is open, and on what (tests).
+    pub fn wheel_target(&self) -> Option<&Target> {
+        self.shell.tools.wheel.as_ref().map(|w| &w.target)
+    }
+
+    /// The wheel's and intent line's part of the main view, each frame after the page: open the wheel on a right
+    /// press over the page while no tool runs, draw it and act on it; then the intent line.
+    pub(crate) fn wheel_frame(&mut self, ui: &mut egui::Ui) {
+        // CADCraft reports an idle right-click too; the press below is what opens the wheel.
+        let _ = self.cad.take_secondary_click();
+        let ctx = ui.ctx().clone();
+        self.search_ran();
+        let idle = self.cad.session.running.is_none() && !self.shell.tools.was_running;
+        let press = ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary).then(|| i.pointer.interact_pos()).flatten());
+        if let Some(at) = press
+            && idle
+            && self.shell.tools.wheel.is_none()
+            && !self.shell.state.cad_chrome
+            && self.over_shown_page(&ctx, at)
+        {
+            let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
+            match kind::under_cursor(&self.cad.session, cursor) {
+                Ok(target) => self.open_wheel(at, target, true),
+                Err(why) => self.refuse("Wheel", why.to_string(), None),
+            }
+        }
+        self.show_wheel(&ctx);
+        self.placing_frame(ui);
+        self.maker_frame(ui);
+        self.intent_frame(ui);
+        self.conflicts_frame(ui);
+        self.shell.tools.was_running = self.cad.session.running.is_some();
+    }
+
+    /// A page or action Ctrl+K picked: show the page, or run the action on the selection (or
+    /// start its tool).
+    fn search_ran(&mut self) {
+        let Some(pick) = self.search.ran.take() else { return };
+        self.set_workspace(Workspace::Draw);
+        match pick {
+            crate::library::search::Pick::Page(pg) => {
+                self.shell.restore_view = true;
+                let _ = self.show_page(pg);
+            }
+            crate::library::search::Pick::Action(id) => {
+                let Some(a) = actions::find(id) else { return };
+                let target = self.target_from_selection();
+                if let Err(why) = self.run_action(a, target.as_ref(), None) {
+                    self.refuse(crate::text::label(a.label), why.to_string(), target.as_ref());
+                }
+            }
+            crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
+            crate::library::search::Pick::Symbol(_) | crate::library::search::Pick::Device(_) => {}
+        }
+    }
+
+    /// Open the wheel at screen point `at` for `target` (`held`: a right press opened it).
+    pub fn open_wheel(&mut self, at: egui::Pos2, target: Target, held: bool) {
+        let slots = actions::wheel_for(&target);
+        let writable = self.writable();
+        let cx = Context { target: Some(&target), writable };
+        let mut specs: [Option<SlotSpec>; 8] = Default::default();
+        let mut values: [Vec<Value>; 8] = Default::default();
+        for (i, a) in slots.iter().enumerate() {
+            let Some(a) = a else { continue };
+            let mut spec = SlotSpec::new(crate::text::label(a.label), a.icon);
+            if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
+                spec.greyed = Some(why);
+                spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
+            } else if let Params::Choose(c) = a.params {
+                let (labels, vals) = self.choices(c);
+                spec.list = Some(labels);
+                if let Some(v) = values.get_mut(i) {
+                    *v = vals;
+                }
+            }
+            if let Some(s) = specs.get_mut(i) {
+                *s = Some(spec);
+            }
+        }
+        self.shell.tools.flyout = None;
+        // Kept inside the window, so every slot can be reached (a page row's wheel opens near the
+        // window's left edge).
+        let at = match self.shell.slots {
+            Some(sl) => {
+                let m = ecad_widgets::tokens::wheel::OUTER_RADIUS + ecad_widgets::tokens::space::XXL;
+                let (x0, x1) = (sl.ribbon.left() + m, (sl.ribbon.right() - m).max(sl.ribbon.left() + m));
+                let (y0, y1) = (
+                    sl.ribbon.bottom() + m + ecad_widgets::tokens::space::XXL,
+                    (sl.status.top() - m - 2.0 * ecad_widgets::tokens::space::XXL).max(sl.ribbon.bottom() + m),
+                );
+                egui::pos2(at.x.clamp(x0, x1), at.y.clamp(y0.min(y1), y1))
+            }
+            None => at,
+        };
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, values, reads: 1 });
+    }
+
+    /// The page row's wheel (the Pages tab's right-click).
+    pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
+        let name = self
+            .panel
+            .rows()
+            .iter()
+            .find(|r| r.id == page)
+            .map_or_else(|| "page".to_string(), |r| tr!("shell.wheel.page_number", number = r.number.to_string()));
+        let mut t = Target::new(ObjectKind::PageRow, [0.0, 0.0], name);
+        t.page = Some(page);
+        self.open_wheel(at, t, false);
+    }
+
+    /// A slot's short list: its labels and the values its rows pass.
+    fn choices(&mut self, c: Choices) -> (Vec<String>, Vec<Value>) {
+        match c {
+            Choices::Potentials => {
+                let mut names: Vec<String> = self
+                    .call::<Wiresettings>(WiresettingsParams::default())
+                    .map(|w| w.potentials.into_iter().map(|p| p.name.to_string()).collect())
+                    .unwrap_or_default();
+                names.truncate(ecad_widgets::wheel::MAX_LIST - 1);
+                let mut vals: Vec<Value> = names.iter().map(|n| Value::String(n.clone())).collect();
+                names.push(tr!("cables.editor.none").into());
+                vals.push(Value::Null);
+                (names, vals)
+            }
+        }
+    }
+
+    /// Esc closes an open wheel before any panel, the shell's keys or CADCraft's command line reads
+    /// it, so it ends nothing else.
+    pub(crate) fn wheel_escape(&mut self, ctx: &egui::Context) {
+        if self.shell.tools.wheel.is_some() && crate::shell::keys::take_escape(ctx) {
+            self.shell.tools.wheel = None;
+        }
+    }
+
+    fn show_wheel(&mut self, ctx: &egui::Context) {
+        let Some(open) = self.shell.tools.wheel.as_mut() else { return };
+        let ev = ecad_widgets::wheel::show(ctx, &mut open.widget, &open.target.name, &open.specs);
+        let (slots, target, values) = (open.slots, open.target.clone(), open.values.clone());
+        let run = |t: &mut crate::shell::app::App, a: Option<&'static Action>, choice: Option<Value>| {
+            t.shell.tools.wheel = None;
+            if let Some(a) = a
+                && let Err(why) = t.run_action(a, Some(&target), choice)
+            {
+                t.refuse(crate::text::label(a.label), why.to_string(), Some(&target));
+            }
+        };
+        match ev {
+            Event::None => {}
+            Event::Cancel => self.shell.tools.wheel = None,
+            Event::Run(i) => run(self, slots.get(i).copied().flatten(), None),
+            Event::Choose(i, j) => {
+                let v = values.get(i).and_then(|v| v.get(j)).cloned();
+                run(self, slots.get(i).copied().flatten(), v);
+            }
+            Event::Next(i) => {
+                let cx = Context { target: Some(&target), writable: true };
+                let next = slots.get(i).copied().flatten().and_then(|a| match (a.enabled)(&cx) {
+                    Enabled::Greyed { next, .. } => next.and_then(actions::find),
+                    Enabled::Ok => None,
+                });
+                run(self, next, None);
+            }
+        }
+    }
+
+    /// Note a refusal for the intent line (and the command history).
+    pub fn refuse(&mut self, what: &str, why: String, target: Option<&Target>) {
+        self.cad.session.echo(format!("{what}: {why}"));
+        self.shell.tools.intent.refusal =
+            Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
+    }
+
+    /// The object the selection names, for an action run from a key or Ctrl+K: classified at
+    /// its first handle (as if the wheel opened there).
+    pub fn target_from_selection(&mut self) -> Option<Target> {
+        let sel = self.cad.session.selection();
+        let first = *sel.first()?;
+        let uid = self.cad.session.state().ok()?.uid;
+        let cursor = self.cad.session.cursor;
+        let on = self.cad.session.doc().ok().and_then(|d| d.entity(first).and_then(|e| e.kind.grips().first().copied())).unwrap_or(cursor);
+        let p = self.project.clone()?;
+        let mut t = p.read(&mut self.cad.session, |p, _| kind::classify(p, uid, cursor, 0.0, Some(first), &sel, false)).ok()?;
+        // A point on the object, for a form that asks for a click on it.
+        t.at = [on.x, on.y];
+        Some(t)
+    }
+
+    /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
+    /// key or Ctrl+K). `choice` is a short list's value.
+    ///
+    /// # Errors
+    /// The action is greyed (its reason), it needs an object and has none, or its command refused.
+    pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
+        let writable = self.writable();
+        if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
+            return Err(AppError::refused(why));
+        }
+        self.shell.tools.intent.refusal = None;
+        if self.cad.session.running.is_some() {
+            self.cad.session.cancel();
+        }
+        let need = || tr!("shell.wheel.label_needs_an_object_select_one", label = crate::text::label(a.label).to_string());
+        let r = match a.params {
+            Params::Start => self.start_command(a.command),
+            Params::StartWith(answers) => {
+                self.start_command(a.command)?;
+                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))
+            }
+            Params::StartAt => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.start_command(a.command)?;
+                self.give_object(t).ok_or_else(need).map_err(AppError::refused)?
+            }
+            Params::Selected => {
+                if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
+                    self.cad.session.set_selection(t.handles.clone());
+                }
+                self.start_command(a.command)
+            }
+            Params::Id(of) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
+            }
+            Params::At => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, json!({"at": t.at})).map(|_| ())).map_err(AppError::refused)
+            }
+            Params::Choose(Choices::Potentials) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::refused)
+            }
+            Params::App(app) => self.app_action(a, app, target),
+        };
+        self.after_logic();
+        r
+    }
+
+    /// Answer the running form's first prompt with the object: the point the person right-clicked
+    /// (as the click the form asks for), or its handle when it came from the selection. `None`
+    /// when there is neither.
+    fn give_object(&mut self, t: &Target) -> Option<Result<(), AppError>> {
+        let at = Vec2::new(t.at[0], t.at[1]);
+        self.cad.session.cursor = at;
+        let prompt = self.cad.session.current_prompt();
+        let r = if t.pointed {
+            self.cad.session.input(Input::Point(at))
+        } else if prompt.as_ref().is_some_and(|p| p.accept.select) {
+            self.cad.session.input(Input::Pick(t.handles.clone()))
+        } else if prompt.as_ref().is_some_and(|p| p.picks_objects()) {
+            self.cad.session.input_object(*t.handles.first()?, Some(at))
+        } else {
+            // A click prompt: a point on the object (its first grip).
+            self.cad.session.input(Input::Point(at))
+        };
+        Some(r.map_err(|e| AppError::refused(e.to_string())))
+    }
+
+    pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {
+        self.command.focus_drawing = true;
+        let r = self.cad.session.start(command).map_err(|e| e.to_string());
+        if let Err(e) = &r {
+            self.cad.session.echo(e.clone());
+        }
+        r.map_err(AppError::refused)
+    }
+
+    /// What the window does itself for an [`Params::App`] action.
+    fn app_action(&mut self, a: &'static Action, app: App, target: Option<&Target>) -> Result<(), AppError> {
+        let page = target.and_then(|t| t.page).or(self.panel.active);
+        let select = |t: &mut crate::shell::app::App| {
+            if let Some(h) = target.map(|t| t.handles.clone()).filter(|h| !h.is_empty()) {
+                t.cad.session.set_selection(h);
+            }
+        };
+        match app {
+            App::Select => {}
+            App::Properties => {
+                select(self);
+                self.shell.state.right_collapsed = false;
+            }
+            App::GotoOther => {
+                let t = target.ok_or(AppError::refused("no device"))?;
+                let c = t.component.ok_or(AppError::refused("no device"))?;
+                let here = t.page;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                // The device's symbols on the first other page it is drawn on, all selected there.
+                let there = p.read(&mut self.cad.session, |p, _| {
+                    let doc = p.ledger.document();
+                    let page = doc.representations_of(Subject::Device(c)).find(|(_, r)| Some(r.page) != here).map(|(_, r)| r.page);
+                    page.map(|pg| doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == pg).map(|(id, _)| id).collect::<Vec<_>>())
+                })?;
+                self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
+            }
+            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcRacks => {
+                self.show_list(match app {
+                    App::DeviceRow => ListsView::Devices,
+                    App::TerminalStripRow => ListsView::TerminalBlocks,
+                    App::PlcRacks => ListsView::Plc,
+                    _ => ListsView::Reports,
+                });
+            }
+            // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
+            App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
+            App::Coming => return Err(AppError::refused(actions::COMING)),
+            App::AgentPanel => self.set_agent_panel(true),
+            App::ShowNet => {
+                let t = target.ok_or(AppError::refused("no wire"))?;
+                let w = t.conductor.ok_or(AppError::refused("no wire"))?;
+                let net = self.call::<Net>(NetParams { wire: Some(w), ..NetParams::default() }).map_err(AppError::from)?;
+                let wires = net.wires;
+                if let (Some(pg), Some(p)) = (page, self.project.clone()) {
+                    let handles = p.read(&mut self.cad.session, |p, _| {
+                        wires
+                            .iter()
+                            .flat_map(|w| ecad_engine::checks::handles_of(p, pg, ecad_electrical::checks::Object::Wire(*w)))
+                            .collect::<Vec<_>>()
+                    })?;
+                    self.cad.session.set_selection(handles);
+                }
+                let number = net.number.as_deref().unwrap_or("unnumbered");
+                self.shell.tools.intent.note =
+                    Some(tr!("shell.wheel.net_number_count", number = number.to_string(), count = tr!("shell.wheel.n_wire", n = wires.len() as u64)));
+            }
+            App::CableReference => {
+                let t = target.ok_or(AppError::refused("no cable"))?;
+                let k = t.cable.ok_or(AppError::refused("no cable"))?;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                let here = t.page;
+                let references = p.read(&mut self.cad.session, |p, _| {
+                    p.ledger
+                        .document()
+                        .representations_of(Subject::Cable(k))
+                        .filter(|(_, r)| ecad_electrical::references::cables::is_reference(r))
+                        .map(|(id, r)| (id, r.page))
+                        .collect::<Vec<_>>()
+                })?;
+                match references.iter().find(|(_, pg)| Some(*pg) == here) {
+                    Some((r, _)) => {
+                        self.cad.run("cablegoto", json!({"reference": r.hex()})).map_err(AppError::refused)?;
+                    }
+                    None => {
+                        let (_, pg) = references.first().ok_or_else(|| AppError::refused(format!("{} has no reference to another page.", t.name)))?;
+                        self.show_page(*pg)?;
+                    }
+                }
+            }
+            App::PreviewReference => {
+                select(self);
+                self.preview_reference()?;
+            }
+            App::EditText => {
+                let t = target.ok_or(AppError::refused("no text"))?;
+                let command = if t.component.is_some() {
+                    "deviceprops"
+                } else if t.conductor.is_some() {
+                    "wirenumber"
+                } else {
+                    "textedit"
+                };
+                if command == "textedit" {
+                    select(self);
+                    self.start_command(command)?;
+                } else {
+                    self.start_command(command)?;
+                    self.give_object(t).ok_or(AppError::refused("no text"))??;
+                }
+            }
+            App::PageProperties => {
+                if let Some(pg) = page
+                    && self.panel.active != Some(pg)
+                {
+                    self.show_page(pg)?;
+                }
+                self.cad.session.set_selection(Vec::new());
+                self.shell.state.right_collapsed = false;
+            }
+            App::PageRow => {
+                self.shell.state.left.tab = LeftTab::Pages;
+                self.shell.state.left.collapsed = false;
+                if let Some(pg) = page {
+                    self.panel.reveal(pg);
+                }
+            }
+            App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
+            App::NewPage => {
+                // From a page row in a folder: a new page in that folder (as the row's menu did).
+                let folder = target
+                    .filter(|t| t.kind == ObjectKind::PageRow)
+                    .and_then(|t| t.page)
+                    .and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
+                self.panel_action(match folder {
+                    Some(f) => crate::pages::project_panel::Action::NewPageIn(Some(f)),
+                    None => crate::pages::project_panel::Action::New,
+                });
+            }
+            App::RenamePage => self.panel_action(crate::pages::project_panel::Action::RenameInBox(page.ok_or(AppError::refused("no page"))?)),
+            App::PreviewPage => self.panel_action(crate::pages::project_panel::Action::Preview(page.ok_or(AppError::refused("no page"))?)),
+            App::NewFolder => {
+                let folder = page.and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
+                self.panel_action(crate::pages::project_panel::Action::NewFolder(folder));
+            }
+            App::FindSymbol => {
+                self.search.open = true;
+                self.search.focus = true;
+            }
+            App::Renumber => self.open_renumber(false, false, None),
+            App::RenumberWires => self.open_renumber(false, true, None),
+            App::Finalise => self.open_renumber(true, false, None),
+            App::WireSettings => self.panel_action(crate::pages::project_panel::Action::ProjectSettings),
+            // New symbol.
+            App::NewSymbol => self.new_symbol(),
+            App::EditSymbol => {
+                let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Edit symbol needs a placed symbol: right-click one."))?;
+                self.edit_placed(rep)?;
+            }
+            App::MakeSymbol => self.make_symbol(target)?,
+            App::UpdateSymbol => {
+                let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Update symbol needs a placed symbol: select one."))?;
+                self.update_symbol(rep)?;
+            }
+            App::Template => {
+                let line = template(a, target, &self.picked());
+                self.command.text = line;
+                self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
+                self.command.focus = true;
+                self.developer.open = true;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The JSON form's parameters for an [`Params::Id`] action on `t`.
+fn id_params(of: IdOf, t: &Target) -> Option<Value> {
+    Some(match of {
+        IdOf::Device => json!({"device": t.component?.hex()}),
+        IdOf::Wire => json!({"wire": t.conductor?.hex()}),
+        IdOf::Cable => json!({"cable": t.cable?.hex()}),
+        IdOf::Source => json!({"source": t.representation?.hex()}),
+        IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
+        IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
+        IdOf::Electrical => match (t.cable, t.conductor, t.component) {
+            (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
+            (_, Some(w), _) => json!({"wire": w.hex()}),
+            (_, _, Some(c)) => json!({"device": c.hex()}),
+            (Some(k), _, _) => json!({"cable": k.hex()}),
+            _ => return None,
+        },
+    })
+}
+
+/// The Text panel's line for a template action (no form exists yet): the object's IDs filled in,
+/// the rest as `<placeholders>`.
+fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools::Picked) -> String {
+    let tool = match a.command {
+        "setprop" => "ecad.setprop",
+        "cableadd" => "ecad.cableadd",
+        "ecaddelete" => "ecad.delete",
+        _ => "",
+    };
+    if let Some((line, _)) = crate::commands::tools::template(tool, picked) {
+        return line;
+    }
+    // The link to a 3D program: the page shown fills in what it can.
+    match (a.command, picked.page) {
+        ("panelexport", _) => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
+        ("underlay", _) => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
+        ("reloadunderlay", Some(p)) => return format!(r#"reloadunderlay {{"page":"{}"}}"#, p.hex()),
+        ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
+        _ => {}
+    }
+    // A connector pin's new name.
+    if a.command == "pinlabel" {
+        return match target.and_then(|t| t.connection_point) {
+            Some(term) => format!(r#"pinlabel {{"connection_point":"{}","to":"<new pin name>"}}"#, term.hex()),
+            None => r#"pinlabel {"device":"<connector tag>","pin":"<pin name>","to":"<new pin name>"}"#.to_string(),
+        };
+    }
+    match target.and_then(|t| t.connection_point) {
+        Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
+        None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
+    }
+}

@@ -1,0 +1,383 @@
+//! What a table shows: a [`TableSource`] gives the keys, the [`Column`]s and each
+//! [`Cell`]; the table never holds its own copy of a value, it reads cells again for the keys the
+//! source reports changed.
+
+use std::borrow::Cow;
+use std::fmt::Debug;
+use std::hash::{Hash, Hasher};
+
+use ecad_model::palette::Color;
+
+use crate::prim::Tone;
+
+/// A column's identity within its source (stable across sorts and resizes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ColumnId(pub u16);
+
+/// How wide a column is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Width {
+    /// Exactly this wide, not resizable.
+    Fixed(f32),
+    /// This wide at first; the user can resize it.
+    Initial(f32),
+    /// The room left.
+    Remainder,
+}
+
+/// What a cell's editor holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Editor {
+    #[default]
+    Text,
+    Number,
+    /// One of these words, picked from a [`crate::control::Select`]; an empty word is shown as
+    /// "none". A pick commits at once; Up and Down step through the words, Enter commits, Esc reverts.
+    Choice(&'static [&'static str]),
+}
+
+/// Whether a column's values are set here or read from the drawing ("What you set and
+/// what is read").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnKind {
+    /// Set here: its [`Cell::Input`] cells look like fields and edit in place.
+    Set(Editor),
+    /// Read: plain grey text; a cell with a target goes to it.
+    Read,
+}
+
+/// Where a column's text sits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    #[default]
+    Left,
+    Right,
+    Center,
+}
+
+/// One column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Column {
+    pub id: ColumnId,
+    pub title: &'static str,
+    pub width: Width,
+    pub kind: ColumnKind,
+    pub align: Align,
+    /// A click on its header sorts by it.
+    pub sortable: bool,
+    /// It can be grouped by (the header's Group menu).
+    pub groupable: bool,
+    /// Its name in the column chooser when its title alone is not enough (two Cable columns:
+    /// `From cable`, `To cable`); empty: its title.
+    pub long: &'static str,
+}
+
+impl Column {
+    /// A read, sortable, left-aligned column.
+    pub fn read(id: u16, title: &'static str, width: Width) -> Self {
+        Self { id: ColumnId(id), title, width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false, long: "" }
+    }
+    /// A set (editable) text column.
+    pub fn set(id: u16, title: &'static str, width: Width) -> Self {
+        Self { kind: ColumnKind::Set(Editor::Text), ..Self::read(id, title, width) }
+    }
+    /// A set column whose value is one of `words`.
+    pub fn choice(id: u16, title: &'static str, width: Width, words: &'static [&'static str]) -> Self {
+        Self { kind: ColumnKind::Set(Editor::Choice(words)), ..Self::read(id, title, width) }
+    }
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+    /// Its name in the column chooser (see [`Column::long`]).
+    pub fn long(mut self, long: &'static str) -> Self {
+        self.long = long;
+        self
+    }
+    pub fn groupable(mut self) -> Self {
+        self.groupable = true;
+        self
+    }
+    pub fn unsorted(mut self) -> Self {
+        self.sortable = false;
+        self
+    }
+    /// Whether its values are set here.
+    pub fn is_set(&self) -> bool {
+        matches!(self.kind, ColumnKind::Set(_))
+    }
+}
+
+/// One mark in a [`LaneCell`]: a link lane passing a row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Lane {
+    /// The row is one the link joins (a dot).
+    pub on: bool,
+    /// The lane continues to the row above.
+    pub up: bool,
+    /// The lane continues to the row below.
+    pub down: bool,
+}
+
+/// Link lanes beside a row (links between terminal blocks): lane `i` is drawn `i` steps right.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LaneCell {
+    pub lanes: Vec<Option<Lane>>,
+    /// Shown next to the lanes (the bridge group, `● 1`).
+    pub text: String,
+}
+
+/// The words a cell shows for a value that is not text (a toggle's on and off), in the language shown.
+/// The table takes them from the context each frame ([`Words::shown`]); what the person sees is also what
+/// the filter matches, the row's accessible name reads and the CSV writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Words {
+    pub yes: String,
+    pub no: String,
+}
+
+impl Words {
+    /// The words in the language `ctx` shows.
+    pub fn shown(ctx: &egui::Context) -> Words {
+        Words { yes: crate::i18n::t(ctx, "yes").to_string(), no: crate::i18n::t(ctx, "no").to_string() }
+    }
+}
+
+impl Default for Words {
+    /// The English words, before a frame has given the language shown.
+    fn default() -> Self {
+        Words { yes: "yes".into(), no: "no".into() }
+    }
+}
+
+/// One cell's value and how it looks.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cell {
+    /// Plain text (`text` colour).
+    Text(String),
+    /// A number with a unit, right-aligned; sorts by value.
+    Number(f64, &'static str),
+    /// A value set here: drawn as a field, edited in place (only in a [`ColumnKind::Set`] column).
+    Input(String),
+    /// A value read from the drawing: grey text; `go` makes it a go-to.
+    Read {
+        text: String,
+        go: bool,
+    },
+    /// A provisional value: the provisional colour with a dotted underline.
+    Provisional(String),
+    /// Colour swatches (a wire's colours).
+    Swatch(Vec<Color>),
+    /// On or off, drawn as [`crate::control::Toggle`]: a click reports
+    /// [`crate::table::TableEvent::Button`] with index 0 (a core's Not used). It sorts by the value (off
+    /// first) and reads as [`Words`]' yes or no.
+    Toggle(bool),
+    /// Ticked or not, drawn as a check box: a click reports [`crate::table::TableEvent::Button`] with
+    /// index 0 (a channel's Not used). It sorts and reads like [`Cell::Toggle`].
+    Check(bool),
+    /// A colour code with its bar (a core's colour: a short bar, then `BN`); a
+    /// two-colour code has two bars.
+    Colour(Vec<Color>, String),
+    /// A small label in a tone.
+    Badge(String, Tone),
+    /// Link lanes.
+    Lanes(LaneCell),
+    /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
+    /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
+    /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way.
+    /// The table keeps no tree: the source leaves out the rows under a folded one.
+    Tree {
+        depth: u16,
+        open: Option<bool>,
+        text: String,
+    },
+    /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
+    /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
+    /// in the warning tone above `mark`, in the error tone above 1. Sorts by `value`.
+    Meter {
+        value: f64,
+        mark: f64,
+    },
+    /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
+    /// button's index.
+    Buttons(Vec<String>),
+    /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
+    /// for PE), the rail above the first and below the last of the strip.
+    Terminal(TerminalCell),
+    Empty,
+}
+
+/// What a [`Cell::Terminal`] draws.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerminalCell {
+    /// Its label, in bold on the body (`2`, `1.L`).
+    pub label: String,
+    /// Its level's number at the body's left (`1.2`) on a multi-level position.
+    pub level: Option<String>,
+    /// A protective earth terminal: the two colours of its bars (the drawing's earth colours).
+    pub pe: Option<(Color, Color)>,
+    /// The first and last of its strip: the rail shows above and below.
+    pub first: bool,
+    pub last: bool,
+    /// A level of a multi-level position that is not its last: the body joins the one under it.
+    pub joins_next: bool,
+    /// Not drawn on any page yet (a spare or free one): drawn faint.
+    pub faint: bool,
+    /// Its label can be typed here (in a set column): it edits like an input cell.
+    pub editable: bool,
+}
+
+/// What a group's row says, when its source says more than the group's value and count: its title
+/// in bold, its words after it and a summary at the right.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupHead {
+    pub title: String,
+    pub words: String,
+    pub right: String,
+}
+
+impl Cell {
+    /// A read cell with no target.
+    pub fn read(text: impl Into<String>) -> Self {
+        Cell::Read { text: text.into(), go: false }
+    }
+    /// A read cell that goes to where the value is set.
+    pub fn go(text: impl Into<String>) -> Self {
+        Cell::Read { text: text.into(), go: true }
+    }
+
+    /// Its text as the person sees it, a toggle in `words`: what filters match, sorts compare (except
+    /// numbers and toggles), groups gather by and CSV writes.
+    pub fn text<'a>(&'a self, words: &'a Words) -> Cow<'a, str> {
+        match self {
+            Cell::Text(t) | Cell::Input(t) | Cell::Provisional(t) | Cell::Badge(t, _) => Cow::Borrowed(t),
+            Cell::Read { text, .. } => Cow::Borrowed(text),
+            Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
+            Cell::Lanes(l) => Cow::Borrowed(&l.text),
+            Cell::Tree { text, .. } => Cow::Borrowed(text),
+            Cell::Meter { value, mark } => Cow::Owned(percent_text(*value, *mark)),
+            Cell::Colour(_, t) => Cow::Borrowed(t),
+            Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
+            Cell::Terminal(t) => Cow::Borrowed(&t.label),
+            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
+        }
+    }
+
+    /// A fingerprint of what it shows, for the change tint: two cells that look the same have
+    /// the same fingerprint. Not a copy of the value.
+    pub fn fingerprint(&self) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        std::mem::discriminant(self).hash(&mut h);
+        match self {
+            Cell::Number(v, unit) => {
+                v.to_bits().hash(&mut h);
+                unit.hash(&mut h);
+            }
+            Cell::Read { text, go } => {
+                text.hash(&mut h);
+                go.hash(&mut h);
+            }
+            Cell::Swatch(c) => {
+                for c in c {
+                    (c.r, c.g, c.b, c.a).hash(&mut h);
+                }
+            }
+            Cell::Colour(c, t) => {
+                for c in c {
+                    (c.r, c.g, c.b, c.a).hash(&mut h);
+                }
+                t.hash(&mut h);
+            }
+            Cell::Badge(t, tone) => {
+                t.hash(&mut h);
+                tone.name().hash(&mut h);
+            }
+            Cell::Lanes(l) => l.hash(&mut h),
+            Cell::Tree { depth, open, text } => (depth, open, text).hash(&mut h),
+            Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
+            Cell::Buttons(b) => b.hash(&mut h),
+            Cell::Toggle(on) | Cell::Check(on) => on.hash(&mut h),
+            Cell::Terminal(t) => (&t.label, &t.level, t.pe.is_some(), t.first, t.last, t.joins_next, t.faint).hash(&mut h),
+            other => other.text(&Words::default()).hash(&mut h),
+        }
+        h.finish()
+    }
+}
+
+/// `12.5 mm`, `3`: a number with no trailing zeros, and its unit.
+pub(crate) fn number_text(v: f64, unit: &str) -> String {
+    let n = if v.is_finite() && v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        let s = format!("{v:.3}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    if unit.is_empty() { n } else { format!("{n} {unit}") }
+}
+
+/// `31 %`: a share as a whole percent (`—` when it is not a number).
+pub(crate) fn percent_text(v: f64, mark: f64) -> String {
+    use ecad_model::geometry::units::{decimal_text, digits_apart};
+    if !v.is_finite() {
+        return "\u{2014}".to_string();
+    }
+    let p = v * 100.0;
+    format!("{} %", decimal_text(p, digits_apart(p, &[mark * 100.0, 100.0], 0)))
+}
+
+/// What a source says changed since the table last read it (the update map's answer).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed<K> {
+    /// Nothing the table shows.
+    Nothing,
+    /// These keys' rows: patch them (added, changed or removed).
+    Keys(Vec<K>),
+    /// Everything: rebuild (first show, reload, a feed that rolled over).
+    All,
+}
+
+/// The rows a table shows. Implemented by each column set (`ecad-app`'s `lists`).
+pub trait TableSource {
+    /// The object's ID: the row ↔ object link.
+    type Key: Copy + Ord + Hash + Debug;
+
+    fn columns(&self) -> &[Column];
+
+    /// Every row, in the source's own order (the order shown when no column sorts).
+    fn keys(&self) -> &[Self::Key];
+
+    /// Whether `key` is a row now. The default looks through [`TableSource::keys`].
+    fn contains(&self, key: Self::Key) -> bool {
+        self.keys().contains(&key)
+    }
+
+    /// Row `key`'s cell in column `col` ([`Cell::Empty`] for a key or column it does not know).
+    fn cell(&self, key: Self::Key, col: ColumnId) -> Cell;
+
+    /// What group `group`'s row says (its title, words and summary); `None`: its value and count.
+    fn group_head(&self, _group: &str) -> Option<GroupHead> {
+        None
+    }
+
+    /// The row's accessible label (tests and the control channel find it by this). The default is
+    /// its cells' texts joined, as shown (`words`).
+    fn row_label(&self, key: Self::Key, words: &Words) -> String {
+        self.columns().iter().map(|c| self.cell(key, c.id).text(words).into_owned()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+    }
+
+    /// The filter chips this source offers ("Provisional", "Not on a page yet").
+    fn chips(&self) -> &[&'static str] {
+        &[]
+    }
+
+    /// Whether row `key` passes chip `chip` (chips compose with AND).
+    fn chip(&self, _key: Self::Key, _chip: usize) -> bool {
+        true
+    }
+
+    /// How the search text matches row `key`, when the source has its own rule (`k1` finds
+    /// `-K01`). `None`: the table's rule, any shown text containing the query.
+    fn matches(&self, _key: Self::Key, _query: &str) -> Option<bool> {
+        None
+    }
+}

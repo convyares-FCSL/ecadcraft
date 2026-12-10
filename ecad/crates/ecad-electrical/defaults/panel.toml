@@ -1,0 +1,15 @@
+# Panel layout defaults: a new enclosure, the snap step, placeholders and trunking fill.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Keys under [values] are registry keys; lengths are millimetres.
+# Wire outer diameters are maker or standard data and are not shipped: "none" until typed in Standards.
+
+[values]
+"panel.enclosure.size" = "600x800x250"
+"panel.plate.margin" = 35.0
+"panel.snap" = 5.0
+"panel.placeholder" = "45x90"
+"panel.trunking.fill_limit" = 50.0
+"panel.trunking.reach" = 100.0
+"panel.trunking.sizes" = "25x25, 25x40, 25x60, 25x80, 40x40, 40x60, 40x80, 60x60, 60x80, 60x100, 80x60, 80x80, 80x100, 100x80, 100x100, 120x80, 120x100"
+"panel.wire.outer_diameter" = "none"
