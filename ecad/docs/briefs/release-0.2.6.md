@@ -44,8 +44,10 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
   choice per terminal, with a default per strip.
 - **One sample project, done well.** The demo becomes a tidy, real job. The five sample projects of the stage 2
   design come after 0.2.6.
-- **The review is re-checked first.** The review ran on a build from before the 0.2.5 UI update. Each finding is
-  replayed as a headless test on the demo project. Only those still failing are worked on.
+- **The review was re-checked on 0.2.5 (2026-12-10, by reading code):** 7 findings are fixed (B2 the panel page
+  from the UI, m1, m2, m10, m15, m19, P2), 25 are open and 8 are unclear. The items below carry only what is open.
+  Each unclear one (M1, M4, M9, M12, m5, m16, P3, P6) gets a headless test on the demo project first, in the lane
+  that owns it; it is worked on only if that test fails.
 - **Format additions** (terminal numbering, tag anchors, cores as data): pre-v1, so no migration. The demo is
   regenerated each time the format number moves.
 
@@ -63,7 +65,9 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 | A6 | **Open and delete:** a file from an older ECAD is refused as older, not "damaged", and a failed open leaves the file untouched; `deletepage` with ECAD content (#139); `cableedit` swap without an empty `set` | S |
 | A7 | **Accessibility in the widget kit:** fields named by their visible words, with the id as a description; tables follow a language change; a keyboard way to move the bottom bar; a test that no accessible name looks like an id | M |
 | A8 | **Code health:** merge field lists derived from the struct definitions rather than listed by hand (a refactor PR of its own, behaviour unchanged); `zip` 2 → 9.0.5 in the SolidCraft plugin's pack tool | M |
-| A9 | **French and German** for the ids 0.2.5's UI update left in English | S |
+| A9 | **French and German** for the ids 0.2.5's UI update left in English, and the engine's messages (check sentences, History labels, counts built from English words) through the catalog (P5) | M |
+| A10 | **Words and leftovers:** checks stop crying wolf (a supply's open end, a spare core as an error, the double full stop; m9); no internal ids in the UI (symbol keys, "Symbol type", prefix table keys; m17); one product name, ECAD (P1); setting a page type to Panel layout says how in words and the Book's ▾ menu offers it (B2 leftovers) | S |
+| A11 | **Wheel labels** shown on the wheel, not only on hover (P4) | S |
 
 ### B. Wiring and data entry
 
@@ -71,7 +75,7 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 |---|---|---|
 | B1 | **Wire tool:** stays on until Esc; a free end finishes by double-click and is never dropped silently; W always starts Wire; wires route **orthogonally**, the elbow picked by the mouse, when drawing, joining and in the preview (M6) | M |
 | B2 | **Wires carry their data:** the chosen potential sticks to the wire and its wire type (size, colour) applies; the wire list, the Wires table and Power follow potentials, so Power finds the loads on 24 V; potentials are picked from clickable choices while drawing (M1, M2) | L |
-| B3 | **One label rule:** number, potential, size and colour combine the same way everywhere, and the number is never dropped. **A wire panel** in Properties (number, potential, type, size, colour), which the wheel's Wire settings opens (M7) | M |
+| B3 | **One label rule:** number, potential, size and colour combine the same way everywhere, and the number is never dropped. The wire panel in Properties shows for every wire, one with no net included, and the wheel's Wire settings opens it, not project numbering (M7) | M |
 | B4 | **Terminal numbering:** pass-through or a new number, per terminal and per strip (format addition) | M |
 | B5 | **No lost edits:** the right panel keeps its fields in place while typing; select-all then type replaces; tags are validated and kept as typed, or the digit rule is said (M3–M5) | M |
 | B6 | **Device ratings:** one datasheet block for every device kind ("Rated current (A)", "Size W×H×D (mm)"); the BOM rating columns list only fields in use and say where to set a missing one (m8) | M |
@@ -91,7 +95,7 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 | # | Item | Size |
 |---|---|---|
 | D1 | **The system's own file dialogs** for Open, Save As (can make folders), export folders, Place drawing and 3D export, behind registered commands so agents still pass a path. Plain results and errors ("Saved to …") (M10, m11–m13) | M |
-| D2 | **Home:** recent projects, a New project dialog (name, folder, standard), What's new in this release, Close back to Home, and opening keeps the current project until confirmed (m1, m12) | M |
+| D2 | **Home:** the New project dialog also picks the standard; What's new in this release; Close back to Home; opening keeps the current project until confirmed (m12). Recent projects and the name-and-folder dialog shipped in 0.2.5 | S |
 | D3 | **Opening on the background pool** with a progress state | M |
 | D4 | **Output names:** DXF and PDF files zero-padded, prefixed with the project, safe characters, with a default folder (m11) | S |
 
