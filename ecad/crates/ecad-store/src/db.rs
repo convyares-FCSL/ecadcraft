@@ -144,6 +144,20 @@ impl Database {
         Self { db: RwLock::new(Some(db)), reopen, repaired, halt, lazy: None }
     }
 
+    /// After a save, a file opened for writing goes back to a read handle: closing the writable handle writes
+    /// redb's close state now, as part of the save, so a later close with nothing new writes nothing. The next write
+    /// opens it for writing again. A handle not opened so is left as it is.
+    pub fn settle(&self) {
+        let Some(path) = &self.lazy else { return };
+        let Ok(mut g) = self.db.write() else { return };
+        if !matches!(g.as_ref(), Some(Db::Writable(_))) {
+            return;
+        }
+        self.halt.drop_guarded(g.take());
+        // Without a read handle (the reopen failed) the next use reopens the file, as after an I/O error.
+        *g = self.halt.run(|| open_read_only(&builder(&Arc::new(AtomicBool::new(false))), path).ok().map(Db::ReadOnly)).ok().flatten();
+    }
+
     /// A file opened for writing but held for reading: the first write opens it for writing ([`Database::writable`]
     /// says true already). redb writes its header whenever it opens a file for writing, so a file only read is never
     /// touched.

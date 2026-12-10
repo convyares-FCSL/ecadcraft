@@ -351,7 +351,10 @@ impl DiskProject {
                 ledger.mark_persisted(head).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
             }
         }
-        Ok(self.project.save(ledger)?)
+        let saved = self.project.save(ledger)?;
+        // The save is whole: the file goes back to a read handle, so closing it later writes nothing new.
+        self.project.store().settle();
+        Ok(saved)
     }
 
     /// Save As `path`: copy this file's history and the pending transactions to a new file and
