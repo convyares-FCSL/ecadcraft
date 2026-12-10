@@ -166,6 +166,9 @@ the revisions are in **Publish ▸ Revisions** and in History.
   info, Standards, Pages and sheets, Agent access; then, for this computer, Appearance and Shortcuts.
   The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
+- Settings opens at **Project info** with a project open, or at the section used last if you choose that in
+  **Settings ▸ Appearance ▸ Settings opens** (`ui.settingsopens project|last` in the Text panel's Commands tab does
+  the same; kept for this computer). From Home, with no project, it opens at Appearance.
 - **Settings ▸ Shortcuts** lists the keys in two columns: F1 Help, F10 the agent panel, F12 Home, F8
   Checks, Ctrl+1 to Ctrl+9 for the nine workspaces, then the drawing keys.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
