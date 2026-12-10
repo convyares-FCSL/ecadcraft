@@ -22,7 +22,8 @@ Place Terminals asks, in order: the strip (Enter for the last strip, or a new on
 **Level** and the **Position** (Enter for the next free one); then click on a wire or draw a line across
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo.
+click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the
+page's, or a location box's there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the

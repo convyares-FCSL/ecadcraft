@@ -1,7 +1,8 @@
 //! `terminalblocks` (Place Terminals): one terminal block, or one
 //! level, on each wire a fence line crosses. The rules are
 //! [`crate::terminal_strips::commands::terminal_strips`]; the command is generic ([`crate::commands::run`]), one
-//! definition ([`TerminalBlocks`]), and keeps the last placement for the click tool's defaults.
+//! definition ([`TerminalBlocks`]), and keeps the last placement for the click tool's defaults. A strip with no
+//! function or location takes the page's (or a location box's there), as a placed device does.
 
 use ecad_model::objects::wire::WireNumber;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Pt, RouteId, WireId};
@@ -130,7 +131,15 @@ impl Generic for TerminalBlocks {
         if let Slot::LastPlaced(last) = &mut cx.state {
             **last = Some(LastPlaced { starter: Some(ty.starter_key(done.level)), device: f.strip });
         }
-        let (label, level, ops) = (done.label, done.level, f.ops.clone());
+        // The strip takes the function and location where the line is drawn, as Place proposes them.
+        let mid = Pt::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+        let spot = crate::symbols::proposals::Spot { device: f.strip, page, at: Some(mid) };
+        let propose = [crate::symbols::proposals::Mode::Propose, crate::symbols::proposals::Mode::Propose];
+        let mut pending = crate::locations::designations::Pending::default();
+        let proposed = crate::symbols::proposals::plan(cx.doc, &f.ops, cx.ids, &[spot], &propose, &[], &mut pending)?;
+        let mut ops = f.ops.clone();
+        ops.extend(proposed.ops);
+        let (label, level) = (done.label, done.level);
         Ok(Outcome::edit_then(label, ops, move |doc| {
             let dropped = dropped_numbers(doc, &f.placed, &before);
             let (shown, message) = connection_points_message(doc, ty, level, &f);
