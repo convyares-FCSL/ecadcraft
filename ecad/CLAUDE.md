@@ -193,7 +193,7 @@ cargo xtask patches               # only when files outside ecad/ changed
   ECAD UI crate, in every file (no list, no counts). A
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
-- Versions: product `0.3.0-dev` (`dev` carries the next release with `-dev`; the QA gate drops
+- Versions: product version in `ecad/Cargo.toml` (`dev` carries the next release with `-dev`; the QA gate drops
   the suffix and the tag follows), release tags `ecad-v…`, CADCraft commit in `UPSTREAM.md`, format
   versions independent of the product version.
 

@@ -1,7 +1,7 @@
 # Incorporated CADCraft
 
 The CADCraft (upstream) commit this repository incorporates. It is tracked separately from the
-ECAD product version (`0.3.0-dev`, `ecad/Cargo.toml`) and from the document format versions in
+ECAD product version (the `version` in `ecad/Cargo.toml`) and from the document format versions in
 `ecad-file` (the record version `ecad_file::SCHEMA_VERSION` and the container version
 `ecad_file::schema::CONTAINER_VERSION`). See
 `ecad/docs/developer/architecture.md`.
