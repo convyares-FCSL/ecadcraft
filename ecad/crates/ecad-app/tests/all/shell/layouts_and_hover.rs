@@ -538,6 +538,8 @@ mod layout_refusals {
         let b = screen(&h, 30.0, 50.0);
         click(&mut h, b);
         type_enter(&mut h, "");
+        // The Wire tool waits for the next wire; Enter at its first prompt ends it.
+        type_enter(&mut h, "");
         assert!(running(&h).is_none());
         assert_eq!(head(&mut h), before.0 + 1, "one wire");
         let d = doc(&mut h);

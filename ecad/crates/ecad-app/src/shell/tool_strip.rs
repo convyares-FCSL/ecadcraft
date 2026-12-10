@@ -15,8 +15,8 @@
 //! last-used tool; hovering opens its flyout: the group's name and key,
 //! a row per item with its icon and key cap, the last-used tool lit, a placeholder greyed in
 //! place with its hover saying why, and for some groups a note and a link at the foot (Terminal:
-//! the Terminal manager). A group with a key (V D T W C) starts its last-used tool, and pressed
-//! again steps to the next. The toggles flip CADCraft's snap, grid and ortho modes; hovering one
+//! the Terminal manager). A group with a key (V D T C) starts its last-used tool, and pressed
+//! again steps to the next; W always starts Wire. The toggles flip CADCraft's snap, grid and ortho modes; hovering one
 //! opens its popout ([`crate::shell::toggles`]).
 //!
 //! The groups and their items come from the action table
@@ -49,6 +49,17 @@ pub struct Group {
     /// Its accessible label: with the key when it has one (`Wire (W)`), else `Terminal group`
     /// (its tools' own labels stay unique).
     pub label: &'static str,
+    /// What its key starts.
+    pub key_starts: KeyStarts,
+}
+
+/// What a group's key starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyStarts {
+    /// The group's last-used tool; pressed again while that tool runs, the next one.
+    LastUsed,
+    /// Always the group's first tool (W is always Wire).
+    First,
 }
 
 impl Group {
@@ -64,7 +75,12 @@ impl Group {
 }
 
 const fn group(group: ToolGroup, key: Option<(char, Key)>, label: &'static str) -> Group {
-    Group { group, key, icon: group.icon(), label }
+    Group { group, key, icon: group.icon(), label, key_starts: KeyStarts::LastUsed }
+}
+
+/// A group whose key always starts its first tool.
+const fn first_on_key(g: Group) -> Group {
+    Group { key_starts: KeyStarts::First, ..g }
 }
 
 /// Every group, in strip order: the schematic set, then the panel layout set's own groups.
@@ -75,7 +91,7 @@ pub const GROUPS: [Group; 14] = [
     group(ToolGroup::Device, None, "Device group"),
     group(ToolGroup::TerminalBlock, None, "Terminal group"),
     group(ToolGroup::Plc, None, "PLC group"),
-    group(ToolGroup::Wire, Some(('W', Key::W)), "Wire (W)"),
+    first_on_key(group(ToolGroup::Wire, Some(('W', Key::W)), "Wire (W)")),
     group(ToolGroup::Cable, Some(('C', Key::C)), "Cable (C)"),
     group(ToolGroup::Location, None, "Location group"),
     group(ToolGroup::PanelDevice, None, "Panel device group"),
@@ -218,8 +234,8 @@ impl App {
         command.is_some_and(|c| self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case(c)))
     }
 
-    /// A group key (V D T W C): the group's last-used tool, or the next one when the key was the
-    /// last pressed and its tool still runs.
+    /// A group key (V D T W C), by the group's [`KeyStarts`]: its last-used tool, or the next one when the key was
+    /// the last pressed and its tool still runs; or always its first tool, left running when it already is.
     pub fn group_key(&mut self, letter: char) {
         let Some(gi) = GROUPS.iter().position(|g| g.letter() == Some(letter)) else { return };
         let Some(g) = GROUPS.get(gi) else { return };
@@ -228,8 +244,18 @@ impl App {
             return;
         }
         let last = self.shell.tools.last.get(gi).copied().unwrap_or(0).min(tools.len() - 1);
-        let again = self.shell.tools.stepping == Some(gi) && self.cad.session.running.is_some();
-        let next = if again { (last + 1) % tools.len() } else { last };
+        let next = match g.key_starts {
+            KeyStarts::LastUsed => {
+                let again = self.shell.tools.stepping == Some(gi) && self.cad.session.running.is_some();
+                if again { (last + 1) % tools.len() } else { last }
+            }
+            KeyStarts::First => {
+                if tools.first().is_some_and(|a| self.group_has_running(std::slice::from_ref(a))) {
+                    return;
+                }
+                0
+            }
+        };
         if let Some(slot) = self.shell.tools.last.get_mut(gi) {
             *slot = next;
         }

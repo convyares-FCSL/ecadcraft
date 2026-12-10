@@ -217,8 +217,12 @@ fn while_wire_runs_right_click_finishes_the_segment_and_the_intent_line_replaces
     pointer(&mut h, rc, PointerButton::Secondary, true);
     pointer(&mut h, rc, PointerButton::Secondary, false);
     assert!(h.state().wheel_target().is_none(), "no wheel while a tool runs");
-    assert!(running(&h).is_none(), "right-click finished the wire: {:?}", h.state().cad.session.log.iter().rev().take(4).collect::<Vec<_>>());
+    let said = h.state().cad.session.log.iter().rev().take(4).cloned().collect::<Vec<_>>();
+    assert!(said.first().is_some_and(|l| l.starts_with("Wire ")), "right-click finished the wire: {said:?}");
+    assert_eq!(running(&h).as_deref(), Some("wire"), "the Wire tool waits for the next wire");
     assert_eq!(head(&mut h), before + 1, "the wire with its typed segment, one transaction");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
     // At rest again: nothing reads the project for the line.
     let reads = h.state().shell.tools.intent.reads;
     h.run_steps(5);

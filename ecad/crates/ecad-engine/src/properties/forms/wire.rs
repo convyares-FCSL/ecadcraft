@@ -110,7 +110,15 @@ impl Wire {
             })
             .collect();
         s.echo(format!("Wire {number} drawn; {}.", outcome.join(", ")));
-        Ok(Step::Done)
+        // The tool stays on for the next wire until Esc.
+        self.restart();
+        Ok(Step::Continue)
+    }
+
+    /// Ready for the next wire: no points.
+    fn restart(&mut self) {
+        self.points.clear();
+        self.first_on_connection_point = false;
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -196,9 +204,10 @@ impl Wire {
                     None if self.join => (self.open_end(s, p).unwrap_or_else(|| pt(p)), false),
                     None => (pt(p), false),
                 };
-                // The same point again adds no zero-length segment.
+                // The same point again (a double-click) ends the line there, with an open end; it never
+                // adds a zero-length segment.
                 if self.points.last().is_some_and(|l| l.near(q, 1e-12)) {
-                    return Ok(Step::Continue);
+                    return if self.points.len() >= 2 { self.finish(s) } else { Ok(Step::Continue) };
                 }
                 if self.points.len() >= MAX_WIRE_POINTS {
                     s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
@@ -222,7 +231,8 @@ impl Wire {
                 0 => Ok(Step::Done),
                 1 => {
                     s.echo("A wire needs at least two points; nothing was drawn.");
-                    Ok(Step::Done)
+                    self.restart();
+                    Ok(Step::Continue)
                 }
                 _ => self.finish(s),
             },
@@ -265,8 +275,8 @@ impl Interactive for Wire {
                 let text = match (self.points.len() >= 2, self.join) {
                     (false, true) => "Specify next point",
                     (false, false) => "Specify next point (join off)",
-                    (true, true) => "Specify next point (Enter: end the line here; Esc: drop it)",
-                    (true, false) => "Specify next point (join off; Enter: end the line here; Esc: drop it)",
+                    (true, true) => "Specify next point (double-click or Enter: end the line here; Esc: drop it)",
+                    (true, false) => "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it)",
                 };
                 Prompt::new(text, Accept::POINT).kw(&["Undo", "Join"]).base(v2(*last))
             }
@@ -275,6 +285,14 @@ impl Interactive for Wire {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         paper_guard(s, &i)?;
         safely(s, "wire", |s| self.step(s, i))
+    }
+    /// Esc, or another tool starting, with a line begun: it is dropped, and the person is told so.
+    fn cancelled(&mut self, s: &mut Session) {
+        match self.points.len() {
+            0 => {}
+            1 => s.echo("The wire just begun was dropped; nothing was drawn."),
+            _ => s.echo("The line not finished was dropped; nothing was drawn. Double-click or Enter keeps a line with an open end."),
+        }
     }
     /// The wire so far, and the rubber band to the cursor (or to the connection point it captures).
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {

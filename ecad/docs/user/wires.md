@@ -6,15 +6,17 @@ continuation arrows and references across pages are in [References](references.m
 
 ## Draw a wire
 
-Press **W** (or **Wire ▸ Wire** on the tool strip).
+Press **W** (or **Wire ▸ Wire** on the tool strip). W always starts Wire, whichever tool of the group you
+used last. The tool stays on: after each wire it waits for the next, until Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
 2. Click where the wire bends (Ortho helps: the toggle at the foot of the strip).
-3. Click another connection point: the wire is finished. Enter or a right-click finishes it where
-   you are: the line keeps an open end there. Esc drops a line not finished yet and draws nothing.
-   Once a segment is drawn the prompt says so: `Specify next point (Enter: end the line here; Esc:
-   drop it)`.
+3. Click another connection point: the wire is finished. A double-click, Enter or a right-click
+   finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
+   draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point
+   (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as
+   Esc does.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`; an end exactly on a connection point
 attaches to it.

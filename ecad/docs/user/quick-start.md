@@ -62,7 +62,8 @@ replaced only with `cargo xtask demo --force`.
 3. **Place a second device**, for example a push button (`push`) as a new device `-S01`.
 4. **Wire them.** Press **W**. Move onto a connection point of the push button: a ring and its
    name show before you click. Click, click where the wire should bend, then click a connection
-   point of the coil. The wire is finished and shows its wire number.
+   point of the coil. The wire is finished and shows its wire number. The Wire tool stays on for the
+   next wire; Esc ends it.
 5. **Look.** With no tool running, rest the pointer on the wire or a connection point: a tooltip
    names it and what it is connected to. Hovering changes nothing.
 6. **Move and undo.** Move the coil (see [Drawing](drawing.md#move-turn-copy-delete)): the wire

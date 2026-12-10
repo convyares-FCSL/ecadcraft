@@ -174,7 +174,8 @@ fn scene(h: &mut H, by_prompts: bool) {
         typed(h, "70,10");
         typed(h, "70,0");
         click(h, Vec2::new(90.0, 3.0 * p));
-        assert!(h.s.running.is_none(), "a click on a terminal finishes the wire");
+        assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+        h.s.cancel();
     } else {
         // The coil's A1 is where its rotated placement puts it (90, 0 up to rounding).
         let d = h.doc();
@@ -494,7 +495,8 @@ fn errors_are_shown_and_the_prompt_repeats() {
     typed(&mut h, "0,90");
     typed(&mut h, "");
     assert_eq!(h.s.log.last().unwrap(), "A wire needs at least two points; nothing was drawn.");
-    assert!(h.s.running.is_none());
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool stays on");
+    h.s.cancel();
     start(&mut h, "convertcomponent");
     typed(&mut h, "");
     assert_eq!(h.s.log.last().unwrap(), "Nothing selected; nothing converted.");

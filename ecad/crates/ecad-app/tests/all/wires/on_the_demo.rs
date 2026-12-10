@@ -1,5 +1,6 @@
 //! Wires drawn by the UI on the demo project (`ecad-demo` writes it): the Wire tool's Potential keyword, then
-//! clicks; the wire carries the potential into the wire list, the Wires table and the label on the sheet.
+//! clicks; the wire carries the potential into the wire list, the Wires table and the label on the sheet. The tool
+//! stays on after each wire until Esc, and a double-click ends a line with an open end.
 
 use ecad_app::shell::ListsView;
 use ecad_model::WireId;
@@ -94,5 +95,33 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Wire tool: -K09:A2 to -K10:A2, then -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a
+/// double-click on a free point ends a line there with an open end, and Esc with a line begun says it was dropped.
+#[test]
+fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
+    let (mut h, dir, _) = demo("b1");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    let routes = doc(&mut h).routes().len();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 50.0), (180.0, 50.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool waits for the next wire: {}", prompt(&h));
+    clicks(&mut h, &[(150.0, 70.0), (165.0, 90.0), (180.0, 70.0)]);
+    assert_eq!(new_wires(&mut h, &before).len(), 2, "two wires in one run");
+    // A double-click on a free point: the line ends there.
+    clicks(&mut h, &[(105.0, 75.0), (105.0, 45.0), (105.0, 45.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
+    assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
+    // Esc with a line begun: dropped, and said so.
+    clicks(&mut h, &[(110.0, 40.0), (130.0, 40.0)]);
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+    assert!(h.state().cad.session.running.is_none(), "Esc ends the tool");
+    let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
+    assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
+    assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
     let _ = std::fs::remove_dir_all(&dir);
 }
