@@ -385,7 +385,12 @@ impl HistoryPanel {
             .iter()
             .map(|t| StepRow {
                 seq: t.seq,
-                label: t.label.to_string(),
+                // An undo or redo says so: its step keeps the label of the change it takes back or makes again.
+                label: match t.kind {
+                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = t.label.to_string()).to_string(),
+                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = t.label.to_string()).to_string(),
+                    _ => t.label.to_string(),
+                },
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
                 agent: match &t.author {

@@ -601,7 +601,7 @@ const OLD: [(&str, u128, &str); 20] = [
     ("pbno", 9, "S"),
     ("pbnc", 10, "S"),
     ("sel", 11, "S"),
-    ("lamp", 12, "H"),
+    ("lamp", 12, "P"),
     ("motor3", 13, "M"),
     ("motor1", 14, "M"),
     ("trafo", 15, "T"),

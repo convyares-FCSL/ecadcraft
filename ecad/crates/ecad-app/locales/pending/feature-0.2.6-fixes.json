@@ -13,7 +13,9 @@
     "settings.appearance.opens_last_used": "At the section used last",
     "settings.appearance.opens_note": "With a project open. From Home, with no project, Settings opens at Appearance.",
     "settings.appearance.opens_reply": "Settings opens: {chosen}.",
-    "settings.appearance.opens_refused": "{other} is not a place Settings opens: project or last."
+    "settings.appearance.opens_refused": "{other} is not a place Settings opens: project or last.",
+    "history.panel.undo_label": "Undo: {label}",
+    "history.panel.redo_label": "Redo: {label}"
     },
   "fr": {
     "settings.appearance.settings_title": "Ouverture des paramètres",
@@ -22,7 +24,9 @@
     "settings.appearance.opens_last_used": "Sur la dernière section utilisée",
     "settings.appearance.opens_note": "Avec un projet ouvert. Depuis l'accueil, sans projet, les paramètres s'ouvrent sur Apparence.",
     "settings.appearance.opens_reply": "Les paramètres s'ouvrent : {chosen}.",
-    "settings.appearance.opens_refused": "{other} n'est pas un endroit où les paramètres s'ouvrent : project ou last."
+    "settings.appearance.opens_refused": "{other} n'est pas un endroit où les paramètres s'ouvrent : project ou last.",
+    "history.panel.undo_label": "Annulation : {label}",
+    "history.panel.redo_label": "Rétablissement : {label}"
   },
   "de": {
     "settings.appearance.settings_title": "Einstellungen öffnen",
@@ -31,6 +35,8 @@
     "settings.appearance.opens_last_used": "Beim zuletzt verwendeten Abschnitt",
     "settings.appearance.opens_note": "Mit geöffnetem Projekt. Von der Startseite, ohne Projekt, öffnen die Einstellungen bei Darstellung.",
     "settings.appearance.opens_reply": "Einstellungen öffnen: {chosen}.",
-    "settings.appearance.opens_refused": "{other} ist kein Ort, an dem die Einstellungen öffnen: project oder last."
+    "settings.appearance.opens_refused": "{other} ist kein Ort, an dem die Einstellungen öffnen: project oder last.",
+    "history.panel.undo_label": "Rückgängig: {label}",
+    "history.panel.redo_label": "Wiederholt: {label}"
   }
 }

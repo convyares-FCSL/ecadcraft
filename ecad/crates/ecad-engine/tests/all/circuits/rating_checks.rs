@@ -685,8 +685,8 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
 }
 
 /// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
-/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -H01:X1; terminal -X01 on it
-/// at y 250, so the rated wire (-X01 → -H01) is traced through a terminal. Category `Synth power`:
+/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -P01:X1; terminal -X01 on it
+/// at y 250, so the rated wire (-X01 → -P01) is traced through a terminal. Category `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).
 struct R {
     h: H,
@@ -880,7 +880,7 @@ fn a_wire_across_two_locations_takes_the_hotter() {
     let cab2: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB2", "corners": [[60, 160], [140, 230]]})).unwrap(), "aid");
     box_temp(&mut h, cab2, "56");
     // A box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
-    let lamp = h.doc().components_tagged("-H01")[0];
+    let lamp = h.doc().components_tagged("-P01")[0];
     h.run("setlocation", json!({"device": lamp.hex(), "value": "+CAB2"})).unwrap();
     // k = round2(√(24/60)) = round2(0.632456) = 0.63.
     let r = wire_r(&mut h, wire);

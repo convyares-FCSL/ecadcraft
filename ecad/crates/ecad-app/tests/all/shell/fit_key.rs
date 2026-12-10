@@ -3,6 +3,7 @@
 
 use crate::canvas::mouse::{doc, harness_with, screen};
 use eframe::egui::{self, Key};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 #[test]
@@ -24,6 +25,15 @@ fn f_fits_the_sheet_wherever_the_pointer_is() {
     h.state_mut().fit_sheet();
     h.run_steps(3);
     let fitted = (screen(&h, 0.0, 0.0), screen(&h, 100.0, 100.0));
+    // The whole sheet is in the part no panel covers.
+    let d = doc(&mut h);
+    let sheet = ecad_model::document::sheet::sheet_of(&d, first);
+    let clear = h.state().shell.slots.unwrap().clear().expand(1.0);
+    for (x, y) in [(0.0, 0.0), (f64::from(sheet.width), f64::from(sheet.height))] {
+        assert!(clear.contains(screen(&h, x, y)), "the sheet corner {x},{y} is clear of the panels: {clear:?}");
+    }
+    let browser = h.query_all_by_label_contains("Browser").map(|n| n.rect().right()).fold(0.0_f32, f32::max);
+    assert!(screen(&h, 0.0, 0.0).x > browser, "the sheet starts right of the open Browser card");
     let right = h.state().shell.slots.unwrap().right.center();
     let page = h.state().shell.slots.unwrap().main.center();
     for (name, at) in [("over the page", page), ("over Properties", right)] {

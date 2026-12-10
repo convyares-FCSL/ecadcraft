@@ -326,7 +326,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     ok(&mut h, &line);
     assert_eq!(head_of(&mut h), before, "export records nothing");
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-H03:X2,"), "{text}");
+    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

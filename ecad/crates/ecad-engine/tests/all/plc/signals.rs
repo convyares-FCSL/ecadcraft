@@ -172,10 +172,10 @@ fn drives_reaches_the_end_device_through_a_connection_point() {
     let r = rows(&mut h, "-A03");
     let d = r[2]["drives"].as_array().unwrap();
     assert_eq!(d.len(), 1, "the terminal is left out: {d:?}");
-    assert_eq!(d[0]["device"], "-H03");
+    assert_eq!(d[0]["device"], "-P03");
     let t = r[2]["targets"].as_array().unwrap();
     assert!(t.iter().any(|x| x["device"] == "-X01"), "the terminal is still a target: {t:?}");
-    assert_eq!(r[0]["drives"][0]["device"], "-H01");
+    assert_eq!(r[0]["drives"][0]["device"], "-P01");
 }
 
 // ---------------------------------------------------------------- import
@@ -193,7 +193,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     let text = v["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
-    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-H03:X2,"), "{text}");
+    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
     // Importing the project's own export changes nothing.
     let v = import(&mut h, &text, json!({})).unwrap();
     assert_eq!(v["written"], false, "{v}");

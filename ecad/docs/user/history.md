@@ -22,7 +22,8 @@ From the top down the panel shows:
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
-- **Changes**: the branch shown's steps, newest first, each with its author, time and branch.
+- **Changes**: the branch shown's steps, newest first, each with its author, time and branch; an undo reads
+  `Undo: <the change>` and a redo `Redo: <the change>`.
   **Show earlier changes** reads more.
 - **Revisions and checkpoints**: issued revisions and named checkpoints, newest first. **Show older checkpoints**
   reads more.

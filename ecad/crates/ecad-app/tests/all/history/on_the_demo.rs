@@ -1,5 +1,6 @@
 //! History on the demo project, as the hand test saw it: the bottom bar's revision pill names the newest issued
-//! revision, a branch with a change of its own counts its steps ahead, and checkpoints are called checkpoints.
+//! revision, a branch with a change of its own counts its steps ahead, checkpoints are called checkpoints, and an
+//! undo reads as an undo in Changes.
 
 use crate::canvas::mouse::{doc, harness_with, ok};
 use crate::checks::ui::demo_file;
@@ -95,4 +96,27 @@ fn a_checkpoint_is_called_a_checkpoint() {
     assert_eq!(label, "Mark checkpoint \"Before change\"");
     let spec = ecad_engine::history::specs().into_iter().find(|s| s.id == "version").map(|s| s.label.to_string());
     assert_eq!(spec.as_deref(), Some("New Checkpoint"));
+}
+
+#[test]
+fn an_undo_reads_as_an_undo_in_changes() {
+    let mut h = demo("undo");
+    ok(&mut h, r#"wire {"points":[[0,190],[30,190]]}"#);
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let label = p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap();
+    ok(&mut h, "u");
+    h.state_mut().set_left_tab(ecad_app::shell::state::LeftTab::History);
+    h.run_steps(6);
+    let painted: Vec<String> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect();
+    let want = format!("Undo: {label}");
+    assert!(painted.iter().any(|t| t.contains(&want)), "{want} in Changes: {painted:?}");
 }

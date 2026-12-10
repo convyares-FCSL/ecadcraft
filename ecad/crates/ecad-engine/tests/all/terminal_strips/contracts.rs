@@ -252,16 +252,16 @@ fn setting_a_field_device_to_the_strip_location_flips_only_its_rows() {
     let plan = strip_plan(&mut t.h);
     let row5 = plan["strips"][0]["rows"][4].clone();
     assert_eq!(row5["label"], "5");
-    assert_eq!(row5["outside"][0]["target"], "-H01:X1", "{row5}");
+    assert_eq!(row5["outside"][0]["target"], "-P01:X1", "{row5}");
     let others: Vec<Value> = plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec();
-    // Move -H01 into the +CP1 box: it keeps +FIELD, so its row stays outside.
+    // Move -P01 into the +CP1 box: it keeps +FIELD, so its row stays outside.
     let item = t.h.symbol_item(h1);
     let hd = t.h.handle_of(t.page, item);
     t.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 180]})).unwrap();
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
-    assert_eq!(plan["strips"][0]["rows"][4]["outside"][0]["target"], "-H01:X1", "a box proposes, it moves nothing: {plan}");
-    // Set -H01 to +CP1: its far side matches the strip's location, so it is inside now.
+    assert_eq!(plan["strips"][0]["rows"][4]["outside"][0]["target"], "-P01:X1", "a box proposes, it moves nothing: {plan}");
+    // Set -P01 to +CP1: its far side matches the strip's location, so it is inside now.
     t.h.run("setlocation", json!({"device": h1.hex(), "value": "+CP1"})).unwrap();
     let work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(work, 1, "one strip recomputed");
