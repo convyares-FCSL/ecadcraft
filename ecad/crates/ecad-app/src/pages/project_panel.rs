@@ -400,7 +400,7 @@ pub struct ProjectPanel {
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
     sheets: Sheets,
-    pub sheets_at: Option<(u64, u64, Option<PageId>)>,
+    pub sheets_at: Option<(u64, u64, Option<PageId>, usize)>,
     /// A folder's start number being typed in place.
     pub start_edit: Option<InPlace<FolderId>>,
 }
@@ -436,6 +436,12 @@ impl ProjectPanel {
                 self.rename = None;
             }
         }
+    }
+
+    /// The active page's sheets: which is shown and every sheet's number.
+    #[must_use]
+    pub fn sheets(&self) -> &Sheets {
+        &self.sheets
     }
 
     /// Take the active page's sheets (listed under its row when it has more than one).

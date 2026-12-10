@@ -794,7 +794,7 @@ impl App {
                 panel.starts_at = Some(p.change_count());
             }
             // The active page's sheets, listed under its row.
-            let key = (p.change_count(), p.page_list_version(), p.active_page());
+            let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0));
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();
                 let sheets = match p.active_page() {

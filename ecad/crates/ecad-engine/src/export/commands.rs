@@ -28,7 +28,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ExportdxfParams {
-    /// "all" (default), {folder: id} or {pages: "100, 105-110"}.
+    /// "all" (default), {folder: id} or {pages: "100, 105-110"} (a report's sheet by its own number: "401").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
     /// The folder to write the files into, made if missing.
@@ -96,7 +96,9 @@ pub(crate) fn export_project(
     let o = Options { colour, version, pending: p.frame.pending };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let done = dxf::export(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
+    let mut done = dxf::export(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
+    // A range that names some sheets of a report exports just those.
+    done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));
     let paths: Vec<Option<String>> = match folder {
         Some(f) => dxf::write_all(f, &done).map_err(CmdError::from)?.into_iter().map(Some).collect(),
         None => vec![None; done.len()],

@@ -17,7 +17,7 @@
 //! Excluded: printing to a physical printer, A4 and portrait sheets.
 
 use crate::ProjectError;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cadcraft_engine::doc::{Drawing, EntityStore, color::Color};
 use cadcraft_engine::geom::{Mat3, Vec2};
@@ -40,17 +40,28 @@ pub(crate) const NO_PLOTTER: &str = "Printing is not available in this build (no
 pub enum Scope {
     All,
     Folder(FolderId),
-    /// Page numbers and ranges, comma-separated.
+    /// Page numbers and ranges, comma-separated; a report's sheet is a page with its own number (`401`).
     Pages(String),
 }
 
-/// The pages a scope names, in book order, and the numbers it named that no page has.
+/// The pages a scope names, in book order, the sheets it names of a report page it does not take whole, and the
+/// numbers it named that no sheet has.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Resolved {
     pub pages: Vec<PageId>,
+    /// The sheets (0-based) chosen of each page printed in part; a page not here prints all its sheets.
+    pub only: BTreeMap<PageId, BTreeSet<usize>>,
     pub unknown: Vec<String>,
-    /// Notes on what was chosen (a continuation sheet's number prints its whole page).
+    /// Notes on what was chosen.
     pub notes: Vec<String>,
+}
+
+impl Resolved {
+    /// Whether sheet `i` of `page` is chosen.
+    #[must_use]
+    pub fn prints(&self, page: PageId, i: usize) -> bool {
+        self.only.get(&page).is_none_or(|s| s.contains(&i))
+    }
 }
 
 fn folder_pages(doc: &Document, f: FolderId, out: &mut BTreeSet<PageId>) {
@@ -68,8 +79,9 @@ pub fn resolve(doc: &Document, scope: &Scope) -> Result<Resolved, ProjectError> 
     resolve_with(doc, scope, None)
 }
 
-/// [`resolve`] knowing the generated pages' sheets (`reports`): a continuation sheet's number
-/// (`401`, sheet 2 of page `400`) chooses its whole page, with a note.
+/// [`resolve`] knowing the generated pages' sheets (`reports`). Every sheet is a page of the book: a number names
+/// that sheet (`401`, sheet 2 of page `400`, or `400`, its first), and a range runs over the sheets in book order
+/// (`400-402`).
 ///
 /// # Errors
 /// An unknown folder.
@@ -86,21 +98,22 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
             Ok(Resolved { pages: b.order.iter().copied().filter(|p| set.contains(p)).collect(), ..Resolved::default() })
         }
         Scope::Pages(text) => {
-            let numbers: Vec<String> = b.order.iter().map(|p| b.number(doc, *p)).collect();
-            let find = |n: &str| numbers.iter().position(|x| x.eq_ignore_ascii_case(n.trim()));
+            // Every sheet of the book, in book order: (page, sheet, number).
+            let all: Vec<(PageId, usize, String)> = b
+                .order
+                .iter()
+                .flat_map(|p| {
+                    let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &b, *p, reports);
+                    let numbers = if numbers.is_empty() { vec![b.number(doc, *p)] } else { numbers };
+                    numbers.into_iter().enumerate().map(move |(i, n)| (*p, i, n))
+                })
+                .collect();
+            let find = |n: &str| all.iter().position(|(_, _, x)| x.eq_ignore_ascii_case(n.trim()));
             let mut keep = BTreeSet::new();
             let mut unknown = Vec::new();
-            let mut notes = Vec::new();
             for token in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
                 if let Some(i) = find(token) {
                     keep.insert(i);
-                    continue;
-                }
-                if let Some((owner, i)) = ecad_electrical::pages::generated::continuation_of(doc, &b, token, reports)
-                    && let Some(at) = b.position(owner).and_then(|n| n.checked_sub(1))
-                {
-                    keep.insert(at);
-                    notes.push(format!("{token} is sheet {} of page {}; the whole page is printed.", i + 1, b.number(doc, owner)));
                     continue;
                 }
                 match token.split_once('-').map(|(a, z)| (find(a), find(z), a, z)) {
@@ -116,7 +129,18 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
                     None => unknown.push(token.to_string()),
                 }
             }
-            Ok(Resolved { pages: keep.into_iter().filter_map(|i| b.order.get(i).copied()).collect(), unknown, notes })
+            let mut pages: Vec<PageId> = Vec::new();
+            let mut chosen: BTreeMap<PageId, BTreeSet<usize>> = BTreeMap::new();
+            for (page, sheet, _) in keep.into_iter().filter_map(|i| all.get(i)) {
+                if pages.last() != Some(page) {
+                    pages.push(*page);
+                }
+                chosen.entry(*page).or_default().insert(*sheet);
+            }
+            // A page with every sheet chosen prints whole.
+            let count = |p: PageId| all.iter().filter(|(x, ..)| *x == p).count();
+            let only = chosen.into_iter().filter(|(p, s)| s.len() < count(*p)).collect();
+            Ok(Resolved { pages, only, unknown, notes: Vec::new() })
         }
     }
 }
@@ -138,6 +162,8 @@ pub(crate) fn paper_for(w: f64, h: f64) -> (&'static str, bool, bool) {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
     pub page: PageId,
+    /// Which sheet of the page (0-based).
+    pub index: usize,
     pub lo: Pt,
     pub hi: Pt,
     pub paper: &'static str,
@@ -215,9 +241,9 @@ pub fn build_in(
         }
         let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, *page, reports);
         let mut right = x;
-        for (lo, hi) in windows {
+        for (index, (lo, hi)) in windows.into_iter().enumerate() {
             let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
-            sheets.push(Sheet { page: *page, lo: Pt::new(lo.x + x, lo.y), hi: Pt::new(hi.x + x, hi.y), paper, landscape, exact });
+            sheets.push(Sheet { page: *page, index, lo: Pt::new(lo.x + x, lo.y), hi: Pt::new(hi.x + x, hi.y), paper, landscape, exact });
             right = right.max(hi.x + x);
         }
         x = right + GAP;
@@ -363,20 +389,22 @@ pub struct Printed {
     pub notes: Vec<String>,
 }
 
-/// Print `pages` of `doc` to `path` (or return the PDF bytes).
+/// Print `pages` of `doc` to `path` (or return the PDF bytes): every sheet of each page, or of a page in `only`
+/// just the sheets (0-based) it lists.
 ///
 /// # Errors
 /// A projection, plot or write failure; nothing is written then.
 pub fn print(
-    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options, path: Option<&str>,
-    progress: &mut dyn FnMut(usize, usize) -> bool,
+    doc: &Document, pages: &[PageId], only: &BTreeMap<PageId, BTreeSet<usize>>, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Printed, ProjectError> {
     if pages.is_empty() {
         return Err(ProjectError::refused("No page matches."));
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let (scratch, sheets) = build_in(doc, pages, fan, tol, reports, o.pending, !o.mono)?;
+    let (scratch, mut sheets) = build_in(doc, pages, fan, tol, reports, o.pending, !o.mono)?;
+    sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };
     // Nobody prints a pending book by mistake.
     done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.pending));
@@ -440,7 +468,11 @@ pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usiz
     }
     let doc = p.ledger.document();
     let Ok(r) = resolve_with(doc, scope, p.kept_reports()) else { return (0, Vec::new(), 0) };
-    let sheets = r.pages.iter().map(|pg| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.kept_reports())).sum();
+    let sheets = r
+        .pages
+        .iter()
+        .map(|pg| r.only.get(pg).map_or_else(|| ecad_electrical::pages::generated::sheets_of(doc, *pg, p.kept_reports()), BTreeSet::len))
+        .sum();
     let generated: BTreeSet<PageId> = r.pages.iter().copied().filter(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg).is_some()).collect();
     (sheets, r.unknown, ecad_electrical::pages::generated::flagged(doc, &generated, p.kept_reports()))
 }

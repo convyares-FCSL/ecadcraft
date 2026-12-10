@@ -391,10 +391,11 @@ fn continuation_sheets_are_numbered_in_sequence() {
     let range = format!("400\u{2013}{}", 400 + n - 1);
     assert!(gen_texts(&h.doc(), contents).iter().any(|t| t.contains(&range)), "contents shows {range}");
     // The Project panel's range is not checked here.
-    // Print Book's Pages field: 401 selects page 400, all its sheets, and says so.
+    // Print Book's Pages field: a sheet is a page of the book, so 401 is sheet 2 alone and a range runs over sheets.
     let v = h.run("printbook", json!({"scope": {"pages": "401"}})).unwrap();
+    assert_eq!(v["sheets"].as_u64(), Some(1), "{v}");
+    let v = h.run("printbook", json!({"scope": {"pages": range.replace('\u{2013}', "-")}})).unwrap();
     assert_eq!(v["sheets"].as_u64(), Some(n as u64), "{v}");
-    assert!(v["notes"].to_string().contains("401 is sheet 2 of page 400; the whole page is printed."), "{v}");
     // Numbers without digits and with leading zeros.
     h.run("pageprops", json!({"page": plan.hex(), "number": "BOM"})).unwrap();
     let mut want = vec!["BOM".to_string()];

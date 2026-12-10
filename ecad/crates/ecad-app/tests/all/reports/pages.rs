@@ -1,0 +1,66 @@
+//! Report sheets as pages of the book, on the demo: its terminal strip -X02 grown to 120 blocks gives a terminal
+//! plan that runs onto several sheets.
+
+use ecad_model::PageId;
+
+use crate::pages::project_panel::{doc, ok};
+use crate::shell::on_the_demo::{H, demo};
+
+/// The demo with -X02 at 120 blocks and its terminal plan as page 400, shown; the plan's page and sheet count.
+fn long_plan(h: &mut H) -> (PageId, usize) {
+    let strip = doc(h).components_tagged("-X02")[0];
+    ok(h, &format!(r#"setprop {{"device": "{}", "key": "terminal_blocks", "value": "120"}}"#, strip.hex()));
+    ok(h, r#"newpage {"generated": "terminal_blocks", "number": "400"}"#);
+    h.run_steps(4);
+    let page = *doc(h).page_order().iter().find(|p| ecad_model::document::book::stored_number(&doc(h), **p) == Some("400")).expect("page 400");
+    let sheets = h.state().panel.sheets().numbers.len();
+    assert!(sheets >= 3, "the plan runs onto several sheets ({sheets})");
+    (page, sheets)
+}
+
+/// Page Down steps through a report's sheets before the next page, Page Up back; the sheet shown is the one the
+/// Book marks.
+#[test]
+fn page_down_steps_through_the_demo_reports_sheets() {
+    let (mut h, dir, _) = demo("sheets");
+    let (page, sheets) = long_plan(&mut h);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    for k in 1..sheets {
+        h.state_mut().step_page(true);
+        h.run_steps(3);
+        assert_eq!(h.state().panel.active, Some(page), "still the plan at sheet {k}");
+        assert_eq!(h.state().panel.sheets().shown, k, "sheet {} shown", k + 1);
+    }
+    h.state_mut().step_page(false);
+    h.run_steps(3);
+    assert_eq!(h.state().panel.sheets().shown, sheets - 2, "Page Up goes back a sheet");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A sheet's number names that sheet as a page of the book: Print Book and DXF of `401` give one sheet, and a range
+/// over the plan's sheets gives those.
+#[test]
+fn a_sheet_number_prints_that_sheet_of_the_demo_report() {
+    ecad_engine::export::printbook::install_io();
+    let (mut h, dir, _) = demo("print");
+    let (_, sheets) = long_plan(&mut h);
+    let print = |h: &mut H, pages: &str| {
+        let scope = serde_json::from_value(serde_json::json!({ "pages": pages })).unwrap();
+        let params = ecad_engine::reports::commands::PrintbookParams { scope: Some(scope), ..Default::default() };
+        ecad_engine::commands::call::<ecad_engine::reports::commands::Printbook>(&mut h.state_mut().cad.session, params).unwrap()
+    };
+    assert_eq!(print(&mut h, "401").sheets, 1, "sheet 2 alone");
+    assert_eq!(print(&mut h, "400").sheets, 1, "the plan's first sheet alone");
+    assert_eq!(print(&mut h, "401-402").sheets, 2, "a range of its sheets");
+    assert_eq!(print(&mut h, &format!("400-{}", 400 + sheets - 1)).sheets, sheets, "all of them");
+    let dxf = |h: &mut H, pages: &str| {
+        let scope = serde_json::from_value(serde_json::json!({ "pages": pages })).unwrap();
+        let params = ecad_engine::export::commands::ExportdxfParams { scope: Some(scope), ..Default::default() };
+        ecad_engine::commands::call::<ecad_engine::export::commands::Exportdxf>(&mut h.state_mut().cad.session, params).unwrap()
+    };
+    let v = dxf(&mut h, "401");
+    assert_eq!(v.files.len(), 1, "{:?}", v.files.iter().map(|f| &f.name).collect::<Vec<_>>());
+    assert_eq!(v.files[0].page, "401");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -124,8 +124,10 @@ history** (see [pages.md](pages.md)).
   holds is refused.
 - **One sheet at a time.** While a report page is shown, the Book lists its sheets under it
   (`Sheet 2 of 3 · 401`); click one to show it. The page remembers its sheet while the project is
-  open. Going to a row from Reports, a list or Checks shows the right sheet.
-- Print Book prints every sheet of every page, in order.
+  open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  list or Checks shows the right sheet.
+- Print Book prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
+  field prints that sheet (`401`), and a range runs over sheets (`400-402`).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).

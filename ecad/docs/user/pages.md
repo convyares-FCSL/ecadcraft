@@ -133,8 +133,10 @@ The kinds:
 
 Drawing on a generated page is refused. A generated page that does not fit on one sheet continues on
 more sheets of the same page; the Book lists them under the page while it is open
-(`Sheet 2 of 3 · 401`) and shows one sheet at a time. Go-to from a list or Checks opens the right sheet.
-Print Book prints every sheet. Page numbers and the book's total count every sheet.
+(`Sheet 2 of 3 · 401`) and shows one sheet at a time; PgUp and PgDn step through the sheets before moving to the
+page before or after. Go-to from a list or Checks opens the right sheet.
+Print Book prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
+Page numbers and the book's total count every sheet.
 
 **The cover**: with nothing selected on it, the inspector's page tab shows **On this page** (a row per
 cover block with its summary, **Edit…** and an on/off switch), **Generated pages** (Revision history and

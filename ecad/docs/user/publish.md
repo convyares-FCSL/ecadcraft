@@ -83,7 +83,7 @@ printed fitted, and the result says so. A book of more than 256 sheets is writte
 ## Typed
 
 `printbook {"path":"C:/tmp/demo.pdf"}` prints every page; `"scope":{"pages":"1, 3"}` a page list
-(`100, 105-110`: a range runs in book order), `"scope":{"folder":"<id>"}` a folder with its
+(`100, 105-110`: a range runs in book order; a report's sheet is named by its own number, `401`), `"scope":{"folder":"<id>"}` a folder with its
 sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`. A page number that does not
 exist is left out and named in the reply's notes. It records nothing.
 

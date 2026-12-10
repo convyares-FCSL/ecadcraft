@@ -206,7 +206,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     let doc = h.doc();
     let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
     assert!(n >= 2, "the plan runs onto several sheets ({n})");
-    let (reply, files) = export(&mut h, json!({"scope": {"pages": "400"}}));
+    let (reply, files) = export(&mut h, json!({"scope": {"pages": format!("400-{}", 400 + n - 1)}}));
     assert_eq!(files.len(), n, "{reply}");
     let spec = ecad_model::document::sheet::sheet_of(&doc, page);
     for (i, (name, _, d)) in files.iter().enumerate() {
