@@ -370,13 +370,22 @@ impl crate::shell::app::App {
                 .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
                 .err()
                 .map(|e| e.to_string()),
-            Some(Ok(Err(why))) => Some(core_kept_words(why, &core)),
-            _ => Some(core_kept_words(ecad_electrical::cables::commands::cables::CoreKept::NotOffered, &core)),
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),
+            _ => Some(core_kept_words(ecad_electrical::cables::commands::cables::CoreKept::NotOffered, &core, "")),
         };
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
             r.invalidate();
         }
+    }
+
+    /// The wire number core `core` of the picked cable carries, as its Cores row shows it (`?` with none yet).
+    fn core_wire(&self, core: &str) -> String {
+        let Some(r) = self.dialogs.reports.as_ref() else { return "?".into() };
+        let c = &r.cables.cores.rows;
+        let header = ecad_electrical::reports::kept::CoreColumn::WireNumber.header();
+        let core_h = ecad_electrical::reports::kept::CoreColumn::Core.header();
+        c.keys.iter().find(|k| c.text(**k, core_h) == core).map(|k| c.text(*k, header)).filter(|w| !w.is_empty()).unwrap_or_else(|| "?".into())
     }
 
     /// The ribbon's Mark spare: the core picked in Cores of a cable with a type is set aside (ticked Not used, one
@@ -391,8 +400,8 @@ impl crate::shell::app::App {
                 let key = ecad_electrical::styles::cable::unused_key(&core);
                 self.run_value("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": "yes"})).err().map(|e| e.to_string())
             }
-            Some(Ok(Err(why))) => Some(core_kept_words(why, &core)),
-            _ => Some(core_kept_words(CoreKept::NotOffered, &core)),
+            Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),
+            _ => Some(core_kept_words(CoreKept::NotOffered, &core, "")),
         };
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
@@ -458,13 +467,13 @@ impl crate::shell::app::App {
 }
 
 /// Why core `core` stays, in words.
-fn core_kept_words(why: ecad_electrical::cables::commands::cables::CoreKept, core: &str) -> String {
+fn core_kept_words(why: ecad_electrical::cables::commands::cables::CoreKept, core: &str, wire: &str) -> String {
     use ecad_electrical::cables::commands::cables::CoreKept;
     let core = core.to_string();
     match why {
         CoreKept::Earth => ecad_text_macros::tr!("cables.editor.core_is_the_earth", core = core).to_string(),
         CoreKept::LastOne => ecad_text_macros::tr!("cables.editor.core_is_the_only_one", core = core).to_string(),
-        CoreKept::Wired => ecad_text_macros::tr!("cables.editor.core_is_wired", core = core).to_string(),
+        CoreKept::Wired => ecad_text_macros::tr!("cables.editor.core_carries_wire", core = core.clone(), wire = wire.to_string()).to_string(),
         CoreKept::NotOffered => ecad_text_macros::tr!("cables.editor.core_not_offered", core = core).to_string(),
     }
 }

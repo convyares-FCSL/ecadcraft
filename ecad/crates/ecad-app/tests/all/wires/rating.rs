@@ -124,9 +124,14 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let dir = std::env::temp_dir().join(format!("ecad-057-cable-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (_, w01) = rated(&mut h, &dir);
-    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"H07RN-F 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let d = doc(&mut h);
-    let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
+    let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)
+        .into_iter()
+        .find(|r| r.name == "NYM-J 4G1.5")
+        .unwrap()
+        .id
+        .text();
     ok(&mut h, &format!(r#"rating {{"cable":"{}","cable_type":"{ty}"}}"#, w01.hex()));
     show(&mut h, ListsView::Cables);
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();

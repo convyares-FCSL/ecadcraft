@@ -92,7 +92,7 @@
     "commands.ribbon.layout_tab": "Layout",
     "cables.list.no_cables_yet_add_cable": "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one.",
     "cables.editor.core_is_the_earth": "Core {core} is this cable's green/yellow earth (PE): it protects whatever the cable feeds, so it stays in use. Choose an X cable for one with no earth core.",
-    "cables.editor.core_is_wired": "Core {core} carries a wire, so it is in use. Delete its wire first to set it aside.",
+    "cables.editor.core_carries_wire": "Core {core} carries wire {wire}, so it is in use. Delete wire {wire} first to set the core aside.",
     "shell.ribbon.mark_spare": "Mark spare",
     "shell.ribbon.a_typed_cable_keeps_its_cores": "This cable has a cable type, which keeps its cores: Mark spare sets the picked core aside.",
     "shell.ribbon.pick_a_core_of_a_typed_cable": "Pick a core of a cable with a cable type first (a cable with no type loses the core with Remove).",

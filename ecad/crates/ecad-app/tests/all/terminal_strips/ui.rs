@@ -56,7 +56,9 @@ fn terminal_strips_in_the_app() {
     ok(&mut h, r#"wire {"points":[[250,210],[250,70]]}"#);
     ok(&mut h, r#"cableslash {"from":[90,120],"to":[260,120],"tag":"-W01"}"#);
     let cable = *doc(&mut h).cables().keys().next().unwrap();
-    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"type","value":"YSLY-JZ 7G1.5"}}"#, cable.hex()));
+    // Its type is one of the project's cable types (the Cables table's Cable type column names it).
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"YSLY-JZ 7G1.5","fields":{"size":"1.5"}}"#);
+    ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"YSLY-JZ 7G1.5"}}}}"#, cable.hex()));
     // Place Terminals and a bridge.
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[260,170]}"#);
     let d = doc(&mut h);

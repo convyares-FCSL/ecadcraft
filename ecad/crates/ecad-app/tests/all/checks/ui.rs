@@ -208,13 +208,13 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let rows = h.state().panel.checks.rows().to_vec();
     // Four wiring rows (-M01:PE's among them), the count of devices without a part number, two function
     // rows (-K01 is =PUMP, which no page or box says; the others have none), the open core (-W01's
-    // unwired GNYE core is an error until ticked Not used) and two `no-gland` rows (-W01 has no gland
-    // size at either end). -W01 continues on page 3: no orphan reference, no loose lines, every core
+    // unwired GNYE core is an error until ticked Not used) and -W01's rating rows (its cable type makes it rated:
+    // no rating table chosen, and the two project rows). -W01 continues on page 3: no orphan reference, no loose lines, every core
     // landed at both ends.
     // Six `no-rating` rows, for the demo's devices with no typed rating (as the MCP
     // demo test lists). Seven power rows: `-Q02` has loads and no rated current, its loads have no
     // current data, `L` and `24V` have no supply typed, and `L1`–`L3` nets on page 3 reach no source.
-    assert_eq!(rows.len(), 23, "{rows:?}");
+    assert_eq!(rows.len(), 24, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
@@ -231,7 +231,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     );
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 6, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::CoreOneEnd).count(), 0, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 2, "{rows:?}");
+    // -W01's glands come from its cable type; it is rated, and no rating table is chosen yet.
+    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 0, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::RatingNoTable).count(), 1, "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::FunctionUnused), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::NoFunction), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");

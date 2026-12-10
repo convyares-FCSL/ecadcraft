@@ -182,7 +182,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
         let row: Vec<String> = v.source.columns().iter().map(|c| v.source.cell(k, c.id).text(&words).to_string()).collect();
         // Cores is the offer read from the type. -W01 continues on page 3, so its ends read +CP1 (-K01) and
         // +JB1 (-X02); 3 of its 4 cores used.
-        for want in ["-W01", "4G1.5", "4", "3 of 4"] {
+        for want in ["-W01", "H07RN-F 4G1.5", "4", "3 of 4"] {
             assert!(row.iter().any(|t| t == want), "{want} in {row:?}");
         }
         for end in ["+CP1", "+JB1"] {

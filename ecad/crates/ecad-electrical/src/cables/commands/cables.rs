@@ -549,7 +549,7 @@ fn is_earth(label: &str) -> bool {
 /// - A `G` cable keeps its green/yellow earth (PE) core.
 ///
 /// # Errors
-/// [`CoreKept`]: the only core, a `G` cable's earth core, or a core the offer does not have.
+/// [`CoreKept`]: the only core, a `G` cable's earth core, a core with a wire, or a core the offer does not have.
 pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, CoreKept> {
     let (cores, _, text) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
     if !cores.iter().any(|c| c == label) {
@@ -565,7 +565,16 @@ pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, 
     if g_cable && (is_earth(label) || cores.last().is_some_and(|c| c == label)) {
         return Err(CoreKept::Earth);
     }
-    Ok(cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect::<Vec<_>>().join(","))
+    if wired(doc, k, label) {
+        return Err(CoreKept::Wired);
+    }
+    let left: Vec<&str> = cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect();
+    let mut offer = left.join(",");
+    // One core left whose label reads as a count (`2`: two cores): listed with a comma, so it stays that core.
+    if left.len() == 1 && crate::cables::cores::parse_cores(&offer).ok().as_deref() != Some(&[offer.clone()][..]) {
+        offer.push(',');
+    }
+    Ok(offer)
 }
 
 /// Whether core `label` of cable `k` may be marked spare (the cable keeps its type and its cores; the core is set
@@ -582,11 +591,15 @@ pub fn mark_spare_check(doc: &Document, k: CableId, label: &str) -> Result<(), C
     if is_earth(label) {
         return Err(CoreKept::Earth);
     }
-    let wired = doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.label_str() == Some(label) && m.wire().is_some()));
-    if wired {
+    if wired(doc, k, label) {
         return Err(CoreKept::Wired);
     }
     Ok(())
+}
+
+/// Whether core `label` of cable `k` carries a wire.
+fn wired(doc: &Document, k: CableId, label: &str) -> bool {
+    doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.label_str() == Some(label) && m.wire().is_some()))
 }
 
 /// One item of the slash and Add to cable pickers.

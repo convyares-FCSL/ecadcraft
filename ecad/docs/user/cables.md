@@ -177,8 +177,11 @@ type is not in the project.
 grip at its left (drag it up or down to reorder the panels), its name with a fold arrow, and **…** at its
 right (**Move up**, **Move down**, **Fold**). The order and the folds are remembered.
 
-- **Cables**: every cable as a table (Cable, Type, Cores, Length, From, To, Glands, Cores used, Checks), with
-  its filter in the head (it narrows by tag, type or end). Pick a row. The table shows a page at a time,
+- **Cables**: every cable as a table (Cable, Cable type, Cores, Length, From, To, Glands, Cores used, Checks), with
+  its filter in the head (it narrows by tag, type or end). Pick a row. Cable, Cable type and Length are typed in
+  their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
+  `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
+  **Settings ▸ Standards ▸ Cable types**. The table shows a page at a time,
   ten cables at first, with **Prev**, the page numbers and **Next** under it; **…** ▸ **5**, **10**, **15**
   or **20 a page** sets how many, and fewer leaves more room for the cores.
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
