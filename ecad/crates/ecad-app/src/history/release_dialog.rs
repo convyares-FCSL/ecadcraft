@@ -47,8 +47,6 @@ pub enum Out {
     SaveAs,
     /// Write the last issued revision's folder again (nothing changed since it).
     WriteIssued(String),
-    /// Choose the folder with the system's folder picker.
-    ChooseFolder,
     Close,
 }
 
@@ -69,8 +67,6 @@ pub struct ReleaseDialog {
     pub accept: bool,
     /// The folder typed or browsed to; empty: the default.
     pub folder: String,
-    /// The system's folder picker can be shown (**Choose…** is greyed otherwise).
-    pub can_pick: bool,
     /// The pending fields as typed, and as last sent.
     pub fields: [String; 6],
     orig: [String; 6],
@@ -209,11 +205,14 @@ impl ReleaseDialog {
                         }
                     }
                 }
-                g.row(tr!("devices.renumber_dialog.folder"), |ui| TextEntry::new(&mut self.folder, "ecad.release.folder").show(ui));
-                g.row("", |ui| {
-                    if crate::shell::pick::choose_button(ui, self.can_pick) {
-                        out = Some(Out::ChooseFolder);
-                    }
+                g.row(tr!("devices.renumber_dialog.folder"), |ui| {
+                    crate::shell::pick::path_field(
+                        ui,
+                        &mut self.folder,
+                        "ecad.release.folder",
+                        crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS),
+                        None,
+                    )
                 });
                 let writes: Vec<String> =
                     v.writes.iter().filter(|(s, _)| s != "manifest").map(|(s, f)| if s == "book" { f.clone() } else { s.clone() }).collect();

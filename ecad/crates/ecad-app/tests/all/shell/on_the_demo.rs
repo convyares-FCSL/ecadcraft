@@ -324,9 +324,17 @@ fn choose_fills_the_demo_dxf_folder() {
     h.run_steps(4);
     let chosen = dir.join("for the customer");
     std::fs::create_dir_all(&chosen).unwrap();
-    picker(&mut h, vec![craft_host::Picked::Paths(vec![chosen.clone()])]);
-    h.state_mut().choose_file(ecad_app::shell::pick::PickFor::DxfFolder);
-    h.run_steps(3);
+    let asked = picker(&mut h, vec![craft_host::Picked::Paths(vec![chosen.clone()])]);
+    h.run_steps(2);
+    h.get_by_label(ecad_app::publish::FORMAT_DXF).click();
+    h.run_steps(2);
+    // With the system's pickers the folder is a read value: it is chosen, never typed.
+    let field = h.get_by_label(ecad_app::publish::DXF_FOLDER);
+    assert!(field.accesskit_node().is_read_only(), "the DXF folder is chosen, not typed");
+    let current = h.state().publish.dxf_folder.clone();
+    ecad_app::shell::pick::ask_path(&h.ctx, ecad_app::publish::DXF_FOLDER, ecad_app::publish::DXF_FOLDER_SPEC, &current);
+    h.run_steps(4);
+    assert_eq!(asked.requests().first().map(|r| r.kind), Some(craft_host::PickKind::Folder), "the system's folder dialog");
     assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), chosen);
     let v = h.state_mut().export_dxf_from_publish().unwrap();
     assert!(v.files.iter().all(|f| f.path.as_deref().is_some_and(|p| std::path::Path::new(p).starts_with(&chosen))), "{v:?}");

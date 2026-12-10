@@ -54,6 +54,8 @@ pub const NEW_FOLDER: &str = "ecad.home.new.folder";
 /// New project's standard choice, and the project whose standard it copies.
 pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
+/// A project file, as a path field holds it.
+const PROJECT_FILE: crate::shell::pick::PathSpec = crate::shell::pick::ECAD_FILE;
 /// The sample project's file name in the default projects folder.
 const DEMO_FILE: &str = "demo.ecad";
 
@@ -874,9 +876,6 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     // A new project starts on the built-in standard, in the language shown.
     let language =
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
-    let can_pick = t.can_pick();
-    let mut choose = false;
-    let mut choose_standard = false;
     let Some(d) = &mut t.shell.home.new else { return };
     let unnamed = d.name.trim().is_empty().then_some(tr!("history.panel.name"));
     let title = crate::text::label(title_bar::NEW);
@@ -889,8 +888,15 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                 name.request_focus();
                 d.focused = true;
             }
-            control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| TextEntry::new(&mut d.folder, NEW_FOLDER).show(ui));
-            control::row(ui, "", |ui| choose = crate::shell::pick::choose_button(ui, can_pick));
+            control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
+                crate::shell::pick::path_field(
+                    ui,
+                    &mut d.folder,
+                    NEW_FOLDER,
+                    crate::shell::pick::PathSpec::folder(crate::shell::pick::PROJECTS),
+                    None,
+                )
+            });
             prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral);
             let fixed = tr!("shell.home.why_fixed");
             let mut which = usize::from(d.standard == StartStandard::FromProject);
@@ -899,11 +905,8 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
             });
             d.standard = if which == 1 { StartStandard::FromProject } else { StartStandard::Iec };
             if d.standard == StartStandard::FromProject {
-                control::row(ui, tr!("shell.home.standard_project"), |ui| TextEntry::new(&mut d.standard_from, NEW_STANDARD_FROM).show(ui));
-                control::row(ui, "", |ui| {
-                    if crate::shell::pick::choose_button(ui, can_pick) {
-                        choose_standard = true;
-                    }
+                control::row(ui, tr!("shell.home.standard_project"), |ui| {
+                    crate::shell::pick::path_field(ui, &mut d.standard_from, NEW_STANDARD_FROM, PROJECT_FILE, None)
                 });
             }
             control::row(ui, tr!("settings.appearance.language"), |ui| {
@@ -937,11 +940,5 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     let step = if shown.footer.0 { Some(Do::Create(d.clone())) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
     if let Some(step) = step {
         t.home_do(step);
-    }
-    if choose {
-        t.choose_file(crate::shell::pick::PickFor::NewProjectFolder);
-    }
-    if choose_standard {
-        t.choose_file(crate::shell::pick::PickFor::NewProjectStandard);
     }
 }

@@ -224,8 +224,7 @@ fn main() -> eframe::Result {
             let wake = cc.egui_ctx.clone();
             let animations = system_animations::SystemAnimations::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
-            let (files, panels) = craft_dialogs::service::FileService::new(craft_host::Wake::new(move || wake.request_repaint()));
-            app.files.picker = std::sync::Arc::new(files);
+            let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels)))
         }),
     )

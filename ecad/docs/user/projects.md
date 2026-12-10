@@ -57,11 +57,13 @@ until it is saved).
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 `ecad-desktop` alone starts on Home.
 
-**The file dialogs** are the system's own: Open, Save As, and **Choose…** beside the paths in Publish,
-the Release dialog, Panels ▸ 3D and New project. Each starts in the folder of the path it replaces (or the
-default projects folder) and fills that path in; the step itself then runs as with a typed path, which you can
-still type. Where the system cannot show its dialog (some Linux desktops without a file-chooser portal), the
-message says so and ECAD's own path dialog asks instead: type a path and press Enter. `.ecad` is added when
+**The file dialogs** are the system's own, as in any desktop program: Open, Save As, and **Choose…** beside
+every path you give (Publish, the Release dialog, Panels ▸ 3D, New project, Export CSV, PLC tag tables, rating
+tables, title-block DXF files, a standard copied from another project). A path is shown as a value beside its
+**Choose…**; you choose it, you do not type it. Each dialog starts in the folder of the path it replaces (or the
+default projects folder) and fills that path in. Where the system cannot show its dialog (some Linux desktops
+without a file-chooser portal), the message says so, and from then on paths are typed: ECAD's own path dialog
+asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecad` is added when
 missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). The dialog suggests

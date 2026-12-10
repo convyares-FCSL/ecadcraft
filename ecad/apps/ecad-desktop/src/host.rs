@@ -92,3 +92,12 @@ pub fn services(requested: Arc<AtomicBool>) -> Services {
         at_exit: None,
     }
 }
+
+/// Give `app` the system's own file pickers (craft-dialogs' native panels): Open, Save As and every path field
+/// then go through them, and paths are typed only if a panel cannot be shown. `wake` runs a frame when a panel
+/// answers. The panels are shown at the end of each frame with [`craft_dialogs::service::FilePanels::pump`].
+pub fn install_pickers(app: &mut ecad_app::shell::app::App, wake: craft_host::Wake) -> craft_dialogs::service::FilePanels {
+    let (files, panels) = craft_dialogs::service::FileService::new(wake);
+    app.files.picker = Arc::new(files);
+    panels
+}

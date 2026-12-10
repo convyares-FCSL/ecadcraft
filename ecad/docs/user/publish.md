@@ -26,7 +26,7 @@ Press **Publish** in the top bar (Ctrl+4).
   ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
 
-The PDF is written to the file shown, typed or chosen. The file starts as
+The PDF is written to the file shown, chosen with **Choose…**. The file starts as
 `export\<project>.pdf` in the project's folder, where `<project>` is the drawing number, else the
 project file's name; the DXF folder starts as `export\DXF` there (in the default projects folder
 while the project has no file). The folder is made if it is missing. After an export the name and

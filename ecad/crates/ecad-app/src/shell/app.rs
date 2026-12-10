@@ -247,6 +247,8 @@ pub struct Files {
     pub(crate) picks: Vec<(craft_host::PickId, crate::shell::pick::PickFor)>,
     /// A close waiting for the Save As pick: it continues once the project is saved.
     pub(crate) pick_close: Option<Closing>,
+    /// The system's picker could not be shown this session: paths are typed from then on.
+    pub picker_failed: bool,
     /// The project file being read on the background pool, shown as "Opening…" until it is open.
     pub opening: Option<String>,
     /// The read of [`Files::opening`], and which request it answers.
@@ -481,6 +483,7 @@ impl App {
                 picker: std::sync::Arc::new(craft_host::NoPickFiles::default()),
                 picks: Vec::new(),
                 pick_close: None,
+                picker_failed: false,
                 opening: None,
                 open_job: Default::default(),
                 open_serial: 0,
@@ -649,7 +652,7 @@ impl App {
         self.sync_cursor_tooltip();
         self.sync_interface_scale();
         // The system's file pickers that answered since the last frame.
-        self.take_picks();
+        self.take_picks(ctx);
         // A project read on the background pool, once it is ready.
         self.take_opened();
         if self.files.opening.is_some() {

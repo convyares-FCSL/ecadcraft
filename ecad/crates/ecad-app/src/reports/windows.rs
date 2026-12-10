@@ -362,11 +362,7 @@ impl App {
         if self.release_build.running() > 0 || self.dialogs.release.as_ref().is_some_and(|d| d.view.is_none() && d.error.is_none()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        let can_pick = self.can_pick();
-        let answer = self.dialogs.release.as_mut().and_then(|d| {
-            d.can_pick = can_pick;
-            d.show(ctx)
-        });
+        let answer = self.dialogs.release.as_mut().and_then(|d| d.show(ctx));
         match answer {
             Some(crate::history::release_dialog::Out::Run(line)) => {
                 let e = self.run_line(&line);
@@ -391,7 +387,6 @@ impl App {
             Some(crate::history::release_dialog::Out::Finalise) => self.open_renumber(true, false, None),
             Some(crate::history::release_dialog::Out::ShowChecks) => self.panel.tab = crate::pages::project_panel::Tab::Checks,
             Some(crate::history::release_dialog::Out::SaveAs) => self.request_save_as(),
-            Some(crate::history::release_dialog::Out::ChooseFolder) => self.choose_file(crate::shell::pick::PickFor::ReleaseFolder),
             Some(crate::history::release_dialog::Out::WriteIssued(rev)) => {
                 self.open_release(Some(rev));
                 self.publish_view(shell::PublishTab::Release);
