@@ -82,7 +82,7 @@ fn fork_of(p: &Project, from: Option<&PointQuery>) -> Result<Point, CmdError> {
 fn from_text(p: &Project, pt: &Point) -> String {
     let bname = find_branch(p, &pt.branch.hex()).map(|b| b.1.name).unwrap_or_else(|_| "main".into());
     match pt.kind {
-        NodeKind::Version => pt.title.trim_start_matches("Version ").to_string(),
+        NodeKind::Version => pt.title.trim_start_matches("Checkpoint ").to_string(),
         NodeKind::Revision => pt.title.clone(),
         _ => format!("{bname}, step {}", pt.seq),
     }

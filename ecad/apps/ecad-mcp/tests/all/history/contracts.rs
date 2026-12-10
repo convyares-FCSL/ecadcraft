@@ -31,13 +31,13 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     let v = c.exec("version", json!({"name": "Before change", "description": "one wire"}));
     assert_eq!(v["at"], json!(head));
     let last = c.log().last().cloned().unwrap();
-    assert_eq!(last.label, "Create version \"Before change\"");
+    assert_eq!(last.label, "Mark checkpoint \"Before change\"");
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(
         matches!(&last.ops[..], [Op::NameVersion { name, at, description: Some(d) }] if *name == ecad_model::PointName::version("Before change").unwrap() && *at == head && d == "one wire")
     );
     let m = c.refused("execute", json!({"command": "version", "params": {"name": "before CHANGE"}}));
-    assert!(m.contains("already a version"), "{m}");
+    assert!(m.contains("already a checkpoint"), "{m}");
     // Versions and revisions are keyed by kind, so there is no refusal of a version spelled `Rev B`.
     // Two more wires, then Restore: one step back to the version's state, undoable.
     c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));

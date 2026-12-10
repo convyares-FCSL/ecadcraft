@@ -584,7 +584,8 @@ impl HistoryPanel {
             } else if !live {
                 format!("{} {}", if b.status == BranchStatus::Merged { "merged" } else { "archived" }, history::short_time(b.created_ms, now_ms()))
             } else {
-                let ahead = b.fork.map_or(0, |(_, at)| b.head.saturating_sub(at));
+                // A branch numbers its own steps from 1, so its head is how many it has made.
+                let ahead = if b.fork.is_some() { b.head } else { 0 };
                 tr!("history.panel.ahead_ahead", ahead = ahead.to_string())
             };
             p.text(pos2(name.right() + 8.0, y), egui::Align2::LEFT_CENTER, sub, small, c(s.text_3));

@@ -59,7 +59,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
             .map_err(CmdError::from)?
             .into_iter()
             .find(|n| !n.is_revision() && n.name.eq_ignore_ascii_case(name.trim()))
-            .ok_or_else(|| CmdError::refused(format!("There is no version \"{}\" on this branch's line.", name.trim())))?;
+            .ok_or_else(|| CmdError::refused(format!("There is no checkpoint \"{}\" on this branch's line.", name.trim())))?;
         return Ok(Point { branch: n.branch, seq: n.seq, title: n.title(), kind: NodeKind::Version });
     }
     if let Some(rev) = &q.revision {
@@ -251,7 +251,7 @@ pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, ProjectErro
     let bname = rows.iter().find(|(id, _)| *id == pt.branch).map(|(_, b)| b.name.clone()).unwrap_or_else(|| "main".into());
     let first = match pt.kind {
         NodeKind::Revision => format!("{}, issued on {bname}", pt.title),
-        NodeKind::Version => format!("Version on {bname}"),
+        NodeKind::Version => format!("Checkpoint on {bname}"),
         NodeKind::Auto => format!("Automatic snapshot on {bname}"),
         NodeKind::Now => format!("Now on {bname}"),
         NodeKind::Merge => format!("Merge into {bname}"),
@@ -515,7 +515,7 @@ fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -
     let pt = point_at(p, q)?;
     let plan = plan_restore(p, &pt).map_err(CmdError::from)?;
     let quoted = match pt.kind {
-        NodeKind::Version => pt.title.trim_start_matches("Version ").to_string(),
+        NodeKind::Version => pt.title.trim_start_matches("Checkpoint ").to_string(),
         _ => format!("\"{}\"", pt.title),
     };
     if plan.objects == 0 || plan.ops.is_empty() {

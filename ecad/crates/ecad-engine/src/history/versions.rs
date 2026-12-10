@@ -14,25 +14,25 @@ pub(crate) fn check_version_name(p: &Project, name: &str) -> Result<VersionName,
     let n = name.trim();
     let len = n.chars().count();
     if len == 0 || len > MAX_VERSION_NAME {
-        return Err(ProjectError::refused(format!("A version name is 1 to {MAX_VERSION_NAME} characters.")));
+        return Err(ProjectError::refused(format!("A checkpoint name is 1 to {MAX_VERSION_NAME} characters.")));
     }
     if n.chars().any(char::is_control) {
-        return Err(ProjectError::refused("A version name cannot hold control characters."));
+        return Err(ProjectError::refused("A checkpoint name cannot hold control characters."));
     }
     // Versions and revisions are told apart by kind: a version may be named `B` or `Rev B`.
     let lower = n.to_lowercase();
     if p.ledger.document().versions().keys().any(|k| matches!(k, PointName::Version(v) if v.as_str().to_lowercase() == lower)) {
-        return Err(ProjectError::refused(format!("There is already a version \"{n}\" on {}.", current_name(p))));
+        return Err(ProjectError::refused(format!("There is already a checkpoint \"{n}\" on {}.", current_name(p))));
     }
     VersionName::new(n).map_err(ProjectError::from)
 }
 
-/// The New version dialog's default name: `Version <n>`, n = this branch's version count + 1.
+/// The New checkpoint dialog's default name: `Checkpoint <n>`, n = this branch's checkpoint count + 1.
 pub fn default_version_name(p: &Project) -> String {
     let own = named_points(p, current(p)).map(|v| v.iter().filter(|n| !n.is_revision() && n.branch == current(p)).count()).unwrap_or(0);
     let mut n = own + 1;
     loop {
-        let name = format!("Version {n}");
+        let name = format!("Checkpoint {n}");
         if check_version_name(p, &name).is_ok() {
             return name;
         }
@@ -79,8 +79,8 @@ impl Command for Version {
                 return Err(CmdError::refused("A description is at most 1 000 characters."));
             }
             let ops = vec![Op::NameVersion { name: PointName::Version(name.clone()), at: head, description: description.clone() }];
-            p.apply_edit(pg, Version::ID, &format!("Create version \"{name}\""), ops)?;
-            let line = format!("Version \"{name}\" created. Save to keep it.");
+            p.apply_edit(pg, Version::ID, &format!("Mark checkpoint \"{name}\""), ops)?;
+            let line = format!("Checkpoint \"{name}\" marked. Save to keep it.");
             pg.echo(line.clone());
             Ok(VersionReply { name: name.to_string(), at: head, transaction: p.ledger.head(), message: line })
         })

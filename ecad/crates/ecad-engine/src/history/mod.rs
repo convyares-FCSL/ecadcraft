@@ -459,7 +459,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new(History::ID, "History", typed::<History>).noundo(),
         CommandSpec::new(Steps::ID, "History Steps", typed::<Steps>).noundo(),
         CommandSpec::new(Pointinfo::ID, "Point Info", typed::<Pointinfo>).noundo(),
-        CommandSpec::new(Version::ID, "New Version", typed::<Version>).noundo(),
+        CommandSpec::new(Version::ID, "New Checkpoint", typed::<Version>).noundo(),
         CommandSpec::new(Showpoint::ID, "Show Point", typed::<Showpoint>).noundo(),
         CommandSpec::new(Closepoint::ID, "Back to Current", typed::<Closepoint>).noundo(),
         CommandSpec::new(Restore::ID, "Restore", typed::<Restore>).noundo(),
