@@ -173,6 +173,10 @@ impl App {
         self.files.keep_open = None;
         self.panel.clear();
         self.dialogs.preview = None;
+        // Output files and folders belong to the project: Publish starts again from its defaults.
+        self.dialogs.print_book = None;
+        self.publish.dxf_folder.clear();
+        self.publish.note = None;
         self.sync_keep_open();
         self.debugger.reset();
         self.seen.events = self.event_count();

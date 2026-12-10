@@ -214,3 +214,46 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
         _ => {}
     }
 }
+
+/// Publish on the demo: the PDF file and the DXF folder start in `export` beside the project; DXF files are named by the
+/// project, the zero-padded sheet number and the title, with only safe characters, and sort in book order; the PDF file
+/// name stays as typed after an export.
+#[test]
+fn the_demo_exports_with_project_names_in_its_export_folder() {
+    ecad_engine::export::printbook::install_io();
+    let (mut h, dir, _) = demo("out");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.run_steps(4);
+    let export = dir.join("export");
+    let pdf = h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()).unwrap_or_default();
+    assert_eq!(std::path::PathBuf::from(&pdf), export.join("demo.pdf"), "the PDF starts in the export folder");
+    assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), export.join("DXF"), "so does the DXF folder");
+
+    let v = h.state_mut().export_dxf_from_publish().unwrap();
+    let names: Vec<String> = v.files.iter().map(|f| f.name.clone()).collect();
+    assert!(names.len() > 3, "{names:?}");
+    for n in &names {
+        let rest = n.strip_prefix("demo ").unwrap_or_else(|| panic!("prefixed with the project: {n}"));
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        assert!(digits >= 2, "zero-padded: {n}");
+        assert!(n.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)), "safe characters: {n}");
+    }
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(sorted, names, "the files sort in book order");
+    let written: Vec<String> =
+        std::fs::read_dir(export.join("DXF")).unwrap().filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(written.len(), names.len(), "written to the default folder: {written:?}");
+
+    let typed = dir.join("issued").join("demo for site.pdf").to_string_lossy().into_owned();
+    if let Some(d) = h.state_mut().dialogs.print_book.as_mut() {
+        d.path = typed.clone();
+        d.scope = ecad_app::reports::panel::ScopeKind::Pages;
+        d.pages = "1".into();
+    }
+    h.state_mut().print_from_dialog().unwrap();
+    h.run_steps(3);
+    assert!(std::fs::metadata(&typed).is_ok_and(|m| m.len() > 1000), "the PDF is written where typed");
+    assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()), Some(typed), "the file name stays after the export");
+    let _ = std::fs::remove_dir_all(&dir);
+}
