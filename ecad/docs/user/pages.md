@@ -181,4 +181,4 @@ titleblocks {}
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a
   little early.
 - Logos from PNG or JPEG files cannot be used; DXF only.
-- The editor's DXF prompts take a typed path.
+- The editor's DXF prompts take the file from the system's Open dialog (**Choose…**).

@@ -16,9 +16,11 @@
 //!   limits.
 //! - Before DXF 2007 text is in one code page; the writer keeps a character outside it as a
 //!   `\U+XXXX` escape, which CAD readers show as the character.
-//! - Files are named `<sheet number> <page title>.dxf` ([`file_name`]; a continuation sheet has
-//!   its own number), made safe on Windows and
-//!   Linux and unique within one export.
+//! - Files are named `<project> <sheet number> <page title>.dxf` ([`file_name`]): the project's
+//!   output name ([`super::output_stem`]), the sheet number with its leading digits zero-padded to
+//!   one width across the export ([`padded_numbers`]; a continuation sheet has its own number),
+//!   and the title. Only letters, digits, spaces, `-`, `_` and `.` are kept, so the names are safe
+//!   on Windows and Linux and in mail and archives; names are unique within one export.
 //! - Writing is all or nothing as far as the file system allows ([`write_all`]): every file is
 //!   built, every file it replaces is checked, then each is written beside its place and moved
 //!   into place. Exporting reads the project and records nothing.
@@ -262,20 +264,29 @@ const RESERVED: &[&str] = &[
 /// Longest file name stem written, in characters.
 pub const MAX_FILE_STEM: usize = 120;
 
-/// The file name of the sheet numbered `number` titled `title`: `100 Supply.dxf`, `401 Parts
-/// list.dxf` (a continuation sheet has its own number). Characters a file name may not hold on
-/// Windows or Linux become `_`; no trailing dot or space; a Windows device name gets a `_` after it
-/// (`CON_.1.dxf`); cut to [`MAX_FILE_STEM`].
-pub fn file_name(number: &str, title: &str) -> String {
-    let stem = if title.trim().is_empty() { number.trim().to_string() } else { format!("{} {}", number.trim(), title.trim()) };
-    let mut s: String = stem
-        .chars()
-        .map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '_' } else { c })
-        .take(MAX_FILE_STEM)
-        .collect();
-    while s.ends_with(['.', ' ']) {
-        s.pop();
+/// The file name of the sheet numbered `number` titled `title` of `project`: `demo 01 Supply.dxf`,
+/// `demo 401 Parts list.dxf`. Letters, digits, spaces, `-`, `_` and `.` are kept; brackets are
+/// dropped; any other character becomes `_` (`Panel +CP1 (3D)` is `Panel _CP1 3D`); a run of `_`
+/// or of spaces becomes one.
+/// No trailing dot or space; a Windows device name gets a `_` after it (`CON_.1.dxf`); cut to
+/// [`MAX_FILE_STEM`]. An empty part is left out.
+pub fn file_name(project: &str, number: &str, title: &str) -> String {
+    let stem = [project, number, title].iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut s = String::new();
+    for c in stem.chars() {
+        let c = match c {
+            '(' | ')' | '[' | ']' | '{' | '}' => continue,
+            c if c.is_alphanumeric() || matches!(c, '-' | '.') => c,
+            c if c.is_whitespace() => ' ',
+            _ => '_',
+        };
+        // One `_` or space in a row.
+        if matches!(c, '_' | ' ') && s.ends_with(c) {
+            continue;
+        }
+        s.push(c);
     }
+    let mut s = cut(s.trim_start(), MAX_FILE_STEM);
     if s.is_empty() {
         s.push_str("page");
     }
@@ -284,6 +295,22 @@ pub fn file_name(number: &str, title: &str) -> String {
         s.insert(base.len(), '_');
     }
     format!("{}.dxf", cut(&s, MAX_FILE_STEM))
+}
+
+/// `numbers` with their leading digits zero-padded to the widest leading run among them, and at
+/// least two: `1`, `2`, `10` are `01`, `02`, `10`; `1000`, `5a` are `1000`, `0005a`. A number that does
+/// not start with a digit stays as it is. File names then sort in book order.
+#[must_use]
+pub fn padded_numbers(numbers: &[String]) -> Vec<String> {
+    let lead = |n: &str| n.trim().chars().take_while(char::is_ascii_digit).count();
+    let width = numbers.iter().map(|n| lead(n)).max().unwrap_or(0).max(2);
+    numbers
+        .iter()
+        .map(|n| match lead(n) {
+            0 => n.trim().to_string(),
+            l => format!("{}{}", "0".repeat(width.saturating_sub(l)), n.trim()),
+        })
+        .collect()
 }
 
 /// `s` cut to at most `max` characters, with no trailing dot or space.
@@ -310,12 +337,13 @@ fn unique_stem(stem: &str, taken: &mut BTreeSet<String>) -> String {
 }
 
 /// Export `pages` of `doc`: one DXF per page (per sheet of a long generated page), in book order,
-/// in memory. `progress(done, total)` is called before each file; `false` stops with nothing made.
+/// in memory, each named by `project`, its padded sheet number and its title ([`file_name`]).
+/// `progress(done, total)` is called before each file; `false` stops with nothing made.
 ///
 /// # Errors
 /// No page, a page that cannot be projected, the writer's error, or stopped.
 pub fn export(
-    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
+    doc: &Document, project: &str, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
     progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {
@@ -326,9 +354,19 @@ pub fn export(
     let plan: Vec<(PageId, usize)> =
         pages.iter().flat_map(|p| (0..ecad_electrical::pages::generated::sheets_of(doc, *p, reports).max(1)).map(move |i| (*p, i))).collect();
     let book = ecad_model::document::book::Book::of(doc);
+    let numbers: Vec<String> = plan
+        .iter()
+        .map(|(page, sheet)| {
+            ecad_electrical::pages::generated::sheet_numbers(doc, &book, *page, reports)
+                .get(*sheet)
+                .cloned()
+                .unwrap_or_else(|| book.number(doc, *page))
+        })
+        .collect();
+    let padded = padded_numbers(&numbers);
     let mut out = Vec::new();
     let mut taken = BTreeSet::new();
-    for (n, (page, sheet)) in plan.iter().enumerate() {
+    for (n, ((page, sheet), (number, shown))) in plan.iter().zip(numbers.into_iter().zip(padded)).enumerate() {
         if !progress(n, plan.len()) {
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
@@ -337,12 +375,8 @@ pub fn export(
         tidy(&mut d, doc, *page, o.colour);
         let bytes = cadcraft_io::write_with(&d, "page.dxf", &cadcraft_io::SaveOptions { version: Some(o.version.writer()), binary: false })
             .map_err(|e| ProjectError::refused(e.to_string()))?;
-        let number = ecad_electrical::pages::generated::sheet_numbers(doc, &book, *page, reports)
-            .get(*sheet)
-            .cloned()
-            .unwrap_or_else(|| book.number(doc, *page));
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
-        let name = file_name(&number, &title);
+        let name = file_name(project, &shown, &title);
         let name = format!("{}.dxf", unique_stem(name.trim_end_matches(".dxf"), &mut taken));
         out.push(DxfFile { name, page: *page, number, sheet: sheet + 1, bytes });
     }

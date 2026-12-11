@@ -19,7 +19,7 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-**0.2.6, good to draw with, good to print** ([brief](briefs/release-0.2.6.md), approved 2026-12-10): the lanes are about to start.
+**0.2.6, good to draw with, good to print** ([brief](briefs/release-0.2.6.md), approved): four lanes are running (fixes, wiring, drawings, files).
 
 **Next:** [0.2.7, the format release](briefs/release-0.2.7.md). Work that is planned but not started is in the
 releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.

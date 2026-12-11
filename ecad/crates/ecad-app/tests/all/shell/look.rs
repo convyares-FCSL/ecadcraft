@@ -408,7 +408,11 @@ fn look_check_home() {
     h.state_mut().set_home(true);
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-home-project.png"));
-    for (view, name) in [(ecad_app::shell::home::View::Learn, "learn"), (ecad_app::shell::home::View::About, "about")] {
+    for (view, name) in [
+        (ecad_app::shell::home::View::Learn, "learn"),
+        (ecad_app::shell::home::View::About, "about"),
+        (ecad_app::shell::home::View::WhatsNew, "whats-new"),
+    ] {
         h.state_mut().shell.home.view = view;
         h.run_steps(4);
         let _ = shot(&h, &deltas, &out.join(format!("look-home-{name}.png")));
@@ -425,6 +429,12 @@ fn look_check_home() {
     h.state_mut().ask_new_project();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-home-new.png"));
+    if let Some(d) = h.state_mut().shell.home.new.as_mut() {
+        d.standard = ecad_app::shell::home::StartStandard::FromProject;
+        d.standard_from = r"D:\Projects\Kiln\Kiln feeder refit.ecad".into();
+    }
+    h.run_steps(4);
+    let _ = shot(&h, &deltas, &out.join("look-home-new-standard.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

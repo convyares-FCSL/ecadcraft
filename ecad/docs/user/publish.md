@@ -24,12 +24,16 @@ Press **Publish** in the top bar (Ctrl+4).
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, and **Line weights**; the paper is each sheet's own size), **On every page** (the pending
   revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
-  **Folder** and the **Name** to write; **Choose…** is greyed, type the folder). **Export PDF…** prints the
-  ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into; **Export DXF…**
+  **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
+  ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
 
-The PDF is written to the file you type: the app has no file dialogs. The result says how many
-sheets were printed (and how many were generated pages), where, and the file's size.
+The PDF is written to the file shown, chosen with **Choose…**. The file starts as
+`export\<project>.pdf` in the project's folder, where `<project>` is the drawing number, else the
+project file's name; the DXF folder starts as `export\DXF` there (in the default projects folder
+while the project has no file). The folder is made if it is missing. After an export the name and
+folder stay as you left them. The result says how many sheets were printed (and how many were
+generated pages), where, and the file's size.
 
 ## What prints
 
@@ -45,8 +49,11 @@ sheets were printed (and how many were generated pages), where, and the file's s
 ## DXF
 
 **Export DXF…** writes one DXF file per ticked page into the folder you type (made if it is
-missing), and one per sheet of a report page that runs onto several sheets. A file is named by its
-page: `100 Supply.dxf`; a continuation sheet by its own number, `401 Terminal plan.dxf`. A file of
+missing), and one per sheet of a report page that runs onto several sheets. A file is named by the
+project, then its page's number and title: `demo 01 Supply.dxf`; a continuation sheet by its own
+number, `demo 401 Terminal plan.dxf`. Numbers are zero-padded to the same width (`01` … `10`), so
+the files sort in book order. Names keep only letters, digits, spaces, `-`, `_` and `.`: brackets
+are left out and any other character becomes `_` (`demo 05 Panel _CP1 3D.dxf`). A file of
 the same name in the folder is replaced. Before anything is written, every file to be replaced is
 checked: if one is open in another program that keeps others from changing it (a CAD program
 showing the drawing, on Windows) or is read-only, nothing is written and the error names the file.

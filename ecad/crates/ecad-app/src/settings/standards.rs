@@ -716,8 +716,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let mut look = false;
             let mut copy = false;
             ui.horizontal(|ui| {
-                let r =
-                    TextEntry::new(&mut path, HEADER_NAME).placeholder(tr!("settings.standards.path_of_a_ecad_project")).width(PATH_WIDTH).show(ui);
+                let r = crate::shell::pick::path_field(ui, &mut path, HEADER_NAME, crate::shell::pick::ECAD_FILE, Some(PATH_WIDTH));
                 look = ui.button(tr!("settings.standards.read")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if read.is_some() {
                     copy = ui.button(tr!("commands.actions.copy")).widget_info_named(HEADER_CONFIRM).clicked();

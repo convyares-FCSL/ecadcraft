@@ -62,6 +62,8 @@ pub const FORMAT_DXF: &str = "publish.format.dxf";
 pub const RANGE: &str = "publish.range";
 pub const RANGE_TICK: &str = "publish.range.tick";
 pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
+/// What DXF's folder holds.
+pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
 pub(crate) const PREVIEW: &str = "publish.preview";
@@ -768,6 +770,9 @@ impl App {
         let versions = ecad_engine::export::dxf::DxfVersion::ALL;
         let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
         let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
+        let can_pick = !self.typed_paths();
+        let typed = self.typed_paths();
+        let mut choose: Option<crate::shell::pick::PickFor> = None;
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
@@ -797,7 +802,7 @@ impl App {
                             ecad_widgets::control::Select::new(&mut version, &version_words, DXF_VERSION).show(ui);
                         });
                         kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                            TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
+                            crate::shell::pick::path_field(ui, &mut folder, DXF_FOLDER, DXF_FOLDER_SPEC, None);
                         });
                         kv(ui, "", &mut |ui| {
                             ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
@@ -859,13 +864,15 @@ impl App {
                             let (mut dir, mut name) =
                                 (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
                             kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                                TextEntry::new(&mut dir, PATH).show(ui);
+                                TextEntry::new(&mut dir, PATH).read_only(!typed).show(ui);
                             });
                             kv(ui, "", &mut |ui| {
-                                ui.add(ecad_widgets::prim::Button::new(tr!("publish.choose")).small().disabled(tr!("publish.choose_later")));
+                                if crate::shell::pick::choose_button(ui, can_pick) {
+                                    choose = Some(crate::shell::pick::PickFor::PdfFile);
+                                }
                             });
                             kv(ui, tr!("history.panel.name"), &mut |ui| {
-                                TextEntry::new(&mut name, FILE_NAME).show(ui);
+                                TextEntry::new(&mut name, FILE_NAME).read_only(!typed).show(ui);
                             });
                             if !dir.is_empty() && !dir.ends_with(['/', '\\']) {
                                 dir.push(std::path::MAIN_SEPARATOR);
@@ -943,6 +950,9 @@ impl App {
         self.publish.dxf_folder = folder;
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
+        }
+        if let Some(w) = choose {
+            self.choose_file(w);
         }
         if export {
             self.publish_export(dxf);

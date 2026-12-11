@@ -30,8 +30,9 @@ Build options, environments and graphics fall-backs are in [the build guide](../
 
 - `cargo run --release -p ecad-desktop` starts with a new, unsaved project.
 - `cargo run --release -p ecad-desktop -- C:\dev\ecad-projects\demo.ecad` opens a saved one.
-- **Project menu ▸ Open project…** (click the project name at the far left of the top bar) closes
-  the open project (asking about unsaved changes) and lists the `.ecad` files to pick from.
+- **Project menu ▸ Open project…** (click the project name at the far left of the top bar) shows the
+  system's Open dialog; once you choose a file, the open project closes (asking about unsaved changes)
+  and the chosen one opens.
 
 To try a filled project first, `cargo xtask demo` writes a small motor control panel to
 `C:\dev\ecad-projects\demo.ecad` (`~/ecad-projects/demo.ecad` on Linux). An existing file is
@@ -74,9 +75,9 @@ are in [Devices](devices.md#make-a-device-from-a-drawing).
 
 ## Save and reopen
 
-1. Press Ctrl+S (or **Project menu ▸ Save**). A new project asks for a file name: type
-   `C:\dev\ecad-projects\demo` (`~/ecad-projects/demo` on Linux) and press Enter. `.ecad` is
-   added, and that default folder is made by the first save into it.
+1. Press Ctrl+S (or **Project menu ▸ Save**). A new project asks for a file name in the system's Save
+   dialog, which starts in `C:\dev\ecad-projects` (`~/ecad-projects` on Linux): name it `demo` and save.
+   `.ecad` is added, and the command line says **Saved to** and the file.
 2. The bottom bar says **Saved**. After an edit it says **Unsaved changes** with a count.
 3. **Project menu ▸ Close project.** With unsaved changes it asks: **Save**, **Discard** or
    **Cancel**.

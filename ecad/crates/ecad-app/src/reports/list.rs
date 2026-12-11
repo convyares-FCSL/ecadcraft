@@ -231,7 +231,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(space::S);
             ecad_widgets::prim::body(ui, tr!("reports.panel.save_as"), true);
-            let e = ecad_widgets::control::TextEntry::new(path, "ecad.reports.export.path").width(520.0).show(ui);
+            let e = crate::shell::pick::path_field(ui, path, "ecad.reports.export.path", crate::shell::pick::CSV_OUT, Some(520.0));
             go = ui.add(ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
                 || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();

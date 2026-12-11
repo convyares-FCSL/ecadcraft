@@ -23,8 +23,9 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 }
 
 /// The project's pages as DXF files, one per page (one per sheet of a generated page that runs
-/// onto several), named `<sheet number> <page title>.dxf`. A file of the same name in the folder
-/// is replaced. Without `folder` the files come back as data.
+/// onto several), named `<project> <sheet number> <page title>.dxf` with the numbers zero-padded
+/// to one width (`demo 01 Supply.dxf`) and only letters, digits, spaces, `-`, `_` and `.` kept. A
+/// file of the same name in the folder is replaced. Without `folder` the files come back as data.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ExportdxfParams {
@@ -94,9 +95,11 @@ pub(crate) fn export_project(
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
     let o = Options { colour, version, pending: p.frame.pending };
+    let project = super::output_stem(p);
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let mut done = dxf::export(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
+    let mut done =
+        dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
     // A range that names some sheets of a report exports just those.
     done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));
     let paths: Vec<Option<String>> = match folder {
