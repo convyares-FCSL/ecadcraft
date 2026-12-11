@@ -122,3 +122,28 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
     assert!(!in_use.contains(&"curve"), "{in_use:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Draw's device panel keeps its fields still: a device's own check cards come at the end, under "Checks on <tag>",
+/// and the pill above the fields is one line whatever the checks. The first field, Tag, is at the same height for a
+/// device with no checks (-G01) and one with checks (a coil placed with no wires, -K09).
+#[test]
+fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
+    use egui_kittest::kittest::Queryable;
+    let (mut h, dir, _) = demo("m3");
+    crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[150,120],"tag":"K09"}"#);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [200, 170]})).unwrap();
+    h.run_steps(3);
+    let tag_top = |h: &mut crate::shell::on_the_demo::H, at: (f64, f64)| {
+        let p = screen(h, at.0, at.1);
+        click(h, p);
+        h.run_steps(4);
+        h.get_by_label("ecad.props.device.tag").rect().top()
+    };
+    let without = tag_top(&mut h, (40.0, 85.0));
+    assert!(h.query_by_label("ecad.inspector.section.checks").is_none(), "no checks section on -G01");
+    let with = tag_top(&mut h, (150.0, 120.0));
+    assert_eq!(without, with, "the field does not move with the checks");
+    let checks = h.query_by_label("ecad.inspector.section.checks").expect("-K09 checks, at the end").rect().top();
+    assert!(checks > with, "the checks come after the fields");
+    let _ = std::fs::remove_dir_all(&dir);
+}

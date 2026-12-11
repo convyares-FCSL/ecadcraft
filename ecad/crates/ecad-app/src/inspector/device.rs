@@ -153,25 +153,24 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     ui.add_space(space::M);
     let own = own_checks(cx);
     if own.is_empty() {
-        w::status_pill(
-            ui,
-            true,
-            &tr!("inspector.device.no_checks_on_tag", tag = d.tag.to_string()),
-            tr!("inspector.device.only_this_device_s_own"),
-            OWN_CHECKS,
-        );
+        // One line whatever it says (the note is its hover), so the fields below never move.
+        w::status_pill(ui, true, &tr!("inspector.device.no_checks_on_tag", tag = d.tag.to_string()), "", OWN_CHECKS)
+            .on_hover_text(tr!("inspector.device.only_this_device_s_own"));
     } else {
+        // The pill only says how many: the cards are at the end of the panel, so a check added or cleared never
+        // moves a field. A click on the pill scrolls to them.
         let e = own.iter().filter(|r| r.check.severity() == Severity::Error).count();
         let words = crate::inspector::checks_tab::count_words(e, own.len().saturating_sub(e));
-        w::status_pill(
+        let pill = w::status_pill(
             ui,
             false,
-            &tr!("inspector.device.words_on_tag", words = words.to_string(), tag = d.tag.to_string()),
-            tr!("inspector.device.only_this_device_s_own"),
+            &tr!("inspector.device.words_on_tag_below", words = words.to_string(), tag = d.tag.to_string()),
+            "",
             OWN_CHECKS,
-        );
-        for r in own {
-            crate::inspector::checks_tab::card(ui, r, cx.fixes, &mut cx.panel_out);
+        )
+        .on_hover_text(tr!("inspector.device.only_this_device_s_own"));
+        if ui.interact(pill.rect, pill.id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            cx.insp.scroll_to_checks = true;
         }
     }
     ui.add_space(space::XS);
@@ -275,6 +274,24 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         insp.show_connector(ui, cx.writable, out);
     });
     insp.folded = folded;
+    // This device's own check cards, last: under the fields, which they never move.
+    let own = own_checks(cx);
+    if !own.is_empty() {
+        // The pill's click opens the section and brings it into view.
+        if std::mem::take(&mut cx.insp.scroll_to_checks) {
+            cx.insp.folded.remove("checks");
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
+        let mut folded = std::mem::take(&mut cx.insp.folded);
+        let title = tr!("inspector.device.checks_on_tag", tag = d.tag.to_string());
+        let (fixes, panel_out) = (cx.fixes, &mut cx.panel_out);
+        w::section(ui, &mut folded, full, "checks", &title, &own.len().to_string(), false, |ui| {
+            for r in own {
+                crate::inspector::checks_tab::card(ui, r, fixes, panel_out);
+            }
+        });
+        cx.insp.folded = folded;
+    }
 }
 
 /// The folded Parts section's summary: its part lines, else the main part's maker and number

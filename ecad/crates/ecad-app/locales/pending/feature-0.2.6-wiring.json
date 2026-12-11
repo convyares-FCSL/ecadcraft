@@ -1,5 +1,7 @@
 {
   "en": {
-    "reports.panel.other_ratings": "Other ratings show here once a device has one: set it in the device's Properties, under Rating."
+    "reports.panel.other_ratings": "Other ratings show here once a device has one: set it in the device's Properties, under Rating.",
+    "inspector.device.words_on_tag_below": "{words} on {tag} (below)",
+    "inspector.device.checks_on_tag": "Checks on {tag}"
   }
 }
