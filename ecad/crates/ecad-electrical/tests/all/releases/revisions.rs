@@ -8,34 +8,40 @@ fn the_pending_rev_follows_the_projects_scheme() {
     use ecad_model::{Rev, RevPrefix, RevScheme, Revision};
     let issued = |rev| Revision { rev: Some(rev), issued: true, ..Revision::default() };
     let mut doc = Document::default();
-    // Letters (the default): A, B ... AA.
-    assert_eq!(pending_rev(&doc), "A");
+    // Numbers (the default): 1, 2, 3 ...
+    assert_eq!(pending_rev(&doc), "1");
     doc.edit_parts(|parts| {
-        parts.project.revisions = vec![issued(Rev::Letter(25)), issued(Rev::Letter(26))];
+        parts.project.revisions = vec![issued(Rev { stage: 0, n: 1 }), issued(Rev { stage: 0, n: 2 }), issued(Rev { stage: 0, n: 3 })];
+    });
+    assert_eq!(pending_rev(&doc), "4");
+    // Letters skipping I and O: ... Y, Z, then AA.
+    doc.edit_parts(|parts| {
+        parts.project.rev_scheme = RevScheme { stages: vec![ecad_model::RevStage::letters(false)] };
+        parts.project.revisions = vec![issued(Rev { stage: 0, n: 23 }), issued(Rev { stage: 0, n: 24 })];
     });
     assert_eq!(pending_rev(&doc), "AA");
     // With a dash first issue: dash, A, B ...
     doc.edit_parts(|parts| {
-        parts.project.rev_scheme = RevScheme::Letters { dash_first: true };
+        parts.project.rev_scheme = RevScheme { stages: vec![ecad_model::RevStage::letters(true)] };
     });
     doc.edit_parts(|parts| {
         parts.project.revisions.clear();
     });
     assert_eq!(pending_rev(&doc), ecad_model::document::rev::DASH);
     doc.edit_parts(|parts| {
-        parts.project.revisions = vec![issued(Rev::Initial)];
+        parts.project.revisions = vec![issued(Rev { stage: 0, n: 0 })];
     });
     assert_eq!(pending_rev(&doc), "A");
     // Numbered: P01, P02 ...
     doc.edit_parts(|parts| {
-        parts.project.rev_scheme = RevScheme::Numbered { prefix: RevPrefix::new("P").ok(), width: 2, start: 1 };
+        parts.project.rev_scheme = RevScheme { stages: vec![ecad_model::RevStage::numbers(2, 1).with_prefix(RevPrefix::new("P").ok())] };
     });
     doc.edit_parts(|parts| {
         parts.project.revisions.clear();
     });
     assert_eq!(pending_rev(&doc), "P01");
     doc.edit_parts(|parts| {
-        parts.project.revisions = vec![issued(Rev::Number(9))];
+        parts.project.revisions = vec![issued(Rev { stage: 0, n: 9 })];
     });
     assert_eq!(pending_rev(&doc), "P10");
 }
@@ -44,15 +50,15 @@ fn the_pending_rev_follows_the_projects_scheme() {
 fn a_rev_typed_for_the_pending_row_is_read_in_the_scheme_and_refused_naming_the_problem() {
     use ecad_model::{Project, RevScheme};
     let mut project = Project::default();
-    let ok = with_field(&project, 1, "rev", Some("B")).unwrap();
-    assert_eq!(ok.revisions[0].rev, Some(ecad_model::Rev::Letter(2)));
+    let ok = with_field(&project, 1, "rev", Some("2")).unwrap();
+    assert_eq!(ok.revisions[0].rev, Some(ecad_model::Rev { stage: 0, n: 2 }));
     for (text, words) in [("b", "not a rev of this project"), ("P01", "not a rev of this project")] {
         let e = with_field(&project, 1, "rev", Some(text)).unwrap_err().to_string();
         assert!(e.contains(words), "{text}: {e}");
     }
-    project.rev_scheme = RevScheme::Letters { dash_first: false };
+    project.rev_scheme = RevScheme { stages: vec![ecad_model::RevStage::letters(false)] };
     let e = with_field(&project, 1, "rev", Some("-")).unwrap_err().to_string();
-    assert!(e.contains("start at A"), "{e}");
+    assert!(e.contains("not a rev of this project") && e.contains("A, B, C"), "{e}");
     // A date is a date: free text is refused by name.
     let e = with_field(&project, 1, "date", Some("next week")).unwrap_err().to_string();
     assert!(e.contains("not a date") && e.contains("YYYY-MM-DD"), "{e}");

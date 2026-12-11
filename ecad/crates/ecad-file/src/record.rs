@@ -37,7 +37,10 @@ use crate::records;
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 /// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
 /// - 7: a device's datasheet `size` has a `depth` only when it is known (a front view gives width and height).
-pub const SCHEMA_VERSION: u64 = 7;
+/// - 8: the project's `rev_scheme` is `{stages: [..]}`, each stage `{kind: numbers, prefix?, width, start}` or
+///   `{kind: letters, prefix?, dash_first?, skip}` (default one stage of numbers from 1); a rev is `{stage, n}`
+///   and a revision point's key is `stage:n`.
+pub const SCHEMA_VERSION: u64 = 8;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

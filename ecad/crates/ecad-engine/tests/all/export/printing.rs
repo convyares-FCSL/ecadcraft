@@ -457,6 +457,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     printbook::install_io();
     let mut h = H::new(0x33_09);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("wire", json!({"points": pts(&[(10.0, 10.0), (60.0, 10.0)])})).unwrap();
     issue(&mut h, "First issue", "2026-11-10");
     let has = |h: &mut H, t: &str| frame_texts(h, page).iter().any(|x| x == t);
@@ -521,6 +522,7 @@ fn the_pending_marker_follows_the_undo_stack() {
 fn revision_columns_and_custom_fields() {
     let mut h = H::new(0x33_10);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     let head = h.head();
     h.run("projectprops", json!({"revision_columns": "rev, date, ecr:ECR, description, drawn"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -680,6 +682,7 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
 fn an_old_project_shows_the_marker_only_by_the_pending_rule() {
     let mut h = H::new(0x0003_3141);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     issue(&mut h, "First issue", "2026-11-10");
     assert!(!frame_texts(&mut h, page).iter().any(|t| t == "A*"));
     h.run("wire", json!({"points": pts(&[(10.0, 30.0), (60.0, 30.0)])})).unwrap();

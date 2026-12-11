@@ -225,8 +225,8 @@ As in [`layout.md`](layout.md), and:
 ## 14. History, branches and releases
 
 - Versions and revisions are named points keyed by kind and name, so a version `B` and a revision `B` coexist. A
-  revision follows the project's revision scheme (letters or numbers), and the scheme is locked once anything is
-  issued. Revision records are typed.
+  revision follows the project's revision scheme (stages of letters or numbers, the default numbers from 1), and
+  the scheme is locked once anything is issued. Revision records are typed.
 - Revisions are issued only on `main`, and `main` cannot be archived. Issuing records Finalise and the issue in
   one transaction. Undoing an issue is asked about, never a plain undo.
 - A branch merges into, and updates from, its parent only. A merge is one step of ordinary ops on the target;

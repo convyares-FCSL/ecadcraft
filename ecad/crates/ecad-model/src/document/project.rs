@@ -137,7 +137,11 @@ fn revisions_problem(rows: &[Revision], scheme: &RevScheme) -> Option<String> {
     if rows.len() > MAX_REVISIONS {
         return Some(format!("more than {MAX_REVISIONS} revisions"));
     }
-    let mut seen = std::collections::BTreeSet::new();
+    if let Some(p) = scheme.problem() {
+        return Some(p);
+    }
+    // Revs run forward: each row's rev comes after the one before (a later stage, or later in the same one).
+    let mut last: Option<Rev> = None;
     for (i, r) in rows.iter().enumerate() {
         if r.issued && r.rev.is_none() {
             return Some(format!("revision {} is issued without a rev", i + 1));
@@ -146,9 +150,10 @@ fn revisions_problem(rows: &[Revision], scheme: &RevScheme) -> Option<String> {
             if !scheme.admits(rev) {
                 return Some(format!("revision {} has rev {}, which the scheme does not have", i + 1, scheme.show(rev)));
             }
-            if !seen.insert(rev) {
-                return Some(format!("rev {} is on two rows", scheme.show(rev)));
+            if last.is_some_and(|l| rev <= l) {
+                return Some(format!("revision {} has rev {}, which does not come after the one before", i + 1, scheme.show(rev)));
             }
+            last = Some(rev);
         }
     }
     let last = rows.len().saturating_sub(1);

@@ -136,8 +136,9 @@ fn record_and_definition_hashes_are_pinned() {
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
-        // drawing map; a cable whose cabinet end is its wires' end B.
-        ("head", "0591d8a688412ffc81db0630885a246e22f96be42f7225eb33c613833149e300"),
+        // drawing map; a cable whose cabinet end is its wires' end B; a revision scheme of two stages (P01 …, then
+        // letters with a dash first and letters skipped) with a revision issued in the second.
+        ("head", "d29301a417c41fee113f49e913d0d40cfc8d3a77022bfbd1f57cac94846b0409"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -178,6 +179,11 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 7,
         records: "0591d8a688412ffc81db0630885a246e22f96be42f7225eb33c613833149e300",
         snapshot: Some("2b6dc13d4ab489cbd36ff36c75a114c1eb964d09ae41c72f1b6a1f7d396231e4"),
+    },
+    Pin {
+        version: 8,
+        records: "d29301a417c41fee113f49e913d0d40cfc8d3a77022bfbd1f57cac94846b0409",
+        snapshot: Some("760a44d5aed2490bb0bffeeaff310920b68e149ed516f64da093d3669013e875"),
     },
 ];
 

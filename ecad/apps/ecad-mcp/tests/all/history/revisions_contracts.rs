@@ -53,6 +53,7 @@ fn wire(c: &mut Client, y: f64) {
 #[test]
 fn the_pending_marker_follows_the_undo_stack() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     wire(&mut c, 100.0);
     assert_eq!(rev(&mut c), "-", "no issued revision: no marker");
     c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
@@ -118,6 +119,7 @@ fn the_pending_marker_follows_the_undo_stack() {
 #[test]
 fn revision_columns_and_custom_fields() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     wire(&mut c, 100.0);
     c.exec("projectprops", json!({"revision_columns": "rev, date, ecr:ECR, description, drawn"}));
     let last = last_by_agent(&mut c);
@@ -184,6 +186,7 @@ fn tags(c: &mut Client) -> Vec<String> {
 #[test]
 fn the_tag_style_rewrites_in_one_undoable_step() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     for x in [40, 80, 120] {
         c.exec("place", json!({"symbol": "coil", "at": [x, 150]}));
     }
@@ -220,6 +223,7 @@ fn the_tag_style_rewrites_in_one_undoable_step() {
 #[test]
 fn renumber_keeps_typed_letters() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     c.exec("projectprops", json!({"tag_case": "typed"}));
     let a = c.exec("place", json!({"symbol": "coil", "at": [40, 150]}));
     let b = c.exec("place", json!({"symbol": "coil", "at": [80, 150]}));
@@ -262,6 +266,7 @@ fn the_pending_marker_survives_save_and_reopen() {
     let path = dir.file("pending.ecad");
     {
         let mut c = Client::new(ecad_mcp::EcadMcp::create(&path, ecad_mcp::Options { write: true, agent: None }).unwrap());
+        crate::mcp_contracts::letters(&mut c);
         wire(&mut c, 100.0);
         c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
         c.exec("issuerevision", json!({}));
@@ -278,6 +283,7 @@ fn the_pending_marker_survives_save_and_reopen() {
 #[test]
 fn a_placed_provisional_tag_follows_the_dash() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     c.exec("projectprops", json!({"tag_dash": false, "provisional": true}));
     c.exec("place", json!({"symbol": "coil", "at": [40, 150]}));
     assert_eq!(tags(&mut c), ["K?1"], "no leading - on an automatic provisional tag");
@@ -294,6 +300,7 @@ fn a_placed_provisional_tag_follows_the_dash() {
 #[test]
 fn an_agent_cannot_write_while_a_revision_is_open_read_only() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     wire(&mut c, 100.0);
     c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
     c.exec("issuerevision", json!({}));
@@ -316,6 +323,7 @@ fn the_revision_commands_replies_read_as_their_types() {
     use crate::common::as_reply;
     use ecad_engine::pages::commands::sheets::{CloserevisionReply, IssuerevisionReply, OpenrevisionReply, UndoissueReply};
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     wire(&mut c, 100.0);
     c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
     let issued: IssuerevisionReply = as_reply(c.exec("issuerevision", json!({})));
@@ -326,4 +334,34 @@ fn the_revision_commands_replies_read_as_their_types() {
     assert_eq!(closed.closed.as_deref(), Some("A"));
     let undone: UndoissueReply = as_reply(c.exec("undoissue", json!({})));
     assert_eq!((undone.rev.as_str(), undone.undone), ("A", true));
+}
+
+/// The revision scheme through MCP: `projectprops {rev_scheme}` sets a scheme of stages, `revision {next_stage}`
+/// starts the next one at this issue; each is one transaction of the agent, and with writes off both are refused
+/// in the gate's words and record nothing.
+#[test]
+fn the_revision_scheme_and_its_next_stage_are_the_agents_transactions() {
+    let mut c = writer(0x33_0B);
+    let staged = json!({"stages": [{"kind": "numbers", "prefix": "P", "width": 2, "start": 1}, {"kind": "letters", "skip": "IO"}]});
+    let before = c.log().len();
+    c.exec("projectprops", json!({"rev_scheme": staged.clone()}));
+    assert_eq!(c.log().len(), before + 1, "one transaction");
+    let t = last_by_agent(&mut c);
+    assert!(t.ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.rev_scheme.stages.len() == 2)), "{:?}", t.ops);
+    assert_eq!(c.exec("projectprops", json!({}))["pending_rev"], json!("P01"));
+    c.exec("revision", json!({"description": "prototype", "drawn": "CV"}));
+    c.exec("issuerevision", json!({}));
+    let before = c.log().len();
+    let r = c.exec("revision", json!({"next_stage": true, "description": "production"}));
+    assert_eq!(r["pending_rev"], json!("A"));
+    assert_eq!(c.log().len(), before + 1, "one transaction");
+    last_by_agent(&mut c);
+
+    let mut r = reader();
+    let before = r.log();
+    for (cmd, params) in [("projectprops", json!({"rev_scheme": staged})), ("revision", json!({"next_stage": true}))] {
+        let m = r.refused("execute", json!({"command": cmd, "params": params}));
+        assert_eq!(m, policy::WRITES_OFF, "{cmd}");
+    }
+    assert_eq!(r.log(), before, "nothing recorded");
 }

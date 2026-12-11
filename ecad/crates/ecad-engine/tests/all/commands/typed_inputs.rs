@@ -286,7 +286,7 @@ fn the_sheet_commands_keep_their_rule_words() {
         ("projectprops", json!({"tag_padding": 9}), "`tag_padding` must be a whole number from 1 to 6"),
         ("revision", json!({"n": 99}), "There is no pending revision row 99."),
         ("revision", json!({"fields": {"issued": "x"}}), "\"issued\" is set by issuing."),
-        ("openrevision", json!({"rev": "Z"}), "Rev Z has not been issued."),
+        ("openrevision", json!({"rev": "9"}), "Rev 9 has not been issued."),
         ("undoissue", json!({}), "The last step did not issue a revision; use Undo."),
     ];
     let mut h = H::new(7006);

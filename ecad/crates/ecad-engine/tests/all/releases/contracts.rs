@@ -50,7 +50,8 @@ fn fixture(name: &str) -> F {
     // errors, and the release gate reads only this fixture's own.
     not_used(&mut h, c1, &["1", "2", "3"]);
     h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
-    h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001"})).unwrap();
+    // Revs by letter (A, B …), as these contracts name their folders.
+    h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001", "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();
     h.run("revision", json!({"description": "Terminals added", "drawn": "CVA", "date": "2026-11-12"})).unwrap();
@@ -228,7 +229,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert!(checks.contains("warning,Orphans,Cable reference with no other end,"), "{checks}");
     assert!(checks.contains("-C01 /?"), "{checks}");
     // What was printed is the state as issued: its title block and revision list read Rev B.
-    let issued = f.h.p(|p| ecad_engine::history::points::issued_state(p, ecad_model::Rev::Letter(2)).unwrap().2);
+    let issued = f.h.p(|p| ecad_engine::history::points::issued_state(p, ecad_model::Rev { stage: 0, n: 2 }).unwrap().2);
     assert_eq!(ecad_electrical::releases::revisions::issued(&issued).first().map(|r| r.rev().to_string()).as_deref(), Some("B"));
     // The Revisions table knows where it went.
     let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
@@ -722,7 +723,7 @@ fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
         h.run("setprop", json!({"cable": c1, "key": format!("unused.{l}"), "value": "yes"})).unwrap();
     }
     h.run("cablereference", json!({"cable": c1, "at": [120, 5]})).unwrap();
-    h.run("projectprops", json!({"title": "Pump panel", "drawing_number": drawing_number})).unwrap();
+    h.run("projectprops", json!({"title": "Pump panel", "drawing_number": drawing_number, "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();
     h.run("revision", json!({"description": "Terminals added", "drawn": "CVA", "date": "2026-11-12"})).unwrap();
@@ -1027,7 +1028,7 @@ fn follows_undo_redo_and_survives_save_and_reopen() {
     assert_eq!(released(&mut h).as_deref(), Some("release/Rev B"));
     h.run("undoissue", json!({})).unwrap();
     assert!(released(&mut h).is_none());
-    assert!(!h.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev::Letter(2))));
+    assert!(!h.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 2 })));
     assert!(out.join("release.json").exists(), "undo never deletes files");
     // Released again while the folder is there: asked first, nothing recorded.
     let head = h.head();

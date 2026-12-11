@@ -449,7 +449,7 @@ pub fn pending_rev(doc: &Document) -> String {
     let scheme = &doc.project().rev_scheme;
     match pending(doc) {
         Some(p) if !p.rev().is_empty() => p.rev().to_string(),
-        _ => scheme.show(scheme.next(issued(doc).first().and_then(|r| r.rev_value))),
+        _ => scheme.show(scheme.next(issued(doc).first().and_then(|r| r.rev_value), false)),
     }
 }
 
@@ -474,7 +474,33 @@ pub(crate) fn check_rev(doc: &Document, text: &str) -> Result<Rev, CmdError> {
     if doc.versions().contains_key(&PointName::Revision(rev)) || issued(doc).iter().any(|r| r.rev_value == Some(rev)) {
         return Err(CmdError::refused(format!("Rev {} was issued before; choose another.", scheme.show(rev))));
     }
+    // Revs run forward: after the newest issue, in its stage or a later one.
+    if let Some(newest) = issued(doc).first().and_then(|r| r.rev_value)
+        && rev <= newest
+    {
+        return Err(CmdError::refused(format!(
+            "Rev {} does not come after Rev {}, the newest issued; the next is {}.",
+            scheme.show(rev),
+            scheme.show(newest),
+            scheme.show(scheme.next(Some(newest), false))
+        )));
+    }
     Ok(rev)
+}
+
+/// The first rev of the scheme's next stage after the newest issue's (the second stage when nothing is issued),
+/// spelled: what the pending row takes to start that stage at its issue.
+///
+/// # Errors
+/// In words, when the scheme has no stage after.
+pub fn next_stage_rev(doc: &Document) -> Result<String, CmdError> {
+    let scheme = &doc.project().rev_scheme;
+    let newest = issued(doc).first().and_then(|r| r.rev_value);
+    let from = newest.unwrap_or_else(|| scheme.first());
+    if !scheme.has_stage_after(from) {
+        return Err(CmdError::refused(format!("The revision scheme has no stage after Rev {}'s.", scheme.show(from))));
+    }
+    Ok(scheme.show(scheme.next(Some(from), true)))
 }
 
 /// The ops that undo `ops`.

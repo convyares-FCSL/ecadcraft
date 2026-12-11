@@ -15,7 +15,7 @@ fn a_numbered_scheme_from_zero_issues_0_then_1() {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    ok(&mut h, r#"projectprops {"rev_scheme": {"kind": "numbered", "width": 1, "start": 0}}"#);
+    ok(&mut h, r#"projectprops {"rev_scheme": {"stages": [{"kind": "numbers", "width": 1, "start": 0}]}}"#);
     for _ in 0..2 {
         ok(&mut h, r#"revision {"description": "Issue", "drawn": "CVA"}"#);
         ok(&mut h, "issuerevision {}");

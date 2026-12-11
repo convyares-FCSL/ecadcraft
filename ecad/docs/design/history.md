@@ -76,8 +76,9 @@ Issued revisions are the fixed points the real world relies on.
 - **Revisions are issued on the release line only.** Today the only release line is `main`. On another branch
   the pending revision's fields are read-only and Issue is refused with the way forward ("Merge … into main
   first").
-- **A revision is typed and follows the project's revision scheme** (`RevScheme`): letters (`A`, `B`…, with an
-  optional dash for the first issue) or numbers (`P01`, `P02`…). The next rev comes from the scheme only; a rev
+- **A revision is typed and follows the project's revision scheme** (`RevScheme`): one to four stages, each
+  letters (`A`, `B`…, an optional dash first, letters to skip) or numbers (`P01`, `P02`…); an issue may start the
+  next stage, never go back. The next rev comes from the scheme only; a rev
   outside it is refused, naming the problem. The scheme cannot change once anything is issued, because order
   across schemes has no meaning.
 - **Issued revisions never change.** No merge, edit or undo changes the state an issued revision names.

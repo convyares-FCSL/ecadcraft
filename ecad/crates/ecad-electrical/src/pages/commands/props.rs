@@ -121,11 +121,12 @@ pub struct ProjectpropsParams {
     /// How the pending revision shows: star (`D*`), draft (`E (draft)`) or off.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub revision_pending: Option<Option<revisions::PendingStyle>>,
-    /// The revision scheme: `{kind: "letters"}` (A, B … the default), `{kind: "letters_dash"}` (–, A, B …) or
-    /// `{kind: "numbered", prefix?: "P", width?: 2, start?: 1}` (P01, P02 …). Refused once a
-    /// revision is issued.
+    /// The revision scheme: `{stages: [..]}`, one to four stages in order, each `{kind: "numbers", prefix?: "P",
+    /// width?: 2, start?: 1}` (P01, P02 …) or `{kind: "letters", prefix?, dash_first?: true, skip?: "IO"}` (–, A, B …,
+    /// never I or O). The default is one stage of numbers from 1. Refused once a revision is issued, and when two
+    /// stages could spell the same rev.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rev_scheme: Option<RevSchemeParam>,
+    pub rev_scheme: Option<ecad_model::RevScheme>,
     /// Provisional tags until Finalise.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub provisional: Option<Option<bool>>,
@@ -136,59 +137,6 @@ pub struct ProjectpropsParams {
     /// keep.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub proposal: Option<Option<proposals::ProposalWord>>,
-}
-
-/// A revision scheme as `projectprops` takes it.
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RevSchemeParam {
-    /// Which scheme.
-    pub kind: RevSchemeKind,
-    /// Numbered: the text before the number (0 to 4 characters; default none).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prefix: Option<String>,
-    /// Numbered: the digits, at least (default 2).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<u64>,
-    /// Numbered: the first number (default 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start: Option<u64>,
-}
-
-/// A revision scheme's kind.
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RevSchemeKind {
-    /// `A`, `B` …
-    Letters,
-    /// `–`, `A`, `B` …
-    LettersDash,
-    /// `P01`, `P02` …
-    Numbered,
-}
-
-impl RevSchemeParam {
-    fn scheme(self) -> Result<ecad_model::RevScheme, CmdError> {
-        match self.kind {
-            RevSchemeKind::Letters => Ok(ecad_model::RevScheme::Letters { dash_first: false }),
-            RevSchemeKind::LettersDash => Ok(ecad_model::RevScheme::Letters { dash_first: true }),
-            RevSchemeKind::Numbered => {
-                let prefix = self
-                    .prefix
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|p| !p.is_empty())
-                    .map(|p| ecad_model::RevPrefix::new(p).map_err(|e| CmdError::refused(format!("The prefix is refused: {e}."))))
-                    .transpose()?;
-                let width = u8::try_from(self.width.unwrap_or(2)).ok().filter(|w| (1..=8).contains(w));
-                let start = u32::try_from(self.start.unwrap_or(1)).ok();
-                match (width, start) {
-                    (Some(width), Some(start)) => Ok(ecad_model::RevScheme::Numbered { prefix, width, start }),
-                    _ => Err(CmdError::refused("A numbered scheme has a width from 1 to 8 and a first number that is a whole number.")),
-                }
-            }
-        }
-    }
 }
 
 /// Sets the pending revision's fields, and its custom fields by name. An issued row is refused.
@@ -219,6 +167,10 @@ pub struct RevisionParams {
     /// The revision row meant; refused unless it is the pending one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub n: Option<u64>,
+    /// Start the scheme's next stage at this issue: the pending row's rev becomes that stage's first (`P03` then
+    /// `A`). Refused when the scheme has no stage after the newest issue's, or with `rev` given too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_stage: Option<bool>,
 }
 
 impl ProjectpropsParams {
@@ -459,7 +411,10 @@ impl Generic for Projectprops {
             label_height: p.label_height.flatten(),
             revision_columns: p.revision_columns,
             revision_pending: p.revision_pending.flatten(),
-            rev_scheme: p.rev_scheme.map(RevSchemeParam::scheme).transpose()?,
+            rev_scheme: p
+                .rev_scheme
+                .map(|s| ecad_model::RevScheme::new(s.stages).map_err(|e| CmdError::refused(format!("The revision scheme is refused: {e}."))))
+                .transpose()?,
             tag_dash: p.tag_dash.flatten(),
             tag_case: p.tag_case.flatten(),
             mode: Default::default(),
@@ -481,7 +436,15 @@ impl Generic for Revision {
     const TITLE: &'static str = "Revision";
 
     fn run(p: RevisionParams, cx: &mut Cx<'_>) -> Result<Outcome<RevisionReply>, CmdError> {
-        let f = p.fields();
+        let next_stage = p.next_stage.unwrap_or(false);
+        if next_stage && p.rev.is_some() {
+            return Err(CmdError::refused("Give the rev or the next stage, not both."));
+        }
+        let mut f = p.fields();
+        if next_stage {
+            let rev = revisions::next_stage_rev(cx.doc)?;
+            f.standard.insert(0, ("rev", Some(rev)));
+        }
         if let Some(r) = release_line_refusal(cx.off_release_line.as_deref(), false) {
             return Err(CmdError::refused(r));
         }
