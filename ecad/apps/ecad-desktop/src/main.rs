@@ -169,6 +169,10 @@ fn main() -> eframe::Result {
             d
         });
     }
+    // Smooth edges on the sheet: 4 samples per pixel where the adapter offers them, else 1.
+    let stencil = eframe::egui_wgpu::depth_format_from_bits(0, STENCIL_BITS);
+    let samples = ecad_desktop::samples::choose(&options.wgpu_options.wgpu_setup, stencil);
+    options.multisampling = u16::try_from(samples).unwrap_or(1);
     if let Some(t) = &mut timing {
         t.mark(Step::RunNative);
     }
@@ -211,7 +215,7 @@ fn main() -> eframe::Result {
                 app.agent.control_flag(port);
             }
             if let Some(rs) = &cc.wgpu_render_state {
-                app.cad.set_wgpu(rs, eframe::egui_wgpu::depth_format_from_bits(0, STENCIL_BITS));
+                app.cad.set_wgpu_with_samples(rs, stencil, samples);
             }
             if let Some(t) = &mut timing {
                 t.mark(Step::SetWgpu);

@@ -162,6 +162,7 @@ Windows has no console, so read the JSON file (or redirect stderr from Git Bash)
 | --- | --- |
 | `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0` | Smaller build folders; always set |
 | `ECAD_STARTUP_TIMING=1` | Start-up marks (above) |
+| `ECAD_SAMPLES=1` | Draw the window with one sample per pixel instead of four (to compare frame times, or where a driver draws multisampled windows badly). By default the window asks the graphics adapter for 4× multisampling, so the sheet's lines and text have smooth edges, and uses one sample where the adapter doesn't offer it |
 | `ECAD_VERIFY_INVARIANTS=1` | Verify mode at run time: the full invariant check after every transaction ([`testing.md`](testing.md#where-tests-go)) |
 | `ECAD_TESTER_SHOTS=<folder>` | UI tests write their screenshots there |
 | `ECAD_TEST_CHILD` | Set by a test for the child process it starts; never set it yourself |
