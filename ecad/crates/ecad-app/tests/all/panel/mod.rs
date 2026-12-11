@@ -6,6 +6,7 @@
 mod devices;
 mod first_location;
 mod right_panel;
+mod scale_fits;
 mod strip;
 mod three_d_layout_card;
 mod underlay;

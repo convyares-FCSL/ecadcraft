@@ -153,7 +153,9 @@ warning colour when the device has none. Click a row to start placing that devic
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.
 - `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
-  position is in face millimetres, so the page redraws at the new scale.
+  position is in face millimetres, so the page redraws at the new scale. A scale at which the faces would run past
+  the drawing area is refused, naming the first that fits (`At 1:5 the plate does not fit the page's drawing area;
+  1:10 is the first scale at which it does.`).
 - Making the enclosure larger than its page holds at its scale steps the page down to the first scale at
   which the faces, their dimensions and captions fit above the title block, in the same step, and says so
   (`Changed +CP1's enclosure. Its layout page is now at 1:10 so it fits.`). Making it smaller keeps the scale.
