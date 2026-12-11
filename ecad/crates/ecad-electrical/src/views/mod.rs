@@ -283,19 +283,6 @@ impl Views {
         self.reports.get().map(ReportsView::model)
     }
 
-    /// Stamp the report pages whose rows the last commit changed as changed at `ms`, its time, and give models with no
-    /// build time yet `built` (the project's last change). Nothing when the models are not kept or no time is known.
-    pub fn stamp_reports(&mut self, ms: Option<u64>, built: Option<u64>) {
-        let Some(view) = self.reports.get_mut() else { return };
-        let m = view.model_mut();
-        if m.stamps.built.is_none() {
-            m.stamps.built = built;
-        }
-        if let Some(ms) = ms {
-            m.stamp(ms);
-        }
-    }
-
     /// The report models' view, if shown once, to put it out of step on purpose (tests of verify
     /// mode only).
     pub fn reports_view_mut(&mut self) -> Option<&mut ReportsView> {
@@ -495,9 +482,7 @@ impl Views {
     /// project does not keep (debugger, verification, a revision, tests): the project passes its
     /// kept models instead.
     pub fn report_models(&self, doc: &Document) -> Option<crate::reports::kept::ReportModels> {
-        // The kept models' Generated stamps, which a fresh build cannot work out.
-        let stamps = self.kept_reports().map(|k| k.stamps.clone()).unwrap_or_default();
-        crate::pages::generated::has_bom_page(doc).then(|| ReportsView::build(doc, &*self.inputs.look).into_model().with_stamps(stamps))
+        crate::pages::generated::has_bom_page(doc).then(|| ReportsView::build(doc, &*self.inputs.look).into_model())
     }
 }
 

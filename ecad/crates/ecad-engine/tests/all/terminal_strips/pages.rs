@@ -308,10 +308,7 @@ fn print_book_prints_what_the_page_shows() {
     let page = strip_page(&mut g);
     let shown = parts(&mut g.h, page);
     let doc = g.h.doc();
-    // A fresh build, with the page's Generated stamp (a time the document does not hold).
-    let stamps = g.h.cfg(|p| p.kept_reports().map(|k| k.stamps.clone()).unwrap_or_default());
-    let fresh = ecad_engine::project::engine_views().report_models(&doc).map(|r| r.with_stamps(stamps));
-    let printed = ecad_engine::pages::generated::parts_of(&doc, page, fresh.as_ref());
+    let printed = ecad_engine::pages::generated::parts_of(&doc, page, ecad_engine::project::engine_views().report_models(&doc).as_ref());
     assert_eq!(shown, printed);
     let content: Vec<Part> = shown.iter().filter(|p| p.layer == ecad_electrical::pages::generated::LAYER).cloned().collect();
     let flagged = content.iter().filter(|p| p.aci.is_some()).count();

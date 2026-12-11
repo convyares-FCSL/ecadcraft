@@ -55,8 +55,7 @@ impl ReportsView {
         self.model
     }
 
-    /// The kept models: the project stamps the pages a commit rewrote ([`ReportModels::stamp`]); tests of verify
-    /// mode put them out of step on purpose.
+    /// The kept models, to put them out of step on purpose (tests of verify mode only).
     pub fn model_mut(&mut self) -> &mut ReportModels {
         &mut self.model
     }
@@ -145,8 +144,6 @@ impl<'i> DerivedView<Inputs<'i>> for ReportsView {
         let pages: BTreeSet<PageId> = o.generated_pages().iter().copied().filter(|p| doc.pages().contains_key(p) && rewritten(*p)).collect();
         let shown = cx.frame_page.is_some_and(rewritten);
         let frame_stale = self.sheets(doc) != before || shown || self.model.numbers_moved;
-        // Their rows changed in this commit: the project stamps them with its time (Generated).
-        self.model.rewritten.clone_from(&pages);
         Outcome { pages: PageSet::Only(pages), frame_stale, problems, ..Outcome::default() }
     }
 

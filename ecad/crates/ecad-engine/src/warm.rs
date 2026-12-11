@@ -85,9 +85,7 @@ impl Warm {
         for r in self.jobs.take(now) {
             match r {
                 Ok(Built::Reports(e, v)) => {
-                    if p.derived.install_reports(e, *v) {
-                        p.stamp_reports_built();
-                    }
+                    p.derived.install_reports(e, *v);
                 }
                 Ok(Built::Checks(e, v)) => {
                     let (rating, power, checks) = *v;

@@ -517,7 +517,6 @@ impl Project {
             tolerance: self.tolerance,
             hidden_text: self.display.show_hidden_text,
             pending: self.frame.pending,
-            generated: self.kept_reports().map(|k| k.stamps.clone()).unwrap_or_default(),
             colours: self.display.sheet,
         }
     }

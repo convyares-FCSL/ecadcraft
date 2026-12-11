@@ -419,11 +419,7 @@ impl Project {
     /// The After phase and the views' updates on the transaction just committed.
     pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending) -> Changes {
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
-        let changes = self.derived.finish(self.ledger.document(), ops, pending);
-        // The report pages this commit rewrote show its time as Generated.
-        let ms = self.ledger.log().last().and_then(|t| t.time_ms);
-        self.derived.stamp_reports(ms, ms);
-        changes
+        self.derived.finish(self.ledger.document(), ops, pending)
     }
 
     /// What follows every commit, on all three paths: the change log entry, the

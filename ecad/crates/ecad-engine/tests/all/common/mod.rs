@@ -280,9 +280,7 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
         let doc = p.ledger.document();
         // 2. replay equals the document.
         assert!(p.ledger.replay_matches().unwrap(), "replay differs from the live document");
-        // A fresh build, with the kept Generated stamps (a time, not something the document holds).
-        let stamps = p.kept_reports().map(|k| k.stamps.clone()).unwrap_or_default();
-        let reports = ecad_engine::project::engine_views().report_models(doc).map(|r| r.with_stamps(stamps));
+        let reports = ecad_engine::project::engine_views().report_models(doc);
         for (page, view) in &p.pages {
             let Some(uid) = view.uid else { continue };
             let Some(st) = pg.doc(uid) else { panic!("open page without a document") };

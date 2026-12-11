@@ -79,11 +79,9 @@ The frame and title block are derived: a click on a frame line selects nothing a
 ## Title blocks
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
-the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Generated,
-Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
-properties; nothing is drawn by hand. **Generated** is the date a report page's rows last changed (as the revision
-table writes dates); it is empty on other pages. After opening a project it is the date of the project's last change
-until an edit changes the report. A block of your own can show it with the **Generated** field.
+the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
+the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
+properties; nothing is drawn by hand.
 
 **Library ▸ Title blocks** is the editor:
 

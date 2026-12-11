@@ -81,7 +81,6 @@ pub fn value(input: &FrameInput, b: &Binding) -> String {
         Binding::Revision(RevisionColumn::Field(RevField::Rev)) => input.rev.clone(),
         Binding::Revision(c) => input.newest.get(c.word()).cloned().unwrap_or_default(),
         Binding::Print(PrintField::Sheet) => crate::title_blocks::sheet_name(&input.sheet),
-        Binding::Print(PrintField::Generated) => input.generated.clone(),
     }
 }
 
@@ -128,7 +127,6 @@ pub fn name(b: &Binding) -> String {
         },
         Binding::Revision(RevisionColumn::Custom(_)) => return b.text(),
         Binding::Print(PrintField::Sheet) => "Sheet size",
-        Binding::Print(PrintField::Generated) => "Generated",
     };
     n.to_string()
 }
