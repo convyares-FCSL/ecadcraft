@@ -28,7 +28,7 @@ pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
 pub mod offers;
-mod printed;
+pub(crate) mod printed;
 pub mod project;
 pub mod proposals;
 pub mod reps;

@@ -187,3 +187,38 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
     assert_eq!(checks, CHECKS, "the checks");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
+    let (mut t, dir) = demo_app("jumper");
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
+    t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let mut circles = Vec::new();
+    for (_, r) in doc.representations_of(Subject::Device(x02)) {
+        let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
+        for g in &def.graphics {
+            if let ecad_model::Primitive::Circle { center, radius } = g {
+                circles.push((pl.apply(*center), *radius, r.page));
+            }
+        }
+    }
+    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    let page = circles[0].2;
+    let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
+    assert!(!parts.is_empty(), "the jumper bar is drawn on -X02's page");
+    for p in &parts {
+        for (centre, radius, _) in &circles {
+            let d = distance(*centre, p.a, p.b);
+            assert!(d >= radius - 1e-6, "a jumper bar segment {:?}–{:?} lies inside the circle at {centre:?} ({d} < {radius})", p.a, p.b);
+        }
+    }
+    // Edge to edge: the line touches each terminal's circle.
+    for (centre, radius, _) in &circles {
+        let touches = parts.iter().any(|p| [p.a, p.b].iter().any(|e| ((e.x - centre.x).hypot(e.y - centre.y) - radius).abs() < 1e-6));
+        assert!(touches, "the jumper bar reaches the circle at {centre:?}");
+    }
+    drop(t);
+    let _ = std::fs::remove_dir_all(dir);
+}

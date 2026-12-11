@@ -91,7 +91,8 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 ## Jumper bars
 
 A jumper bar joins positions of one strip into one net. It is a part owned by the strip, not a wire,
-and is drawn as a dashed line through its terminal blocks on every page.
+and is drawn as a dashed line between its terminal blocks on every page, from circle to circle, edge to edge:
+like a wire, it never crosses a terminal's circle.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
