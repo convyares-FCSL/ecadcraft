@@ -230,3 +230,32 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L2"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The Wire tool draws square: from -K09:A2 to a point further across than up the preview and the line run
+/// horizontally first; to a point further up than across the vertical leg comes first; Undo takes back a click and
+/// the corner it put in.
+#[test]
+fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
+    use ecad_model::Pt;
+    let (mut h, dir, _) = demo("b1ortho");
+    coils_on_page_one(&mut h);
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 50.0)]);
+    // The preview before the click: two legs, not one slanted line.
+    let to = screen(&h, 185.0, 40.0);
+    crate::common::pointer_to(&mut h, to);
+    let cursor = h.state().cad.canvas.cursor.unwrap();
+    let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::Line(_))).count();
+    assert_eq!(legs, 2, "the preview shows the corner");
+    clicks(&mut h, &[(185.0, 40.0), (185.0, 40.0)]);
+    let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
+    assert_eq!(line(&mut h, Pt::new(150.0, 50.0)), Some(vec![Pt::new(150.0, 50.0), Pt::new(185.0, 50.0), Pt::new(185.0, 40.0)]));
+    // Further up than across: the vertical leg first; Undo takes the click and its corner.
+    clicks(&mut h, &[(150.0, 70.0), (140.0, 90.0)]);
+    assert!(prompt(&h).contains("Enter: end the line here"), "two points or more: {}", prompt(&h));
+    type_enter(&mut h, "U");
+    assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
+    clicks(&mut h, &[(140.0, 90.0), (140.0, 90.0)]);
+    assert_eq!(line(&mut h, Pt::new(150.0, 70.0)), Some(vec![Pt::new(150.0, 70.0), Pt::new(150.0, 90.0), Pt::new(140.0, 90.0)]));
+    let _ = std::fs::remove_dir_all(&dir);
+}

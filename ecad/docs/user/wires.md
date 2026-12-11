@@ -11,7 +11,9 @@ used last. The tool stays on: after each wire it waits for the next, until Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
-2. Click where the wire bends (Ortho helps: the toggle at the foot of the strip).
+2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
+   vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
+   the vertical leg first). The preview shows the corner before you click; Undo takes back a click and its corner.
 3. Click another connection point: the wire is finished. A double-click, Enter or a right-click
    finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
    draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point

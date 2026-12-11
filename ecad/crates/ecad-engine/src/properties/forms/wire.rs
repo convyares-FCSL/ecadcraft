@@ -13,8 +13,8 @@ use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_model::Pt;
 use serde_json::{Value, json};
 
-/// `wire`: click points; an end on a connection point attaches; a click on a connection point after the first
-/// point (or Enter) commits the wire.
+/// `wire`: click points; each run between clicks is orthogonal, its corner picked by the mouse; an end on a connection
+/// point attaches; a click on a connection point after the first point (or a double-click, or Enter) commits the wire.
 pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // Joining starts on (the registered default) every time the tool starts.
@@ -25,6 +25,9 @@ pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
 #[derive(Default)]
 struct Wire {
     points: Vec<Pt>,
+    /// For each point, whether it is a corner the tool put in (an orthogonal run's elbow), not a click: Undo takes
+    /// it back with its click.
+    corner: Vec<bool>,
     /// The first point is on a connection point.
     first_on_connection_point: bool,
     /// Asking for the potential of new wires.
@@ -35,6 +38,16 @@ struct Wire {
     /// for this run of the tool (`None`: auto, from the potential).
     asking_category: bool,
     category: Option<String>,
+}
+
+/// The corner of an orthogonal run from `last` to `to`, none when they share a horizontal or vertical line: the
+/// horizontal leg first when `mouse` is further from `last` along X than along Y (the vertical leg then takes the Y
+/// difference), the vertical leg first otherwise. Moving the mouse picks the corner.
+fn elbow(last: Pt, to: Pt, mouse: Pt) -> Option<Pt> {
+    if (to.x - last.x).abs() < 1e-9 || (to.y - last.y).abs() < 1e-9 {
+        return None;
+    }
+    if (mouse.x - last.x).abs() >= (mouse.y - last.y).abs() { Some(Pt::new(to.x, last.y)) } else { Some(Pt::new(last.x, to.y)) }
 }
 
 /// The page's quiet ends (cable reference ends): never joined.
@@ -118,6 +131,7 @@ impl Wire {
     /// Ready for the next wire: no points.
     fn restart(&mut self) {
         self.points.clear();
+        self.corner.clear();
         self.first_on_connection_point = false;
     }
 
@@ -213,7 +227,17 @@ impl Wire {
                     s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
                     return Ok(Step::Continue);
                 }
+                // The run from the last point is orthogonal: a corner where the mouse picks it.
+                if let Some(c) = self.points.last().and_then(|l| elbow(*l, q, pt(p))) {
+                    if self.points.len() + 1 >= MAX_WIRE_POINTS {
+                        s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
+                        return Ok(Step::Continue);
+                    }
+                    self.points.push(c);
+                    self.corner.push(true);
+                }
                 self.points.push(q);
+                self.corner.push(false);
                 if self.points.len() == 1 {
                     self.first_on_connection_point = on_connection_point;
                     return Ok(Step::Continue);
@@ -221,7 +245,13 @@ impl Wire {
                 if on_connection_point { self.finish(s) } else { Ok(Step::Continue) }
             }
             Input::Keyword(k) if k == "Undo" => {
+                // The last click, and the corner it put in.
                 self.points.pop();
+                self.corner.pop();
+                while self.corner.last() == Some(&true) {
+                    self.points.pop();
+                    self.corner.pop();
+                }
                 if self.points.is_empty() {
                     self.first_on_connection_point = false;
                 }
@@ -296,7 +326,7 @@ impl Interactive for Wire {
             _ => s.echo("The line not finished was dropped; nothing was drawn. Double-click or Enter keeps a line with an open end."),
         }
     }
-    /// The wire so far, and the rubber band to the cursor (or to the connection point it captures).
+    /// The wire so far, and the rubber band to the cursor (or to the connection point it captures), in orthogonal legs.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         if !crate::pointer::pick::model_space(s) {
             return Vec::new();
@@ -306,7 +336,10 @@ impl Interactive for Wire {
             && in_range(cursor)
         {
             let to = capture_at(s, cursor).map_or(pt(cursor), |c| c.at);
-            out.push(line_kind(*last, to));
+            match elbow(*last, to, pt(cursor)) {
+                Some(c) => out.extend([line_kind(*last, c), line_kind(c, to)]),
+                None => out.push(line_kind(*last, to)),
+            }
         }
         out
     }
