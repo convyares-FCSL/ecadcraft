@@ -217,7 +217,7 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
 /// W always starts Wire: with Bridge the Wire group's last-used tool, and pressed again while Wire runs (it stays
 /// Wire, never steps to Bridge).
 #[test]
-fn w_always_starts_wire() {
+fn the_wire_key_always_starts_wire() {
     let mut h = shell_harness();
     over_page(&mut h);
     let gi = tool_strip::GROUPS.iter().position(|g| g.letter() == Some('W')).unwrap();

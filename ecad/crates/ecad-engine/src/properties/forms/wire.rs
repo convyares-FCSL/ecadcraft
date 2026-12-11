@@ -40,16 +40,6 @@ struct Wire {
     category: Option<String>,
 }
 
-/// The corner of an orthogonal run from `last` to `to`, none when they share a horizontal or vertical line: the
-/// horizontal leg first when `mouse` is further from `last` along X than along Y (the vertical leg then takes the Y
-/// difference), the vertical leg first otherwise. Moving the mouse picks the corner.
-fn elbow(last: Pt, to: Pt, mouse: Pt) -> Option<Pt> {
-    if (to.x - last.x).abs() < 1e-9 || (to.y - last.y).abs() < 1e-9 {
-        return None;
-    }
-    if (mouse.x - last.x).abs() >= (mouse.y - last.y).abs() { Some(Pt::new(to.x, last.y)) } else { Some(Pt::new(last.x, to.y)) }
-}
-
 /// The page's quiet ends (cable reference ends): never joined.
 fn quiet_on(p: &crate::project::Project, page: ecad_model::PageId) -> Vec<Pt> {
     crate::wires::commands::quiet_ends(p, page)
@@ -228,7 +218,7 @@ impl Wire {
                     return Ok(Step::Continue);
                 }
                 // The run from the last point is orthogonal: a corner where the mouse picks it.
-                if let Some(c) = self.points.last().and_then(|l| elbow(*l, q, pt(p))) {
+                if let Some(c) = self.points.last().and_then(|l| ecad_electrical::wires::placing::elbow(*l, q, pt(p))) {
                     if self.points.len() + 1 >= MAX_WIRE_POINTS {
                         s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
                         return Ok(Step::Continue);
@@ -336,7 +326,7 @@ impl Interactive for Wire {
             && in_range(cursor)
         {
             let to = capture_at(s, cursor).map_or(pt(cursor), |c| c.at);
-            match elbow(*last, to, pt(cursor)) {
+            match ecad_electrical::wires::placing::elbow(*last, to, pt(cursor)) {
                 Some(c) => out.extend([line_kind(*last, c), line_kind(c, to)]),
                 None => out.push(line_kind(*last, to)),
             }
