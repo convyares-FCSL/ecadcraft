@@ -533,7 +533,13 @@ impl Reports {
                     let mut cancel = false;
                     ui.horizontal(|ui| {
                         prim::body(ui, tr!("reports.panel.save_as"), true);
-                        let r = TextEntry::new(path, "ecad.reports.export.path").width(size::DIALOG_M * 0.75).show(ui);
+                        let r = crate::shell::pick::path_field(
+                            ui,
+                            path,
+                            "ecad.reports.export.path",
+                            crate::shell::pick::CSV_OUT,
+                            Some(size::DIALOG_M * 0.6),
+                        );
                         go = ui.add(Button::new(tr!("reports.panel.save")).kind(Kind::Primary).small()).clicked()
                             || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                         cancel = ui.add(Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
@@ -812,7 +818,9 @@ impl PrintBook {
                             g.row("", |ui| prim::note(ui, &tr!("reports.panel.no_page_n_it_is_left", n = n.to_string()), Tone::Warning));
                         }
                     }
-                    g.row(tr!("developer.debugger.file"), |ui| TextEntry::new(&mut self.path, "ecad.printbook.path").show(ui));
+                    g.row(tr!("developer.debugger.file"), |ui| {
+                        crate::shell::pick::path_field(ui, &mut self.path, "ecad.printbook.path", crate::shell::pick::PDF_OUT, None)
+                    });
                     g.row(tr!("cables.list.colour"), |ui| {
                         let mut k = usize::from(!self.mono);
                         if prim::Segmented::new(&mut k, &[tr!("reports.panel.black_on_white"), tr!("reports.panel.as_on_screen")])

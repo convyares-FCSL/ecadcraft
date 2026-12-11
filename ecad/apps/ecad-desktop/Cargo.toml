@@ -30,6 +30,10 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 serde_json = { workspace = true }
 # The computer's languages, for the Auto interface language.
 sys-locale = "0.3"
+# The system's own Open, Save and folder pickers, shown without blocking the window
+# (MIT OR Apache-2.0; rfd underneath, the version CADCraft's crates already lock).
+craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
 # Whether the system asks for reduced motion, read as CADCraft's desktop app reads it
 # (`animations.rs`); already in Cargo.lock, the versions CADCraft uses.

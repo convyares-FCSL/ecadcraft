@@ -100,7 +100,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 
 ## Export as CSV
 
-**Export CSV…** on a tab writes the rows shown. Type the path (**Save as**), then **Save**. The
+**Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
 CSV has a `Unit` column after `Qty` (`pcs` or `m`), a `Line` column when lines are nested, and

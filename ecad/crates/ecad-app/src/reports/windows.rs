@@ -60,17 +60,28 @@ impl App {
         }
     }
 
-    /// Open the Print Book dialog, scoped to `folder` when given.
+    /// Open the Print Book dialog, scoped to `folder` when given. The PDF file starts as
+    /// `<project folder>/export/<output name>.pdf`, and Publish's DXF folder, while empty, as
+    /// `<project folder>/export/DXF` (under the default projects folder while the project has no file).
     pub fn open_print_book(&mut self, folder: Option<ecad_model::FolderId>) {
         let Some(p) = self.project.clone() else { return };
-        let folders = p
+        let (folders, pdf, dxf, stem) = p
             .read(&mut self.cad.session, |p, _| {
                 let doc = p.ledger.document();
-                doc.folders().keys().map(|f| (*f, ecad_electrical::releases::revisions::folder_path(doc, Some(*f)))).collect::<Vec<_>>()
+                let folders =
+                    doc.folders().keys().map(|f| (*f, ecad_electrical::releases::revisions::folder_path(doc, Some(*f)))).collect::<Vec<_>>();
+                (folders, ecad_engine::export::pdf_path(p), ecad_engine::export::dxf_folder(p), ecad_engine::export::output_stem(p))
             })
             .unwrap_or_default();
         let chosen = folder.and_then(|f| folders.iter().position(|(h, _)| *h == f));
-        let path = format!("{}.pdf", self.report_stem());
+        let sep = std::path::MAIN_SEPARATOR;
+        let out = ecad_engine::export::OUTPUT_DIR;
+        let path = pdf.map_or_else(|| self.in_default_folder(&format!("{out}{sep}{stem}.pdf")), |f| f.to_string_lossy().into_owned());
+        if self.publish.dxf_folder.trim().is_empty() {
+            let dxf_dir = ecad_engine::export::DXF_DIR;
+            self.publish.dxf_folder =
+                dxf.map_or_else(|| self.in_default_folder(&format!("{out}{sep}{dxf_dir}")), |f| f.to_string_lossy().into_owned());
+        }
         self.dialogs.print_book = Some(crate::reports::panel::PrintBook {
             scope: if chosen.is_some() { crate::reports::panel::ScopeKind::Folder } else { crate::reports::panel::ScopeKind::All },
             folders,
@@ -392,6 +403,12 @@ impl App {
         params.path = Some(self.report_path(&d.path)?);
         let r = self.call::<Printbook>(params).map_err(|e| e.to_string());
         match &r {
+            // Publish keeps its choices and file name; the floating dialog closes.
+            Ok(_) if d.hidden => {
+                if let Some(d) = &mut self.dialogs.print_book {
+                    d.error = None;
+                }
+            }
             Ok(_) => self.dialogs.print_book = None,
             Err(e) => {
                 if let Some(d) = &mut self.dialogs.print_book {
