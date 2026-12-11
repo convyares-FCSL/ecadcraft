@@ -74,6 +74,7 @@ fn kind_title(kind: SectionKind) -> &'static str {
     match kind {
         SectionKind::Page => tr!("history.panel.this_page"),
         SectionKind::Wire => tr!("cables.list.wire"),
+        SectionKind::Line => tr!("commands.actions.line"),
         SectionKind::Cable => tr!("cables.list.cable"),
         SectionKind::Reference => tr!("inspector.device.reference"),
         SectionKind::Box => tr!("commands.actions.location_box"),

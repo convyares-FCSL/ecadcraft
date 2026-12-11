@@ -186,3 +186,47 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A line with a free end, drawn on page 2 of the demo with L1, is shown in Properties as a line: its potential, its two ends, and how it becomes a wire. Typing another
+/// potential there changes the line, in one step.
+#[test]
+fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
+    use eframe::egui::{self, Key};
+    use egui_kittest::kittest::Queryable;
+    let (mut h, dir, _) = demo("b3line");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    // A line in free space on page 2, with L1.
+    let r = h.state_mut().cad.run("wire", json!({"points": [[160, 100], [180, 100]], "potential": "L1"})).unwrap();
+    let r = ecad_model::RouteId::parse(r["route"].as_str().unwrap()).unwrap();
+    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L1"));
+    let handle = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| {
+            let (_, item, _) = ecad_electrical::wires::routes::route_item(p.ledger.document(), r).unwrap();
+            p.pages[&page2].map.item(item).unwrap()
+        })
+        .unwrap()
+    };
+    h.state_mut().cad.session.set_selection(vec![handle]);
+    h.run_steps(4);
+    let view = h.state().props.lock().unwrap().view.clone();
+    let s = view.sections.first().expect("a section, not nothing to show");
+    assert_eq!(s.title, "ECAD · LINE");
+    let row = |k: &str| s.rows.iter().find(|x| x.key == k).map(|x| x.value.clone()).unwrap_or_default();
+    assert_eq!(row("potential"), "L1");
+    assert_eq!((row("from").as_str(), row("to").as_str()), ("open end", "open end"), "{:?}", s.rows);
+    let before = crate::pages::project_panel::head(&mut h);
+    h.get_by_label("ecad.props.line.potential").focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.get_by_label("ecad.props.line.potential").type_text("L2");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
+    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L2"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

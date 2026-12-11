@@ -12,8 +12,8 @@
 //! - A wire made, removed or changed: that wire; made or removed, also the devices at its ends,
 //!   which show its net.
 //! - A cable made, removed or changed: that cable and the wires of its cores, before and after.
-//! - A route drawn, removed or changed: the devices it lands on, before and after (a route has no
-//!   properties).
+//! - A route drawn, removed or changed: the devices it lands on, before and after; and, for a line that had a free
+//!   end, its page (such a line shows its own section, which depends on its page).
 //! - An item changed in place or removed: the subject its representation shows (a location box's
 //!   also its page). An item added: nothing (it is shown through its representation).
 //! - A representation linked, unlinked or changed: its subjects; linked or unlinked on a location
@@ -145,10 +145,16 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
             out.insert(ObjectRef::Cable(*id));
             out.extend(before.iter().chain(after.iter()).flat_map(|c| c.cores.iter()).filter_map(|m| m.wire()).map(ObjectRef::Wire));
         }
-        // A route has no properties; the devices it lands on show its net.
+        // The devices a route lands on show its net. A line that had a free end (one already drawn, so it may be
+        // the one selected) shows its own section, kept through its page.
         Effect::Route { before, after, .. } => {
             let landed = before.iter().chain(after.iter()).flat_map(|r| r.points_landed());
             out.extend(devices_at(doc, landed));
+            if let Some(b) = before
+                && b.ends.contains(&ecad_model::RouteEnd::Free)
+            {
+                out.insert(ObjectRef::Page(b.page));
+            }
         }
         // A new item is shown through its representation (linked in the same transaction).
         Effect::Item { before: None, .. } => {}

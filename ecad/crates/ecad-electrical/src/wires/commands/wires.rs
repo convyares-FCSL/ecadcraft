@@ -407,23 +407,46 @@ pub(crate) fn wirenumber(
 }
 
 /// `potential`: the ops giving the whole net of wire `c` the potential `value` (`None`: clear it),
-/// and how many wires the net has.
+/// and how many wires the net has (a wire in no net is a net of its own).
 ///
 /// # Errors
 /// No such wire.
 pub fn potential(doc: &Document, c: WireId, value: Option<&str>) -> Result<(Vec<Op>, usize), CmdError> {
+    if !doc.wires().contains_key(&c) {
+        return Err(CmdError::NotFound(Noun::Wire));
+    }
     let conn = doc.connectivity();
-    let net = conn.net_of_conductor(c).and_then(|id| conn.net(id)).ok_or(CmdError::NotFound(Noun::Wire))?;
+    let wires: Vec<WireId> = conn.net_of_conductor(c).and_then(|id| conn.net(id)).map_or_else(|| vec![c], |n| n.wires.iter().copied().collect());
     let value = value.map(Text::new).transpose().map_err(|e| CmdError::refused(format!("Potential: {e}")))?;
     let mut ops = Vec::new();
-    for w in &net.wires {
+    for w in &wires {
         let Some(before) = doc.wires().get(w) else { continue };
         if before.potential != value {
             let after = Wire { potential: value.clone(), ..before.clone() };
             ops.push(Op::ModifyWire { id: *w, before: before.clone(), after });
         }
     }
-    Ok((ops, net.wires.len()))
+    Ok((ops, wires.len()))
+}
+
+/// `potential {line}`: the ops giving line `r` the potential `value` (`None`: clear it): the net of the wire it
+/// carries, or, for a line with a free end that carries none, the line's own until the wire it becomes takes it.
+/// Returns the ops, how many wires changed hands and the wire it carries.
+///
+/// # Errors
+/// No such line; the potential is not a valid text.
+pub fn line_potential(doc: &Document, r: ecad_model::RouteId, value: Option<&str>) -> Result<(Vec<Op>, usize, Option<WireId>), CmdError> {
+    let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
+    if let Some(w) = crate::wires::routes::wire_of_route(doc, r) {
+        let (ops, n) = potential(doc, w, value)?;
+        return Ok((ops, n, Some(w)));
+    }
+    let value = value.map(Text::new).transpose().map_err(|e| CmdError::refused(format!("Potential: {e}")))?;
+    if route.potential == value {
+        return Ok((Vec::new(), 0, None));
+    }
+    let after = ecad_model::Route { potential: value, ..route.clone() };
+    Ok((vec![Op::ModifyRoute { id: r, before: route.clone(), after }], 0, None))
 }
 
 /// The number wire `c` shows ([`wiring::wire_number`]: its net's, or its own numbering per

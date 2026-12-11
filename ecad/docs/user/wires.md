@@ -68,7 +68,9 @@ offered there (or type it); it stays for new wires in this session (`auto` clear
 
 A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you
 draw on from the free end to a connection point, or place a symbol on it), the wire takes that potential. Two
-lines carrying different potentials are not joined, as for wires.
+lines carrying different potentials are not joined, as for wires. Select such a line and Properties shows it as a
+**Line**: its potential, which you can change there, and what each end lands on. Typed:
+`potential {"line":"<id>","value":"24V"}`.
 
 ### The potentials table
 

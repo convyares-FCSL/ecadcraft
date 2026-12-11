@@ -31,6 +31,8 @@ pub enum Target {
     /// Continuation arrows.
     Aids(Vec<ecad_model::AidId>),
     Wire(WireId),
+    /// A drawn line with a free end, which carries no wire yet.
+    Line(ecad_model::RouteId),
     Cable(CableId),
 }
 
@@ -42,6 +44,8 @@ pub enum SectionKind {
     Device,
     Continuation,
     Wire,
+    /// A drawn line with a free end.
+    Line,
     Cable,
     Reference,
     JumperBar,
@@ -58,6 +62,7 @@ impl SectionKind {
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
+            SectionKind::Line => "line",
             SectionKind::Cable => "cable",
             SectionKind::Reference => "reference",
             SectionKind::JumperBar => "jumper_bar",
@@ -858,24 +863,31 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential,
-/// Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
     let conn = doc.connectivity();
-    let Some(net) = conn.net_of_conductor(w).and_then(|id| conn.net(id)) else { return (Vec::new(), Vec::new()) };
-    let pot = wiring::net_potential(doc, net);
+    let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
+    let wire = doc.wires().get(&w);
+    let (name, from_continuation, fixed) = match net {
+        Some(net) => {
+            let pot = wiring::net_potential(doc, net);
+            (pot.name, pot.from_continuation, wiring::net_fixed(net))
+        }
+        None => (wire.and_then(|x| x.potential_name().map(str::to_string)), false, wire.is_some_and(|x| x.number_fixed())),
+    };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
         Row {
             choices: vec!["yes".into(), "no".into()],
-            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if wiring::net_fixed(net) { "yes" } else { "no" }.into())
+            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if fixed { "yes" } else { "no" }.into())
         },
     ];
-    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", pot.name.clone().unwrap_or_default());
+    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
-    if pot.from_continuation {
-        potential.value = format!("{} (continuation)", pot.name.clone().unwrap_or_default());
+    if from_continuation {
+        potential.value = format!("{} (continuation)", name.unwrap_or_default());
         potential.inherited = true;
     }
     top.push(potential);
@@ -885,7 +897,6 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
     let cat_name = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
-    let wire = doc.wires().get(&w);
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
@@ -909,6 +920,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         }
         top.push(row);
     }
+    let Some(net) = net else { return (top, Vec::new()) };
     let mut pages: Vec<String> = Vec::new();
     let mut seen = BTreeSet::new();
     let drawn: BTreeSet<PageId> = net.wires.iter().flat_map(|c| crate::wires::routes::wire_pages(doc, *c)).collect();
@@ -957,6 +969,32 @@ pub fn wire_section(doc: &Document, w: WireId) -> Section {
     rows.extend(free_rows(props, &[]));
     rows.extend(net);
     Section { title: "ECAD · WIRE".into(), kind: SectionKind::Wire, target: Some(Target::Wire(w)), rows, note: None, buttons: Vec::new() }
+}
+
+/// Properties ▸ Line: a drawn line with a free end, which carries no wire yet: the potential chosen for it (kept
+/// until the wire it becomes takes it), what each end lands on, and how it becomes a wire.
+pub fn line_section(doc: &Document, r: ecad_model::RouteId) -> Section {
+    let route = doc.routes().get(&r);
+    let mut potential = Row::rw(
+        ecad_model::connectivity::wiring::POTENTIAL_KEY,
+        "Potential",
+        route.and_then(|x| x.potential.as_ref()).map(ToString::to_string).unwrap_or_default(),
+    );
+    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
+    let end = |i: usize| match route.and_then(|x| x.ends.get(i)) {
+        Some(ecad_model::RouteEnd::Point(t)) => crate::wires::words::point_words(doc, *t),
+        Some(ecad_model::RouteEnd::On { .. }) => "on another line".into(),
+        Some(ecad_model::RouteEnd::Free) | None => "open end".into(),
+    };
+    let rows = vec![potential, Row::ro("from", "From", end(0)), Row::ro("to", "To", end(1))];
+    Section {
+        title: "ECAD · LINE".into(),
+        kind: SectionKind::Line,
+        target: Some(Target::Line(r)),
+        rows,
+        note: Some("A line with an open end carries no wire yet. Draw on from the open end to a connection point, or place a symbol on it, and the wire forms with this potential.".into()),
+        buttons: Vec::new(),
+    }
 }
 
 pub fn cable_section(doc: &Document, k: CableId) -> Section {
@@ -1180,6 +1218,11 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
         }
         Target::Wire(w) => ("setprop", serde_json::json!({"wire": w.hex(), "key": key, "value": v})),
+        // A line's only value is its potential.
+        Target::Line(r) => {
+            let v = value.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map_or(serde_json::Value::Null, serde_json::Value::String);
+            ("potential", serde_json::json!({"line": r.hex(), "value": v}))
+        }
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)
