@@ -43,7 +43,8 @@ Book starts pinned, Devices and History unpinned; the pin is remembered.
   several pages, **New page** and **New folder** ([Pages](pages.md)).
 - **Devices** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
-  eight devices, then "n more". A click goes to the device's first symbol and selects its symbols
+  eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
+  place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
   on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
@@ -99,7 +100,8 @@ With nothing selected, Device shows the page's properties and Layout its default
   number…), which runs the same commands as editing on the page.
 
 The tables sort (click a header), filter (the search field and chips), group, select several rows
-(Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓) and edit in place: click a field and
+(Shift-click, Ctrl-click, Ctrl+A while no cell is being edited, ↑ ↓; in a tree, ← and → fold and unfold a row, or go to
+the row it is under and the first row under it) and edit in place: click a field and
 type (what you type replaces it), or Enter or F2 (or double-click) to change it; Enter writes it as one undo step, Esc puts it back, Tab writes it and moves
 on. A refused edit shows its reason under the cell. A value you set looks like a field; a value
 read from the drawing is grey and, when it has a target, a click goes there. A change made anywhere

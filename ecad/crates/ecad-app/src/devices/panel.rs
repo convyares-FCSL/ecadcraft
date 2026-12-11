@@ -601,37 +601,38 @@ impl DevicesPanel {
                 lines.push(Line::Hint);
             }
         }
-        let prop = |e: &DeviceEntry, i: usize| e.properties.get(i).cloned().flatten().filter(|v| !v.trim().is_empty());
-        let mut groups: std::collections::BTreeMap<String, Vec<usize>> = std::collections::BTreeMap::new();
+        // A location or function group is its entry's key, so a renamed entry keeps its group and its
+        // fold; groups are in the order of their names.
+        let mut groups: std::collections::BTreeMap<(String, String), Vec<usize>> = std::collections::BTreeMap::new();
         for at in placed {
             let Some(e) = self.list.entries.get(at) else { continue };
-            let name = match self.grouping {
-                Grouping::None => String::new(),
-                // Where the device is (its own value, else its box's, page's or the project's), as
-                // the Device list shows it, without the "(from box on 105)" note.
-                Grouping::Location => self
-                    .source
+            let entry = |none: &str, of: fn(&dl::DeviceRow) -> &Option<(String, String)>| {
+                self.source
                     .row(e.id)
-                    .map(|r| r.location.split(" (").next().unwrap_or_default().trim().to_string())
-                    .filter(|l| !l.is_empty() && l != "?")
-                    .unwrap_or_else(|| crate::text::label(NO_LOCATION).to_string()),
-                Grouping::Function => prop(e, 5).unwrap_or_else(|| crate::text::label(NO_FUNCTION).to_string()),
-                Grouping::Type => e.group.clone(),
+                    .and_then(|r| of(r).clone())
+                    .map(|(k, code)| (code, k))
+                    .unwrap_or_else(|| (crate::text::label(none).to_string(), none.to_string()))
             };
-            groups.entry(name).or_default().push(at);
+            let (name, k) = match self.grouping {
+                Grouping::None => (String::new(), String::new()),
+                Grouping::Location => entry(NO_LOCATION, |r| &r.location_entry),
+                Grouping::Function => entry(NO_FUNCTION, |r| &r.function_entry),
+                Grouping::Type => (e.group.clone(), e.group.clone()),
+            };
+            groups.entry((name, k)).or_default().push(at);
         }
-        for (name, ats) in groups {
+        for ((name, k), ats) in groups {
             let flat = self.grouping == Grouping::None;
             if !flat {
-                lines.push(Line::Group { key: name.clone(), name: name.clone(), count: ats.len(), unplaced: false, access: None });
-                if self.folded.contains(&name) {
+                lines.push(Line::Group { key: k.clone(), name, count: ats.len(), unplaced: false, access: None });
+                if self.folded.contains(&k) {
                     continue;
                 }
             }
-            let cap = if flat || self.unfolded.contains(&name) { ats.len() } else { GROUP_CAP };
+            let cap = if flat || self.unfolded.contains(&k) { ats.len() } else { GROUP_CAP };
             lines.extend(ats.iter().take(cap).map(|at| Line::Device { at: *at }));
             if ats.len() > cap {
-                lines.push(Line::More { key: name.clone(), n: ats.len() - cap });
+                lines.push(Line::More { key: k, n: ats.len() - cap });
             }
         }
         self.lines = lines;

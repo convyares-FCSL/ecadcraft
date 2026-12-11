@@ -182,6 +182,25 @@ fn devices_group_by_their_stored_location_not_their_page() {
     assert!(h.query_by_label_contains("Group No location").is_none(), "the new device took +CAB1");
 }
 
+/// A location group is its entry, not its code's text: renaming the location keeps the group,
+/// folded as it was, under the new code.
+#[test]
+fn a_renamed_location_keeps_its_group_and_fold() {
+    let mut h = harness();
+    crate::pages::project_panel::ok(&mut h, r#"pageprops {"location":"+CAB1"}"#);
+    crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[50,50],"tag":"-K1"}"#);
+    h.state_mut().toggle_panel(LeftTab::Devices);
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Device -K01").count() > 0, "listed under +CAB1");
+    h.get_by_label_contains("Group +CAB1").click();
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "folded");
+    crate::pages::project_panel::ok(&mut h, r#"designationedit {"aspect":"location","code":"+CAB1","to":"+CAB9"}"#);
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("Group +CAB9").is_some(), "the group shows the new code");
+    assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "and stays folded");
+}
+
 /// "Not on a page yet" offers no drag while placing from the list has no
 /// command; the line under it says so.
 #[test]

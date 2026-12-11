@@ -105,6 +105,9 @@ pub struct DeviceRow {
     pub entry: DeviceEntry,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
+    /// Its location and function as (entry key, code); `None` when unset or the key has no entry.
+    pub location_entry: Option<(String, String)>,
+    pub function_entry: Option<(String, String)>,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
     /// Its datasheet's dissipation, watts, and the current it draws, amperes.
@@ -133,6 +136,11 @@ fn location(doc: &ecad_model::Document, c: DeviceId, cache: &mut ecad_electrical
     ecad_electrical::locations::resolve_with(doc, c, cache).shown(doc)
 }
 
+/// The entry a resolved location or function names: its key and code.
+fn entry_of(l: ecad_electrical::locations::Located) -> Option<(String, String)> {
+    l.key.zip(l.value)
+}
+
 fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical::locations::BoxCache) -> DeviceRow {
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
@@ -149,6 +157,8 @@ fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical:
     DeviceRow {
         entry: e.clone(),
         location: location(doc, e.id, cache),
+        location_entry: entry_of(ecad_electrical::locations::resolve(doc, e.id)),
+        function_entry: entry_of(ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
         loss: power.dissipation.map(|w| w.0),
         current: power.supply_current.map(|a| a.0),

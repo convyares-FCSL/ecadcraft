@@ -372,14 +372,32 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.refusal = None;
         }
         let Some(k) = self.selection.cursor() else { return };
-        // Left folds the cursor's tree row, Right unfolds it (as a click on its chevron).
+        // On a tree row, Right unfolds a folded row (as a click on its chevron), then goes to its first
+        // row under it; Left folds an open row, then goes to the row it is under.
         if left || right {
-            let fold = src.columns().iter().find_map(|c| match src.cell(k, c.id) {
-                Cell::Tree { open: Some(open), .. } if open == left => Some(c.id),
-                _ => None,
-            });
-            if let Some(col) = fold {
-                out.push(TableEvent::Button { key: k, col, index: 0 });
+            let tree = |k: K| {
+                src.columns().iter().find_map(|c| match src.cell(k, c.id) {
+                    Cell::Tree { depth, open, .. } => Some((c.id, depth, open)),
+                    _ => None,
+                })
+            };
+            if let Some((col, depth, open)) = tree(k) {
+                if open == Some(left) {
+                    out.push(TableEvent::Button { key: k, col, index: 0 });
+                } else {
+                    let shown = self.view.visible_keys();
+                    let at = shown.iter().position(|x| *x == k);
+                    let to = match at {
+                        Some(at) if right && open == Some(true) => shown.get(at + 1).copied().filter(|n| tree(*n).is_some_and(|(_, d, _)| d > depth)),
+                        Some(at) if left && depth > 0 => shown[..at].iter().rev().copied().find(|p| tree(*p).is_some_and(|(_, d, _)| d < depth)),
+                        _ => None,
+                    };
+                    if let Some(to) = to {
+                        self.selection.click(to);
+                        self.scroll_to = Some(to);
+                        out.push(TableEvent::Selected(vec![to]));
+                    }
+                }
             }
         }
         let col = self.cursor_col.or_else(|| src.columns().first().map(|c| c.id));
