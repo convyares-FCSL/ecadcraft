@@ -1543,10 +1543,17 @@ impl IoView {
                 };
                 ui.label(egui::RichText::new(label).size(ty.size).color(ecad_widgets::color(s.text_2)));
                 // Three label columns wide: room for a path, in the components' sizes.
-                ecad_widgets::control::TextEntry::new(&mut row.path, tr!("plc.list.tag_table_file"))
-                    .placeholder(tr!("plc.list.tag_table_file"))
-                    .width(3.0 * ecad_widgets::tokens::size::LABEL_COLUMN)
-                    .show(ui);
+                let spec = match row.kind {
+                    PathKind::Import => crate::shell::pick::PathSpec::open(crate::shell::pick::TABLES, None),
+                    PathKind::Export { .. } => crate::shell::pick::PathSpec::save(crate::shell::pick::OUTPUTS, None),
+                };
+                crate::shell::pick::path_field(
+                    ui,
+                    &mut row.path,
+                    tr!("plc.list.tag_table_file"),
+                    spec,
+                    Some(3.0 * ecad_widgets::tokens::size::LABEL_COLUMN),
+                );
                 let ok = match &mut row.kind {
                     PathKind::Import => ecad_widgets::prim::button(ui, tr!("plc.list.import"), ecad_widgets::prim::Kind::Primary).clicked(),
                     PathKind::Export { all, .. } => {
