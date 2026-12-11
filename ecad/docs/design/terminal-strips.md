@@ -25,6 +25,11 @@ each fuse position. Everything else about a strip is an ordinary property or is 
 - A **level** is one deck of a position. It is read from the connection point's key: `.1`, `.2`, `.3`
   for one-point levels, `.1i` / `.1o` for the in and out points of a two-point level. A key that does
   not start with `.` is level 1 of a one-level position.
+- A feed-through or PE terminal block has four points on its circle, keyed `.edge.n`, `.edge.e`, `.edge.s`,
+  `.edge.w` (level 1), with its one position label. Its definition bridges the four, so they are one net, and the
+  terminal plan reads them as one row. Why: a wire ends on the side it comes from and never crosses the circle. The
+  key says the side as data: N and W are the block's first side, S and E its second (`Compass::first_side`), for
+  anything that numbers or lists a block's two sides.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them

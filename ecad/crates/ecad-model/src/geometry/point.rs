@@ -62,6 +62,30 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// Which side of a terminal's circle a connection point is on: north (top), east (right), south (bottom) or west
+    /// (left), in the symbol's own frame.
+    ///
+    /// # Semantics
+    /// A terminal's four points are one net. For anything that tells a terminal's two sides apart (a wire number on the
+    /// far side), N and W are its first side and S and E its second ([`Compass::first_side`]): a wire in from the top
+    /// or the left is on the first side, one out at the bottom or the right on the second.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Compass {
+        N,
+        E,
+        S,
+        W,
+    }
+}
+
+impl Compass {
+    /// Whether this point is on a terminal's first side (N or W); S and E are its second.
+    pub fn first_side(self) -> bool {
+        matches!(self, Compass::N | Compass::W)
+    }
+}
+
 impl LevelIo {
     fn letter(self) -> char {
         match self {
@@ -79,6 +103,7 @@ impl LevelIo {
 /// - `Level`: a strip level (`.1`), or one side of a breaking level (`.1i`, `.1o`); level ≥ 1.
 /// - `Channel`: a point of PLC channel `index` (`.3.in`).
 /// - `Role`: a channel cell's point before it joins a card (`.in`).
+/// - `Edge`: a terminal's point on one side of its circle (`.edge.n`, `.edge.e`, `.edge.s`, `.edge.w`).
 ///
 /// # Example
 /// ```
@@ -94,6 +119,7 @@ pub enum PointKey {
     Level { level: u8, io: Option<LevelIo> },
     Channel { index: u16, role: ChannelRole },
     Role(ChannelRole),
+    Edge(Compass),
 }
 
 /// A text that is not a point key, with the reason in words.
@@ -146,6 +172,10 @@ impl PointKey {
         if let Some(role) = ChannelRole::exact(rest) {
             return Ok(PointKey::Role(role));
         }
+        if let Some(side) = rest.strip_prefix("edge.") {
+            let c = <Compass as crate::naming::words::Word>::ALL.iter().copied().find(|c| crate::naming::words::Word::word(*c) == side);
+            return c.map(PointKey::Edge).ok_or_else(bad);
+        }
         if let Some((i, role)) = rest.split_once('.') {
             let index = digits(i).filter(|n| *n <= u32::from(MAX_CHANNEL_INDEX)).ok_or_else(bad)?;
             let role = ChannelRole::exact(role).ok_or_else(bad)?;
@@ -194,6 +224,14 @@ impl PointKey {
         }
     }
 
+    /// The side of the circle, for an `Edge` key.
+    pub fn edge(&self) -> Option<Compass> {
+        match self {
+            PointKey::Edge(c) => Some(*c),
+            _ => None,
+        }
+    }
+
     /// The level and its side, for a `Level` key.
     pub fn level(&self) -> Option<(u8, Option<LevelIo>)> {
         match self {
@@ -220,6 +258,7 @@ impl fmt::Display for PointKey {
             PointKey::Level { level, io: Some(io) } => write!(f, ".{level}{}", io.letter()),
             PointKey::Channel { index, role } => write!(f, ".{index}.{}", role.word()),
             PointKey::Role(role) => write!(f, ".{}", role.word()),
+            PointKey::Edge(c) => write!(f, ".edge.{}", crate::naming::words::Word::word(*c)),
         }
     }
 }
@@ -292,6 +331,10 @@ mod tests {
             (".0.C/Q", PointKey::Channel { index: 0, role: ChannelRole::Cq }),
             (".L+", PointKey::Role(ChannelRole::SupplyPlus)),
             (".-", PointKey::Role(ChannelRole::Minus)),
+            (".edge.n", PointKey::Edge(Compass::N)),
+            (".edge.e", PointKey::Edge(Compass::E)),
+            (".edge.s", PointKey::Edge(Compass::S)),
+            (".edge.w", PointKey::Edge(Compass::W)),
         ];
         for (text, key) in rows {
             assert_eq!(PointKey::parse(text).as_ref(), Ok(key), "{text}");
@@ -300,8 +343,15 @@ mod tests {
     }
 
     #[test]
+    fn a_terminals_first_side_is_north_and_west() {
+        assert!(Compass::N.first_side() && Compass::W.first_side());
+        assert!(!Compass::S.first_side() && !Compass::E.first_side());
+    }
+
+    #[test]
     fn malformed_keys_are_refused() {
-        for text in ["", ".", ".x", ".0", ".256", ".3.nope", ".99999.in", ".-1.in", ".S", ".IN", "a\u{200b}"] {
+        for text in ["", ".", ".x", ".0", ".256", ".3.nope", ".99999.in", ".-1.in", ".S", ".IN", "a\u{200b}", ".edge", ".edge.", ".edge.x", ".edge.N"]
+        {
             assert!(PointKey::parse(text).is_err(), "{text:?}");
         }
         assert!(PointKey::parse(&"x".repeat(MAX_DEF_KEY + 1)).is_err());

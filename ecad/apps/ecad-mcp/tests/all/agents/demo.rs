@@ -26,21 +26,29 @@ fn the_demo_command_list_builds_the_control_panel() {
     assert_eq!(ecad_electrical::devices::tags::page_numbers(&doc, k1), [2, 3]);
     assert_eq!(doc.devices()[&k1].get("part_number"), Some("CT-9A-24VDC"));
     // Cable -W01 leaves page 2 at its reference and continues on page 3:
-    // two linked references, and each -X02 point has the motor's wire and the cable core's wire.
+    // two linked references, and each -X02 terminal has the motor's wire and the cable core's wire, on the sides of
+    // its circle.
     assert_eq!(doc.cables().len(), 1);
     let references = ecad_electrical::references::cables::all(&doc);
     assert_eq!(references.len(), 2, "{references:?}");
     assert!(references.iter().all(|r| !r.orphan), "{references:?}");
     let x2 = doc.components_tagged("-X02")[0];
     let x2_connection_points: Vec<_> = doc.connection_points_of(x2).map(|(t, _)| t).collect();
-    assert_eq!(x2_connection_points.len(), 3);
+    assert_eq!(x2_connection_points.len(), 12, "three terminals, a point on each side of each circle");
+    // A terminal's points share its label.
+    let mut terminals: std::collections::BTreeMap<String, Vec<ecad_model::ConnectionPointId>> = std::collections::BTreeMap::new();
+    for t in &x2_connection_points {
+        let label = doc.connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default();
+        terminals.entry(label).or_default().push(*t);
+    }
+    assert_eq!(terminals.len(), 3, "{terminals:?}");
     let w01 = doc.cables_tagged("-W01")[0];
     let cores: Vec<_> = doc.cables()[&w01].cores.iter().filter_map(|c| c.wire()).collect();
     assert_eq!(cores.len(), 3, "each continued core is one wire");
-    for t in x2_connection_points {
-        let ends = doc.ends_at(t);
+    for sides in terminals.values() {
+        let ends: Vec<_> = sides.iter().flat_map(|t| doc.ends_at(*t)).collect();
         assert_eq!(ends.len(), 2, "the motor's wire and the core's");
-        assert!(ends.iter().any(|(w, _)| cores.contains(w)), "a core of -W01 lands on each -X02 point");
+        assert!(ends.iter().any(|(w, _)| cores.contains(w)), "a core of -W01 lands on each -X02 terminal");
     }
     // The drawing agrees with the model everywhere.
     assert!(ecad_model::connectivity::derive::mismatches(&doc, 1e-9).is_empty(), "{:?}", ecad_model::connectivity::derive::mismatches(&doc, 1e-9));

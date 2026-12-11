@@ -38,7 +38,8 @@ use crate::records;
 /// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
 /// - 7: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
 ///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts).
-pub const SCHEMA_VERSION: u64 = 7;
+/// - 8: a terminal's connection point on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
+pub const SCHEMA_VERSION: u64 = 8;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

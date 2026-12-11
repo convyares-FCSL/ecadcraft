@@ -633,7 +633,7 @@ impl Starter {
         let bridges = match self.kind {
             Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
             Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => {
-                crate::terminal_strips::terminal_blocks::bridges(self.key)
+                printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key))
             }
         };
         let name = ecad_model::DefinitionName::new(self.name)

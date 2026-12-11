@@ -21,7 +21,13 @@ The **Terminal** group in the tool strip holds the tools:
 Place Terminals asks, in order: the strip (Enter for the last strip, or a new one), the **Type**, the
 **Level** and the **Position** (Enter for the next free one); then click on a wire or draw a line across
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
-number. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
+number.
+
+A feed-through or PE terminal block has a connection point on each side of its circle: top, right, bottom and
+left. A wire stops at the circle on the side it comes from, never inside it, whether it is drawn by clicking,
+typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
+number pass through as before, and the terminal plan shows the block as one row. For anything that tells a block's
+two sides apart, the top and left are its first side and the bottom and right its second. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
 click or line is one step of undo.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
@@ -155,3 +161,5 @@ with accessories, the default). Each edit is one transaction.
 - Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
 - **Swap top and bottom** and **Reorder the strip…** are greyed in the Terminal group: not available yet.
 - A fuse position cannot be turned back into a device.
+- Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
+  and PE blocks have a point on each side.

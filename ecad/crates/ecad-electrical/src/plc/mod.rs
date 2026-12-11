@@ -332,6 +332,7 @@ pub fn caption_text(
             valign: ecad_model::TextVAlign::Top,
             aci: None,
             own: None,
+            kind: crate::devices::texts::kind_of(crate::devices::texts::TextOf::Caption),
         },
         shown,
         moved: false,
@@ -536,7 +537,18 @@ pub(crate) fn channel_texts(
             (h, v)
         };
         out.push(PageText {
-            text: DerivedText { rep: rid, of, value, at: p, height, halign: h, valign: v, aci: None, own: None },
+            text: DerivedText {
+                rep: rid,
+                of,
+                value,
+                at: p,
+                height,
+                halign: h,
+                valign: v,
+                aci: None,
+                own: None,
+                kind: crate::devices::texts::kind_of(of),
+            },
             shown,
             moved: false,
             overlaps: false,

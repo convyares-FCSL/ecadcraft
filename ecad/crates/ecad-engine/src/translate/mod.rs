@@ -1012,7 +1012,7 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
         candidates.extend(proposed.tees_of(*r));
     }
     let mut shown = ShownOnce::new(proposed, page);
-    let mut found = |at: Pt| shown.connection_point_at(at, tol);
+    let mut found = |at: Pt, toward: Pt| shown.landing(at, toward, tol);
     let mut out: Moves = Default::default();
     for r in &candidates {
         let Some(route) = proposed.routes().get(r).filter(|x| x.page == page) else { continue };
@@ -1038,12 +1038,14 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
 ///
 /// - M2: an end on a connection point that moved follows it.
 /// - M3: an end that moved (or is fresh) lands on what is there now ([`landing`]): a connection
-///   point, another route's interior, or nothing.
+///   point, another route's interior, or nothing. `found` gives the connection point an end at a place lands on, from
+///   the direction of its line's next point, and where that point is: the end is moved onto it (a terminal's
+///   point on the side its wire comes from, so the wire stops at the circle).
 /// - An end on another route that no longer passes there lands on what is there now the same way.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_moved(
     proposed: &Document, page: PageId, r: RouteId, route: &Route, old_ends: Option<[Pt; 2]>, fresh_ends: &[(RouteId, End)],
-    position: impl Fn(ConnectionPointId) -> (Option<Pt>, Option<Pt>), found: &mut dyn FnMut(Pt) -> Option<ConnectionPointId>,
+    position: impl Fn(ConnectionPointId) -> (Option<Pt>, Option<Pt>), found: &mut dyn FnMut(Pt, Pt) -> Option<(ConnectionPointId, Pt)>,
 ) -> Route {
     let eps = 1e-9;
     let mut after = route.clone();
@@ -1051,6 +1053,21 @@ pub(crate) fn route_moved(
     for (i, end) in End::BOTH.into_iter().enumerate() {
         let (Some(new_end), Some(landed)) = (new_ends.get(i).copied(), route.ends.get(i).copied()) else { continue };
         let fresh = fresh_ends.contains(&(r, end));
+        // The line's next point from this end: what the end faces.
+        let n = route.points.len();
+        let toward = if end == End::A { route.points.get(1) } else { n.checked_sub(2).and_then(|k| route.points.get(k)) }.copied().unwrap_or(new_end);
+        let mut land = |at: Pt, after: &mut Route| {
+            let hit = found(at, toward);
+            if let Some((_, p)) = hit
+                && !p.near(at, eps)
+            {
+                let slot = if end == End::A { after.points.first_mut() } else { after.points.last_mut() };
+                if let Some(q) = slot {
+                    *q = p;
+                }
+            }
+            landing(proposed, page, r, hit.map_or(at, |(_, p)| p), hit.map(|(t, _)| t))
+        };
         let end_moved = fresh || old_ends.and_then(|o| o.get(i).copied()).is_some_and(|o| !o.near(new_end, eps));
         let snapped = match landed {
             RouteEnd::Point(term) => match position(term) {
@@ -1065,13 +1082,11 @@ pub(crate) fn route_moved(
                     None
                 }
                 // M3: a deliberate reconnection, resolved once.
-                _ if end_moved => Some(landing(proposed, page, r, new_end, found(new_end))),
+                _ if end_moved => Some(land(new_end, &mut after)),
                 _ => None,
             },
-            RouteEnd::On { route: x, .. } => {
-                (end_moved || on_route_of(proposed, x, new_end).is_none()).then(|| landing(proposed, page, r, new_end, found(new_end)))
-            }
-            RouteEnd::Free => end_moved.then(|| landing(proposed, page, r, new_end, found(new_end))),
+            RouteEnd::On { route: x, .. } => (end_moved || on_route_of(proposed, x, new_end).is_none()).then(|| land(new_end, &mut after)),
+            RouteEnd::Free => end_moved.then(|| land(new_end, &mut after)),
         };
         if let (Some(e), Some(slot)) = (snapped, after.ends.get_mut(i)) {
             *slot = e;

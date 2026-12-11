@@ -11,7 +11,7 @@
 use crate::common::place;
 use crate::common::reopen;
 use crate::common::tmp_dir;
-use crate::common::{H, id, pts};
+use crate::common::{H, ends_by_terminal, id, pts, sides_of, terminal_of};
 use ecad_electrical::terminal_strips::strip_model::Strips;
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -102,12 +102,15 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     let x1: DeviceId = id(&v, "device");
     let term: ConnectionPointId = id(&v["connection_points"][0], "connection_point");
     let doc = t.h.doc();
-    assert_eq!(doc.routes()[&kept].ends[1], RouteEnd::Point(term));
-    assert_eq!(doc.routes()[&new].ends[0], RouteEnd::Point(term));
+    assert_eq!(ends_by_terminal(&doc, doc.routes()[&kept].ends)[1], RouteEnd::Point(term));
+    assert_eq!(ends_by_terminal(&doc, doc.routes()[&new].ends)[0], RouteEnd::Point(term));
     // One net: the wire's two points and the terminal.
     let [a, b] = before.wires()[&t.wires[0]].ends;
-    let nets: std::collections::BTreeSet<_> = [a, b, term].iter().flat_map(|x| doc.ends_at(*x)).map(|(w, _)| doc.wires()[&w].net).collect();
-    assert_eq!(nets.len(), 1, "one net");
+    // The terminal's sides are one net (its own bridge), so the wires either side of it are one net.
+    let c = doc.connectivity();
+    let points: Vec<ConnectionPointId> = [a, b].into_iter().chain(sides_of(&doc, term)).collect();
+    let nets: std::collections::BTreeSet<_> = points.iter().flat_map(|x| doc.ends_at(*x)).map(|(w, _)| c.net_of_conductor(w)).collect();
+    assert!(nets.len() == 1 && !nets.contains(&None), "one net: {nets:?}");
     // The cable keeps a member on the net.
     assert!(!doc.cables()[&t.cable].cores.is_empty());
     assert_eq!(t.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Place terminal block");
@@ -517,7 +520,8 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
         .unwrap();
     let hd = t.h.handle_of(t.page, rep4);
     t.h.run("move", json!({"handles": [hd.hex()], "delta": [-170, 0]})).unwrap();
-    let ends: Vec<_> = terms.iter().map(|x| t.h.doc().ends_at(*x)).collect();
+    let sides = |d: &Document| -> Vec<_> { terms.iter().map(|x| sides_of(d, *x).into_iter().map(|s| d.ends_at(s)).collect::<Vec<_>>()).collect() };
+    let ends = sides(&t.h.doc());
     // The preview lists every terminal, -X01:4 → -X01:1 first in drawing order.
     let pv = t.h.run("renumber", json!({"kind": "terminal_blocks", "preview": true})).unwrap();
     let rows = pv["rows"].as_array().unwrap();
@@ -530,8 +534,7 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     let d = t.h.doc();
     let label = |x: ConnectionPointId| d.connection_points()[&x].label.clone().unwrap();
     assert_eq!([label(terms[3]), label(terms[0]), label(terms[1]), label(terms[2])], ["1", "2", "3", "4"]);
-    let after: Vec<_> = terms.iter().map(|x| d.ends_at(*x)).collect();
-    assert_eq!(ends, after, "the wires stay attached");
+    assert_eq!(ends, sides(&d), "the wires stay attached");
     let ops = t.h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(ops.iter().all(|o| !matches!(o, Op::ModifyRoute { .. } | Op::DeleteWire { .. })), "Remove + Add of the same ID, no detaching");
     same_as_built(&mut t.h);
@@ -902,15 +905,17 @@ fn a_swap_by_renumber_keeps_wires_and_cores() {
     t.h.run("move", json!({"handles": [h3.hex()], "delta": [60, 0]})).unwrap();
     t.h.run("move", json!({"handles": [h4.hex()], "delta": [-60, 0]})).unwrap();
     let members_before = t.h.doc().cables()[&t.cable].cores.clone();
-    let ends: Vec<_> = terms.iter().map(|x| t.h.doc().ends_at(*x)).collect();
+    let sides = |d: &Document| -> Vec<_> { terms.iter().map(|x| sides_of(d, *x).into_iter().map(|s| d.ends_at(s)).collect::<Vec<_>>()).collect() };
+    let ends = sides(&t.h.doc());
     t.h.run("renumber", json!({"kind": "terminal_blocks"})).unwrap();
     assert_eq!(labels(&mut t.h, &terms), ["1", "2", "4", "3"]);
     let d = t.h.doc();
-    assert_eq!(terms.iter().map(|x| d.ends_at(*x)).collect::<Vec<_>>(), ends, "wires stay attached");
+    assert_eq!(sides(&d), ends, "wires stay attached");
     assert_eq!(d.cables()[&t.cable].cores, members_before, "cores unchanged");
     let plan = t.h.run("stripplan", json!({})).unwrap();
     let rows = plan["strips"][0]["rows"].as_array().unwrap();
-    assert_eq!(rows[2]["connection_point"], json!(terms[3].hex()), "row 3 is the moved connection_point: {plan}");
+    let row3: ConnectionPointId = id(&rows[2], "connection_point");
+    assert_eq!(terminal_of(&d, row3), terms[3], "row 3 is the moved connection_point: {plan}");
     same_as_built_strips(&mut t.h);
     t.h.check();
 }

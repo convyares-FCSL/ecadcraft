@@ -46,6 +46,9 @@ pub struct DerivedText {
     /// The object's own text style (its `text.<kind>.style`), drawn instead of the
     /// kind's project style; `None` for the kind's.
     pub own: Option<ecad_model::look::OwnStyle>,
+    /// The kind of text it is, whose style draws it: a terminal block's label is terminal text, a device's point
+    /// label a connection point label.
+    pub kind: ecad_model::look::TextKind,
 }
 
 /// The page box of a placed definition.
@@ -288,7 +291,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 fixed.push(crate::devices::text_place::text_box(w, height, at, halign, valign));
             }
             out.push(PageText {
-                text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind) },
+                text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind), kind },
                 shown: labels_shown,
                 moved,
                 overlaps: false,
@@ -392,6 +395,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                     valign: VAlign::Top,
                     aci,
                     own: own(p.block.component, kind_of(of)),
+                    kind: kind_of(of),
                 },
                 shown,
                 moved: place.moved,
@@ -419,7 +423,18 @@ fn rating_text(
     let at = Pt::new(hi.x + crate::symbols::anchors::ANCHOR_GAP, (lo.y + hi.y) / 2.0);
     let height = own.as_ref().map_or_else(|| m.text_style(doc, ecad_model::look::TextKind::Description).height, |o| o.style.height);
     Some(PageText {
-        text: DerivedText { rep: rid, of: TextOf::Rating, value, at, height, halign: HAlign::Left, valign: VAlign::Middle, aci: None, own },
+        text: DerivedText {
+            rep: rid,
+            of: TextOf::Rating,
+            value,
+            at,
+            height,
+            halign: HAlign::Left,
+            valign: VAlign::Middle,
+            aci: None,
+            own,
+            kind: kind_of(TextOf::Rating),
+        },
         shown: true,
         moved: false,
         overlaps: false,
@@ -478,7 +493,7 @@ fn slot_texts(
             fixed.push(crate::devices::text_place::text_box(w, height, at, ha, va));
         }
         out.push(PageText {
-            text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own },
+            text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own, kind: kind_of(of) },
             shown: on,
             moved: false,
             overlaps: false,

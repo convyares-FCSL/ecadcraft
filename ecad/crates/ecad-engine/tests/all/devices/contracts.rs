@@ -133,6 +133,10 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         // A channel's labels are pins (1…), not its definition's names.
         if ecad_electrical::plc::channels::cell_type(s).is_some() {
             assert_eq!(labels(&r), ["1"], "{key}: its first pin");
+        } else if s.definition().is_ok_and(|d| d.connection_points.iter().all(|p| p.key.edge().is_some())) {
+            // A terminal offers a point on each side of its circle (north, east, south, west), each with its one name.
+            let names: Vec<String> = s.labels().into_iter().flat_map(|l| std::iter::repeat_n(l, 4)).collect();
+            assert_eq!(labels(&r), names, "{key}: the definition's terminal names");
         } else {
             assert_eq!(labels(&r), s.labels(), "{key}: the definition's terminal names");
         }

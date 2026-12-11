@@ -216,6 +216,18 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
     if is_quiet_point(doc, t) {
         return out;
     }
+    // A terminal's sides are one point: connected when any side has a line, and the first side it has (N, E, S, W)
+    // carries the row.
+    if let Some(side) = term.key.as_ref().and_then(|k| k.edge()) {
+        let siblings: Vec<(ConnectionPointId, ecad_model::Compass)> = doc
+            .connection_points_of(term.owner)
+            .filter(|(id, x)| *id != t && x.label == term.label)
+            .filter_map(|(id, x)| x.key.as_ref().and_then(|k| k.edge()).map(|c| (id, c)))
+            .collect();
+        if siblings.iter().any(|(id, c)| *c < side || doc.has_ends(*id) || doc.routes_at(*id).next().is_some()) {
+            return out;
+        }
+    }
     let (page, at) = connection_point_place(doc, t);
     out.push(Check { kind: Kind::Unconnected, page, at, object: Object::ConnectionPoint(t), which: wires::words::point_words(doc, t), fix: None });
     out

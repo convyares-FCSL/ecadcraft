@@ -63,8 +63,13 @@ fn terminal_strips_in_the_app() {
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[260,170]}"#);
     let d = doc(&mut h);
     let x1 = d.components_tagged("-X01")[0];
-    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> =
-        d.connection_points_of(x1).map(|(t, x)| (x.label.as_ref().map(ToString::to_string).unwrap(), t)).collect();
+    // Each terminal by its first point (the north side of its circle).
+    assert_eq!(d.connection_points_of(x1).count(), 16, "four terminals, a point on each side of each circle");
+    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> = d
+        .connection_points_of(x1)
+        .filter(|(_, x)| x.key == Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)))
+        .map(|(t, x)| (x.label.as_ref().map(ToString::to_string).unwrap(), t))
+        .collect();
     terms.sort();
     assert_eq!(terms.len(), 4);
     ok(&mut h, &format!(r#"bridge {{"from":"{}","to":"{}"}}"#, terms[2].1.hex(), terms[3].1.hex()));

@@ -10,7 +10,7 @@
 //! `Mapped` variant (by its Debug name), so the test does not depend on what
 //! the variant is called.
 
-use crate::common::{H, id, pts};
+use crate::common::{H, id, pts, sides_of};
 use crate::common::{place, reopen, tmp_dir};
 use cadcraft_engine::Input;
 use cadcraft_engine::doc::EntityKind;
@@ -393,12 +393,12 @@ fn jumper_bar_lines_are_drawn_from_the_jumper_bar() {
     let v = parts(&mut f);
     let two: Vec<_> = v.iter().filter(|s| s.n == 2).collect();
     assert_eq!(two.len(), 2, "5-6 and the stub: {two:?}");
-    let x6 = f.h.connection_point_pos(page, f.terms[5]).x;
+    let x6 = west(&mut f.h, page, f.terms[5]).x;
     assert!(two.iter().any(|s| (s.b.x - (x6 + ecad_electrical::terminal_strips::jumper_bars::STUB_MM)).abs() < 1e-6), "{two:?}");
     // A skip jumper bar over 1-4 runs in lane 1, offset up.
     f.jumper(json!({"strip": f.strip.hex(), "positions": "2, 4", "skip": true}));
     let v = parts(&mut f);
-    let y = f.h.connection_point_pos(page, f.terms[1]).y;
+    let y = west(&mut f.h, page, f.terms[1]).y;
     assert!(v.iter().filter(|s| s.n == 3).all(|s| (s.a.y - (y + ecad_electrical::terminal_strips::jumper_bars::LANE_MM)).abs() < 1e-6), "{v:?}");
     // The page as projected shows them, and verify mode agrees.
     f.h.check();
@@ -418,20 +418,17 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let v = h.run("terminalblocks", json!({"from": [30, 160], "to": [150, 160]})).unwrap();
     let strip: DeviceId = id(&v, "strip");
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
-    let before = h.doc().connection_points()[&terms[2]].clone();
-    let mut after = before.clone();
-    after.label = Some("5".parse().unwrap());
-    h.cfg(|p| {
-        p.ledger.commit(
-            ecad_model::Author::User,
-            "label 5",
-            vec![
-                ecad_model::Op::RemoveConnectionPoint { id: terms[2], connection_point: before },
-                ecad_model::Op::AddConnectionPoint { id: terms[2], connection_point: after },
-            ],
-        )
-    })
-    .unwrap();
+    // Every side of the third terminal takes label 5.
+    let doc = h.doc();
+    let mut ops = Vec::new();
+    for side in sides_of(&doc, terms[2]) {
+        let before = doc.connection_points()[&side].clone();
+        let mut after = before.clone();
+        after.label = Some("5".parse().unwrap());
+        ops.push(ecad_model::Op::RemoveConnectionPoint { id: side, connection_point: before });
+        ops.push(ecad_model::Op::AddConnectionPoint { id: side, connection_point: after });
+    }
+    h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "label 5", ops)).unwrap();
     let mut f = F { h, strip, terms };
     f.h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "6"})).unwrap();
     f.h.run("setprop", json!({"device": strip.hex(), "key": "jumper_bar.1", "value": "2-3"})).unwrap();
@@ -688,6 +685,18 @@ fn jumper_bar_lines(h: &mut H, page: PageId) -> Vec<Drawn> {
         out.push(Drawn { handle: e.handle, linetype: e.common.linetype.clone(), pts });
     }
     out
+}
+
+/// Where a jumper bar line meets terminal `t` on `page`: the west point of its circle (its leftmost side).
+fn west(h: &mut H, page: PageId, t: ConnectionPointId) -> ecad_model::Pt {
+    let doc = h.doc();
+    let sides = sides_of(&doc, t);
+    ecad_model::connectivity::derive::connection_point_positions(&doc, page)
+        .into_iter()
+        .filter(|(x, _, _)| sides.contains(x))
+        .map(|(_, _, p)| p)
+        .min_by(|a, b| a.x.total_cmp(&b.x))
+        .expect("terminal shown")
 }
 
 fn extent(lines: &[Drawn]) -> (f64, f64, f64, f64) {
@@ -997,6 +1006,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     let (_x2, y) = second_strip(&mut a.h);
     a.h.activate(a.page);
     let at: Vec<_> = a.t.iter().map(|t| a.h.connection_point_pos(a.page, *t)).collect();
+    let line_at: Vec<_> = a.t.iter().map(|t| west(&mut a.h, a.page, *t)).collect();
     let y_at = a.h.connection_point_pos(a.page, y[0]);
     let (n1, n4) = (net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[3]));
     assert_ne!(n1, n4, "1 and 4 are different nets before the jumper bar");
@@ -1053,8 +1063,8 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     assert!(!lines.is_empty(), "the page draws the jumper bar line");
     assert!(lines.iter().any(|d| d.linetype.to_lowercase().contains("dash")), "dashed: {:?}", lines.iter().map(|d| &d.linetype).collect::<Vec<_>>());
     let (x0, y0, x1, y1) = extent(&lines);
-    assert!(near(x0, at[0].x) && near(x1, at[3].x), "through 1..4, no stub: {x0}..{x1}");
-    assert!(near(y0, at[0].y) && near(y1, at[0].y), "lane 0 through the centres: {y0}..{y1}");
+    assert!(near(x0, line_at[0].x) && near(x1, line_at[3].x), "through 1..4, no stub: {x0}..{x1}");
+    assert!(near(y0, line_at[0].y) && near(y1, line_at[0].y), "lane 0 through the centres: {y0}..{y1}");
     // A skip jumper bar 1, 3 overlaps: lane 1, 1.5 mm off the row, never crossing.
     a.h.run("jumper", json!({"connection_points": [a.t[0].hex(), a.t[2].hex()], "skip": true})).unwrap();
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.2")).as_deref(), Some("1,3"));
@@ -1065,7 +1075,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     let lines = jumper_bar_lines(&mut a.h, a.page);
     let ys: std::collections::BTreeSet<i64> =
         lines.iter().flat_map(|d| d.pts.windows(2).filter(|w| near(w[0].1, w[1].1)).map(|w| (w[0].1 * 100.0).round() as i64)).collect();
-    let base = (at[0].y * 100.0).round() as i64;
+    let base = (line_at[0].y * 100.0).round() as i64;
     assert!(ys.contains(&base) && (ys.contains(&(base + 150)) || ys.contains(&(base - 150))), "two lanes 1.5 mm apart: {ys:?}");
     a.h.check();
 }
@@ -1089,15 +1099,18 @@ fn jumper_bar_line_on_every_page_with_stub() {
         .unwrap_or_else(|| panic!("{v}"));
     let far_label = doc.connection_points()[&far].label.clone().unwrap();
     a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": format!("3-{far_label}")})).unwrap();
-    let at3 = a.h.connection_point_pos(a.page, a.t[2]);
-    let at4 = a.h.connection_point_pos(a.page, a.t[3]);
+    let at3 = west(&mut a.h, a.page, a.t[2]);
+    let at4 = west(&mut a.h, a.page, a.t[3]);
     // The fixture's PE terminal (label 5, drawn on page 1 at 360,250) lies between 4 and the far
     // terminal, so page 1 draws 3, 4, 5 and the stub runs past 5.
-    let last = ecad_model::connectivity::derive::connection_point_positions(&a.h.doc(), a.page)
+    let pe = ecad_model::connectivity::derive::connection_point_positions(&a.h.doc(), a.page)
         .into_iter()
-        .find(|(x, _, _)| !a.t.contains(x) && doc.connection_points().get(x).is_some_and(|t| t.device() == Some(a.x1)))
-        .map(|(_, _, p)| p)
+        .find(|(x, _, _)| {
+            a.t.iter().all(|t| !sides_of(&doc, *t).contains(x)) && doc.connection_points().get(x).is_some_and(|t| t.device() == Some(a.x1))
+        })
+        .map(|(x, _, _)| x)
         .expect("the PE terminal on page 1");
+    let last = west(&mut a.h, a.page, pe);
     let lines = jumper_bar_lines(&mut a.h, a.page);
     let (x0, _, _, _) = extent(&lines);
     assert!(near(x0, at3.x), "starts at 3 (3 is the jumper bar's first position): {x0}");
@@ -1106,7 +1119,7 @@ fn jumper_bar_line_on_every_page_with_stub() {
     assert!(pts.iter().any(|p| near(dist(p), 0.0)), "the line reaches 5: {pts:?}");
     assert!(pts.iter().any(|p| near(dist(p), 4.0)), "a 4 mm stub past 5: {pts:?}");
     assert!(pts.iter().all(|p| dist(p) <= 4.05 || p.0 <= last.x), "nothing beyond the stub: {pts:?}");
-    let atf = a.h.connection_point_pos(p2, far);
+    let atf = west(&mut a.h, p2, far);
     let lines = jumper_bar_lines(&mut a.h, p2);
     assert!(!lines.is_empty(), "page 2 draws the stub");
     let (x0, y0, x1, y1) = extent(&lines);

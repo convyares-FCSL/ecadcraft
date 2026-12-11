@@ -18,6 +18,7 @@
 
 use super::graphics::{line, poly, rect, text};
 use super::*;
+use ecad_model::{Compass, PointKey};
 
 /// How a kind's design drawing maps to paper: `x' = sx·x + dx`, `y' = sy·y + dy`.
 #[derive(Debug, Clone, Copy)]
@@ -121,6 +122,23 @@ fn meets(x: f64, r: f64, cy: f64, up: bool) -> (f64, f64) {
     (x, if up { cy + h } else { cy - h })
 }
 
+/// A terminal's four connection points, on the top, right, bottom and left of its circle, each with the label of its
+/// one point in `c` (`1`). A wire ends on the circle, never inside it.
+fn edges(c: &[ConnectionPointDef]) -> Vec<ConnectionPointDef> {
+    let label = c.first().and_then(|d| d.label.clone());
+    let r = TERMINAL_RADIUS;
+    [(Compass::N, 0.0, r), (Compass::E, r, 0.0), (Compass::S, 0.0, -r), (Compass::W, -r, 0.0)]
+        .into_iter()
+        .map(|(side, x, y)| ConnectionPointDef { key: PointKey::Edge(side), label: label.clone(), at: Pt::new(x, y), accepts: Default::default() })
+        .collect()
+}
+
+/// The bridges of a terminal drawn with four points: its four points are one net. `None` for any other kind.
+pub(super) fn bridges(key: StarterKey) -> Option<Vec<Vec<PointKey>>> {
+    matches!(key, K::TerminalBlock | K::TerminalBlockPe)
+        .then(|| vec![[Compass::N, Compass::E, Compass::S, Compass::W].into_iter().map(PointKey::Edge).collect()])
+}
+
 /// A coil-like body 5 × 2.5 with its leads to points 10 mm apart.
 fn body() -> Vec<Primitive> {
     vec![rect((-2.5, -1.25), (2.5, 1.25)), line((0.0, 1.25), (0.0, 5.0)), line((0.0, -1.25), (0.0, -5.0))]
@@ -168,11 +186,11 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
         }
         (g, placed(c, &[("1U1", -5.0, 10.0), ("1U2", 5.0, 10.0), ("2U1", -5.0, -10.0), ("2U2", 5.0, -10.0)]))
     } else if key == K::TerminalBlock {
-        (vec![circle(0.0, 0.0, TERMINAL_RADIUS)], c.to_vec())
+        (vec![circle(0.0, 0.0, TERMINAL_RADIUS)], edges(c))
     } else if key == K::TerminalBlockPe {
         (
             vec![circle(0.0, 0.0, TERMINAL_RADIUS), line((1.8, -0.9), (1.8, 0.9)), line((2.4, -0.6), (2.4, 0.6)), line((3.0, -0.3), (3.0, 0.3))],
-            c.to_vec(),
+            edges(c),
         )
     } else if key == K::Continuation {
         // An arrow 2.5 mm wide on a 3 mm stem, pointing away from its wire.

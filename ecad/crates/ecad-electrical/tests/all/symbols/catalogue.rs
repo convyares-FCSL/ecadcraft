@@ -167,6 +167,11 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert!(!d.graphics.is_empty() && !d.connection_points.is_empty(), "{}", s.key);
         for t in &d.connection_points {
             let on = |v: f64| (v / SYMBOL_GRID_MM - (v / SYMBOL_GRID_MM).round()).abs() < 1e-9;
+            if t.key.edge().is_some() {
+                // A terminal's sides sit on its Ø 2 circle around an origin on the grid.
+                assert!((t.at.x.hypot(t.at.y) - 1.0).abs() < 1e-9, "{} side {} off its circle", s.key, t.key);
+                continue;
+            }
             assert!(on(t.at.x) && on(t.at.y), "{} terminal {} off the grid", s.key, t.key);
         }
         assert_eq!(of_definition(d).map(|x| x.key), Some(s.key));
@@ -314,8 +319,8 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
         ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
-        ("terminal_block", "738db026fbe655581f916a09235f80edb97326981ff54ff09a46461c90d96971"),
-        ("terminal_block_pe", "4593ca1263e672550c90e5ee8a84147f702044d246a28c89bee5a844ff524d60"),
+        ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
+        ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),

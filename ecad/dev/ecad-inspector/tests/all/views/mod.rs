@@ -8,6 +8,7 @@ mod plc;
 mod power;
 mod project_lists;
 mod protection;
+mod terminal_sides;
 mod underlay;
 mod unknown_meta;
 mod unknown_words;

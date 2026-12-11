@@ -87,6 +87,42 @@ pub fn land_free_ends(
     (edits.ops(), landed)
 }
 
+/// [`land_free_ends`] for a terminal with a point on each side of its circle (`sides`: each point where its
+/// definition draws it): a free line end at the terminal's centre or on one of its sides lands on the side facing the
+/// line's next point, and the end is moved onto it, so the line stops at the circle.
+pub fn land_free_ends_on_sides(
+    doc: &Document, page: PageId, placement: &Placement, sides: &[(Pt, ConnectionPointId)],
+) -> (Vec<Op>, Vec<(RouteId, End)>) {
+    let mut edits = RouteEdits::new(doc);
+    let mut landed: Vec<(RouteId, End)> = Vec::new();
+    let c = placement.origin;
+    let shown: Vec<(Pt, ConnectionPointId)> = sides.iter().map(|(p, t)| (placement.apply(*p), *t)).collect();
+    for at in std::iter::once(c).chain(shown.iter().map(|(p, _)| *p)) {
+        for (r, end) in loose_ends_at(doc, page, at, ON_WIRE) {
+            if landed.contains(&(r, end)) {
+                continue;
+            }
+            let Some(route) = doc.routes().get(&r) else { continue };
+            let n = route.points.len();
+            let toward = if end == End::A { route.points.get(1) } else { n.checked_sub(2).and_then(|k| route.points.get(k)) };
+            let Some(q) = toward.copied() else { continue };
+            let dot = |p: Pt| (p.x - c.x) * (q.x - c.x) + (p.y - c.y) * (q.y - c.y);
+            let Some((p, t)) = shown.iter().copied().max_by(|a, b| dot(a.0).total_cmp(&dot(b.0))) else { continue };
+            if let Some(x) = edits.get(r) {
+                let i = if end == End::A { 0 } else { x.points.len().saturating_sub(1) };
+                if let Some(v) = x.points.get_mut(i) {
+                    *v = p;
+                }
+                if let Some(e) = x.ends.get_mut(if end == End::A { 0 } else { 1 }) {
+                    *e = RouteEnd::Point(t);
+                }
+            }
+            landed.push((r, end));
+        }
+    }
+    (edits.ops(), landed)
+}
+
 /// The nearest point to `p` on segment `a`-`b`, and its distance.
 pub(super) fn on_segment(p: Pt, a: Pt, b: Pt) -> (Pt, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);

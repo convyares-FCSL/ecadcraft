@@ -12,7 +12,7 @@
 //!
 //! Test names say what they check.
 
-use crate::common::{H, id};
+use crate::common::{H, id, sides_of};
 use crate::common::{reopen, tmp_dir};
 use ecad_engine::Persistence;
 use ecad_model::Author;
@@ -265,10 +265,9 @@ fn offers_by_type_give_spare_positions_and_bom_rows() {
     same_as_built(&mut h);
 }
 
-/// The planner's empty-points branch takes the first terminal per definition key. A strip whose
-/// joined terminal's key collides with the first symbol's key (`1`: a joined terminal keyed by its
-/// label) is numbered by each terminal's own symbol; a strip without a collision numbers in drawing
-/// order.
+/// The planner's empty-points branch takes the first terminal per definition key. A strip whose joined
+/// terminals' keys collide with the first symbol's keys (each terminal keys its points by the side of its circle)
+/// is numbered by each terminal's own symbol, in drawing order.
 #[test]
 fn renumber_numbers_colliding_joined_terminal_keys_by_their_own_symbol() {
     let mut h = H::new(0x0360_0008);
@@ -282,25 +281,16 @@ fn renumber_numbers_colliding_joined_terminal_keys_by_their_own_symbol() {
     let labels =
         |h: &mut H| ts.iter().map(|t| h.doc().connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect::<Vec<_>>();
     assert_eq!(labels(&mut h), ["1", "2", "3"]);
-    // No collision: renumbering numbers in drawing order (left to right).
+    // Renumbering numbers in drawing order (left to right).
     h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()]})).unwrap();
     assert_eq!(labels(&mut h), ["3", "2", "1"]);
     h.run("undo", json!({})).unwrap();
-    // A collision: the joined terminal at x = 20 keyed `1`, as the first symbol's.
-    h.cfg(|p| {
-        let doc = p.ledger.document();
-        let before = doc.connection_points()[&ts[1]].clone();
-        let mut after = before.clone();
-        after.key = Some("1".parse().unwrap());
-        let ops = vec![
-            ecad_model::Op::RemoveConnectionPoint { id: ts[1], connection_point: before },
-            ecad_model::Op::AddConnectionPoint { id: ts[1], connection_point: after },
-        ];
-        p.ledger.commit(ecad_model::Author::User, "collide", ops).unwrap();
-    });
-    // The page is not reprojected after that direct commit, so the session runs the command
-    // without the harness's page check (as release_contracts does).
-    h.s.execute("renumber", &json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()]})).unwrap();
+    // A collision: each joined terminal's points are keyed as the first symbol's (one per side of its circle).
+    let d = h.doc();
+    let keys = |t: ConnectionPointId| sides_of(&d, t).into_iter().map(|x| key(&d, x)).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(keys(ts[1]), keys(ts[0]), "the joined terminal at x = 20 is keyed as the first symbol");
+    assert_eq!(keys(ts[2]), keys(ts[0]), "the joined terminal at x = 10 is keyed as the first symbol");
+    h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()]})).unwrap();
     assert_eq!(labels(&mut h), ["3", "2", "1"], "each terminal numbered at its own symbol");
 }
 
@@ -921,7 +911,7 @@ fn old_one_level_strip_reads_the_same() {
     h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "FT-1"})).unwrap();
     h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-4"})).unwrap();
     let d = h.doc();
-    assert!(t.iter().all(|x| !key(&d, *x).starts_with('.')), "one-level terminals keep old keys");
+    assert!(t.iter().all(|x| d.connection_points()[x].key.as_ref().is_none_or(|k| k.level().is_none())), "one-level terminals keep old keys");
     let nets: Vec<_> = t.iter().map(|x| net(&mut h, *x)).collect();
     assert!(nets.iter().all(|n| n.is_some() && *n == nets[0]), "{nets:?}");
     let p = plan_levels(&mut h, x1);

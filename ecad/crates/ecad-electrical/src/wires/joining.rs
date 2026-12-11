@@ -280,7 +280,8 @@ pub struct WireInput<'a> {
 }
 
 /// Plan drawing a line: a route whose ends land on connection
-/// points, and with `join` on other routes: an end on another route's free end extends that route
+/// points (a terminal's on the side the line comes from, the end moved onto its circle), and with `join` on other
+/// routes: an end on another route's free end extends that route
 /// (two such ends make the two routes one), an end on a route's middle lands there (a T), and free
 /// ends of other routes lying on the line land on it (the reverse T). The wires come from the
 /// commit's rewrite pass; a line from one connection point straight to another also makes that
@@ -295,9 +296,13 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     let mut shown = ShownOnce::new(doc, page);
     // 1. The ends.
     let mut meets: Vec<Meets> = Vec::with_capacity(2);
+    let n = pts.len();
+    // Each end's next point along the line: a terminal takes the end on the side the line comes from.
+    let towards = [pts.get(1).copied().unwrap_or(first), n.checked_sub(2).and_then(|k| pts.get(k)).copied().unwrap_or(last)];
     for (i, at) in [first, last].into_iter().enumerate() {
-        let (m, p) = if let Some(t) = shown.connection_point_at(at, tol) {
-            (Meets::Point(t), at)
+        let toward = towards.get(i).copied().unwrap_or(at);
+        let (m, p) = if let Some((t, q)) = shown.landing(at, toward, tol) {
+            (Meets::Point(t), q)
         } else if join {
             meet_at(doc, page, at, quiet)
         } else {

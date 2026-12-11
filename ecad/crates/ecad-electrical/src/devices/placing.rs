@@ -156,6 +156,14 @@ pub fn plan_place(
                 connection_points.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
             }
             ops.push(Op::AddItem { id: item, item: instance });
+            // A terminal with a point on each side of its circle names its own points: the strip's later terminals have
+            // the same keys.
+            let edged = !def.connection_points.is_empty() && def.connection_points.iter().all(|td| td.key.edge().is_some());
+            let shown: BTreeMap<ConnectionPointId, Pt> = if edged {
+                def.connection_points.iter().zip(&connection_points).map(|(td, (_, _, t))| (*t, td.at)).collect()
+            } else {
+                BTreeMap::new()
+            };
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
@@ -164,12 +172,16 @@ pub fn plan_place(
                     form: Form::Symbol,
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
-                    connection_points: BTreeMap::new(),
+                    connection_points: shown,
                 },
             });
-            // Free line ends lying on its new points land on them.
-            let at = def.connection_points.iter().map(|td| td.at).zip(connection_points.iter().map(|x| x.2));
-            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
+            let at: Vec<(Pt, ConnectionPointId)> = def.connection_points.iter().map(|td| td.at).zip(connection_points.iter().map(|x| x.2)).collect();
+            if edged {
+                ops.extend(crate::wires::placing::land_free_ends_on_sides(doc, page, &placement, &at).0);
+            } else {
+                ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            }
             Ok(Placed {
                 ops,
                 label: "Place symbol".into(),
@@ -187,22 +199,29 @@ pub fn plan_place(
                 return Err(CmdError::NotFound(Noun::Device));
             }
             let labels = join_labels(doc, c, s, &BTreeSet::new())?;
+            // A terminal drawn with a point on each side of its circle: its points share its one label and keep their
+            // sides.
+            let edged = !def.connection_points.is_empty() && def.connection_points.iter().all(|td| td.key.edge().is_some());
+            let pairs: Vec<(&ecad_model::ConnectionPointDef, &String)> = match (edged, labels.first()) {
+                (true, Some(one)) => def.connection_points.iter().map(|td| (td, one)).collect(),
+                _ => def.connection_points.iter().zip(&labels).collect(),
+            };
             let mut cps = BTreeMap::new();
-            for (td, label) in def.connection_points.iter().zip(&labels) {
+            for (td, label) in pairs {
                 let tid: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
                     id: tid,
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: Some(crate::devices::point_label(label)?),
-                        key: Some(PointKey::Def(label.clone())),
+                        key: Some(if edged { td.key.clone() } else { PointKey::Def(label.to_string()) }),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), label),
                     },
                 });
                 cps.insert(tid, td.at);
-                connection_points.push((td.key.clone(), label.clone(), tid));
+                connection_points.push((td.key.clone(), label.to_string(), tid));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
@@ -226,7 +245,12 @@ pub fn plan_place(
                 ops.push(Op::SetDeviceDefinition { id: c, before: d.definition, after: Some(definition) });
             }
             // Free line ends lying on its new points land on them.
-            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, cps.iter().map(|(t, at)| (*at, *t))).0);
+            let at: Vec<(Pt, ConnectionPointId)> = cps.iter().map(|(t, at)| (*at, *t)).collect();
+            if edged {
+                ops.extend(crate::wires::placing::land_free_ends_on_sides(doc, page, &placement, &at).0);
+            } else {
+                ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            }
             let t = tag_words(doc, c);
             Ok(Placed {
                 ops,
