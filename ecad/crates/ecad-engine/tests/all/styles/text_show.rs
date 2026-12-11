@@ -258,7 +258,7 @@ fn a_copied_symbol_carries_its_own_keys_under_the_new_representation() {
     let other = reps.iter().copied().find(|r| *r != coil).unwrap();
     h.run("showtext", json!({"kind": "tag", "show": "off", "representation": coil.hex()})).unwrap();
     h.run("showtext", json!({"kind": "tag", "show": "on", "representation": other.hex()})).unwrap();
-    h.run("movetext", json!({"representation": coil.hex(), "kind": "tag", "to": [80, 170]})).unwrap();
+    h.run("textplace", json!({"representation": coil.hex(), "kind": "tag", "anchor": "sw"})).unwrap();
     let item = h.doc().representations()[&coil].items[0];
     let hd = h.handle_of(page, item);
     let head = h.head();
@@ -278,8 +278,10 @@ fn a_copied_symbol_carries_its_own_keys_under_the_new_representation() {
     let new_hex = new_rep.hex();
     assert!(keys.iter().all(|k| k.contains(&new_hex)), "only the new symbol's keys: {keys:?}");
     assert_eq!(props.get(&ecad_model::registry::symbol_key("text.tag.show", new_rep)).map(String::as_str), Some("no"));
-    assert!(props.contains_key(&format!("text.{new_hex}.tag.at")), "{keys:?}");
-    assert_eq!(keys.len(), 2, "{keys:?}");
+    assert_eq!(keys.len(), 1, "{keys:?}");
+    // The copy keeps its symbol's text places.
+    assert_eq!(doc.representations()[&new_rep].texts, doc.representations()[&coil].texts);
+    assert!(!doc.representations()[&new_rep].texts.is_empty());
     h.check();
 }
 

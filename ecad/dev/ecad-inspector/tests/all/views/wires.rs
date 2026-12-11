@@ -316,6 +316,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Cable(k),
                     page,
                     form: Form::Drawn,
@@ -386,6 +387,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
     let link = |id: RepresentationId, page: PageId, item: ItemId| Op::LinkRepresentation {
         id,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Cable(k),
             page,
             form: Form::Drawn,

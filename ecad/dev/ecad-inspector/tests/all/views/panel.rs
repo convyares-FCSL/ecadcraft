@@ -69,6 +69,7 @@ fn panel_records_are_shown_raw_and_readable() {
             Op::LinkRepresentation {
                 id: fp,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(device),
                     page,
                     form: Form::Footprint(PanelPlacement {

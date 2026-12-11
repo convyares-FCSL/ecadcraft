@@ -1,6 +1,6 @@
-//! Text placement: tag blocks avoid wires and each other, a
-//! moved tag keeps its place relative to its symbol, and hostile stored places draw the automatic
-//! place.
+//! Text placement: tag blocks avoid wires and each other, a placed tag keeps its place relative to its symbol, an
+//! anchor turns with its symbol while the text reads upright, a terminal's tag and label take their default anchors,
+//! a hidden text is listed but not drawn, and a stored place the document cannot hold is refused.
 
 use crate::common::{H, id};
 
@@ -72,7 +72,7 @@ fn a_moved_tag_follows_its_symbol_and_reset_puts_it_back() {
     let (c, r) = place(&mut h, "no", [100.0, 150.0]);
     let auto = tag_row(&mut h, page, r);
     let head = h.head();
-    let v = h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "to": [130, 170], "justify": "LT"})).unwrap();
+    let v = h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "at": [130, 170], "justify": "lt"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["changed"], json!(true));
     let row = tag_row(&mut h, page, r);
@@ -84,11 +84,11 @@ fn a_moved_tag_follows_its_symbol_and_reset_puts_it_back() {
     h.run("move", json!({"handles": [hd.hex()], "delta": [20, 0]})).unwrap();
     let row = tag_row(&mut h, page, r);
     assert!((row["at"][0].as_f64().unwrap() - 150.0).abs() < 1e-6, "{row}");
-    // Renumbering keeps it (the key names the representation, not the tag).
+    // Renumbering keeps it (the place is the symbol's, not the tag's).
     h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "-K77"})).unwrap();
     assert_eq!(tag_row(&mut h, page, r)["moved"], json!(true));
     // Reset: placed automatically again.
-    h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "reset": true})).unwrap();
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "reset": true})).unwrap();
     let row = tag_row(&mut h, page, r);
     assert_eq!(row["moved"], json!(false));
     assert_ne!(row["at"], auto["at"], "the symbol moved, so the automatic place moved with it");
@@ -96,39 +96,135 @@ fn a_moved_tag_follows_its_symbol_and_reset_puts_it_back() {
 }
 
 #[test]
-fn movetext_refusals() {
+fn textplace_refusals() {
     let mut h = H::new(SEED);
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
     for (p, words) in [
-        (json!({"representation": r.hex(), "kind": "tag", "to": [1]}), "`to` must be a point [x, y], or null"),
-        (json!({"representation": r.hex(), "kind": "tag"}), "A text position must be a finite point."),
-        (json!({"representation": r.hex(), "kind": "tag", "to": [1, 2], "justify": "XX"}), "Justify is two letters"),
-        (json!({"representation": r.hex(), "kind": "point_label", "to": [1, 2]}), "point_label needs the connection point's key."),
-        (json!({"representation": "00000000000000000000000000000001", "kind": "tag", "to": [1, 2]}), "No representation"),
+        (json!({"representation": r.hex(), "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null"),
+        (json!({"representation": r.hex(), "kind": "tag"}), "Give an anchor, a point (at), shown or reset."),
+        (json!({"representation": r.hex(), "kind": "tag", "at": [1, 2], "justify": "XX"}), "`justify` must be one of"),
+        (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "at": [1, 2]}), "Give an anchor or a point (at), not both."),
+        (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "reset": true}), "reset puts the text back"),
+        (json!({"representation": r.hex(), "kind": "point_label", "at": [1, 2]}), "point_label needs the connection point."),
+        (json!({"representation": "00000000000000000000000000000001", "kind": "tag", "at": [1, 2]}), "No representation"),
     ] {
-        let e = h.run("movetext", p.clone()).unwrap_err();
+        let e = h.run("textplace", p.clone()).unwrap_err();
         assert!(e.contains(words), "{p}: {e}");
     }
 }
 
+/// A place the document cannot hold (a point that is not finite) is refused by the document itself; a huge one
+/// draws without trouble.
 #[test]
-fn hostile_stored_places_draw_the_automatic_place() {
+fn a_stored_place_must_be_finite() {
     let mut h = H::new(SEED);
     let page = h.first_page();
-    let (c, r) = place(&mut h, "no", [100.0, 150.0]);
+    let (_, r) = place(&mut h, "no", [100.0, 150.0]);
     let auto = tag_row(&mut h, page, r);
-    let key = format!("text.{}.tag.at", r.hex());
-    for bad in ["a,b,ZZ", "1e999,0,LT", "1,2", "1,2,LT,9", &"9".repeat(10_000)] {
-        let op = ecad_model::Op::SetProperty {
-            object: ecad_model::ObjectRef::Device(c),
-            key: key.clone(),
-            before: h.doc().devices()[&c].properties.get(&key).cloned(),
-            after: Some(bad.to_string()),
-        };
-        h.project.apply_ops(&mut h.s, "hostile", vec![op]).unwrap();
-        let row = tag_row(&mut h, page, r);
-        assert_eq!((row["moved"].as_bool(), &row["at"]), (Some(false), &auto["at"]), "{bad:.20}");
+    let with = |h: &mut H, x: f64| {
+        let before = h.doc().representations()[&r].clone();
+        let mut after = before.clone();
+        after.texts.tag = Some(ecad_model::TextPlace {
+            place: Some(ecad_model::Place::At { at: Pt::new(x, 0.0), justify: ecad_model::Justify::LeftTop }),
+            shown: true,
+        });
+        h.project.apply_ops(&mut h.s, "hostile", vec![ecad_model::Op::ModifyRepresentation { id: r, before, after }])
+    };
+    for bad in [f64::NAN, f64::INFINITY] {
+        assert!(with(&mut h, bad).is_err(), "{bad} is refused");
+        assert_eq!(tag_row(&mut h, page, r)["at"], auto["at"], "{bad}: nothing changed");
     }
+    with(&mut h, 1e300).unwrap();
+    assert_eq!(tag_row(&mut h, page, r)["moved"], json!(true));
+}
+
+/// The tag row of `rep`'s tag, its page side relative to the symbol's box: (left of it, right of it, above, below).
+fn side_of(h: &mut H, page: PageId, rep: RepresentationId) -> (bool, bool, bool, bool) {
+    let doc = h.doc();
+    let (def, pl) = ecad_electrical::devices::tags::rep_definition(&doc, &doc.representations()[&rep]).unwrap();
+    let (lo, hi) = ecad_electrical::symbols::graphics::bounds(def);
+    let corners = [lo, Pt::new(hi.x, lo.y), hi, Pt::new(lo.x, hi.y)].map(|q| pl.apply(q));
+    let (sx0, sx1) = (corners.iter().map(|p| p.x).fold(f64::MAX, f64::min), corners.iter().map(|p| p.x).fold(f64::MIN, f64::max));
+    let (sy0, sy1) = (corners.iter().map(|p| p.y).fold(f64::MAX, f64::min), corners.iter().map(|p| p.y).fold(f64::MIN, f64::max));
+    let b = bx(&tag_row(h, page, rep));
+    (b.1.x <= sx0 + 1e-6, b.0.x >= sx1 - 1e-6, b.0.y >= sy1 - 1e-6, b.1.y <= sy0 + 1e-6)
+}
+
+/// An anchor is a side of the symbol before it is turned: E is right of an upright symbol and above it once the
+/// symbol is turned 90° counter-clockwise; the text itself is drawn upright.
+#[test]
+fn an_anchor_turns_with_its_symbol_and_the_text_reads_upright() {
+    let mut h = H::new(SEED);
+    let page = h.first_page();
+    let (_, r) = place(&mut h, "no", [100.0, 150.0]);
+    let v = h.run("textplace", json!({"representation": r.hex(), "anchor": "e"})).unwrap();
+    // A tag block's lines hang from its top, left-justified on the right of the symbol.
+    assert_eq!((v["anchor"].as_str(), v["justify"].as_str()), (Some("e"), Some("LT")), "{v}");
+    assert_eq!(side_of(&mut h, page, r), (false, true, false, false), "right of the symbol");
+    let item = h.doc().representations()[&r].items[0];
+    let hd = h.handle_of(page, item);
+    h.run("rotate", json!({"handles": [hd.hex()], "base": [100, 150], "angle": 90})).unwrap();
+    assert_eq!(side_of(&mut h, page, r), (false, false, true, false), "above the turned symbol");
+    let row = tag_row(&mut h, page, r);
+    assert_eq!(row["justify"], json!("CT"), "centred above: {row}");
+    let upright = h.pv(|p, pg| pg.entities_of(p, page)).iter().all(|e| match &e.kind {
+        cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER => {
+            t.rotation == 0.0 && !t.backwards && !t.upside_down
+        }
+        _ => true,
+    });
+    assert!(upright);
+    h.check();
+}
+
+/// A terminal block's tag is above it and its label to its right by default; its four sides show the label once.
+#[test]
+fn a_terminals_tag_and_label_take_their_default_anchors() {
+    let mut h = H::new(SEED);
+    let page = h.first_page();
+    let (_, r) = place(&mut h, "terminal_block", [100.0, 150.0]);
+    assert_eq!(side_of(&mut h, page, r), (false, false, true, false), "the tag is above the terminal");
+    let v = h.run("pagetexts", json!({"page": page.hex()})).unwrap();
+    let labels: Vec<Value> =
+        v["texts"].as_array().unwrap().iter().filter(|t| t["representation"] == r.hex().as_str() && t["kind"] == "terminal_text").cloned().collect();
+    assert_eq!(labels.len(), 1, "one label for the four sides: {labels:?}");
+    let label = &labels[0];
+    assert_eq!((label["justify"].as_str(), label["moved"].as_bool()), (Some("LM"), Some(false)), "{label}");
+    assert!(bx(label).0.x > 100.0, "right of the terminal: {label}");
+    // Placing it by any side's point places the one label.
+    let doc = h.doc();
+    let c = match doc.representations()[&r].subject {
+        Subject::Device(c) => c,
+        _ => unreachable!(),
+    };
+    let side = doc.connection_points_of(c).map(|(t, _)| t).max().unwrap();
+    h.run("textplace", json!({"representation": r.hex(), "kind": "point_label", "connection_point": side.hex(), "anchor": "s"})).unwrap();
+    let v = h.run("pagetexts", json!({"page": page.hex()})).unwrap();
+    let label =
+        v["texts"].as_array().unwrap().iter().find(|t| t["representation"] == r.hex().as_str() && t["kind"] == "terminal_text").cloned().unwrap();
+    assert_eq!((label["justify"].as_str(), label["moved"].as_bool()), (Some("CT"), Some(true)), "{label}");
+    h.check();
+}
+
+/// A hidden tag is not drawn but is still listed; showing it again draws it.
+#[test]
+fn a_hidden_tag_is_listed_but_not_drawn() {
+    let mut h = H::new(SEED);
+    let page = h.first_page();
+    let (_, r) = place(&mut h, "no", [100.0, 150.0]);
+    let drawn = |h: &mut H| {
+        h.pv(|p, pg| pg.entities_of(p, page))
+            .iter()
+            .any(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.starts_with('-')))
+    };
+    assert!(drawn(&mut h));
+    h.run("textplace", json!({"representation": r.hex(), "shown": false})).unwrap();
+    assert_eq!(tag_row(&mut h, page, r)["shown"], json!(false));
+    assert!(!drawn(&mut h), "a hidden tag is not drawn");
+    h.run("textplace", json!({"representation": r.hex(), "shown": true})).unwrap();
+    assert!(drawn(&mut h));
+    assert!(h.doc().representations()[&r].texts.is_empty(), "shown again, nothing is stored");
+    h.check();
 }
 
 /// A tag (moved or automatic) stays upright when its symbol rotates 90°, and a moved
@@ -139,7 +235,7 @@ fn a_tag_stays_upright_when_its_symbol_rotates() {
     let page = h.first_page();
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
     let (_, auto) = place(&mut h, "no", [160.0, 150.0]);
-    h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "to": [90, 160], "justify": "RT"})).unwrap();
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "at": [90, 160], "justify": "rt"})).unwrap();
     for rep in [r, auto] {
         let item = h.doc().representations()[&rep].items[0];
         let hd = h.handle_of(page, item);
@@ -179,7 +275,7 @@ fn a_moved_tag_survives_save_and_reopen() {
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let page = h.first_page();
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
-    h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "to": [130, 170], "justify": "LT"})).unwrap();
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "at": [130, 170], "justify": "lt"})).unwrap();
     let before = tag_row(&mut h, page, r);
     let path = dir.join("moved").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();

@@ -37,6 +37,7 @@ pub(crate) fn run_slash_continue(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Cable(cable),
             page,
             form: ecad_model::Form::Drawn,

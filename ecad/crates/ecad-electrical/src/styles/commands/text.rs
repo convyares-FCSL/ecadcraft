@@ -1,5 +1,4 @@
-//! The text commands' rules: the texts of a page (`pagetexts`), a moved tag or connection point
-//! label (`movetext`), the text kind a call names, and the scope the defaults list is resolved at
+//! The text commands' rules: the texts of a page (`pagetexts`) and the scope the defaults list is resolved at
 //! (`defaults`). Each function reads the document and returns the ops to commit and what to
 //! report; the generic commands are declared at the end, measured with the look the runner gives
 //! them. The text style table (`textstyle`) and which texts are shown (`showtext`) are the look's:
@@ -10,25 +9,21 @@ use ecad_model::registry::{Entry, Resolved, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use ecad_model::{ConnectionPointId, DeviceId, Document, Form, Noun, ObjectRef, Op, PageId, Pt, RepresentationId, Subject, TextHAlign, TextVAlign};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, RepresentationId, Subject};
 
 use super::defaults::level_word;
 use crate::commands::input::Point;
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages};
 use crate::defaults::{self};
-use crate::devices::text_place;
 use crate::devices::texts::TextOf;
-use crate::devices::{self};
 use crate::error::CmdError;
 use ecad_model::look::{Look, TextKind};
 use ecad_model::registry::Scope;
 
 /// Refusals.
 pub const BAD_HEIGHT: &str = "A text height is 0.5 to 10 mm.";
-pub const BAD_POINT: &str = "A text position must be a finite point.";
 pub const BAD_JUSTIFY: &str = "Justify is two letters: L, C or R, then T, M or B.";
-pub(crate) const NEEDS_CONNECTION_POINT: &str = "point_label needs the connection point's key.";
 pub const NOT_A_SYMBOL: &str = "That representation is not a symbol.";
 
 /// Whether a text is shown, as a call says it: its word, a yes/no word, or its panel label.
@@ -92,97 +87,6 @@ pub(crate) fn text_page(doc: &Document, page: Option<PageId>, shown: Option<Page
         return Err(CmdError::refused(format!("No page {}.", page.hex())));
     }
     Ok(page)
-}
-
-// ---------------------------------------------------------------- movetext
-
-/// The justification a `movetext` call gives (`"RT"`…), read.
-///
-/// # Errors
-/// Not two letters L, C or R, then T, M or B.
-pub fn justify(code: Option<&str>) -> Result<Option<(TextHAlign, TextVAlign)>, CmdError> {
-    code.map(|c| text_place::parse_justify(c).ok_or(CmdError::refused(BAD_JUSTIFY))).transpose()
-}
-
-/// A movable derived text: a symbol's tag block, or one of its connection point labels.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct MoveTarget {
-    /// The symbol's device.
-    pub component: DeviceId,
-    /// The device property its place is stored under.
-    pub key: String,
-    /// Which text of the symbol it is.
-    pub of: TextOf,
-    /// The symbol's page.
-    pub page: PageId,
-}
-
-/// The text of symbol `rep` that `kind` (and `connection_point`, for a label) names.
-///
-/// # Errors
-/// No such representation, not a symbol, no such connection point on it, or a kind that does
-/// not move.
-pub(crate) fn move_target(
-    doc: &Document, rep: RepresentationId, kind: TextKind, connection_point: Option<ConnectionPointId>,
-) -> Result<MoveTarget, CmdError> {
-    let r = doc.representations().get(&rep).ok_or_else(|| CmdError::refused(format!("No representation {}.", rep.hex())))?;
-    let c = match r.subject {
-        Subject::Device(c) if r.form == Form::Symbol => c,
-        _ => return Err(CmdError::refused(NOT_A_SYMBOL)),
-    };
-    let (key, of) = match kind {
-        TextKind::Tag => (format!("{}tag.at", text_place::symbol_prefix(rep)), TextOf::Tag),
-        TextKind::PointLabel => {
-            let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
-            if doc.connection_points().get(&t).is_none_or(|x| x.device() != Some(c)) {
-                return Err(CmdError::refused(format!("No connection point {} on that symbol.", t.hex())));
-            }
-            (devices::texts::point_label_key(doc, rep, t), TextOf::ConnectionPoint(t))
-        }
-        _ => return Err(CmdError::refused("Only a tag or a connection point label can be moved.")),
-    };
-    Ok(MoveTarget { component: c, key, of, page: r.page })
-}
-
-/// What a `movetext` call records.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct MovePlan {
-    /// The op, or `None` when the place is already so.
-    pub op: Option<Op>,
-    /// "Move tag -K1", "Reset label".
-    pub label: String,
-    /// The stored place after it (`None`: the computed place).
-    pub after: Option<String>,
-}
-
-/// Move text `t` of symbol `rep` to page point `to` (`None`: back to its computed place), with
-/// `justify`, else the text's current justification `current`, else left top.
-///
-/// # Errors
-/// The symbol cannot be drawn, or `to` has no place in the symbol's frame.
-pub(crate) fn plan_move(
-    doc: &Document, rep: RepresentationId, kind: TextKind, t: &MoveTarget, to: Option<Pt>, justify: Option<(TextHAlign, TextVAlign)>,
-    current: Option<(TextHAlign, TextVAlign)>,
-) -> Result<MovePlan, CmdError> {
-    let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(Noun::Representation))?;
-    let (_, pl) = devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That symbol cannot be drawn."))?;
-    let after = match to {
-        None => None,
-        Some(to) => {
-            let (h, v) = justify.or(current).unwrap_or((TextHAlign::Left, TextVAlign::Top));
-            let local = text_place::to_local(&pl, to).ok_or(CmdError::refused(BAD_POINT))?;
-            Some(text_place::at_text(local, h, v))
-        }
-    };
-    let c = t.component;
-    let before = doc.devices().get(&c).and_then(|x| x.properties.get(&t.key)).cloned();
-    let what = match kind {
-        TextKind::Tag => format!("tag {}", devices::tags::tag_words(doc, c)),
-        _ => "label".to_string(),
-    };
-    let label = if after.is_some() { format!("Move {what}") } else { format!("Reset {what}") };
-    let op = (before != after).then(|| Op::SetProperty { object: ObjectRef::Device(c), key: t.key.clone(), before, after: after.clone() });
-    Ok(MovePlan { op, label, after })
 }
 
 /// The JSON form of a registry value.
@@ -352,7 +256,7 @@ impl Generic for Pagetexts {
 
 /// The rows of `pagetexts` for `page`, measured with `metrics`.
 pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> PagetextsReply {
-    use crate::devices::text_place::{justify_code, text_box};
+    use crate::devices::text_place::text_box;
     use ecad_model::look::TextStyle;
     use ecad_model::objects::styles::text::Weight;
     let all = crate::devices::texts::all_texts_measured(doc, page, None, look);
@@ -380,7 +284,7 @@ pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> 
                 kind: kind.word().to_string(),
                 value: d.value.clone(),
                 at: Point(d.at),
-                justify: justify_code(d.halign, d.valign).to_string(),
+                justify: ecad_model::Justify::of(d.halign, d.valign).code(),
                 height: d.height,
                 weight: weight.to_string(),
                 shown: t.shown,
@@ -395,93 +299,6 @@ pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> 
         })
         .collect();
     PagetextsReply { texts, more: (more > 0).then_some(more) }
-}
-
-/// Moves a symbol's tag or connection point label to a page point (`to`, stored in the symbol's frame), or with
-/// `reset: true` back to its computed place.
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MovetextParams {
-    /// The symbol.
-    pub representation: RepresentationId,
-    /// Tag (default) or point_label.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<TextKind>,
-    /// The connection point whose label moves (point_label).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub connection_point: Option<ConnectionPointId>,
-    /// The page point the text moves to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Point>,
-    /// The text's justification: "RT", "LB", … (default: as it is).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub justify: Option<String>,
-    /// Back to the computed place (`to` is not read).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reset: Option<bool>,
-}
-
-/// What `movetext` answers: the text and where it is now.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-pub struct MovetextReply {
-    /// The symbol.
-    pub representation: RepresentationId,
-    /// The text's kind.
-    pub kind: TextKind,
-    /// Where it was placed (null: back at its computed place).
-    pub at: Option<Point>,
-    /// Its justification now (null: not drawn).
-    pub justify: Option<String>,
-    /// Whether anything changed.
-    pub changed: bool,
-}
-
-impl Reply for MovetextReply {}
-
-/// `movetext`: a symbol's tag or connection point label moved.
-pub enum Movetext {}
-impl Request for Movetext {
-    const ID: &'static str = "movetext";
-    type Params = MovetextParams;
-    type Reply = MovetextReply;
-}
-
-impl Generic for Movetext {
-    const TITLE: &'static str = "Move Text";
-
-    fn run(p: MovetextParams, cx: &mut Cx<'_>) -> Result<Outcome<MovetextReply>, CmdError> {
-        let rep = p.representation;
-        let kind = p.kind.unwrap_or(TextKind::Tag);
-        let connection_point = p.connection_point;
-        let to = match p.to {
-            _ if p.reset == Some(true) => None,
-            Some(p) => Some(p.0),
-            None => return Err(CmdError::refused(BAD_POINT)),
-        };
-        let justify = justify(p.justify.as_deref())?;
-        let look = cx.look;
-        let doc = cx.doc;
-        let t = move_target(doc, rep, kind, connection_point)?;
-        let current = current_text(doc, rep, &t, look).map(|x| (x.text.halign, x.text.valign));
-        let plan = plan_move(doc, rep, kind, &t, to, justify, current)?;
-        let changed = plan.op.is_some();
-        let placed = plan.after.is_some();
-        Ok(Outcome::edit_then(plan.label, plan.op.into_iter().collect(), move |doc| {
-            let now = move_target(doc, rep, kind, connection_point).ok().and_then(|t| current_text(doc, rep, &t, look));
-            MovetextReply {
-                representation: rep,
-                kind,
-                at: if placed { now.as_ref().map(|t| Point(t.text.at)) } else { None },
-                justify: now.as_ref().map(|t| crate::devices::text_place::justify_code(t.text.halign, t.text.valign).to_string()),
-                changed,
-            }
-        }))
-    }
-}
-
-/// The text `t` names as drawn now.
-fn current_text(doc: &Document, rep: RepresentationId, t: &MoveTarget, look: &dyn Look) -> Option<crate::devices::texts::PageText> {
-    crate::devices::texts::all_texts_measured(doc, t.page, None, look).into_iter().find(|x| x.text.rep == rep && x.text.of == t.of)
 }
 
 /// The level a `showtext` call set, and its page when that is the page level.
@@ -532,21 +349,4 @@ pub fn showtext_echo(doc: &Document, at: ShownAt, changed: bool, kind: TextKind,
         line = format!("{subject} is already {done} {place}.");
     }
     line
-}
-
-/// The `movetext` call that names text `of` of representation `rep`.
-pub fn movetext_call(rep: RepresentationId, of: TextOf) -> MovetextParams {
-    match of {
-        TextOf::ConnectionPoint(t) => {
-            MovetextParams { kind: Some(TextKind::PointLabel), connection_point: Some(t), ..MovetextParams::default_for(rep) }
-        }
-        _ => MovetextParams { kind: Some(TextKind::Tag), ..MovetextParams::default_for(rep) },
-    }
-}
-
-impl MovetextParams {
-    /// A call naming `rep` and nothing else.
-    fn default_for(representation: RepresentationId) -> MovetextParams {
-        MovetextParams { representation, kind: None, connection_point: None, to: None, justify: None, reset: None }
-    }
 }

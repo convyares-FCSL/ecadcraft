@@ -9,6 +9,7 @@ mod power;
 mod project_lists;
 mod protection;
 mod terminal_sides;
+mod text_places;
 mod underlay;
 mod unknown_meta;
 mod unknown_words;

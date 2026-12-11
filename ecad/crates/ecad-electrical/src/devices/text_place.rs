@@ -1,51 +1,18 @@
-//! Where a symbol's texts go: the justification codes and text boxes, a symbol's own text keys
-//! (`text.<rep>.*`), the placement of tag blocks beside their symbols, and the runs whose first
-//! symbol alone shows its tag. The texts' styles and sizes come from the look
+//! Where a symbol's texts go: text boxes, a symbol's own registry keys
+//! (`text.<rep>.*`), the anchors a tag or label is placed at, the placement of tag blocks beside their symbols,
+//! the anchors a text could move to without touching a wire or another text, and the runs whose first symbol
+//! alone shows its tag. The texts' styles and sizes come from the look
 //! ([`ecad_model::look::Look`]).
 //!
 //! This module draws nothing and stores nothing.
 
 use ecad_model::look::{Look, RunRule, TextKind};
 use ecad_model::registry::Scope;
-use ecad_model::{DeviceId, Document, PageId, RepresentationId, TextHAlign, TextVAlign};
+use ecad_model::{Compass8, DeviceId, Document, PageId, Place, RepresentationId, TextHAlign, TextVAlign};
 
 use crate::defaults::text as d;
 
-// ---------------------------------------------------------------- Justification and boxes
-
-/// A two-letter justification code (`L`/`C`/`R` then `T`/`M`/`B`; baseline counts as `B`).
-pub(crate) fn justify_code(h: TextHAlign, v: TextVAlign) -> String {
-    let a = match h {
-        TextHAlign::Center => 'C',
-        TextHAlign::Right => 'R',
-        _ => 'L',
-    };
-    let b = match v {
-        TextVAlign::Top => 'T',
-        TextVAlign::Middle => 'M',
-        TextVAlign::Bottom | TextVAlign::Baseline => 'B',
-    };
-    format!("{a}{b}")
-}
-
-/// The alignment a two-letter code names (any case); `None` for anything else.
-pub fn parse_justify(code: &str) -> Option<(TextHAlign, TextVAlign)> {
-    let c = code.trim().to_ascii_uppercase();
-    let mut it = c.chars();
-    let h = match it.next()? {
-        'L' => TextHAlign::Left,
-        'C' => TextHAlign::Center,
-        'R' => TextHAlign::Right,
-        _ => return None,
-    };
-    let v = match it.next()? {
-        'T' => TextVAlign::Top,
-        'M' => TextVAlign::Middle,
-        'B' => TextVAlign::Bottom,
-        _ => return None,
-    };
-    it.next().is_none().then_some((h, v))
-}
+// ---------------------------------------------------------------- Boxes
 
 /// The box of a one-line text of `width` and `height` at `at` with this justification.
 pub(crate) fn text_box(width: f64, height: f64, at: ecad_model::Pt, h: TextHAlign, v: TextVAlign) -> (ecad_model::Pt, ecad_model::Pt) {
@@ -182,7 +149,7 @@ impl Obstacles {
 pub(crate) struct BlockPlace {
     pub rect: TextBox,
     pub halign: TextHAlign,
-    /// Stored by Move Text.
+    /// Its place is stored on the symbol (`textplace`).
     pub moved: bool,
     /// No candidate was free: the block overlaps something.
     pub overlaps: bool,
@@ -232,23 +199,49 @@ pub fn candidates(lo: ecad_model::Pt, hi: ecad_model::Pt, vertical: bool, w: f64
     if vertical { [left_top, left_mid, right_top, above, below] } else { [above, above_left, below, left_mid, right_mid] }
 }
 
-/// A stored text place (`"x,y,J"`): the point in the symbol's own frame and the
-/// justification. `None` for anything that does not parse.
-pub(crate) fn parse_at(v: &str) -> Option<(ecad_model::Pt, TextHAlign, TextVAlign)> {
-    let mut it = v.split(',');
-    let x: f64 = it.next()?.trim().parse().ok()?;
-    let y: f64 = it.next()?.trim().parse().ok()?;
-    let (h, v) = parse_justify(it.next()?)?;
-    if it.next().is_some() || !x.is_finite() || !y.is_finite() {
-        return None;
-    }
-    Some((ecad_model::Pt::new(x, y), h, v))
+// ---------------------------------------------------------------- Anchors
+
+/// The side of the page anchor `c` of a symbol at `pl` is on: the anchor turned and mirrored with the symbol (to the
+/// nearest of the eight sides; `c` itself for a placement that maps no direction).
+pub(crate) fn page_anchor(c: Compass8, pl: &ecad_model::Placement) -> Compass8 {
+    let (dx, dy) = c.step();
+    let o = pl.apply(ecad_model::Pt::new(0.0, 0.0));
+    let q = pl.apply(ecad_model::Pt::new(f64::from(dx), f64::from(dy)));
+    Compass8::nearest(q.x - o.x, q.y - o.y).unwrap_or(c)
 }
 
-/// The stored form of a text place.
-pub fn at_text(p: ecad_model::Pt, h: TextHAlign, v: TextVAlign) -> String {
-    let r = |x: f64| (x * 1e6).round() / 1e6;
-    format!("{},{},{}", r(p.x), r(p.y), justify_code(h, v))
+/// The alignment point and justification of a text beside the box `(lo, hi)` on page side `c`, `gap` away from it:
+/// on that side's edge or corner, justified away from the box. A point's label takes a box of no size at the point.
+pub(crate) fn beside(lo: ecad_model::Pt, hi: ecad_model::Pt, c: Compass8, gap: f64) -> (ecad_model::Pt, TextHAlign, TextVAlign) {
+    let (dx, dy) = c.step();
+    let x = match dx {
+        1 => hi.x + gap,
+        -1 => lo.x - gap,
+        _ => (lo.x + hi.x) / 2.0,
+    };
+    let y = match dy {
+        1 => hi.y + gap,
+        -1 => lo.y - gap,
+        _ => (lo.y + hi.y) / 2.0,
+    };
+    let (h, v) = c.justify().align();
+    (ecad_model::Pt::new(x, y), h, v)
+}
+
+/// Where a text with place `place` of a symbol at `pl` goes on the page: its alignment point and justification.
+/// An anchor is beside the box `(lo, hi)` (the symbol's, or a point's), `gap` away; a point is in the symbol's frame.
+/// `None` when the point is not finite on the page.
+pub(crate) fn placed(
+    place: Place, pl: &ecad_model::Placement, lo: ecad_model::Pt, hi: ecad_model::Pt, gap: f64,
+) -> Option<(ecad_model::Pt, TextHAlign, TextVAlign)> {
+    let (at, h, v) = match place {
+        Place::Anchor(c) => beside(lo, hi, page_anchor(c, pl), gap),
+        Place::At { at, justify } => {
+            let (h, v) = justify.align();
+            (pl.apply(at), h, v)
+        }
+    };
+    at.is_finite().then_some((at, h, v))
 }
 
 /// A page point in a placement's local frame (the inverse of `Placement::apply`).
@@ -276,6 +269,10 @@ pub struct Block {
     pub placement: ecad_model::Placement,
     pub w: f64,
     pub h: f64,
+    /// Its place: stored on the symbol, else its starter's default anchor; `None` for the automatic placement.
+    pub place: Option<Place>,
+    /// Whether the place is stored on the symbol.
+    pub stored: bool,
 }
 
 /// The obstacles of `page` that never move: symbol boxes, conductor routes inflated
@@ -319,7 +316,8 @@ fn page_obstacles(doc: &Document, page: PageId, fixed: &[TextBox]) -> Obstacles 
     obs
 }
 
-/// Place every tag block of `page`: moved blocks at their stored places, then
+/// Place every tag block of `page`: blocks with a place (stored on the symbol, else its starter's default anchor)
+/// there, then
 /// the others in reading order, each at its first free candidate (else the one with the least
 /// overlap), never crossing the frame's inside edge when a candidate inside it exists. Each placed
 /// block becomes an obstacle. Deterministic: the result does not depend on op order.
@@ -335,22 +333,18 @@ pub(crate) fn place_blocks(
     let gap_factor = ecad_model::registry::resolve(doc, &d::TAG_GAP, Scope::project()).number();
     let tag_height = look.text_style(doc, TextKind::Tag).height;
     let mut free: Vec<&Block> = Vec::new();
-    // Moved blocks first.
+    // Blocks with a place first: stored, else their starter's default anchor.
     for b in blocks {
-        let stored = doc
-            .devices()
-            .get(&b.component)
-            .and_then(|c| c.properties.get(&format!("{}tag.at", symbol_prefix(b.rep))))
-            .and_then(|v| parse_at(v))
-            .and_then(|(p, h, v)| {
-                let at = b.placement.apply(p);
-                at.is_finite().then(|| (block_rect(at, b.w, b.h, h, v), h))
-            })
+        let fixed = b
+            .place
+            .and_then(|place| placed(place, &b.placement, b.lo, b.hi, gap_factor * tag_height))
+            .map(|(at, h, v)| (block_rect(at, b.w, b.h, h, v), h))
             .filter(|(r, _)| finite_box(r));
-        match stored {
+        match fixed {
             Some((rect, halign)) => {
+                let overlaps = !b.stored && obs.overlap(&rect) > 0.0;
                 obs.add(rect);
-                out.insert(b.rep, BlockPlace { rect, halign, moved: true, overlaps: false });
+                out.insert(b.rep, BlockPlace { rect, halign, moved: b.stored, overlaps });
             }
             None => free.push(b),
         }
@@ -386,6 +380,114 @@ pub(crate) fn place_blocks(
         out.insert(b.rep, BlockPlace { rect, halign, moved: false, overlaps: search && area > 0.0 });
     }
     out
+}
+
+// ---------------------------------------------------------------- Free anchors
+
+/// Whether the segment `a`–`b` passes through the inside of the box `(lo, hi)` (touching its edge does not count).
+fn segment_crosses(a: ecad_model::Pt, b: ecad_model::Pt, lo: ecad_model::Pt, hi: ecad_model::Pt) -> bool {
+    // Clip the segment's parameter range to the box's open slab on each axis.
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (p, d, min, max) in [(a.x, b.x - a.x, lo.x, hi.x), (a.y, b.y - a.y, lo.y, hi.y)] {
+        if d == 0.0 {
+            if p <= min || p >= max {
+                return false;
+            }
+            continue;
+        }
+        let (u, v) = ((min - p) / d, (max - p) / d);
+        let (u, v) = if u < v { (u, v) } else { (v, u) };
+        t0 = t0.max(u);
+        t1 = t1.min(v);
+        if t0 >= t1 {
+            return false;
+        }
+    }
+    t0 < t1
+}
+
+/// The wire segments drawn on `page`.
+fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
+    let mut out = Vec::new();
+    for (_, r) in doc.representations_on(page) {
+        if !matches!(r.subject, ecad_model::Subject::Route(_)) {
+            continue;
+        }
+        for item in r.items.iter().filter_map(|i| doc.items().get(i)) {
+            let pts: &[ecad_model::Pt] = match &item.kind {
+                ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b }) => {
+                    out.push((*a, *b));
+                    continue;
+                }
+                ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, .. }) => vertices,
+                _ => continue,
+            };
+            out.extend(pts.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))));
+        }
+    }
+    out
+}
+
+/// The anchors where text `kind` of symbol `rep` (its tag block, or the label of its point keyed `key`) could go
+/// without its box overlapping a wire segment or another shown text on its page (a tag, a label, a wire label): the anchors `textplace` stores (in
+/// the symbol's own frame), in compass order. Empty when the symbol, or that text of it, is not on a page.
+///
+/// # Example
+/// The overlap check offers "move tag to `ne`" from the first of them.
+pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, m: &dyn Look) -> Vec<Compass8> {
+    use crate::devices::texts::{PageText, TextOf};
+    use ecad_model::Word;
+    let Some(r) = doc.representations().get(&rep) else { return Vec::new() };
+    let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };
+    let Some((lo, hi)) = crate::devices::texts::placed_box(def, &pl) else { return Vec::new() };
+    let all = crate::devices::texts::all_texts_measured(doc, r.page, None, m);
+    let measure = |t: &PageText| {
+        let d = &t.text;
+        let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
+        text_box(w, d.height, d.at, d.halign, d.valign)
+    };
+    // The texts that move together: a tag block's lines, or the one label.
+    let point = |t: &ecad_model::ConnectionPointId| crate::devices::texts::point_key(doc, *t);
+    let moving = |t: &PageText| {
+        t.text.rep == rep
+            && match (kind, t.text.of) {
+                (TextKind::Tag, TextOf::Tag) => true,
+                (TextKind::Tag, TextOf::Description | TextOf::PartNumber) => def.texts.is_empty(),
+                (TextKind::PointLabel, TextOf::ConnectionPoint(p)) => point(&p).as_ref() == key,
+                _ => false,
+            }
+    };
+    let mine: Vec<&PageText> = all.iter().filter(|t| moving(t)).collect();
+    let Some(first) = mine.first() else { return Vec::new() };
+    let shown: Vec<TextBox> = mine.iter().filter(|t| t.shown).map(|t| measure(t)).collect();
+    let boxes = if shown.is_empty() { vec![measure(first)] } else { shown };
+    let (w, h) = boxes.iter().fold((0.0_f64, 0.0_f64), |(w, h), b| (w.max(b.1.x - b.0.x), h + (b.1.y - b.0.y)));
+    // What it is placed beside, and how far away.
+    let (around, gap) = match first.text.of {
+        TextOf::ConnectionPoint(t) => {
+            let at = ecad_model::connectivity::derive::connection_point_positions(doc, r.page)
+                .into_iter()
+                .find(|(x, rid, _)| *x == t && *rid == rep)
+                .map_or(first.text.at, |(_, _, p)| p);
+            (crate::devices::texts::label_anchor_box(doc, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
+        }
+        _ => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
+    };
+    let mut others: Vec<TextBox> = all.iter().filter(|t| t.shown && !moving(t)).map(measure).collect();
+    let draws = crate::styles::wire::WireDraws::new(doc);
+    others.extend(
+        crate::wires::labels::labels_measured(doc, r.page, &std::collections::BTreeSet::new(), m, &draws).iter().map(crate::wires::labels::label_box),
+    );
+    let wires = wire_segments(doc, r.page);
+    Compass8::ALL
+        .iter()
+        .copied()
+        .filter(|c| {
+            let Some((at, ha, va)) = placed(Place::Anchor(*c), &pl, around.0, around.1, gap) else { return false };
+            let b = block_rect(at, w, h, ha, va);
+            finite_box(&b) && !others.iter().any(|o| overlap_area(&b, o) > 0.0) && !wires.iter().any(|(p, q)| segment_crosses(*p, *q, b.0, b.1))
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------- Runs

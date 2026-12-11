@@ -76,7 +76,15 @@ fn terminal_block_symbol(
     }
     ops.push(Op::LinkRepresentation {
         id: rep,
-        rep: Representation { subject: Subject::Device(strip), page, form: Form::Symbol, role, items: vec![item], connection_points: cps },
+        rep: Representation {
+            texts: Default::default(),
+            subject: Subject::Device(strip),
+            page,
+            form: Form::Symbol,
+            role,
+            items: vec![item],
+            connection_points: cps,
+        },
     });
     t
 }
@@ -259,6 +267,7 @@ pub fn level_symbol(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(strip),
             page,
             form: Form::Symbol,

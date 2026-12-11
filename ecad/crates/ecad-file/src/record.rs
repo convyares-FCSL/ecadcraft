@@ -39,7 +39,10 @@ use crate::records;
 /// - 7: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
 ///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts).
 /// - 8: a terminal's connection point on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
-pub const SCHEMA_VERSION: u64 = 8;
+/// - 9: a symbol representation's `texts`: its tag's and its connection point labels' places, the labels by point key
+///   (`{"tag": {"place": {"anchor": "n"}}, "labels": {"A1": {"place": {"at": {"x": 1, "y": 2}, "justify": "lt"}}}}`), with
+///   `shown: false` for a hidden one.
+pub const SCHEMA_VERSION: u64 = 9;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

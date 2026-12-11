@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `8` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 7, this build 8)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 7, this build 8); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
+| Record version | `meta.schema_version` | `9` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 8, this build 9)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 8, this build 9); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
@@ -36,6 +36,7 @@ far:
 | 6 | A cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end. |
 | 7 | Two protection kinds: `motor_breaker` (a current setting range `{low, high}` in amperes, a breaking capacity, auxiliary contacts) and `overload` (a current setting range, a trip class `class10`, `class20` or `class30`, auxiliary contacts). |
 | 8 | A terminal's connection point on one side of its circle: the point key `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. |
+| 9 | A symbol representation's `texts`: where its tag and its connection point labels go and which are hidden, `{"tag": {"place": …, "shown": false}, "labels": {"<point key>": {…}}}`. A `place` is `{"anchor": "n"}` (one of `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`: a side of the symbol, or of the point for a label, before the symbol is turned) or `{"at": {"x": …, "y": …}, "justify": "lt"}` (a point in the symbol's own frame; `lt`, `ct`, `rt`, `lm`, `cm`, `rm`, `lb`, `cb`, `rb`). A label is keyed by its point's key in the symbol definition (`A1`, `.edge.n`). `place` is left out for the default place, `shown` while true, and `texts` while empty; a place on a representation that is not a symbol, or at a point that is not finite, is refused. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head

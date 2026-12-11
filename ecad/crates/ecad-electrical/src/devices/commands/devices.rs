@@ -228,6 +228,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
         Op::LinkRepresentation {
             id: representation,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Device(component),
                 page,
                 form: Form::Drawn,

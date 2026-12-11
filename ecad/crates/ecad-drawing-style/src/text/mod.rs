@@ -383,6 +383,7 @@ mod tests {
             parts.representations.insert(
                 rep,
                 Representation {
+                    texts: Default::default(),
                     subject: ecad_model::Subject::Device(comp),
                     page,
                     form: ecad_model::Form::Symbol,

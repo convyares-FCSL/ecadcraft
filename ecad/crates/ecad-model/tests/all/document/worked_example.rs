@@ -43,6 +43,7 @@ fn worked_example_replays_and_undoes() {
     // 2. Convert to component, add terminals.
     let (c1, r1) = (ids.fresh(), ids.fresh());
     let rep1 = Representation {
+        texts: Default::default(),
         subject: Subject::Device(c1),
         page: p1,
         form: Form::Drawn,
@@ -96,6 +97,7 @@ fn worked_example_replays_and_undoes() {
     ops.push(Op::LinkRepresentation {
         id: r2,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(c2),
             page: p1,
             form: Form::Drawn,
@@ -120,6 +122,7 @@ fn worked_example_replays_and_undoes() {
             Op::LinkRepresentation {
                 id: r,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Route(rt),
                     page: p1,
                     form: Form::Drawn,

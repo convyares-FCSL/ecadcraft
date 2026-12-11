@@ -82,7 +82,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<default::Defaults>(),
     Entry::of::<ecad_drawing_style::text::commands::Textstyle>(),
     Entry::of::<text::Pagetexts>(),
-    Entry::of::<text::Movetext>().interactive(crate::styles::interact::movetext),
+    Entry::of::<ecad_electrical::styles::commands::text_places::Textplace>().interactive(crate::styles::interact::textplace),
     Entry::of::<designation::Designations>(),
     Entry::of::<designation::Designationadd>(),
     Entry::of::<designation::Designationedit>(),

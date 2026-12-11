@@ -208,3 +208,19 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
     }
     out
 }
+
+/// Where a starter's tag and its connection point labels go when a symbol stores no place of its own: an anchor
+/// around the symbol (the tag) and around each point (a label), in the symbol's own frame. `None` keeps the automatic
+/// placement: a tag block takes the first free place beside its symbol, a label sits beside its point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DefaultPlaces {
+    pub tag: Option<ecad_model::Compass8>,
+    pub label: Option<ecad_model::Compass8>,
+}
+
+/// The default places of `s`'s texts: a terminal block's tag above it and its label to its right; every other
+/// starter places its texts automatically.
+pub fn default_places(s: &Starter) -> DefaultPlaces {
+    use ecad_model::Compass8;
+    if matches!(s.kind, Kind::TerminalBlock) { DefaultPlaces { tag: Some(Compass8::N), label: Some(Compass8::E) } } else { DefaultPlaces::default() }
+}

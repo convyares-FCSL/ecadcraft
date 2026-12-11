@@ -861,7 +861,15 @@ fn copy_batch(
         }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
-            rep: Representation { subject: Subject::Device(new_comp), page: cx.page, form: r.form, role: r.role, items, connection_points: cps },
+            rep: Representation {
+                texts: r.texts.clone(),
+                subject: Subject::Device(new_comp),
+                page: cx.page,
+                form: r.form,
+                role: r.role,
+                items,
+                connection_points: cps,
+            },
         });
         counts[3] += 1;
     }
@@ -908,6 +916,7 @@ fn copy_batch(
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,

@@ -128,6 +128,7 @@ impl Client {
                     ops.push(Op::LinkRepresentation {
                         id: rep,
                         rep: Representation {
+                            texts: Default::default(),
                             subject: Subject::Device(device),
                             page,
                             form: Form::Drawn,

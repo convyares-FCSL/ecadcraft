@@ -1,4 +1,4 @@
-//! MCP contract: `textstyle` and
+//! MCP contract: `textstyle`, `textplace` and
 //! `defaults` through `execute`: each write records one transaction by `Author::Agent(<client>)`;
 //! the reads answer with writes off and record nothing; the
 //! property commands refuse `text.` keys.
@@ -112,7 +112,7 @@ fn the_property_commands_refuse_text_keys() {
         ("setprop", json!({"device": comp, "key": "TEXT.tag.show", "value": "off"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": p}));
-        assert!(m.contains("is set with Text styles (textstyle, showtext, movetext)."), "{cmd}: {m}");
+        assert!(m.contains("is set with Text styles (textstyle, showtext, textplace)."), "{cmd}: {m}");
     }
     assert_eq!(c.log().len(), n);
 }
@@ -208,19 +208,64 @@ fn text_with_justify_is_one_transaction_by_the_agent_and_refused_with_writes_off
     r.refused("execute", json!({"command": "text", "params": {"at": [100, 100], "text": "X", "height": 2.5, "justify": "MC"}}));
 }
 
+/// `textplace` through `execute`: an anchor, a point, a hide and a reset each record one `ModifyRepresentation` of
+/// the symbol by the agent, holding the place in the symbol's `texts`; with writes off it is refused and records
+/// nothing.
 #[test]
-fn movetext_and_its_reset_are_one_transaction_each_and_refused_with_writes_off() {
+fn textplace_records_one_representation_change_by_the_agent_and_is_refused_with_writes_off() {
+    use ecad_model::{Compass8, Justify, Place, PointKey, TextPlace};
     let mut c = writer(SEED);
     let v = c.exec("place", json!({"symbol": "no", "at": [100, 150]}));
-    let comp = v["device"].as_str().unwrap().to_string();
-    let rep = c
-        .doc()
-        .representations()
-        .iter()
-        .find(|(_, r)| matches!(r.subject, ecad_model::Subject::Device(x) if x.hex() == comp))
-        .map(|(id, _)| id.hex())
-        .unwrap();
-    let r = one_by_agent(&mut c, "movetext", json!({"representation": rep, "kind": "tag", "to": [130, 170]}));
-    assert_eq!(r["changed"], json!(true));
-    one_by_agent(&mut c, "movetext", json!({"representation": rep, "kind": "tag", "reset": true}));
+    let rep: ecad_model::RepresentationId = serde_json::from_value(v["representation"].clone()).unwrap();
+    let last_texts = |c: &mut Client| match c.log().last().unwrap().ops.as_slice() {
+        [Op::ModifyRepresentation { id, after, .. }] if *id == rep => after.texts.clone(),
+        other => panic!("one ModifyRepresentation of the symbol, not {other:?}"),
+    };
+
+    let r = one_by_agent(&mut c, "textplace", json!({"representation": rep, "kind": "tag", "anchor": "ne"}));
+    assert_eq!((r["changed"].as_bool(), r["anchor"].as_str(), r["stored"].as_bool()), (Some(true), Some("ne"), Some(true)), "{r}");
+    assert_eq!(c.log().last().unwrap().label, "Place tag -K01");
+    assert_eq!(last_texts(&mut c).tag, Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true }));
+
+    // A page point is kept in the symbol's own frame, with its justification.
+    one_by_agent(&mut c, "textplace", json!({"representation": rep, "at": [130, 170], "justify": "lb"}));
+    let at = Place::At { at: ecad_model::Pt::new(30.0, 20.0), justify: Justify::LeftBottom };
+    assert_eq!(last_texts(&mut c).tag.and_then(|t| t.place), Some(at));
+
+    // A label by its connection point, hidden; it stays listed by pagetexts.
+    let point: ecad_model::ConnectionPointId = serde_json::from_value(v["connection_points"][0]["connection_point"].clone()).unwrap();
+    let key = c.doc().connection_points()[&point].key.clone().unwrap();
+    one_by_agent(&mut c, "textplace", json!({"representation": rep, "kind": "point_label", "connection_point": point, "shown": false}));
+    assert_eq!(last_texts(&mut c).label(&key).copied(), Some(TextPlace { place: None, shown: false }));
+    assert!(matches!(key, PointKey::Def(_)), "{key:?}");
+    let listed = c.exec("pagetexts", json!({}));
+    let row = listed["texts"].as_array().unwrap().iter().find(|t| t["connection_point"] == json!(point)).cloned().unwrap();
+    assert_eq!(row["shown"], json!(false), "{row}");
+
+    // Reset puts the tag back at its default place; the label stays hidden.
+    let r = one_by_agent(&mut c, "textplace", json!({"representation": rep, "reset": true}));
+    assert_eq!((r["stored"].as_bool(), r["anchor"].as_str()), (Some(false), None), "{r}");
+    assert_eq!(last_texts(&mut c).tag, None);
+    // The same again changes nothing and records nothing.
+    let n = c.log().len();
+    let r = c.exec("textplace", json!({"representation": rep, "reset": true}));
+    assert_eq!((r["changed"].as_bool(), c.log().len()), (Some(false), n));
+    // Refusals record nothing.
+    for (p, says) in [
+        (json!({"representation": rep, "anchor": "n", "at": [1, 2]}), "Give an anchor or a point (at), not both."),
+        (json!({"representation": rep, "justify": "lt"}), "justify goes with at."),
+        (json!({"representation": rep}), "Give an anchor, a point (at), shown or reset."),
+        (json!({"representation": rep, "kind": "point_label", "anchor": "e"}), "point_label needs the connection point."),
+        (json!({"representation": rep, "anchor": "up"}), "`anchor` must be one of \"n\", \"ne\""),
+    ] {
+        let m = c.refused("execute", json!({"command": "textplace", "params": p}));
+        assert!(m.contains(says), "{p}: {m}");
+    }
+    assert_eq!(c.log().len(), n);
+
+    let mut r = reader();
+    let log = r.log();
+    let m = r.refused("execute", json!({"command": "textplace", "params": {"representation": rep, "anchor": "n"}}));
+    assert_eq!(m, ecad_engine::agent::policy::WRITES_OFF);
+    assert_eq!(r.log(), log, "nothing recorded with writes off");
 }

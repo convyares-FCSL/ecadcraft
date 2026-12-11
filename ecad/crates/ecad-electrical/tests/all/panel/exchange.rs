@@ -76,6 +76,7 @@ fn project() -> Document {
         p.devices.insert(F01, device("-F01", Datasheet::default(), None));
         p.devices.insert(FAN, device("-E01", Datasheet { mounting: Some(Mounting::Elsewhere), ..Datasheet::default() }, None));
         let footprint = |d, face, at, rail| Representation {
+            texts: Default::default(),
             subject: Subject::Device(d),
             page: PAGE,
             form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),

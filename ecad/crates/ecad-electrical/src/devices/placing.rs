@@ -167,6 +167,7 @@ pub fn plan_place(
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -227,6 +228,7 @@ pub fn plan_place(
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,

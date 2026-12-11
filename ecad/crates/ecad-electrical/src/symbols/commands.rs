@@ -1162,6 +1162,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     ops.push(Op::LinkRepresentation {
         id: new_rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(c),
             page: rep.page,
             form: Form::Symbol,
@@ -1241,6 +1242,7 @@ pub fn plan_place(
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -1300,6 +1302,7 @@ pub fn plan_place(
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,

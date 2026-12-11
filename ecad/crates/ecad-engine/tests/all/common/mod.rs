@@ -385,6 +385,7 @@ impl H {
             ops.push(Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(device),
                     page,
                     form: Form::Drawn,
@@ -429,6 +430,7 @@ impl H {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Cable(cable),
                     page,
                     form: Form::Drawn,
@@ -526,6 +528,7 @@ pub(crate) fn wired_lines(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,
@@ -572,6 +575,7 @@ pub(crate) fn loose_lines(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,

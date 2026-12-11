@@ -133,13 +133,22 @@ derived text on the page, hidden ones too.
 ## Where texts sit, and moving them
 
 Tags (with any shown description and part number) are placed beside their symbol where they cross
-no wire, symbol or other text. **Move text** (search, or the text wheel's **Move text**): pick a tag
+no wire, symbol or other text. A terminal block's tag sits above it and its label to its right; its four sides
+show the label once. **Move text** (search, or the text wheel's **Move text**): pick a tag
 or label, then where it goes (**Justify** first to give its alignment, such as `LT`). The text then
-follows its symbol. Start Move text again and choose **Reset** to put it back to automatic. Free
+follows its symbol. Start Move text again and choose **Reset** to put it back to its default place. Free
 text is moved with MOVE; texts ECAD derives cannot be edited on their own.
 
-Typed: `movetext {"representation":"<id>","kind":"tag","to":[130,170],"justify":"LT"}`;
-`"reset":true` instead of `to` puts it back.
+A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
+point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
+and mirrors with the symbol: a tag on `e` of a contact sits above it once the contact is turned 90° counter-clockwise.
+The text itself always reads upright. A text can also be **hidden** on its own symbol: it is not drawn or printed,
+and reports, the wire list, search and `pagetexts` still list it.
+
+Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
+`{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
+`{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types
 
