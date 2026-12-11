@@ -19,7 +19,6 @@ fn description(d: &ecad_model::Document, tag: &str) -> Option<String> {
 /// Draw, -Q01 selected by a click, a triple-click in Description, typed text, then a click on -G01 on the
 /// canvas: -Q01's description is the typed text and -G01's is unchanged.
 #[test]
-#[ignore = "known fault: an edit is lost when another object is clicked"]
 fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     let (mut h, dir, _) = demo("m4");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [100, 170]})).unwrap();

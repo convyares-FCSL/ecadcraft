@@ -122,6 +122,12 @@ impl App {
                 if sh.view != view {
                     sh.errors.clear();
                 }
+                // Text typed into a field of an object no longer shown (the selection moved before the field
+                // committed) is written to the object it was typed for, never dropped.
+                if let Some((t, k, v)) = sh.typing.take_if(|(t, _, _)| !view.sections.iter().any(|s| s.target.as_ref() == Some(t))) {
+                    let value = if v.trim().is_empty() { None } else { Some(v) };
+                    sh.edits.push((t, k, value));
+                }
                 sh.view = view;
                 sh.writable = writable;
             }

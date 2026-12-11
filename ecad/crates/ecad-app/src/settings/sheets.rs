@@ -988,6 +988,9 @@ pub struct PropsShared {
     pub writable: bool,
     /// Edits: target, key, value (`None`: clear).
     pub edits: Vec<(Target, String, Option<String>)>,
+    /// Text typed into a field and not committed yet: its target, key and text. When the selection moves to
+    /// another object before the field commits, it is committed to the object it was typed for.
+    pub typing: Option<(Target, String, String)>,
     /// Buttons pressed.
     pub buttons: Vec<ecad_electrical::properties::Button>,
     /// A refusal per row key, shown under the field.

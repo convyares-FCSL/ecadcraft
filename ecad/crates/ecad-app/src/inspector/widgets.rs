@@ -130,17 +130,19 @@ pub(crate) fn field_box(ui: &mut egui::Ui, w: f32) -> Rect {
 }
 
 /// A text entry (`ecad_widgets::control::TextEntry`) with an optional grey `hint` at its right
-/// (`auto`, `from page`); `invalid` marks it (the caller shows the message under the row).
-/// Returns the edit's response.
-pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint: &str, name: &str, invalid: bool) -> Response {
-    ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show(ui)
+/// (`auto`, `from page`); `id` keys it to the object it edits, so another object's field is another field;
+/// `invalid` marks it (the caller shows the message under the row). Returns the edit's response.
+pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, (placeholder, hint, name): (&str, &str, &str), id: egui::Id, invalid: bool) -> Response {
+    ecad_widgets::control::TextEntry::new(buf, name).id(id).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show(ui)
 }
 
 /// [`input`] that is also one of a list: the chevron inside the box at its right, named `choose`.
 /// Returns the editor's response and the chevron's.
-pub(crate) fn input_choice(ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str), invalid: bool, choose: &str) -> (Response, Response) {
+pub(crate) fn input_choice(
+    ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str), id: egui::Id, invalid: bool, choose: &str,
+) -> (Response, Response) {
     let (placeholder, hint, name) = field;
-    ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show_choice(ui, choose)
+    ecad_widgets::control::TextEntry::new(buf, name).id(id).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show_choice(ui, choose)
 }
 
 /// A segmented control as wide as the row (`ecad_widgets::prim::Segmented`). `enabled` false shows it

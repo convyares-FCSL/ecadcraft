@@ -30,25 +30,33 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         return;
     }
     let mut commit: Option<String> = None;
+    let (mut typing, mut typed_here, mut ended) = (None, false, false);
     w::row(ui, label, |ui| {
-        let id = ui.make_persistent_id(&name);
+        // Keyed to the object it edits: a field of another object is another field, never this one's typing.
+        let id = ui.make_persistent_id((&name, format!("{target:?}")));
         let shown = if row.varies || row.inherited { String::new() } else { row.value.clone() };
         let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
         let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
         let menu = !row.choices.is_empty();
         // One of a list as well as typed: the chevron sits inside the box, at its right.
         let (r, chevron) = if menu {
-            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, &name), error.is_some(), tr!("inspector.fields.choose"));
+            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, &name), id.with("entry"), error.is_some(), tr!("inspector.fields.choose"));
             (r, Some(c))
         } else {
-            (w::input(ui, &mut buf, placeholder, hint, &name, error.is_some()), None)
+            (w::input(ui, &mut buf, (placeholder, hint, &name), id.with("entry"), error.is_some()), None)
         };
         if r.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+            // Kept with its object, so a selection that moves away before the field commits still writes it.
+            if let Some(tg) = target {
+                typing = (buf != shown).then(|| (tg.clone(), row.key.clone(), buf.clone()));
+                typed_here = true;
+            }
         } else {
             ui.data_mut(|d| d.remove::<String>(id));
         }
         if r.lost_focus() {
+            ended = true;
             // The Esc that ended the edit is the field's: taken, so the command line does not cancel a running tool too.
             if crate::shell::keys::take_escape(ui.ctx()) {
                 ui.data_mut(|d| d.remove::<String>(id));
@@ -79,6 +87,11 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
                 commit = Some(code.clone());
             }
         });
+    }
+    if typed_here {
+        sh.typing = typing;
+    } else if ended && sh.typing.as_ref().is_some_and(|(t, k, _)| Some(t) == target.as_ref() && *k == row.key) {
+        sh.typing = None;
     }
     if let (Some(v), Some(tg)) = (commit, target) {
         let value = if v.trim().is_empty() { None } else { Some(v) };
