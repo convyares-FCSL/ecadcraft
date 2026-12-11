@@ -385,7 +385,7 @@ fn continuation_sheets_are_numbered_in_sequence() {
         assert!(texts.contains(w), "{w} printed: {texts:?}");
     }
     assert!(texts.iter().filter(|t| *t == "401").count() >= 2, "401 is sheet 2's Page and sheet 1's Next: {texts:?}");
-    assert!(texts.iter().any(|t| t.ends_with(&format!("(2/{n})"))), "the (2/n) title stays: {texts:?}");
+    assert!(!texts.iter().any(|t| t.ends_with(&format!("/{n})"))), "no sheet count in the title: {texts:?}");
     // Contents: a line per page of the book, each of the plan's sheets by its own number.
     let contents: PageId = id(&h.run("newpage", json!({"generated": "contents"})).unwrap(), "page");
     let lines = gen_texts(&h.doc(), contents);

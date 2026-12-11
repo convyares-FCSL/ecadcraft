@@ -111,7 +111,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   shows its break mark and rating. Jumper bars run in lanes with a dot on each level they join; accessories
   are columns of their own; markers are small boxes on top. Each cable has a bar under its cores and a
   box with its tag, type and maker. Long strips run onto further sheets, never splitting a position;
-  each sheet is titled `Terminal strips: -X01 <description> (2/3)`.
+  each sheet is a page of the book with its own number, titled `Terminal strips: -X01 <description>`.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes

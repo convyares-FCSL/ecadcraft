@@ -11,8 +11,8 @@
 //!   at a time, at the origin, and draws only that one; Print Book and PDF lay every sheet side
 //!   by side, sheet *i* at x = *i* × (paper width + [`SHEET_GAP`]), and cut them apart. A point in
 //!   that side-by-side layout (a go-to into a later sheet) is on sheet [`sheet_at`].
-//! - Each sheet has the page's frame and title block: the page title gets ` (2/3)`, Next shows the
-//!   same number on all but the last sheet, and Total counts sheets in the whole book.
+//! - Each sheet is a page of the book: the page's frame and title block, the page's title (no sheet count), its own
+//!   number, Next the following sheet's on all but the last sheet, and Total counting the pages of the whole book.
 //! - Content lies on the reserved, locked layer [`LAYER`]; it is mapped like the frame, so
 //!   selecting it selects nothing and editing it is refused.
 //!
