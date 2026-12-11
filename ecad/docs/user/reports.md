@@ -119,7 +119,8 @@ history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
   page, or add one after it with +.`
-- A long report runs onto further sheets of the same page. The page is numbered and counted once;
+- A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
+  its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
   its later sheets take the next numbers (`400`, `401`), and a number that another page's sheet
   holds is refused.
 - **One sheet at a time.** While a report page is shown, the Book lists its sheets under it

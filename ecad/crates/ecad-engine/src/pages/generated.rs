@@ -122,7 +122,7 @@ fn content(
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
         if kind == GenKind::IoList {
-            crate::plc::draw::sheets::io_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
+            crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i);
         } else {
             crate::plc::draw::sheets::rack_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
         }

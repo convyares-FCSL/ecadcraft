@@ -357,13 +357,16 @@ fn every_built_in_lives_in_exactly_one_place() {
     assert_eq!(b.sheet, ecad_model::SheetSpec::default());
 }
 
-/// Rows per sheet are computed from the row and header heights: 44 on A3, as before.
+/// Rows per sheet are computed from the page's frame and the row and header heights: 44 on an A3 page with the
+/// built-in frame and title block.
 #[test]
-fn rows_per_sheet_are_computed_and_unchanged() {
+fn rows_per_sheet_are_computed_from_the_frame() {
     use {
         ecad_electrical::pages::generated::header_mm, ecad_electrical::pages::generated::row_mm, ecad_electrical::pages::generated::rows_per_sheet,
     };
-    assert_eq!((row_mm(), header_mm(), rows_per_sheet()), (5.0, 7.0, 44));
+    let mut h = H::new(0x0D_A7A5);
+    let page = h.first_page();
+    assert_eq!((row_mm(), header_mm(), rows_per_sheet(&h.doc(), page)), (5.0, 7.0, 44));
 }
 
 /// A chosen setting is kept through a save and an open, even when it equals the built-in;

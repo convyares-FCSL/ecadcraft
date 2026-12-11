@@ -64,3 +64,31 @@ fn a_sheet_number_prints_that_sheet_of_the_demo_report() {
     assert_eq!(v.files[0].page, "401");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A taller title block (the project's frame) leaves fewer rows on a sheet of the demo's terminal plan: the rows move
+/// to more sheets instead
+/// of being cut off at the block.
+#[test]
+fn a_tall_title_block_moves_the_demo_reports_rows_to_more_sheets() {
+    use serde_json::json;
+    let (mut h, dir, _) = demo("tall");
+    let (page, sheets) = long_plan(&mut h);
+    let rows = ecad_electrical::pages::generated::rows_per_sheet(&doc(&mut h), page);
+    let run = |h: &mut H, cmd: &str, p: serde_json::Value| {
+        let r = h.state_mut().cad.session.execute(cmd, &p).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        h.run_steps(2);
+        r
+    };
+    let id = run(&mut h, "titleblock", json!({"new": {"from": "sheet", "sheet": "A3", "name": "Tall"}}))["id"].clone();
+    let mut body = run(&mut h, "titleblock", json!({"id": id}))["body"].clone();
+    let height = body["size"][1].as_f64().expect("the block's height");
+    body["size"][1] = json!(height * 2.5);
+    run(&mut h, "titleblock", json!({"id": id, "body": body}));
+    run(&mut h, "setdefault", json!({"key": "print.frame.style", "level": "project", "value": id}));
+    h.run_steps(4);
+    let fewer = ecad_electrical::pages::generated::rows_per_sheet(&doc(&mut h), page);
+    assert!(fewer < rows, "a sheet under the tall block holds fewer rows ({fewer}, was {rows})");
+    let now = h.state().panel.sheets().numbers.len();
+    assert!(now > sheets, "the rows moved to more sheets ({now}, was {sheets})");
+    let _ = std::fs::remove_dir_all(&dir);
+}
