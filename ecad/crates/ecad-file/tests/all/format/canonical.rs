@@ -137,7 +137,7 @@ fn record_and_definition_hashes_are_pinned() {
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B.
-        ("head", "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05"),
+        ("head", "0591d8a688412ffc81db0630885a246e22f96be42f7225eb33c613833149e300"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -173,6 +173,11 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 6,
         records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
         snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
+    },
+    Pin {
+        version: 7,
+        records: "0591d8a688412ffc81db0630885a246e22f96be42f7225eb33c613833149e300",
+        snapshot: Some("2b6dc13d4ab489cbd36ff36c75a114c1eb964d09ae41c72f1b6a1f7d396231e4"),
     },
 ];
 

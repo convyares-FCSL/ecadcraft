@@ -406,7 +406,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
     };
     let s = &d.datasheet;
-    let size = s.size.map(|z| format!("{}x{}x{}", n(z.width.0), n(z.height.0), n(z.depth.0))).unwrap_or_default();
+    let size = s.size.map(|z| z.typed()).unwrap_or_default();
     let cut = s
         .cut_out
         .map(|c| match c {

@@ -88,7 +88,12 @@ fn project() -> Document {
         p.panel_items.insert(DIM, item(Face::Door, dim));
         let dev = |size: Option<Size3>, mounting, cut_out| Device {
             location: ecad_model::document::book::Place::manual(Some(LOC)),
-            datasheet: Box::new(Datasheet { size, mounting: Some(mounting), cut_out, ..Datasheet::default() }),
+            datasheet: Box::new(Datasheet {
+                size: size.map(|s: Size3| ecad_model::objects::panel::DeviceSize::new(s.width.0, s.height.0, Some(s.depth.0))),
+                mounting: Some(mounting),
+                cut_out,
+                ..Datasheet::default()
+            }),
             ..Device::default()
         };
         let k1 = dev(Some(Size3::new(45.0, 90.0, 75.0)), Mounting::Rail, None);
@@ -173,7 +178,7 @@ fn a_typed_size_and_a_new_scale_redraw_and_a_lost_anchor_shows_a_question_mark()
     let mut doc = project();
     doc.edit_parts(|p| {
         if let Some(d) = p.devices.get_mut(&K1) {
-            d.datasheet.size = Some(Size3::new(90.0, 90.0, 75.0));
+            d.datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(90.0, 90.0, Some(75.0)));
         }
     });
     assert!((width_of(&parts(&doc), PanelObject::Footprint(F1)) - 90.0 / 4.0).abs() < 1e-9);
@@ -229,8 +234,13 @@ fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
     assert!(!enc.is_empty());
     // A typed size: one ModifyDevice, and the outline redraws.
     let before = h.doc().devices()[&K1].clone();
-    let after =
-        Device { datasheet: Box::new(Datasheet { size: Some(Size3::new(90.0, 90.0, 75.0)), ..(*before.datasheet).clone() }), ..before.clone() };
+    let after = Device {
+        datasheet: Box::new(Datasheet {
+            size: Some(ecad_model::objects::panel::DeviceSize::new(90.0, 90.0, Some(75.0))),
+            ..(*before.datasheet).clone()
+        }),
+        ..before.clone()
+    };
     let head = h.head();
     h.project.apply_ops(&mut h.s, "Size", vec![Op::ModifyDevice { id: K1, before, after }]).unwrap();
     assert_eq!(h.head(), head + 1);

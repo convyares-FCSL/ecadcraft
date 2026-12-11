@@ -53,8 +53,10 @@ pub struct PanelexportReply {
     pub bytes: usize,
     /// How many devices it holds.
     pub devices: usize,
-    /// How many of them have no datasheet size.
+    /// How many of them have no datasheet size (a size with no depth counts here too).
     pub without_size: usize,
+    /// The tags of those whose size has no depth: a 3D model needs one.
+    pub without_depth: Vec<String>,
     /// How many of them have no footprint yet.
     pub not_in_panel: usize,
     /// How many rails.
@@ -102,9 +104,22 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
     if c.cut_outs > 0 {
         what.push(plural(c.cut_outs, "cut-out", "cut-outs"));
     }
+    // Those with a size from a front view (no depth) are named: a 3D model needs the depth.
+    let doc = p.ledger.document();
+    let in_file: std::collections::BTreeSet<&str> = x.devices.iter().map(|d| d.id.as_str()).collect();
+    let without_depth: Vec<String> = doc
+        .devices()
+        .iter()
+        .filter(|(id, d)| d.datasheet.size.is_some_and(|s| s.depth.is_none()) && in_file.contains(exchange::device_text(**id).as_str()))
+        .map(|(id, _)| ecad_electrical::devices::tags::tag_words(doc, *id))
+        .collect();
     let mut notes = Vec::new();
-    if c.without_size > 0 {
-        notes.push(format!("{} without a size", c.without_size));
+    let no_size = c.without_size.saturating_sub(without_depth.len());
+    if no_size > 0 {
+        notes.push(format!("{no_size} without a size"));
+    }
+    if !without_depth.is_empty() {
+        notes.push(format!("no depth for {}", without_depth.join(", ")));
     }
     if c.not_in_panel > 0 {
         notes.push(format!("{} not in panel yet", c.not_in_panel));
@@ -124,6 +139,7 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
         bytes: bytes.len(),
         devices: c.devices,
         without_size: c.without_size,
+        without_depth,
         not_in_panel: c.not_in_panel,
         rails: c.rails,
         trunking: c.trunking,

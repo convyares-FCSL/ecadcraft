@@ -1,5 +1,6 @@
 //! A panel layout page on the demo project: a scale at which the plate would run past the sheet's border is refused,
-//! naming the first scale at which it fits; rails are numbered in plate order, top to bottom.
+//! naming the first scale at which it fits; rails are numbered in plate order, top to bottom; a device size from a
+//! front view (no depth) is taken and the 3D export names it.
 
 use crate::canvas::mouse::{doc, harness_with};
 use serde_json::json;
@@ -59,5 +60,34 @@ fn rails_are_numbered_top_to_bottom() {
     by_y.sort_by(|a, b| b.0.total_cmp(&a.0));
     let got: Vec<&str> = by_y.iter().map(|(_, id)| names[id].as_str()).collect();
     assert_eq!(got, ["Rail 1", "Rail 2", "Rail 3", "Rail 4", "Rail 5", "Rail 6"], "top to bottom");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A size from a front view, on the demo project: `45x90` is taken (no depth invented), the panel layout uses it,
+/// Properties shows it as typed, and the 3D export names the device as having no depth.
+#[test]
+fn a_size_without_a_depth_is_taken_and_the_3d_export_names_it() {
+    let dir = std::env::temp_dir().join(format!("ecad-size-no-depth-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
+    run(&mut h, "newpage", json!({"location": "+CP1"})).unwrap();
+    let k01 = doc(&mut h).components_tagged("-K01")[0];
+    run(&mut h, "setprop", json!({"device": k01.hex(), "key": "size", "value": "45x90"})).unwrap();
+    let d = doc(&mut h);
+    let size = d.devices()[&k01].datasheet.size.unwrap();
+    assert_eq!((size.width.0, size.height.0, size.depth), (45.0, 90.0, None), "no depth invented");
+    let fp = ecad_electrical::panel::footprint_size(&d, k01);
+    assert!(!fp.placeholder && fp.size.width.0 == 45.0 && fp.size.height.0 == 90.0, "the layout takes its front");
+    let reply = run(&mut h, "panelexport", json!({"location": "+CP1"})).unwrap();
+    let message = reply["message"].as_str().unwrap_or_default().to_string();
+    assert!(message.contains("no depth for -K01"), "{message}");
+    assert_eq!(reply["without_depth"], json!(["-K01"]), "{reply}");
     let _ = std::fs::remove_dir_all(&dir);
 }

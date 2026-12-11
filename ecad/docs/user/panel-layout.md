@@ -38,7 +38,7 @@ change to an enclosure, an item or a device's size redraws it at once.
 ## Datasheet values
 
 A device's footprint comes from its datasheet values, set with `setprop` (see
-[Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
+[Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door` or
 `elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it).
 
@@ -185,7 +185,7 @@ Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunk
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An empty Fill limit takes the standard's.
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out
 and, on a terminal strip, Pitch: each the `setprop` key of the same name.
 
 ## In 3D

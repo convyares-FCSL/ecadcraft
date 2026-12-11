@@ -148,7 +148,11 @@ fn every_panel_op_is_undone_by_its_inverse() {
     let page_after = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5 }, ..page_before.clone() };
     let device_before = f.l.document().devices()[&f.k1].clone();
     let device_after = Device {
-        datasheet: Box::new(Datasheet { size: Some(Size3::new(45.0, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() }),
+        datasheet: Box::new(Datasheet {
+            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, Some(75.0))),
+            mounting: Some(Mounting::Rail),
+            ..Datasheet::default()
+        }),
         ..device_before.clone()
     };
     let ops = vec![
@@ -276,7 +280,7 @@ fn datasheet_values_are_numbers_and_a_pitch_is_a_strips() {
     let mut f = fx(0x9a05);
     let before = f.l.document().devices()[&f.k1].clone();
     let with = |d: Datasheet| Device { datasheet: Box::new(d), ..before.clone() };
-    let bad = with(Datasheet { size: Some(Size3::new(45.0, -1.0, 75.0)), ..Datasheet::default() });
+    let bad = with(Datasheet { size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, -1.0, Some(75.0))), ..Datasheet::default() });
     assert!(err(&mut f.l, vec![Op::ModifyDevice { id: f.k1, before: before.clone(), after: bad }]).contains("datasheet"));
     let pitched = with(Datasheet { pitch: Some(Mm(5.2)), ..Datasheet::default() });
     assert!(err(&mut f.l, vec![Op::ModifyDevice { id: f.k1, before: before.clone(), after: pitched.clone() }]).contains("only a terminal strip"));
