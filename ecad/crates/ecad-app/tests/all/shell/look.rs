@@ -788,3 +788,43 @@ fn look_check_revisions() {
     let _ = shot(&h, &deltas, &out.join("look-publish-revisions.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Look check: the demo's terminal plan grown onto 9 pages (400–408): the Book with its pages as page rows, and Publish
+/// with a tile per page, "All 9 pages" and the page range.
+#[test]
+fn look_check_report_pages() {
+    use ecad_app::shell::Workspace;
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let dir = std::env::temp_dir().join(format!("ecad-look-reports-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = window(1920.0, 1080.0, deltas.clone());
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(4);
+    let strip = doc(&mut h).components_tagged("-X02")[0];
+    let run = |h: &mut H, line: &str| {
+        let e = h.state_mut().submit_command(line);
+        assert!(e.is_none(), "{line}: {e:?}");
+        h.run_steps(2);
+    };
+    run(&mut h, &format!(r#"setprop {{"device": "{}", "key": "terminal_blocks", "value": "300"}}"#, strip.hex()));
+    run(&mut h, r#"newpage {"generated": "terminal_blocks", "number": "400", "title": "Terminal plan"}"#);
+    h.run_steps(6);
+    let page = *doc(&mut h).page_order().iter().find(|p| ecad_model::document::book::stored_number(&doc(&mut h), **p) == Some("400")).unwrap();
+    h.state_mut().show_sheet(page, 2);
+    h.run_steps(4);
+    h.state_mut().set_left_tab(ecad_app::shell::state::LeftTab::Pages);
+    h.state_mut().fit_sheet();
+    h.run_steps(8);
+    let _ = shot(&h, &deltas, &out.join("look-reports-book.png"));
+    h.state_mut().set_workspace(Workspace::Publish);
+    for _ in 0..8 {
+        h.run_steps(4);
+    }
+    let _ = shot(&h, &deltas, &out.join("look-reports-publish.png"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

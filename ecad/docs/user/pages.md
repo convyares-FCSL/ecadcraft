@@ -132,9 +132,10 @@ The kinds:
 | PLC racks, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused. A generated page that does not fit on one sheet continues on
-more sheets of the same page; the Book lists them under the page while it is open
-(`Sheet 2 of 3 · 401`) and shows one sheet at a time; PgUp and PgDn step through the sheets before moving to the
-page before or after. Go-to from a list or Checks opens the right sheet.
+more sheets of the same page. Each sheet is a page of the book: its own row in the Book (`401  Terminal plan`), its own
+number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
+it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
+before or after. Go-to from a list or Checks opens the right sheet.
 Print Book prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
 Page numbers and the book's total count every sheet.
 

@@ -127,3 +127,75 @@ fn a_new_report_page_takes_its_folders_start() {
     assert_eq!(ecad_model::document::book::stored_number(&doc(&mut h), id), Some("400"), "{page}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Each of the demo plan's sheets is a page row of the Book (`401  Terminal plan`), not a sheet caption; a click shows
+/// that sheet, and only its row is current.
+#[test]
+fn each_sheet_of_the_demo_report_is_a_book_row() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (mut h, dir, _) = demo("rows");
+    let (page, sheets) = long_plan(&mut h);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    let title = doc(&mut h).pages()[&page].title.to_string();
+    for k in 1..sheets {
+        let label = ecad_app::pages::project_panel::row_label(&(400 + k).to_string(), &title);
+        assert!(h.query_by_label(&label).is_some(), "a Book row {label}");
+    }
+    let second = ecad_app::pages::project_panel::row_label("401", &title);
+    h.get_by_label(&second).click();
+    h.run_steps(4);
+    assert_eq!(h.state().panel.sheets().shown, 1, "the click shows sheet 2");
+    let current = |h: &H, label: &str| {
+        let n = h.get_by_label(label);
+        let n = n.accesskit_node();
+        n.is_selected() == Some(true) || n.toggled() == Some(eframe::egui::accesskit::Toggled::True)
+    };
+    assert!(current(&h, &second), "its row is current");
+    let first = ecad_app::pages::project_panel::row_label("400", &title);
+    assert!(!current(&h, &first), "the report's own row is not");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Publish on the demo: each of the plan's sheets is a tile of its own; "All n pages" on its first tile unticks the
+/// whole report, and a page range ticks exactly those pages, which then print by their numbers.
+#[test]
+fn publish_has_a_tile_per_page_of_the_demo_report() {
+    use egui_kittest::kittest::Queryable;
+    let (mut h, dir, _) = demo("publish");
+    let (page, sheets) = long_plan(&mut h);
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.run_steps(6);
+    let tile = |k: usize| {
+        if k == 0 { format!("{}.{}", ecad_app::publish::PAGE, page.hex()) } else { format!("{}.{}.{}", ecad_app::publish::PAGE, page.hex(), k + 1) }
+    };
+    for k in 0..sheets {
+        assert!(h.query_by_label(&tile(k)).is_some(), "a tile for sheet {}", k + 1);
+    }
+    h.get_by_label(&format!("{}.all", tile(0))).click();
+    h.run_steps(4);
+    assert!((0..sheets).all(|k| h.state().publish.excluded.contains(&(page, k))), "the whole report is left out");
+    h.state_mut().publish.range = "401-402".into();
+    h.state_mut().publish_tick_range();
+    h.run_steps(4);
+    let ticked: Vec<usize> = (0..sheets).filter(|k| !h.state().publish.excluded.contains(&(page, *k))).collect();
+    assert_eq!(ticked, vec![1, 2], "only 401 and 402");
+    assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.pages.clone()), Some("401, 402".to_string()), "they print by number");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The page bar counts pages of the book: the demo plan's third page is `402`, its place after the demo's 5 pages and
+/// the plan's first two, of every page of the book; Page Down moves the place by one.
+#[test]
+fn the_page_bar_counts_pages_of_the_book() {
+    let (mut h, dir, _) = demo("bar");
+    let (page, sheets) = long_plan(&mut h);
+    let before = doc(&mut h).page_order().len() - 1;
+    h.state_mut().show_sheet(page, 2);
+    h.run_steps(4);
+    assert_eq!(h.state().book_place(), (before + 3, before + sheets), "402 is the plan's third page of the book");
+    h.state_mut().step_page(true);
+    h.run_steps(3);
+    assert_eq!(h.state().book_place().0, before + 4, "Page Down moves on one page of the book");
+    let _ = std::fs::remove_dir_all(&dir);
+}

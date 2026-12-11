@@ -400,7 +400,10 @@ pub struct ProjectPanel {
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
     sheets: Sheets,
-    pub sheets_at: Option<(u64, u64, Option<PageId>, usize)>,
+    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<(u64, u64)>)>,
+    /// Every report page of several sheets and its sheets' numbers: each sheet is a page of the Book, its row after
+    /// the report's own (the first sheet).
+    reports: std::collections::BTreeMap<PageId, Vec<String>>,
     /// A folder's start number being typed in place.
     pub start_edit: Option<InPlace<FolderId>>,
 }
@@ -450,6 +453,22 @@ impl ProjectPanel {
             self.sheets = sheets;
             self.relayout();
         }
+    }
+
+    /// Take every report page of several sheets and its sheets' numbers.
+    pub fn set_reports(&mut self, reports: std::collections::BTreeMap<PageId, Vec<String>>) {
+        if self.reports != reports {
+            self.reports = reports;
+            // The pages of the book changed: what reads the rows (Publish) works them out again.
+            self.rebuilds += 1;
+            self.relayout();
+        }
+    }
+
+    /// The sheets' numbers of `page` when it is a report of several sheets.
+    #[must_use]
+    pub fn report_sheets(&self, page: PageId) -> Option<&[String]> {
+        self.reports.get(&page).map(Vec::as_slice)
     }
 
     /// Take a new tree: the page rows and the drawn rows follow.
@@ -525,8 +544,9 @@ impl ProjectPanel {
                 }
                 TreeRow::Page(p) => {
                     out.push(Vis::Page(page_i));
-                    if self.sheets.page == Some(p.id) && self.sheets.numbers.len() > 1 {
-                        out.extend((0..self.sheets.numbers.len()).map(|k| Vis::Sheet(page_i, k)));
+                    // A report's later sheets: pages of the Book, each its own row after the report's.
+                    if let Some(n) = self.reports.get(&p.id).map(Vec::len).filter(|n| *n > 1) {
+                        out.extend((1..n).map(|k| Vis::Sheet(page_i, k)));
                     }
                     page_i += 1;
                 }
@@ -747,30 +767,8 @@ impl ProjectPanel {
                     Vis::Sheet(i, k) => {
                         let Some(row) = self.rows.get(i).cloned() else { continue };
                         let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
-                        let shown = self.sheets.shown == k && self.active == Some(row.id);
-                        let number = self.sheets.numbers.get(k).cloned().unwrap_or_default();
-                        let words = tr!(
-                            "pages.project_panel.sheet_k_of_count_number",
-                            k = (k + 1).to_string(),
-                            count = self.sheets.numbers.len().to_string(),
-                            number = number.to_string()
-                        );
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown, &words));
-                        if shown {
-                            ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent_soft));
-                        } else if resp.hovered() {
-                            ui.painter().rect_filled(rect, 0.0, t.chrome);
-                        }
-                        ui.painter().text(
-                            pos2(rect.left() + indent + 2.0 * INDENT + 14.0, rect.center().y),
-                            egui::Align2::LEFT_CENTER,
-                            words,
-                            egui::TextStyle::Small.resolve(ui.style()),
-                            if shown { t.accent } else { t.text_dim },
-                        );
-                        if resp.clicked() && !shown {
-                            out.push(Action::OpenSheet(row.id, k));
-                        }
+                        let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
+                        self.sheet_row(ui, inner, resp, &row, k, &mut out);
                     }
                     Vis::Empty(_, depth) => {
                         let x = rect.left() + depth as f32 * INDENT + INDENT + 4.0;
@@ -1086,10 +1084,52 @@ impl ProjectPanel {
     /// and a blue number; a ticked page a ticked checkbox and a plain grey ground, so the two never
     /// look alike.
     #[allow(clippy::too_many_arguments)]
+    /// Sheet `k` (0-based, after the first) of report `row`: a page row of the Book with the sheet's own number and the
+    /// report's title. A click shows it. It is not ticked, dragged or renamed apart from its report.
+    fn sheet_row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, row: &PageRow, k: usize, out: &mut Vec<Action>) {
+        let t = crate::shell::left::colours();
+        let s = ecad_widgets::SHELL;
+        let shown = self.active == Some(row.id) && self.sheets.page == Some(row.id) && self.sheets.shown == k;
+        let number = self.reports.get(&row.id).and_then(|n| n.get(k)).cloned().unwrap_or_default();
+        let label = row_label(&number, &row.title);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown, &label));
+        let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
+        let p = ui.painter_at(full);
+        if shown {
+            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
+            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+        } else if resp.hovered() {
+            p.rect_filled(full, 0.0, t.chrome);
+        }
+        let y = rect.center().y;
+        // Where the page rows have their tick: a sheet is ticked with its report.
+        let mut x = rect.left() + 10.0 + MARK / 2.0 + 8.0;
+        if self.thumbnails {
+            let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
+            crate::shell::glyphs::thumbnail(
+                &p,
+                thumb,
+                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
+                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
+                shown.then_some(t.accent),
+            );
+            x = thumb.right() + 8.0;
+        }
+        let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
+        let num = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, padded(&number), font.clone(), if shown { t.accent_text } else { t.text_dim });
+        let room = (rect.right() - 4.0 - num.right() - 8.0).max(0.0);
+        let title = cut(ui, &row.title, &font, room);
+        p.text(pos2(num.right() + 8.0, y), egui::Align2::LEFT_CENTER, title, font, t.text);
+        if resp.clicked() && !shown {
+            out.push(Action::OpenSheet(row.id, k));
+        }
+    }
+
     fn row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, i: usize, row: &PageRow, writable: bool, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
-        let active = self.active == Some(row.id);
+        // A report's row is its first sheet: current only while that sheet is shown.
+        let active = self.active == Some(row.id) && !(self.sheets.page == Some(row.id) && self.sheets.shown > 0);
         let picked = self.picked.contains(&row.id);
         let label = row_label(&row.number, &row.title);
         let resp = if row.duplicate {
