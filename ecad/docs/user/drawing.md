@@ -55,8 +55,8 @@ beside the cursor.
 
 With no tool running, right-click an object on the page: its wheel opens round the cursor with a
 chip naming it. Click a slot, or press, move and release over one. Esc, or a click or release
-outside, closes it. The slot under the cursor names itself in a tooltip; a greyed slot says why
-and may offer the next step.
+outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
+dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
 bottom right shows its row in the Project workspace, and the three on the left copy, turn or

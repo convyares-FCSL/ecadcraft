@@ -9,7 +9,7 @@ use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_model::{DeviceId, PageId, WireId};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
 use crate::pages::project_panel::{doc, head, new_app};
@@ -597,4 +597,37 @@ fn esc_with_nothing_focused_closes_the_wheel_and_the_name_box_and_the_command_li
     assert!(h.state().dialogs.name_box.is_none(), "Esc closes the name box");
     let echoed = h.state().cad.session.log_since(mark).to_vec();
     assert!(!echoed.iter().any(|l| l.contains("*Cancel*")), "the command line heard no Escape: {echoed:?}");
+}
+
+/// Every slot of the wheel says its name beside it without a hover: the names are drawn as soon as it opens.
+#[test]
+fn the_wheel_shows_every_slots_name() {
+    let F { mut h, coil_at, .. } = fixture();
+    let at = to_screen(&h, coil_at);
+    pointer(&mut h, at, PointerButton::Secondary, true);
+    pointer(&mut h, at, PointerButton::Secondary, false);
+    h.run_steps(3);
+    let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("a wheel is open");
+    // Away from the ring, so no slot is hovered.
+    h.event(Event::PointerMoved(c + vec2(0.0, 400.0)));
+    h.run_steps(2);
+    let r = ecad_widgets::tokens::wheel::OUTER_RADIUS;
+    let names: Vec<String> = h
+        .query_all_by_role(eframe::egui::accesskit::Role::Button)
+        .filter(|n| (n.rect().center() - c).length() <= r)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert!(names.len() >= 6, "the slots: {names:?}");
+    let painted: Vec<String> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            eframe::egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect();
+    for n in &names {
+        assert!(painted.contains(n), "{n} is shown: {painted:?}");
+    }
 }
