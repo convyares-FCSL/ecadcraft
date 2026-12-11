@@ -161,7 +161,7 @@ impl App {
         }
         let facts = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let last = ecad_electrical::releases::revisions::issued(doc).last().map(|r| r.rev().to_string()).unwrap_or_default();
+            let last = ecad_electrical::releases::revisions::issued(doc).first().map(|r| r.rev().to_string()).unwrap_or_default();
             let pending = ecad_electrical::releases::revisions::pending_rev(doc);
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());

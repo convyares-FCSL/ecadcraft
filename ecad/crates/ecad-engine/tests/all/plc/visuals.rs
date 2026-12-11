@@ -500,7 +500,7 @@ fn a_wire_through_the_card_is_kept_with_a_row() {
     let rows = rows_of(&mut h, "wire-through-card");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let which = rows[0]["which"].as_str().unwrap_or_default().to_string();
-    assert!(which.contains("runs through -A01 channel 0 to -H02:"), "{which}");
+    assert!(which.contains("runs through -A01 channel 0 to -P02:"), "{which}");
     assert_eq!(rows[0]["severity"], "warning", "{}", rows[0]);
 }
 

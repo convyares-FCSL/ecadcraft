@@ -33,7 +33,8 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 **Devices ▸ Structure** shows the two lists side by side, **Locations** and **Functions**: each entry's
 code, description, how many devices have it, how many pages are in it, and what uses it; a location also
 shows its enclosure and its layout page. A page is counted in the entry it names, else in the one it takes:
-a panel layout page its enclosure's location, any other page the project's default. `Default` marks the project's default, which is set in Settings ▸ Project info.
+a panel layout page its enclosure's location, any other page the project's default; a page that shows a device with the
+entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project info.
 The ribbon acts on the list you last clicked in.
 
 - **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code and press Enter.

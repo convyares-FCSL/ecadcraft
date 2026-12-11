@@ -23,7 +23,7 @@ fn a_user_version_b_and_revision_b_both_survive_save_reopen_restore_and_a_branch
     let (mut h, path) = saved(&d, 0x0004_0001);
     let (user_b, rev_b) = b_points();
     wire(&mut h, 10.0);
-    h.run("version", json!({"name": "B"})).unwrap();
+    h.run("checkpoint", json!({"name": "B"})).unwrap();
     wire(&mut h, 20.0);
     h.run("issuerevision", json!({"rev": "B", "description": "second", "drawn": "CV"})).unwrap();
     wire(&mut h, 30.0);
@@ -48,7 +48,7 @@ fn a_user_version_b_and_revision_b_both_survive_save_reopen_restore_and_a_branch
     assert_eq!(points(&mut h), both, "reopened");
 
     // Restore to the user's version B leaves both names as they are.
-    h.run("restore", json!({"version": "B"})).unwrap();
+    h.run("restore", json!({"checkpoint": "B"})).unwrap();
     assert_eq!(points(&mut h), both, "restored");
     // Restore addressed by the revision reads the rev in the project's scheme.
     h.run("restore", json!({"revision": "B"})).unwrap();

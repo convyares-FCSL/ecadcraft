@@ -3,7 +3,7 @@
 //! the document (and the use index, [`Uses`], caught up by the caller) and returns the ops to
 //! commit and what to report. The commands are generic ([`crate::commands::run`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{Document, IdAllocator, ListDescription, ObjectRef, Op};
 
@@ -306,8 +306,8 @@ pub struct DesignationRow {
     pub overrides: usize,
     /// How many location boxes have it.
     pub boxes: usize,
-    /// How many pages are in it: a page that names it, and one that takes it from its enclosure (a
-    /// layout page) or from the project default.
+    /// How many pages are in it: a page that names it, one that takes it from its enclosure (a layout
+    /// page) or from the project default, and one that shows a device that has it. Each page counts once.
     pub pages: usize,
     /// Whether it is the project default.
     pub default: bool,
@@ -355,17 +355,23 @@ pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsRe
     let mut out = DesignationsReply::default();
     for a in Aspect::ALL.into_iter().filter(|a| only.is_none_or(|o| o == *a)) {
         let default = designations::default_key(doc.project(), a);
-        let mut pages: BTreeMap<String, usize> = BTreeMap::new();
+        let mut pages: BTreeMap<String, BTreeSet<ecad_model::PageId>> = BTreeMap::new();
         for p in doc.pages().keys() {
             if let Some(k) = designations::inherited_key(doc, *p, a) {
-                *pages.entry(k).or_default() += 1;
+                pages.entry(k).or_default().insert(*p);
+            }
+        }
+        for (id, d) in doc.devices() {
+            if let Some(k) = designations::device_key(d, a) {
+                let on = doc.representations_of(ecad_model::Subject::Device(*id)).map(|(_, r)| r.page);
+                pages.entry(k).or_default().extend(on);
             }
         }
         let entries = designations::entries(doc, a)
             .into_iter()
             .map(|e| {
                 let c = uses.counts(a, &e.key);
-                let in_it = pages.get(&e.key).copied().unwrap_or(0);
+                let in_it = pages.get(&e.key).map_or(0, BTreeSet::len);
                 DesignationRow {
                     default: default.as_ref() == Some(&e.key),
                     key: e.key,

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -152,6 +152,9 @@ fn ticking_release_with_errors_leaves_release_in_place_and_pending_reads_whole()
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
+    // An error: -H02 draws 10 A from -G01, a 5 A supply.
+    let h02 = doc(&mut h).components_tagged("-H02")[0];
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"supply_current","value":"10"}}"#, h02.hex()));
     h.state_mut().open_revisions_tab();
     h.run_steps(3);
     click(&mut h, "Release");

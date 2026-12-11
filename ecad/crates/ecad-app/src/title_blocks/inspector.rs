@@ -619,7 +619,7 @@ fn block_panel(
     let in_project = !matches!(layer, Some(ecad_model::registry::styles::Layer::Standard));
     let layer_word = if in_project { tr!("inspector.checks_tab.project") } else { tr!("library.browser.standard") };
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tr!("settings.style_catalogues.layer")).small().color(c32(s.text_2)));
+        ui.label(RichText::new(tr!("library.browser.source")).small().color(c32(s.text_2)));
         ui.label(layer_word).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LAYER));
         if in_project {
             let p = ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard")).small());

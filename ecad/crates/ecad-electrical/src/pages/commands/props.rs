@@ -390,10 +390,21 @@ impl Generic for Pageprops {
 /// The refusal of a scale on a page that is not a panel layout.
 pub const SCALE_PANEL_ONLY: &str = "Only a panel layout page has a scale.";
 
-/// `scale` checked against `page`: a panel layout page's.
+/// `scale` checked against `page`: a panel layout page's, at which its enclosure's faces fit the drawing area (else
+/// the refusal names the first scale that fits).
 fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale) -> Result<ecad_model::objects::panel::Scale, CmdError> {
     match doc.pages().get(&page).map(|x| x.kind) {
-        Some(ecad_model::PageKind::PanelLayout { .. }) => Ok(scale),
+        Some(ecad_model::PageKind::PanelLayout { enclosure, .. }) => {
+            let Some(enc) = doc.enclosures().get(&enclosure) else { return Ok(scale) };
+            if crate::panel::layout::fits_at(doc, page, enc, scale) {
+                return Ok(scale);
+            }
+            let w = |s: ecad_model::objects::panel::Scale| ecad_model::Word::word(s).to_string();
+            Err(CmdError::refused(match crate::panel::layout::scale_that_fits(doc, page, enc) {
+                Some(s) => format!("At {} the plate does not fit the page's drawing area; {} is the first scale at which it does.", w(scale), w(s)),
+                None => format!("At {} the plate does not fit the page's drawing area, nor at any scale; choose a larger sheet.", w(scale)),
+            }))
+        }
         _ => Err(CmdError::refused(SCALE_PANEL_ONLY)),
     }
 }

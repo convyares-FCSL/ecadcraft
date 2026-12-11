@@ -50,7 +50,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "history",
     "steps",
     "pointinfo",
-    "version",
+    "checkpoint",
     "showpoint",
     "closepoint",
     "restore",

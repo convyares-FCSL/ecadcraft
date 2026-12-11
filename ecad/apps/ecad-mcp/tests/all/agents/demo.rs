@@ -125,16 +125,16 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(points, ["-H01:X1", "-K01:14", "-K01:A1", "-S02:14"], "{points:?}");
     // Checks: -M01:PE, and the three L continuations whose partners are not drawn; the count of
     // devices without a part number (-S01 among them); -W01's open core (its unwired GNYE core is an
-    // error until ticked Not used). -K01's function =PUMP is stored, and no box, page or project
+    // warning until ticked Not used). -K01's function =PUMP is stored, and no box, page or project
     // says =PUMP. -W01's cable type gives it glands and makes it rated. -W01 continues on page 3: no orphan
     // reference and no loose lines.
     assert_eq!(
         checks,
         [
-            "CoreOpen 2/E3 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
             // The demo's MCBs have no typed rating.
             "NoRating 1/D1 -Q01 has no rating",
             "NoRating 2/C1 -Q02 has no rating",
+            "CoreOpen 2/E3 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
             "FunctionUnused 2/E1 -K01 is =PUMP, but none of its symbols is in =PUMP",
             // The demo's coil has no typed rating either.
             "NoRating 2/E1 -K01 has no rating",

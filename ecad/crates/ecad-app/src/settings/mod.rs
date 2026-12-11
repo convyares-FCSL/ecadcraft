@@ -127,6 +127,8 @@ impl Section {
 #[derive(Debug, Default)]
 pub struct Settings {
     pub section: Section,
+    /// Settings has been open this run, so `section` is the section used last.
+    pub opened: bool,
     pub standards: standards::StandardsView,
     /// Pages and sheets' page type table.
     pub pages: pages::PagesView,
@@ -150,8 +152,20 @@ impl App {
     /// Open Settings at `section`.
     pub fn open_settings(&mut self, section: Section) {
         self.settings.section = section;
+        self.settings.opened = true;
         self.settings.over = Some(self.shell.state.workspace);
         self.shell.settings_open = true;
+    }
+
+    /// Open Settings from the title bar or Home: with a project open, at Project info or at the section used last, as
+    /// the person chose in Appearance (`ui.settingsopens`); with none, at Appearance.
+    pub fn open_settings_where_chosen(&mut self) {
+        let section = match (self.project_open(), self.shell.state.settings_opens) {
+            (false, _) => Section::Display,
+            (true, crate::shell::state::SettingsOpens::LastUsed) if self.settings.opened => self.settings.section,
+            (true, _) => Section::Project,
+        };
+        self.open_settings(section);
     }
 
     /// Open Settings ▸ Standards with the default `key` shown (an origin badge, the status bar).

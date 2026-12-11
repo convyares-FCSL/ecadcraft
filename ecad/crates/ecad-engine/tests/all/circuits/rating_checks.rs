@@ -685,8 +685,8 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
 }
 
 /// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
-/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -H01:X1; terminal -X01 on it
-/// at y 250, so the rated wire (-X01 → -H01) is traced through a terminal. Category `Synth power`:
+/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -P01:X1; terminal -X01 on it
+/// at y 250, so the rated wire (-X01 → -P01) is traced through a terminal. Category `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).
 struct R {
     h: H,
@@ -880,7 +880,7 @@ fn a_wire_across_two_locations_takes_the_hotter() {
     let cab2: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB2", "corners": [[60, 160], [140, 230]]})).unwrap(), "aid");
     box_temp(&mut h, cab2, "56");
     // A box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
-    let lamp = h.doc().components_tagged("-H01")[0];
+    let lamp = h.doc().components_tagged("-P01")[0];
     h.run("setlocation", json!({"device": lamp.hex(), "value": "+CAB2"})).unwrap();
     // k = round2(√(24/60)) = round2(0.632456) = 0.63.
     let r = wire_r(&mut h, wire);
@@ -1638,10 +1638,10 @@ fn open_of(h: &mut H, k: ecad_model::CableId) -> Vec<ecad_electrical::styles::ca
     ecad_electrical::styles::cable::open_cores(&d, k)
 }
 
-/// An unwired, unticked core is a `core-open` Error; `unused.<core>` clears it in one
+/// An unwired, unticked core is a `core-open` Warning (a spare core does not stop a release); `unused.<core>` clears it in one
 /// transaction; undo brings it back; redo clears it again.
 #[test]
-fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
+fn core01_an_unticked_spare_core_is_a_warning_until_ticked_not_used() {
     let mut h = H::new(5731);
     let k = cored(&mut h, 100.0, "-W01", "H07RN-F 4G1.5");
     let open = open_of(&mut h, k);
@@ -1650,12 +1650,12 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
     let rows = checks_of(&mut h, "core-open");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("\"severity\":\"error\""), "an Error: {t}");
+    assert!(t.contains("\"severity\":\"warning\""), "a Warning: {t}");
     assert!(t.contains(&format!("-W01 core {label} is not assigned: slash or add a wire, or tick Not used.")), "{t}");
     let head = h.head();
     h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{label}"), "value": "yes"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
-    assert!(checks_of(&mut h, "core-open").is_empty(), "ticked: no error");
+    assert!(checks_of(&mut h, "core-open").is_empty(), "ticked: no warning");
     h.cmdline("u");
     assert_eq!(checks_of(&mut h, "core-open").len(), 1, "undo brings it back");
     h.cmdline("redo");
@@ -1666,9 +1666,9 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
 }
 
 /// A project saved with an automatic spare (no `unused.` key) opens without a crash and shows a
-/// clear `core-open` Error; the golden project converts and its checks run.
+/// clear `core-open` Warning; the golden project converts and its checks run.
 #[test]
-fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
+fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     let mut h = H::new(5733);
     let k = cored(&mut h, 100.0, "-W01", "4G1.5");
     let dir = std::env::temp_dir().join(format!("t057 cores ä {}", ecad_store::disk::unique()));
@@ -1688,7 +1688,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(
-        t.contains("\"severity\":\"error\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or tick Not used."),
+        t.contains("\"severity\":\"warning\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or tick Not used."),
         "{t}"
     );
     assert!(t.contains("\"page\":\"1\""), "goes to the cable's page: {t}");

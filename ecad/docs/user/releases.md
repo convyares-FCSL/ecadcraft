@@ -125,10 +125,18 @@ takes it back; **Cancel** keeps it. After a release the folder stays on disk.
 
 Typed: `undoissue {}` (undoes the last step when it issued a revision).
 
+## The revision scheme
+
+A project's revisions run `A`, `B`, `C` … by default. Before the first issue the scheme can change, typed:
+`projectprops {"rev_scheme": {"kind": "letters_dash"}}` (`–`, `A`, `B` …), or numbered,
+`projectprops {"rev_scheme": {"kind": "numbered", "prefix": "P", "width": 2, "start": 1}}` (`P01`, `P02` …). A scheme
+that starts at 0 is numbered from 0 with one digit, `{"kind": "numbered", "width": 1, "start": 0}`: `0`, `1`, `2` ….
+Once a revision is issued the scheme stays.
+
 ## Limits
 
 - No transmittal, zip or upload; one folder layout; no DWG, DXF or XLSX in the folder.
 - No approval or signatures: Checked and Approved are text fields. Settings ▸ Project info's
   people and approval card is a placeholder.
-- The revision letter schemes in Settings ▸ Project info are a placeholder.
+- The revision scheme is set by typing only (above); the schemes in Settings ▸ Project info are a placeholder.
 - No folder per branch.

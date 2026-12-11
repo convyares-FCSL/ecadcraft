@@ -7,6 +7,26 @@ pub fn labels_of(doc: &Document, c: DeviceId) -> BTreeSet<String> {
     doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect()
 }
 
+/// Whether device `c` carries contacts, so a contact offered to join it makes sense: its part offers contacts, it has
+/// one already, or its main symbol is switching gear, protection or a sensor. A motor, a load, a lamp, a terminal
+/// strip, a connector or a PLC part carries none until one is drawn on it by name.
+pub fn takes_contacts(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::DeviceGroup as G;
+    let none = BTreeSet::new();
+    if crate::references::devices::table::offer_labels(doc, c, true, &none).is_some()
+        || crate::references::devices::table::offer_labels(doc, c, false, &none).is_some()
+    {
+        return true;
+    }
+    let reps: Vec<&ecad_model::Representation> = doc.representations_of(Subject::Device(c)).map(|(_, r)| r).collect();
+    if reps.iter().any(|r| crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Contact) {
+        return true;
+    }
+    let head = crate::symbols::reps::head(doc, c).and_then(|h| doc.representations().get(&h)).and_then(|r| rep_starter(doc, r));
+    // A device with no main symbol is open to anything.
+    head.is_none_or(|s| matches!(s.key.device_group(), G::Switching | G::Protection | G::Sensor))
+}
+
 /// The labels a symbol `s` gets when it joins `c`, in its definition's terminal order; `extra`
 /// are labels already given in the same transaction.
 ///

@@ -1,6 +1,7 @@
 //! The radial wheel: about 190 px across, eight
-//! icon-only slots on a ring (`crate::tokens::wheel`), centred on the cursor, with a chip above
-//! naming the object. The slot under the cursor names itself in a tooltip beside it. It knows
+//! slots on a ring (`crate::tokens::wheel`), centred on the cursor, with a chip above naming the object. Every
+//! slot shows its name beside it, outside the ring (moved in from a screen edge rather than cut; brighter under the
+//! cursor, dim when greyed); a greyed slot's tooltip says why. It knows
 //! nothing of commands: the caller gives each slot's label, icon, whether it is greyed (and why),
 //! and an optional short list; the widget reports what was chosen.
 //!
@@ -123,14 +124,17 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
     let hovered = pos.and_then(|p| slot_at(w.center, p));
     let mut ev = Event::None;
     let list_rect = w.list.map(|i| list_rect(w.center, i, slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.list.as_ref()).map_or(0, Vec::len)));
-    // The tooltip of the slot under the cursor, or of the greyed slot clicked (which keeps it).
-    let tip_slot = hovered.filter(|i| slots.get(*i).is_some_and(Option::is_some)).or(w.reason);
+    // Every slot names itself beside the ring; the tooltip is a greyed slot's, hovered or clicked (which keeps it), and
+    // says why.
+    let names = name_rects(ctx, w.center, chip, slots);
+    let tip_slot = hovered.filter(|i| slots.get(*i).is_some_and(|s| s.as_ref().is_some_and(|s| s.greyed.is_some()))).or(w.reason);
     let tip = tip_slot.and_then(|i| slots.get(i).and_then(|s| s.as_ref()).map(|sp| (i, sp)));
     let reason_rect = tip.map_or(Rect::NOTHING, |(i, sp)| tip_rect(ctx, w.center, i, sp));
 
     // The area covers the ring, the chip, the reason and the list, so the page under them hears
     // no click.
     let cover = bounds.union(if reason_rect.is_positive() { reason_rect } else { bounds }).union(list_rect.unwrap_or(bounds));
+    let cover = names.iter().fold(cover, |c, (_, r)| c.union(*r));
     egui::Area::new(Id::unique(("ecad.wheel", chip))).order(Order::Foreground).fixed_pos(cover.min).interactable(true).show(ctx, |ui| {
         let bg = ui.allocate_rect(cover, Sense::click_and_drag());
         let name = label(ctx, chip);
@@ -172,7 +176,22 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         let chip_r = ui.interact(chip_rect, Id::unique("ecad.wheel.chip"), Sense::hover());
         chip_r.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, chip.to_string()));
 
-        // The slot's tooltip: its name; for a greyed slot, why, with its next step.
+        // Each slot's name beside it: brighter under the cursor, dimmer when greyed.
+        let small = crate::fonts::font(ui.ctx(), ui_type::SMALL);
+        for (i, r) in &names {
+            let Some(Some(sp)) = slots.get(*i) else { continue };
+            let ink = if sp.greyed.is_some() {
+                crate::color(s.text_3)
+            } else if hovered == Some(*i) || w.list == Some(*i) {
+                crate::color(s.text)
+            } else {
+                crate::color(s.text_2)
+            };
+            painter.rect_filled(*r, crate::style::corner(radius::CHIP), crate::color(s.raised));
+            painter.text(r.center(), egui::Align2::CENTER_CENTER, &sp.label, small.clone(), ink);
+        }
+
+        // A greyed slot's tooltip: its name, why, and its next step.
         if let Some((i, sp)) = tip {
             painter.rect(
                 reason_rect,
@@ -335,6 +354,49 @@ fn ring(center: Pos2, a0: f32, a1: f32, fill: Color32) -> Shape {
     Shape::mesh(mesh)
 }
 
+/// Where each slot's name goes: outside the ring beside its slot, away from the centre (to its right on the right
+/// half, to its left on the left half); the top slot's beside the chip, which sits above it. Kept on screen.
+fn name_rects(ctx: &Context, center: Pos2, chip: &str, slots: &[Option<SlotSpec>; 8]) -> Vec<(usize, Rect)> {
+    let small = crate::fonts::font(ctx, ui_type::SMALL);
+    let title = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
+    let chip_w = ctx.fonts_mut(|f| f.layout_no_wrap(chip.to_string(), title, Color32::WHITE).size().x) + 2.0 * space::M;
+    let screen = ctx.content_rect();
+    let mut out = Vec::new();
+    for (i, slot) in slots.iter().enumerate() {
+        let Some(sp) = slot else { continue };
+        let text = ctx.fonts_mut(|f| f.layout_no_wrap(sp.label.clone(), small.clone(), Color32::WHITE).size());
+        let size = text + vec2(2.0 * space::S, space::XS);
+        let a = (i as f32 * 360.0 / wheel::SLOTS as f32).to_radians();
+        let dir = vec2(a.sin(), -a.cos());
+        let at = center + dir * (wheel::OUTER_RADIUS + space::XS);
+        let r = if i == 0 {
+            // Level with the chip, right of it.
+            let y = center.y - wheel::OUTER_RADIUS - space::L - 6.0;
+            Rect::from_min_size(pos2(center.x + chip_w / 2.0 + space::S, y - size.y / 2.0), size)
+        } else {
+            let x = if dir.x > 0.3 {
+                at.x
+            } else if dir.x < -0.3 {
+                at.x - size.x
+            } else {
+                at.x - size.x / 2.0
+            };
+            let y = if dir.y < -0.3 {
+                at.y - size.y
+            } else if dir.y > 0.3 {
+                at.y
+            } else {
+                at.y - size.y / 2.0
+            };
+            Rect::from_min_size(pos2(x, y), size)
+        };
+        // On screen: moved in from an edge rather than cut.
+        let dx = (screen.left() - r.left()).max(0.0) + (screen.right() - r.right()).min(0.0);
+        let dy = (screen.top() - r.top()).max(0.0) + (screen.bottom() - r.bottom()).min(0.0);
+        out.push((i, r.translate(vec2(dx, dy))));
+    }
+    out
+}
 #[cfg(test)]
 mod tests {
     use super::*;

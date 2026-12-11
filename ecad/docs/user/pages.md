@@ -41,7 +41,8 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**. The Book header's number button renumbers every folder from its start number
   and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**.
+- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**. Delete takes the pages with
+  everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 
 Each of these is one step of undo.
 
@@ -167,11 +168,14 @@ deletepage {"pages": ["<page id>", ...]}
 titleblocks {}
 ```
 
-`openpage` records nothing and works with writes off. `deletepage` takes generated pages, and a page holding only a drawing from 3D (the drawing goes with it).
+`openpage` records nothing and works with writes off. `deletepage` takes any page with everything drawn on it, as
+erasing all of it would: a device whose only symbols
+were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
+One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead
+(`deleteenclosure {"location": "+CP1"}`).
 
 ## Limits
 
-- A drawn page cannot be deleted yet (`Deleting a drawn page comes later; move its content first.`).
 - **Duplicate** in the Book footer is not available yet.
 - The thumbnails and the page well's preview are sketches of a page, not renders of it.
 - The preview shows no connection point or wire-end marks and cannot be edited.

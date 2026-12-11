@@ -1,12 +1,12 @@
-# History, versions, branches and merge
+# History, checkpoints, branches and merge
 
 Every change to a project is a step in its history, and the history is kept in the project file.
-You can look at any earlier state, keep a named **version**, try an idea on a **branch**, and
+You can look at any earlier state, mark a named **checkpoint**, try an idea on a **branch**, and
 **merge** it back. Nothing in the history is ever deleted: going back is a new step that Undo takes
-back. ECAD uses the words version, revision, branch and merge (see the
+back. ECAD uses the words checkpoint, revision, branch and merge (see the
 [glossary](../reference/glossary.md)); issuing a **revision** is in [releases.md](releases.md).
 
-Branches and versions live in the project file: a project that was never saved says
+Branches and checkpoints live in the project file: a project that was never saved says
 `Branches live in the project file. Save it first.` and offers **Save As…**.
 
 ## Open the History panel
@@ -22,10 +22,11 @@ From the top down the panel shows:
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
-- **Changes**: the branch shown's steps, newest first, each with its author, time and branch.
+- **Changes**: the branch shown's steps, newest first, each with its author, time and branch; an undo reads
+  `Undo: <the change>` and a redo `Redo: <the change>`.
   **Show earlier changes** reads more.
-- **Versions**: named versions and issued revisions. **Name this one** keeps the project as it is
-  now as a version. **Show older versions** reads more.
+- **Revisions and checkpoints**: issued revisions and named checkpoints, newest first. **Show older checkpoints**
+  reads more.
 
 ## Who made each change
 
@@ -35,19 +36,19 @@ name is stored for a person. An agent's consecutive steps fold into one row
 connected the row offers **Undo session**; once the session has ended its steps undo one by one like
 any others. Selecting a change outlines what it changed on the page, in blue, with its author.
 
-## Keep a version
+## Mark a checkpoint
 
-**Name this one** (in Versions) opens **New version**: type a **Name** and, if you like, a
-**Description**, then **Create**. The version appears in the list; Undo takes it away and Redo
-brings it back. Save to keep it. Versions are made at the current state only.
+**Mark a checkpoint** (in the History card's **…** menu) opens **New checkpoint**: type a **Name** (`Checkpoint 1`
+is offered) and, if you like, a **Description**, then **Create**. The checkpoint appears in the list; Undo takes
+it away and Redo brings it back. Save to keep it. Checkpoints are marked at the current state only.
 
-Typed: `version {"name":"Before change"}`,
-`version {"name":"Before change","description":"before the cable rework"}`.
+Typed: `checkpoint {"name":"Before change"}`,
+`checkpoint {"name":"Before change","description":"before the cable rework"}`.
 
 ## Look at an earlier state
 
-Select a change or a version. Its details show what it is, on which branch, when and by whom, and
-(for a version) the devices it changed. Then:
+Select a change or a checkpoint. Its details show what it is, on which branch, when and by whom, and
+(for a checkpoint) the devices it changed. Then:
 
 - **Show** opens that state read-only. A bar names it with **Back to current**; the Book lists that
   state's pages, and clicking one opens a read-only preview. While it is shown nothing can be changed, by you
@@ -60,9 +61,9 @@ Select a change or a version. Its details show what it is, on which branch, when
   new step, and Undo takes it back.
 
 Typed: `history {}` (more rows: `history {"limit":400}`), `steps {"limit":10}`,
-`pointinfo {"version":"Before change"}`, `showpoint {"version":"Before change"}`, `closepoint {}`,
-`restore {"version":"Before change","preview":true}` (the question only, nothing recorded),
-`restore {"version":"Before change"}`.
+`pointinfo {"checkpoint":"Before change"}`, `showpoint {"checkpoint":"Before change"}`, `closepoint {}`,
+`restore {"checkpoint":"Before change","preview":true}` (the question only, nothing recorded),
+`restore {"checkpoint":"Before change"}`.
 
 ## Work on a branch
 
@@ -84,7 +85,7 @@ Revisions are issued on main only: on a branch, the Revisions window's **Issue R
 with `Revisions are issued on main. Merge "<branch>" into main first.` and the window offers
 **Merge into main…** and **Switch to main**.
 
-Typed: `branch {"name":"Option B","from":{"version":"Before change"}}`,
+Typed: `branch {"name":"Option B","from":{"checkpoint":"Before change"}}`,
 `switchbranch {"branch":"main","save":true}` (without `save` it is refused while there are unsaved
 changes), `renamebranch {"branch":"Option B","name":"Option C"}`,
 `archivebranch {"branch":"Option C"}`, `reopenbranch {"branch":"Option C"}` (when another open
@@ -144,6 +145,6 @@ keeps the branch open), `merge {"from":"main"}` on a branch (update from main), 
   count the new Checks rows: look at the Checks tab after the merge.
 - A redo of a merge whose undo was saved in an earlier session merges again but leaves the branch
   open; close it from History.
-- **Compare** (revisions and versions) and the Changes filters other than **All** are not available
+- **Compare** (revisions and checkpoints) and the Changes filters other than **All** are not available
   yet.
 - Times are shown in local time; the file keeps UTC.

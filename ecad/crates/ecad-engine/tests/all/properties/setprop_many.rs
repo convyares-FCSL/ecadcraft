@@ -170,7 +170,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-assumed", "Cables with no cable type (values assumed)", Severity::Info),
     ("rating-no-current", "Cables with no load and no device (no volt drop)", Severity::Info),
     ("rating-bad-value", "Rating value ECAD does not read", Severity::Info),
-    ("core-open", "Cable core open at an end (tick Not used for a spare)", Severity::Error),
+    ("core-open", "Cable core open at an end (tick Not used for a spare)", Severity::Warning),
     ("title-value-cut", "A value is cut in the title block", Severity::Info),
     ("title-binding-unknown", "Title block fields this build cannot fill", Severity::Info),
     ("frame-sheet-differs", "Page sheet differs from its frame's; the frame wins", Severity::Warning),

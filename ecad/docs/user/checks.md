@@ -49,7 +49,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Net joins two potentials | `joins-potentials` | Error | One net carries two potential names. |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
-| Open end | `open-end` | Warning | A wire ends on nothing. |
+| Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
 | Loose wire | `loose-wire` | Warning | A wire is connected at neither end. |
 | Line not connected at both ends: no wire yet | `no-wire-yet` | Note | A drawn line carries no wire until both ends land on connection points. |
 | Looks connected | `looks-connected` | Warning | Two ends meet on the page but are not joined (fix: **Join**). |
@@ -153,7 +153,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Core used by two wires | `core-twice` | Warning |
 | Cables without a core count | `no-core-count` | Note, count |
 | Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core open at an end (tick Not used for a spare) | `core-open` | Error |
+| Cable core open at an end (tick Not used for a spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |

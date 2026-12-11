@@ -1199,7 +1199,7 @@
     "en": "User Field",
     "status": "draft"
   },
-  "cmd.version": {
+  "cmd.checkpoint": {
     "en": "New Version",
     "status": "draft"
   },
@@ -7817,10 +7817,6 @@
   },
   "settings.style_catalogues.delete_name": {
     "en": "Delete {name}?",
-    "status": "draft"
-  },
-  "settings.style_catalogues.layer": {
-    "en": "Layer",
     "status": "draft"
   },
   "settings.style_catalogues.location_boxes": {

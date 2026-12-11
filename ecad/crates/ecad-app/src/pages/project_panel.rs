@@ -202,6 +202,8 @@ pub enum Action {
     NewGenerated(ecad_model::GenKind),
     /// `newpage {generated: "terminals", style: "graphic"}`.
     NewStripPage,
+    /// The new page picker on Panel layout's list of locations (a panel layout page is made for a location).
+    NewPanelLayout,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
     /// **Show** (Reports ▸ Cables, Only ?).
     OfferDrawn(ecad_model::DeviceId),
@@ -392,7 +394,7 @@ pub struct ProjectPanel {
     pub picked: BTreeSet<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
-    /// Each folder's start number, and the pages Delete takes (generated, or holding only a drawing from 3D),
+    /// Each folder's start number, and the pages Delete takes (every page but a panel layout page),
     /// read again when the project's change count moves.
     pub starts: std::collections::BTreeMap<FolderId, String>,
     pub deletable: BTreeSet<PageId>,
@@ -1314,7 +1316,7 @@ impl ProjectPanel {
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
                 });
                 ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(crate::text::label(NOT_YET)));
-                // Delete takes generated pages and pages holding only a drawing from 3D.
+                // Delete takes any page with what is drawn on it, but a panel layout page (it goes with its enclosure).
                 let deletable = picked.iter().all(|p| self.deletable.contains(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
                 let del = if !writable {
@@ -1322,7 +1324,7 @@ impl ProjectPanel {
                 } else if deletable {
                     del
                 } else {
-                    del.disabled(ecad_electrical::pages::page_types::DRAWN_PAGE)
+                    del.disabled(ecad_electrical::pages::page_types::LAYOUT_PAGE)
                 };
                 if ui.add(del).clicked() && writable && deletable {
                     out.push(Action::DeletePages(picked.clone()));
@@ -1356,6 +1358,12 @@ impl ProjectPanel {
                             ui.close();
                         }
                     }
+                }
+                // A panel layout page is made for a location: the picker's list of them.
+                let b = ui.button(tr!("pages.project_panel.panel_layout_more")).on_hover_text("ecad.project.newpage.panel_layout");
+                if b.clicked() {
+                    out.push(Action::NewPanelLayout);
+                    ui.close();
                 }
             })
             .response

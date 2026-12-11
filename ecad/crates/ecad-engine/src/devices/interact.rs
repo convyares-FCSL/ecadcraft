@@ -239,7 +239,8 @@ impl Place {
                 None => Err(other(format!("No symbol \"{t}\". Type List to see them."))),
             },
             many => {
-                let keys: Vec<&str> = many.iter().map(|s| ecad_model::Word::word(s.key)).collect();
+                // By their names, as the library shows them.
+                let keys: Vec<&str> = many.iter().map(|s| s.name).collect();
                 s.echo(format!("\"{t}\" matches {} symbols: {}.", many.len(), keys.join(", ")));
                 Ok(Step::Continue)
             }
@@ -248,7 +249,7 @@ impl Place {
 
     fn list(s: &mut Session) {
         for x in symbols::catalogue::STARTERS {
-            s.echo(format!("{:<9} {:<28} -{}  {}", x.key, x.name, x.prefix(), x.labels().join("/")));
+            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, x.prefix(), x.labels().join("/"), ecad_model::Word::word(x.key)));
         }
     }
 

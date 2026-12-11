@@ -78,7 +78,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert!(matches!(h.state().panel.history.dialog, Some(Dialog::NewVersion { .. })));
     type_into(&mut h, "ecad.newversion.name", "Before change");
     click(&mut h, "ecad.newversion.ok");
-    assert_eq!(last_label(&mut h), "Create version \"Before change\"");
+    assert_eq!(last_label(&mut h), "Mark checkpoint \"Before change\"");
     assert!(h.state().panel.history.dialog.is_none());
     h.state_mut().save().unwrap();
     h.run_steps(3);
@@ -93,7 +93,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     let head = doc(&mut h).versions().len();
     click(&mut h, "ecad.history.show");
     let bar = h.state().panel.revision.clone().unwrap_or_default();
-    assert!(bar.starts_with("Version \"Before change\" · main"), "{bar}");
+    assert!(bar.starts_with("Checkpoint \"Before change\" · main"), "{bar}");
     save(&h, &deltas, "020-point.png");
     click(&mut h, project_panel::BACK_TO_CURRENT);
     assert!(h.state().panel.revision.is_none());
@@ -134,7 +134,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     // C: Restore the version after an edit on main: one step, undone by u.
     crate::common::points_at(h.state_mut(), &[(0.0, 160.0), (30.0, 160.0)]);
     ok(&mut h, r#"wire {"points":[[0,160],[30,160]]}"#);
-    let point = ecad_engine::history::points::PointQuery { version: Some("Before change".to_string()), ..Default::default() };
+    let point = ecad_engine::history::points::PointQuery { checkpoint: Some("Before change".to_string()), ..Default::default() };
     h.state_mut().history_action(Do::AskRestore(point));
     h.run_steps(2);
     assert!(matches!(&h.state().panel.history.dialog, Some(Dialog::Restore { question, .. }) if question.contains("as it was at")));

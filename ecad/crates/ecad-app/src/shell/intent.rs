@@ -9,7 +9,8 @@
 //!   -K01").
 //! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way.
-//! - How long a line stays: a refusal until **Dismiss**, the next line or another tool; a result
+//! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool, as Esc does), the next
+//!   line or another tool; a result
 //!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
 //!   replaces it or it is dismissed.
 //! - At rest: nothing.
@@ -218,6 +219,11 @@ impl App {
         if dismiss {
             self.shell.tools.intent.refusal = None;
             self.shell.tools.intent.note = None;
+            // Dismiss ends the running tool too, as Esc does: nothing stays armed to place on the next click.
+            if self.cad.session.running.is_some() {
+                self.cad.session.cancel();
+                self.after_logic();
+            }
         }
         if show_it && let Some(rf) = refusal {
             self.show_refusal(&rf);

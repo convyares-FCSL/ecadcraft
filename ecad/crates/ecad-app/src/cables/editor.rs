@@ -367,7 +367,7 @@ impl crate::shell::app::App {
         let offer = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| offer_without(p.ledger.document(), k, &core)));
         let refusal = match offer {
             Some(Ok(Ok(o))) => self
-                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
+                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(CablenewParams::one(CableField::Cores, &o)), swap_ends: false })
                 .err()
                 .map(|e| e.to_string()),
             Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),
@@ -412,8 +412,7 @@ impl crate::shell::app::App {
     /// Swap cable `k`'s ends in the project (`cableedit {swap_ends}`): one step, undone by Undo. A refusal
     /// shows under the cores.
     pub fn cable_swap_ends(&mut self, k: CableId) {
-        let refusal =
-            self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::default(), swap_ends: true }).err().map(|e| e.to_string());
+        let refusal = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: None, swap_ends: true }).err().map(|e| e.to_string());
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
             r.invalidate();
@@ -423,7 +422,7 @@ impl crate::shell::app::App {
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
-                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set, swap_ends: false });
+                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(*set), swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
                 }

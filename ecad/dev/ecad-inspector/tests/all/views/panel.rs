@@ -57,7 +57,8 @@ fn panel_records_are_shown_raw_and_readable() {
                 id: device,
                 device: Device {
                     datasheet: Box::new(Datasheet {
-                        size: Some(Size3::new(45.0, 90.0, 75.0)),
+                        // A size from a front view: no depth.
+                        size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
                         mounting: Some(Mounting::Door),
                         cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
                         pitch: None,
@@ -107,6 +108,8 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"profile\":\"ts35x7.5\"",
         "\"datasheet\"",
         "\"mounting\":\"door\"",
+        // The device's size from a front view: keys are sorted, so a depth would come first.
+        "\"size\":{\"height\":90,\"width\":45}",
         "\"footprint\":{\"at\"",
         "\"turn\":\"90\"",
         &rail.hex(),

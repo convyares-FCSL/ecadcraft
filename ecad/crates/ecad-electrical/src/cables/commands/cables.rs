@@ -760,18 +760,24 @@ impl Request for Cablenew {
 
 /// Changes a cable's fields in one transaction; null clears a field. Reducing the cores below those in use is
 /// refused. `swap_ends` swaps its ends in the same transaction: the cabinet end becomes the field end, with
-/// each end's plan and gland; `set` then names the ends as they are after the swap.
+/// each end's plan and gland; `set` then names the ends as they are after the swap. `set` may be left out with
+/// `swap_ends`; without either the edit is refused.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableeditParams {
     /// The cable: an ID or a tag.
     pub cable: String,
-    /// The fields to change, as `cablenew` takes them; null clears one (`{}` to change none).
-    pub set: CablenewParams,
+    /// The fields to change, as `cablenew` takes them; null clears one (`{}` to change none; may be left out with
+    /// `swap_ends`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<CablenewParams>,
     /// Swap the cable's cabinet end and field end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_ends: bool,
 }
+
+/// The refusal of a `cableedit` that names nothing to do.
+pub const SET_OR_SWAP: &str = "`set` (object) is required, or `swap_ends`: true to swap the ends only";
 
 /// The key `cableedit`'s answer lists as changed when the ends were swapped.
 pub const CABINET_END: &str = "cabinet_end";
@@ -874,7 +880,11 @@ impl Generic for Cableedit {
     const TITLE: &'static str = "Edit Cable";
 
     fn run(p: CableeditParams, cx: &mut Cx<'_>) -> Result<Outcome<CableeditReply>, CmdError> {
-        let set = CableInput::from(p.set);
+        let set = match (p.set, p.swap_ends) {
+            (Some(s), _) => CableInput::from(s),
+            (None, true) => CableInput::from(CablenewParams::default()),
+            (None, false) => return Err(CmdError::input(SET_OR_SWAP)),
+        };
         cx.tag_high.catch_up(cx.ledger);
         let k = cable_named(cx.doc, &p.cable)?;
         let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set, p.swap_ends)?;

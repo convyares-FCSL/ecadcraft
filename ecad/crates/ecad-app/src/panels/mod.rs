@@ -728,11 +728,11 @@ impl App {
         }
     }
 
-    /// Whether Properties shows the enclosure of the layout page shown: Panels ▸ Layout with nothing selected
+    /// Whether Properties shows the enclosure of the layout page shown: Panels ▸ Layout or 3D with nothing selected
     /// on the page. Reads the page's copy.
     pub(crate) fn sync_panel_page_enclosure(&mut self) -> bool {
         let on = self.shell.state.workspace == crate::shell::Workspace::Panels
-            && self.shell.state.tab() == crate::shell::Tab::Layout
+            && matches!(self.shell.state.tab(), crate::shell::Tab::Layout | crate::shell::Tab::ThreeD)
             && self.project_open()
             && self.settings.inspector.device.is_none()
             && crate::inspector::placing_view::of(self).is_none();

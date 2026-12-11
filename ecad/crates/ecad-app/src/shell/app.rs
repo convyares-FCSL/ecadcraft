@@ -31,10 +31,10 @@ pub trait StartMarks {
 }
 
 /// Window title.
-pub const TITLE: &str = "ECADCraft";
+pub const TITLE: &str = "ECAD";
 
 /// The note at the top of the Project panel (one small line).
-pub const NOTE: &str = "ECADCraft: keep .ecad files in a local folder.";
+pub const NOTE: &str = "ECAD: keep .ecad files in a local folder.";
 /// Said wherever snapshots are mentioned.
 pub const SNAPSHOT_NOTE: &str =
     "Inspector snapshots are diagnostic files for the developer inspector, not saved ECAD projects; they cannot be reopened.";
@@ -52,7 +52,7 @@ pub fn status_line(s: &Status) -> String {
 
 /// Lines echoed at the command line when a project is created.
 pub(crate) const INTRO: &[&str] = &[
-    "ECADCraft: the PROJECT panel on the left lists the pages (click one to show it) and has \
+    "ECAD: the PROJECT panel on the left lists the pages (click one to show it) and has \
 New, Open, Save and Save As.",
     "ECAD tools are in Tool Sets > ECAD: Convert to Device, Add Connection Point, Place Symbol, Wire, Connect and \
 Disconnect work by clicking (follow the prompts at the command line; Enter finishes, Esc cancels).",
@@ -154,8 +154,8 @@ pub struct BranchInfo {
     pub release_line: bool,
 }
 
-/// The window title: the open project's name (`Panel A – ECADCraft`), with the branch shown once
-/// the project has more than one (`Panel A · Option B – ECADCraft`); the product name alone when no
+/// The window title: the open project's name (`Panel A – ECAD`), with the branch shown once
+/// the project has more than one (`Panel A · Option B – ECAD`); the product name alone when no
 /// project is open.
 pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String {
     match (project, info) {

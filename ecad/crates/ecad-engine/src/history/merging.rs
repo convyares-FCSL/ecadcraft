@@ -180,7 +180,7 @@ fn head_of(p: &Project, b: BranchId) -> Result<u64, ProjectError> {
 /// (with the nearest revision or version before it, when there is one).
 fn point_text(p: &Project, b: BranchId, seq: u64) -> String {
     let named = history::named_points(p, b).unwrap_or_default();
-    let quoted = |n: &Named| if n.is_revision() { n.name.clone() } else { format!("version \"{}\"", n.name) };
+    let quoted = |n: &Named| if n.is_revision() { n.name.clone() } else { format!("checkpoint \"{}\"", n.name) };
     // A version names the step before the one that named it; both are the same state.
     if let Some(n) = named.iter().filter(|n| n.branch == b && (n.seq == seq || n.seq + 1 == seq)).max_by_key(|n| n.seq) {
         return quoted(n);

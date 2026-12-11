@@ -1,9 +1,9 @@
 //! The page type and folder commands: `folderprops`, `renumberpages` and
 //! `deletepage`. The rules (folder starts, renumbering, check rows) are [`ecad_electrical::pages::page_types`].
 //!
-//! `deletepage` is a thin shim: its params read the JSON, the rules in
-//! [`ecad_electrical::pages::commands::page_types`] decide, and the shim opens the page shown, commits the ops,
-//! echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
+//! `deletepage` is a shim: its params read the JSON, the rules in [`ecad_electrical::pages::commands::page_types`] decide,
+//! [`erase_pages`] gives what erasing everything drawn on the pages records, and the shim opens the page shown, commits
+//! the ops, echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
@@ -25,7 +25,8 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new(Deletepage::ID, "Delete Page", crate::commands::input::typed::<Deletepage>).noundo()]
 }
 
-/// Deletes generated pages only (a cover, a contents, a report…): `page`, or several `pages`. One transaction.
+/// Deletes pages with what is drawn on them (as erasing all of it would): `page`, or several `pages`. A panel layout page
+/// goes with its enclosure instead (`deleteenclosure`). One transaction; undo brings everything back.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DeletepageParams {
@@ -63,7 +64,7 @@ impl Command for Deletepage {
             (None, None) => return Err(CmdError::input("`page` (hex id) is required")),
         };
         in_project(s, |p, pg, active| {
-            let plan = rules::plan_deletepage(p.ledger.document(), &ids, active)?;
+            let plan = rules::plan_deletepage(p.ledger.document(), &ids, active, &erase_pages)?;
             if let Some(to) = plan.show {
                 p.open_page(pg, to).map_err(CmdError::from)?;
             }
@@ -72,4 +73,38 @@ impl Command for Deletepage {
             Ok(DeletepageReply { deleted: ids.clone(), message: plan.message })
         })
     }
+}
+
+/// Everything drawn on `pages` erased, as erasing all of it on the page would: each representation with its items,
+/// the loose items, and what the erase takes along (a device whose last symbol was there, the connection points only
+/// those symbols showed, a cable slash's members, the routes drawn there; routes landing on them end free). The
+/// notes say what went besides the pages.
+fn erase_pages(doc: &ecad_model::Document, pages: &std::collections::BTreeSet<PageId>) -> (Vec<ecad_model::Op>, Vec<String>) {
+    use ecad_model::Op;
+    let mut ops = Vec::new();
+    let mut unlinked = Vec::new();
+    let mut in_reps = std::collections::BTreeSet::new();
+    for page in pages {
+        for (id, r) in doc.representations_on(*page) {
+            ops.push(Op::UnlinkRepresentation { id, rep: r.clone() });
+            for i in &r.items {
+                in_reps.insert(*i);
+                if let Some(item) = doc.items().get(i) {
+                    ops.push(Op::RemoveItem { id: *i, item: item.clone() });
+                }
+            }
+            unlinked.push((id, r.clone()));
+        }
+        for (i, item) in doc.items_on(*page) {
+            if !in_reps.contains(&i) {
+                ops.push(Op::RemoveItem { id: i, item: item.clone() });
+            }
+        }
+    }
+    let (more, notes) = ecad_electrical::devices::merge::erase_followups(doc, &unlinked);
+    ops.extend(more);
+    ops.extend(ecad_electrical::references::cables::slash_erase_followups(doc, &unlinked));
+    crate::translate::erase_routes(doc, &unlinked, &mut ops);
+    crate::translate::merge_route_edits(&mut ops);
+    (ops, notes)
 }

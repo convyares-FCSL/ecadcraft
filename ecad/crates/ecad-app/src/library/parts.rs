@@ -108,7 +108,6 @@ impl PartsView {
 
     fn read(&mut self, doc: &ecad_model::Document) {
         use ecad_electrical::reports::bom;
-        let num = |v: f64| ecad_model::geometry::units::number_text(v, "");
         let mut parts: BTreeMap<(String, String), Part> = BTreeMap::new();
         let mut add = |maker: Option<String>, number: Option<String>, description: Option<String>, who: &str, size: String| {
             let Some(number) = number.filter(|n| !n.trim().is_empty()) else { return false };
@@ -129,8 +128,7 @@ impl PartsView {
         let mut without = 0;
         for (id, d) in doc.devices() {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
-            let size =
-                d.datasheet.size.map(|s| format!("{} \u{d7} {} \u{d7} {}", num(s.width.0), num(s.height.0), num(s.depth.0))).unwrap_or_default();
+            let size = d.datasheet.size.map(|s| s.words()).unwrap_or_default();
             let description = d.description.as_ref().map(ToString::to_string);
             if !add(d.manufacturer.as_ref().map(ToString::to_string), d.part_number.as_ref().map(ToString::to_string), description, &tag, size) {
                 without += 1;

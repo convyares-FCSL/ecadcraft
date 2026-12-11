@@ -106,7 +106,18 @@ pub fn row_label(r: &Row) -> String {
         Severity::Warning => tr!("checks.list.warning"),
         Severity::Info => tr!("checks.list.info"),
     };
-    format!("{sev}: {}, {}, {}", r.check.what(), r.locator, r.check.which)
+    // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
+    let what = r.check.what();
+    let what = what.trim_end_matches('.');
+    let which = r.check.which.trim_end_matches('.');
+    let mut parts = vec![what];
+    if !r.locator.is_empty() {
+        parts.push(&r.locator);
+    }
+    if !which.is_empty() && !what.contains(which) {
+        parts.push(which);
+    }
+    format!("{sev}: {}", parts.join(", "))
 }
 
 /// The tab's state.

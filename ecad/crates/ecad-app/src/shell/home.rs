@@ -232,7 +232,7 @@ impl App {
             }
             Do::View(v) => self.shell.home.view = v,
             Do::Select(path) => self.shell.home.selected = Some(path),
-            Do::Settings => self.open_settings(crate::settings::Section::Display),
+            Do::Settings => self.open_settings_where_chosen(),
             Do::CarryOn => {
                 self.shell.home.open = false;
                 self.set_workspace(crate::shell::Workspace::Draw);

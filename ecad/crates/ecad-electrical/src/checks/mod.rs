@@ -346,9 +346,8 @@ check_kinds! {
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
     RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
-    /// A cable core not connected at both ends, not ticked
-    /// Not used.
-    CoreOpen = "core-open", Error, "Cable core open at an end (tick Not used for a spare)";
+    /// A cable core not connected at both ends, not ticked Not used: a warning, as a spare core is normal until ticked.
+    CoreOpen = "core-open", Warning, "Cable core open at an end (tick Not used for a spare)";
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Info, "A value is cut in the title block";
     /// A frame has fields this build cannot fill, or items past the bounds.

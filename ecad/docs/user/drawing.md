@@ -55,8 +55,8 @@ beside the cursor.
 
 With no tool running, right-click an object on the page: its wheel opens round the cursor with a
 chip naming it. Click a slot, or press, move and release over one. Esc, or a click or release
-outside, closes it. The slot under the cursor names itself in a tooltip; a greyed slot says why
-and may offer the next step.
+outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
+dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
 bottom right shows its row in the Project workspace, and the three on the left copy, turn or
@@ -119,13 +119,13 @@ connection point follows it.
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
-| F | Fit the drawing |
+| F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
-Single-letter keys count only while the pointer is over the page and no text field has the
-keyboard. **Settings ▸ Shortcuts** lists them.
+Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
+page. **Settings ▸ Shortcuts** lists them.
 
 ## The canvas
 
