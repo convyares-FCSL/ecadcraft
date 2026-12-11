@@ -2017,7 +2017,6 @@
   "settings.style_catalogues.built_in_builtin_standard_project": "Integriert {builtin}{standard}{project}",
   "settings.style_catalogues.change_at": "Ändern auf Ebene",
   "settings.style_catalogues.delete_name": "{name} löschen?",
-  "settings.style_catalogues.layer": "Layer",
   "settings.style_catalogues.location_boxes": "Ortsrahmen",
   "settings.style_catalogues.n1_of_the_noun_uses_name": "1 der {noun} verwendet {name}",
   "settings.style_catalogues.n_noun_use_name": "{n} {noun} verwenden {name}",

@@ -2017,7 +2017,6 @@
   "settings.style_catalogues.built_in_builtin_standard_project": "Intégré {builtin}{standard}{project}",
   "settings.style_catalogues.change_at": "Modifier au niveau",
   "settings.style_catalogues.delete_name": "Supprimer {name} ?",
-  "settings.style_catalogues.layer": "Calque",
   "settings.style_catalogues.location_boxes": "cadres d'emplacement",
   "settings.style_catalogues.n1_of_the_noun_uses_name": "1 des {noun} utilise {name}",
   "settings.style_catalogues.n_noun_use_name": "{n} {noun} utilisent {name}",

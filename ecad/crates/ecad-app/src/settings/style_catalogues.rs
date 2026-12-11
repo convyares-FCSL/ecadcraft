@@ -110,7 +110,7 @@ impl CatalogueSource {
     pub fn new(catalogue: &'static Catalogue) -> Self {
         let mut cols = vec![
             Column::read(NAME.0, tr!("history.panel.name"), Width::Initial(170.0)),
-            Column::read(LAYER.0, tr!("settings.style_catalogues.layer"), Width::Initial(110.0)).groupable(),
+            Column::read(LAYER.0, tr!("library.browser.source"), Width::Initial(110.0)).groupable(),
         ];
         for (i, f) in catalogue.fields.iter().enumerate() {
             let id = FIRST_FIELD.saturating_add(u16::try_from(i).unwrap_or(u16::MAX - FIRST_FIELD));

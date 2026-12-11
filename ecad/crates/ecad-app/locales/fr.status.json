@@ -7819,10 +7819,6 @@
     "en": "Delete {name}?",
     "status": "draft"
   },
-  "settings.style_catalogues.layer": {
-    "en": "Layer",
-    "status": "draft"
-  },
   "settings.style_catalogues.location_boxes": {
     "en": "location boxes",
     "status": "draft"

@@ -925,7 +925,6 @@
   "Last save": "developer.debugger.last_save",
   "Last save not confirmed durable: Save again.": "shell.app.last_save_not_confirmed_durable_save",
   "Latest snapshot": "developer.debugger.latest_snapshot",
-  "Layer": "settings.style_catalogues.layer",
   "Layout": "reports.detail.layout",
   "Leading - on tags": "settings.sheets.leading_on_tags",
   "Leave (default)": "shell.conflicts.leave_default",
