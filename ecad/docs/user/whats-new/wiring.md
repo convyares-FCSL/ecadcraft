@@ -11,3 +11,4 @@
 - A tag with a space is refused, and a short tag (`Q7`) says it is written with the project's digits (`-Q07`).
 - A device's ratings show their units (**Rated current (A)**, **Size W × H × D (mm)**); breakers and power supplies no longer have a separate **Supply current**.
 - Parts list ▸ **Columns** ▸ **Rating** offers only the ratings some device has.
+- A wire's label reads number, potential, size and colour the same way everywhere; a number never drops, and a renumbering is said.

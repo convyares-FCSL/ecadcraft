@@ -249,6 +249,9 @@ pub struct PotentialReply {
     pub wires: usize,
     /// The wire's number now.
     pub number: Option<String>,
+    /// The renumbering the potential brought, in words (`Wire 02 is now 24V-01: …`), when the number changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 impl Reply for PotentialReply {}
 
@@ -658,8 +661,17 @@ impl Generic for Potential {
             (None, Some(r)) => rules::line_potential(cx.doc, r, value.as_deref())?,
             _ => return Err(CmdError::input("Give one of `wire` or `line`.")),
         };
-        let number = wire.and_then(|c| rules::number_of(cx.doc, c));
-        Ok(Outcome::edit_if_any("Set potential", ops, PotentialReply { potential: value, wires: conductors, number }))
+        // The number is read after the transaction (the numbering pass runs in it): a change is said in words.
+        let before = wire.and_then(|c| rules::number_of(cx.doc, c));
+        if ops.is_empty() {
+            return Ok(Outcome::answer(PotentialReply { potential: value, wires: conductors, number: before, message: None }));
+        }
+        Ok(Outcome::edit_then("Set potential", ops, move |doc| {
+            let number = wire.and_then(|c| rules::number_of(doc, c));
+            let message = rules::renumber_words(before.as_deref(), number.as_deref(), value.as_deref());
+            PotentialReply { potential: value, wires: conductors, number, message }
+        })
+        .echo_message())
     }
 }
 

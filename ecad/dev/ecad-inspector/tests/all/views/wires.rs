@@ -22,7 +22,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     let before = Wire {
         net_order: 3,
         order_fixed: true,
-        number: Some(WireNumber { text: Text::new("24V-07").unwrap(), fixed: true }),
+        number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
         potential: Text::new("24V").ok(),
         ..Wire::new(net, conductor, a, b)
     };
@@ -52,11 +52,14 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     after.rating.manual = Some(Amps(16.0));
     after.load = Some(Amps(4.0));
     after.wire_type = ecad_model::StyleRef::parse("dc24");
+    // Its number unfixed: written from 24V's sequence, the kind kept with it.
+    after.number =
+        Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::AutoFrom(Text::new("24V").unwrap()) });
     l.commit(Author::User, "values", vec![Op::ModifyWire { id: w, before, after }]).unwrap();
     let path = written(&dir, &l);
 
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyWire", "24V-07", "GN/YE", "2.5", "manual"] {
+    for want in ["ModifyWire", "24V-07", "auto_from", "fixed", "GN/YE", "2.5", "manual"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();

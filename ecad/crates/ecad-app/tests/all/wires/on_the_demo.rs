@@ -259,3 +259,40 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     assert_eq!(line(&mut h, Pt::new(150.0, 70.0)), Some(vec![Pt::new(150.0, 70.0), Pt::new(150.0, 90.0), Pt::new(140.0, 90.0)]));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// One label rule on the demo's page 1: number, potential, size, colour; the potential left out when the number came
+/// from its sequence (its kind says so); the number never dropped. A wire with no potential shows its number alone;
+/// set to 24V it is renumbered in 24V's sequence and says so; a fixed 11 on 24V shows `11 24V`.
+#[test]
+fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
+    use ecad_model::objects::wire::NumberKind;
+    let (mut h, dir, _) = demo("b3label");
+    coils_on_page_one(&mut h);
+    let page = doc(&mut h).page_order()[0];
+    let label = |h: &mut H, w: WireId| {
+        let d = doc(h);
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|l| l.conductor == w).map(|l| l.text).unwrap_or_default()
+    };
+    let wire = |h: &mut H, from: (f64, f64), to: (f64, f64)| {
+        let r = h.state_mut().cad.run("wire", json!({"points": [[from.0, from.1], [to.0, to.1]]})).unwrap();
+        WireId::parse(r["wire"].as_str().unwrap()).unwrap()
+    };
+    // No potential: the number alone.
+    let a = wire(&mut h, (150.0, 50.0), (180.0, 50.0));
+    let number = doc(&mut h).wires()[&a].number_text().unwrap().to_string();
+    assert_eq!(label(&mut h, a), number, "no potential, no size or colour: the number alone");
+    // Set to 24V: renumbered in 24V's sequence, said in words; the label does not repeat 24V.
+    let r = h.state_mut().cad.run("potential", json!({"wire": a.hex(), "value": "24V"})).unwrap();
+    let now = doc(&mut h).wires()[&a].number.clone().unwrap();
+    assert_eq!(now.kind, NumberKind::AutoFrom(ecad_model::naming::text::Text::new("24V").unwrap()), "the kind is stored with the number");
+    assert!(now.text.as_str().starts_with("24V-"), "{}", now.text);
+    assert_eq!(r["message"].as_str(), Some(format!("Wire {number} is now {}: 24V wires are numbered in 24V's own sequence.", now.text).as_str()));
+    assert_eq!(label(&mut h, a), format!("{} 0.5 BU", now.text));
+    // A fixed 11 on 24V: the number kept, the potential said.
+    let b = wire(&mut h, (150.0, 70.0), (180.0, 70.0));
+    ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"11"}}"#, b.hex()));
+    ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
+    assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
+    assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
+    let _ = std::fs::remove_dir_all(&dir);
+}

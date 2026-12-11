@@ -777,3 +777,26 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
 pub fn join_by_default(doc: &Document) -> bool {
     ecad_model::registry::resolve(doc, &crate::defaults::wires::WIRE_JOIN, ecad_model::registry::Scope::project()).flag()
 }
+
+/// What setting potential `potential` (`None`: cleared) did to a wire's number, in words, when it changed it from
+/// `before` to `after`: an automatic number follows its potential's sequence. `None` when it did not change.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::wires::commands::wires::renumber_words;
+/// assert_eq!(
+///     renumber_words(Some("02"), Some("24V-01"), Some("24V")).as_deref(),
+///     Some("Wire 02 is now 24V-01: 24V wires are numbered in 24V's own sequence.")
+/// );
+/// assert_eq!(renumber_words(Some("11"), Some("11"), Some("24V")), None);
+/// ```
+pub fn renumber_words(before: Option<&str>, after: Option<&str>, potential: Option<&str>) -> Option<String> {
+    let (b, a) = (before?, after?);
+    if a == b {
+        return None;
+    }
+    Some(match potential {
+        Some(p) => format!("Wire {b} is now {a}: {p} wires are numbered in {p}'s own sequence."),
+        None => format!("Wire {b} is now {a}: with no potential it is numbered in the plain sequence."),
+    })
+}

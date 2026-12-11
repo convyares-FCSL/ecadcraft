@@ -110,8 +110,11 @@ already in the table merges the two, and is refused unless `"merge": true`: the 
 
 ## Wire numbers
 
-Every wire shows a label with its net's number, cross-section and colour, for example
-`24V-04 0.5 BU`; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
+Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
+one), its potential, its cross-section and colour. The potential is left out when the number already comes from
+it: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed number on 24V reads `11 24V 0.5 BU`. Setting a
+potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
