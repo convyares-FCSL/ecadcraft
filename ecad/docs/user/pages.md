@@ -124,7 +124,7 @@ The kinds:
 | Kind | Shows |
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
-| Contents | Every page in book order |
+| Contents | Every page in book order, a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
@@ -146,7 +146,7 @@ are generated rows you can hide, reorder or relabel; Revisions are read only her
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
 
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
-400 characters**, **Continuation sheet has another page's number**, **Page type not found**, **Folder start
+400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start
 number not read**, **A folder's page numbers run into another folder's**.
 
 ## Command window

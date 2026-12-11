@@ -121,8 +121,10 @@ history** (see [pages.md](pages.md)).
   page, or add one after it with +.`
 - A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
   its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
-  its later sheets take the next numbers (`400`, `401`), and a number that another page's sheet
-  holds is refused.
+  its later sheets take the next numbers (`400`, `401`): the report page's own number starts its block, and a new
+  report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
+  When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
+  and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
 - **One sheet at a time.** While a report page is shown, the Book lists its sheets under it
   (`Sheet 2 of 3 · 401`); click one to show it. The page remembers its sheet while the project is
   open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a

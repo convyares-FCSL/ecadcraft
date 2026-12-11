@@ -386,15 +386,18 @@ fn continuation_sheets_are_numbered_in_sequence() {
     }
     assert!(texts.iter().filter(|t| *t == "401").count() >= 2, "401 is sheet 2's Page and sheet 1's Next: {texts:?}");
     assert!(texts.iter().any(|t| t.ends_with(&format!("(2/{n})"))), "the (2/n) title stays: {texts:?}");
-    // Contents: one row per page with its range.
+    // Contents: a line per page of the book, each of the plan's sheets by its own number.
     let contents: PageId = id(&h.run("newpage", json!({"generated": "contents"})).unwrap(), "page");
-    let range = format!("400\u{2013}{}", 400 + n - 1);
-    assert!(gen_texts(&h.doc(), contents).iter().any(|t| t.contains(&range)), "contents shows {range}");
-    // The Project panel's range is not checked here.
+    let lines = gen_texts(&h.doc(), contents);
+    for k in 0..n {
+        let number = (400 + k).to_string();
+        assert!(lines.iter().any(|t| *t == number), "contents lists {number}: {lines:?}");
+    }
+    let range = format!("400-{}", 400 + n - 1);
     // Print Book's Pages field: a sheet is a page of the book, so 401 is sheet 2 alone and a range runs over sheets.
     let v = h.run("printbook", json!({"scope": {"pages": "401"}})).unwrap();
     assert_eq!(v["sheets"].as_u64(), Some(1), "{v}");
-    let v = h.run("printbook", json!({"scope": {"pages": range.replace('\u{2013}', "-")}})).unwrap();
+    let v = h.run("printbook", json!({"scope": {"pages": range}})).unwrap();
     assert_eq!(v["sheets"].as_u64(), Some(n as u64), "{v}");
     // Numbers without digits and with leading zeros.
     h.run("pageprops", json!({"page": plan.hex(), "number": "BOM"})).unwrap();
@@ -434,7 +437,8 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     let doc = h.doc();
     let last =
         400 + ecad_electrical::pages::generated::sheets_of(&doc, plan, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK))) - 1;
-    let want = format!("Page 400 ({title}) now runs to {last}, and page {next} has that number.");
+    let theirs = doc.pages()[&other].title.to_string();
+    let want = format!("{title} (400) runs to {last} and meets page {next} ({theirs}). Renumber pages to make room.");
     assert!(checks.contains(&want), "{want}: {checks}");
     // The book still prints.
     printbook::install_io();

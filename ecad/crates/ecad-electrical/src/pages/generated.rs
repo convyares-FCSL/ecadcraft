@@ -153,7 +153,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
     let per = rows_per_sheet(doc, page);
     let rows = match kind_of(doc, page) {
         None | Some(GenKind::Cover) => return 1,
-        Some(GenKind::Contents) => doc.page_order().len(),
+        Some(GenKind::Contents) => return contents_sheets(doc, page, reports, per),
         Some(GenKind::Revisions) => crate::releases::revisions::issued(doc).len(),
         Some(GenKind::BomLocation) => return reports.map_or(1, |o| bom_sheets(o, per)),
         // A graphic page counts its strips' kept graphic sheets.
@@ -193,16 +193,6 @@ pub fn sheet_number(number: &str, i: usize) -> String {
 pub fn sheet_numbers(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> Vec<String> {
     let n = book.number(doc, page);
     (0..sheets_of(doc, page, reports)).map(|i| sheet_number(&n, i)).collect()
-}
-
-/// The number column of `page` where pages are listed (contents): `400`, or `400–402` for a
-/// generated page of several sheets.
-pub(crate) fn number_range(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> String {
-    let n = book.number(doc, page);
-    match sheets_of(doc, page, reports) {
-        0 | 1 => n,
-        k => format!("{n}\u{2013}{}", sheet_number(&n, k - 1)),
-    }
 }
 
 /// The page whose continuation sheet (2nd or later) is numbered `number`, and that sheet's index:
@@ -248,7 +238,10 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
                     page: Some(*other),
                     at: None,
                     object: Object::None,
-                    which: format!("Page {number} ({title}) now runs to {last}, and page {taken} has that number."),
+                    which: {
+                        let theirs = doc.pages().get(other).map(|x| x.title.as_str()).unwrap_or_default();
+                        format!("{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.")
+                    },
                     fix: Some(Fix::RenumberPage(*other)),
                 });
             }
@@ -406,13 +399,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Cover => (Vec::new(), Vec::new()),
         GenKind::Contents => {
             let b = Book::of(doc);
+            // One line per page of the book: a report's every sheet, each by its own number.
             let rows = b
                 .order
                 .iter()
-                .map(|p| {
+                .flat_map(|p| {
                     let folder = book::folder_of(doc, *p).filter(|f| doc.folders().contains_key(f));
                     let title = doc.pages().get(p).map(|x| x.title.to_string()).unwrap_or_default();
-                    row(vec![number_range(doc, &b, *p, reports), title, crate::releases::revisions::folder_path(doc, folder)])
+                    let path = crate::releases::revisions::folder_path(doc, folder);
+                    sheet_numbers(doc, &b, *p, reports).into_iter().map(move |n| row(vec![n, title.clone(), path.clone()]))
                 })
                 .collect();
             (vec![("Page", 25.0), ("Title", 220.0), ("Folder", 145.0)], rows)
@@ -730,4 +725,24 @@ pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&Report
             _ => 0,
         })
         .sum()
+}
+
+/// How many sheets contents page `page` prints on at `per` rows a sheet: a line for every page of the book, its own
+/// lines included (worked out in a few passes, as its own sheets add lines); another contents page counts as one.
+fn contents_sheets(doc: &Document, page: PageId, reports: Option<&ReportModels>, per: usize) -> usize {
+    let others: usize = doc
+        .page_order()
+        .iter()
+        .filter(|p| **p != page)
+        .map(|p| if kind_of(doc, *p) == Some(GenKind::Contents) { 1 } else { sheets_of(doc, *p, reports) })
+        .sum();
+    let mut own = 1;
+    for _ in 0..8 {
+        let next = (others + own).div_ceil(per.max(1)).max(1);
+        if next == own {
+            break;
+        }
+        own = next;
+    }
+    own
 }

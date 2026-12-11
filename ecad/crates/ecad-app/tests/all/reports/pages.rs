@@ -92,3 +92,38 @@ fn a_tall_title_block_moves_the_demo_reports_rows_to_more_sheets() {
     assert!(now > sheets, "the rows moved to more sheets ({now}, was {sheets})");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The demo's terminal plan grown onto the next page's number: Checks warns, naming both pages, with Renumber pages
+/// as the fix; nothing is renumbered by itself.
+#[test]
+fn a_report_meeting_the_next_page_warns_naming_both() {
+    let (mut h, dir, _) = demo("clash");
+    ok(&mut h, r#"newpage {"title": "Field wiring", "number": "403"}"#);
+    let (page, sheets) = long_plan(&mut h);
+    assert!(sheets >= 4, "the plan reaches 403 ({sheets} sheets)");
+    let field = *doc(&mut h).page_order().iter().find(|p| ecad_model::document::book::stored_number(&doc(&mut h), **p) == Some("403")).unwrap();
+    h.state_mut().panel.tab = ecad_app::pages::project_panel::Tab::Checks;
+    h.run_steps(6);
+    let rows = h.state().panel.checks.rows().to_vec();
+    let clash = rows.iter().find(|r| r.check.kind == ecad_electrical::checks::Kind::ContinuationClash).expect("a clash row");
+    let words = clash.check.which.clone();
+    assert!(words.contains("Terminal") && words.contains("400") && words.contains("Field wiring") && words.contains("403"), "{words}");
+    assert_eq!(clash.check.fix, Some(ecad_electrical::checks::Fix::RenumberPage(field)), "Renumber pages is the fix");
+    assert_eq!(ecad_model::document::book::stored_number(&doc(&mut h), page), Some("400"), "nothing renumbered by itself");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A report page added to a folder with a start number takes that start: its block begins there.
+#[test]
+fn a_new_report_page_takes_its_folders_start() {
+    use serde_json::json;
+    let (mut h, dir, _) = demo("start");
+    let made = h.state_mut().cad.session.execute("newfolder", &json!({"name": "Terminal plans"})).unwrap();
+    let folder = made["folder"].as_str().unwrap().to_string();
+    h.state_mut().cad.session.execute("folderprops", &json!({"folder": folder, "start": "400"})).unwrap();
+    let page = h.state_mut().cad.session.execute("newpage", &json!({"generated": "terminal_blocks", "folder": folder})).unwrap();
+    h.run_steps(4);
+    let id = ecad_model::PageId(ecad_model::naming::id::hex_id(page["page"].as_str().unwrap()).unwrap());
+    assert_eq!(ecad_model::document::book::stored_number(&doc(&mut h), id), Some("400"), "{page}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
