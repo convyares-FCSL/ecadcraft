@@ -421,16 +421,17 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         .unwrap_or_default();
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
-    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D", size), mounting, Row::rw("cut_out", "Cut-out", cut)];
+    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
-        rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
+        rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
     rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
 }
 
-/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current where
-/// its group has no current of its own; Peak current on loads, motors and power supplies; Peak limit
+/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
+/// device that draws from a supply and has no current field of its own (a PLC module, a general device: a
+/// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
@@ -438,16 +439,18 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     use ecad_model::objects::power::Climate;
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
-    let own_current = match &d.device_type {
-        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => true,
-        T::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
-        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::PlcModule(_) | T::General => false,
+    // A supply current of its own: a device that draws from a supply and has no current in its rating.
+    let supply_current = match &d.device_type {
+        T::PlcModule(_) | T::General => true,
+        T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
     let load = crate::circuits::load_tree::is_load(doc, id);
     let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
-    if !own_current {
+    if supply_current {
         rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
     }
     if draws {
@@ -622,7 +625,12 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
-        let mut r = Row::rw(&key, f.label, value);
+        // The label says the unit a bare number is in: "Rated current (A)".
+        let label = match f.ty.unit() {
+            "" => f.label.to_string(),
+            unit => format!("{} ({unit})", f.label),
+        };
+        let mut r = Row::rw(&key, &label, value);
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)

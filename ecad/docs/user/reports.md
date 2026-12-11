@@ -18,7 +18,9 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Wire list | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
-their counts, and **Columns** (the article number, rating columns, part lines under their device). The
+their counts, and **Columns** (the article number, rating columns, part lines under their device). **Columns ▸ Rating** offers
+the rating fields some device has a value for; another shows there once a device has one (set it in the
+device's Properties, under Rating). The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
 (it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.

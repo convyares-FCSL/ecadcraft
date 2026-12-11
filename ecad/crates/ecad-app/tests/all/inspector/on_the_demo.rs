@@ -83,3 +83,42 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
     assert!(said.starts_with("Tag -Q7 is written -Q07: tags here have 2 digits"), "the rule in words: {said:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// -Q01's and -G01's Properties: every rating row says its unit ("Rated current (A)"), the size says mm, and
+/// neither a breaker nor a power supply has the ambiguous "Supply current (A)" (their current is their rating's).
+#[test]
+fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_supplies() {
+    let (mut h, dir, _) = demo("b6");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [100, 170]})).unwrap();
+    h.run_steps(3);
+    for (at, tag, want) in [((35.0, 120.0), "-Q01", "Rated current (A)"), ((40.0, 85.0), "-G01", "Output current (A)")] {
+        let p = screen(&h, at.0, at.1);
+        click(&mut h, p);
+        h.run_steps(3);
+        let view = h.state().props.lock().unwrap().view.clone();
+        let s = view.sections.first().expect("a section");
+        assert!(s.title.ends_with(tag), "{}", s.title);
+        let labels: Vec<&str> = s.rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels.contains(&want), "{tag}: {want} in {labels:?}");
+        assert!(labels.contains(&"Size W \u{d7} H \u{d7} D (mm)"), "{tag}: {labels:?}");
+        assert!(!labels.contains(&"Supply current (A)"), "{tag}: {labels:?}");
+        h.key_press(eframe::egui::Key::Escape);
+        h.run_steps(2);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Publish and Lists ▸ Reports ▸ BOM on the demo: Columns ▸ Rating offers the rating fields a device has a value
+/// for (-G01's voltages, current and power), not every field of every kind (no trip curve: no breaker has one).
+#[test]
+fn the_bom_offers_only_the_rating_columns_in_use() {
+    let (mut h, dir, _) = demo("b6bom");
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
+    h.run_steps(6);
+    let in_use: Vec<&str> = h.state().dialogs.reports.as_ref().expect("the reports").ratings_in_use.iter().map(|(w, _)| *w).collect();
+    for want in ["voltages", "current", "power"] {
+        assert!(in_use.contains(&want), "{want} in {in_use:?}");
+    }
+    assert!(!in_use.contains(&"curve"), "{in_use:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
