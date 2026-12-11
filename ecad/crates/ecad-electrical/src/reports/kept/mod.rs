@@ -120,6 +120,22 @@ pub struct ReportModels {
     /// The last update's ops could move a page number or a sheet count that
     /// the document alone decides (a page's style or sheet): the frame's Total is worked out again.
     pub numbers_moved: bool,
+    /// When each page drawn from these models last had its rows changed, for its title block's Generated.
+    pub stamps: Stamps,
+    /// The pages the last update rewrote (their rows changed), waiting for the commit's time.
+    pub(crate) rewritten: BTreeSet<PageId>,
+}
+
+/// When each report page's rows last changed (wall-clock ms), for its title block's Generated: stamped by the project
+/// after each commit that rewrites it ([`ReportModels::stamp`]). Derived and never stored, so a fresh build of the
+/// models has none: a check that projects a page afresh gives the copy the kept stamps, as it gives the pending flag.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stamps {
+    /// The pages stamped by a commit since the models were built.
+    pub changed: BTreeMap<PageId, u64>,
+    /// The time of the project's last change when the models were built (on open or first show): what a page not
+    /// stamped since shows.
+    pub built: Option<u64>,
 }
 
 /// What one commit's effects name for the report models, noted effect by effect
@@ -347,5 +363,27 @@ impl ReportModels {
         n.strips.note(effect);
         n.numbers |= Self::moves_page_number(effect);
         n.placed.extend(Self::placed_page(effect));
+    }
+}
+
+impl ReportModels {
+    /// Stamp the pages whose rows the last update changed as changed at `ms`, the time of the commit that changed them.
+    pub fn stamp(&mut self, ms: u64) {
+        for p in std::mem::take(&mut self.rewritten) {
+            self.stamps.changed.insert(p, ms);
+        }
+    }
+
+    /// When `page`'s rows last changed (wall-clock ms): its stamp, else the time the models were built.
+    #[must_use]
+    pub fn changed_ms(&self, page: PageId) -> Option<u64> {
+        self.stamps.changed.get(&page).copied().or(self.stamps.built)
+    }
+
+    /// These models with `stamps` (a fresh build given the kept models' stamps).
+    #[must_use]
+    pub fn with_stamps(mut self, stamps: Stamps) -> ReportModels {
+        self.stamps = stamps;
+        self
     }
 }

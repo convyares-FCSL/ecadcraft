@@ -171,6 +171,8 @@ fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> F
     let mut inp = base.clone();
     inp.page_title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
     inp.page = book.number(doc, page);
+    // Only a report page has a Generated time, set where its frame is drawn.
+    inp.generated = String::new();
     inp.next_page = book.next(page);
     inp.next = inp.next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n));
     // Stored as entry keys of the project's list; shown as codes.

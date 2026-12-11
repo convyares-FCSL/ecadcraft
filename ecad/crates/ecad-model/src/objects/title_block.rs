@@ -230,10 +230,12 @@ crate::word_enum! {
 }
 
 crate::word_enum! {
-    /// A print value a field shows.
+    /// A print value a field shows: the sheet's size, or when a report page's rows last changed (empty on other
+    /// pages).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum PrintField {
         Sheet,
+        Generated,
     }
 }
 

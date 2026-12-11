@@ -286,6 +286,10 @@ pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) ->
     let mut input = FrameInput::of(doc, page, &Book::of(doc));
     let total = book_sheets_of(doc, reports);
     input.total = total.to_string();
+    // A report page's Generated: the date its rows last changed, as the revision table writes dates.
+    if ecad_electrical::pages::generated::kind_of(doc, page).is_some_and(ecad_model::document::page::GenKind::needs_reports) {
+        input.generated = reports.and_then(|o| o.changed_ms(page)).and_then(ecad_electrical::releases::revisions::date_of_ms).unwrap_or_default();
+    }
     (input, total)
 }
 

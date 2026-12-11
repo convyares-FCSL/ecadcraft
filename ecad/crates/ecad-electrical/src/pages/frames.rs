@@ -79,6 +79,8 @@ pub struct FrameInput {
     pub next_page: Option<PageId>,
     pub next: String,
     pub total: String,
+    /// When a report page's rows last changed, as its title block's Generated shows it; empty on other pages.
+    pub generated: String,
     /// Newest issued first, at most [`TABLE_ROWS`]: each row's values in [`Self::rev_columns`]
     /// order.
     pub revisions: Vec<Vec<String>>,
@@ -153,6 +155,7 @@ impl FrameInput {
             next_page,
             next: next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n)),
             total: book.order.len().to_string(),
+            generated: String::new(),
             revisions: issued.iter().take(rows).map(|r| rev_columns.iter().map(|c| r.get(&c.field).to_string()).collect()).collect(),
             rev_columns,
             pending: false,

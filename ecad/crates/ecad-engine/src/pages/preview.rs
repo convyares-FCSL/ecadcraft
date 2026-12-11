@@ -111,7 +111,7 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
         &HandleMap::default(),
         &p.display.views,
         p.tolerance,
-        crate::project::engine_views().report_models(doc).as_ref(),
+        p.derived.report_models(doc).as_ref(),
         p.display.sheet,
     )
     .map(|(d, _)| d)

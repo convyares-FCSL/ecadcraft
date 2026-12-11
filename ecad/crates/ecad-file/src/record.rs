@@ -36,7 +36,8 @@ use crate::records;
 ///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 /// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
-pub const SCHEMA_VERSION: u64 = 6;
+/// - 7: a title block field may show `print:generated`: when a report page's rows last changed.
+pub const SCHEMA_VERSION: u64 = 7;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

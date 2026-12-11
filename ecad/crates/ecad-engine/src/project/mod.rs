@@ -980,7 +980,16 @@ impl Project {
     /// The report models, built whole on their first show and kept after that
     /// by the views' pipeline (`ecad_electrical::views::ReportsView`).
     pub fn reports(&mut self) -> &ecad_electrical::reports::kept::ReportModels {
+        let _ = self.derived.reports(self.ledger.document());
+        self.stamp_reports_built();
         self.derived.reports(self.ledger.document())
+    }
+
+    /// Give report models just built the time of the project's last change, the Generated their pages show until a
+    /// commit rewrites them (no history is read for it).
+    pub(crate) fn stamp_reports_built(&mut self) {
+        let last = self.ledger.log().last().and_then(|t| t.time_ms);
+        self.derived.stamp_reports(None, last);
     }
 
     /// The report models, if shown once.

@@ -1,7 +1,8 @@
 //! The built-in house block.
 //!
 //! Our own arrangement of what a good drawing's title block holds: a revision grid with an ECR
-//! column, a red status field, the function and location, page, next and total counters, the
+//! column, a red status field, the function and location, when a report page was generated, page, next and total
+//! counters, the
 //! page title and the drawing number, a logo box with an owner line. 40 mm high, as the standard block,
 //! so nothing on a page moves. Columns from the right: counters 30 mm, drawing 90 mm (its Rev box 25 mm), project
 //! 80 mm; the revision table takes the rest. Rows from the top: 15, 12.5 and 12.5 mm.
@@ -25,6 +26,8 @@ pub(crate) const DRAWING_MM: f64 = 90.0;
 pub(crate) const PROJECT_MM: f64 = 80.0;
 /// The Rev box's width (mm): wide enough for `E (draft)` at the Rev size.
 pub(crate) const REV_MM: f64 = 25.0;
+/// The Function and Location boxes' width (mm); Generated takes the rest of the row up to the Size box.
+pub(crate) const DESIGNATION_MM: f64 = 20.0;
 /// Heights of the rows, top to bottom (mm).
 pub(crate) const TOP_ROW_MM: f64 = 15.0;
 pub(crate) const ROW_MM: f64 = 12.5;
@@ -74,9 +77,10 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
         // Row dividers of the three right columns.
         line((xp, y1), (r, y1)),
         line((xp, y2), (r, y2)),
-        // Drawing column: Drawing no. | Rev, then Function | Location | Size.
+        // Drawing column: Drawing no. | Rev, then Function | Location | Generated | Size.
         line((r - COUNTERS_MM - REV_MM, y2), (r - COUNTERS_MM - REV_MM, y1)),
-        line((xd + 32.5, 0.0), (xd + 32.5, y2)),
+        line((xd + DESIGNATION_MM, 0.0), (xd + DESIGNATION_MM, y2)),
+        line((xd + 2.0 * DESIGNATION_MM, 0.0), (xd + 2.0 * DESIGNATION_MM, y2)),
         line((r - COUNTERS_MM - REV_MM, 0.0), (r - COUNTERS_MM - REV_MM, y2)),
         // Project column: Customer | Status.
         line((xp + 45.0, 0.0), (xp + 45.0, y2)),
@@ -100,8 +104,20 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
             "Rev",
             draw(text.rev.mm, text.rev.bold(), Align::Centre),
         ),
-        field(Rect::new(xd, 0.0, 32.5, ROW_MM), page(PageField::Function), "Function", draw(value, text.value.bold(), Align::Left)),
-        field(Rect::new(xd + 32.5, 0.0, 32.5, ROW_MM), page(PageField::Location), "Location", draw(value, text.value.bold(), Align::Left)),
+        field(Rect::new(xd, 0.0, DESIGNATION_MM, ROW_MM), page(PageField::Function), "Function", draw(value, text.value.bold(), Align::Left)),
+        field(
+            Rect::new(xd + DESIGNATION_MM, 0.0, DESIGNATION_MM, ROW_MM),
+            page(PageField::Location),
+            "Location",
+            draw(value, text.value.bold(), Align::Left),
+        ),
+        // When a report page's rows last changed (empty on other pages).
+        field(
+            Rect::new(xd + 2.0 * DESIGNATION_MM, 0.0, DRAWING_MM - REV_MM - 2.0 * DESIGNATION_MM, ROW_MM),
+            Binding::Print(PrintField::Generated),
+            "Generated",
+            draw(value, text.value.bold(), Align::Left),
+        ),
         field(
             Rect::new(r - COUNTERS_MM - REV_MM, 0.0, REV_MM, ROW_MM),
             Binding::Print(PrintField::Sheet),

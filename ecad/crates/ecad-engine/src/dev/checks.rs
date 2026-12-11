@@ -24,6 +24,8 @@ pub struct ProjectionInputs {
     pub hidden_text: bool,
     /// The project's pending flag, so the fresh frame shows the same Rev box.
     pub pending: bool,
+    /// The report pages' Generated stamps, so the fresh frame shows the same dates.
+    pub generated: ecad_electrical::reports::kept::Stamps,
     /// The sheet the pages are shown on, so the fresh projection draws the same colours.
     pub colours: &'static ecad_model::palette::Sheet,
 }
@@ -296,7 +298,7 @@ pub fn verify_projection(inputs: &ProjectionInputs) -> Check {
         lines.push("no page is open".into());
     }
     // The report models of this copy, worked out once for every page.
-    let reports = crate::project::engine_views().report_models(&inputs.doc);
+    let reports = crate::project::engine_views().report_models(&inputs.doc).map(|r| r.with_stamps(inputs.generated.clone()));
     for p in &inputs.pages {
         let title = inputs.doc.pages().get(&p.id).map_or_else(|| p.id.short(), |x| x.title.to_string());
         let same = crate::project::project_page_pending(

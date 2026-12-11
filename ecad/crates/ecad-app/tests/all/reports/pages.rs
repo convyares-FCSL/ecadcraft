@@ -92,3 +92,22 @@ fn a_tall_title_block_moves_the_demo_reports_rows_to_more_sheets() {
     assert!(now > sheets, "the rows moved to more sheets ({now}, was {sheets})");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The demo's report page shows in its title block's Generated the date its rows last changed (today, after a change
+/// to the strip it lists); an ordinary page shows nothing there.
+#[test]
+fn the_demo_report_page_says_when_it_was_generated() {
+    let (mut h, dir, _) = demo("generated");
+    let (page, _) = long_plan(&mut h);
+    let generated = |h: &mut H, pg: PageId| {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), pg, p.kept_reports()).0.generated.clone())
+            .unwrap()
+    };
+    let today = ecad_electrical::releases::revisions::date_of_ms(ecad_engine::now_ms().unwrap()).unwrap();
+    assert_eq!(generated(&mut h, page), today, "the plan's rows changed today");
+    let first = doc(&mut h).page_order()[0];
+    assert_eq!(generated(&mut h, first), "", "an ordinary page has no Generated");
+    let _ = std::fs::remove_dir_all(&dir);
+}
