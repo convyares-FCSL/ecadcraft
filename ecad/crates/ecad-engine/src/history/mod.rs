@@ -1,5 +1,5 @@
 //! The project's history as the user sees it: the History tab's graph,
-//! versions, points shown read-only, Restore, and branches (create, rename, switch, archive,
+//! checkpoints, points shown read-only, Restore, and branches (create, rename, switch, archive,
 //! reopen), with their commands.
 //!
 //! - The graph is built from the `branches` and `versions` rows and **one** transaction row per
@@ -9,7 +9,7 @@
 //!   and at most the snapshot interval of steps; nothing is recorded.
 //! - Restore is one ordinary transaction labelled `Restore "…"` whose ops are the
 //!   difference between the live state and the point's ([`ecad_model::document::diff`]), so they scale with
-//!   what differs; versions and revision fields are never restored (they are history, not
+//!   what differs; checkpoints and revision fields are never restored (they are history, not
 //!   design).
 //! - Branch actions are written to the file at once, after saving the
 //!   branch shown.
@@ -22,18 +22,18 @@
 //!   [`ecad_file::history`]; this module reads the project and the local zone for it.
 
 pub mod branches;
+pub mod checkpoints;
 pub mod event_log;
 pub mod merging;
 pub mod points;
 pub mod replies;
-pub mod versions;
 use crate::ProjectError;
 use branches::{Archivebranch, Branch, Branches, Renamebranch, Reopenbranch, Switchbranch};
+use checkpoints::Checkpoint;
 use points::{Closepoint, PointQuery, Pointinfo, Restore, Showpoint};
 use replies::{GraphBranch, GraphNode, HistoryReply, StepRow, StepsReply};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use versions::Version;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
@@ -441,7 +441,7 @@ pub const TYPED: &[Typed] = &[
     Typed::of::<History>(),
     Typed::of::<Steps>(),
     Typed::of::<Pointinfo>(),
-    Typed::of::<Version>(),
+    Typed::of::<Checkpoint>(),
     Typed::of::<Showpoint>(),
     Typed::of::<Closepoint>(),
     Typed::of::<Restore>(),
@@ -459,7 +459,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new(History::ID, "History", typed::<History>).noundo(),
         CommandSpec::new(Steps::ID, "History Steps", typed::<Steps>).noundo(),
         CommandSpec::new(Pointinfo::ID, "Point Info", typed::<Pointinfo>).noundo(),
-        CommandSpec::new(Version::ID, "New Checkpoint", typed::<Version>).noundo(),
+        CommandSpec::new(Checkpoint::ID, "New Checkpoint", typed::<Checkpoint>).noundo(),
         CommandSpec::new(Showpoint::ID, "Show Point", typed::<Showpoint>).noundo(),
         CommandSpec::new(Closepoint::ID, "Back to Current", typed::<Closepoint>).noundo(),
         CommandSpec::new(Restore::ID, "Restore", typed::<Restore>).noundo(),

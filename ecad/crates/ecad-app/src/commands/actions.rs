@@ -1137,7 +1137,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("history", "the History tab"),
     ("steps", "the History tab"),
     ("pointinfo", "the History tab"),
-    ("version", "the History tab"),
+    ("checkpoint", "the History tab"),
     ("showpoint", "the History tab"),
     ("closepoint", "the History tab"),
     ("restore", "the History tab"),

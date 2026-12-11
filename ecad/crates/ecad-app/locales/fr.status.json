@@ -1199,7 +1199,7 @@
     "en": "User Field",
     "status": "draft"
   },
-  "cmd.version": {
+  "cmd.checkpoint": {
     "en": "New Version",
     "status": "draft"
   },

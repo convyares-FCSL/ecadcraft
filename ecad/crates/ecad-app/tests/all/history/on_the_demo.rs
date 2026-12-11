@@ -89,12 +89,12 @@ fn a_branch_with_a_change_counts_its_steps_ahead() {
 #[test]
 fn a_checkpoint_is_called_a_checkpoint() {
     let mut h = demo("checkpoint");
-    ok(&mut h, r#"version {"name":"Before change"}"#);
+    ok(&mut h, r#"checkpoint {"name":"Before change"}"#);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     let label = p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap();
     assert_eq!(label, "Mark checkpoint \"Before change\"");
-    let spec = ecad_engine::history::specs().into_iter().find(|s| s.id == "version").map(|s| s.label.to_string());
+    let spec = ecad_engine::history::specs().into_iter().find(|s| s.id == "checkpoint").map(|s| s.label.to_string());
     assert_eq!(spec.as_deref(), Some("New Checkpoint"));
 }
 

@@ -68,7 +68,7 @@ fn fork_of(p: &Project, from: Option<&PointQuery>) -> Result<Point, CmdError> {
         None => Ok(Point { branch: current(p), seq: p.ledger.head(), title: "Now".into(), kind: NodeKind::Now }),
         Some(q) => {
             let mut pt = point_at(p, q)?;
-            if q.version.is_none() && q.revision.is_none() && q.seq.is_none() {
+            if q.checkpoint.is_none() && q.revision.is_none() && q.seq.is_none() {
                 let head =
                     if pt.branch == current(p) { p.ledger.head() } else { find_branch(p, &pt.branch.hex()).map_err(CmdError::from)?.1.head.seq };
                 pt.seq = head;

@@ -284,7 +284,7 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     for i in 0..230 {
         let y = 200 + i;
         ok(&mut h, &format!(r#"wire {{"points":[[0,{y}],[10,{y}]]}}"#));
-        ok(&mut h, &format!(r#"version {{"name":"v{i}"}}"#));
+        ok(&mut h, &format!(r#"checkpoint {{"name":"v{i}"}}"#));
     }
     h.run_steps(3);
     let g = h.state().panel.history.graph().clone();
@@ -318,14 +318,14 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
 #[test]
 fn a_versions_details_name_the_devices_it_added() {
     let (mut h, dir, _) = opened("names");
-    ok(&mut h, r#"version {"name":"Before"}"#);
+    ok(&mut h, r#"checkpoint {"name":"Before"}"#);
     h.state_mut().save().unwrap();
     let placed = run(&mut h, "place", json!({"symbol": "coil", "at": [60, 150]}));
     let c = ecad_model::DeviceId::parse(placed["device"].as_str().unwrap()).unwrap();
     let tag = doc(&mut h).devices().get(&c).and_then(|x| x.tag_shown()).unwrap();
-    ok(&mut h, r#"version {"name":"After"}"#);
+    ok(&mut h, r#"checkpoint {"name":"After"}"#);
     h.state_mut().save().unwrap();
-    let info = run(&mut h, "pointinfo", json!({"version": "After"}));
+    let info = run(&mut h, "pointinfo", json!({"checkpoint": "After"}));
     eprintln!("pointinfo After: {info}");
     let s = info.to_string();
     assert!(s.contains(&format!("{tag} added")), "the summary names {tag}: {s}");

@@ -44,7 +44,7 @@ fn status(c: &mut Client, name: &str) -> String {
 fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     let dir = TempDir::new("merge");
     let (mut c, coil, _) = project(&dir, "merge.ecad");
-    c.exec("version", json!({"name": "Before change"}));
+    c.exec("checkpoint", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.exec("wire", json!({"points": [[0, 80], [60, 80]]}));

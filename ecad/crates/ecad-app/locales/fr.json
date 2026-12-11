@@ -302,7 +302,7 @@
   "cmd.undomerge": "Annuler la fusion",
   "cmd.unlinkdevices": "Délier les appareils",
   "cmd.userfield": "Champ utilisateur",
-  "cmd.version": "Nouvelle version",
+  "cmd.checkpoint": "Nouvelle version",
   "cmd.wirelist": "Liste des fils",
   "cmd.wiresettings": "Paramètres des fils",
   "commands.actions.a_box_gives_everything_inside_it": "Un cadre donne son emplacement ou sa fonction à tout ce qu'il contient. Les propriétés indiquent alors « du cadre ».",

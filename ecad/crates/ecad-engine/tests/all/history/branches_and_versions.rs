@@ -117,14 +117,14 @@ fn branch_from_an_old_version_with_unsaved_edits_saves_them_on_main_and_starts_a
     let d = TempDir::new("oldversion");
     let (mut h, path) = saved(&d, 2002);
     wire(&mut h, 10.0);
-    h.run("version", json!({"name": "V1"})).unwrap();
+    h.run("checkpoint", json!({"name": "V1"})).unwrap();
     let at_v1 = h.doc();
     h.run("qsave", Value::Null).unwrap();
     wire(&mut h, 20.0);
     wire(&mut h, 30.0);
     let main_live = h.doc();
     assert!(h.p(|p| p.unsaved()));
-    let r = raw(&mut h, "branch", json!({"name": "From V1", "from": {"version": "V1"}})).unwrap();
+    let r = raw(&mut h, "branch", json!({"name": "From V1", "from": {"checkpoint": "V1"}})).unwrap();
     assert_eq!(r["switched"], json!(true), "{r}");
     assert_eq!(restorable(&h.doc()), restorable(&at_v1), "the branch starts at V1's state");
     assert!(!h.doc().wires().is_empty());
@@ -245,7 +245,7 @@ fn restore_is_one_undoable_step_that_keeps_versions_and_revision_fields() {
     let d = TempDir::new("restore");
     let (mut h, path) = saved(&d, 2006);
     wire(&mut h, 10.0);
-    h.run("version", json!({"name": "Before"})).unwrap();
+    h.run("checkpoint", json!({"name": "Before"})).unwrap();
     let before = h.doc();
     // A page renamed while its objects stay on it (a RemovePage + AddPage pair).
     h.run("pageprops", json!({"title": "Renamed"})).unwrap();
@@ -257,7 +257,7 @@ fn restore_is_one_undoable_step_that_keeps_versions_and_revision_fields() {
     let rev_keys = live.project().revisions.clone();
     assert!(!rev_keys.is_empty(), "Rev A wrote a revision row");
     let log_len = h.p(|p| p.ledger.full_log().unwrap().len());
-    let r = h.run("restore", json!({"version": "Before"})).unwrap();
+    let r = h.run("restore", json!({"checkpoint": "Before"})).unwrap();
     assert!(r["objects"].as_u64().unwrap() >= 3, "{r}");
     let after = h.doc();
     assert_eq!(restorable(&after), restorable(&before), "the state equals the version's");
@@ -293,19 +293,19 @@ fn restore_on_a_branch_reaches_its_ancestry_before_the_fork_only() {
     let d = TempDir::new("restorebranch");
     let (mut h, path) = saved(&d, 2007);
     wire(&mut h, 10.0);
-    h.run("version", json!({"name": "Base"})).unwrap();
+    h.run("checkpoint", json!({"name": "Base"})).unwrap();
     let base = h.doc();
     wire(&mut h, 20.0);
     raw(&mut h, "branch", json!({"name": "B"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
     wire(&mut h, 30.0);
-    h.run("version", json!({"name": "After fork"})).unwrap();
+    h.run("checkpoint", json!({"name": "After fork"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "B", "save": true})).unwrap();
     wire(&mut h, 40.0);
-    let e = h.run("restore", json!({"version": "After fork", "branch": "main"})).unwrap_err();
+    let e = h.run("restore", json!({"checkpoint": "After fork", "branch": "main"})).unwrap_err();
     assert!(e.contains("another branch") || e.contains("branch from here"), "{e}");
     let b_live = h.doc();
-    h.run("restore", json!({"version": "Base", "branch": "main"})).unwrap();
+    h.run("restore", json!({"checkpoint": "Base", "branch": "main"})).unwrap();
     assert_eq!(restorable(&h.doc()), restorable(&base), "a point of the parent before the fork restores");
     h.run("u", Value::Null).unwrap();
     assert_eq!(h.doc(), b_live);

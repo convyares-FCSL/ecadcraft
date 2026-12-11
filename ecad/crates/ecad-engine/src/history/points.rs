@@ -13,9 +13,9 @@ pub struct PointQuery {
     /// The branch: its ID or name (default: the branch shown).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
-    /// A version's name.
+    /// A checkpoint's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub checkpoint: Option<String>,
     /// An issued revision, such as "B".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -54,7 +54,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
         None => current(p),
     };
     let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex()).map_err(CmdError::from)?.1.head.seq };
-    if let Some(name) = &q.version {
+    if let Some(name) = &q.checkpoint {
         let n = named_points(p, branch)
             .map_err(CmdError::from)?
             .into_iter()
@@ -79,7 +79,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
     if q.now == Some(true) || q.branch.is_some() {
         return Ok(Point { branch, seq: head, title: "Now".into(), kind: NodeKind::Now });
     }
-    Err(CmdError::refused("Name a point: {\"version\": name}, {\"revision\": \"B\"} or {\"seq\": n}."))
+    Err(CmdError::refused("Name a point: {\"checkpoint\": name}, {\"revision\": \"B\"} or {\"seq\": n}."))
 }
 
 /// The document at `pt` (on a copy): the ledger for the branch shown, else read
@@ -466,9 +466,9 @@ pub struct RestoreParams {
     /// The branch: its ID or name (default: the branch shown); alone, its head.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
-    /// A version's name.
+    /// A checkpoint's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub checkpoint: Option<String>,
     /// An issued revision, such as "B".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -486,11 +486,11 @@ pub struct RestoreParams {
 impl RestoreParams {
     /// A restore of the point `q` names (`preview`: only the question).
     pub fn of(q: PointQuery, preview: bool) -> RestoreParams {
-        RestoreParams { branch: q.branch, version: q.version, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
+        RestoreParams { branch: q.branch, checkpoint: q.checkpoint, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
     }
 
     fn query(&self) -> PointQuery {
-        PointQuery { branch: self.branch.clone(), version: self.version.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
+        PointQuery { branch: self.branch.clone(), checkpoint: self.checkpoint.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
     }
 }
 

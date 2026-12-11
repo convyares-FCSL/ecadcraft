@@ -28,7 +28,7 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     let mut c = project(&dir);
     // A version: one step, by the agent, naming the head.
     let head = c.log().len() as u64;
-    let v = c.exec("version", json!({"name": "Before change", "description": "one wire"}));
+    let v = c.exec("checkpoint", json!({"name": "Before change", "description": "one wire"}));
     assert_eq!(v["at"], json!(head));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Mark checkpoint \"Before change\"");
@@ -36,28 +36,28 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     assert!(
         matches!(&last.ops[..], [Op::NameVersion { name, at, description: Some(d) }] if *name == ecad_model::PointName::version("Before change").unwrap() && *at == head && d == "one wire")
     );
-    let m = c.refused("execute", json!({"command": "version", "params": {"name": "before CHANGE"}}));
+    let m = c.refused("execute", json!({"command": "checkpoint", "params": {"name": "before CHANGE"}}));
     assert!(m.contains("already a checkpoint"), "{m}");
     // Versions and revisions are keyed by kind, so there is no refusal of a version spelled `Rev B`.
     // Two more wires, then Restore: one step back to the version's state, undoable.
     c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));
     c.wire_pp(json!({"points": [[0, 40], [60, 40]]}));
     assert_eq!(conductors(&mut c), 3);
-    let info = c.exec("pointinfo", json!({"version": "Before change"}));
+    let info = c.exec("pointinfo", json!({"checkpoint": "Before change"}));
     assert_eq!(info["restore"], json!(true), "{info}");
-    let r = c.exec("restore", json!({"version": "Before change"}));
+    let r = c.exec("restore", json!({"checkpoint": "Before change"}));
     assert!(r["objects"].as_u64().unwrap() >= 2, "{r}");
     assert_eq!(conductors(&mut c), 1);
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Restore \"Before change\"");
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(c.doc().versions().contains_key(&ecad_model::PointName::version("Before change").unwrap()), "versions are not restored away");
-    let m = c.refused("execute", json!({"command": "restore", "params": {"version": "Before change"}}));
+    let m = c.refused("execute", json!({"command": "restore", "params": {"checkpoint": "Before change"}}));
     assert!(m.contains("already as it was"), "{m}");
     c.exec("u", json!({}));
     assert_eq!(conductors(&mut c), 3, "Undo takes the restore back");
     // A branch from the version: saved first, written at once, switched to.
-    let b = c.exec("branch", json!({"name": "Option B", "from": {"version": "Before change"}}));
+    let b = c.exec("branch", json!({"name": "Option B", "from": {"checkpoint": "Before change"}}));
     assert_eq!(b["switched"], json!(true), "{b}");
     assert_eq!(c.ok("save", json!({}))["unsaved"], json!(false));
     assert_eq!(conductors(&mut c), 1, "the branch starts at the version's state");
@@ -122,7 +122,7 @@ fn with_writes_off_the_history_reads_and_every_branch_write_is_refused() {
     }
     let before = c.log().len();
     for (cmd, params) in [
-        ("version", json!({"name": "V"})),
+        ("checkpoint", json!({"name": "V"})),
         ("restore", json!({"seq": 0})),
         ("branch", json!({"name": "B"})),
         ("renamebranch", json!({"branch": "main", "name": "x"})),
@@ -168,7 +168,7 @@ fn describe_command_shows_the_history_commands() {
         "showpoint",
         "closepoint",
         "restore",
-        "version",
+        "checkpoint",
         "merge",
         "undomerge",
     ]);
@@ -178,12 +178,12 @@ fn describe_command_shows_the_history_commands() {
 fn the_history_replies_read_as_their_types() {
     use crate::common::as_reply;
     use ecad_engine::history::replies::{
-        BranchReply, BranchesReply, HistoryReply, MergeReply, PointinfoReply, RestoreReply, StepsReply, SwitchbranchReply, VersionReply,
+        BranchReply, BranchesReply, CheckpointReply, HistoryReply, MergeReply, PointinfoReply, RestoreReply, StepsReply, SwitchbranchReply,
     };
     use ecad_file::history::NodeKind;
     let dir = TempDir::new("history-replies");
     let mut c = project(&dir);
-    let v: VersionReply = as_reply(c.exec("version", json!({"name": "First"})));
+    let v: CheckpointReply = as_reply(c.exec("checkpoint", json!({"name": "First"})));
     assert_eq!(v.name, "First");
     c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));
     c.ok("save", json!({}));
@@ -191,9 +191,9 @@ fn the_history_replies_read_as_their_types() {
     assert!(h.nodes.iter().any(|n| n.kind == NodeKind::Version), "{h:?}");
     let s: StepsReply = as_reply(c.exec("steps", json!({"limit": 2})));
     assert_eq!(s.steps.len(), 2);
-    let info: PointinfoReply = as_reply(c.exec("pointinfo", json!({"version": "First"})));
+    let info: PointinfoReply = as_reply(c.exec("pointinfo", json!({"checkpoint": "First"})));
     assert!(info.restore && info.kind == NodeKind::Version, "{info:?}");
-    let r: RestoreReply = as_reply(c.exec("restore", json!({"version": "First", "preview": true})));
+    let r: RestoreReply = as_reply(c.exec("restore", json!({"checkpoint": "First", "preview": true})));
     assert!(matches!(r, RestoreReply::Preview { .. }), "{r:?}");
     let b: BranchReply = as_reply(c.exec("branch", json!({"name": "Option B"})));
     assert!(b.switched);

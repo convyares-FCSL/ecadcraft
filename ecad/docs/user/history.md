@@ -42,8 +42,8 @@ any others. Selecting a change outlines what it changed on the page, in blue, wi
 is offered) and, if you like, a **Description**, then **Create**. The checkpoint appears in the list; Undo takes
 it away and Redo brings it back. Save to keep it. Checkpoints are marked at the current state only.
 
-Typed: `version {"name":"Before change"}`,
-`version {"name":"Before change","description":"before the cable rework"}`.
+Typed: `checkpoint {"name":"Before change"}`,
+`checkpoint {"name":"Before change","description":"before the cable rework"}`.
 
 ## Look at an earlier state
 
@@ -61,9 +61,9 @@ Select a change or a checkpoint. Its details show what it is, on which branch, w
   new step, and Undo takes it back.
 
 Typed: `history {}` (more rows: `history {"limit":400}`), `steps {"limit":10}`,
-`pointinfo {"version":"Before change"}`, `showpoint {"version":"Before change"}`, `closepoint {}`,
-`restore {"version":"Before change","preview":true}` (the question only, nothing recorded),
-`restore {"version":"Before change"}`.
+`pointinfo {"checkpoint":"Before change"}`, `showpoint {"checkpoint":"Before change"}`, `closepoint {}`,
+`restore {"checkpoint":"Before change","preview":true}` (the question only, nothing recorded),
+`restore {"checkpoint":"Before change"}`.
 
 ## Work on a branch
 
@@ -85,7 +85,7 @@ Revisions are issued on main only: on a branch, the Revisions window's **Issue R
 with `Revisions are issued on main. Merge "<branch>" into main first.` and the window offers
 **Merge into main…** and **Switch to main**.
 
-Typed: `branch {"name":"Option B","from":{"version":"Before change"}}`,
+Typed: `branch {"name":"Option B","from":{"checkpoint":"Before change"}}`,
 `switchbranch {"branch":"main","save":true}` (without `save` it is refused while there are unsaved
 changes), `renamebranch {"branch":"Option B","name":"Option C"}`,
 `archivebranch {"branch":"Option C"}`, `reopenbranch {"branch":"Option C"}` (when another open

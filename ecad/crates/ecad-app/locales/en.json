@@ -302,7 +302,7 @@
   "cmd.undomerge": "Undo Merge",
   "cmd.unlinkdevices": "Unlink Devices",
   "cmd.userfield": "User Field",
-  "cmd.version": "New Checkpoint",
+  "cmd.checkpoint": "New Checkpoint",
   "cmd.wirelist": "Wire Report",
   "cmd.wiresettings": "Wire Settings",
   "commands.actions.a_box_gives_everything_inside_it": "A box gives everything inside it its location or function. Properties then reads \"from box\".",

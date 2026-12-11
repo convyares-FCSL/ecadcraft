@@ -63,7 +63,7 @@ fn tags(c: &mut Client) -> Vec<String> {
 fn a_clean_merge_survives_save_and_reopen_and_its_undo_still_asks_in_the_next_session() {
     let dir = TempDir::new("t020b-clean");
     let (mut c, coil, _, path) = project(&dir, "clean.ecad");
-    c.exec("version", json!({"name": "Before change"}));
+    c.exec("checkpoint", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     let r = c.exec("merge", json!({"from": "Option B"}));

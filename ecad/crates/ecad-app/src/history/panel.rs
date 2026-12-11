@@ -1,5 +1,5 @@
 //! The **History** tab of the Project panel: the graph of the
-//! main line, its versions and issued revisions, and the branches drawn from where they fork;
+//! main line, its checkpoints and issued revisions, and the branches drawn from where they fork;
 //! the details of a selected point with Show, Branch from here and Restore; the Steps list; and
 //! the branch actions with their dialogs. Every write runs its history command with typed parameters, so a click
 //! records exactly what the command does.
@@ -29,9 +29,9 @@
 use crate::AppError;
 use ecad_engine::history;
 use ecad_engine::history::branches::{ArchivebranchParams, BranchParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
+use ecad_engine::history::checkpoints::CheckpointParams;
 use ecad_engine::history::points::{PointQuery, RestoreParams};
 use ecad_engine::history::replies::PointinfoReply;
-use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
@@ -89,7 +89,7 @@ pub enum Write {
     /// `reopenbranch`.
     Reopen(ReopenbranchParams),
     /// `version`.
-    Version(VersionParams),
+    Checkpoint(CheckpointParams),
     /// `branch`.
     Branch(BranchParams),
     /// `renamebranch`.
@@ -137,7 +137,7 @@ impl Sel {
     pub fn params(&self) -> PointQuery {
         let branch = Some(self.branch.hex());
         match (self.kind, &self.name) {
-            (NodeKind::Version, Some(n)) => PointQuery { branch, version: Some(n.clone()), ..PointQuery::default() },
+            (NodeKind::Version, Some(n)) => PointQuery { branch, checkpoint: Some(n.clone()), ..PointQuery::default() },
             (NodeKind::Revision, Some(n)) => PointQuery { branch, revision: Some(n.clone()), ..PointQuery::default() },
             _ => PointQuery { branch, seq: Some(self.seq), ..PointQuery::default() },
         }
@@ -300,8 +300,8 @@ impl HistoryPanel {
         self.dirty = false;
         self.seen = Some(key);
         self.defaults = (
-            history::versions::default_version_name(p),
-            history::versions::default_branch_name(p),
+            history::checkpoints::default_checkpoint_name(p),
+            history::checkpoints::default_branch_name(p),
             p.unsaved_transactions(),
             history::current_name(p),
             p.storage.file.project().is_some(),
@@ -438,7 +438,7 @@ impl HistoryPanel {
             self.revision_card(ui, header, &mut out);
             drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
-            drawn += self.versions(ui, writable, &mut out);
+            drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
         self.wanted_h = above + shown.content_size.y;
@@ -817,10 +817,10 @@ impl HistoryPanel {
         resp.clicked()
     }
 
-    /// Versions: named versions and issued revisions, newest first, each with Compare (a
+    /// Revisions and checkpoints: named checkpoints and issued revisions, newest first, each with Compare (a
     /// placeholder); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
     /// rows drawn.
-    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
+    fn checkpoints(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
         let (open, _) = self.section(ui, "versions", tr!("history.panel.checkpoints_title"), None);
         if !open {
             return 0;
@@ -1179,7 +1179,7 @@ impl HistoryPanel {
             match &next {
                 Dialog::NewVersion { name, description, .. } => {
                     let description = Some(description.trim().to_string()).filter(|d| !d.is_empty());
-                    out.push(Action::History(Do::Run(Write::Version(VersionParams { name: name.trim().to_string(), description }))));
+                    out.push(Action::History(Do::Run(Write::Checkpoint(CheckpointParams { name: name.trim().to_string(), description }))));
                 }
                 Dialog::NewBranch { name, from, switch, .. } => {
                     let params = BranchParams { name: name.trim().to_string(), from: from.clone(), switch: Some(*switch) };
