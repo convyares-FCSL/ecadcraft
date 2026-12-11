@@ -995,6 +995,9 @@ pub struct PropsShared {
     pub buttons: Vec<ecad_electrical::properties::Button>,
     /// A refusal per row key, shown under the field.
     pub errors: BTreeMap<String, crate::AppError>,
+    /// A note per row key, shown under the field: what an edit that went through did beyond what was typed (a
+    /// short tag written with the project's digits).
+    pub notes: BTreeMap<String, String>,
     /// How many frames drew the section (tests).
     pub frames: u64,
 }

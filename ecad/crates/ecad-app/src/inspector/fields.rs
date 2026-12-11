@@ -103,6 +103,12 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
         });
         tag_clash(ui, sh, target, row, &e);
+    } else if let Some(n) = sh.notes.get(&row.key) {
+        // What an edit that went through did beyond what was typed.
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(w::LABEL_W);
+            ui.label(w::rich(ui, n, ui_type::SMALL, w::text_2()));
+        });
     }
 }
 
