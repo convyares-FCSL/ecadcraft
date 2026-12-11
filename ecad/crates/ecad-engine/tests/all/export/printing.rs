@@ -391,7 +391,7 @@ fn continuation_sheets_are_numbered_in_sequence() {
     let lines = gen_texts(&h.doc(), contents);
     for k in 0..n {
         let number = (400 + k).to_string();
-        assert!(lines.iter().any(|t| *t == number), "contents lists {number}: {lines:?}");
+        assert!(lines.contains(&number), "contents lists {number}: {lines:?}");
     }
     let range = format!("400-{}", 400 + n - 1);
     // Print Book's Pages field: a sheet is a page of the book, so 401 is sheet 2 alone and a range runs over sheets.
