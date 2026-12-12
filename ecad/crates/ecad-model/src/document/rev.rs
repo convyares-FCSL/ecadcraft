@@ -74,8 +74,28 @@ pub enum RevKind {
     Letters { dash_first: bool, skip: LetterSet },
 }
 
+/// Why a revision scheme or one of its stages is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RevSchemeError {
+    #[error("\"{0}\" is not a capital letter A to Z")]
+    NotALetter(char),
+    #[error("a numbers stage has no dash_first or skip")]
+    LetterFieldOnNumbers,
+    #[error("a letters stage has no width or start")]
+    NumberFieldOnLetters,
+    #[error("a numbers stage has 1 to {MAX_WIDTH} digits, not {0}")]
+    Width(u8),
+    #[error("a letters stage keeps at least two letters")]
+    TooFewLetters,
+    #[error("a revision scheme has 1 to {MAX_STAGES} stages, not {0}")]
+    StageCount(usize),
+    #[error("stages {0} and {1} could spell the same rev: give them different prefixes")]
+    SameRev(usize, usize),
+}
+
 /// A set of the capital letters `A` to `Z`, written as the letters themselves (`IO`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct LetterSet(u32);
 
 impl LetterSet {
@@ -85,12 +105,12 @@ impl LetterSet {
     /// The set of the letters in `text` (any order; spaces and commas between them are allowed).
     ///
     /// # Errors
-    /// A character that is not a capital letter `A`–`Z`.
-    pub fn parse(text: &str) -> Result<LetterSet, String> {
+    /// [`RevSchemeError::NotALetter`] for a character that is not a capital letter `A`–`Z`.
+    pub fn parse(text: &str) -> Result<LetterSet, RevSchemeError> {
         let mut bits = 0u32;
         for c in text.chars().filter(|c| !matches!(c, ' ' | ',')) {
             if !c.is_ascii_uppercase() {
-                return Err(format!("\"{c}\" is not a capital letter A to Z"));
+                return Err(RevSchemeError::NotALetter(c));
             }
             bits |= 1 << (u32::from(c) - u32::from('A'));
         }
@@ -114,6 +134,28 @@ impl std::fmt::Display for LetterSet {
     }
 }
 
+impl TryFrom<String> for LetterSet {
+    type Error = RevSchemeError;
+    fn try_from(text: String) -> Result<Self, RevSchemeError> {
+        LetterSet::parse(&text)
+    }
+}
+
+impl From<LetterSet> for String {
+    fn from(s: LetterSet) -> String {
+        s.to_string()
+    }
+}
+
+impl schemars::JsonSchema for LetterSet {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LetterSet".into()
+    }
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        String::json_schema(generator)
+    }
+}
+
 /// A stage as it is written: `{"kind": "numbers", "prefix": "P", "width": 2, "start": 1}` or
 /// `{"kind": "letters", "dash_first": true, "skip": "IO"}`. Fields of the other kind are refused.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -123,7 +165,7 @@ pub struct StageWords {
     pub kind: StageKindWord,
     /// The text before each rev (up to 4 characters), or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prefix: Option<String>,
+    pub prefix: Option<RevPrefix>,
     /// Numbers: the digits, at least (1 to 8; default 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<u8>,
@@ -133,9 +175,9 @@ pub struct StageWords {
     /// Letters: `–` before `A` (default no).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dash_first: Option<bool>,
-    /// Letters: the letters never used, written together (default `IO`; `""` for none).
+    /// Letters: the capital letters never used, written together (default `IO`; `""` for none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub skip: Option<String>,
+    pub skip: Option<LetterSet>,
 }
 
 /// A stage's kind as it is written.
@@ -147,44 +189,37 @@ pub enum StageKindWord {
 }
 
 impl TryFrom<StageWords> for RevStage {
-    type Error = String;
-    fn try_from(w: StageWords) -> Result<Self, String> {
-        let prefix = match w.prefix.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-            Some(p) => Some(RevPrefix::new(p).map_err(|e| format!("the prefix \"{p}\": {e}"))?),
-            None => None,
-        };
+    type Error = RevSchemeError;
+    fn try_from(w: StageWords) -> Result<Self, RevSchemeError> {
         let kind = match w.kind {
             StageKindWord::Numbers => {
                 if w.dash_first.is_some() || w.skip.is_some() {
-                    return Err("a numbers stage has no dash_first or skip".into());
+                    return Err(RevSchemeError::LetterFieldOnNumbers);
                 }
                 let width = w.width.unwrap_or(1);
                 if !(1..=MAX_WIDTH).contains(&width) {
-                    return Err(format!("a numbers stage has 1 to {MAX_WIDTH} digits, not {width}"));
+                    return Err(RevSchemeError::Width(width));
                 }
                 RevKind::Numbers { width, start: w.start.unwrap_or(1) }
             }
             StageKindWord::Letters => {
                 if w.width.is_some() || w.start.is_some() {
-                    return Err("a letters stage has no width or start".into());
+                    return Err(RevSchemeError::NumberFieldOnLetters);
                 }
-                let skip = match &w.skip {
-                    Some(s) => LetterSet::parse(s)?,
-                    None => LetterSet::I_O,
-                };
+                let skip = w.skip.unwrap_or(LetterSet::I_O);
                 if skip.others().len() < 2 {
-                    return Err("a letters stage keeps at least two letters".into());
+                    return Err(RevSchemeError::TooFewLetters);
                 }
                 RevKind::Letters { dash_first: w.dash_first.unwrap_or(false), skip }
             }
         };
-        Ok(RevStage { prefix, kind })
+        Ok(RevStage { prefix: w.prefix, kind })
     }
 }
 
 impl From<RevStage> for StageWords {
     fn from(s: RevStage) -> Self {
-        let prefix = s.prefix.map(|p| p.as_str().to_string());
+        let prefix = s.prefix;
         match s.kind {
             RevKind::Numbers { width, start } => {
                 StageWords { kind: StageKindWord::Numbers, prefix, width: Some(width), start: Some(start), dash_first: None, skip: None }
@@ -195,7 +230,7 @@ impl From<RevStage> for StageWords {
                 width: None,
                 start: None,
                 dash_first: dash_first.then_some(true),
-                skip: Some(skip.to_string()),
+                skip: Some(skip),
             },
         }
     }
@@ -256,7 +291,7 @@ impl RevStage {
         let rest = text.strip_prefix(self.prefix_str())?;
         let n = match &self.kind {
             RevKind::Numbers { .. } => {
-                if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+                if !crate::naming::words::is_digits(rest) {
                     return None;
                 }
                 rest.parse().ok()?
@@ -282,7 +317,7 @@ impl RevStage {
         match (&short.kind, &long.kind) {
             // Digits and letters (or a dash) never spell each other.
             (RevKind::Numbers { .. }, RevKind::Letters { .. }) | (RevKind::Letters { .. }, RevKind::Numbers { .. }) => true,
-            (RevKind::Numbers { .. }, RevKind::Numbers { .. }) => !between.is_empty() && !between.bytes().all(|b| b.is_ascii_digit()),
+            (RevKind::Numbers { .. }, RevKind::Numbers { .. }) => !between.is_empty() && !crate::naming::words::is_digits(between),
             (RevKind::Letters { skip, .. }, RevKind::Letters { .. }) => {
                 let run = skip.others();
                 !between.is_empty() && !between.chars().all(|c| run.contains(&c))
@@ -314,7 +349,7 @@ impl RevScheme {
     ///
     /// # Errors
     /// No stage, more than [`MAX_STAGES`], or two stages that could spell the same text.
-    pub fn new(stages: Vec<RevStage>) -> Result<RevScheme, String> {
+    pub fn new(stages: Vec<RevStage>) -> Result<RevScheme, RevSchemeError> {
         let s = RevScheme { stages };
         match s.problem() {
             Some(p) => Err(p),
@@ -328,14 +363,14 @@ impl RevScheme {
     }
 
     /// Why the scheme is not well formed, if it is not.
-    pub fn problem(&self) -> Option<String> {
+    pub fn problem(&self) -> Option<RevSchemeError> {
         if self.stages.is_empty() || self.stages.len() > MAX_STAGES {
-            return Some(format!("a revision scheme has 1 to {MAX_STAGES} stages, not {}", self.stages.len()));
+            return Some(RevSchemeError::StageCount(self.stages.len()));
         }
         for (i, a) in self.stages.iter().enumerate() {
             for (j, b) in self.stages.iter().enumerate().skip(i + 1) {
                 if !a.apart_from(b) {
-                    return Some(format!("stages {} and {} could spell the same rev: give them different prefixes", i + 1, j + 1));
+                    return Some(RevSchemeError::SameRev(i + 1, j + 1));
                 }
             }
         }

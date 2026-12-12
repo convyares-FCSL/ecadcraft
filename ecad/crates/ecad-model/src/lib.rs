@@ -59,7 +59,7 @@ pub use crate::document::project::{
     CustomField, Function, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{
-    LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevStage, StageKindWord, StageWords, VersionName,
+    LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,
 };
 pub use crate::document::sheet::{GridLabels, PageColumn, PageRow, SheetSpec};
 pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};

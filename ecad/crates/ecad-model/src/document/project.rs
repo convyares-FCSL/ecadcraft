@@ -138,7 +138,7 @@ fn revisions_problem(rows: &[Revision], scheme: &RevScheme) -> Option<String> {
         return Some(format!("more than {MAX_REVISIONS} revisions"));
     }
     if let Some(p) = scheme.problem() {
-        return Some(p);
+        return Some(p.to_string());
     }
     // Revs run forward: each row's rev comes after the one before (a later stage, or later in the same one).
     let mut last: Option<Rev> = None;

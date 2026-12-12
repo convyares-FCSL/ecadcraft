@@ -107,7 +107,7 @@ pub struct Measured {
     /// Change the project's sheet (`projectprops {sheet}`, A3 to A2 and back): the one change that
     /// may rewrite every reference text.
     pub gridchange_ms: f64,
-    /// Open an issued revision read-only (`openrevision`): the project rebuilt as at Rev A.
+    /// Open an issued revision read-only (`openrevision`): the project rebuilt as at Rev 1.
     pub revopen_ms: f64,
     /// On a copy with [`REFERENCE_COILS`] coils added: the reference index
     /// built from scratch, as on open.
@@ -995,7 +995,7 @@ fn sheet_edits(path: &Path, copy: &Path, runs: usize) -> Result<SheetTimes, Stri
         run(&mut s, "revision", json!({"description": "Bench issue", "drawn": "BN"}))?;
         run(&mut s, "issuerevision", json!({"date": "2026-11-08"}))?;
         for _ in 0..runs {
-            out.revopen.push(run(&mut s, "openrevision", json!({"rev": "A"}))?);
+            out.revopen.push(run(&mut s, "openrevision", json!({"rev": "1"}))?);
             run(&mut s, "closerevision", json!({}))?;
         }
         drop(project);
