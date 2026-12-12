@@ -974,7 +974,7 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
     // Cores (its own, else read from the type, shown faint) and the
     // read-only Used / Spare with Show cores.
     let count = crate::cables::cores::cable_cores(doc, k).unwrap_or_default();
-    let own = props.and_then(|p| p.get(crate::cables::cores::CORES_KEY)).cloned();
+    let own = cable.and_then(|c| c.offer.as_ref()).map(ToString::to_string);
     let mut cores = Row::rw(crate::cables::cores::CORES_KEY, "Cores", own.clone().unwrap_or_default());
     if own.is_none()
         && let Some(t) = &count.offer_text

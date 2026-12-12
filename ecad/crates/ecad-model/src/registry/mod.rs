@@ -100,6 +100,8 @@ pub enum Value<'a> {
     Margins(crate::document::sheet::Margins),
     /// A typed style field's core colours: a cable type's.
     CoreColours(&'a crate::objects::styles::cable::CoreColours),
+    /// A typed style field's core offer: a cable type's cores.
+    CoreOffer(&'a crate::objects::styles::cable::CoreOffer),
 }
 
 impl Value<'_> {
@@ -117,7 +119,8 @@ impl Value<'_> {
             | Value::Colour(_)
             | Value::Sheet(_)
             | Value::Margins(_)
-            | Value::CoreColours(_) => None,
+            | Value::CoreColours(_)
+            | Value::CoreOffer(_) => None,
         }
     }
 
@@ -309,6 +312,7 @@ impl Resolved<'_> {
             Value::Sheet(s) => s.text(),
             Value::Margins(m) => crate::document::sheet::margins_text(&m),
             Value::CoreColours(c) => c.to_string(),
+            Value::CoreOffer(c) => c.to_string(),
         }
     }
 }
@@ -369,6 +373,7 @@ pub fn accepts(kind: Kind, value: &Value<'_>) -> bool {
                 | Value::Sheet(_)
                 | Value::Margins(_)
                 | Value::CoreColours(_)
+                | Value::CoreOffer(_)
                 | Value::Number(_),
             ) => parse(&Resolved { value: *value, from: Source::Builtin }.text()),
             _ => false,

@@ -467,14 +467,14 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
         h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("the ribbon's Remove").click();
         h.run_steps(6);
     };
-    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].properties.get("cores").cloned();
+    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].offer.as_ref().map(ToString::to_string);
     // A listed core: the cable stays, the core leaves its offer, in one transaction.
     pick(&mut h, w07);
     core_row(&mut h, "BK");
     let before = head(&mut h);
     remove(&mut h);
     assert!(doc(&mut h).cables().contains_key(&w07), "the cable stays");
-    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN,GY"));
+    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN, GY"));
     assert_eq!(head(&mut h), before + 1, "one transaction");
     // The earth core of a G cable stays: refused in words that say why, nothing written.
     pick(&mut h, w08);
@@ -487,7 +487,7 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     // A numbered middle core goes as its message says: the rest become a list without it.
     core_row(&mut h, "2");
     remove(&mut h);
-    assert_eq!(cores(&mut h, w08).as_deref(), Some("1,3,GNYE"), "core 2 left, the others kept");
+    assert_eq!(cores(&mut h, w08).as_deref(), Some("1, 3, GNYE"), "core 2 left, the others kept");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     // The cable clicked last, in Cables: Remove takes the cable.
     core_row(&mut h, "-W08");

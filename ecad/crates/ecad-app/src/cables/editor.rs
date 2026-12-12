@@ -367,7 +367,11 @@ impl crate::shell::app::App {
         let offer = self.project.clone().map(|p| p.read(&mut self.cad.session, |p, _| offer_without(p.ledger.document(), k, &core)));
         let refusal = match offer {
             Some(Ok(Ok(o))) => self
-                .call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::one(CableField::Cores, &o), swap_ends: false })
+                .call::<Cableedit>(CableeditParams {
+                    cable: k.hex(),
+                    set: CablenewParams::one(CableField::Cores, &ecad_electrical::cables::cores::offer_record(&o)),
+                    swap_ends: false,
+                })
                 .err()
                 .map(|e| e.to_string()),
             Some(Ok(Err(why))) => Some(core_kept_words(why, &core, &self.core_wire(&core))),

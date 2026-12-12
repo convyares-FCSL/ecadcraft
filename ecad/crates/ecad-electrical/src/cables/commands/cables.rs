@@ -14,6 +14,7 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use ecad_model::naming::words::Word;
+use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef, Subject};
 
 use crate::cables::{
@@ -196,7 +197,9 @@ fn checked(
             }
             Ok(Some(t))
         }
-        CableField::Cores => crate::cables::cores::cores_value(Some(&t)).map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
+        CableField::Cores => crate::cables::cores::parse_core_offer(&t)
+            .map(|o| Some(crate::cables::cores::offer_record(&o)))
+            .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
         CableField::CableType => styles::find(doc, &styles::cable::CATALOGUE, &t).map(|id| Some(id.text())).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndLocation(_) => pending.store(doc, ids, Aspect::Location, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndFunction(_) => pending.store(doc, ids, Aspect::Function, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
@@ -275,12 +278,13 @@ fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<
     }
 }
 
-/// `cable` with the shield and the cable type moved from its properties (where the checked inputs
+/// `cable` with the shield, the core offer and the cable type moved from its properties (where the checked inputs
 /// put them) to their fields: a field is cleared when the properties hold none.
 /// The tag's `state` is given, never read off the text.
 fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::TagState) -> ecad_model::Cable {
     cable.shield = cable.properties.remove(CableField::Shield.key()).and_then(|w| <Shield as Word>::parse(&w));
     cable.cable_type = cable.properties.remove(CableField::CableType.key()).and_then(|v| StyleRef::parse(&v));
+    cable.offer = cable.properties.remove(CableField::Cores.key()).and_then(|v| crate::cables::cores::parse_core_offer(&v).ok());
     // The tag, its state and the description, likewise.
     let tag = cable.properties.remove(CableField::Tag.key());
     cable.tag = ecad_model::naming::tag::TagSlot::of_text(tag.as_deref().map(str::trim), state);
@@ -360,6 +364,7 @@ pub(crate) fn edit_ops(
     // The typed fields are read back from the properties at the end (`take_fields`).
     after.extend(cab.cable_type.as_ref().map(|t| (CableField::CableType.key().to_string(), t.text())));
     after.extend(cab.shield.map(|s| (CableField::Shield.key().to_string(), s.word().to_string())));
+    after.extend(cab.offer.as_ref().map(|o| (CableField::Cores.key().to_string(), crate::cables::cores::offer_record(o))));
     after.extend(cab.tag().map(|t| (CableField::Tag.key().to_string(), t.to_string())));
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
@@ -503,23 +508,22 @@ pub fn too_many() -> CmdError {
     said(crate::cables::slash::too_many())
 }
 
-/// The offer **Add a core** sets: cable `k`'s offer plus one core (`4G` → `5G`,
-/// `7X` → `8X`; a list gains the next number), or its member count plus one with no offer.
+/// The offer **Add a core** sets, as its record ([`crate::cables::cores::offer_record`]): cable `k`'s offer plus
+/// one core (`4G` → `5G`, `7X1.5` → `8X1.5`; one more pair or triple of a grouped offer; a list gains the next
+/// number), or its member count plus one with no offer.
 pub fn next_offer(doc: &Document, k: CableId) -> String {
-    let members = doc.cables().get(&k).map_or(0, |c| c.cores.len());
-    let Some((cores, _, text)) = cable::offer(doc, k) else { return (members + 1).to_string() };
-    let t = text.trim();
-    let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
-    let rest = &t[digits.len()..];
-    if let Ok(n) = digits.parse::<usize>()
-        && (rest.is_empty() || rest.eq_ignore_ascii_case("G") || rest.eq_ignore_ascii_case("X"))
-    {
-        return format!("{}{}", n.saturating_add(1), rest.to_ascii_uppercase());
-    }
-    let high = cores.iter().filter_map(|c| c.parse::<usize>().ok()).max().unwrap_or(0);
-    let mut v = cores;
-    v.push((high + 1).to_string());
-    v.join(",")
+    let Some(cab) = doc.cables().get(&k) else { return "1".to_string() };
+    let next = match cable::offer_value(doc, cab).map(|(o, _)| o) {
+        Some(CoreOffer::Counted { n, earth, size }) => CoreOffer::Counted { n: n.saturating_add(1), earth, size },
+        Some(CoreOffer::Grouped { groups, per_group, size }) => CoreOffer::Grouped { groups: groups.saturating_add(1), per_group, size },
+        Some(CoreOffer::Listed(mut v)) => {
+            let high = v.iter().filter_map(|c| c.as_str().parse::<usize>().ok()).max().unwrap_or(0);
+            v.extend(ecad_model::CoreLabel::new(&(high + 1).to_string()).ok());
+            CoreOffer::Listed(v)
+        }
+        None => CoreOffer::Counted { n: u16::try_from(cab.cores.len() + 1).unwrap_or(u16::MAX), earth: Default::default(), size: None },
+    };
+    crate::cables::cores::offer_record(&next)
 }
 
 /// Why a core cannot be taken off a cable's offer ([`offer_without`]) or marked spare ([`mark_spare_check`]).
@@ -535,46 +539,40 @@ pub enum CoreKept {
     NotOffered,
 }
 
-/// Whether core `label` is an earth core by its name (`GNYE`, `PE`).
-fn is_earth(label: &str) -> bool {
-    label.eq_ignore_ascii_case("GNYE") || label.eq_ignore_ascii_case("PE")
+/// Whether core `label` of cable `k` is an earth core: its offer marks it so (the `G` of `7G`), or its stored core is
+/// green-yellow.
+fn is_earth(doc: &Document, k: CableId, label: &str) -> bool {
+    let Some(cab) = doc.cables().get(&k) else { return false };
+    let offered = crate::styles::cable::offer_value(doc, cab).is_some_and(|(o, _)| o.cores().iter().any(|c| c.earth && c.label == label));
+    let gnye = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
+    offered || cab.cores.iter().any(|m| m.label_str() == Some(label) && m.colours.is_some() && m.colours == gnye)
 }
 
 /// The offer of cable `k` without its core `label`, as `cableedit` takes it: for a cable with no cable type (one
 /// with a type keeps its type's cores, and a core is marked spare instead, [`mark_spare_check`]).
 ///
 /// # Semantics
-/// - The core leaves the list of the cable's cores (`BN,BK,GY` → `BN,GY`; a count turns into its cores less that
-///   one, `4G` → `1,2,GNYE`).
-/// - A `G` cable keeps its green/yellow earth (PE) core.
+/// - The core leaves the list of the cable's cores (`BN, BK, GY` → `BN, GY`; a count turns into its cores less that
+///   one, `4G` → `1, 2, GNYE`).
+/// - A cable keeps its green/yellow earth (PE) core.
 ///
 /// # Errors
-/// [`CoreKept`]: the only core, a `G` cable's earth core, a core with a wire, or a core the offer does not have.
-pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<String, CoreKept> {
-    let (cores, _, text) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
+/// [`CoreKept`]: the only core, an earth core, a core with a wire, or a core the offer does not have.
+pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<CoreOffer, CoreKept> {
+    let (cores, _, _) = crate::styles::cable::offer(doc, k).ok_or(CoreKept::NotOffered)?;
     if !cores.iter().any(|c| c == label) {
         return Err(CoreKept::NotOffered);
     }
     if cores.len() <= 1 {
         return Err(CoreKept::LastOne);
     }
-    let t = text.trim();
-    let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
-    let g_cable = digits.parse::<usize>().is_ok() && t[digits.len()..].eq_ignore_ascii_case("G");
-    // The earth core of a G cable (its last) stays.
-    if g_cable && (is_earth(label) || cores.last().is_some_and(|c| c == label)) {
+    if is_earth(doc, k, label) {
         return Err(CoreKept::Earth);
     }
     if wired(doc, k, label) {
         return Err(CoreKept::Wired);
     }
-    let left: Vec<&str> = cores.iter().filter(|c| c.as_str() != label).map(String::as_str).collect();
-    let mut offer = left.join(",");
-    // One core left whose label reads as a count (`2`: two cores): listed with a comma, so it stays that core.
-    if left.len() == 1 && crate::cables::cores::parse_cores(&offer).ok().as_deref() != Some(&[offer.clone()][..]) {
-        offer.push(',');
-    }
-    Ok(offer)
+    Ok(CoreOffer::Listed(cores.iter().filter(|c| c.as_str() != label).filter_map(|c| ecad_model::CoreLabel::new(c).ok()).collect()))
 }
 
 /// Whether core `label` of cable `k` may be marked spare (the cable keeps its type and its cores; the core is set
@@ -588,7 +586,7 @@ pub fn mark_spare_check(doc: &Document, k: CableId, label: &str) -> Result<(), C
     if !cores.iter().any(|c| c == label) {
         return Err(CoreKept::NotOffered);
     }
-    if is_earth(label) {
+    if is_earth(doc, k, label) {
         return Err(CoreKept::Earth);
     }
     if wired(doc, k, label) {

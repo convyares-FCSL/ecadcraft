@@ -125,16 +125,19 @@ are on the ribbon.
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
 3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
-   is refused, naming them. Typed, `cableedit` still sets the cores (`4G`, `7`, `BN,BK,GY,BU,GNYE`).
+   is refused, naming them. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
+   `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), or the cores by name
+   (`BN, BK, GY, BU`). A bare number is always a count; one core named `2` is `{"listed": ["2"]}`. Each core
+   takes its size from its own, else the offer's, else the cable type's.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
 5. **Remove** takes what you clicked last. A core picked in **Cores** of a cable with no cable type leaves
-   the cable's cores, the cable stays: the core goes from the list (`BN,BK,GY` → `BN,GY`; a count becomes
-   its cores less that one, `4G` → `1,3,GNYE`). A cable with a cable type keeps its type and its cores:
+   the cable's cores, the cable stays: the core goes from the list (`BN, BK, GY` → `BN, GY`; a count becomes
+   its cores less that one, `4G` → `1, 3, GNYE`). A cable with a cable type keeps its type and its cores:
    **Mark spare** sets the picked core aside as spare (Remove is greyed and says so), shown **Not used**; Undo
-   puts it back in use. A core that carries a wire stays in use. The green/yellow earth (PE) core of a `G`
-   cable stays: a `G` cable always has its earth (an `X` cable has none). A cable keeps at least one core.
+   puts it back in use. A core that carries a wire stays in use. The green/yellow earth (PE) core (a `G`
+   offer's earth, or a core coloured green/yellow) stays (an `X` cable has none). A cable keeps at least one core.
    What cannot go is said in words over the cores. A cable picked in
    **Cables** is removed when it is not drawn; a drawn cable is refused with the pages it is drawn on
    (`-W01 is drawn on 2/D1. Delete it on its page.`).
@@ -187,7 +190,9 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
   through to its connection point, and an open end in red.
 - **Cores**: the picked cable's cores as a table (core, colour, size, **Group**, each end and the wire there,
-  status, **Not used**). **Group** is placed for pairs and mixed cables and holds nothing yet. It takes the room that is left and pages when a cable has more cores than fit. This is
+  status, **Not used**). **Size** is the core's own, else the offer's, else the cable type's; **Group** is the
+  pair or triple of a grouped offer (`4x2x0.25`). It takes the room that is left and pages when a cable has more
+  cores than fit. This is
   where what is missing shows; a core left open on purpose is ticked **Not used**.
 
 The ribbon: **Add cable** (a new cable, picked at once); **Assign** (assign the picked cable, when it is not

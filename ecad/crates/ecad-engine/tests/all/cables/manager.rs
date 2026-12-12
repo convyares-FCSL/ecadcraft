@@ -303,16 +303,16 @@ fn removing_a_core_follows_one_rule() {
     let typed_offer = ecad_electrical::styles::cable::offer(&d, typed);
     assert_eq!(typed_offer.as_ref().map(|o| o.0.clone()), Some(vec!["1".into(), "2".into(), "3".into(), "GNYE".into()]), "{typed_offer:?}");
     for (k, label, want) in [
-        (listed, "BK", Ok("BN,GY".to_string())),
-        (counted_g, "3", Ok("1,2,GNYE".to_string())),
-        (counted_g, "2", Ok("1,3,GNYE".to_string())),
+        (listed, "BK", Ok("BN, GY".to_string())),
+        (counted_g, "3", Ok("1, 2, GNYE".to_string())),
+        (counted_g, "2", Ok("1, 3, GNYE".to_string())),
         (counted_g, "GNYE", Err(CoreKept::Earth)),
-        (counted, "7", Ok("1,2,3,4,5,6".to_string())),
-        (counted, "3", Ok("1,2,4,5,6,7".to_string())),
+        (counted, "7", Ok("1, 2, 3, 4, 5, 6".to_string())),
+        (counted, "3", Ok("1, 2, 4, 5, 6, 7".to_string())),
         (one, "1", Err(CoreKept::LastOne)),
         (listed, "BU", Err(CoreKept::NotOffered)),
     ] {
-        assert_eq!(offer_without(&d, k, label), want, "{label} of {:?}", d.cables()[&k].properties.get("cores"));
+        assert_eq!(offer_without(&d, k, label).map(|o| o.to_string()), want, "{label} of {:?}", d.cables()[&k].offer);
     }
     for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
         assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");

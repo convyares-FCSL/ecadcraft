@@ -136,6 +136,24 @@ fn remove_takes_core_one_of_two() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `7G1.5` typed in a cable's Cores row gives 7 cores, one of them the green-yellow earth, each 1.5 mm².
+#[test]
+fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
+    let (mut h, dir, _) = demo("e1");
+    ok(&mut h, r#"cablenew {"tag":"-W21"}"#);
+    let k = doc(&mut h).cables_tagged("-W21")[0];
+    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"cores","value":"7G1.5"}}"#, k.hex()));
+    let d = doc(&mut h);
+    let cab = &d.cables()[&k];
+    assert_eq!(cab.offer.as_ref().map(ToString::to_string).as_deref(), Some("7G1.5"));
+    assert_eq!(cab.cores.len(), 7, "{:?}", cab.cores);
+    let gnye = ecad_model::objects::wire::Colours::parse("GNYE");
+    assert_eq!(cab.cores.iter().filter(|c| c.colours.is_some() && c.colours == gnye).count(), 1, "one earth core");
+    let size = ecad_model::objects::wire::WireSize::parse("1.5");
+    assert!(cab.cores.iter().all(|c| ecad_electrical::styles::cable::core_size(&d, cab, c) == size), "each 1.5 mm²");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// a change, Ctrl+S, then closing: the close writes nothing (the file's bytes and time are as the save left them).
 #[test]
 fn closing_after_a_save_writes_nothing() {

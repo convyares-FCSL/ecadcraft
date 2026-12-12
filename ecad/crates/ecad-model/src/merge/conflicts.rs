@@ -528,6 +528,9 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     ),
                     properties: merge_props(ctx, obj, &what, &a.properties, &t.properties, &s.properties, &all),
                     cores: merge_members(&a.cores, &t.cores, &s.cores),
+                    offer: field(ctx, obj, "offer", format!("{what} · cores"), &a.offer, &t.offer, &s.offer, &|x| {
+                        x.as_ref().map_or_else(|| "(none)".to_string(), ToString::to_string)
+                    }),
                     cable_type: field(ctx, obj, "cable_type", format!("{what} · cable type"), &a.cable_type, &t.cable_type, &s.cable_type, &|x| {
                         x.as_ref().map_or_else(|| "(none)".to_string(), StyleRef::text)
                     }),
@@ -1062,6 +1065,8 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
             purpose: field(am, m, sm, |x| &x.purpose),
             position: m.position,
             through: field(am, m, sm, |x| &x.through),
+            size: field(am, m, sm, |x| &x.size),
+            group: field(am, m, sm, |x| &x.group),
         });
     }
     for m in s {

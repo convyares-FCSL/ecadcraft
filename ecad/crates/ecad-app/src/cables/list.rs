@@ -251,8 +251,7 @@ pub const STATUS: ColumnId = ColumnId(5);
 pub const SIZE: ColumnId = ColumnId(6);
 pub(crate) const FIELD_WIRE: ColumnId = ColumnId(7);
 pub(crate) const UNUSED: ColumnId = ColumnId(8);
-/// The group a core belongs to (a pair, a screened group, the power or the signal cores of a mixed
-/// cable): placed, nothing keeps it yet.
+/// The group a core belongs to: its pair or triple in a grouped offer (`4x2x0.25`).
 pub(crate) const GROUP: ColumnId = ColumnId(9);
 /// The Not used tick: a plain toggle in the core table (the column's header names it), the
 /// shared `Cell::Toggle`; its accessible name.
@@ -267,6 +266,8 @@ pub struct CoresSource {
     /// row, the wire beyond the field end; the cores ticked Not used.
     pub colours: Vec<String>,
     pub size: String,
+    /// Per core label: the core's size (its own, else its offer's, else its cable type's) and its group.
+    pub per_core: std::collections::BTreeMap<String, (String, Option<u16>)>,
     /// Per row, the wire beyond the core's wire end B (the field end until the ends are swapped).
     pub field_wires: Vec<String>,
     /// The selected cable's cabinet end is its wires' end B: the two ends' wire columns swap, as From and To do.
@@ -309,6 +310,11 @@ impl CoresSource {
         self.shown = self.rows.keys.iter().copied().skip(self.page * per).take(per).collect();
     }
 
+    /// Row `k`'s core: its size and its group.
+    fn core(&self, k: usize) -> Option<&(String, Option<u16>)> {
+        self.per_core.get(&self.rows.text(k, CoreColumn::Core.header()))
+    }
+
     /// Row `k`'s state against the offer.
     pub fn state(&self, k: usize) -> Option<CoreState> {
         self.states.get(k).copied()
@@ -347,6 +353,7 @@ impl Default for CoresSource {
             rows: ReportRows::default(),
             colours: Vec::new(),
             size: String::new(),
+            per_core: std::collections::BTreeMap::new(),
             field_wires: Vec::new(),
             swapped: false,
             unused: Default::default(),
@@ -377,9 +384,11 @@ impl ReportColumns for CoresSource {
         match (col, self.state(k)) {
             // The colour's bar, then its code.
             (COLOUR, _) => self.colour(k).map_or_else(dash, |c| Cell::Colour(crate::cables::view::bars(&c), c)),
-            (GROUP, _) => dash(),
-            (SIZE, _) if self.size.is_empty() => dash(),
-            (SIZE, _) => Cell::Text(tr!("cables.list.size_mm", size = self.size.to_string())),
+            (GROUP, _) => self.core(k).and_then(|c| c.1).map_or_else(dash, |g| Cell::Text(g.to_string())),
+            (SIZE, _) => match self.core(k).map(|c| c.0.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| self.size.clone()) {
+                s if s.is_empty() => dash(),
+                s => Cell::Text(tr!("cables.list.size_mm", size = s)),
+            },
             // An unwired offered core has no cabinet end (it is open, not "spare").
             (CABINET, Some(CoreState::Spare)) => Cell::Empty,
             (CABINET, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
@@ -631,6 +640,13 @@ impl CablesView {
         let c = &mut self.cores;
         c.drawn = selected.is_none_or(|k| ecad_electrical::cables::is_drawn(doc, k));
         c.size = selected.and_then(|k| cable::size(doc, k)).unwrap_or_default();
+        c.per_core = selected
+            .and_then(|k| doc.cables().get(&k))
+            .map(|x| {
+                let size = |m: &ecad_model::Core| cable::core_size(doc, x, m).map(|s| s.to_string()).unwrap_or_default();
+                x.cores.iter().filter_map(|m| Some((m.label_str()?.to_string(), (size(m), m.group)))).collect()
+            })
+            .unwrap_or_default();
         c.unused = selected
             .and_then(|k| doc.cables().get(&k))
             .map(|x| {

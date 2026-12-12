@@ -174,6 +174,12 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
         snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
     },
+    // Typed core offers and a core's size and group: the fixture has none, so only the number moves.
+    Pin {
+        version: 7,
+        records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
+        snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
+    },
 ];
 
 /// One row of [`SCHEMA_PINS`].

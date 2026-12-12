@@ -645,6 +645,8 @@ fn a_cores_purpose_is_kept_apart_from_its_position() {
         purpose: Purpose::Spare,
         position: CorePosition::Route { route: r, landed: Some(a) },
         through: Vec::new(),
+        size: None,
+        group: None,
     };
     let plain = Core { position: CorePosition::Route { route: r2, landed: None }, ..Core::unplaced(None) };
     l.commit(
