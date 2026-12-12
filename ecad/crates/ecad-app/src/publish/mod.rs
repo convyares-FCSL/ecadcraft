@@ -47,6 +47,9 @@ pub const PAGE: &str = "publish.page";
 pub const EXPORT: &str = "publish.export";
 /// The height the result line adds to the footer (two lines of small text).
 const RESULT_H: f32 = 32.0;
+/// The "All n pages" link on a report's first tile.
+const ALL_LINK_W: f32 = 64.0;
+const ALL_LINK_H: f32 = 16.0;
 pub(crate) const PRINT: &str = "publish.print";
 pub const PATH: &str = "ecad.printbook.path";
 /// The PDF file's name field, and the Printer tab.
@@ -557,7 +560,8 @@ impl App {
                             {
                                 let all_on = (0..n).all(|k| !excluded.contains(&(id.0, k)));
                                 let words = tr!("publish.all_n_pages", n = n as u64);
-                                let link = Rect::from_min_size(pos2(r.right() - 64.0, label_y - 8.0), vec2(64.0, 16.0));
+                                let link =
+                                    Rect::from_min_size(pos2(r.right() - ALL_LINK_W, label_y - ALL_LINK_H / 2.0), vec2(ALL_LINK_W, ALL_LINK_H));
                                 let lr = ui.interact(link, egui::Id::unique(("publish.whole", id.0)), Sense::click());
                                 lr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_on, format!("{name}.all")));
                                 ui.painter().text(

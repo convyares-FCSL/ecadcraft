@@ -69,6 +69,7 @@ pub const NO_SIZE: &str = "size?";
 /// A device's function is read from the device only (no page or box gives one yet), so the group
 /// says where the value is missing.
 const NO_FUNCTION: &str = "Function not set on the device";
+const NO_FUNCTION_GROUP: &str = "ecad.devices.group.no_function";
 /// A list row's height, and how many devices a group shows before "n more".
 pub(crate) const DEVICE_ROW_H: f32 = 27.0;
 const GROUP_CAP: usize = 8;
@@ -606,17 +607,13 @@ impl DevicesPanel {
         let mut groups: std::collections::BTreeMap<(String, String), Vec<usize>> = std::collections::BTreeMap::new();
         for at in placed {
             let Some(e) = self.list.entries.get(at) else { continue };
-            let entry = |none: &str, of: fn(&dl::DeviceRow) -> &Option<(String, String)>| {
-                self.source
-                    .row(e.id)
-                    .and_then(|r| of(r).clone())
-                    .map(|(k, code)| (code, k))
-                    .unwrap_or_else(|| (crate::text::label(none).to_string(), none.to_string()))
+            let entry = |shown: &str, none: &str, of: fn(&dl::DeviceRow) -> &Option<(String, String)>| {
+                self.source.row(e.id).and_then(|r| of(r).clone()).map(|(k, code)| (code, k)).unwrap_or_else(|| (shown.to_string(), none.to_string()))
             };
             let (name, k) = match self.grouping {
                 Grouping::None => (String::new(), String::new()),
-                Grouping::Location => entry(NO_LOCATION, |r| &r.location_entry),
-                Grouping::Function => entry(NO_FUNCTION, |r| &r.function_entry),
+                Grouping::Location => entry(crate::text::label(NO_LOCATION), NO_LOCATION_GROUP, |r| &r.location_entry),
+                Grouping::Function => entry(crate::text::label(NO_FUNCTION), NO_FUNCTION_GROUP, |r| &r.function_entry),
                 Grouping::Type => (e.group.clone(), e.group.clone()),
             };
             groups.entry((name, k)).or_default().push(at);

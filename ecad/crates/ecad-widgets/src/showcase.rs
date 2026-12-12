@@ -760,7 +760,11 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
     });
     line(ui, crate::i18n::t(ui.ctx(), "Tree pick"), &mut |ui| {
         let item = |depth: u16, code: &str, note: &str| crate::control::TreeItem { depth, code: code.into(), note: note.into() };
-        let items = [item(0, "+CP1", "Control panel"), item(1, "+CP1.R1", "Rail 1"), item(0, "+FIELD", "Field")];
+        let items = [
+            item(0, "+CP1", crate::i18n::t(ui.ctx(), "Control panel")),
+            item(1, "+CP1.R1", crate::i18n::t(ui.ctx(), "Rail 1")),
+            item(0, "+FIELD", crate::i18n::t(ui.ctx(), "Field")),
+        ];
         ui.vertical(|ui| {
             crate::control::TreePick::new(&items, "+CP1", crate::i18n::t(ui.ctx(), "Tree pick"))
                 .placeholder(crate::i18n::t(ui.ctx(), "Find a location"))
