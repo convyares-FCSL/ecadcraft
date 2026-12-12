@@ -17,4 +17,4 @@
 - A core set aside is **Spare** everywhere (**Mark spare**).
 - Typing a cable type name that is not there yet makes it, its cores and size read from the name; the type list ends with **New type…**.
 - Clicking a slash in Draw shows the same cable panel as Wiring ▸ Cables, and each slash shows the cable's tag with its type under it.
-- A terminal strip, or one of its positions, can give the wires on its outside side a new number (**Numbering** ▸ **new_number**); the inside side keeps the net's. See [Terminal strips](../terminal-strips.md).
+- A terminal strip, or one of its positions, can give the wires on each block's second clamp a new number (**Numbering** ▸ **new_number**); the first clamp keeps the net's. See [Terminal strips](../terminal-strips.md).

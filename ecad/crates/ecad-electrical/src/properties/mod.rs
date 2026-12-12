@@ -804,7 +804,7 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
         None => format!("{drawn} drawn"),
     };
     rows.push(Row::ro("terminal_block_counts", "Terminals", value));
-    // How its blocks number the wires through them, and which side faces into the panel.
+    // How its blocks number the wires through them.
     if let Some(ecad_model::DeviceType::TerminalStrip(s)) = doc.devices().get(&c).map(|x| &x.device_type) {
         use ecad_model::naming::words::Word;
         let choice = |key: &str, label: &str, value: &str, words: &[&str]| Row {
@@ -816,12 +816,6 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
             "Numbering",
             s.numbering.word(),
             <ecad_model::objects::devices::TerminalNumbering as Word>::WORDS,
-        ));
-        rows.push(choice(
-            terminal_strips::numbering::INSIDE_KEY,
-            "Inside side (first: top and left)",
-            s.inside.word(),
-            <ecad_model::objects::devices::TerminalSide as Word>::WORDS,
         ));
     }
     rows.push(Row::rw(terminal_strips::PE_PART_KEY, "PE part number", get(terminal_strips::PE_PART_KEY)));

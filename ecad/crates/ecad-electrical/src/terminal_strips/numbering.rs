@@ -1,11 +1,11 @@
-//! How a strip's terminal blocks number the wires through them: the `setprop` keys `numbering` (the strip's),
-//! `numbering.<position>` (a position's own) and `inside` (the side of its blocks that faces into the panel).
+//! How a strip's terminal blocks number the wires through them: the `setprop` keys `numbering` (the strip's) and
+//! `numbering.<position>` (a position's own). A new-number block gives the new number to the wires on its second clamp.
 //!
 //! The split itself is the numbering pass's ([`ecad_model::connectivity::wiring::units`]); this module only writes
 //! the strip's fields.
 
 use ecad_model::naming::words::Word;
-use ecad_model::objects::devices::{DeviceType, PositionLabel, TerminalNumbering, TerminalSide};
+use ecad_model::objects::devices::{DeviceType, PositionLabel, TerminalNumbering};
 use ecad_model::{Document, ObjectRef, Op};
 
 use crate::CmdError;
@@ -14,15 +14,13 @@ use crate::CmdError;
 pub const NUMBERING_KEY: &str = "numbering";
 /// A position's own numbering: `numbering.<position>`.
 pub const NUMBERING_PREFIX: &str = "numbering.";
-/// The side of its blocks that faces into the panel.
-pub const INSIDE_KEY: &str = "inside";
 
 /// Whether `key` is one of this module's keys.
 pub fn is_key(key: &str) -> bool {
-    key == NUMBERING_KEY || key == INSIDE_KEY || key.starts_with(NUMBERING_PREFIX)
+    key == NUMBERING_KEY || key.starts_with(NUMBERING_PREFIX)
 }
 
-/// The `ModifyDevice` setting strip `o`'s `key` to `value` (`pass_through`, `new_number`; `first`, `second`); empty
+/// The `ModifyDevice` setting strip `o`'s `key` to `value` (`pass_through`, `new_number`); empty
 /// clears it back to the default (a position back to the strip's). `None` when nothing changes.
 ///
 /// # Errors
@@ -48,13 +46,6 @@ pub(crate) fn value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>
                 None => {
                     s.numbering_at.remove(&label);
                 }
-            }
-        }
-        None if key == INSIDE_KEY => {
-            s.inside = match v {
-                Some(v) => <TerminalSide as Word>::parse(v)
-                    .ok_or_else(|| CmdError::refused(format!("The inside side is first (top and left) or second (bottom and right), not {v:?}.")))?,
-                None => TerminalSide::First,
             }
         }
         None => s.numbering = v.map(numbering).transpose()?.unwrap_or_default(),

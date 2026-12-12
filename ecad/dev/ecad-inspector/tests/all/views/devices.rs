@@ -237,27 +237,19 @@ fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
 }
 
-/// A strip's terminal numbering (its own, a position's, and its inside side) shows in the readable log and the
+/// A strip's terminal numbering (its own and a position's) shows in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_strip_terminal_numbering_is_shown_raw_and_readable() {
-    use ecad_model::objects::devices::{PositionLabel, TerminalNumbering, TerminalSide, TerminalStrip};
+    use ecad_model::objects::devices::{PositionLabel, TerminalNumbering, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
     let s = TerminalStrip {
         numbering: TerminalNumbering::NewNumber,
         numbering_at: [(PositionLabel::new("2").unwrap(), TerminalNumbering::PassThrough)].into(),
-        inside: TerminalSide::Second,
         ..TerminalStrip::default()
     };
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
-    shown_raw_and_readable(
-        "strip-numbering",
-        81,
-        before,
-        after,
-        &["numbering", "new_number", "numbering_at", "pass_through", "inside", "second"],
-        "numbering",
-    );
+    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "numbering_at", "pass_through"], "numbering");
 }
 /// A motor's phases and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
