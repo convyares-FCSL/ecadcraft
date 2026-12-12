@@ -31,6 +31,8 @@ pub enum Target {
     /// Continuation arrows.
     Aids(Vec<ecad_model::AidId>),
     Wire(WireId),
+    /// A drawn line with a free end, which carries no wire yet.
+    Line(ecad_model::RouteId),
     Cable(CableId),
 }
 
@@ -42,6 +44,8 @@ pub enum SectionKind {
     Device,
     Continuation,
     Wire,
+    /// A drawn line with a free end.
+    Line,
     Cable,
     Reference,
     JumperBar,
@@ -58,6 +62,7 @@ impl SectionKind {
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
+            SectionKind::Line => "line",
             SectionKind::Cable => "cable",
             SectionKind::Reference => "reference",
             SectionKind::JumperBar => "jumper_bar",
@@ -416,16 +421,17 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         .unwrap_or_default();
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
-    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D", size), mounting, Row::rw("cut_out", "Cut-out", cut)];
+    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
-        rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
+        rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
     rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
 }
 
-/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current where
-/// its group has no current of its own; Peak current on loads, motors and power supplies; Peak limit
+/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
+/// device that draws from a supply and has no current field of its own (a PLC module, a general device: a
+/// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
@@ -433,16 +439,18 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     use ecad_model::objects::power::Climate;
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
-    let own_current = match &d.device_type {
-        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => true,
-        T::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
-        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::PlcModule(_) | T::General => false,
+    // A supply current of its own: a device that draws from a supply and has no current in its rating.
+    let supply_current = match &d.device_type {
+        T::PlcModule(_) | T::General => true,
+        T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
     let load = crate::circuits::load_tree::is_load(doc, id);
     let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
-    if !own_current {
+    if supply_current {
         rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
     }
     if draws {
@@ -617,7 +625,12 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
-        let mut r = Row::rw(&key, f.label, value);
+        // The label says the unit a bare number is in: "Rated current (A)".
+        let label = match f.ty.unit() {
+            "" => f.label.to_string(),
+            unit => format!("{} ({unit})", f.label),
+        };
+        let mut r = Row::rw(&key, &label, value);
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)
@@ -858,24 +871,31 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential,
-/// Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
     let conn = doc.connectivity();
-    let Some(net) = conn.net_of_conductor(w).and_then(|id| conn.net(id)) else { return (Vec::new(), Vec::new()) };
-    let pot = wiring::net_potential(doc, net);
+    let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
+    let wire = doc.wires().get(&w);
+    let (name, from_continuation, fixed) = match net {
+        Some(net) => {
+            let pot = wiring::net_potential(doc, net);
+            (pot.name, pot.from_continuation, wiring::net_fixed(net))
+        }
+        None => (wire.and_then(|x| x.potential_name().map(str::to_string)), false, wire.is_some_and(|x| x.number_fixed())),
+    };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
         Row {
             choices: vec!["yes".into(), "no".into()],
-            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if wiring::net_fixed(net) { "yes" } else { "no" }.into())
+            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if fixed { "yes" } else { "no" }.into())
         },
     ];
-    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", pot.name.clone().unwrap_or_default());
+    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
-    if pot.from_continuation {
-        potential.value = format!("{} (continuation)", pot.name.clone().unwrap_or_default());
+    if from_continuation {
+        potential.value = format!("{} (continuation)", name.unwrap_or_default());
         potential.inherited = true;
     }
     top.push(potential);
@@ -885,7 +905,6 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
     let cat_name = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
-    let wire = doc.wires().get(&w);
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
@@ -909,6 +928,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         }
         top.push(row);
     }
+    let Some(net) = net else { return (top, Vec::new()) };
     let mut pages: Vec<String> = Vec::new();
     let mut seen = BTreeSet::new();
     let drawn: BTreeSet<PageId> = net.wires.iter().flat_map(|c| crate::wires::routes::wire_pages(doc, *c)).collect();
@@ -957,6 +977,32 @@ pub fn wire_section(doc: &Document, w: WireId) -> Section {
     rows.extend(free_rows(props, &[]));
     rows.extend(net);
     Section { title: "ECAD · WIRE".into(), kind: SectionKind::Wire, target: Some(Target::Wire(w)), rows, note: None, buttons: Vec::new() }
+}
+
+/// Properties ▸ Line: a drawn line with a free end, which carries no wire yet: the potential chosen for it (kept
+/// until the wire it becomes takes it), what each end lands on, and how it becomes a wire.
+pub fn line_section(doc: &Document, r: ecad_model::RouteId) -> Section {
+    let route = doc.routes().get(&r);
+    let mut potential = Row::rw(
+        ecad_model::connectivity::wiring::POTENTIAL_KEY,
+        "Potential",
+        route.and_then(|x| x.potential.as_ref()).map(ToString::to_string).unwrap_or_default(),
+    );
+    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
+    let end = |i: usize| match route.and_then(|x| x.ends.get(i)) {
+        Some(ecad_model::RouteEnd::Point(t)) => crate::wires::words::point_words(doc, *t),
+        Some(ecad_model::RouteEnd::On { .. }) => "on another line".into(),
+        Some(ecad_model::RouteEnd::Free) | None => "open end".into(),
+    };
+    let rows = vec![potential, Row::ro("from", "From", end(0)), Row::ro("to", "To", end(1))];
+    Section {
+        title: "ECAD · LINE".into(),
+        kind: SectionKind::Line,
+        target: Some(Target::Line(r)),
+        rows,
+        note: Some("A line with an open end carries no wire yet. Draw on from the open end to a connection point, or place a symbol on it, and the wire forms with this potential.".into()),
+        buttons: Vec::new(),
+    }
 }
 
 pub fn cable_section(doc: &Document, k: CableId) -> Section {
@@ -1180,6 +1226,11 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
         }
         Target::Wire(w) => ("setprop", serde_json::json!({"wire": w.hex(), "key": key, "value": v})),
+        // A line's only value is its potential.
+        Target::Line(r) => {
+            let v = value.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map_or(serde_json::Value::Null, serde_json::Value::String);
+            ("potential", serde_json::json!({"line": r.hex(), "value": v}))
+        }
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)

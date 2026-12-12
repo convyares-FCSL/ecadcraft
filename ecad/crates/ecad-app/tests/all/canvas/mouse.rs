@@ -73,7 +73,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     assert_eq!(prompt(&h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
     let first = screen(&h, 40.0, 10.0) + egui::vec2(2.0, -2.0);
     click(&mut h, first);
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:");
     for (x, y) in [(70.0, 10.0), (70.0, 0.0)] {
         let p = screen(&h, x, y);
         click(&mut h, p);
@@ -88,7 +88,9 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
         "the capture shows before the click"
     );
     click(&mut h, near);
-    assert!(h.state().cad.session.running.is_none(), "a click on a terminal finishes the wire");
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(1);
     // The result: that example's structure (IDs aside), drawn by clicks.
     let d = doc(&mut h);
     assert_eq!(d.devices().len(), 2);
@@ -369,7 +371,9 @@ fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
     }
     let last = screen(h, 90.0, 0.0) + egui::vec2(-3.0, -3.0);
     click(h, last);
-    assert!(h.state().cad.session.running.is_none(), "a click on a terminal finishes the wire");
+    assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(1);
 }
 
 /// With connection points placed by clicks, the result has the structure of the same example built by JSON lines
@@ -492,7 +496,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
     let after = (head(&mut h), doc(&mut h));
     assert!(after == before, "Ctrl+Z during Wire changed the project (it undid a committed object)");
     assert_eq!(still.as_deref(), Some("wire"), "Ctrl+Z ended the Wire command");
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:", "one point is left");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "one point is left");
     h.key_press(Key::Escape);
     h.run_steps(2);
     // Space as Enter ends Add Connection Point at its point prompt.

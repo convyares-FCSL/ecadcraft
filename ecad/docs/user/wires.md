@@ -6,15 +6,19 @@ continuation arrows and references across pages are in [References](references.m
 
 ## Draw a wire
 
-Press **W** (or **Wire ▸ Wire** on the tool strip).
+Press **W** (or **Wire ▸ Wire** on the tool strip). W always starts Wire, whichever tool of the group you
+used last. The tool stays on: after each wire it waits for the next, until Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
-2. Click where the wire bends (Ortho helps: the toggle at the foot of the strip).
-3. Click another connection point: the wire is finished. Enter or a right-click finishes it where
-   you are: the line keeps an open end there. Esc drops a line not finished yet and draws nothing.
-   Once a segment is drawn the prompt says so: `Specify next point (Enter: end the line here; Esc:
-   drop it)`.
+2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
+   vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
+   the vertical leg first). The preview shows the corner before you click; Undo takes back a click and its corner.
+3. Click another connection point: the wire is finished. A double-click, Enter or a right-click
+   finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
+   draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point
+   (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as
+   Esc does.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`; an end exactly on a connection point
 attaches to it.
@@ -47,7 +51,7 @@ more. A point with more is an error in Checks: **Connection point has more wires
 - **Join Wires** (Ctrl+K **Join wires**, or the wire wheel's **Join**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
-  would short them.` Nothing is drawn.
+  would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
@@ -59,10 +63,16 @@ wire of the net on this page.
 
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It sets the wire number's
 prefix and the default colour and cross-section. Set it on a wire with the wheel's **Set
-potential** (a short list of the project's potentials), or before drawing: type `P` at the Wire
-tool's first prompt and give a potential; it stays for new wires in this session (`auto` clears
-it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
+potential** (a short list of the project's potentials), or while drawing: click **Potential** in the
+intent line (or type `P`), before the first point or during a line, and click one of the project's potentials
+offered there (or type it); it stays for new wires in this session (`auto` clears it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
 `potential {"wire":"<id>","value":"24V"}` sets the whole net.
+
+A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you
+draw on from the free end to a connection point, or place a symbol on it), the wire takes that potential. Two
+lines carrying different potentials are not joined, as for wires. Select such a line and Properties shows it as a
+**Line**: its potential, which you can change there, and what each end lands on. Typed:
+`potential {"line":"<id>","value":"24V"}`.
 
 ### The potentials table
 
@@ -100,8 +110,11 @@ already in the table merges the two, and is refused unless `"merge": true`: the 
 
 ## Wire numbers
 
-Every wire shows a label with its net's number, cross-section and colour, for example
-`24V-04 0.5 BU`; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
+Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
+one), its potential, its cross-section and colour. The potential is left out when the number already comes from
+it: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed number on 24V reads `11 24V 0.5 BU`. Setting a
+potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
@@ -127,7 +140,8 @@ label; Print Book can print in colour ([Publish](publish.md)).
 
 ## Wire settings
 
-**Settings ▸ Pages and sheets ▸ Wires** (the wire wheel's **Wire settings** opens it):
+**Settings ▸ Pages and sheets ▸ Wires** holds the project's wire settings (a wire's own, its number, potential, size and
+colour, are in Properties: the wire wheel's **Wire settings** opens them):
 
 | Setting | Choices |
 | --- | --- |

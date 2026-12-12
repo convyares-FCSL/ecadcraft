@@ -20,7 +20,8 @@
 //! - Every operation costs time in proportion to the one net's wires, never the project's.
 //!
 //! - **The rewrite** ([`rewrite`]): after an edit, the nets whose set of points changed get their
-//!   wires rewritten in the same transaction. A wire net is the connection points joined by routes
+//!   wires rewritten in the same transaction. A line that had a free end hands the potential chosen for it to the
+//!   wires of the net it joins (when none carries one) and keeps it no longer. A wire net is the connection points joined by routes
 //!   (strip jumpers and a device's own bridges join nets but never carry a wire). Nets whose points
 //!   did not change keep their wires untouched, even when their routes are redrawn.
 //!
@@ -31,7 +32,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConductorId, ConnectionPointId, IdAllocator, NetId, RouteId, WireId};
+use crate::naming::text::Text;
 use crate::objects::route::RouteEnd;
+use crate::objects::wire::MAX_VALUE_CHARS;
 use crate::{Cable, Core, CorePosition, Document, Wire};
 
 /// How a new point joins its net.
@@ -490,6 +493,23 @@ impl<'a> Rewrite<'a> {
         Rewrite { doc, ids: IdAllocator::seeded(seed ^ ops.len() as u64), drawn, lifted }
     }
 
+    /// The potential chosen for a line of net `c` while it had a free end (the first such line, by ID), and the ops
+    /// clearing it on every line of `c` that keeps one: the net carries a wire now, so its wires hold the potential.
+    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<Text<MAX_VALUE_CHARS>> {
+        let mut handed = None;
+        for r in &c.routes {
+            let Some(route) = self.doc.routes.get(r) else { continue };
+            let Some(p) = &route.potential else { continue };
+            handed.get_or_insert_with(|| p.clone());
+            modifies.push(Op::ModifyRoute {
+                id: *r,
+                before: route.clone(),
+                after: crate::objects::route::Route { potential: None, ..route.clone() },
+            });
+        }
+        handed
+    }
+
     fn fresh_wire(&mut self) -> WireId {
         loop {
             let id: WireId = self.ids.fresh();
@@ -649,6 +669,9 @@ impl<'a> Rewrite<'a> {
             // The old nets with a wire at one of this net's points, in net order.
             let near: BTreeSet<NetId> = c.points.iter().filter_map(|p| nets_at.get(p)).flatten().copied().collect();
             let nets_here: Vec<NetId> = near.iter().filter(|n| old.get(*n).is_some_and(|ws| ws.iter().any(|(_, w)| c.inside(w)))).copied().collect();
+            // The potential chosen for a line of this net while it had a free end: once the net carries a wire,
+            // the wires take it (when none has one) and the lines no longer keep it.
+            let handed = if c.points.len() >= 2 { self.hand_over(c, &mut modifies) } else { None };
             // Unchanged: one old net, on exactly these points, every wire inside.
             if let [only] = nets_here[..]
                 && let Some(ws) = old.get(&only)
@@ -656,11 +679,18 @@ impl<'a> Rewrite<'a> {
                 && ws.iter().flat_map(|(_, w)| w.ends).collect::<BTreeSet<_>>() == c.points
             {
                 kept.extend(ws.iter().map(|(id, _)| *id));
+                if let Some(p) = handed
+                    && ws.iter().all(|(_, w)| w.potential.is_none())
+                    && let Some((id, w)) = ws.first()
+                {
+                    modifies.push(Op::ModifyWire { id: *id, before: (*w).clone(), after: Wire { potential: Some(p), ..(*w).clone() } });
+                }
                 continue;
             }
             if c.points.len() < 2 {
                 continue;
             }
+            let created_from = creates.len();
             let net = match keeper {
                 Some(n) => n,
                 None => self.fresh_net(),
@@ -773,6 +803,18 @@ impl<'a> Rewrite<'a> {
                 for (old_id, w) in &dropped {
                     if w.ends.iter().any(|e| ends.contains(e)) {
                         pieces.entry(*old_id).or_default().push((id, *ends));
+                    }
+                }
+            }
+            let new = creates.get_mut(created_from..).unwrap_or_default();
+            let carried = pool.iter().any(|(_, w)| w.potential.is_some())
+                || new.iter().any(|op| matches!(op, Op::CreateWire { wire, .. } if wire.potential.is_some()));
+            if let Some(p) = handed
+                && !carried
+            {
+                for op in new {
+                    if let Op::CreateWire { wire, .. } = op {
+                        wire.potential = Some(p.clone());
                     }
                 }
             }

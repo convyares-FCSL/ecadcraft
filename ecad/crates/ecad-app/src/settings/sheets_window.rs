@@ -122,6 +122,17 @@ impl App {
                 if sh.view != view {
                     sh.errors.clear();
                 }
+                // A note stays while the same object is shown.
+                let targets = |v: &ecad_electrical::properties::PropsView| v.sections.iter().map(|s| s.target.clone()).collect::<Vec<_>>();
+                if targets(&sh.view) != targets(&view) {
+                    sh.notes.clear();
+                }
+                // Text typed into a field of an object no longer shown (the selection moved before the field
+                // committed) is written to the object it was typed for, never dropped.
+                if let Some((t, k, v)) = sh.typing.take_if(|(t, _, _)| !view.sections.iter().any(|s| s.target.as_ref() == Some(t))) {
+                    let value = if v.trim().is_empty() { None } else { Some(v) };
+                    sh.edits.push((t, k, value));
+                }
                 sh.view = view;
                 sh.writable = writable;
             }
@@ -143,7 +154,29 @@ impl App {
         }
         for (target, key, value) in edits {
             let line = ecad_electrical::properties::edit_line(&target, &key, value.as_deref());
+            // A wire's number before a potential is set, to say a renumbering under the field.
+            let wire = match &target {
+                ecad_electrical::properties::Target::Wire(w) if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => Some(*w),
+                _ => None,
+            };
+            let number_of = |t: &mut Self, w| {
+                let p = t.project.clone()?;
+                p.read(&mut t.cad.session, |p, _| ecad_model::connectivity::wiring::wire_number(p.ledger.document(), w)).ok().flatten()
+            };
+            let before = wire.and_then(|w| number_of(self, w));
             let r = self.run_line_refusal(&line);
+            let renumbered = wire.filter(|_| r.is_none()).and_then(|w| {
+                ecad_electrical::wires::commands::wires::renumber_words(before.as_deref(), number_of(self, w).as_deref(), value.as_deref())
+            });
+            // A short tag written with the project's digits: the rule, in words, under the field.
+            let note = (r.is_none() && key == ecad_model::naming::tag::TAG_KEY)
+                .then(|| {
+                    let p = self.project.clone()?;
+                    let style = p.read(&mut self.cad.session, |p, _| ecad_model::naming::tag::Style::of(p.ledger.document())).ok()?;
+                    ecad_model::naming::tag::padding_note(value.as_deref()?, style)
+                })
+                .flatten()
+                .or(renumbered);
             // A clash box's choice (`tag#swap`) answers the Tag field's refusal.
             let key = key.split('#').next().unwrap_or_default().to_string();
             if let Ok(mut sh) = self.props.lock() {
@@ -153,6 +186,10 @@ impl App {
                     }
                     None => {
                         sh.errors.remove(&key);
+                        match note {
+                            Some(n) => sh.notes.insert(key, n),
+                            None => sh.notes.remove(&key),
+                        };
                     }
                 }
             }

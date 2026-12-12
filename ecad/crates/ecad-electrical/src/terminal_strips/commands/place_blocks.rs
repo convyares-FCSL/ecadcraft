@@ -157,7 +157,7 @@ impl Generic for TerminalBlocks {
                 skipped: f.skipped,
                 dropped_wire_numbers: dropped
                     .iter()
-                    .map(|(w, n)| DroppedNumber { wire: *w, number: n.text.as_str().to_string(), fixed: n.fixed })
+                    .map(|(w, n)| DroppedNumber { wire: *w, number: n.text.as_str().to_string(), fixed: n.fixed() })
                     .collect(),
                 message,
             }
