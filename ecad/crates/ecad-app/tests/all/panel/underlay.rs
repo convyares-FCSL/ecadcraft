@@ -3,6 +3,7 @@
 //! of its own (before the drawing is made it names the file and the steps that make it); there Properties' **Drawing from 3D** section shows its status as a pill and turns the crop off in
 //! one transaction. Each action says what it did.
 
+use crate::common::ById;
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::inspector::section_name;
 use ecad_app::inspector::underlay_page::{CROP, RESULT, STATUS, UNDERLAY};
@@ -23,10 +24,10 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 
 /// Replace the text of the field named `label`.
 fn type_into(h: &mut H, label: &str, text: &str) {
-    h.get_by_label(label).focus();
+    crate::common::get_by_key(h, label).focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(2);
 }
 
@@ -56,7 +57,7 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     // The layout page shows in Panels ▸ Layout; its ribbon goes to the 3D tab, whose card takes the files.
     click(&mut h, "Drawing from 3D");
     h.run_steps(3);
-    assert!(h.query_by_label(EXPORT_PATH).is_some() && h.query_by_label(DRAWING_PATH).is_some(), "the 3D card's two files");
+    assert!(h.query_by_id(EXPORT_PATH).is_some() && h.query_by_id(DRAWING_PATH).is_some(), "the 3D card's two files");
 
     let dir = std::env::temp_dir().join(format!("ecad underlay ui {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -105,13 +106,13 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     assert!(u.crop);
 
     h.run_steps(3);
-    assert!(h.query_by_label(&section_name(UNDERLAY)).is_some(), "the Drawing from 3D section");
-    assert_eq!(h.get_by_label(STATUS).accesskit_node().description(), Some("ok".to_string()), "its status is a pill, ok when current");
-    assert!(h.query_by_label(RESULT).is_some(), "placing's message shows on the new page");
+    assert!(h.query_by_id(&section_name(UNDERLAY)).is_some(), "the Drawing from 3D section");
+    assert_eq!(h.get_by_id(STATUS).accesskit_node().description(), Some("ok".to_string()), "its status is a pill, ok when current");
+    assert!(h.query_by_id(RESULT).is_some(), "placing's message shows on the new page");
     click(&mut h, "Update drawing");
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "an unchanged reload records nothing");
-    assert!(h.query_by_label(RESULT).is_some(), "and says so");
+    assert!(h.query_by_id(RESULT).is_some(), "and says so");
     click(&mut h, CROP);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 2, "the crop is one transaction");

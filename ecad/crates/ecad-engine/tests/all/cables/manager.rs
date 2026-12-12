@@ -129,7 +129,8 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
         (json!({"length": "x"}), "Length must be a number of metres"),
         (json!({"length": 0}), "Length must be a number of metres"),
         (json!({"cores": "4Q1.5"}), "Cores:"),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"from": {"gland": "M20 and a very long text"}}), "at most 16"),
         (json!({"colour": 1}), "`set.colour` is not a field of `set`"),
     ] {
@@ -303,16 +304,16 @@ fn removing_a_core_follows_one_rule() {
     let typed_offer = ecad_electrical::styles::cable::offer(&d, typed);
     assert_eq!(typed_offer.as_ref().map(|o| o.0.clone()), Some(vec!["1".into(), "2".into(), "3".into(), "GNYE".into()]), "{typed_offer:?}");
     for (k, label, want) in [
-        (listed, "BK", Ok("BN,GY".to_string())),
-        (counted_g, "3", Ok("1,2,GNYE".to_string())),
-        (counted_g, "2", Ok("1,3,GNYE".to_string())),
+        (listed, "BK", Ok("BN, GY".to_string())),
+        (counted_g, "3", Ok("1, 2, GNYE".to_string())),
+        (counted_g, "2", Ok("1, 3, GNYE".to_string())),
         (counted_g, "GNYE", Err(CoreKept::Earth)),
-        (counted, "7", Ok("1,2,3,4,5,6".to_string())),
-        (counted, "3", Ok("1,2,4,5,6,7".to_string())),
+        (counted, "7", Ok("1, 2, 3, 4, 5, 6".to_string())),
+        (counted, "3", Ok("1, 2, 4, 5, 6, 7".to_string())),
         (one, "1", Err(CoreKept::LastOne)),
         (listed, "BU", Err(CoreKept::NotOffered)),
     ] {
-        assert_eq!(offer_without(&d, k, label), want, "{label} of {:?}", d.cables()[&k].properties.get("cores"));
+        assert_eq!(offer_without(&d, k, label).map(|o| o.to_string()), want, "{label} of {:?}", d.cables()[&k].offer);
     }
     for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
         assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");
@@ -961,7 +962,8 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"length": true}), ""),
         (json!({"shield": "lead"}), "`shield` must be one of"),
         (json!({"shield": 3}), ""),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"cable_type": big.clone()}), "No cable type"),
         (json!({"cable_type": "#00000000000000000000000000000000"}), ""),
         (json!({"from": {"gland": big.clone()}}), "at most 16"),

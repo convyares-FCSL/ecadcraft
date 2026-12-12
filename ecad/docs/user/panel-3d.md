@@ -19,7 +19,10 @@ the same:
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
 
-`Wrote +CP1 for 3D: 3 devices, 1 rail, 1 trunking run (2 without a size, 1 not in panel yet), C:/Panels/Line 3 +CP1.panel.json.`
+`Wrote +CP1 for 3D: 3 devices, 1 rail, 1 trunking run (1 without a size, no depth for -K01, 1 not in panel yet), C:/Panels/Line 3 +CP1.panel.json.`
+
+A device whose size has no depth (typed from a front view) is named: the 3D program needs its depth. The file leaves its
+size out, as for a device with none.
 
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
 except those mounted elsewhere, each with its id, tag, part, datasheet values and footprint. A device not in

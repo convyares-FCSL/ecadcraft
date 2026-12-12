@@ -496,7 +496,13 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 ip_rating: None,
             }),
         ),
-        (f.ids.fresh(), DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect() })),
+        (
+            f.ids.fresh(),
+            DeviceType::TerminalStrip(TerminalStrip {
+                fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(),
+                ..TerminalStrip::default()
+            }),
+        ),
         (
             f.ids.fresh(),
             DeviceType::Connector(Box::new(Connector {
@@ -644,6 +650,17 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let before = doc.project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
+    // no Z.
+    after.rev_scheme = ecad_model::RevScheme::new(vec![
+        ecad_model::RevStage::numbers(2, 1).with_prefix(ecad_model::RevPrefix::new("P").ok()),
+        ecad_model::RevStage {
+            prefix: None,
+            kind: ecad_model::RevKind::Letters { dash_first: true, skip: ecad_model::LetterSet::parse("IOZ").unwrap() },
+        },
+    ])
+    .unwrap();
+    after.revisions = vec![ecad_model::Revision { rev: Some(ecad_model::Rev { stage: 1, n: 1 }), issued: true, ..Default::default() }];
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
@@ -667,7 +684,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     }
     let sized = Device {
         datasheet: Box::new(Datasheet {
-            size: Some(Size3::new(45.0, 90.0, 75.0)),
+            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             pitch: None,

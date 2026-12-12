@@ -10,6 +10,17 @@ use crate::properties::commands::{Build, PropRule};
 /// These rows, asked before [`crate::properties::commands::PROP_RULES`].
 pub(crate) static RULES: &[PropRule] = &[
     PropRule {
+        what: "terminal numbering",
+        claims: |doc, o, k| match o {
+            ObjectRef::Device(c) => {
+                crate::terminal_strips::numbering::is_key(k)
+                    && doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)))
+            }
+            _ => false,
+        },
+        build: Build::Record(crate::terminal_strips::numbering::value),
+    },
+    PropRule {
         what: "user fields",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
         build: Build::Record(crate::devices::commands::device_links::user_value),
@@ -187,7 +198,7 @@ pub(crate) const DATASHEET_KEYS: [&str; 11] =
     ["size", "mounting", "cut_out", "pitch", "dissipation", "supply_current", "peak_current", "peak_limit", "derating", "climate", "diversity_group"];
 
 /// The refusal of a size that does not read.
-pub(crate) const SIZE_WORDS: &str = "Size is width x height x depth in mm, e.g. 45x90x75.";
+pub(crate) const SIZE_WORDS: &str = "Size is width x height in mm, with the depth when it is known: 45x90x75, or 45x90.";
 /// The refusal of a cut-out that does not read.
 pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
 /// The refusal of a pitch that does not read.
@@ -211,7 +222,7 @@ pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or
 pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     use ecad_model::Word;
     use ecad_model::geometry::units::{Amps, Watts};
-    use ecad_model::objects::panel::{CutOutShape, Mounting, Size3, read_mm};
+    use ecad_model::objects::panel::{CutOutShape, DeviceSize, Mounting, read_mm};
     use ecad_model::objects::power::{Climate, Derating};
     let (c, d) = device_of(doc, o)?;
     let value = value.map(str::trim).filter(|v| !v.is_empty());
@@ -229,7 +240,7 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
             .transpose()
     };
     match key {
-        "size" => sheet.size = value.map(|v| Size3::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
+        "size" => sheet.size = value.map(|v| DeviceSize::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
         "mounting" => {
             sheet.mounting = value
                 .map(|v| {

@@ -18,9 +18,9 @@ use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui;
 
-/// The dialog's window id and accessible name.
+/// The dialog's window id and stable id (its author id).
 pub const DIALOG_ID: &str = "ecad.addpage.dialog";
-/// Accessible names of its fields and buttons.
+/// Stable ids (author ids) of its fields and buttons.
 pub const KIND: &str = "ecad.addpage.kind";
 pub const PLACE: &str = "ecad.addpage.place";
 pub const FOLDER_NAME: &str = "ecad.addpage.folder.name";
@@ -179,25 +179,34 @@ impl AddPage {
         let mut changed = false;
         let kinds: Vec<&str> = OFFERS.iter().map(|o| o.label()).collect();
         prim::property_row(ui, tr!("cables.detail.page"), |ui| {
-            changed |= Select::new(&mut self.offer, &kinds, KIND).width(FIELD_WIDTH).show(ui).changed();
+            changed |= Select::new(&mut self.offer, &kinds, tr!("cables.detail.page")).author_id(KIND).width(FIELD_WIDTH).show(ui).changed();
         });
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
         places.push(tr!("pages.add_page.new_folder").to_string());
         let places: Vec<&str> = places.iter().map(String::as_str).collect();
         prim::property_row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
-            changed |= Select::new(&mut self.place, &places, PLACE).width(FIELD_WIDTH).show(ui).changed();
+            changed |=
+                Select::new(&mut self.place, &places, tr!("devices.renumber_dialog.folder")).author_id(PLACE).width(FIELD_WIDTH).show(ui).changed();
         });
         if self.where_to() == Place::NewFolder {
             prim::property_row(ui, tr!("pages.project_panel.folder_name"), |ui| {
-                TextEntry::new(&mut self.folder_name, FOLDER_NAME).placeholder(tr!("shell.reports")).width(FIELD_WIDTH).show(ui);
+                TextEntry::new(&mut self.folder_name, tr!("pages.project_panel.folder_name"))
+                    .author_id(FOLDER_NAME)
+                    .placeholder(tr!("shell.reports"))
+                    .width(FIELD_WIDTH)
+                    .show(ui);
             });
             prim::property_row(ui, tr!("pages.add_page.start_number"), |ui| {
-                changed |= TextEntry::new(&mut self.folder_start, FOLDER_START).width(FIELD_WIDTH).show(ui).changed();
+                changed |= TextEntry::new(&mut self.folder_start, tr!("pages.add_page.start_number"))
+                    .author_id(FOLDER_START)
+                    .width(FIELD_WIDTH)
+                    .show(ui)
+                    .changed();
             });
         }
         prim::property_row(ui, tr!("pages.project_panel.page_number"), |ui| {
-            TextEntry::new(&mut self.number, NUMBER).width(FIELD_WIDTH).show(ui);
+            TextEntry::new(&mut self.number, tr!("pages.project_panel.page_number")).author_id(NUMBER).width(FIELD_WIDTH).show(ui);
         });
         if let Some(e) = &self.error {
             prim::note(ui, e, Tone::Error);

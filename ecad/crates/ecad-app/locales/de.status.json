@@ -799,10 +799,6 @@
     "en": "Take out of rack",
     "status": "draft"
   },
-  "checks.panel.tick_not_used": {
-    "en": "Tick Not used",
-    "status": "draft"
-  },
   "checks.panel.use_for_all": {
     "en": "Use for all",
     "status": "draft"
@@ -1199,7 +1195,7 @@
     "en": "User Field",
     "status": "draft"
   },
-  "cmd.version": {
+  "cmd.checkpoint": {
     "en": "New Version",
     "status": "draft"
   },
@@ -7231,10 +7227,6 @@
     "en": "Pages and sheets",
     "status": "draft"
   },
-  "settings.project.a_b_c_01_02_03": {
-    "en": "A, B, C · 01, 02, 03 · P1, P2 then A",
-    "status": "draft"
-  },
   "settings.project.approved_by": {
     "en": "Approved by",
     "status": "draft"
@@ -7337,10 +7329,6 @@
   },
   "settings.project.release_needs": {
     "en": "Release needs",
-    "status": "draft"
-  },
-  "settings.project.revision_letters": {
-    "en": "Revision letters",
     "status": "draft"
   },
   "settings.project.set_in_pages_and_sheets": {
@@ -7817,10 +7805,6 @@
   },
   "settings.style_catalogues.delete_name": {
     "en": "Delete {name}?",
-    "status": "draft"
-  },
-  "settings.style_catalogues.layer": {
-    "en": "Layer",
     "status": "draft"
   },
   "settings.style_catalogues.location_boxes": {

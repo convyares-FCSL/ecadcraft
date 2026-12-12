@@ -118,6 +118,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     let over_main = ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p));
     let prompting = t.cad.session.prompting();
+    // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
+    if draw && !t.shell.state.cad_chrome && !(prompting && prompt_takes(t, 'f')) && take(Modifiers::NONE, Key::F) {
+        drop_typed(ctx, 'f');
+        t.fit_sheet();
+    }
     if draw && !t.shell.state.cad_chrome {
         action_keys(t, ctx, over_main, prompting);
     }
@@ -148,10 +153,6 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         if take(Modifiers::NONE, Key::CloseBracket) {
             drop_typed(ctx, ']');
             t.shell.state.right_collapsed = !t.shell.state.right_collapsed;
-        }
-        if take(Modifiers::NONE, Key::F) {
-            drop_typed(ctx, 'f');
-            t.zoom_to_drawing();
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (CADCraft's command
         // line hears no idle keys in the shell).

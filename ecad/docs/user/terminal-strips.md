@@ -28,7 +28,8 @@ left. A wire stops at the circle on the side it comes from, never inside it, whe
 typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
 number pass through as before, and the terminal plan shows the block as one row. For anything that tells a block's
 two sides apart, the top and left are its first side and the bottom and right its second. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo.
+click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
+there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the
@@ -58,6 +59,12 @@ Select a terminal block or its strip:
 - **PE part number**, **PE maker**, **Accessories placed**, and a part number and maker for each kind of
   accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value
   shows faint.
+- **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
+  the default) or **new_number** (the wires on each block's second clamp, its bottom or right, take a number of
+  their own from the potential's sequence; the first clamp keeps the net's: `L1-01` on top, `L1-02` below). The
+  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip:
+  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}` (empty goes back to the strip's).
+  Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**

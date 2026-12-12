@@ -4,6 +4,7 @@
 //! pictures.
 
 use crate::canvas::mouse::{Collect, Deltas, shot};
+use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::Theme;
@@ -319,7 +320,7 @@ fn look_check_plc() {
     }
     h.state_mut().show_list(ListsView::Plc);
     h.run_steps(8);
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-plc-slot.png"));
     if let Some(r) = h.state_mut().dialogs.reports.as_mut() {

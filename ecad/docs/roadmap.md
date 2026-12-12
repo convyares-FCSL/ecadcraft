@@ -1,4 +1,4 @@
-# ECADCraft roadmap
+# ECAD roadmap
 
 The plan, release by release, and the work that has been put off. Open work, each release's plan and each
 piece of deferred work, is a brief in [briefs/](briefs/README.md).
@@ -181,7 +181,7 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 - **The `.ecadlib` library format:** readable text (a folder of small TOML files, CSV for large tables),
   easy for anyone to write and review, validated by a checker, versioned by content. Projects keep
   embedding what they use.
-- **Layered libraries:** `ecadstd` (ECADCraft's own neutral base), then `IEC` and `ANSI`, each carrying its
+- **Layered libraries:** `ecadstd` (ECAD's own neutral base), then `IEC` and `ANSI`, each carrying its
   letter codes, colours, grid pitch and calculation method. A company library can sit on top. A project
   picks its standard.
 - **Symbols reviewed group by group** against real drawings, keeping what engineers use. All symbols are

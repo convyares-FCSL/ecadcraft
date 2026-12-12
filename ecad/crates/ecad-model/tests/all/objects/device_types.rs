@@ -457,7 +457,10 @@ fn a_strip_s_fuse_position_ratings_are_typed() {
     let mut ids = IdAllocator::seeded(19);
     let mut l = Ledger::new(19);
     let label = PositionLabel::new("1").unwrap();
-    let wild = |f: Fuse| Device { device_type: DeviceType::TerminalStrip(TerminalStrip { fuses: [(label.clone(), f)].into() }), ..Device::default() };
+    let wild = |f: Fuse| Device {
+        device_type: DeviceType::TerminalStrip(TerminalStrip { fuses: [(label.clone(), f)].into(), ..TerminalStrip::default() }),
+        ..Device::default()
+    };
     let mut old = d.clone();
     old.properties.insert("rating.3".into(), "4 A".into());
     for bad in [wild(Fuse::default()), wild(Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() }), old] {

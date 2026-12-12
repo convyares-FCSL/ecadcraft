@@ -25,7 +25,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | `frame` | The plate frame in words (below). |
 | `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `face`, `at` (the centre), `shape`, `note`. |
-| `devices` | `id`, `tag`, `description`, `part`, `type_text`, `size` (width, height, depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `devices` | `id`, `tag`, `description`, `part`, `type_text`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
 | `part` | `part_number`, `manufacturer`, `article_number`. |
 | `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
 | `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`). |

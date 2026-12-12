@@ -51,7 +51,7 @@ and **Settings**.
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
 | **Close project** | Closes; with unsaved changes it asks first. Home shows again |
 
-The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
+The window title names the open project: `Panel A – ECAD` (a new project is `Untitled`
 until it is saved).
 
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
@@ -123,8 +123,9 @@ A project does not open at all, and the file is kept as it is, when:
 
 - it is of another format version and this build cannot read all of it. When it can read part of the history, the
   message says how much, for example "older format version (file 4, this build 6): only 4 of its 18 transactions
-  could be read by this build"; when it cannot read the file's records at all, it says "written by another format
-  version (file 5, this build 6); this build cannot read it". Open it with a build that reads its format;
+  could be read by this build"; when it cannot read the file's records at all, it says "older format version
+  (file 5, this build 6); this build cannot read it", never "damaged". A failed open leaves the file exactly as it
+  was. Open it with a build that reads its format;
 - the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
   If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
   branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
@@ -172,6 +173,9 @@ the revisions are in **Publish ▸ Revisions** and in History.
   info, Standards, Pages and sheets, Agent access; then, for this computer, Appearance and Shortcuts.
   The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
+- Settings opens at **Project info** with a project open, or at the section used last if you choose that in
+  **Settings ▸ Appearance ▸ Settings opens** (`ui.settingsopens project|last` in the Text panel's Commands tab does
+  the same; kept for this computer). From Home, with no project, it opens at Appearance.
 - **Settings ▸ Shortcuts** lists the keys in two columns: F1 Help, F10 the agent panel, F12 Home, F8
   Checks, Ctrl+1 to Ctrl+9 for the nine workspaces, then the drawing keys.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it

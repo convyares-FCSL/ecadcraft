@@ -289,7 +289,7 @@ fn the_sheet_commands_keep_their_rule_words() {
         ("projectprops", json!({"tag_padding": 9}), "`tag_padding` must be a whole number from 1 to 6"),
         ("revision", json!({"n": 99}), "There is no pending revision row 99."),
         ("revision", json!({"fields": {"issued": "x"}}), "\"issued\" is set by issuing."),
-        ("openrevision", json!({"rev": "Z"}), "Rev Z has not been issued."),
+        ("openrevision", json!({"rev": "9"}), "Rev 9 has not been issued."),
         ("undoissue", json!({}), "The last step did not issue a revision; use Undo."),
     ];
     let mut h = H::new(7006);
@@ -1064,7 +1064,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
             "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`",
         ),
         ("cableedit", json!({"set": {}}), "`cable` (text) is required"),
-        ("cableedit", json!({"cable": "-W01"}), "`set` (object) is required"),
+        ("cableedit", json!({"cable": "-W01"}), "`set` (object) is required, or `swap_ends`: true to swap the ends only"),
         ("cableremove", json!({}), "`cable` (text) is required"),
     ];
     let mut h = H::new(7036);
@@ -1079,7 +1079,8 @@ fn the_cable_manager_commands_keep_their_rule_words() {
     let rows: &[(&str, Value, &str)] = &[
         ("cablenew", json!({"length": "x"}), "Length must be a number of metres from"),
         ("cablenew", json!({"maker": "x".repeat(65)}), "Maker is at most 64 characters."),
-        ("cablenew", json!({"cable_type": "H07X"}), "No cable type \"H07X\" in this project's standards."),
+        // A name no style can take (too long); a new name makes the type.
+        ("cablenew", json!({"cable_type": "H".repeat(300)}), "No cable type \""),
         ("cablenew", json!({"tag": "-W01"}), "-W01 is already the tag of -W01 (cable). Choose another tag."),
         ("cableedit", json!({"cable": "-W09", "set": {}}), "No cable \"-W09\"."),
         (
@@ -1424,7 +1425,6 @@ fn the_page_type_commands_refuse_input_uniformly() {
 fn the_page_type_commands_keep_their_rule_words() {
     let mut h = H::new(7052);
     let f = h.run("newfolder", json!({"name": "Schematic"})).unwrap_or_else(|e| json!(e))["folder"].clone();
-    let first = h.first_page().hex();
     let rows: &[(&str, Value, &str)] = &[
         ("folderprops", json!({"folder": f, "start": "1234567"}), "A start number is 1 to 6 digits."),
         ("folderprops", json!({"folder": "000000000000000000000000000000ab"}), "No such folder."),
@@ -1432,7 +1432,6 @@ fn the_page_type_commands_keep_their_rule_words() {
         ("deletepage", json!({}), "`page` (hex id) is required"),
         ("deletepage", json!({"pages": []}), "Give the page to delete."),
         ("deletepage", json!({"page": "000000000000000000000000000000ab"}), "No such page."),
-        ("deletepage", json!({"page": first}), "Deleting a drawn page comes later; move its content first."),
     ];
     for (cmd, params, says) in rows {
         let e = h.run(cmd, params.clone()).err().unwrap_or_default();

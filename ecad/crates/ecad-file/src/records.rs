@@ -333,6 +333,10 @@ pub struct Core {
     /// The core's named points on the cable's references.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<m::ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<m::objects::wire::WireSize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u16>,
 }
 
 /// What a cable core is for, as written.
@@ -435,6 +439,8 @@ pub struct Cable {
     pub description: Option<m::objects::devices::Description>,
     pub properties: BTreeMap<String, String>,
     pub cores: Vec<Core>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<m::objects::styles::cable::CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<m::StyleRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1307,6 +1313,8 @@ impl From<&m::Core> for Core {
             purpose: c.purpose.into(),
             position: c.position.into(),
             through: c.through.clone(),
+            size: c.size,
+            group: c.group,
         }
     }
 }
@@ -1318,6 +1326,7 @@ impl From<&m::Cable> for Cable {
             description: c.description.clone(),
             properties: c.properties.clone(),
             cores: c.cores.iter().map(Into::into).collect(),
+            offer: c.offer.clone(),
             cable_type: c.cable_type.clone(),
             shield: c.shield,
             rating: c.rating,
@@ -1659,7 +1668,15 @@ impl From<Wire> for m::Wire {
 
 impl From<Core> for m::Core {
     fn from(c: Core) -> Self {
-        m::Core { label: c.label, colours: c.colours, purpose: c.purpose.into(), position: c.position.into(), through: c.through }
+        m::Core {
+            label: c.label,
+            colours: c.colours,
+            purpose: c.purpose.into(),
+            position: c.position.into(),
+            through: c.through,
+            size: c.size,
+            group: c.group,
+        }
     }
 }
 
@@ -1670,6 +1687,7 @@ impl From<Cable> for m::Cable {
             description: c.description,
             properties: c.properties,
             cores: c.cores.into_iter().map(Into::into).collect(),
+            offer: c.offer,
             cable_type: c.cable_type,
             shield: c.shield,
             rating: c.rating,

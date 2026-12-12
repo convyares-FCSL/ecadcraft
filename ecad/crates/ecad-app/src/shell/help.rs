@@ -298,7 +298,8 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
                 }
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
                 let on = i == picked;
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, format!("ecad.help.guide.{}", g.file)));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, crate::text::label(g.title)));
+                ecad_widgets::prim::author_id(&resp, &format!("ecad.help.guide.{}", g.file));
                 if on {
                     ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
                 } else if resp.hovered() {

@@ -1,5 +1,5 @@
 //! The **History** tab of the Project panel: the graph of the
-//! main line, its versions and issued revisions, and the branches drawn from where they fork;
+//! main line, its checkpoints and issued revisions, and the branches drawn from where they fork;
 //! the details of a selected point with Show, Branch from here and Restore; the Steps list; and
 //! the branch actions with their dialogs. Every write runs its history command with typed parameters, so a click
 //! records exactly what the command does.
@@ -29,9 +29,9 @@
 use crate::AppError;
 use ecad_engine::history;
 use ecad_engine::history::branches::{ArchivebranchParams, BranchParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
+use ecad_engine::history::checkpoints::CheckpointParams;
 use ecad_engine::history::points::{PointQuery, RestoreParams};
 use ecad_engine::history::replies::PointinfoReply;
-use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
@@ -55,7 +55,7 @@ const CHIP: f32 = 22.0;
 /// The current branch's tick.
 const TICK: f32 = 10.0;
 
-/// Accessible names: a session group's row (`history.session: claude · 14 changes ·
+/// Stable ids (author ids): a session group's row (`history.session: claude · 14 changes ·
 /// 20:31–20:44`), its Undo session button, and an author chip (`history.author: You`).
 pub const SESSION_GROUP: &str = "history.session";
 pub const UNDO_SESSION: &str = "history.undo_session";
@@ -89,7 +89,7 @@ pub enum Write {
     /// `reopenbranch`.
     Reopen(ReopenbranchParams),
     /// `version`.
-    Version(VersionParams),
+    Checkpoint(CheckpointParams),
     /// `branch`.
     Branch(BranchParams),
     /// `renamebranch`.
@@ -137,7 +137,7 @@ impl Sel {
     pub fn params(&self) -> PointQuery {
         let branch = Some(self.branch.hex());
         match (self.kind, &self.name) {
-            (NodeKind::Version, Some(n)) => PointQuery { branch, version: Some(n.clone()), ..PointQuery::default() },
+            (NodeKind::Version, Some(n)) => PointQuery { branch, checkpoint: Some(n.clone()), ..PointQuery::default() },
             (NodeKind::Revision, Some(n)) => PointQuery { branch, revision: Some(n.clone()), ..PointQuery::default() },
             _ => PointQuery { branch, seq: Some(self.seq), ..PointQuery::default() },
         }
@@ -300,8 +300,8 @@ impl HistoryPanel {
         self.dirty = false;
         self.seen = Some(key);
         self.defaults = (
-            history::versions::default_version_name(p),
-            history::versions::default_branch_name(p),
+            history::checkpoints::default_checkpoint_name(p),
+            history::checkpoints::default_branch_name(p),
             p.unsaved_transactions(),
             history::current_name(p),
             p.storage.file.project().is_some(),
@@ -385,7 +385,12 @@ impl HistoryPanel {
             .iter()
             .map(|t| StepRow {
                 seq: t.seq,
-                label: t.label.to_string(),
+                // An undo or redo says so: its step keeps the label of the change it takes back or makes again.
+                label: match t.kind {
+                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = t.label.to_string()).to_string(),
+                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = t.label.to_string()).to_string(),
+                    _ => t.label.to_string(),
+                },
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
                 agent: match &t.author {
@@ -433,7 +438,7 @@ impl HistoryPanel {
             self.revision_card(ui, header, &mut out);
             drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
-            drawn += self.versions(ui, writable, &mut out);
+            drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
         self.wanted_h = above + shown.content_size.y;
@@ -584,7 +589,8 @@ impl HistoryPanel {
             } else if !live {
                 format!("{} {}", if b.status == BranchStatus::Merged { "merged" } else { "archived" }, history::short_time(b.created_ms, now_ms()))
             } else {
-                let ahead = b.fork.map_or(0, |(_, at)| b.head.saturating_sub(at));
+                // A branch numbers its own steps from 1, so its head is how many it has made.
+                let ahead = if b.fork.is_some() { b.head } else { 0 };
                 tr!("history.panel.ahead_ahead", ahead = ahead.to_string())
             };
             p.text(pos2(name.right() + 8.0, y), egui::Align2::LEFT_CENTER, sub, small, c(s.text_3));
@@ -799,7 +805,8 @@ impl HistoryPanel {
         }
         let name = author_chip(r.agent.as_deref()).to_string();
         let chip = ui.interact(chip_r, ui.scope_id().with(("ecad.history.author", r.seq)), Sense::hover());
-        chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{AUTHOR}: {name}")));
+        chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+        ecad_widgets::prim::author_id(&chip, &format!("{AUTHOR}: {name}"));
         let x = chip_r.right() + 8.0;
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
         let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
@@ -811,10 +818,10 @@ impl HistoryPanel {
         resp.clicked()
     }
 
-    /// Versions: named versions and issued revisions, newest first, each with Compare (a
+    /// Revisions and checkpoints: named checkpoints and issued revisions, newest first, each with Compare (a
     /// placeholder); Mark a checkpoint is in the card's "…" menu ([`Self::mark_checkpoint`]). Returns the
     /// rows drawn.
-    fn versions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
+    fn checkpoints(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) -> usize {
         let (open, _) = self.section(ui, "versions", tr!("history.panel.checkpoints_title"), None);
         if !open {
             return 0;
@@ -929,14 +936,14 @@ impl HistoryPanel {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(STEP_INDENT);
             ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XS);
-            if ui.add(ecad_widgets::prim::Button::new(tr!("checks.panel.show_2")).small()).accessible_name("ecad.history.show").clicked() {
+            let show = ui.add(ecad_widgets::prim::Button::new(tr!("checks.panel.show_2")).small());
+            ecad_widgets::prim::author_id(&show, "ecad.history.show");
+            if show.clicked() {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
             if writable
                 && self.defaults.4
-                && ui
-                    .add(ecad_widgets::prim::Button::new(tr!("history.panel.branch_from_here")).small())
-                    .accessible_name("ecad.history.branchfrom")
+                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.branch_from_here")).small()), "ecad.history.branchfrom")
                     .clicked()
             {
                 let from_text = format!("{} · {}", branch_row.as_ref().map_or("main", |b| b.name.as_str()), title);
@@ -946,16 +953,13 @@ impl HistoryPanel {
             if writable
                 && restore_here
                 && sel.kind != NodeKind::Now
-                && ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.restore")).small()).accessible_name("ecad.history.restore").clicked()
+                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.restore")).small()), "ecad.history.restore").clicked()
             {
                 out.push(Action::History(Do::AskRestore(sel.params())));
             }
             if closed
                 && writable
-                && ui
-                    .add(ecad_widgets::prim::Button::new(tr!("history.panel.reopen_branch")).small())
-                    .accessible_name("ecad.history.reopen")
-                    .clicked()
+                && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.reopen_branch")).small()), "ecad.history.reopen").clicked()
             {
                 let name = branch_row.as_ref().map(|b| b.name.clone()).unwrap_or_default();
                 match self.free_name(sel.branch, &name) {
@@ -1089,20 +1093,27 @@ impl HistoryPanel {
                 match &mut next {
                     Dialog::NewVersion { name, description, error: e } => {
                         prim::PropertyGrid::new().show(ui, |g| {
-                            g.row(tr!("history.panel.name"), |ui| TextEntry::new(name, "ecad.newversion.name").show(ui));
-                            g.row(tr!("cables.editor.description"), |ui| TextEntry::new(description, "ecad.newversion.description").show(ui));
+                            let label = tr!("history.panel.name");
+                            g.row(label, |ui| TextEntry::new(name, label).author_id("ecad.newversion.name").show(ui));
+                            let label = tr!("cables.editor.description");
+                            g.row(label, |ui| TextEntry::new(description, label).author_id("ecad.newversion.description").show(ui));
                         });
                         prim::note(ui, &tr!("history.panel.kept_on_cur_name_as_the", cur_name = cur_name.to_string()), Tone::Neutral);
                         error(ui, e);
                     }
                     Dialog::NewBranch { name, from_text, switch, error: e, .. } => {
                         prim::PropertyGrid::new().show(ui, |g| {
-                            g.row(tr!("history.panel.name"), |ui| TextEntry::new(name, "ecad.newbranch.name").show(ui));
-                            g.row(tr!("cables.list.from"), |ui| {
-                                ecad_widgets::control::read_text(ui, from_text, Default::default(), "ecad.newbranch.from")
+                            let label = tr!("history.panel.name");
+                            g.row(label, |ui| TextEntry::new(name, label).author_id("ecad.newbranch.name").show(ui));
+                            let label = tr!("cables.list.from");
+                            g.row(label, |ui| {
+                                let r = ecad_widgets::control::read_text(ui, from_text, Default::default(), label);
+                                prim::author_id(&r, "ecad.newbranch.from");
+                                r
                             });
                         });
-                        prim::Checkbox::new(switch, tr!("history.panel.switch_to_the_new_branch")).show(ui).accessible_name("ecad.newbranch.switch");
+                        let s = prim::Checkbox::new(switch, tr!("history.panel.switch_to_the_new_branch")).show(ui);
+                        prim::author_id(&s, "ecad.newbranch.switch");
                         if unsaved > 0 {
                             prim::note(
                                 ui,
@@ -1118,11 +1129,12 @@ impl HistoryPanel {
                     }
                     Dialog::Reopen { old, name, error: e, .. } => {
                         prim::body(ui, &tr!("history.panel.another_open_branch_is_called_old", old = old.to_string()), false);
-                        TextEntry::new(name, "ecad.reopenbranch.name").show(ui);
+                        TextEntry::new(name, tr!("history.panel.name")).author_id("ecad.reopenbranch.name").show(ui);
                         error(ui, e);
                     }
                     Dialog::Rename { name, error: e, .. } => {
-                        prim::property_row(ui, tr!("history.panel.name"), |ui| TextEntry::new(name, "ecad.renamebranch.name").show(ui));
+                        let label = tr!("history.panel.name");
+                        prim::property_row(ui, label, |ui| TextEntry::new(name, label).author_id("ecad.renamebranch.name").show(ui));
                         error(ui, e);
                     }
                     Dialog::Archive { name, .. } => {
@@ -1173,7 +1185,7 @@ impl HistoryPanel {
             match &next {
                 Dialog::NewVersion { name, description, .. } => {
                     let description = Some(description.trim().to_string()).filter(|d| !d.is_empty());
-                    out.push(Action::History(Do::Run(Write::Version(VersionParams { name: name.trim().to_string(), description }))));
+                    out.push(Action::History(Do::Run(Write::Checkpoint(CheckpointParams { name: name.trim().to_string(), description }))));
                 }
                 Dialog::NewBranch { name, from, switch, .. } => {
                     let params = BranchParams { name: name.trim().to_string(), from: from.clone(), switch: Some(*switch) };
@@ -1241,13 +1253,20 @@ fn changes_merges(ledger: &ecad_model::Ledger, t: &ecad_model::Transaction) -> b
     }
 }
 
-/// An author chip: "You", or the agent's name in the `agent` tone. Its accessible name is
-/// `history.author: <name>`.
+/// `r` with the stable id (author id) `id`, for a test or the control channel to find it by.
+fn with_id(r: egui::Response, id: &str) -> egui::Response {
+    ecad_widgets::prim::author_id(&r, id);
+    r
+}
+
+/// An author chip: "You", or the agent's name in the `agent` tone. Its accessible name is its words, its stable
+/// id `history.author: <name>`.
 fn author_pill(ui: &mut egui::Ui, agent: Option<&str>) {
     let name = author_chip(agent);
     let tone = if agent.is_some() { ecad_widgets::prim::Tone::Agent } else { ecad_widgets::prim::Tone::Neutral };
     let r = ecad_widgets::prim::pill(ui, name, tone);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{AUTHOR}: {name}")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+    ecad_widgets::prim::author_id(&r, &format!("{AUTHOR}: {name}"));
 }
 
 /// A session group's row: chevron, the agent's chip, `14 changes · 20:31–20:44`, and Undo session
@@ -1270,7 +1289,7 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bo
         let end = ui.min_rect().right();
         if live {
             let b = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.undo_session")).kind(ecad_widgets::prim::Kind::Danger).small());
-            b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, UNDO_SESSION));
+            ecad_widgets::prim::author_id(&b, UNDO_SESSION);
             undo = b.clicked();
         }
         end
@@ -1279,7 +1298,8 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bo
     let r = row.response.rect;
     let hit = egui::Rect::from_min_max(r.min, egui::pos2(row.inner.min(r.right()), r.bottom()));
     let click = ui.interact(hit, egui::Id::unique(("ecad.history.session", g.seqs.first().copied().unwrap_or(0))), Sense::click());
-    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SESSION_GROUP}: {text}")));
+    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    ecad_widgets::prim::author_id(&click, &format!("{SESSION_GROUP}: {text}"));
     (click.clicked() && !undo, undo)
 }
 

@@ -32,7 +32,7 @@ const SHEET_W: f32 = 132.0;
 const TITLE_BLOCK_W: f32 = 120.0;
 const ZONES_W: f32 = 48.0;
 
-/// Accessible names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
 pub const PROJECT: &str = "ecad.settings.pages.project";
@@ -42,7 +42,7 @@ pub(crate) const ABOUT: &str = "Each page type brings its own sheet. + Page asks
 pub(crate) const LIBRARY_NOTE: &str = "Frames and title blocks are made in Library ▸ Title blocks.";
 /// Under Position in the right panel.
 pub(crate) const NUMBERS_NOTE: &str = "Pages are numbered by folder: set a folder's start number in the Book.";
-/// The right panel's Checks and references switch, and what it means.
+/// The right panel's Checks and references switch (its stable id), and what it means.
 pub(crate) const CHECKS: &str = "ecad.settings.pages.checks";
 pub(crate) const CHECKS_NOTE: &str = "Off: pages of this type get no electrical checks, no cross-references and no device or wire numbering. Plain uses it for imported drawings and notes.";
 /// Row height and thumbnail size.
@@ -253,11 +253,12 @@ pub fn switch(ui: &mut egui::Ui, on: bool, enabled: bool, name: &str) -> egui::R
 }
 
 /// A choice from a list as the shared value box with its chevron (`ecad_widgets::control::ValueBox`),
-/// laid in `r`; a click opens its menu.
-fn chip(ui: &mut egui::Ui, r: Rect, text: &str, id: egui::Id, name: &str, enabled: bool) -> egui::Response {
+/// laid in `r`, named `name` (words) with the stable id `author`; a click opens its menu.
+fn chip(ui: &mut egui::Ui, r: Rect, text: &str, id: egui::Id, name: &str, author: &str, enabled: bool) -> egui::Response {
     let r = Rect::from_center_size(r.center(), vec2(r.width(), size::CONTROL));
     ui.scope_builder(egui::UiBuilder::new().id_salt(id).max_rect(r), |ui| {
-        ui.add_enabled_ui(enabled, |ui| ecad_widgets::control::ValueBox::new(text, name).chevron(true).width(r.width()).show(ui)).inner
+        ui.add_enabled_ui(enabled, |ui| ecad_widgets::control::ValueBox::new(text, name).author_id(author).chevron(true).width(r.width()).show(ui))
+            .inner
     })
     .inner
 }
@@ -306,7 +307,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             // The project's rows open: the table folds to its head, so their Save stays in view.
             let st = ecad_widgets::SHELL;
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, "ecad.settings.pages.types"));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, tr!("settings.pages.page_types")));
+            ecad_widgets::prim::author_id(&resp, "ecad.settings.pages.types");
             ecad_widgets::icons::paint(
                 ui.painter(),
                 Rect::from_center_size(pos2(r.left() + ecad_widgets::tokens::space::S, r.center().y), egui::Vec2::splat(CHEVRON)),
@@ -440,7 +442,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
     let s = ecad_widgets::SHELL;
     let w = ui.available_width();
     let (head, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_GROUP), Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, TABLE));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, tr!("settings.pages.page_types")));
+    ecad_widgets::prim::author_id(&resp, TABLE);
     let p = ui.painter().clone();
     for (i, (label, _)) in COLS.iter().enumerate() {
         p.text(
@@ -456,7 +459,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
     for row in &snap.rows {
         let (r, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click());
         let on = selected.as_ref() == Some(&row.id);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, on, format!("ecad.settings.pages.row.{}", row.id.text())));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, on, crate::text::label(&row.name)));
+        ecad_widgets::prim::author_id(&resp, &format!("ecad.settings.pages.row.{}", row.id.text()));
         if on {
             p.rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
         } else if resp.hovered() {
@@ -521,15 +525,17 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             sheet_r,
             &sheet_words(&row.shown),
             egui::Id::unique(("ecad.settings.pages.sheet", &id)),
+            tr!("inspector.page.sheet"),
             &format!("ecad.settings.pages.sheet.{id}"),
             writable,
         );
         egui::Popup::menu(&sheet_resp).show(|ui| sheet_menu(ui, row, snap, todo));
         // Frame: the zone grid, or Plain.
         let frame = if row.zones { zone_words(&row.shown) } else { tr!("settings.pages.plain").into() };
-        let fr = p.text(pos2(col(r, 2), y), egui::Align2::LEFT_CENTER, frame, bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text_2));
-        ui.interact(fr, egui::Id::unique(("ecad.settings.pages.frame", &id)), Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("ecad.settings.pages.frame.{id}")));
+        let fr = p.text(pos2(col(r, 2), y), egui::Align2::LEFT_CENTER, &frame, bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text_2));
+        let fr = ui.interact(fr, egui::Id::unique(("ecad.settings.pages.frame", &id)), Sense::hover());
+        fr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &frame));
+        ecad_widgets::prim::author_id(&fr, &format!("ecad.settings.pages.frame.{id}"));
         // Title block.
         let tb_r = Rect::from_min_size(
             pos2(col(r, 3), y - ecad_widgets::tokens::size::CONTROL / 2.0),
@@ -540,6 +546,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             tb_r,
             &tb_shown(row, snap),
             egui::Id::unique(("ecad.settings.pages.titleblock", &id)),
+            tr!("inspector.page.title_block"),
             &format!("ecad.settings.pages.titleblock.{id}"),
             writable,
         );
@@ -547,23 +554,28 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         // Zones.
         let z = ui.scope_builder(
             egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(col(r, 4), y - size::CONTROL / 2.0), vec2(ZONES_W, size::CONTROL))),
-            |ui| switch(ui, row.zones, writable, &format!("ecad.settings.pages.zones.{id}")),
+            |ui| {
+                let z = switch(ui, row.zones, writable, tr!("settings.pages.zones"));
+                ecad_widgets::prim::author_id(&z, &format!("ecad.settings.pages.zones.{id}"));
+                z
+            },
         );
         if z.inner.clicked() {
             todo.push(Do::Set(row.id.clone(), vec![("zones", Some(ecad_model::naming::words::flag_word(!row.zones).into()))]));
         }
         // Pages.
-        let count =
-            p.text(pos2(col(r, 5), y), egui::Align2::LEFT_CENTER, row.pages.to_string(), bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text_2));
-        ui.interact(count, egui::Id::unique(("ecad.settings.pages.count", &id)), Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("ecad.settings.pages.count.{id}")));
+        let pages = row.pages.to_string();
+        let count = p.text(pos2(col(r, 5), y), egui::Align2::LEFT_CENTER, &pages, bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text_2));
+        let count = ui.interact(count, egui::Id::unique(("ecad.settings.pages.count", &id)), Sense::hover());
+        count.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &pages));
+        ecad_widgets::prim::author_id(&count, &format!("ecad.settings.pages.count.{id}"));
         p.hline(r.x_range(), r.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     }
     ui.add_space(space::L);
     ui.horizontal(|ui| {
         ui.add_space(THUMB.x + 2.0 * space::XL);
         let b = ui.add_enabled(writable, ecad_widgets::prim::Button::new(tr!("settings.pages.page_type")).small());
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
+        ecad_widgets::prim::author_id(&b, ADD);
         if b.clicked()
             && let Some(sel) = selected.clone()
         {
@@ -613,9 +625,9 @@ fn section(ui: &mut egui::Ui, id: &str, title: &str, summary: &str, add: impl Fn
     let s = ecad_widgets::SHELL;
     let key = egui::Id::unique(("ecad.settings.pages.section", id));
     let mut open = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, true));
-    let name = format!("ecad.settings.pages.panel.{id}");
     let was = open;
-    ecad_widgets::prim::SectionHeader::new(&mut open, title).summary(if was { "" } else { summary }).name(&name).show(ui);
+    let head = ecad_widgets::prim::SectionHeader::new(&mut open, title).summary(if was { "" } else { summary }).show(ui);
+    ecad_widgets::prim::author_id(&head, &format!("ecad.settings.pages.panel.{id}"));
     if open != was {
         ui.ctx().data_mut(|d| d.insert_temp(key, open));
     }
@@ -648,7 +660,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
     let w = ui.available_width();
     let h = w * row.shown.height as f32 / row.shown.width.max(1) as f32;
     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "ecad.settings.pages.preview"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr!("settings.pages.sheet_preview")));
+    ecad_widgets::prim::author_id(&resp, "ecad.settings.pages.preview");
     preview(ui.painter(), r, row);
     ui.add_space(space::L);
     let id = row.id.text();
@@ -662,7 +675,15 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
     section(ui, "sheet", tr!("inspector.page.sheet"), &summary, |ui| {
         prow(ui, tr!("cables.list.size"), |ui| {
             let r = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), Sense::hover()).0;
-            let c = chip(ui, r, &sheet_words(&row.shown), egui::Id::unique(("ecad.settings.pages.size", &id)), "ecad.settings.pages.size", writable);
+            let c = chip(
+                ui,
+                r,
+                &sheet_words(&row.shown),
+                egui::Id::unique(("ecad.settings.pages.size", &id)),
+                tr!("cables.list.size"),
+                "ecad.settings.pages.size",
+                writable,
+            );
             egui::Popup::menu(&c).show(|ui| sheet_menu(ui, row, snap, todo));
         });
         // Other…: any size the sheet field takes (`A2 12x8`).
@@ -674,7 +695,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
             if let Some((_, text)) = v {
                 let r = ui
                     .add_enabled_ui(writable, |ui| {
-                        ecad_widgets::control::TextEntry::new(text, "ecad.settings.pages.other")
+                        ecad_widgets::control::TextEntry::new(text, tr!("settings.pages.other"))
+                            .author_id("ecad.settings.pages.other")
                             .placeholder(tr!("settings.pages.other_594x420_12x8"))
                             .show(ui)
                     })
@@ -686,7 +708,15 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
         });
         prow(ui, tr!("inspector.page.title_block"), |ui| {
             let r = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), Sense::hover()).0;
-            let c = chip(ui, r, &tb, egui::Id::unique(("ecad.settings.pages.tb", &id)), "ecad.settings.pages.panel.titleblock", writable);
+            let c = chip(
+                ui,
+                r,
+                &tb,
+                egui::Id::unique(("ecad.settings.pages.tb", &id)),
+                tr!("inspector.page.title_block"),
+                "ecad.settings.pages.panel.titleblock",
+                writable,
+            );
             egui::Popup::menu(&c).show(|ui| title_block_menu(ui, row, snap, todo));
         });
         prow(ui, tr!("settings.pages.frame_style"), |ui| {
@@ -696,7 +726,15 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
                 .as_ref()
                 .and_then(|f| snap.frames.iter().find(|(x, _)| x == f))
                 .map_or_else(|| tr!("settings.pages.project_s").to_string(), |(_, n)| n.clone());
-            let c = chip(ui, r, &shown, egui::Id::unique(("ecad.settings.pages.framestyle", &id)), "ecad.settings.pages.panel.frame", writable);
+            let c = chip(
+                ui,
+                r,
+                &shown,
+                egui::Id::unique(("ecad.settings.pages.framestyle", &id)),
+                tr!("settings.pages.frame_style"),
+                "ecad.settings.pages.panel.frame",
+                writable,
+            );
             egui::Popup::menu(&c).show(|ui| {
                 if ui.button(tr!("settings.pages.project_s")).clicked() {
                     todo.push(Do::Set(row.id.clone(), vec![("frame", Some("project".into()))]));
@@ -709,7 +747,9 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
             });
         });
         prow(ui, tr!("settings.pages.zones"), |ui| {
-            if switch(ui, row.zones, writable, "ecad.settings.pages.panel.zones").clicked() {
+            let z = switch(ui, row.zones, writable, tr!("settings.pages.zones"));
+            ecad_widgets::prim::author_id(&z, "ecad.settings.pages.panel.zones");
+            if z.clicked() {
                 todo.push(Do::Set(row.id.clone(), vec![("zones", Some(ecad_model::naming::words::flag_word(!row.zones).into()))]));
             }
         });
@@ -720,7 +760,9 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
     let summary = if row.checks { "on" } else { "off" };
     section(ui, "checks", tr!("settings.pages.checks_and_references"), summary, |ui| {
         prow(ui, tr!("cables.list.checks"), |ui| {
-            if switch(ui, row.checks, writable, CHECKS).clicked() {
+            let c = switch(ui, row.checks, writable, tr!("cables.list.checks"));
+            ecad_widgets::prim::author_id(&c, CHECKS);
+            if c.clicked() {
                 todo.push(Do::Set(row.id.clone(), vec![("checks", Some(ecad_model::naming::words::flag_word(!row.checks).into()))]));
             }
         });
@@ -735,8 +777,11 @@ fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writabl
                         *v = Some((row.id.clone(), row.name.clone()));
                     }
                     if let Some((_, text)) = v {
-                        let r =
-                            ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextEntry::new(text, "ecad.settings.pages.name").show(ui)).inner;
+                        let r = ui
+                            .add_enabled_ui(writable, |ui| {
+                                ecad_widgets::control::TextEntry::new(text, tr!("history.panel.name")).author_id("ecad.settings.pages.name").show(ui)
+                            })
+                            .inner;
                         if r.lost_focus() && text.trim() != row.name && !text.trim().is_empty() {
                             todo.push(Do::Rename(row.id.clone(), text.trim().to_string()));
                         }
@@ -802,7 +847,8 @@ fn project_section(t: &mut App, ui: &mut egui::Ui) {
         let sheet = t.settings.pages.snapshot.as_ref().map(|x| sheet_words(&x.project_sheet)).unwrap_or_default();
         tr!("settings.pages.sheet_numbering_references_tags_and", sheet = sheet.to_string())
     };
-    ecad_widgets::prim::SectionHeader::new(&mut open, tr!("settings.pages.project_sheet_and_numbering")).summary(&summary).name(PROJECT).show(ui);
+    let head = ecad_widgets::prim::SectionHeader::new(&mut open, tr!("settings.pages.project_sheet_and_numbering")).summary(&summary).show(ui);
+    ecad_widgets::prim::author_id(&head, PROJECT);
     t.settings.pages.project_open = open;
     if open {
         ui.set_max_width(ui.available_width().min(900.0));

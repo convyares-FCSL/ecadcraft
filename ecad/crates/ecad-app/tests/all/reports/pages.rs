@@ -1,6 +1,7 @@
 //! Report sheets as pages of the book, on the demo: its terminal strip -X02 grown to 120 blocks gives a terminal
 //! plan that runs onto several sheets.
 
+use crate::common::ById;
 use ecad_model::PageId;
 
 use crate::pages::project_panel::{doc, ok};
@@ -165,7 +166,6 @@ fn each_sheet_of_the_demo_report_is_a_book_row() {
 /// whole report, and a page range ticks exactly those pages, which then print by their numbers.
 #[test]
 fn publish_has_a_tile_per_page_of_the_demo_report() {
-    use egui_kittest::kittest::Queryable;
     let (mut h, dir, _) = demo("publish");
     let (page, sheets) = long_plan(&mut h);
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
@@ -174,9 +174,9 @@ fn publish_has_a_tile_per_page_of_the_demo_report() {
         if k == 0 { format!("{}.{}", ecad_app::publish::PAGE, page.hex()) } else { format!("{}.{}.{}", ecad_app::publish::PAGE, page.hex(), k + 1) }
     };
     for k in 0..sheets {
-        assert!(h.query_by_label(&tile(k)).is_some(), "a tile for sheet {}", k + 1);
+        assert!(h.query_by_id(&tile(k)).is_some(), "a tile for sheet {}", k + 1);
     }
-    h.get_by_label(&format!("{}.all", tile(0))).click();
+    h.get_by_id(&format!("{}.all", tile(0))).click();
     h.run_steps(4);
     assert!((0..sheets).all(|k| h.state().publish.excluded.contains(&(page, k))), "the whole report is left out");
     h.state_mut().publish.range = "401-402".into();

@@ -19,6 +19,7 @@ use crate::mcp_contracts::{AGENT, Client, TempDir};
 fn project(dir: &TempDir) -> (Client, String) {
     let path = dir.file("demo.ecad");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    crate::mcp_contracts::letters(&mut c);
     for y in [0, 5, 10] {
         c.exec("wire", json!({"points": [[60, y], [120, y]]}));
     }

@@ -249,7 +249,7 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
             }
         }
     } else {
-        h.get_by_label(label).click();
+        crate::common::get_by_key(h, label).click();
     }
     h.run_steps(3);
 }
@@ -265,9 +265,12 @@ pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
 /// name (the title bar's Settings gear beside the File menu's Settings; a left card's head beside View ▸ Panels).
 pub(crate) fn brought(h: &mut Harness<'static, App>, opener: &str, label: &str) {
     use egui_kittest::kittest::NodeT;
-    let before: Vec<_> = h.query_all_by_label(label).map(|n| n.accesskit_node().id()).collect();
+    let before: Vec<_> = crate::common::all_by_key(h, label).into_iter().map(|n| n.accesskit_node().id()).collect();
     click(h, opener);
-    let entry = h.query_all_by_label(label).find(|n| !before.contains(&n.accesskit_node().id())).unwrap_or_else(|| panic!("{opener} brings {label}"));
+    let entry = crate::common::all_by_key(h, label)
+        .into_iter()
+        .find(|n| !before.contains(&n.accesskit_node().id()))
+        .unwrap_or_else(|| panic!("{opener} brings {label}"));
     entry.click();
     h.run_steps(3);
 }
@@ -326,7 +329,7 @@ pub(crate) fn pointer(h: &mut Harness<'static, App>, at: Pos2, pressed: Option<b
 
 /// The screen rectangle of the panel row labelled `label`.
 pub(crate) fn row_rect(h: &Harness<'static, App>, label: &str) -> egui::Rect {
-    h.get_by_label(label).rect()
+    crate::common::get_by_key(h, label).rect()
 }
 
 /// Fixture P: Supply (C1 leaving at (65,5), `2/F1`), Field (C1 arriving at (20,5), `1/F2`), Spare.
@@ -774,7 +777,7 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     assert_eq!(active(&mut h), Some(field), "switching works");
     // New page and New folder are disabled: clicking them does nothing.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER] {
-        h.get_by_label(label).click();
+        crate::common::get_by_key(&h, label).click();
     }
     h.run_steps(3);
     key(&mut h, Key::ArrowUp, Modifiers::ALT);

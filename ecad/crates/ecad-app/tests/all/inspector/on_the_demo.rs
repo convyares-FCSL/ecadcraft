@@ -1,8 +1,9 @@
 //! Properties edits on the demo project (`ecad-demo` writes it), by the mouse and keys: a field's whole text
 //! selected and typed over, then left by a click on another object, keeps the typed text on the first object.
 
+use crate::common::ById;
 use eframe::egui::{self, Event};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::NodeT;
 use serde_json::json;
 
 use crate::canvas::mouse::screen;
@@ -29,7 +30,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     h.run_steps(3);
     let shown = h.state().props.lock().unwrap().view.sections.first().map(|s| s.title.clone()).unwrap_or_default();
     assert!(shown.ends_with("-Q02"), "the click selected -Q02: {shown}");
-    let field = h.get_by_label("ecad.props.device.description").rect();
+    let field = h.get_by_id("ecad.props.device.description").rect();
     h.event(Event::PointerButton { pos: field.center(), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
     h.event(Event::PointerButton { pos: field.center(), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(1);
@@ -40,7 +41,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     h.run_steps(2);
     h.event(Event::Text("Isolator".into()));
     h.run_steps(2);
-    let typed = h.get_by_label("ecad.props.device.description").accesskit_node().value().unwrap_or_default();
+    let typed = h.get_by_id("ecad.props.device.description").accesskit_node().value().unwrap_or_default();
     assert_eq!(typed, "Isolator", "the typing replaced the whole text in the field");
     let g01 = screen(&h, 250.0, 142.5);
     click(&mut h, g01);
@@ -63,10 +64,10 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
     click(&mut h, q02);
     h.run_steps(3);
     let type_tag = |h: &mut crate::shell::on_the_demo::H, text: &str| {
-        h.get_by_label("ecad.props.device.tag").focus();
+        h.get_by_id("ecad.props.device.tag").focus();
         h.run_steps(1);
         h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-        h.get_by_label("ecad.props.device.tag").type_text(text);
+        h.get_by_id("ecad.props.device.tag").type_text(text);
         h.run_steps(1);
         h.key_press(Key::Enter);
         h.run_steps(4);
@@ -128,7 +129,6 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
 /// device with no checks (-G01) and one with checks (a coil placed with no wires, -K09).
 #[test]
 fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
-    use egui_kittest::kittest::Queryable;
     let (mut h, dir, _) = demo("m3");
     crate::pages::project_panel::ok(&mut h, r#"place {"symbol":"coil","at":[150,120],"tag":"K09"}"#);
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 100], "p2": [300, 200]})).unwrap();
@@ -137,13 +137,13 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
         let p = screen(h, at.0, at.1);
         click(h, p);
         h.run_steps(4);
-        h.get_by_label("ecad.props.device.tag").rect().top()
+        h.get_by_id("ecad.props.device.tag").rect().top()
     };
     let without = tag_top(&mut h, (250.0, 142.5));
-    assert!(h.query_by_label("ecad.inspector.section.checks").is_none(), "no checks section on -G01");
+    assert!(h.query_by_id("ecad.inspector.section.checks").is_none(), "no checks section on -G01");
     let with = tag_top(&mut h, (150.0, 120.0));
     assert_eq!(without, with, "the field does not move with the checks");
-    let checks = h.query_by_label("ecad.inspector.section.checks").expect("-K09 checks, at the end").rect().top();
+    let checks = h.query_by_id("ecad.inspector.section.checks").expect("-K09 checks, at the end").rect().top();
     assert!(checks > with, "the checks come after the fields");
     let _ = std::fs::remove_dir_all(&dir);
 }

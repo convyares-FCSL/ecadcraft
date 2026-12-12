@@ -125,10 +125,48 @@ takes it back; **Cancel** keeps it. After a release the folder stays on disk.
 
 Typed: `undoissue {}` (undoes the last step when it issued a revision).
 
+## Re-issue the latest revision
+
+A small fix after an issue (a text error) need not be a new revision. Re-issue the newest issued revision: it then
+names the drawing as it is now, keeps its number and is dated today. History shows the re-issue as a step of its own
+(`Re-issue Rev 1`), and the first issue stays in the log. Only the newest issued revision can be re-issued, and only
+after something has changed. A plain undo across a re-issue asks first, as across an issue; **Undo the issue** puts
+back the first issue.
+
+In the Release dialog: **Re-issue Rev 1**, shown when something changed since the newest issue. Typed:
+`issuerevision {"reissue": true}` (it takes no other field). Write its release folder again with Release.
+
+## The revision scheme
+
+A new project's revisions run `1`, `2`, `3` …. Before the first issue the project chooses its own scheme: one to
+four **stages** in order, each **numbers** (a prefix such as `P`, the digits, the first number: `P01`, `P02` …, or
+`0`, `1`, `2` …) or **letters** (a prefix, `A` or a dash first, and the letters never used: `I` and `O` by default, as
+they read as `1` and `0` on a print). Letters run on past `Z` as `AA`, `AB` …. Two stages that could spell the same
+rev are refused: give them different prefixes.
+
+In **Settings ▸ Project info ▸ Revisions**, each stage is a row: Numbers or Letters, its Prefix, then Digits and First
+(0 or 1) for numbers, or "– first" and Skip for letters; × removes a stage and **+ Stage** adds one. **Revisions run**
+shows how the revisions will run as you type (`1, 2, 3, …, A, B, C, …`), or what is wrong. Save writes it. Once a
+revision is issued the card shows the scheme and "Fixed: Rev 1 is issued."
+
+The Release dialog starts the next stage at this issue with its switch ("Start the next stage at this issue: Rev A
+instead of 4"), shown when the scheme has a stage after.
+
+Typed, the scheme is JSON:
+
+- `projectprops {"rev_scheme": {"stages": [{"kind": "letters"}]}}`: `A`, `B`, `C` … (no `I` or `O`).
+- `projectprops {"rev_scheme": {"stages": [{"kind": "letters", "dash_first": true, "skip": ""}]}}`: `–`, `A`, `B` ….
+- `projectprops {"rev_scheme": {"stages": [{"kind": "numbers", "width": 1, "start": 0}]}}`: `0`, `1`, `2` ….
+- `projectprops {"rev_scheme": {"stages": [{"kind": "numbers", "prefix": "P", "width": 2, "start": 1}, {"kind":
+  "letters"}]}}`: `P01`, `P02` … while prototyping, then `A`, `B` ….
+
+Revs stay in a stage until an issue starts the next: `revision {"next_stage": true}` makes the pending revision the
+next stage's first (`A` after `P03`). Revs never go back: a rev that does not come after the newest issue is
+refused, naming the next one. Once a revision is issued the scheme stays.
+
 ## Limits
 
 - No transmittal, zip or upload; one folder layout; no DWG, DXF or XLSX in the folder.
 - No approval or signatures: Checked and Approved are text fields. Settings ▸ Project info's
   people and approval card is a placeholder.
-- The revision letter schemes in Settings ▸ Project info are a placeholder.
 - No folder per branch.

@@ -414,7 +414,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
     };
     let s = &d.datasheet;
-    let size = s.size.map(|z| format!("{}x{}x{}", n(z.width.0), n(z.height.0), n(z.depth.0))).unwrap_or_default();
+    let size = s.size.map(|z| z.typed()).unwrap_or_default();
     let cut = s
         .cut_out
         .map(|c| match c {
@@ -557,8 +557,8 @@ pub fn device_section(
                 this.push_str(&labels.join("/"));
             }
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
-            // The symbol's type, from its definition.
-            let rep_type = crate::symbols::reps::rep_type(doc, r).word().to_string();
+            // The symbol's part in its device, from its definition, in words.
+            let rep_type = crate::symbols::reps::part_words(crate::symbols::reps::rep_type(doc, r)).to_string();
             rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);
@@ -807,6 +807,20 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
         None => format!("{drawn} drawn"),
     };
     rows.push(Row::ro("terminal_block_counts", "Terminals", value));
+    // How its blocks number the wires through them.
+    if let Some(ecad_model::DeviceType::TerminalStrip(s)) = doc.devices().get(&c).map(|x| &x.device_type) {
+        use ecad_model::naming::words::Word;
+        let choice = |key: &str, label: &str, value: &str, words: &[&str]| Row {
+            choices: words.iter().map(|w| (*w).to_string()).collect(),
+            ..Row::rw(key, label, value.to_string())
+        };
+        rows.push(choice(
+            terminal_strips::numbering::NUMBERING_KEY,
+            "Numbering",
+            s.numbering.word(),
+            <ecad_model::objects::devices::TerminalNumbering as Word>::WORDS,
+        ));
+    }
     rows.push(Row::rw(terminal_strips::PE_PART_KEY, "PE part number", get(terminal_strips::PE_PART_KEY)));
     rows.push(Row::rw(terminal_strips::PE_MAKER_KEY, "PE maker", get(terminal_strips::PE_MAKER_KEY)));
     // What is placed, and the parts (the project's value shown
@@ -1028,7 +1042,7 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
     // Cores (its own, else read from the type, shown faint) and the
     // read-only Used / Spare with Show cores.
     let count = crate::cables::cores::cable_cores(doc, k).unwrap_or_default();
-    let own = props.and_then(|p| p.get(crate::cables::cores::CORES_KEY)).cloned();
+    let own = cable.and_then(|c| c.offer.as_ref()).map(ToString::to_string);
     let mut cores = Row::rw(crate::cables::cores::CORES_KEY, "Cores", own.clone().unwrap_or_default());
     if own.is_none()
         && let Some(t) = &count.offer_text

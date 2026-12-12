@@ -9,7 +9,7 @@
 //! revision changed, and only while the tab is shown.
 
 use ecad_electrical::reports::kept::{ReportModels, WireColumn};
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
@@ -107,10 +107,10 @@ impl Shows {
         match self {
             Shows::Report(c) | Shows::Marked(c) => c.header(),
             Shows::Placeholder(t) => t,
-            Shows::Status => tr!("cables.list.status"),
+            Shows::Status => en!("cables.list.status"),
             Shows::Colour => WireColumn::Colour.header(),
             Shows::Size => WireColumn::CrossSection.header(),
-            Shows::Rating => tr!("cables.detail.rating"),
+            Shows::Rating => en!("cables.detail.rating"),
         }
     }
 

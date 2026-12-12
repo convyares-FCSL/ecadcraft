@@ -4,6 +4,7 @@
 //! deletes it; the inspector lists a device's part set read only. Screenshots are written when
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -97,14 +98,14 @@ fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
         h.run_steps(3);
     }
     assert!(!h.state().shell.state.text_panel, "the command line stays closed");
-    let entry = h.get_by_label(panel::ITEM_ENTRY);
+    let entry = h.get_by_id(panel::ITEM_ENTRY);
     assert!(entry.is_focused(), "the line takes the keys");
     entry.type_text("DIN rail 35x7.5");
     h.run_steps(1);
     h.key_press(eframe::egui::Key::Enter);
     h.run_steps(4);
     assert_eq!(head(&mut h), n + 1, "one transaction");
-    assert!(h.query_by_label(panel::ITEM_ENTRY).is_none(), "the line closes");
+    assert!(h.query_by_id(panel::ITEM_ENTRY).is_none(), "the line closes");
     // Its quantity in metres, typed.
     let item = doc(&mut h).loose_parts().iter().find(|(_, p)| p.description.as_str() == "DIN rail 35x7.5").map(|(id, _)| *id).expect("the item");
     ok(&mut h, &format!(r#"bomitem {{"item":"{}","set":{{"qty":"2","unit":"m"}}}}"#, item.hex()));
@@ -159,8 +160,8 @@ fn the_inspector_lists_a_devices_part_set() {
     assert_eq!(parts[0].part_number.as_deref(), Some("CT-9A"));
     assert_eq!(parts[2].note.as_deref(), Some("kit Starter set"));
     assert_eq!(parts[3].part_number, None, "shown as ?");
-    assert!(h.query_by_label(ecad_app::inspector::PARTS).is_some());
-    assert!(h.query_by_label("ecad.inspector.parts.row.3").is_some());
+    assert!(h.query_by_id(ecad_app::inspector::PARTS).is_some());
+    assert!(h.query_by_id("ecad.inspector.parts.row.3").is_some());
     save(&h, &deltas, "047-inspector-parts.png");
     // A device with no part lines has no Parts section.
     let k05 = doc(&mut h).components_tagged("-K05")[0];
@@ -169,7 +170,7 @@ fn the_inspector_lists_a_devices_part_set() {
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.run_steps(4);
     assert!(h.state().settings.inspector.parts.is_empty());
-    assert!(h.query_by_label(ecad_app::inspector::PARTS).is_none());
+    assert!(h.query_by_id(ecad_app::inspector::PARTS).is_none());
 }
 
 /// The Parts list's own Copy as CSV copies the shown rows and says so (bottom bar, screen reader).

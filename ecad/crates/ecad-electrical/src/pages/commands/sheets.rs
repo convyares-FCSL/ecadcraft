@@ -1065,6 +1065,40 @@ pub fn plan_issue(
     Ok(IssuePlan { ops, rev, point, n, date, head })
 }
 
+/// The re-issue of the newest issued revision (a quick fix after an issue, such as a text error): its point names
+/// the drawing as it is now, its number is kept and its date becomes today's. One transaction, which History shows as
+/// the re-issue; the first issue stays in the log. Only the newest issued revision is re-issued.
+///
+/// # Errors
+/// Off a release line, nothing issued yet, or nothing changed since the newest issue: in words.
+pub fn plan_reissue(ledger: &Ledger, refusal: Option<String>, today: impl FnOnce() -> Option<String>) -> Result<IssuePlan, CmdError> {
+    if let Some(r) = refusal {
+        return Err(CmdError::refused(r));
+    }
+    let doc = ledger.document();
+    let newest = revisions::issued(doc).into_iter().next().ok_or_else(|| CmdError::refused("No revision is issued yet: issue one first."))?;
+    let point = newest.rev_value.ok_or_else(|| CmdError::refused("The newest issued revision has no rev."))?;
+    let rev = newest.rev().to_string();
+    let name = ecad_model::PointName::Revision(point);
+    let head = ledger.head();
+    let Some(&was) = doc.versions().get(&name) else {
+        return Err(CmdError::refused(format!("Rev {rev} names no point in this history: issue a new revision instead.")));
+    };
+    // Right after an issue (or a re-issue) the head is the issue's own step, one past the point.
+    if head <= was.saturating_add(1) {
+        return Err(CmdError::refused(format!("Nothing has changed since Rev {rev}: there is nothing to re-issue.")));
+    }
+    let date = today().unwrap_or_default();
+    let mut ops = Vec::new();
+    if !date.is_empty() {
+        let project = revisions::with_field(doc.project(), newest.n, "date", Some(&date))?;
+        ops.extend(revisions::modify(doc.project(), project));
+    }
+    ops.push(Op::UnnameVersion { name: name.clone(), at: was, description: None });
+    ops.push(Op::NameVersion { name, at: head, description: None });
+    Ok(IssuePlan { ops, rev, point, n: newest.n, date, head })
+}
+
 /// The issued revision `rev` as the project's scheme writes it, as `openrevision` opens it.
 ///
 /// # Errors

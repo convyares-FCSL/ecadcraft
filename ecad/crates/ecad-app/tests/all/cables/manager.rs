@@ -8,6 +8,7 @@
 //! then not-drawn cables, then drawn ones. Headless on the demo project.
 
 use crate::canvas::mouse::{Collect, Deltas};
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
 use ecad_app::cables::editor::Ask;
 use ecad_app::shell::ListsView;
@@ -120,28 +121,28 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.details, "its details are open");
     assert!(h.query_all_by_label_contains("not drawn").next().is_some(), "the not drawn badge");
     // (The old footer's "n not drawn" count is gone: each row says it, nothing is said twice.)
-    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the Tag box");
+    assert!(h.query_by_id("ecad.project.detail.cable.tag").is_some(), "the Tag box");
     // The rail says Cable (Properties has one shape: no tabs of its own); the Rating section is shown with
     // its note when there is nothing to rate.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Cable");
     assert!(h.query_all_by_label_contains("Set a cable type to rate").next().is_some(), "the Rating note");
-    assert!(h.query_all_by_label_contains("ecad.project.detail.cable.drawn").next().is_some(), "Not drawn yet");
+    assert!(h.query_by_id("ecad.project.detail.cable.drawn").is_some(), "Not drawn yet");
     // Typing a length commits one cableedit on Enter.
-    let n = h.get_by_label("ecad.project.detail.cable.length");
+    let n = h.get_by_id("ecad.project.detail.cable.length");
     n.focus();
     h.run_steps(1);
-    h.get_by_label("ecad.project.detail.cable.length").type_text("12");
+    h.get_by_id("ecad.project.detail.cable.length").type_text("12");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"));
-    // A bad value is refused: nothing written, the words shown. (Cores follow the cable type: no box.)
-    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_none());
-    let n = h.get_by_label("ecad.project.detail.cable.length");
+    // The Cores box is in Identity (typed here, else the type's). A bad value is refused: nothing written, the words shown.
+    assert!(h.query_by_id("ecad.project.detail.cable.cores").is_some());
+    let n = h.get_by_id("ecad.project.detail.cable.length");
     n.focus();
     h.run_steps(1);
     h.event(eframe::egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: eframe::egui::Modifiers::COMMAND });
-    h.get_by_label("ecad.project.detail.cable.length").type_text("x");
+    h.get_by_id("ecad.project.detail.cable.length").type_text("x");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
@@ -203,7 +204,7 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     let refused = h.state().dialogs.reports.as_ref().unwrap().cables.edit.refused.clone().expect("refused");
     assert!(refused.0.contains("-W01 is drawn on") && refused.0.contains("Delete it on its page."), "{refused:?}");
     assert!(!refused.1.is_empty(), "a Go to per page");
-    assert!(h.query_by_label("ecad.lists.cables.remove.refused").is_some());
+    assert!(h.query_by_id("ecad.lists.cables.remove.refused").is_some());
     // The Checks tab lists -W01's own rows (its open core) with a Go to.
     let rows = h.state().dialogs.reports.as_ref().unwrap().cables.cable_checks.clone();
     assert!(rows.iter().any(|(c, _)| c.kind == ecad_electrical::checks::Kind::CoreOpen), "{rows:?}");
@@ -236,7 +237,7 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     assert_eq!(p.labels.first().map(String::as_str), Some(ecad_app::inspector::slash_picker::NEW_CABLE));
     assert!(p.labels.iter().any(|l| l.contains("Not drawn: -W05")), "{:?}", p.labels);
     assert_eq!(p.items.get(p.picked.wrapping_sub(1)).map(|i| i.cable), Some(k), "-W05 is picked");
-    assert!(h.query_by_label(ecad_app::inspector::slash_picker::NAME).is_some(), "the picker is shown");
+    assert!(h.query_by_id(ecad_app::inspector::slash_picker::NAME).is_some(), "the picker is shown");
     shot(&h, &deltas, "059-slash-picker.png");
     h.key_press(Key::Escape);
     h.run_steps(4);
@@ -259,7 +260,7 @@ fn leaving_the_page_ends_the_running_command() {
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
     assert!(!h.state().slash_running() && h.state().cad.session.running.is_none(), "no command waits unseen");
-    h.get_by_label(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
+    h.get_by_id(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
     h.run_steps(4);
     assert!(h.state().library.tb.draft.is_some(), "Duplicate works at once");
     let _ = std::fs::remove_dir_all(&dir);
@@ -467,14 +468,14 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
         h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("the ribbon's Remove").click();
         h.run_steps(6);
     };
-    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].properties.get("cores").cloned();
+    let cores = |h: &mut H, k: CableId| doc(h).cables()[&k].offer.as_ref().map(ToString::to_string);
     // A listed core: the cable stays, the core leaves its offer, in one transaction.
     pick(&mut h, w07);
     core_row(&mut h, "BK");
     let before = head(&mut h);
     remove(&mut h);
     assert!(doc(&mut h).cables().contains_key(&w07), "the cable stays");
-    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN,GY"));
+    assert_eq!(cores(&mut h, w07).as_deref(), Some("BN, GY"));
     assert_eq!(head(&mut h), before + 1, "one transaction");
     // The earth core of a G cable stays: refused in words that say why, nothing written.
     pick(&mut h, w08);
@@ -487,7 +488,7 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     // A numbered middle core goes as its message says: the rest become a list without it.
     core_row(&mut h, "2");
     remove(&mut h);
-    assert_eq!(cores(&mut h, w08).as_deref(), Some("1,3,GNYE"), "core 2 left, the others kept");
+    assert_eq!(cores(&mut h, w08).as_deref(), Some("1, 3, GNYE"), "core 2 left, the others kept");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     // The cable clicked last, in Cables: Remove takes the cable.
     core_row(&mut h, "-W08");
@@ -531,5 +532,5 @@ fn no_cable_type_yet_links_to_where_one_is_made() {
     h.run_steps(4);
     assert!(h.state().shell.settings_open, "Settings opens");
     assert_eq!(h.state().settings.section, ecad_app::settings::Section::Standards);
-    assert!(h.query_by_label("ecad.standards.catalogue.cable").is_some(), "on the cable types");
+    assert!(h.query_by_id("ecad.standards.catalogue.cable").is_some(), "on the cable types");
 }

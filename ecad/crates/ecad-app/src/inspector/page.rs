@@ -30,9 +30,9 @@ use eframe::egui;
 use crate::inspector::widgets;
 use crate::shell::app::App;
 
-/// Accessible names.
+/// Stable ids (author ids).
 pub const NOTES: &str = "ecad.page.notes";
-/// A block's Edit… button: `ecad.page.edit.<block>`.
+/// A block's Edit… button's stable id: `ecad.page.edit.<block>`.
 pub(crate) fn edit_name(b: Block) -> String {
     format!("ecad.page.edit.{}", b.entry().key.trim_start_matches("front.cover."))
 }
@@ -202,13 +202,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                         ui.label(widgets::rich(ui, &summary, ui_type::SMALL, widgets::text_3()));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let name = format!("ecad.page.block.{}", b.entry().key.trim_start_matches("front.cover."));
-                        if crate::settings::pages::switch(ui, *on, writable, &name).clicked() {
+                        let id = format!("ecad.page.block.{}", b.entry().key.trim_start_matches("front.cover."));
+                        let s = crate::settings::pages::switch(ui, *on, writable, crate::text::label(label));
+                        ecad_widgets::prim::author_id(&s, &id);
+                        if s.clicked() {
                             todo.push(Do::Block(*b, !*on));
                         }
                         if editable(*b) {
                             let e = ui.add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small());
-                            e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, edit_name(*b)));
+                            ecad_widgets::prim::author_id(&e, &edit_name(*b));
                             if e.clicked() {
                                 todo.push(Do::Edit(*b));
                             }
@@ -235,8 +237,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let on = !row.pages.is_empty();
                             if row.kind != GenKind::Cover {
-                                let name = format!("ecad.page.front.{}", ecad_model::Word::word(row.kind));
-                                if crate::settings::pages::switch(ui, on, writable, &name).clicked() {
+                                let s = crate::settings::pages::switch(ui, on, writable, crate::text::label(row.kind.title()));
+                                ecad_widgets::prim::author_id(&s, &format!("ecad.page.front.{}", ecad_model::Word::word(row.kind)));
+                                if s.clicked() {
                                     todo.push(Do::Front(row.kind, !on));
                                 }
                                 ui.add_space(space::S);
@@ -256,13 +259,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                 let b = ui
                     .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())
                     .on_hover_text(tr!("commands.actions.settings_pages_and_sheets"));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, GOTO_TYPE));
+                ecad_widgets::prim::author_id(&b, GOTO_TYPE);
                 if b.clicked() {
                     todo.push(Do::Settings(v.type_id.clone()));
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(widgets::rich(ui, &v.type_name, ui_type::BODY, widgets::text_2())).truncate())
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.page.sheet.type"));
+                    let l = ui.add(egui::Label::new(widgets::rich(ui, &v.type_name, ui_type::BODY, widgets::text_2())).truncate());
+                    ecad_widgets::prim::author_id(&l, "ecad.page.sheet.type");
                 });
             });
         });

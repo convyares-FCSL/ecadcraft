@@ -42,10 +42,17 @@ use crate::records;
 /// - 8: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
 ///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts); a terminal's connection point
 ///   on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
-/// - 9: a symbol representation's `texts`: its tag's and its connection point labels' places, the labels by point key
+/// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
+///   and a core has its own `size` and `group` (each left out when none); a terminal strip's `numbering`,
+///   `numbering_at` (each left out when the default).
+/// - 10: a device's datasheet `size` has a `depth` only when it is known (a front view gives width and height); the
+///   project's `rev_scheme` is `{stages: [..]}`, each stage `{kind: numbers, prefix?, width, start}` or `{kind: letters,
+///   prefix?, dash_first?, skip}` (default one stage of numbers from 1); a rev is `{stage, n}` and a revision point's
+///   key is `stage:n`.
+/// - 11: a symbol representation's `texts`: its tag's and its connection point labels' places, the labels by point key
 ///   (`{"tag": {"place": {"anchor": "n"}}, "labels": {"A1": {"place": {"at": {"x": 1, "y": 2}, "justify": "lt"}}}}`), with
 ///   `shown: false` for a hidden one.
-pub const SCHEMA_VERSION: u64 = 9;
+pub const SCHEMA_VERSION: u64 = 11;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

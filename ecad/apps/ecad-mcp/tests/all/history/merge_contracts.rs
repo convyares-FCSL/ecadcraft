@@ -44,7 +44,7 @@ fn status(c: &mut Client, name: &str) -> String {
 fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     let dir = TempDir::new("merge");
     let (mut c, coil, _) = project(&dir, "merge.ecad");
-    c.exec("version", json!({"name": "Before change"}));
+    c.exec("checkpoint", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.exec("wire", json!({"points": [[0, 80], [60, 80]]}));
@@ -56,7 +56,7 @@ fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     assert_eq!(current(&mut c), "Option B");
     assert_eq!(pv["conflicts"], json!([]), "{pv}");
     assert!(pv["changes"].as_array().unwrap().len() >= 2, "{pv}");
-    assert!(pv["header"].as_str().unwrap().starts_with("Based on version \"Before change\""), "{pv}");
+    assert!(pv["header"].as_str().unwrap().starts_with("Based on checkpoint \"Before change\""), "{pv}");
     assert!(pv["counts"].as_str().unwrap().contains("0 conflicts"), "{pv}");
     // Merge: switches to main (saving the branch first), then one merge step by the agent.
     let r = c.exec("merge", json!({"from": "Option B"}));
@@ -65,7 +65,7 @@ fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     let last = c.log().last().cloned().unwrap();
     assert!(matches!(last.kind, TxKind::Merge { .. }), "{:?}", last.kind);
     assert_eq!(last.author, Author::Agent(AGENT.into()));
-    assert_eq!(last.label, "Merge \"Option B\" (based on version \"Before change\")");
+    assert_eq!(last.label, "Merge \"Option B\" (based on checkpoint \"Before change\")");
     assert_eq!(r["ecadTransactions"].as_array().map(Vec::len), Some(1), "one transaction counted: {r}");
     assert_eq!(description(&mut c, &coil).as_deref(), Some("Pump 1"));
     assert_eq!(c.doc().routes().len(), wires);

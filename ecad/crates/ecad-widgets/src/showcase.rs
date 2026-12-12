@@ -604,7 +604,13 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         let add = Pick { name: "pick.add".into(), title: crate::i18n::t(ui.ctx(), "Add").to_string(), ..Pick::default() };
         let _ = strip::picker(ui, egui::Id::unique("ecad.showcase.picker"), &picks, Some(0), &add, true, arrows);
         ui.add_space(space::S);
+        let (go_to, make) = (crate::i18n::t(ui.ctx(), "Go to its page").to_string(), crate::i18n::t(ui.ctx(), "Make its page").to_string());
         let tile = |name: &str, head: &str, title: &str, line: &str, kind: &str, marks: Vec<Mark>, go: Option<GoKind>| Tile {
+            go_tip: match go {
+                Some(GoKind::GoTo) => go_to.clone(),
+                Some(GoKind::Make) => make.clone(),
+                None => String::new(),
+            },
             name: name.into(),
             head: head.into(),
             title: title.into(),
@@ -760,7 +766,11 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
     });
     line(ui, crate::i18n::t(ui.ctx(), "Tree pick"), &mut |ui| {
         let item = |depth: u16, code: &str, note: &str| crate::control::TreeItem { depth, code: code.into(), note: note.into() };
-        let items = [item(0, "+CP1", "Control panel"), item(1, "+CP1.R1", "Rail 1"), item(0, "+FIELD", "Field")];
+        let items = [
+            item(0, "+CP1", crate::i18n::t(ui.ctx(), "Control panel")),
+            item(1, "+CP1.R1", crate::i18n::t(ui.ctx(), "Rail 1")),
+            item(0, "+FIELD", crate::i18n::t(ui.ctx(), "Field")),
+        ];
         ui.vertical(|ui| {
             crate::control::TreePick::new(&items, "+CP1", crate::i18n::t(ui.ctx(), "Tree pick"))
                 .placeholder(crate::i18n::t(ui.ctx(), "Find a location"))

@@ -137,8 +137,10 @@ fn record_and_definition_hashes_are_pinned() {
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
-        // point on one side of its circle; a symbol's text places (an anchored tag, a hidden label at a point).
-        ("head", "fefdda31d23aec7da4eb58fe0a8cdd5752ea0611460156ba41b91ba7df4ffe91"),
+        // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
+        // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
+        // a point).
+        ("head", "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -158,7 +160,8 @@ fn record_and_definition_hashes_are_pinned() {
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
 // format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
-// terminal's points on the sides of its circle. Version 9: a symbol's text places.
+// terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
+// and the revision scheme. Version 11: a symbol's text places.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -188,10 +191,22 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
         snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
+    // Typed core offers and a core's size and group; a terminal strip's numbering: the
+    // fixture has none, so only the number moves.
     Pin {
         version: 9,
-        records: "fefdda31d23aec7da4eb58fe0a8cdd5752ea0611460156ba41b91ba7df4ffe91",
-        snapshot: Some("77935a5fc97be7d6278988bbf16c849b197de1c54ebbd5eac26f5ef8d233b5ef"),
+        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
+        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
+    },
+    Pin {
+        version: 10,
+        records: "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484",
+        snapshot: Some("aba0f552da7d5fe7d1677176a6053fb2297cb1f2c7821826e435a0eb2a59fa41"),
+    },
+    Pin {
+        version: 11,
+        records: "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2",
+        snapshot: Some("4862dc59025932cd4ce213967124b2054460b59ff00a2c0dadb9ac7add97596a"),
     },
 ];
 

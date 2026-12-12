@@ -218,16 +218,16 @@ fn row(rev: &str, issued: bool) -> ecad_model::Revision {
 #[test]
 fn a_revision_record_is_strict() {
     let bad = [
-        r#"{"rev":{"letter":1},"colour":"red"}"#,
-        r#"{"rev":{"letter":1},"custom":{"Bad Name":"x"}}"#,
-        r#"{"rev":{"letter":1},"custom":{"issued":"x"}}"#,
+        r#"{"rev":{"stage":0,"n":1},"colour":"red"}"#,
+        r#"{"rev":{"stage":0,"n":1},"custom":{"Bad Name":"x"}}"#,
+        r#"{"rev":{"stage":0,"n":1},"custom":{"issued":"x"}}"#,
         r#"{"rev":"ABCDEFGHI"}"#,
         "{\"description\":\"a\u{202E}b\"}",
     ];
     for text in bad {
         assert!(serde_json::from_str::<ecad_model::Revision>(text).is_err(), "{text}");
     }
-    let text = r#"{"rev":{"letter":1},"date":"2026-11-17","ecr":"ECR-1","custom":{"validated":"yes"},"issued":true,"released":"release/Rev A"}"#;
+    let text = r#"{"rev":{"stage":0,"n":1},"date":"2026-11-17","ecr":"ECR-1","custom":{"validated":"yes"},"issued":true,"released":"release/Rev 1"}"#;
     let r: ecad_model::Revision = serde_json::from_str(text).unwrap();
     assert_eq!(serde_json::to_string(&r).unwrap(), text);
 }
@@ -237,9 +237,9 @@ fn a_revision_record_is_strict() {
 #[test]
 fn revision_rows_are_ordered_and_kept_by_restore() {
     let (mut ledger, _, _) = one_page();
-    let ok = ecad_model::Project { revisions: vec![row("A", true), row("B", false)], ..Default::default() };
+    let ok = ecad_model::Project { revisions: vec![row("1", true), row("2", false)], ..Default::default() };
     ledger.commit(Author::User, "rows", vec![Op::ModifyProject { before: Default::default(), after: ok.clone() }]).unwrap();
-    let bad = ecad_model::Project { revisions: vec![row("A", false), row("B", true)], ..Default::default() };
+    let bad = ecad_model::Project { revisions: vec![row("1", false), row("2", true)], ..Default::default() };
     let e = ledger.commit(Author::User, "bad", vec![Op::ModifyProject { before: ok.clone(), after: bad }]).unwrap_err();
     assert!(matches!(e, ModelError::Invariant(_)), "{e:?}");
 

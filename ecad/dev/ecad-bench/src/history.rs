@@ -89,11 +89,11 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
             n += 1;
             toggle(&mut s, n)?;
         }
-        run(&mut s, "version", json!({"name": format!("Bench {v}")}))?;
+        run(&mut s, "checkpoint", json!({"name": format!("Bench {v}")}))?;
     }
     run(&mut s, "qsave", json!({}))?;
     for b in 0..5 {
-        run(&mut s, "branch", json!({"name": format!("Bench branch {b}"), "from": {"version": format!("Bench {}", b * 3)}, "switch": true}))?;
+        run(&mut s, "branch", json!({"name": format!("Bench branch {b}"), "from": {"checkpoint": format!("Bench {}", b * 3)}, "switch": true}))?;
         for _ in 0..10 {
             n += 1;
             toggle(&mut s, n)?;
@@ -121,7 +121,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         n += 1;
         toggle(&mut s, n)?;
         let t = Instant::now();
-        run(&mut s, "version", json!({"name": format!("Bench upd {i}")}))?;
+        run(&mut s, "checkpoint", json!({"name": format!("Bench upd {i}")}))?;
         let g =
             p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default())).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         upd.push(ms(t));
@@ -131,7 +131,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let mut sel = Vec::with_capacity(runs);
     for i in 0..runs {
         let t = Instant::now();
-        let v = run(&mut s, "pointinfo", json!({"version": format!("Bench {}", 10 + i % 9)}))?;
+        let v = run(&mut s, "pointinfo", json!({"checkpoint": format!("Bench {}", 10 + i % 9)}))?;
         sel.push(ms(t));
         std::hint::black_box(v);
     }
@@ -139,7 +139,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let mut point = Vec::with_capacity(runs);
     for i in 0..runs {
         let t = Instant::now();
-        run(&mut s, "showpoint", json!({"version": format!("Bench {}", 5 + i % 9)}))?;
+        run(&mut s, "showpoint", json!({"checkpoint": format!("Bench {}", 5 + i % 9)}))?;
         point.push(ms(t));
         run(&mut s, "closepoint", json!({}))?;
     }
@@ -169,13 +169,13 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let mut restore = Vec::with_capacity(runs);
     for i in 0..runs {
         let name = format!("Bench restore {i}");
-        run(&mut s, "version", json!({"name": name}))?;
+        run(&mut s, "checkpoint", json!({"name": name}))?;
         for _ in 0..500 {
             n += 1;
             toggle(&mut s, n)?;
         }
         let t = Instant::now();
-        run(&mut s, "restore", json!({"version": name}))?;
+        run(&mut s, "restore", json!({"checkpoint": name}))?;
         restore.push(ms(t));
     }
     // Merge: `runs` branches from Now, each changing 20 devices' descriptions; then main 2 000

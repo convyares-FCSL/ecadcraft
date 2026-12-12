@@ -69,17 +69,17 @@ fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-// What the demo's terminal strip plan, wire list and checks read: the same connections whatever points a terminal
-// offers. Rows by target and wire number, never by ID.
+// What the demo's terminal strip plan, wire list and checks read: each wire under the clamp it lands on (`in` the first,
+// `out` the second), whatever points a terminal offers. Rows by target and wire number, never by ID.
 const STRIP_PLAN: &[&str] = &[
-    "-X01 1.1 in[-Q01:1 L1-01] out[]",
-    "-X01 2.1 in[-Q01:3 L2-01] out[]",
-    "-X01 3.1 in[-Q01:5 L3-01] out[]",
-    "-X01 4.1 in[-Q02:3 N-02] out[]",
-    "-X01 5.1 in[-G01:PE PE] out[]",
-    "-X02 1.1 in[] out[-F11:2 L1-06 -W01 1/-M01:U1 L1-06]",
-    "-X02 2.1 in[] out[-F11:4 L2-05 -W01 2/-M01:V1 L2-05]",
-    "-X02 3.1 in[] out[-F11:6 L3-05 -W01 3/-M01:W1 L3-05]",
+    "-X01 1.1 in[] out[-Q01:1 L1-01]",
+    "-X01 2.1 in[] out[-Q01:3 L2-01]",
+    "-X01 3.1 in[] out[-Q01:5 L3-01]",
+    "-X01 4.1 in[] out[-Q02:3 N-02]",
+    "-X01 5.1 in[] out[-G01:PE PE]",
+    "-X02 1.1 in[-F11:2 L1-06] out[-M01:U1 L1-06]",
+    "-X02 2.1 in[-F11:4 L2-05] out[-M01:V1 L2-05]",
+    "-X02 3.1 in[-F11:6 L3-05] out[-M01:W1 L3-05]",
 ];
 const WIRE_LIST: &[&str] = &[
     "0V-01: -G01:- -H01:X2 -H02:X2 -K01:A2",
@@ -111,7 +111,7 @@ const WIRE_LIST: &[&str] = &[
     "PE: -G01:PE -X01:5",
 ];
 const CHECKS: &[&str] = &[
-    "core-open -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+    "core-open -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
     "function-none 13 devices have no function",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "item-no-part-number 3 items have no part number",

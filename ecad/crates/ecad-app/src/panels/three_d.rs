@@ -22,7 +22,7 @@ use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{Tab, Workspace};
 
-/// The card's two files: where Export for 3D writes, and the drawing Place drawing reads.
+/// The stable ids (author ids) of the card's two files: where Export for 3D writes, and the drawing Place drawing reads.
 pub const EXPORT_PATH: &str = "ecad.panels.3d.export_path";
 pub const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
 /// What the two files are.

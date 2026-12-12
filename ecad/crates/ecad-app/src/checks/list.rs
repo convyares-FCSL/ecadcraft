@@ -7,7 +7,7 @@
 //! rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
 //! only on first show, a new project or a changed Show filter.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
@@ -29,11 +29,11 @@ pub const FIX: ColumnId = ColumnId(4);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(SEVERITY.0, tr!("checks.list.severity"), Width::Initial(72.0)).groupable(),
-        Column::read(MESSAGE.0, tr!("checks.list.message"), Width::Remainder).groupable(),
-        Column::read(OBJECT.0, tr!("checks.list.object"), Width::Initial(110.0)),
-        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(64.0)),
-        Column::read(FIX.0, tr!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
+        Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
+        Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).groupable(),
+        Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(64.0)),
+        Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
     ]
 }
 
@@ -95,7 +95,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::ChooseRatingTable => tr!("checks.list.go_to_rating_defaults"),
             Fix::ShowRatedWires => cp::SHOW,
             // Two buttons, named by `cp::pair`.
-            Fix::CoreOpen(..) => crate::text::label(cp::TICK_NOT_USED),
+            Fix::CoreOpen(..) => crate::text::label(cp::MARK_SPARE),
             Fix::EditTitleBlock(..) => crate::text::label(cp::EDIT_BLOCK),
             Fix::ClearPageSheet(_) => crate::text::label(cp::CLEAR_PAGE_SHEET),
             // The pairs are in `cable_manager::pair`.
