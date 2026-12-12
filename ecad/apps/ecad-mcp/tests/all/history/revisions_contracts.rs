@@ -365,3 +365,26 @@ fn the_revision_scheme_and_its_next_stage_are_the_agents_transactions() {
     }
     assert_eq!(r.log(), before, "nothing recorded");
 }
+
+/// A re-issue through MCP (`issuerevision {reissue: true}`): one transaction of the agent, labelled as the
+/// re-issue, the same rev; with writes off it is refused in the gate's words and records nothing.
+#[test]
+fn a_reissue_is_the_agents_one_transaction_and_refused_with_writes_off() {
+    let mut c = writer(0x33_0C);
+    c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
+    c.exec("revision", json!({"description": "first", "drawn": "CV"}));
+    c.exec("issuerevision", json!({}));
+    c.exec("wire", json!({"points": [[0, 20], [60, 20]]}));
+    let before = c.log().len();
+    let r = c.exec("issuerevision", json!({"reissue": true}));
+    assert_eq!(r["rev"], json!("1"));
+    assert_eq!(c.log().len(), before + 1, "one transaction");
+    let t = last_by_agent(&mut c);
+    assert!(t.ops.iter().any(|o| matches!(o, Op::UnnameVersion { .. })) && t.ops.iter().any(|o| matches!(o, Op::NameVersion { .. })));
+
+    let mut r = reader();
+    let before = r.log();
+    let m = r.refused("execute", json!({"command": "issuerevision", "params": {"reissue": true}}));
+    assert_eq!(m, policy::WRITES_OFF);
+    assert_eq!(r.log(), before, "nothing recorded");
+}

@@ -125,6 +125,16 @@ takes it back; **Cancel** keeps it. After a release the folder stays on disk.
 
 Typed: `undoissue {}` (undoes the last step when it issued a revision).
 
+## Re-issue the latest revision
+
+A small fix after an issue (a text error) need not be a new revision. Re-issue the newest issued revision: it then
+names the drawing as it is now, keeps its number and is dated today. History shows the re-issue as a step of its own
+(`Re-issue Rev 1`), and the first issue stays in the log. Only the newest issued revision can be re-issued, and only
+after something has changed. A plain undo across a re-issue asks first, as across an issue; **Undo the issue** puts
+back the first issue.
+
+Typed: `issuerevision {"reissue": true}` (it takes no other field). Write its release folder again with Release.
+
 ## The revision scheme
 
 A new project's revisions run `1`, `2`, `3` …. Before the first issue the project chooses its own scheme: one to

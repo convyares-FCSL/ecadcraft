@@ -137,3 +137,42 @@ fn a_two_stage_scheme_moves_stage_only_when_an_issue_asks_and_never_goes_back() 
     h.run("qsave", Value::Null).unwrap();
     verify(&path);
 }
+
+/// A re-issue (`issuerevision {reissue: true}`): Rev 1 names the drawing as it is now, keeps its number and is dated
+/// today, in one transaction History shows as the re-issue. Only after a change, with no other field; a plain undo
+/// across it asks first, and Undo Issue puts back the first issue.
+#[test]
+fn a_reissue_names_the_drawing_now_under_the_same_rev_and_undo_puts_back_the_first() {
+    let d = TempDir::new("typed-reissue");
+    let (mut h, path) = saved(&d, 0x0004_0004);
+    let rev1 = PointName::Revision(Rev { stage: 0, n: 1 });
+    let e = h.run("issuerevision", json!({"reissue": true})).unwrap_err();
+    assert!(e.contains("No revision is issued yet"), "{e}");
+    wire(&mut h, 10.0);
+    h.run("issuerevision", json!({"date": "2026-11-01", "description": "first", "drawn": "CV"})).unwrap();
+    let first = points(&mut h)[&rev1];
+    let e = h.run("issuerevision", json!({"reissue": true})).unwrap_err();
+    assert!(e.contains("Nothing has changed since Rev 1"), "{e}");
+    // The text error put right, then the re-issue.
+    wire(&mut h, 20.0);
+    let e = h.run("issuerevision", json!({"reissue": true, "description": "x"})).unwrap_err();
+    assert!(e.contains("takes no fields"), "{e}");
+    let head = h.head();
+    let r = h.run("issuerevision", json!({"reissue": true})).unwrap();
+    assert_eq!((r["rev"].as_str(), r["at"].as_u64()), (Some("1"), Some(head)));
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone()));
+    assert_eq!(label.as_deref(), Some("Re-issue Rev 1"));
+    assert_eq!(points(&mut h)[&rev1], head, "Rev 1 names the drawing now");
+    let rows = ecad_electrical::releases::revisions::issued(&h.doc());
+    assert_eq!(rows.len(), 1, "the same rev, not a second one");
+    assert_ne!(rows[0].get("date"), "2026-11-01", "dated today");
+    // A plain undo across it asks; Undo Issue puts back the first issue.
+    let e = h.run("u", Value::Null).unwrap_err();
+    assert!(e.contains("Undo the issue?"), "{e}");
+    h.run("undoissue", json!({})).unwrap();
+    assert_eq!(points(&mut h)[&rev1], first, "the first issue again");
+    assert_eq!(ecad_electrical::releases::revisions::issued(&h.doc())[0].get("date"), "2026-11-01");
+    h.run("qsave", Value::Null).unwrap();
+    verify(&path);
+}
