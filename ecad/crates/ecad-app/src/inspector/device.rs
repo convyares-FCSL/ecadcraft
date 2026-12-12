@@ -35,10 +35,10 @@ const COMPASS: [[Option<ecad_model::Compass8>; 3]; 3] = {
 };
 
 /// A compass segment's words.
-fn anchor_words(c: Option<ecad_model::Compass8>) -> &'static str {
+fn anchor_words(c: Option<ecad_model::Compass8>) -> String {
     use ecad_model::Compass8 as C;
-    match c {
-        None => "Auto",
+    let word = match c {
+        None => return tr!("properties.auto").to_string(),
         Some(C::N) => "N",
         Some(C::Ne) => "NE",
         Some(C::E) => "E",
@@ -47,7 +47,8 @@ fn anchor_words(c: Option<ecad_model::Compass8>) -> &'static str {
         Some(C::Sw) => "SW",
         Some(C::W) => "W",
         Some(C::Nw) => "NW",
-    }
+    };
+    word.to_string()
 }
 
 /// The selected symbol's Texts: per text (its tag, each label) a compass of eight anchors around "Auto" and Show.
@@ -74,7 +75,8 @@ fn texts(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut std::collections::BTre
             w::row(ui, &tr!("inspector.texts.position", name = row.name.clone()), |ui| {
                 ui.vertical(|ui| {
                     for line in COMPASS {
-                        let words: Vec<&str> = line.iter().map(|c| anchor_words(*c)).collect();
+                        let owned: Vec<String> = line.iter().map(|c| anchor_words(*c)).collect();
+                        let words: Vec<&str> = owned.iter().map(String::as_str).collect();
                         let now = if row.free { None } else { line.iter().position(|c| *c == row.anchor) };
                         let mut sel = now.unwrap_or(usize::MAX);
                         let r = ui.add_enabled(writable, ecad_widgets::prim::Segmented::new(&mut sel, &words).name(&name));
