@@ -1,6 +1,7 @@
 //! Pages: page types, folders, frames, generated pages, the cover and their views.
 
 pub mod commands;
+pub mod erase;
 pub(crate) mod frame_view;
 pub mod frames;
 pub mod front;
