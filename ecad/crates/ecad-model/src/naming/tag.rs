@@ -288,6 +288,9 @@ pub(crate) fn parse_reset(v: &str) -> Option<(u64, u64, u64)> {
 /// Refusal of a tag that cannot be stored.
 pub const BAD_TAG: &str = "A tag is 1 to 40 printable characters, for example -K01, -SR01 or -TB01.";
 
+/// Refusal of a tag with a space inside.
+pub const SPACE_IN_TAG: &str = "A tag has no spaces (-M01, not -CONVEYOR MOTOR): put the words in the description.";
+
 /// The usual form of a tag: its letter prefix (upper case, without `-`) and its number.
 ///
 /// # Semantics
@@ -601,13 +604,17 @@ pub const PROVISIONAL_HERE: &str = "A provisional tag (-K?3) can only be set on 
 ///
 /// # Errors
 /// [`BAD_TAG`] when it is empty, longer than [`MAX_TAG_CHARS`] characters, holds a control
-/// character, or is nothing but `-` (its [`key`] would be empty or `-`).
+/// character, or is nothing but `-` (its [`key`] would be empty or `-`); [`SPACE_IN_TAG`] when it has a space
+/// inside.
 pub fn normalise_any(text: &str, style: impl Into<Style>) -> Result<String, crate::ParseError> {
     let style = style.into();
     let t = text.trim();
     let n = t.chars().count();
     if !(1..=MAX_TAG_CHARS).contains(&n) || t.chars().any(char::is_control) || t.chars().all(|c| c == '-' || c.is_whitespace()) {
         return Err(crate::ParseError::invalid(crate::Parsed::Tag, BAD_TAG));
+    }
+    if t.chars().any(char::is_whitespace) {
+        return Err(crate::ParseError::invalid(crate::Parsed::Tag, SPACE_IN_TAG));
     }
     if let Some((_, number)) = parse(t) {
         let prefix = typed_prefix(t).unwrap_or_default();
@@ -624,6 +631,34 @@ pub fn normalise_any(text: &str, style: impl Into<Style>) -> Result<String, crat
         return Ok(bare.to_string());
     }
     if shown.starts_with(|c: char| c.is_alphabetic()) { Ok(format!("-{shown}")) } else { Ok(shown) }
+}
+
+/// The digit rule in words, when typed tag `text` in the usual form ([`parse`]) has fewer digits than the project
+/// writes (`-Q1` with two digits): how it is written and why. `None` when it is written as typed.
+///
+/// # Example
+/// ```
+/// use ecad_model::naming::tag::padding_note;
+/// assert_eq!(
+///     padding_note("q1", 2u8).as_deref(),
+///     Some("Tag -Q1 is written -Q01: tags here have 2 digits (Settings ▸ Pages and sheets ▸ Tags ▸ Digits).")
+/// );
+/// assert_eq!(padding_note("-Q01", 2u8), None);
+/// assert_eq!(padding_note("-CONVEYOR", 2u8), None);
+/// ```
+pub fn padding_note(text: &str, style: impl Into<Style>) -> Option<String> {
+    let style = style.into();
+    let (letters, _) = parse(text)?;
+    let t = text.trim();
+    let bare = t.strip_prefix('-').unwrap_or(t);
+    let digits = bare.len().saturating_sub(letters.len());
+    let width = style.padding.min(MAX_PADDING);
+    if digits >= usize::from(width) {
+        return None;
+    }
+    let written = normalise_any(text, style).ok()?;
+    let typed = format!("{}{}", style.dash(), style.letters(bare));
+    Some(format!("Tag {typed} is written {written}: tags here have {width} digits (Settings ▸ Pages and sheets ▸ Tags ▸ Digits)."))
 }
 
 #[cfg(test)]
@@ -648,7 +683,6 @@ mod tests {
         let rows = [
             ("k5", ["-K05", "K05", "k05", "-k05"]),
             ("M02a", ["-M02A", "M02A", "M02a", "-M02a"]),
-            ("N01 Slot02", ["-N01 SLOT02", "N01 SLOT02", "N01 Slot02", "-N01 Slot02"]),
             ("-K1", ["-K01", "K01", "K01", "-K01"]),
             ("=PWR", ["=PWR", "=PWR", "=PWR", "=PWR"]),
         ];
@@ -677,12 +711,11 @@ mod tests {
             ("  tb01 ", 3, "-TB001"),
             ("-K1A", 2, "-K1A"),
             ("=PWR", 2, "=PWR"),
-            ("main switch", 2, "-MAIN SWITCH"),
         ];
         for (input, pad, want) in rows {
             assert_eq!(normalise(input, pad).as_deref(), Ok(want), "{input}");
         }
-        for bad in ["", "   ", "a\u{7}", &"K".repeat(41), "-", "--", " - - "] {
+        for bad in ["", "   ", "a\u{7}", &"K".repeat(41), "-", "--", " - - ", "main switch", "-CONVEYOR MOTOR"] {
             assert!(normalise(bad, 2).is_err(), "{bad:?}");
         }
     }

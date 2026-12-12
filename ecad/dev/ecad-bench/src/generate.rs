@@ -231,15 +231,18 @@ fn moved(id: ItemId, before: Item, dx: f64) -> Op {
 /// Wire `w` of net `net`, `order`th in it, between `ends`, named `name` (its wire number, not
 /// fixed, so renumbering reaches it), as [`wire_ops`] makes it.
 fn named_wire(net: NetId, conductor: ConductorId, order: u16, ends: [ConnectionPointId; 2], name: &str) -> Wire {
-    let number = ecad_model::naming::text::Text::new(name).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: false });
+    let number = ecad_model::naming::text::Text::new(name)
+        .ok()
+        .map(|text| ecad_model::objects::wire::WireNumber { text, kind: ecad_model::objects::wire::NumberKind::Auto });
     let [a, b] = ends;
     Wire { number, net_order: order, ..Wire::new(net, conductor, a, b) }
 }
 
 /// The op renaming wire `w` (value `wire`, named `name`) to `<name>X` (the rename step of a wire).
 fn renamed_wire(w: WireId, wire: &Wire, name: &str) -> Op {
-    let number =
-        ecad_model::naming::text::Text::new(&format!("{name}X")).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: false });
+    let number = ecad_model::naming::text::Text::new(&format!("{name}X"))
+        .ok()
+        .map(|text| ecad_model::objects::wire::WireNumber { text, kind: ecad_model::objects::wire::NumberKind::Auto });
     Op::ModifyWire { id: w, before: wire.clone(), after: Wire { number, ..wire.clone() } }
 }
 

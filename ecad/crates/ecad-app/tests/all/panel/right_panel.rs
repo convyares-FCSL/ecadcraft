@@ -161,8 +161,7 @@ fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
             .map(|r| (r.key.clone(), r.value.clone()))
             .collect()
     };
-    let want =
-        [("dissipation", ""), ("supply_current", ""), ("peak_current", ""), ("peak_limit", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
+    let want = [("dissipation", ""), ("peak_current", ""), ("peak_limit", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
     assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
     run(&mut h, "setprop", json!({"device": g["device"], "key": "dissipation", "value": "12 W"}));
     assert_eq!(rows(&mut h)[0], ("dissipation".to_string(), "12".to_string()));

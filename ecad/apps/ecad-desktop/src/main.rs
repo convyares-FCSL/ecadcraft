@@ -30,9 +30,10 @@ use eframe::egui;
 #[allow(unreachable_pub)]
 mod system_animations;
 
-/// The app, start-up timing, the first launch's fit, and the system's animation setting (read
-/// once a frame into `CadApp::system_animations`, so reduced motion stills what moves).
-struct Desktop(App, Option<Timing>, window::FirstFit, system_animations::SystemAnimations);
+/// The app, start-up timing, the first launch's fit, the system's animation setting (read
+/// once a frame into `CadApp::system_animations`, so reduced motion stills what moves), and the
+/// system's file pickers the app asks for (shown at the end of each frame, never blocking it).
+struct Desktop(App, Option<Timing>, window::FirstFit, system_animations::SystemAnimations, craft_dialogs::service::FilePanels);
 
 /// Start-up timing still running (only with `ECAD_STARTUP_TIMING` on).
 struct Timing {
@@ -74,6 +75,8 @@ impl eframe::App for Desktop {
         // The runtime's native window, first in each pass.
         cadcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
         self.0.ui(ui);
+        // The picker the app asked for this frame, owned by the window; its answer comes on a later frame.
+        self.4.pump(Some(&*frame));
         if let Some(t) = &mut self.1
             && !t.built
         {
@@ -224,7 +227,9 @@ fn main() -> eframe::Result {
                 timing.map(|marks| Timing { marks, dir: preferred_folder(snapshots_for_timing.as_deref(), app.files.home.as_deref()), built: false });
             let wake = cc.egui_ctx.clone();
             let animations = system_animations::SystemAnimations::start(move || wake.request_repaint());
-            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations)))
+            let wake = cc.egui_ctx.clone();
+            let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
+            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels)))
         }),
     )
 }

@@ -502,7 +502,6 @@ impl crate::shell::app::App {
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
             App::Finalise => self.open_renumber(true, false, None),
-            App::WireSettings => self.panel_action(crate::pages::project_panel::Action::ProjectSettings),
             // New symbol.
             App::NewSymbol => self.new_symbol(),
             App::EditSymbol => {

@@ -177,10 +177,11 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
         snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
     },
+    // A route's potential, left out when none: the fixture has none, so only the number moves.
     Pin {
         version: 7,
-        records: "6da287201110cd58a44484b930349d780446e37538b23d21213f8c26e11dfafc",
-        snapshot: Some("d33148b28b7389e053bce67be99f9a437533aa0058e6c15c9450ce5bb10bcd37"),
+        records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
+        snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
     },
     Pin {
         version: 8,

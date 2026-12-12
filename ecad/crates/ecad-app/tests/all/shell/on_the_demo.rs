@@ -12,10 +12,10 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::pages::project_panel::{doc, head, new_app, ok};
 
-type H = Harness<'static, App>;
+pub(crate) type H = Harness<'static, App>;
 
 /// The demo, saved to a folder of its own and opened as the hand test opens it; its path.
-fn demo(tag: &str) -> (H, std::path::PathBuf, String) {
+pub(crate) fn demo(tag: &str) -> (H, std::path::PathBuf, String) {
     let dir = std::env::temp_dir().join(format!("ecad-on-demo-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -214,4 +214,192 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
         egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.elided)),
         _ => {}
     }
+}
+
+/// Publish on the demo: the PDF file and the DXF folder start in `export` beside the project; DXF files are named by the
+/// project, the zero-padded sheet number and the title, with only safe characters, and sort in book order; the PDF file
+/// name stays as typed after an export.
+#[test]
+fn the_demo_exports_with_project_names_in_its_export_folder() {
+    ecad_engine::export::printbook::install_io();
+    let (mut h, dir, _) = demo("out");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.run_steps(4);
+    let export = dir.join("export");
+    let pdf = h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()).unwrap_or_default();
+    assert_eq!(std::path::PathBuf::from(&pdf), export.join("demo.pdf"), "the PDF starts in the export folder");
+    assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), export.join("DXF"), "so does the DXF folder");
+
+    let v = h.state_mut().export_dxf_from_publish().unwrap();
+    let names: Vec<String> = v.files.iter().map(|f| f.name.clone()).collect();
+    assert!(names.len() > 3, "{names:?}");
+    for n in &names {
+        let rest = n.strip_prefix("demo ").unwrap_or_else(|| panic!("prefixed with the project: {n}"));
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        assert!(digits >= 2, "zero-padded: {n}");
+        assert!(n.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)), "safe characters: {n}");
+    }
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(sorted, names, "the files sort in book order");
+    let written: Vec<String> =
+        std::fs::read_dir(export.join("DXF")).unwrap().filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(written.len(), names.len(), "written to the default folder: {written:?}");
+
+    let typed = dir.join("issued").join("demo for site.pdf").to_string_lossy().into_owned();
+    if let Some(d) = h.state_mut().dialogs.print_book.as_mut() {
+        d.path = typed.clone();
+        d.scope = ecad_app::reports::panel::ScopeKind::Pages;
+        d.pages = "1".into();
+    }
+    h.state_mut().print_from_dialog().unwrap();
+    h.run_steps(3);
+    assert!(std::fs::metadata(&typed).is_ok_and(|m| m.len() > 1000), "the PDF is written where typed");
+    assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()), Some(typed), "the file name stays after the export");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The system's file dialogs, answered by a script in place of the person.
+fn picker(h: &mut H, answers: Vec<craft_host::Picked>) -> std::sync::Arc<craft_host::ScriptedFiles> {
+    let files = std::sync::Arc::new(craft_host::ScriptedFiles::answering(answers));
+    h.state_mut().files.picker = files.clone();
+    files
+}
+
+fn file_of(h: &mut H) -> Option<String> {
+    h.state_mut().status().and_then(|s| s.file.path)
+}
+
+/// Open on the demo: the system's Open dialog asks first, and the demo stays open until a file is chosen;
+/// Cancel keeps it. Choosing a file opens it.
+#[test]
+fn open_keeps_the_demo_until_a_file_is_chosen() {
+    let (mut h, dir, path) = demo("open");
+    let other_dir = dir.join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = crate::checks::ui::demo_file(&other_dir);
+    let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
+    h.run_steps(4);
+    assert_eq!(asked.requests().len(), 1, "the system's Open dialog was asked for");
+    assert_eq!(file_of(&mut h), Some(path.clone()), "Cancel keeps the demo open");
+    assert!(h.state().dialog().is_none(), "no path dialog of the app's own");
+
+    picker(&mut h, vec![craft_host::Picked::Paths(vec![other.clone().into()])]);
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::OpenProject);
+    h.run_steps(4);
+    assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "the chosen file opens");
+    assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Save As on the demo through the system's Save dialog: the project is saved where chosen, the command line says
+/// "Saved to <file>" (no transaction numbers), and the status bar says it was saved now.
+#[test]
+fn save_as_saves_the_demo_where_the_dialog_chose() {
+    let (mut h, dir, _) = demo("saveas");
+    let folder = dir.join("made by the dialog");
+    std::fs::create_dir_all(&folder).unwrap();
+    let target = folder.join("conveyor.ecad");
+    let asked = picker(&mut h, vec![craft_host::Picked::Saved { path: target.clone(), file_type: None }]);
+    h.state_mut().request_save_as();
+    h.run_steps(6);
+    let request = asked.requests().first().cloned().expect("the system's Save dialog was asked for");
+    assert_eq!(request.kind, craft_host::PickKind::Save);
+    assert_eq!(request.file_name.as_deref(), Some("demo.ecad"), "it suggests the current file's name");
+    assert_eq!(file_of(&mut h), Some(target.to_string_lossy().into_owned()), "saved where chosen");
+    assert!(std::fs::metadata(&target).is_ok_and(|m| m.len() > 0));
+    let log: Vec<String> = h.state().cad.session.log.iter().rev().take(10).cloned().collect();
+    assert!(log.iter().any(|l| l.starts_with("Saved to ") && l.contains("conveyor.ecad")), "{log:?}");
+    assert!(log.iter().filter(|l| l.starts_with("Saved")).all(|l| !l.contains("transaction")), "{log:?}");
+    assert!(matches!(h.state().shell.saved_at, Some((_, ecad_app::shell::status_bar::Since::Saved))), "the status bar says saved");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Publish's Choose… on the demo: the folder the system's dialog chose becomes the DXF folder, and Export DXF
+/// writes there through `exportdxf` as a typed folder does.
+#[test]
+fn choose_fills_the_demo_dxf_folder() {
+    let (mut h, dir, _) = demo("choose");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.run_steps(4);
+    let chosen = dir.join("for the customer");
+    std::fs::create_dir_all(&chosen).unwrap();
+    let asked = picker(&mut h, vec![craft_host::Picked::Paths(vec![chosen.clone()])]);
+    h.run_steps(2);
+    h.get_by_label(ecad_app::publish::FORMAT_DXF).click();
+    h.run_steps(2);
+    // With the system's pickers the folder is a read value: it is chosen, never typed.
+    let field = h.get_by_label(ecad_app::publish::DXF_FOLDER);
+    assert!(field.accesskit_node().is_read_only(), "the DXF folder is chosen, not typed");
+    let current = h.state().publish.dxf_folder.clone();
+    ecad_app::shell::pick::ask_path(&h.ctx, ecad_app::publish::DXF_FOLDER, ecad_app::publish::DXF_FOLDER_SPEC, &current);
+    h.run_steps(4);
+    assert_eq!(asked.requests().first().map(|r| r.kind), Some(craft_host::PickKind::Folder), "the system's folder dialog");
+    assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), chosen);
+    let v = h.state_mut().export_dxf_from_publish().unwrap();
+    assert!(v.files.iter().all(|f| f.path.as_deref().is_some_and(|p| std::path::Path::new(p).starts_with(&chosen))), "{v:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Opening the demo runs on the background pool: the window says "Opening…" (no project yet) until the read is done,
+/// then the demo is open on its first page.
+#[test]
+fn the_demo_opens_on_the_background_pool() {
+    let (mut h, dir, path) = demo("pool");
+    h.state_mut().close_project();
+    h.run_steps(2);
+    assert!(file_of(&mut h).is_none(), "closed");
+    h.state_mut().open_project_in_background(&path);
+    assert_eq!(h.state().files.opening.as_deref(), Some(path.as_str()), "the window says what is opening");
+    assert!(file_of(&mut h).is_none(), "not open until the read is done");
+    assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "then it opens");
+    h.run_steps(2);
+    assert!(h.state().files.opening.is_none());
+    assert_eq!(file_of(&mut h), Some(path), "the demo is open");
+    assert!(h.state().panel.active.is_some(), "on a page");
+
+    // A file that is no project: nothing opens and a dialog says why.
+    h.state_mut().close_project();
+    h.run_steps(2);
+    let not = dir.join("not a project.ecad");
+    std::fs::write(&not, b"text").unwrap();
+    h.state_mut().open_project_in_background(&not.to_string_lossy());
+    assert!(!h.state_mut().wait_opened(std::time::Duration::from_secs(20)));
+    assert!(h.state().files.opening.is_none());
+    assert!(h.state().notice().is_some(), "the reason is shown");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Close on the demo goes back to Home.
+#[test]
+fn closing_the_demo_goes_back_to_home() {
+    let (mut h, dir, _) = demo("home");
+    assert!(!h.state().home_shown(), "the demo is shown");
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::CloseProject);
+    h.run_steps(4);
+    assert!(file_of(&mut h).is_none(), "closed");
+    assert!(h.state().home_shown(), "Home shows");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// New project copying the demo's standard: the new project starts on the demo's standard, not the built-in one.
+#[test]
+fn a_new_project_copies_the_demos_standard() {
+    let (mut h, dir, path) = demo("standard");
+    ok(&mut h, r#"standard {"new": "Panel shop"}"#);
+    h.state_mut().save().unwrap();
+    h.run_steps(2);
+    h.state_mut().ask_new_project();
+    if let Some(d) = h.state_mut().shell.home.new.as_mut() {
+        d.name = "copy".into();
+        d.folder = String::new();
+        d.standard = ecad_app::shell::home::StartStandard::FromProject;
+        d.standard_from = path.clone();
+    }
+    h.state_mut().create_new_project();
+    h.run_steps(6);
+    let name = doc(&mut h).standard().map(|s| s.header.name.to_string());
+    assert_eq!(name.as_deref(), Some("Panel shop"), "the new project's standard is the demo's");
+    let _ = std::fs::remove_dir_all(&dir);
 }

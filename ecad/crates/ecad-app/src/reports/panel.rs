@@ -178,6 +178,8 @@ pub struct Reports {
     pub writable: bool,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
     csv: Option<Table>,
+    /// The rating fields some device in the BOM has a value for, with their headers: what Columns ▸ Rating offers.
+    pub ratings_in_use: Vec<(&'static str, &'static str)>,
 }
 
 /// The BOM's element names.
@@ -271,6 +273,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
         self.csv = None;
         if self.tab == Tab::Bom {
@@ -358,7 +361,11 @@ impl Reports {
                     ui.close();
                 }
                 ui.menu_button(tr!("reports.panel.rating"), |ui| {
-                    let choices = ecad_electrical::reports::bom::rating_column_choices();
+                    // The fields some device has a value for, and any column already on (so it can be turned off).
+                    let choices: Vec<(&str, &str)> = ecad_electrical::reports::bom::rating_column_choices()
+                        .into_iter()
+                        .filter(|(w, _)| self.view.ratings.contains(w) || self.ratings_in_use.iter().any(|(u, _)| u == w))
+                        .collect();
                     for (word, label) in &choices {
                         // A header two words share says which it is.
                         let text =
@@ -372,6 +379,8 @@ impl Reports {
                             ui.close();
                         }
                     }
+                    // Where a rating not offered yet comes from.
+                    ui.label(egui::RichText::new(tr!("reports.panel.other_ratings")).small().weak());
                 })
                 .response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, COLUMN_RATING));
@@ -524,7 +533,13 @@ impl Reports {
                     let mut cancel = false;
                     ui.horizontal(|ui| {
                         prim::body(ui, tr!("reports.panel.save_as"), true);
-                        let r = TextEntry::new(path, "ecad.reports.export.path").width(size::DIALOG_M * 0.75).show(ui);
+                        let r = crate::shell::pick::path_field(
+                            ui,
+                            path,
+                            "ecad.reports.export.path",
+                            crate::shell::pick::CSV_OUT,
+                            Some(size::DIALOG_M * 0.6),
+                        );
                         go = ui.add(Button::new(tr!("reports.panel.save")).kind(Kind::Primary).small()).clicked()
                             || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                         cancel = ui.add(Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
@@ -816,7 +831,9 @@ impl PrintBook {
                             g.row("", |ui| prim::note(ui, &tr!("reports.panel.no_page_n_it_is_left", n = n.to_string()), Tone::Warning));
                         }
                     }
-                    g.row(tr!("developer.debugger.file"), |ui| TextEntry::new(&mut self.path, "ecad.printbook.path").show(ui));
+                    g.row(tr!("developer.debugger.file"), |ui| {
+                        crate::shell::pick::path_field(ui, &mut self.path, "ecad.printbook.path", crate::shell::pick::PDF_OUT, None)
+                    });
                     g.row(tr!("cables.list.colour"), |ui| {
                         let mut k = usize::from(!self.mono);
                         if prim::Segmented::new(&mut k, &[tr!("reports.panel.black_on_white"), tr!("reports.panel.as_on_screen")])

@@ -43,7 +43,9 @@ actuator, breaker or PLC card body.
 
 ## Tags
 
-Tags are written with two digits by default (`-K01`, `-Q03`); `-K1` and `-K01` are the same tag.
+Tags are written with two digits by default (`-K01`, `-Q03`); `-K1` and `-K01` are the same tag. A short tag typed
+in Properties is written with the project's digits and says so under the field (`Tag -Q7 is written -Q07: tags here
+have 2 digits`). A tag has no spaces: `-CONVEYOR MOTOR` is refused; put the words in the description.
 Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the law. Devices and
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
 

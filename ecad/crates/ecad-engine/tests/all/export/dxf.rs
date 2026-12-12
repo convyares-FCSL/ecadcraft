@@ -210,7 +210,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     assert_eq!(files.len(), n, "{reply}");
     let spec = ecad_model::document::sheet::sheet_of(&doc, page);
     for (i, (name, _, d)) in files.iter().enumerate() {
-        assert!(name.starts_with(&(400 + i).to_string()), "sheet {} has its own number: {name}", i + 1);
+        assert!(name.contains(&format!(" {} ", 400 + i)), "sheet {} has its own number: {name}", i + 1);
         let e = d.extents(&cadcraft_engine::doc::Space::Model);
         assert!(e.min.x >= -0.5 && e.max.x <= f64::from(spec.width) + 0.5, "{name} lies on its own sheet: {e:?}");
     }
@@ -218,23 +218,44 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
 
 #[test]
 fn file_names_are_safe_everywhere() {
-    let rows: &[(&str, &str, &str)] = &[
-        ("100", "Supply", "100 Supply.dxf"),
-        ("100", "", "100.dxf"),
-        ("1", "a/b\\c:d*e?f\"g<h>i|j", "1 a_b_c_d_e_f_g_h_i_j.dxf"),
-        ("CON", "", "CON_.dxf"),
-        ("con", "", "con_.dxf"),
-        ("LPT1", "", "LPT1_.dxf"),
-        ("CON.1", "", "CON_.1.dxf"),
-        ("12", "Main.", "12 Main.dxf"),
-        ("12", "tab\there", "12 tab_here.dxf"),
-        ("", "", "page.dxf"),
+    let rows: &[(&str, &str, &str, &str)] = &[
+        ("demo", "100", "Supply", "demo 100 Supply.dxf"),
+        ("demo", "100", "", "demo 100.dxf"),
+        ("", "100", "Supply", "100 Supply.dxf"),
+        ("demo", "05", "Panel +CP1 (3D)", "demo 05 Panel _CP1 3D.dxf"),
+        ("demo", "1", "a/b\\c:d*e?f\"g<h>i|j", "demo 1 a_b_c_d_e_f_g_h_i_j.dxf"),
+        ("demo", "1", "=PLANT+CP1-K01, [x] {y}", "demo 1 _PLANT_CP1-K01_ x y.dxf"),
+        ("Pläne", "2", "Übersicht", "Pläne 2 Übersicht.dxf"),
+        ("", "CON", "", "CON_.dxf"),
+        ("", "con", "", "con_.dxf"),
+        ("", "LPT1", "", "LPT1_.dxf"),
+        ("", "CON.1", "", "CON_.1.dxf"),
+        ("demo", "12", "Main.", "demo 12 Main.dxf"),
+        ("demo", "12", "tab\there", "demo 12 tab here.dxf"),
+        ("demo", "12", "a  __  b", "demo 12 a _ b.dxf"),
+        ("", "", "", "page.dxf"),
+        ("()", "", "", "page.dxf"),
     ];
-    for (number, title, want) in rows {
-        assert_eq!(file_name(number, title), *want, "{number:?} {title:?}");
+    for (project, number, title, want) in rows {
+        assert_eq!(file_name(project, number, title), *want, "{project:?} {number:?} {title:?}");
     }
-    let long = file_name("1", &"x".repeat(500));
+    let long = file_name("demo", "1", &"x".repeat(500));
     assert_eq!(long.chars().count(), dxf::MAX_FILE_STEM + 4, "cut: {long}");
+}
+
+#[test]
+fn sheet_numbers_are_padded_to_one_width() {
+    let rows: &[(&[&str], &[&str])] = &[
+        (&["1", "2", "10"], &["01", "02", "10"]),
+        (&["1", "5"], &["01", "05"]),
+        (&["100", "105", "5a"], &["100", "105", "005a"]),
+        (&["A1", "3"], &["A1", "03"]),
+        (&[], &[]),
+    ];
+    for (numbers, want) in rows {
+        let numbers: Vec<String> = numbers.iter().map(|n| (*n).to_string()).collect();
+        assert_eq!(dxf::padded_numbers(&numbers), *want, "{numbers:?}");
+    }
 }
 
 #[test]

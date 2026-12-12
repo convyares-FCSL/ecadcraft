@@ -6,6 +6,8 @@
 //!   nothing.
 //! - Routes decide which connection points are on one net, nothing more. The physical wires run
 //!   between connection points and are kept apart from the routes that draw them.
+//! - A line with a free end carries no wire; the potential chosen for it is kept on the route until the wire
+//!   it becomes takes it.
 //! - A route has at least two points, every coordinate finite. An end on another route names a
 //!   route other than itself.
 //!
@@ -16,6 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConnectionPointId, PageId, RouteId};
+use crate::naming::text::Text;
+use crate::objects::wire::MAX_VALUE_CHARS;
 
 /// Most points of one route.
 pub const MAX_POINTS: usize = 4096;
@@ -30,6 +34,10 @@ pub struct Route {
     pub points: Vec<Pt>,
     /// What its first and its last point land on.
     pub ends: [RouteEnd; 2],
+    /// The potential chosen for the line while it has a free end and carries no wire yet (`24V`), as the person
+    /// chose it. The wire it becomes takes it, and it is cleared then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential: Option<Text<MAX_VALUE_CHARS>>,
 }
 
 /// What one end of a route lands on.
@@ -78,7 +86,7 @@ pub enum RouteError {
 impl Route {
     /// A route on `page` through `points`, with its ends.
     pub fn new(page: PageId, points: Vec<Pt>, ends: [RouteEnd; 2]) -> Self {
-        Route { page, points, ends }
+        Route { page, points, ends, potential: None }
     }
 
     /// Its first and its last point.

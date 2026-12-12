@@ -123,7 +123,7 @@ step of undo. A Checks row's **Show rating** fix selects the subject.
 ## Rating tables
 
 Settings ▸ Standards ▸ **Rating tables**: make a table, enter rows, **Apply rows**, then choose it in
-**Defaults ▸ Rating ▸ Rating table**. **Import CSV…** and **Export CSV** take a file path. The screen
+**Defaults ▸ Rating ▸ Rating table**. **Import CSV…** and **Export CSV** take a file chosen with **Choose…**. The screen
 reminds you: enter only values you are licensed to use.
 
 One row per line, comma-separated; a header line starting `kind,` is skipped and `#` starts a comment:

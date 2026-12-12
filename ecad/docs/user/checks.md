@@ -13,7 +13,7 @@ stored.
   when there are problems). Choose **This page** or **Project**. Each check is a card with what was
   found, where, its fix button when there is one, and an arrow that goes to it. On This page, the
   checks on other pages follow under **Elsewhere in the project**.
-- **A device's own checks**: the status line at the top of its Device tab.
+- **A device's own checks**: the status line at the top of its Device tab, and its cards at the end of the tab.
 - **Show:** at the foot of the Checks tab chooses which kinds are listed (**All kinds** or **Some
   kinds**).
 

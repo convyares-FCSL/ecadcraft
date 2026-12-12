@@ -130,10 +130,18 @@ fn route_net(doc: &Document, r: RouteId) -> Option<&ecad_model::NetData> {
     route_net_key(doc, r).and_then(|n| doc.connectivity().net(n))
 }
 
+/// The potential line `r` carries: its net's when it carries a wire, else the one chosen for it while it has a
+/// free end.
+pub fn line_potential(doc: &Document, r: RouteId) -> Option<String> {
+    match route_net(doc, r) {
+        Some(net) => ecad_model::connectivity::wiring::net_potential(doc, net).name,
+        None => doc.routes().get(&r).and_then(|x| x.potential.as_ref()).map(ToString::to_string),
+    }
+}
+
 /// Refuse joining route `r` with a new line of potential `potential`.
 fn merge_potential(doc: &Document, r: RouteId, potential: Option<&str>) -> Result<(), CmdError> {
-    let Some(net) = route_net(doc, r) else { return Ok(()) };
-    let theirs = ecad_model::connectivity::wiring::net_potential(doc, net).name;
+    let theirs = line_potential(doc, r);
     if let (Some(x), Some(y)) = (theirs.as_deref(), potential)
         && !x.eq_ignore_ascii_case(y)
     {
@@ -142,21 +150,21 @@ fn merge_potential(doc: &Document, r: RouteId, potential: Option<&str>) -> Resul
     Ok(())
 }
 
-/// Refuse joining routes `a` and `b` into one: their nets carry different
-/// potentials, or both have fixed numbers that differ.
+/// Refuse joining routes `a` and `b` into one: they carry different potentials (their nets', or the ones
+/// chosen for lines with a free end), or both have fixed numbers that differ.
 pub(crate) fn join_sense(doc: &Document, a: RouteId, b: RouteId) -> Result<(), CmdError> {
-    let (Some(ka), Some(kb)) = (route_net_key(doc, a), route_net_key(doc, b)) else { return Ok(()) };
-    let conn = doc.connectivity();
-    let (Some(x), Some(y)) = (conn.net(ka), conn.net(kb)) else { return Ok(()) };
-    if ka == kb {
+    let (ka, kb) = (route_net_key(doc, a), route_net_key(doc, b));
+    if ka.is_some() && ka == kb {
         return Ok(());
     }
-    let (px, py) = (ecad_model::connectivity::wiring::net_potential(doc, x).name, ecad_model::connectivity::wiring::net_potential(doc, y).name);
-    if let (Some(px), Some(py)) = (&px, &py)
-        && !px.eq_ignore_ascii_case(py)
+    if let (Some(px), Some(py)) = (line_potential(doc, a), line_potential(doc, b))
+        && !px.eq_ignore_ascii_case(&py)
     {
         return Err(CmdError::refused(format!("That wire carries {px} and this one {py}; joining them would short them. {JOIN_WAY_OUT}")));
     }
+    let (Some(ka), Some(kb)) = (ka, kb) else { return Ok(()) };
+    let conn = doc.connectivity();
+    let (Some(x), Some(y)) = (conn.net(ka), conn.net(kb)) else { return Ok(()) };
     if ecad_model::connectivity::wiring::net_fixed(x) && ecad_model::connectivity::wiring::net_fixed(y) {
         let (fx, fy) = (
             ecad_model::connectivity::wiring::net_number(doc, x).unwrap_or_default(),
@@ -387,6 +395,10 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
             if let Some(x) = s.ends.get_mut(end_index(*e1)) {
                 *x = far;
             }
+            // The line at end B goes into this one, with the potential chosen for it.
+            if s.potential.is_none() {
+                s.potential.clone_from(&o.potential);
+            }
             edits.retarget_tees(*r2, *r1);
             tail = remove_route_ops(doc, *r2);
             edits.forget(*r2);
@@ -452,6 +464,25 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
         w.potential = ecad_model::naming::text::Text::new(v).ok();
         ops.push(Op::CreateWire { id, wire: w });
         wire = Some(id);
+    }
+    // A line that makes no wire here keeps the tool's potential until the wire it becomes takes it (the rewrite
+    // pass hands it over); a line drawn on from a free end keeps the one it has.
+    if wire.is_none()
+        && let Some(v) = potential.and_then(|v| ecad_model::naming::text::Text::new(v).ok())
+    {
+        if created {
+            for op in &mut ops {
+                if let Op::AddRoute { id, route } = op
+                    && *id == holder
+                {
+                    route.potential = Some(v.clone());
+                }
+            }
+        } else if let Some(s) = edits.get(holder)
+            && s.potential.is_none()
+        {
+            s.potential = Some(v);
+        }
     }
     ops.extend(edits.ops());
     ops.extend(tail);

@@ -19,7 +19,9 @@ section folds to a one-line summary; click its title.
 
 Select a symbol of a device. The **Device** tab shows:
 
-- a status line with the device's own checks (`No checks on -K01` when there are none);
+- a one-line status of the device's own checks (`No checks on -K01`, or `1 error on -K01 (below)`): its cards
+  are at the end of the tab, under **Checks on -K01**, so a check added or cleared never moves a field; click the
+  status line to go to them;
 - **Identity**: Tag, Function, Location, Description, the symbol type and the symbol;
 - **Parts**: Maker, Part number, and the device's part lines read only (see
   [reports.md](reports.md));
