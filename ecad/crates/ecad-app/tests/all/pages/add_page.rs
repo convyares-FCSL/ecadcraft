@@ -107,4 +107,9 @@ fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
     assert_eq!(d.folders()[&folder].name.to_string(), "Reports");
     assert_eq!(ecad_electrical::pages::page_types::start_of(&d, folder).as_deref(), Some("200"));
     assert_eq!(number, "200", "the folder's first page takes its start");
+    // The folder and its page are one step: one undo removes both.
+    ok(&mut h, "u");
+    let d = doc(&mut h);
+    assert!(!d.folders().contains_key(&folder), "the folder is gone");
+    assert!(kinds(&mut h, GenKind::PlcRack).is_empty(), "and its page");
 }

@@ -246,7 +246,7 @@ impl Command for Place {
                     let after = enclosure.and_then(|e| ecad_electrical::panel::page_of(doc, e));
                     let kind = page_rules::NewPageKind::default();
                     let (ty, _) = page_rules::new_page_type(doc, &kind, after, Some("plain"))?;
-                    let (id, _, mut add) = crate::pages::commands::sheets::new_page_ops_at(p, title.clone(), None, None, after)?;
+                    let (id, _, mut add) = crate::pages::commands::sheets::new_page_ops_at(p, title.clone(), None, None, after, &[])?;
                     page_rules::stamp_new_page(&mut add, &kind, ty.as_ref());
                     (id, add)
                 }

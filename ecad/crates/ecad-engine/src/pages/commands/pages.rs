@@ -62,6 +62,21 @@ pub struct NewpageParams {
     /// location with no enclosure gets one of the standard's sizes in the same transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// A new top-level folder for the page, made in the same transaction (one undo removes both); not with
+    /// `folder` or `after`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_folder: Option<NewFolder>,
+}
+
+/// The new folder `newpage {new_folder}` makes for its page, in the same transaction.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NewFolder {
+    /// The folder's name: 1 to 100 characters.
+    pub name: String,
+    /// Its start number: 1 to 6 digits ("100"); absent or blank for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
 }
 
 /// The page `newpage` made and opened.
@@ -99,7 +114,21 @@ impl Command for Newpage {
         let (page, number) = in_project(s, |p, pg, _| {
             let (page_type, type_title) = rules::new_page_type(p.ledger.document(), &kind, params.after, params.ty.as_deref())?;
             let title = params.title.or(type_title).unwrap_or_else(|| default_title.to_string());
-            let (id, number, mut ops) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after)?;
+            // A new folder for it: added first, in the same transaction.
+            let (folder, before) = match &params.new_folder {
+                Some(_) if params.folder.is_some() || params.after.is_some() => {
+                    return Err(CmdError::input("`new_folder` makes the page's folder; leave out `folder` and `after`"));
+                }
+                Some(f) => {
+                    let (id, op) =
+                        ecad_electrical::pages::commands::page_types::plan_new_folder(p.ledger.document(), &mut p.ids, &f.name, f.start.as_deref())?;
+                    (Some(id), vec![op])
+                }
+                None => (params.folder, Vec::new()),
+            };
+            let (id, number, add) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, folder, params.after, &before)?;
+            let mut ops = before;
+            ops.extend(add);
             rules::stamp_new_page(&mut ops, &kind, page_type.as_ref());
             p.apply_edit(pg, Newpage::ID, "New page", ops)?;
             p.pages.entry(id).or_default();
@@ -122,7 +151,8 @@ fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<
             panel_rules::PanelPage::New { mut ops, kind, page_type, title, scale } => {
                 let title = params.title.unwrap_or(title);
                 let echo = format!("({title}, 1:{})", scale.trim_start_matches("1:"));
-                let (id, number, mut add) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after)?;
+                let (id, number, mut add) =
+                    crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after, &[])?;
                 panel_rules::stamp_panel_page(&mut add, kind, &page_type);
                 ops.extend(add);
                 p.apply_edit(pg, Newpage::ID, "New page", ops)?;
