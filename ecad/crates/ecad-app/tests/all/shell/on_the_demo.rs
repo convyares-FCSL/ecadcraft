@@ -208,15 +208,15 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     // The Cables models are built on the background pool the first time: wait for them, up to 30 s.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while std::time::Instant::now() < until {
-        if h.query_by_label("ecad.project.detail.cable.tag").is_some() {
+        if h.query_by_id("ecad.project.detail.cable.tag").is_some() {
             break;
         }
         h.run_steps(2);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let shown = h.state().props.lock().map(|s| s.view.sections.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).unwrap_or_default();
-    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
-    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some(), "its Cores box");
+    assert!(h.query_by_id("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
+    assert!(h.query_by_id("ecad.project.detail.cable.cores").is_some(), "its Cores box");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
