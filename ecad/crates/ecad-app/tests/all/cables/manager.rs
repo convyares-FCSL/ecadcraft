@@ -135,8 +135,8 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.key_press(Key::Enter);
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"));
-    // A bad value is refused: nothing written, the words shown. (Cores follow the cable type: no box.)
-    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_none());
+    // The Cores box is in Identity (typed here, else the type's). A bad value is refused: nothing written, the words shown.
+    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some());
     let n = h.get_by_label("ecad.project.detail.cable.length");
     n.focus();
     h.run_steps(1);

@@ -202,7 +202,6 @@
   "checks.panel.split_jumper_bar": "Diviser la barrette de pontage",
   "checks.panel.tab_count": "{tab} ({count})",
   "checks.panel.take_out_of_rack": "Retirer du rack",
-  "checks.panel.tick_not_used": "Cocher Non utilisé",
   "checks.panel.use_for_all": "Utiliser pour tous",
   "checks.panel.use_it": "L'utiliser",
   "cmd.agentaccess": "Accès agent",

@@ -214,7 +214,7 @@ pub enum Action {
     /// A rating row's fix (Show rating, Use a size, Use Datasheet, Clear Protected by,
     /// Choose a table, Show the rated wires).
     RatingFix(ecad_electrical::checks::Fix),
-    /// An open core's button `0` (Tick Not used) or `1` (Go to the open end).
+    /// An open core's button `0` (Mark spare) or `1` (Go to the open end).
     CoreFix(ecad_electrical::checks::Fix, usize),
     /// A cable manager row's button `k` (Assign in the drawing… / Remove, Use the drawing /
     /// Go to, Set gland, Show).

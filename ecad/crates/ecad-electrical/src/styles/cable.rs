@@ -305,7 +305,7 @@ pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
     scheme_colours(scheme, labels.len(), offer_has_earth(&text)).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
 }
 
-/// The `setprop` key word ticking core `<label>` as **Not used**:
+/// The `setprop` key word ticking core `<label>` as **Spare**:
 /// `unused.<label>` = `yes`. Nothing is stored under it: it sets the core's
 /// [`ecad_model::Purpose`]. An in-use core that is not connected at both ends is
 /// an open end (an error).
@@ -313,12 +313,12 @@ pub(crate) const UNUSED_PREFIX: &str = "unused.";
 /// The longest core label read in an `unused.` key.
 pub const MAX_LABEL_CHARS: usize = ecad_model::MAX_CORE_LABEL;
 
-/// The `setprop` key ticking core `label` as not used.
+/// The `setprop` key ticking core `label` as spare.
 pub fn unused_key(label: &str) -> String {
     format!("{UNUSED_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
 }
 
-/// Whether core `label` of cable `k` is ticked **Not used**: a stored core of that label is
+/// Whether core `label` of cable `k` is ticked **Spare**: a stored core of that label is
 /// [`ecad_model::Purpose::Spare`].
 pub fn is_unused(doc: &Document, k: CableId, label: &str) -> bool {
     doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.is_spare() && m.label_str() == Some(label)))
@@ -352,11 +352,11 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
     let label = key.strip_prefix(UNUSED_PREFIX).unwrap_or_default();
     let tick = match value.map(str::trim) {
         None | Some("") => false,
-        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Not used is yes or no (or null to clear it)."))?,
+        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Spare is yes or no (or null to clear it)."))?,
     };
     let Ok(text) = CoreLabel::new(label).map_err(|_| ()).and_then(|t| if t.as_str() == label { Ok(t) } else { Err(()) }) else {
         return Err(CmdError::refused(format!(
-            "Not used names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
+            "Spare names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
         )));
     };
     let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
@@ -394,7 +394,7 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
 }
 
 /// A stored core on no line (neither a wire nor a loose line) and in use (not
-/// ticked Not used). (A wire always runs between two connection points, so a core with a wire is
+/// marked spare). (A wire always runs between two connection points, so a core with a wire is
 /// never open at an end.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenCore {
@@ -402,9 +402,9 @@ pub struct OpenCore {
 }
 
 impl OpenCore {
-    /// The check's message: `Core 3 is open at an end: connect it, or tick Not used.`
+    /// The check's message: `Core 3 is open at an end: connect it, or mark it spare.`
     pub fn message(&self) -> String {
-        format!("Core {} is open at an end: connect it, or tick Not used.", self.label)
+        format!("Core {} is open at an end: connect it, or mark it spare.", self.label)
     }
 }
 

@@ -38,7 +38,7 @@ pub(crate) static RULES: &[PropRule] = &[
     },
     PropRule { what: "wire display choices and registry values", claims: |_, o, _| is_wire(o), build: Build::Value(wire_display) },
     PropRule {
-        what: "cable values, cores and Not used",
+        what: "cable values, cores and Spare",
         claims: |_, o, k| matches!(o, ObjectRef::Cable(_)) && k != TAG_KEY,
         build: Build::Record(cable_value),
     },

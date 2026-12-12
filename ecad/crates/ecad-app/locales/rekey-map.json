@@ -1921,7 +1921,6 @@
   "This project is read-only here.": "wires.rating.this_project_is_read_only_here",
   "This switches to {into} (saving \"{shown}\" first) and merges into it.": "commands.run.this_switches_to_into_saving_shown",
   "Thumb": "publish.thumb",
-  "Tick Not used": "checks.panel.tick_not_used",
   "Title": "settings.project.title",
   "Title block": "inspector.page.title_block",
   "Title block caption": "settings.text_styles.title_block_caption",

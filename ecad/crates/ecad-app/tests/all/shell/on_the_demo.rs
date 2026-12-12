@@ -83,7 +83,7 @@ fn refusal(h: &H) -> String {
 
 /// -W01's type is one thing: the demo's project cable type "H07RN-F 4G1.5", shown in the Cables table's Cable type
 /// column and in Properties, and its cores are the type's; Mark spare follows it (Remove is greyed on its core).
-/// Typing a name that is no cable type in that cell is refused, and leaves the type as it was.
+/// Typing a name that is no cable type in that cell makes that type, its cores read from the name, and picks it.
 #[test]
 fn the_demo_cable_has_one_cable_type() {
     let (mut h, dir, _) = demo("s2");
@@ -96,12 +96,15 @@ fn the_demo_cable_has_one_cable_type() {
     assert!(shown.iter().any(|t| t == "H07RN-F 4G1.5"), "the Cable type column shows it: {shown:?}");
     core_row(&mut h, "2");
     assert!(!ribbon_greyed(&h, "Mark spare") && ribbon_greyed(&h, "Remove"), "a typed cable's core is marked spare");
-    // A name that is no cable type: refused, the type unchanged.
+    // A name that is no cable type makes one, its cores read from the name, and picks it: one step.
     let n = head(&mut h);
-    let e = h.state_mut().submit_command(&format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"4G1.5"}}}}"#, w01.hex()));
-    assert!(e.is_some(), "a name that is no cable type is refused");
-    assert_eq!(head(&mut h), n);
-    assert_eq!(doc(&mut h).cables()[&w01].cable_type, Some(ty));
+    ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"YSLY-JZ 7G1.5"}}}}"#, w01.hex()));
+    assert_eq!(head(&mut h), n + 1, "one step");
+    let d = doc(&mut h);
+    let made = d.cables()[&w01].cable_type.clone().expect("the new type is picked");
+    assert_ne!(Some(made.clone()), Some(ty));
+    assert_eq!(ecad_model::registry::styles::name(&d, &ecad_electrical::styles::cable::CATALOGUE, &made), "YSLY-JZ 7G1.5");
+    assert_eq!(ecad_electrical::styles::cable::type_offer(&d, &made).map(|o| o.to_string()).as_deref(), Some("7G1.5"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -151,6 +154,60 @@ fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
     assert_eq!(cab.cores.iter().filter(|c| c.colours.is_some() && c.colours == gnye).count(), 1, "one earth core");
     let size = ecad_model::objects::wire::WireSize::parse("1.5");
     assert!(cab.cores.iter().all(|c| ecad_electrical::styles::cable::core_size(&d, cab, c) == size), "each 1.5 mm²");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// -W01's slash clicked in Draw: the panel is the one Wiring ▸ Cables shows (its Tag box and its Cores box), and the
+/// slash carries the cable's tag with its type under it.
+#[test]
+fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
+    use ecad_electrical::cables::layout::{Role, Shape};
+    let (mut h, dir, _) = demo("e1d");
+    let d = doc(&mut h);
+    let k = d.cables_tagged("-W01")[0];
+    let page = d.page_order()[1];
+    let parts = ecad_electrical::cables::layout::cable_on_page(
+        &d,
+        page,
+        k,
+        false,
+        1e-6,
+        &ecad_engine::cables::draw::font_width,
+        &ecad_engine::styles::draw::LOOK,
+    )
+    .parts;
+    let tags: Vec<String> = parts
+        .iter()
+        .filter(|p| p.role == Role::TagAtSlash)
+        .filter_map(|p| match &p.shape {
+            Shape::Text { value, .. } => Some(value.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tags, ["-W01", "H07RN-F 4G1.5"], "the tag, its type under it");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.run_steps(4);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(6);
+    let _ = h.state_mut().zoom_to_drawing();
+    h.run_steps(4);
+    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(130.0, 85.0));
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.run_steps(10);
+    // The Cables models are built on the background pool the first time: wait for them, up to 30 s.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < until {
+        if h.query_by_label("ecad.project.detail.cable.tag").is_some() {
+            break;
+        }
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box");
+    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some(), "its Cores box");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -200,12 +200,43 @@ fn checked(
         CableField::Cores => crate::cables::cores::parse_core_offer(&t)
             .map(|o| Some(crate::cables::cores::offer_record(&o)))
             .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
-        CableField::CableType => styles::find(doc, &styles::cable::CATALOGUE, &t).map(|id| Some(id.text())).map_err(|_| bad(BadReason::UnknownEntry)),
+        CableField::CableType => match styles::find(doc, &styles::cable::CATALOGUE, &t) {
+            Ok(id) => Ok(Some(id.text())),
+            // A name that is no cable type makes one, its cores and size read from the name.
+            Err(_) => new_cable_type(doc, ids, &t, ops).map(|id| Some(id.text())).map_err(|_| bad(BadReason::UnknownEntry)),
+        },
         CableField::EndLocation(_) => pending.store(doc, ids, Aspect::Location, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndFunction(_) => pending.store(doc, ids, Aspect::Function, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
     }
 }
 
+/// `doc` with the styles `ops` make, when they make any (a cable type typed by name): what follows in the same
+/// edit reads them.
+fn with_new_styles(doc: &Document, ops: &[Op]) -> Option<Document> {
+    let styles: Vec<&Op> = ops.iter().filter(|o| matches!(o, Op::SetStyle { .. })).collect();
+    if styles.is_empty() {
+        return None;
+    }
+    let mut d = doc.clone();
+    for o in styles {
+        o.apply(&mut d).ok()?;
+    }
+    Some(d)
+}
+/// The ops making a project cable type called `name` (`H07RN-F 4G1.5`), with the cores and size its name
+/// writes (`4G1.5`), pushed on `ops`; its reference.
+///
+/// # Errors
+/// A name a style cannot take.
+fn new_cable_type(doc: &Document, ids: &mut IdAllocator, name: &str, ops: &mut Vec<Op>) -> Result<StyleRef, CmdError> {
+    use crate::styles::commands::styles::{FieldInput, StyleEdit, plan_style};
+    let fields = crate::cables::cores::type_offer(name)
+        .map(|o| vec![(cable::TYPE_CORES.to_string(), FieldInput::Value(crate::cables::cores::offer_record(&o)))])
+        .unwrap_or_default();
+    let plan = plan_style(doc, ids, &cable::CATALOGUE, StyleEdit { new: true, name: Some(name.to_string()), fields, ..StyleEdit::default() })?;
+    ops.extend(plan.ops);
+    Ok(plan.id)
+}
 /// The cable `text` names: an ID or a tag.
 ///
 /// # Errors
@@ -329,6 +360,9 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
             props.insert(field.key().to_string(), t);
         }
     }
+    // A cable type made here is read from a copy holding it.
+    let scratch = with_new_styles(doc, &ops);
+    let doc = scratch.as_ref().unwrap_or(doc);
     // A cable type fills `type` when none was given.
     if !props.contains_key(CableField::Type.key())
         && let Some(id) = props.get(CableField::CableType.key()).and_then(|v| StyleRef::parse(v))
@@ -412,6 +446,9 @@ pub(crate) fn edit_ops(
         };
         changed.push(field);
     }
+    // A cable type made here is read from a copy holding it.
+    let scratch = with_new_styles(doc, &ops);
+    let doc = scratch.as_ref().unwrap_or(doc);
     // Choosing a cable type sets `type` from its notation when `type` was empty or
     // came from the old type (and `type` was not given here).
     if set.cable_type.is_some() && set.kind.is_none() {
@@ -576,7 +613,7 @@ pub fn offer_without(doc: &Document, k: CableId, label: &str) -> Result<CoreOffe
 }
 
 /// Whether core `label` of cable `k` may be marked spare (the cable keeps its type and its cores; the core is set
-/// aside, as **Not used** ticks it).
+/// aside, as **Spare** marks it).
 ///
 /// # Errors
 /// [`CoreKept::Earth`] for the green/yellow earth (PE) core, [`CoreKept::Wired`] for a core that carries a wire,

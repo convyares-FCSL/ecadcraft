@@ -247,13 +247,13 @@ pub(crate) const CABINET: ColumnId = ColumnId(2);
 pub const WIRE: ColumnId = ColumnId(3);
 pub const FIELD: ColumnId = ColumnId(4);
 pub const STATUS: ColumnId = ColumnId(5);
-/// The core size, the wire beyond the field end, and the Not used tick.
+/// The core size, the wire beyond the field end, and the Spare tick.
 pub const SIZE: ColumnId = ColumnId(6);
 pub(crate) const FIELD_WIRE: ColumnId = ColumnId(7);
 pub(crate) const UNUSED: ColumnId = ColumnId(8);
 /// The group a core belongs to: its pair or triple in a grouped offer (`4x2x0.25`).
 pub(crate) const GROUP: ColumnId = ColumnId(9);
-/// The Not used tick: a plain toggle in the core table (the column's header names it), the
+/// The Spare tick: a plain toggle in the core table (the column's header names it), the
 /// shared `Cell::Toggle`; its accessible name.
 pub const NOT_USED_TOGGLE: &str = "Toggle";
 
@@ -263,7 +263,7 @@ pub struct CoresSource {
     cols: Vec<Column>,
     pub rows: ReportRows,
     /// The selected cable's cable type colours, in core order; its core size; per
-    /// row, the wire beyond the field end; the cores ticked Not used.
+    /// row, the wire beyond the field end; the cores marked Spare.
     pub colours: Vec<String>,
     pub size: String,
     /// Per core label: the core's size (its own, else its offer's, else its cable type's) and its group.
@@ -320,7 +320,7 @@ impl CoresSource {
         self.states.get(k).copied()
     }
 
-    /// Whether row `k`'s core is ticked Not used.
+    /// Whether row `k`'s core is marked Spare.
     pub fn is_unused(&self, k: usize) -> bool {
         self.unused.contains(&self.rows.text(k, CoreColumn::Core.header()))
     }
@@ -348,7 +348,7 @@ impl Default for CoresSource {
                 Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(280.0)),
                 Column::read(FIELD_WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(STATUS.0, tr!("cables.list.status"), Width::Initial(150.0)),
-                Column::read(UNUSED.0, tr!("cables.list.not_used"), Width::Remainder),
+                Column::read(UNUSED.0, tr!("cables.list.spare"), Width::Remainder),
             ],
             rows: ReportRows::default(),
             colours: Vec::new(),
@@ -401,7 +401,7 @@ impl ReportColumns for CoresSource {
                 let w = self.end_wires(k).1;
                 if w.is_empty() { Cell::Empty } else { Cell::Text(w) }
             }
-            (STATUS, _) if self.is_unused(k) => Cell::read(tr!("cables.list.not_used_2")),
+            (STATUS, _) if self.is_unused(k) => Cell::read(tr!("cables.list.spare_lower")),
             // An unwired core is "not assigned": read on a cable not
             // drawn, an error on a drawn one.
             (STATUS, Some(CoreState::Spare)) if !self.drawn => Cell::read(tr!("cables.list.not_assigned")),
@@ -650,7 +650,7 @@ impl CablesView {
         c.unused = selected
             .and_then(|k| doc.cables().get(&k))
             .map(|x| {
-                // Not used is the stored core's purpose.
+                // Spare is the stored core's purpose.
                 x.cores.iter().filter(|m| m.is_spare()).filter_map(|m| m.label_str().map(str::to_string)).collect()
             })
             .unwrap_or_default();
@@ -761,8 +761,8 @@ impl CablesView {
         self.cores_focus.then(|| self.cores.rows.text(k, CoreColumn::Core.header()))
     }
 
-    /// The selected cable's core table. Returns a Not used tick asked for: the core's label and
-    /// whether it is now not used.
+    /// The selected cable's core table. Returns a Spare tick asked for: the core's label and
+    /// whether it is now spare.
     pub fn show_cores(&mut self, ui: &mut eframe::egui::Ui) -> Option<(String, bool)> {
         let mut tick = None;
         for e in self.core_table.show(ui, &self.cores) {
@@ -974,7 +974,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         }
     }
     v.stack.drag_line(ui);
-    // A core is open unless ticked Not used; the tick is one `setprop`.
+    // A core is open unless marked Spare; the tick is one `setprop`.
     if let (Some((label, on)), Some(cable)) = (tick, cable) {
         let key = ecad_electrical::styles::cable::unused_key(&label);
         let value = if on { serde_json::json!("yes") } else { serde_json::Value::Null };
@@ -1023,4 +1023,27 @@ fn beyond(doc: &ecad_model::Document, k: CableId, at: &str) -> String {
         }
     }
     String::new()
+}
+
+impl crate::shell::app::App {
+    /// The Cables view's row of the one cable selected on a page, picked there and kept up to date, so Draw shows
+    /// the panel Wiring ▸ Cables shows for it; `None` unless the selection is that one cable.
+    pub(crate) fn draw_cable_row(&mut self) -> Option<usize> {
+        use ecad_electrical::properties::{SectionKind, Target};
+        let k = {
+            let sh = self.props.lock().ok()?;
+            let targets: Vec<Option<Target>> = sh.view.sections.iter().map(|s| s.target.clone()).collect();
+            let first = sh.view.sections.first().filter(|s| s.kind == SectionKind::Cable)?;
+            let Some(Target::Cable(k)) = first.target.clone() else { return None };
+            targets.iter().all(|t| *t == Some(Target::Cable(k))).then_some(k)?
+        };
+        self.open_reports();
+        let r = self.dialogs.reports.as_mut()?;
+        r.cables_shown = true;
+        let row = r.cables.ids.iter().position(|c| *c == k)?;
+        if r.cables.selected() != Some(row) {
+            r.cables.table.selection.set([row]);
+        }
+        Some(row)
+    }
 }

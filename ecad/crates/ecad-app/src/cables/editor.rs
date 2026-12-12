@@ -134,6 +134,8 @@ pub struct Editor {
     pub refused: Option<(String, Vec<(PageId, String)>)>,
     /// Put focus in the Tag box (after Add cable).
     pub focus_tag: bool,
+    /// The name being typed for a new cable type (after **New type…**).
+    pub new_type: Option<String>,
 }
 
 impl Editor {
@@ -254,19 +256,46 @@ pub fn show(
     // Identity: its tag, the cable type it is (which gives its cores), how long, how it is shielded.
     panel::section_header(ui, true, tr!("cables.editor.identity"), tr!("cables.editor.set_here"));
     entry(ui, ed, CableField::Tag, tr!("cables.editor.tag"), "ecad.project.detail.cable.tag", writable, &mut out);
-    let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
+    // None, the project's cable types, then New type… (a name box below makes and picks it).
+    let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string())
+        .chain(ed.copy.types.iter().map(|(_, n)| n.clone()))
+        .chain(std::iter::once(tr!("cables.editor.new_type").to_string()))
+        .collect();
+    let new_item = names.len() - 1;
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut ti = ed.copy.type_index;
+    let mut ti = if ed.new_type.is_some() { new_item } else { ed.copy.type_index };
     control::row(ui, tr!("cables.editor.cable_type"), |ui| {
         Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
     });
-    // No cable type in the project yet: say where one is made.
+    // No cable type in the project yet: say where they are kept.
     if ed.copy.types.is_empty() && control::link(ui, tr!("cables.editor.make_a_cable_type")).clicked() {
         out.push(Ask::CableTypes);
     }
-    if ti != ed.copy.type_index {
-        out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
+    if ti == new_item {
+        let buf = ed.new_type.get_or_insert_with(String::new);
+        let mut done = None;
+        control::row(ui, tr!("cables.editor.new_type_name"), |ui| {
+            let r = TextEntry::new(buf, "ecad.project.detail.cable.new_type").hint("H07RN-F 4G1.5").show(ui);
+            if r.lost_focus() {
+                done = Some(!crate::shell::keys::escape_pressed(ui.ctx()) && !buf.trim().is_empty());
+            }
+        });
+        match done {
+            Some(true) => {
+                let name = ed.new_type.take().unwrap_or_default();
+                out.push(Ask::edit(CableField::CableType, CablenewParams::one(CableField::CableType, name.trim())));
+            }
+            Some(false) => ed.new_type = None,
+            None => {}
+        }
+    } else {
+        ed.new_type = None;
+        if ti != ed.copy.type_index {
+            out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
+        }
     }
+    // Its cores as typed (`7G1.5`, `4x2x0.25`, `BN, BK`), else its type's, shown with where they come from.
+    entry(ui, ed, CableField::Cores, tr!("cables.editor.cores"), "ecad.project.detail.cable.cores", writable, &mut out);
     entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
     // A selector, not a row of four choices: it fits the panel at any width.
     let mut sh = ed.copy.shield;
@@ -279,11 +308,6 @@ pub fn show(
     {
         out.push(Ask::edit(CableField::Shield, CablenewParams { shield: Some(Some(*w)), ..CablenewParams::default() }));
     }
-    // What its tag shows on the sheet is not kept yet.
-    control::row(ui, tr!("cables.editor.show_on_sheet"), |ui| {
-        let mut off = false;
-        control::switch_row(ui, &mut off, tr!("cables.editor.tag_and_type"), false).on_disabled_hover_text(tr!("cables.editor.show_on_sheet_later"))
-    });
     rule(ui);
     // Parts (BOM) and Rating, the panel's own sections.
     middle(ui);
