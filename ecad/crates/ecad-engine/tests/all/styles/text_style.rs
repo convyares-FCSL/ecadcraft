@@ -1343,13 +1343,13 @@ fn move_text_tool_and_tag_derived_sentence() {
         f.h.s.input(Input::Cancel).unwrap();
     }
     assert_eq!(row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag")["moved"], json!(false));
-    // CADCraft's MOVE on the tag entity: refused with the new sentence.
+    // CADCraft's MOVE on the tag entity drags it: dropped away from every anchor, it stays where it was dropped.
     let tag_handle = f.h.pv(|p, pg| {
         let d = pg.drawing_of(p, f.page).unwrap();
         d.model.iter().find(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-K01")).map(|e| e.handle.hex())
     });
-    let e = f.h.run("move", json!({"handles": [tag_handle.unwrap()], "delta": [5, 0]})).unwrap_err();
-    assert!(e.contains("The tag text is derived: change the tag with Device Properties, or move it with Move Text."), "{e}");
+    f.h.run("move", json!({"handles": [tag_handle.unwrap()], "delta": [25, 0]})).unwrap();
+    assert_eq!(row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag")["moved"], json!(true));
     f.h.check();
 }
 

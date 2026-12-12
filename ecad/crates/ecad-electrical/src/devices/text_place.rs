@@ -428,18 +428,22 @@ fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_mode
     out
 }
 
-/// The anchors where text `kind` of symbol `rep` (its tag block, or the label of its point keyed `key`) could go
-/// without its box overlapping a wire segment or another shown text on its page (a tag, a label, a wire label): the anchors `textplace` stores (in
-/// the symbol's own frame), in compass order. Empty when the symbol, or that text of it, is not on a page.
-///
-/// # Example
-/// The overlap check offers "move tag to `ne`" from the first of them.
-pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, m: &dyn Look) -> Vec<Compass8> {
+/// A symbol's text as it moves: the box each anchor gives it, the box it has now, and what it must not cover.
+struct Moving {
+    anchors: Vec<(Compass8, TextBox)>,
+    now: TextBox,
+    others: Vec<TextBox>,
+    wires: Vec<(ecad_model::Pt, ecad_model::Pt)>,
+}
+
+/// Text `kind` of symbol `rep` (its tag block, or the label of its point keyed `key`) as it moves; `None` when the
+/// symbol, or that text of it, is not on a page.
+fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, m: &dyn Look) -> Option<Moving> {
     use crate::devices::texts::{PageText, TextOf};
     use ecad_model::Word;
-    let Some(r) = doc.representations().get(&rep) else { return Vec::new() };
-    let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };
-    let Some((lo, hi)) = crate::devices::texts::placed_box(def, &pl) else { return Vec::new() };
+    let r = doc.representations().get(&rep)?;
+    let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
+    let (lo, hi) = crate::devices::texts::placed_box(def, &pl)?;
     let all = crate::devices::texts::all_texts_measured(doc, r.page, None, m);
     let measure = |t: &PageText| {
         let d = &t.text;
@@ -458,9 +462,12 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
             }
     };
     let mine: Vec<&PageText> = all.iter().filter(|t| moving(t)).collect();
-    let Some(first) = mine.first() else { return Vec::new() };
+    let first = mine.first()?;
     let shown: Vec<TextBox> = mine.iter().filter(|t| t.shown).map(|t| measure(t)).collect();
     let boxes = if shown.is_empty() { vec![measure(first)] } else { shown };
+    let now = boxes.iter().skip(1).fold(*boxes.first()?, |a, b| {
+        (ecad_model::Pt::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)), ecad_model::Pt::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y)))
+    });
     let (w, h) = boxes.iter().fold((0.0_f64, 0.0_f64), |(w, h), b| (w.max(b.1.x - b.0.x), h + (b.1.y - b.0.y)));
     // What it is placed beside, and how far away.
     let (around, gap) = match first.text.of {
@@ -479,15 +486,55 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
         crate::wires::labels::labels_measured(doc, r.page, &std::collections::BTreeSet::new(), m, &draws).iter().map(crate::wires::labels::label_box),
     );
     let wires = wire_segments(doc, r.page);
-    Compass8::ALL
+    let anchors = Compass8::ALL
         .iter()
         .copied()
-        .filter(|c| {
-            let Some((at, ha, va)) = placed(Place::Anchor(*c), &pl, around.0, around.1, gap) else { return false };
+        .filter_map(|c| {
+            let (at, ha, va) = placed(Place::Anchor(c), &pl, around.0, around.1, gap)?;
             let b = block_rect(at, w, h, ha, va);
-            finite_box(&b) && !others.iter().any(|o| overlap_area(&b, o) > 0.0) && !wires.iter().any(|(p, q)| segment_crosses(*p, *q, b.0, b.1))
+            finite_box(&b).then_some((c, b))
         })
+        .collect();
+    Some(Moving { anchors, now, others, wires })
+}
+
+/// The anchors where text `kind` of symbol `rep` (its tag block, or the label of its point keyed `key`) could go
+/// without its box overlapping a wire segment or another shown text on its page (a tag, a label, a wire label): the
+/// anchors `textplace` stores (in the symbol's own frame), in compass order. Empty when the symbol, or that text of
+/// it, is not on a page.
+///
+/// # Example
+/// The overlap check offers "move tag to `ne`" from the first of them.
+pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, m: &dyn Look) -> Vec<Compass8> {
+    let Some(mv) = moving_text(doc, rep, kind, key, m) else { return Vec::new() };
+    mv.anchors
+        .iter()
+        .filter(|(_, b)| !mv.others.iter().any(|o| overlap_area(b, o) > 0.0) && !mv.wires.iter().any(|(p, q)| segment_crosses(*p, *q, b.0, b.1)))
+        .map(|(c, _)| *c)
         .collect()
+}
+
+/// How close, in millimetres, a dragged text's centre must come to an anchor's place to snap to it.
+pub const SNAP_MM: f64 = 3.0;
+
+/// The anchor a text dragged by `by` snaps to: the one whose place is nearest the text's new centre, when that is
+/// within [`SNAP_MM`]; `None` leaves it where it was dropped.
+pub fn snap_anchor(
+    doc: &Document, rep: RepresentationId, kind: TextKind, key: Option<&ecad_model::PointKey>, by: ecad_model::Pt, m: &dyn Look,
+) -> Option<Compass8> {
+    let mv = moving_text(doc, rep, kind, key, m)?;
+    let centre = |b: &TextBox| ecad_model::Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0);
+    let c = centre(&mv.now);
+    let to = ecad_model::Pt::new(c.x + by.x, c.y + by.y);
+    mv.anchors
+        .iter()
+        .map(|(a, b)| {
+            let q = centre(b);
+            (*a, (q.x - to.x).hypot(q.y - to.y))
+        })
+        .filter(|(_, d)| d.is_finite() && *d <= SNAP_MM)
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(a, _)| a)
 }
 
 // ---------------------------------------------------------------- Runs

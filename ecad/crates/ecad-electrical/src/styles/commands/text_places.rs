@@ -284,6 +284,32 @@ impl Generic for Textplace {
     }
 }
 
+/// What dragging text `of` of symbol `rep` by `by` (page millimetres) records: the text snaps to an anchor when
+/// dropped near one ([`crate::devices::text_place::snap_anchor`]), else stays where it was dropped with its
+/// justification. `None` when nothing changes.
+///
+/// # Errors
+/// As `textplace`: not a device's symbol, a point without a key, or a point with no place in the symbol's frame.
+pub fn dragged(doc: &Document, rep: RepresentationId, of: TextOf, by: ecad_model::Pt, look: &dyn Look) -> Result<Option<(Op, String)>, CmdError> {
+    let (kind, point) = match of {
+        TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
+        _ => (PlacedText::Tag, None),
+    };
+    let t = target(doc, rep, kind, point)?;
+    let text_kind = if t.key.is_some() { ecad_model::look::TextKind::PointLabel } else { ecad_model::look::TextKind::Tag };
+    let now = drawn(doc, rep, &t, look);
+    let current = now.as_ref().map(|x| Justify::of(x.text.halign, x.text.valign));
+    let place = match crate::devices::text_place::snap_anchor(doc, rep, text_kind, t.key.as_ref(), by, look) {
+        Some(c) => AskedPlace::Anchor(c),
+        None => {
+            let at = now.map(|x| x.text.at).ok_or(CmdError::refused(BAD_POINT))?;
+            AskedPlace::At(ecad_model::Pt::new(at.x + by.x, at.y + by.y), current)
+        }
+    };
+    let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None }, current)?;
+    Ok(plan.op.map(|op| (op, plan.label)))
+}
+
 /// The text `t` names as the page has it now.
 fn drawn(doc: &Document, rep: RepresentationId, t: &Target, look: &dyn Look) -> Option<PageText> {
     let page = doc.representations().get(&rep)?.page;

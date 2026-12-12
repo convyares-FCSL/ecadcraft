@@ -185,6 +185,12 @@ impl crate::shell::app::App {
                 vals.push(Value::Null);
                 (names, vals)
             }
+            Choices::Anchors => {
+                let anchors = <ecad_model::Compass8 as ecad_model::Word>::ALL;
+                let names = anchors.iter().map(|c| ecad_model::Word::word(*c).to_ascii_uppercase()).collect();
+                let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
+                (names, vals)
+            }
         }
     }
 
@@ -294,6 +300,30 @@ impl crate::shell::app::App {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
                 (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::refused)
+            }
+            Params::Choose(Choices::Anchors) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let h = *t.handles.first().ok_or_else(need).map_err(AppError::refused)?;
+                let anchor = choice
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .and_then(<ecad_model::Compass8 as ecad_model::Word>::parse)
+                    .ok_or_else(need)
+                    .map_err(AppError::refused)?;
+                let p = self.project.clone().ok_or_else(need).map_err(AppError::refused)?;
+                let text = p
+                    .read(&mut self.cad.session, |p, _| p.active_page().and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)))
+                    .ok()
+                    .flatten()
+                    .ok_or_else(need)
+                    .map_err(AppError::refused)?;
+                let params = ecad_electrical::styles::commands::text_places::TextplaceParams {
+                    anchor: Some(anchor),
+                    ..ecad_electrical::styles::commands::text_places::TextplaceParams::of(text.0, text.1)
+                };
+                self.call::<ecad_electrical::styles::commands::text_places::Textplace>(params)
+                    .map(|_| ())
+                    .map_err(|e| AppError::refused(e.to_string()))
             }
             Params::App(app) => self.app_action(a, app, target),
         };

@@ -3,6 +3,13 @@
     "cmd.textplace": "Place Text",
     "publish.text_weight": "Text weight",
     "publish.semibold": "SemiBold",
-    "publish.regular": "Regular"
+    "publish.regular": "Regular",
+    "inspector.texts.title": "Tag and labels",
+    "inspector.texts.tag": "Tag",
+    "inspector.texts.label": "Label {label}",
+    "inspector.texts.position": "{name} position",
+    "inspector.texts.show": "Show {name}",
+    "inspector.texts.all_shown": "all shown",
+    "inspector.texts.hidden_count": "{count} hidden"
   }
 }

@@ -323,3 +323,37 @@ fn apply_styles_an_entity_like_the_page_does() {
     let w = ecad_engine::styles::draw::width_in(draw.fonts_for(TextKind::Grid), draw.style(TextKind::Grid), "ABC");
     assert_eq!(ecad_engine::styles::draw::text_width(&doc, TextKind::Grid, "ABC"), w);
 }
+
+/// Dragging a symbol's tag on its own (MOVE on the selected text): dropped near one of its eight anchors it snaps
+/// there and the anchor is stored; dropped away from them it stays where it was dropped. One transaction each.
+#[test]
+fn a_dragged_tag_snaps_to_the_nearest_anchor_or_stays_where_dropped() {
+    use ecad_electrical::devices::texts::TextOf;
+    let mut h = H::new(SEED);
+    let page = h.first_page();
+    let (_, r) = place(&mut h, "no", [100.0, 150.0]);
+    // Put it at N, then work out where E would put it.
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "anchor": "n"})).unwrap();
+    let at_n = bx(&tag_row(&mut h, page, r));
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "anchor": "e"})).unwrap();
+    let at_e = bx(&tag_row(&mut h, page, r));
+    h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "anchor": "n"})).unwrap();
+    let centre = |b: (Pt, Pt)| Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0);
+    let (n, e) = (centre(at_n), centre(at_e));
+    // Dropped 1 mm off E's place: it snaps to E.
+    let text = h.p(|p| p.pages[&page].map.tag_text(r, TextOf::Tag)).unwrap();
+    let head = h.head();
+    h.run("move", json!({"handles": [text.hex()], "delta": [e.x - n.x + 1.0, e.y - n.y]})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let stored = h.doc().representations()[&r].texts.tag;
+    assert_eq!(stored.and_then(|t| t.place), Some(ecad_model::Place::Anchor(ecad_model::Compass8::E)), "snapped to E");
+    assert_eq!(bx(&tag_row(&mut h, page, r)), at_e, "drawn at E's place");
+    // Dropped far from every anchor: a free place where it was dropped.
+    let text = h.p(|p| p.pages[&page].map.tag_text(r, TextOf::Tag)).unwrap();
+    let before = tag_row(&mut h, page, r);
+    h.run("move", json!({"handles": [text.hex()], "delta": [0, 40]})).unwrap();
+    let row = tag_row(&mut h, page, r);
+    assert!(matches!(h.doc().representations()[&r].texts.tag.and_then(|t| t.place), Some(ecad_model::Place::At { .. })), "a free place");
+    assert!((row["at"][1].as_f64().unwrap() - before["at"][1].as_f64().unwrap() - 40.0).abs() < 1e-6, "where it was dropped: {row}");
+    h.check();
+}

@@ -231,6 +231,32 @@ impl TextPlace {
                 Ok(Step::Continue)
             }
             (Input::Point(p), Some((rep, of, what))) => {
+                // Near one of its symbol's eight anchors it snaps there; Shift (or a typed justification) places it freely.
+                let snap = if s.shift_down || self.justify.is_some() {
+                    None
+                } else {
+                    read(s, |pr, page| {
+                        let doc = pr.ledger.document();
+                        let Some(now) = crate::devices::draw::all_texts_on_page(doc, page).into_iter().find(|t| t.text.rep == rep && t.text.of == of)
+                        else {
+                            return Ok(None);
+                        };
+                        let by = ecad_model::Pt::new(p.x - now.text.at.x, p.y - now.text.at.y);
+                        let (kind, key) = match of {
+                            TextOf::ConnectionPoint(t) => (TextKind::PointLabel, ecad_electrical::devices::texts::point_key(doc, t)),
+                            _ => (TextKind::Tag, None),
+                        };
+                        Ok(ecad_electrical::devices::text_place::snap_anchor(doc, rep, kind, key.as_ref(), by, &crate::styles::draw::LOOK))
+                    })
+                    .ok()
+                    .flatten()
+                };
+                if let Some(c) = snap {
+                    let q = TextplaceParams { anchor: Some(c), ..TextplaceParams::of(rep, of) };
+                    crate::commands::call::<Textplace>(s, q).map_err(|e| other(e.to_string()))?;
+                    s.echo(format!("{what} placed at {}. Reset puts it back.", c.word().to_ascii_uppercase()));
+                    return Ok(Step::Done);
+                }
                 let q = TextplaceParams {
                     at: Some(ecad_electrical::commands::input::Point(ecad_model::Pt::new(p.x, p.y))),
                     justify: self.justify,
@@ -277,7 +303,7 @@ impl Interactive for TextPlace {
             (_, true) => Prompt::new("Justify (two letters: L, C or R, then T, M or B)", Accept::TEXT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
             (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset"]),
-            (Some(_), _) => Prompt::new("Place the text", Accept::POINT).kw(&["Justify"]),
+            (Some(_), _) => Prompt::new("Place the text (it snaps beside the symbol; Shift: free)", Accept::POINT).kw(&["Justify"]),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

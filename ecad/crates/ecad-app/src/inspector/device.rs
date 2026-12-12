@@ -25,6 +25,83 @@ pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
 /// What a button that has nothing behind it yet says.
 pub(crate) const NOT_YET: &str = "Not available yet";
+/// The Texts section's controls: `<name>.<row>.<anchor>` per compass segment, `<name>.<row>.show` per toggle.
+pub(crate) const TEXTS: &str = "ecad.inspector.texts";
+
+/// The compass's three rows: the anchors around the symbol, "auto" (its default place) in the middle.
+const COMPASS: [[Option<ecad_model::Compass8>; 3]; 3] = {
+    use ecad_model::Compass8 as C;
+    [[Some(C::Nw), Some(C::N), Some(C::Ne)], [Some(C::W), None, Some(C::E)], [Some(C::Sw), Some(C::S), Some(C::Se)]]
+};
+
+/// A compass segment's words.
+fn anchor_words(c: Option<ecad_model::Compass8>) -> &'static str {
+    use ecad_model::Compass8 as C;
+    match c {
+        None => "Auto",
+        Some(C::N) => "N",
+        Some(C::Ne) => "NE",
+        Some(C::E) => "E",
+        Some(C::Se) => "SE",
+        Some(C::S) => "S",
+        Some(C::Sw) => "SW",
+        Some(C::W) => "W",
+        Some(C::Nw) => "NW",
+    }
+}
+
+/// The selected symbol's Texts: per text (its tag, each label) a compass of eight anchors around "Auto" and Show.
+fn texts(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut std::collections::BTreeSet<String>, out: &mut Vec<InspectorAction>) {
+    use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
+    let Some(st) = cx.insp.texts.clone() else { return };
+    let hidden = st.rows.iter().filter(|r| !r.shown).count();
+    let summary =
+        if hidden == 0 { tr!("inspector.texts.all_shown").to_string() } else { tr!("inspector.texts.hidden_count", count = hidden.to_string()) };
+    let writable = cx.writable;
+    w::section(ui, folded, cx.full, "texts", tr!("inspector.texts.title"), &summary, true, |ui| {
+        for (i, row) in st.rows.iter().enumerate() {
+            let params = |anchor: Option<ecad_model::Compass8>, reset: Option<bool>, shown: Option<bool>| TextplaceParams {
+                representation: st.rep,
+                kind: Some(if row.connection_point.is_some() { PlacedText::PointLabel } else { PlacedText::Tag }),
+                connection_point: row.connection_point,
+                anchor,
+                at: None,
+                justify: None,
+                shown,
+                reset,
+            };
+            let name = format!("{TEXTS}.{i}");
+            w::row(ui, &tr!("inspector.texts.position", name = row.name.clone()), |ui| {
+                ui.vertical(|ui| {
+                    for line in COMPASS {
+                        let words: Vec<&str> = line.iter().map(|c| anchor_words(*c)).collect();
+                        let now = if row.free { None } else { line.iter().position(|c| *c == row.anchor) };
+                        let mut sel = now.unwrap_or(usize::MAX);
+                        let r = ui.add_enabled(writable, ecad_widgets::prim::Segmented::new(&mut sel, &words).name(&name));
+                        if r.changed()
+                            && let Some(c) = line.get(sel)
+                        {
+                            let p = match c {
+                                Some(a) => params(Some(*a), None, None),
+                                None => params(None, Some(true), None),
+                            };
+                            out.push(InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from)));
+                        }
+                    }
+                });
+            });
+            w::row(ui, &tr!("inspector.texts.show", name = row.name.clone()), |ui| {
+                let mut on = row.shown;
+                let show = format!("{name}.show");
+                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Toggle::new(&mut on, &show).show(ui));
+                if on != row.shown {
+                    let p = params(None, None, Some(on));
+                    out.push(InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from)));
+                }
+            });
+        }
+    });
+}
 
 /// A row the Layout tab draws.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -248,6 +325,10 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         }
         insp.show_placements(ui, out);
     });
+    // Its own texts: where each goes and whether it is shown.
+    texts(ui, cx, &mut folded, out);
+    let insp = &mut *cx.insp;
+    let sh = &mut *cx.sh;
     // Connections.
     let connected = d.connections.iter().filter(|c| !c.open).count();
     w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {

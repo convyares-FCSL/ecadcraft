@@ -719,6 +719,8 @@ pub struct Inspector {
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// "update available" for the selected symbol.
     pub symbol_update: Option<SymbolUpdate>,
+    /// The selected symbol's own texts (its Texts section).
+    pub texts: Option<SymbolTexts>,
     /// What the Device and Layout tabs show about one selected device.
     pub device: Option<DeviceDetails>,
     /// With nothing selected, the page's number and title (the header).
@@ -796,6 +798,7 @@ struct Built {
     update: Option<SymbolUpdate>,
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
+    texts: Option<SymbolTexts>,
 }
 
 /// The selected symbol shows an older version of its project
@@ -809,6 +812,54 @@ pub struct SymbolUpdate {
 
 /// The update row's element name.
 pub(crate) const SYMBOL_UPDATE: &str = "ecad.props.symbol.update";
+
+/// One of the selected symbol's own texts in its Texts section: its tag, or the label of one of its points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRow {
+    /// "Tag", "Label A1".
+    pub name: String,
+    /// The point whose label it is; `None` for the tag.
+    pub connection_point: Option<ecad_model::ConnectionPointId>,
+    /// Its stored anchor; `None` for the symbol's default or a free place.
+    pub anchor: Option<ecad_model::Compass8>,
+    /// Placed at a free point (by dragging away from the anchors).
+    pub free: bool,
+    pub shown: bool,
+}
+
+/// The selected symbol's own texts: its tag, then each labelled point once (a terminal's sides share one label).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SymbolTexts {
+    pub rep: RepresentationId,
+    pub rows: Vec<TextRow>,
+}
+
+/// The Texts section of symbol `rep` of device `c`; `None` when it is not a drawable symbol.
+fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Option<SymbolTexts> {
+    let r = doc.representations().get(&rep)?;
+    let (def, _) = ecad_electrical::devices::tags::rep_definition(doc, r)?;
+    let row = |name: String, connection_point, stored: Option<&ecad_model::TextPlace>| TextRow {
+        name,
+        connection_point,
+        anchor: stored.and_then(|t| match t.place {
+            Some(ecad_model::Place::Anchor(a)) => Some(a),
+            _ => None,
+        }),
+        free: stored.is_some_and(|t| matches!(t.place, Some(ecad_model::Place::At { .. }))),
+        shown: stored.is_none_or(|t| t.shown),
+    };
+    let mut rows = vec![row(tr!("inspector.texts.tag").to_string(), None, r.texts.tag.as_ref())];
+    let mut seen = BTreeSet::new();
+    for d in &def.connection_points {
+        let Some((t, x)) = doc.connection_points_of(c).find(|(_, x)| x.key.as_ref() == Some(&d.key)) else { continue };
+        let Some(label) = x.label.as_ref().map(ToString::to_string) else { continue };
+        if !seen.insert(label.clone()) {
+            continue;
+        }
+        rows.push(row(tr!("inspector.texts.label", label = label), Some(t), r.texts.label(&d.key)));
+    }
+    Some(SymbolTexts { rep, rows })
+}
 
 fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
     let mut deps = BTreeSet::from([ObjectRef::Project]);
@@ -911,7 +962,11 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Page(pg) => Some(details::page_words(doc, pg)),
         _ => None,
     };
-    Built { rows, deps, placements, connector, parts, update, device, page_words }
+    let texts = match what {
+        What::Symbol(c, rep) => symbol_texts(doc, c, rep),
+        _ => None,
+    };
+    Built { rows, deps, placements, connector, parts, update, device, page_words, texts }
 }
 
 /// Bring the inspector's rows up to date (its update map).
@@ -919,6 +974,7 @@ fn sync(t: &mut App) {
     let Some(p) = t.project.clone().filter(|p| p.is_attached(&t.cad.session)) else {
         let i = &mut t.settings.inspector;
         (i.rows, i.what, i.seen, i.device, i.page_words) = (Vec::new(), None, None, None, None);
+        i.texts = None;
         return;
     };
     let owned = t.cad.session.state().is_ok_and(|st| t.cad.session.ext.owner_of(st.uid).is_some());
@@ -959,6 +1015,7 @@ fn sync(t: &mut App) {
             i.what = what;
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
+            i.texts = b.texts;
             (i.device, i.page_words) = (b.device, b.page_words);
             i.connector_edits.clear();
             i.rebuilds += 1;

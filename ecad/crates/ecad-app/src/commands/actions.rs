@@ -367,6 +367,8 @@ pub enum Params {
 pub enum Choices {
     /// The project's potentials (`potential {wire, value}`), and "None".
     Potentials,
+    /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
+    Anchors,
 }
 
 /// Most choices a slot's list shows.
@@ -857,6 +859,7 @@ pub const ACTIONS: &[Action] = &[
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
     slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
+    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopLeft)], write),
     // ---- Reference.
     slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
     slot(

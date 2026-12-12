@@ -137,10 +137,19 @@ derived text on the page, hidden ones too.
 
 Tags (with any shown description and part number) are placed beside their symbol where they cross
 no wire, symbol or other text. A terminal block's tag sits above it and its label to its right; its four sides
-show the label once. **Move text** (search, or the text wheel's **Move text**): pick a tag
-or label, then where it goes (**Justify** first to give its alignment, such as `LT`). The text then
-follows its symbol. Start Move text again and choose **Reset** to put it back to its default place. Free
-text is moved with MOVE; texts ECAD derives cannot be edited on their own.
+show the label once.
+
+Three ways move a tag or label, and each takes one step to undo:
+
+- **Drag it.** Select the text and move it (grip or MOVE). Dropped near one of the eight anchors around its
+  symbol (below), it snaps there; dropped anywhere else, it stays where you dropped it.
+- **Move text** (search, or the text wheel's **Move text**): pick the tag or label, then click where it goes.
+  A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
+  its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
+- **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+  **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
+
+The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.
 
 A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
 point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
