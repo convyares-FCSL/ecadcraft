@@ -42,6 +42,9 @@ pub struct ExportdxfParams {
     /// are written as `\U+` escapes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<DxfVersion>,
+    /// Sheet text semi-bold as on screen (the default), or in its family's regular face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_weight: Option<crate::styles::draw::TextWeight>,
 }
 
 /// One DXF file `exportdxf` wrote, or made in memory.
@@ -86,14 +89,15 @@ impl Reply for ExportdxfReply {}
 /// No page matches, a projection or writer failure, or a file that cannot be written (then
 /// nothing is written).
 pub(crate) fn export_project(
-    p: &mut Project, scope: &Scope, colour: bool, version: DxfVersion, folder: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
+    p: &mut Project, scope: &Scope, colour: bool, version: DxfVersion, text_weight: crate::styles::draw::TextWeight, folder: Option<&str>,
+    progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<ExportdxfReply, CmdError> {
     if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
         p.reports();
     }
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
-    let o = Options { colour, version, pending: p.frame.pending };
+    let o = Options { colour, version, pending: p.frame.pending, text_weight };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
     let done = dxf::export(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
@@ -137,11 +141,12 @@ impl Command for Exportdxf {
         let scope = scope_of(params.scope)?;
         let version = params.version.unwrap_or_default();
         let folder = params.folder;
+        let text_weight = params.text_weight.unwrap_or_default();
         // No `colour` given exports as the project's `print.colour` says (mono by default).
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
             let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            export_project(p, &scope, !mono, version, folder.as_deref(), &mut |_, _| true)
+            export_project(p, &scope, !mono, version, text_weight, folder.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

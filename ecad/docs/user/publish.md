@@ -20,10 +20,10 @@ Press **Publish** in the top bar (Ctrl+4).
 - **Centre: every page**, drawn from the project and grouped as in the book, with its number and name under
   it. **Untick a page to leave it out**. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
-  or black, and **Line weights**; the paper is each sheet's own size), **On every page** (the pending
+  or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
   revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
   **Folder** and the **Name** to write; **Choose…** is greyed, type the folder). **Export PDF…** prints the
-  ticked pages. For DXF: **Colour**, the DXF **Version** and the **Folder** to write into; **Export DXF…**
+  ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into; **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
 
 The PDF is written to the file you type: the app has no file dialogs. The result says how many
@@ -36,6 +36,8 @@ sheets were printed (and how many were generated pages), where, and the file's s
 - **Black** prints everything in ink (a wire label still names the colour code); **Colour** prints
   wire colours and the colours of text styles. The default is the project's print setting.
 - A missing value in a generated table prints as `?` in a thin box, black in either mode.
+- **Text weight**: **SemiBold** prints sheet text as the screen draws it; **Regular** prints it in the font's
+  regular face. It changes the PDF and DXF output only, and the app remembers the choice.
 - What is drawn only on screen never prints: the marks of connection points, the agent's last-write
   outline, a selected change's outline, and hidden texts shown dimmed.
 - Each PDF page holds only what lies on that page, so a book's file size grows with its sheets.
@@ -84,12 +86,12 @@ printed fitted, and the result says so. A book of more than 256 sheets is writte
 
 `printbook {"path":"C:/tmp/demo.pdf"}` prints every page; `"scope":{"pages":"1, 3"}` a page list
 (`100, 105-110`: a range runs in book order), `"scope":{"folder":"<id>"}` a folder with its
-sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`. A page number that does not
+sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`, `"text_weight":"regular"` (default `"semibold"`). A page number that does not
 exist is left out and named in the reply's notes. It records nothing.
 
 An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
 
-`exportdxf {"folder":"C:/tmp/dxf"}` exports every page as DXF; `scope` and `colour` as for
+`exportdxf {"folder":"C:/tmp/dxf"}` exports every page as DXF; `scope`, `colour` and `text_weight` as for
 `printbook`, `"version":"2013"` (`2000`, `2004`, `2007`, `2010`, `2013` or `2018`). It records nothing.
 An agent cannot give a `folder`: without one, `exportdxf` returns each file as data.
 

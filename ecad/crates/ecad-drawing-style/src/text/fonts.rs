@@ -79,9 +79,12 @@ impl<M: TextMetrics> ecad_model::look::Look for FontLook<M> {
 pub struct Fonts {
     /// The family the project asks for (`text.font`, or the default).
     pub wanted: String,
-    /// The font name the regular style names: the wanted family, the default family, or the
-    /// stroke font.
+    /// The font name the regular style names: the family's SemiBold face where it has one (sheet text is drawn
+    /// semi-bold on screen and in print), else the wanted family, the default family, or the stroke font.
     pub regular: String,
+    /// The family's own regular face: what the regular style names when a print or export asks for regular text
+    /// ([`Fonts::regular`] otherwise).
+    pub plain: String,
     /// The font name the bold style names: the family's bold face, else [`Fonts::regular`].
     pub bold: String,
     /// What the texts are drawn with, in words for `textstyle {}` and the status line: a family
@@ -109,16 +112,19 @@ impl Fonts {
         let family = [wanted.as_str(), default_family(), d::FALLBACK_FONT].into_iter().find(|f| m.found(f)).map(str::to_string);
         match family {
             Some(f) => {
-                // Bold is the family's Bold face, else its SemiBold (the sheet font's 600).
-                let bold = [format!("{f} Bold"), format!("{f} SemiBold")].into_iter().find(|n| m.found(n)).unwrap_or_else(|| f.clone());
-                Fonts { wanted, regular: f.clone(), bold, drawn_with: f, bold_lineweight: None }
+                // Text is drawn in the family's SemiBold (the sheet font's 600) where it has one; bold is its Bold
+                // face, else that SemiBold.
+                let semi = format!("{f} SemiBold");
+                let regular = if m.found(&semi) { semi } else { f.clone() };
+                let bold = [format!("{f} Bold"), regular.clone()].into_iter().find(|n| m.found(n)).unwrap_or_else(|| f.clone());
+                Fonts { wanted, regular, plain: f.clone(), bold, drawn_with: f, bold_lineweight: None }
             }
             None => {
                 let w = ecad_model::registry::resolve(doc, &d::BOLD_STROKE_WEIGHT, Scope::project()).number();
                 // A lineweight is hundredths of a millimetre, at most 2.11 mm (the entry's range).
                 let lw = (w * 100.0).round().clamp(0.0, 211.0) as u16;
                 let stroke = m.stroke_font().to_string();
-                Fonts { wanted, regular: stroke.clone(), bold: stroke, drawn_with: "stroke".into(), bold_lineweight: Some(lw) }
+                Fonts { wanted, regular: stroke.clone(), plain: stroke.clone(), bold: stroke, drawn_with: "stroke".into(), bold_lineweight: Some(lw) }
             }
         }
     }

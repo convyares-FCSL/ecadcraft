@@ -299,11 +299,13 @@ pub struct Options {
     /// The drawing changed since the newest issue, so the title
     /// blocks and cover show the pending marker and the notes say so.
     pub pending: bool,
+    /// Sheet text semi-bold as on screen, or in its family's regular face.
+    pub text_weight: crate::styles::draw::TextWeight,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, pending: false }
+        Options { mono: true, lineweights: true, pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
     }
 }
 
@@ -376,7 +378,10 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let (scratch, sheets) = build_in(doc, pages, fan, tol, reports, o.pending, !o.mono)?;
+    let (mut scratch, sheets) = build_in(doc, pages, fan, tol, reports, o.pending, !o.mono)?;
+    if o.text_weight == crate::styles::draw::TextWeight::Regular {
+        crate::styles::draw::plain_text(&mut scratch, doc);
+    }
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };
     // Nobody prints a pending book by mistake.
     done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.pending));

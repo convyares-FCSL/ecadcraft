@@ -407,6 +407,8 @@ pub struct ShellState {
     pub companion: Option<Companion>,
     /// The Text panel over the right panel (Ctrl+/).
     pub text_panel: bool,
+    /// Publish's Text weight: sheet text printed and exported in its font's regular face instead of semi-bold.
+    pub print_regular_text: bool,
     /// The developer switch: CADCraft's own interface inside the main view.
     pub cad_chrome: bool,
     /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
@@ -458,6 +460,7 @@ impl Default for ShellState {
             right_tab: RightTab::Device,
             companion: None,
             text_panel: false,
+            print_regular_text: false,
             cad_chrome: false,
             sheet: crate::canvas::Sheet::Paper,
             theme: Theme::Dark,

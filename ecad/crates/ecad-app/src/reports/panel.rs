@@ -724,6 +724,8 @@ pub struct PrintBook {
     pub path: String,
     pub mono: bool,
     pub lineweights: bool,
+    /// Sheet text in its family's regular face instead of semi-bold (Publish's Text weight).
+    pub regular_text: bool,
     /// Sheets the scope prints, numbers that match no page, and `?` values on generated pages.
     pub sheets: usize,
     pub unknown: Vec<String>,
@@ -743,7 +745,18 @@ impl PrintBook {
             ScopeKind::Pages => ScopeParam::Pick { folder: None, pages: Some(self.pages.clone()) },
         };
         let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
-        PrintbookParams { scope: Some(scope), path: Some(self.path.clone()), colour: Some(Said(colour)), lineweights: Some(self.lineweights) }
+        PrintbookParams {
+            scope: Some(scope),
+            path: Some(self.path.clone()),
+            colour: Some(Said(colour)),
+            lineweights: Some(self.lineweights),
+            text_weight: Some(self.text_weight()),
+        }
+    }
+
+    /// The sheet text weight Publish asks for.
+    pub fn text_weight(&self) -> ecad_engine::styles::draw::TextWeight {
+        if self.regular_text { ecad_engine::styles::draw::TextWeight::Regular } else { ecad_engine::styles::draw::TextWeight::Semibold }
     }
 
     /// The dialog. `Some(true)`: Print; `Some(false)`: Cancel.

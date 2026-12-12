@@ -156,6 +156,9 @@ pub struct PrintbookParams {
     /// Print lineweights (default true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lineweights: Option<bool>,
+    /// Sheet text semi-bold as on screen (the default), or in its family's regular face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_weight: Option<crate::styles::draw::TextWeight>,
 }
 
 /// `printbook`: the project's pages as a PDF.
@@ -170,13 +173,14 @@ impl Command for Printbook {
     fn run(params: PrintbookParams, s: &mut Session) -> Result<PrintbookReply, CmdError> {
         let scope = scope_of(params.scope)?;
         let lineweights = params.lineweights.unwrap_or(true);
+        let text_weight = params.text_weight.unwrap_or_default();
         let path = params.path;
         // No `colour` given prints as the project's `print.colour` says (mono by
         // default).
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
             let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            print_project(p, &scope, Options { mono, lineweights, pending: false }, path.as_deref(), &mut |_, _| true)
+            print_project(p, &scope, Options { mono, lineweights, pending: false, text_weight }, path.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

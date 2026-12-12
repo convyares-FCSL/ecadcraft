@@ -135,7 +135,7 @@ fn a_page_round_trips_in_every_version() {
         // Every printed text, with its string.
         assert_eq!(texts(d), want, "{}", v.words());
         // Fonts are named by file.
-        assert!(raw.contains("BarlowSemiCondensed-Regular.ttf"), "{}: the sheet font's file", v.words());
+        assert!(raw.contains("BarlowSemiCondensed-SemiBold.ttf"), "{}: the sheet font's file (semi-bold text)", v.words());
         for st in &d.text_styles {
             let f = st.font.to_ascii_lowercase();
             assert!(

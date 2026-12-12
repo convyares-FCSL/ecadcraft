@@ -1029,7 +1029,7 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectErro
 fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
     let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
-    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false }
+    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
 }
 
 /// The words of a finished release.

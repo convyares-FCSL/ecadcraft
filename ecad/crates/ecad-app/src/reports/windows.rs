@@ -78,6 +78,7 @@ impl App {
             path,
             mono: true,
             lineweights: true,
+            regular_text: self.shell.state.print_regular_text,
             ..crate::reports::panel::PrintBook::default()
         });
     }

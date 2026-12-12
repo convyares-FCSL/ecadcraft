@@ -95,7 +95,10 @@ style of its kind. Change a style and every text of that kind follows.
 The built-in heights match printed A3 reference schematics: sizes are judged on paper, not on screen. Terminal
 text is shown with the connection point labels (one show rule for both).
 
-The project font is **Barlow Semi Condensed** unless the project names another. A font the
+The project font is **Barlow Semi Condensed** unless the project names another. Sheet text is drawn in the
+font's **SemiBold** face where it has one, on screen and in print, so small text stays readable; bold text uses
+the font's Bold face, else that SemiBold. Publish's **Text weight** can print and export in the regular face
+instead ([Publish](publish.md)). A font the
 computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
 project's stored font name is kept.
 

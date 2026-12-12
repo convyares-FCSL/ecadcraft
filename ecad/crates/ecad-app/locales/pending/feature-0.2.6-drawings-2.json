@@ -1,1 +1,8 @@
-{ "en": { "cmd.textplace": "Place Text" } }
+{
+  "en": {
+    "cmd.textplace": "Place Text",
+    "publish.text_weight": "Text weight",
+    "publish.semibold": "SemiBold",
+    "publish.regular": "Regular"
+  }
+}

@@ -102,6 +102,8 @@ pub struct Options {
     pub version: DxfVersion,
     /// The drawing changed since the newest issue: the title blocks show the pending marker.
     pub pending: bool,
+    /// Sheet text semi-bold as on screen, or in its family's regular face.
+    pub text_weight: crate::styles::draw::TextWeight,
 }
 
 /// One DXF file made.
@@ -335,6 +337,9 @@ pub fn export(
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
         let mut d = super::printbook::printed_page(doc, *page, fan, tol, &parts, o.colour)?;
         tidy(&mut d, doc, *page, o.colour);
+        if o.text_weight == crate::styles::draw::TextWeight::Regular {
+            crate::styles::draw::plain_text(&mut d, doc);
+        }
         let bytes = cadcraft_io::write_with(&d, "page.dxf", &cadcraft_io::SaveOptions { version: Some(o.version.writer()), binary: false })
             .map_err(|e| ProjectError::refused(e.to_string()))?;
         let number = ecad_electrical::pages::generated::sheet_numbers(doc, &book, *page, reports)
