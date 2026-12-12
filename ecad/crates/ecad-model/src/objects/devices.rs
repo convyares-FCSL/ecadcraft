@@ -472,7 +472,7 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
 
-pub use terminal_strip::{PositionLabel, TerminalStrip};
+pub use terminal_strip::{PositionLabel, TerminalNumbering, TerminalSide, TerminalStrip};
 
 /// A connector: its family, pins and the part of each half.
 ///

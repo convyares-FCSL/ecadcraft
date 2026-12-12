@@ -409,7 +409,7 @@ fn traditional_core_labels_at_the_slash() {
                 _ => None,
             })
             .collect();
-    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert_eq!(texts.len(), 5, "core labels 1, 2 and 4, and the tag with its type: {texts:?}");
     // The slash (58,-3)–(62,18) crosses y = 0, 5, 15 at these x.
     for (y, label) in [(0.0, "1"), (5.0, "2"), (15.0, "4")] {
         let x = 58.0 + 4.0 * (y + 3.0) / 21.0;
@@ -721,7 +721,7 @@ fn loose_labelled_cable(h: &mut H) -> (PageId, CableId, Vec<Handle>, Vec<Handle>
         let labels: Vec<Handle> = map.fan_handles().collect();
         (map.handles().collect::<Vec<_>>(), labels)
     });
-    assert_eq!(labels.len(), 3, "three core labels at the slash");
+    assert_eq!(labels.len(), 4, "three core labels at the slash, and its tag");
     (page, k, all, labels)
 }
 
@@ -744,10 +744,10 @@ fn selections_with_core_labels_edit_the_rest() {
             h.pv(|p, pg| pg.entities_of(p, page)).iter().filter(|e| e.common.layer == views::LAYER && matches!(e.kind, EntityKind::Text(_))).count();
         match cmd {
             "move" => {
-                assert_eq!(texts, 3, "{cmd}: labels drawn again at the moved slash");
+                assert_eq!(texts, 4, "{cmd}: labels and tag drawn again at the moved slash");
                 assert!(doc.items().values().all(|i| !matches!(i.kind, ItemKind::Primitive(Primitive::Text { .. }))));
             }
-            "copy" => assert_eq!(texts, 3, "{cmd}: the copy is no cable; its labels are not copied as text"),
+            "copy" => assert_eq!(texts, 4, "{cmd}: the copy is no cable; its labels and tag are not copied as text"),
             _ => {
                 assert!(slash_items(&doc, page, k).is_empty(), "{cmd}: the slash is gone");
                 assert_eq!(texts, 0, "{cmd}: no slash, no labels");
@@ -2111,7 +2111,7 @@ fn window_round_a_labelled_cable_with_components() {
         f.h.check();
         if cmd == "move" {
             let texts = layer_texts(&mut f.h, f.page);
-            assert_eq!(texts.len(), 4, "{cmd}: labels drawn again");
+            assert_eq!(texts.len(), 6, "{cmd}: labels, and the tag with its type, drawn again");
             assert!(texts.iter().all(|t| t.0.y > 55.0), "{cmd}: labels follow the moved slash: {texts:?}");
         }
     }

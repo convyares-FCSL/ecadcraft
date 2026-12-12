@@ -156,6 +156,7 @@ fn field_value(doc: &Document, f: &ecad_model::registry::styles::Field, v: Field
         ecad_model::registry::Value::Sheet(s) => s.text(),
         ecad_model::registry::Value::Margins(m) => ecad_model::document::sheet::margins_text(&m),
         ecad_model::registry::Value::CoreColours(c) => c.to_string(),
+        ecad_model::registry::Value::CoreOffer(c) => c.to_string(),
     }))
 }
 

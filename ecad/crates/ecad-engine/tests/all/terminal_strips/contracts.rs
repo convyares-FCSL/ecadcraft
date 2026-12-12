@@ -200,7 +200,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let doc = t.h.doc();
     assert_eq!(doc.cables()[&t.cable].cores.iter().find(|m| m.wire() == Some(w5)).unwrap().label_str(), Some("5"));
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
-    assert_eq!(cores["offer"], "7G");
+    assert_eq!(cores["offer"], "7G1.5", "the type notation's size is part of the offer");
     assert_eq!(cores["source"], "type");
     assert_eq!(cores["cores"].as_array().unwrap().len(), 7);
     assert_eq!(cores["cores"][6]["state"], "spare");

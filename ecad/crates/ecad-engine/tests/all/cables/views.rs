@@ -1025,7 +1025,8 @@ fn ten_mixed_switches_leave_document_log_head_ids_and_nets_unchanged() {
     }
     assert_eq!(view_of(&mut g.h, g.c1), "traditional", "an even number of switches");
     // Same drawing as before any switch (same handles for the routes and the slash).
-    assert!(fan_handles_views(&mut g.h, g.page).is_empty());
+    // Traditional again: of the computed parts, only the slash's tag.
+    assert_eq!(fan_handles_views(&mut g.h, g.page).len(), 1);
     assert!(g.h.p(|p| p.pages[&g.page].map.item(g.slash)).is_some());
 }
 
@@ -1728,8 +1729,21 @@ fn degenerate_reference_routes_fall_back_without_panic() {
             ecad_engine::project::engine_views().report_models(&d).as_ref(),
             &ecad_model::palette::sheet::PAPER,
         );
+        // Traditional, as a fan that fails falls back to: only the slash's tag is computed.
+        let traditional = ecad_engine::project_page_with(
+            &d,
+            g.page,
+            &cadcraft_engine::doc::Drawing::new_metric(),
+            &Default::default(),
+            &BTreeSet::new(),
+            1e-6,
+            ecad_engine::project::engine_views().report_models(&d).as_ref(),
+            &ecad_model::palette::sheet::PAPER,
+        )
+        .map(|(_, m)| m.fan_handles().count())
+        .unwrap_or(0);
         if let Ok((_, map)) = r {
-            assert_eq!(map.fan_handles().next().is_some(), !fails, "{name}");
+            assert_eq!(map.fan_handles().count() > traditional, !fails, "{name}");
         }
     }
 }

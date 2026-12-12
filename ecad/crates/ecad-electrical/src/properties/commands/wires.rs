@@ -38,7 +38,7 @@ pub(crate) static RULES: &[PropRule] = &[
     },
     PropRule { what: "wire display choices and registry values", claims: |_, o, _| is_wire(o), build: Build::Value(wire_display) },
     PropRule {
-        what: "cable values, cores and Not used",
+        what: "cable values, cores and Spare",
         claims: |_, o, k| matches!(o, ObjectRef::Cable(_)) && k != TAG_KEY,
         build: Build::Record(cable_value),
     },
@@ -88,9 +88,12 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         };
         return Ok(Op::modify_cable(k, cab, after));
     }
-    let stored = if key == crate::cables::cores::CORES_KEY { crate::cables::cores::cores_value(value)? } else { value.map(str::to_string) };
-    // The description is a field; any other key is a property.
-    after.set_value(key, stored.as_deref()).map_err(|e| CmdError::refused(e.to_string()))?;
+    if key == crate::cables::cores::CORES_KEY {
+        after.offer = value.map(str::trim).filter(|v| !v.is_empty()).map(crate::cables::cores::parse_core_offer).transpose()?;
+    } else {
+        // The description is a field; any other key is a property.
+        after.set_value(key, value).map_err(|e| CmdError::refused(e.to_string()))?;
+    }
     if key == crate::cables::cores::CORES_KEY || key == crate::cables::CableField::Type.key() {
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
     }

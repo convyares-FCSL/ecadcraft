@@ -107,6 +107,8 @@ pub type CoreLabel = crate::naming::text::Text<MAX_CORE_LABEL>;
 ///
 /// # Semantics
 /// `colours`, when set, are the core's own; `None` takes them from the cable type by core order.
+/// `size`, when set, is the core's own cross-section, over the cable's offer and its cable type.
+/// `group` is the pair or triple the core belongs to in a grouped offer.
 /// `purpose` and `position` are independent: a spare core may sit on a line, an in-use core may be
 /// unplaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -122,17 +124,23 @@ pub struct Core {
     /// They are aids: never a wire's end.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<ConnectionPointId>,
+    /// The core's own cross-section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<crate::objects::wire::WireSize>,
+    /// Its group (pair or triple) in a grouped offer, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u16>,
 }
 
 impl Core {
     /// An in-use core on wire `w`.
     pub fn on_wire(w: WireId, label: Option<CoreLabel>) -> Self {
-        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Wire(w), through: Vec::new() }
+        Core { position: CorePosition::Wire(w), ..Core::unplaced(label) }
     }
 
     /// An in-use core on no line yet.
     pub fn unplaced(label: Option<CoreLabel>) -> Self {
-        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Unplaced, through: Vec::new() }
+        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Unplaced, through: Vec::new(), size: None, group: None }
     }
 
     /// The label's text, when it has one.
@@ -181,6 +189,9 @@ pub struct Cable {
     pub properties: Properties,
     /// The whole core set, in core order.
     pub cores: Vec<Core>,
+    /// The cores it offers (`7G1.5`); `None` takes its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<crate::objects::styles::cable::CoreOffer>,
     /// Its cable type (a style of catalogue `cable`): what its size, colours and
     /// shield come from when it has none of its own. A reference to no type is kept (a check row).
     #[serde(default, skip_serializing_if = "Option::is_none")]

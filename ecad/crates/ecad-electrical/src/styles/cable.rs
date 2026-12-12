@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Mm};
-use ecad_model::objects::styles::cable::{CoreColours, CoreScheme};
+use ecad_model::objects::styles::cable::{CoreColours, CoreOffer, CoreScheme};
 use ecad_model::objects::styles::{CableType, StyleLayer};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{CableId, Document, StyleRef, Word};
@@ -123,7 +123,7 @@ pub(crate) const MAX_GLAND_CHARS: usize = 16;
 pub const SHIELDS: [&str; 4] = ["none", "overall", "pairs", "overall+pairs"];
 
 fn is_offer(s: &str) -> bool {
-    crate::cables::cores::parse_cores(s).is_ok()
+    crate::cables::cores::parse_core_offer(s).is_ok()
 }
 
 fn is_shield(s: &str) -> bool {
@@ -187,27 +187,47 @@ pub fn type_text(doc: &Document, id: &StyleRef, key: &str) -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-/// Cable `k`'s core offer and where it comes from: its own `cores`,
+/// Cable `k`'s core offer and where it comes from: its own offer,
 /// else its cable type's `cores`, else its `type` notation; `None` when unknown.
 pub fn offer(doc: &Document, k: CableId) -> Option<(Vec<String>, crate::cables::cores::OfferSource, String)> {
     offer_of(doc, doc.cables().get(&k)?)
 }
 
-/// [`offer`] for cable `cab` (one about to be written).
+/// [`offer`] for cable `cab` (one about to be written): the offered labels, where they come
+/// from, and the offer as typed.
 pub fn offer_of(doc: &Document, cab: &ecad_model::Cable) -> Option<(Vec<String>, crate::cables::cores::OfferSource, String)> {
-    let props = &cab.properties;
-    if let Some(v) = props.get(crate::cables::cores::CORES_KEY).map(|v| v.trim()).filter(|v| !v.is_empty())
-        && let Ok(c) = crate::cables::cores::parse_cores(v)
-    {
-        return Some((c, crate::cables::cores::OfferSource::Cores, v.to_string()));
+    offer_value(doc, cab).map(|(o, src)| (o.labels(), src, o.to_string()))
+}
+
+/// The typed core offer of cable `cab` and where it comes from ([`offer`]'s order).
+pub fn offer_value(doc: &Document, cab: &ecad_model::Cable) -> Option<(CoreOffer, crate::cables::cores::OfferSource)> {
+    if let Some(o) = &cab.offer {
+        return Some((o.clone(), crate::cables::cores::OfferSource::Cores));
     }
     let ty = cab.cable_type.as_ref().filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id));
-    if let Some(v) = ty.as_ref().and_then(|id| type_text(doc, id, TYPE_CORES))
-        && let Ok(c) = crate::cables::cores::parse_cores(&v)
-    {
-        return Some((c, crate::cables::cores::OfferSource::Cores, v));
+    if let Some(o) = ty.and_then(|id| type_offer(doc, id)) {
+        return Some((o, crate::cables::cores::OfferSource::Cores));
     }
-    crate::cables::cores::cable_offer(props)
+    crate::cables::cores::cable_offer(&cab.properties)
+}
+
+/// The core offer cable type `id` holds in its `cores` field.
+pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
+    match ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, TYPE_CORES, None)?.value {
+        Value::CoreOffer(o) => Some(o.clone()),
+        _ => None,
+    }
+}
+
+/// The cross-section of core `core` of cable `cab`: the core's own, else its offer's, else its
+/// cable type's `size`, else its `type` notation's.
+pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
+    core.size.or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
+        cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
+            Value::Size(s) => Some(s),
+            _ => None,
+        })
+    })
 }
 
 /// Store the cores `after`'s offer names (a write rule): every offered core no
@@ -240,6 +260,15 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
         let has = after.cores.iter().any(|m| m.label_str().is_some_and(|x| x.trim().eq_ignore_ascii_case(l)));
         if !has && let Ok(label) = ecad_model::CoreLabel::new(l) {
             after.cores.push(ecad_model::Core::unplaced(Some(label)));
+        }
+    }
+    // Each offered core's group, and the earth core's green-yellow when it has no colours of its own.
+    let offered = offer_value(doc, after).map(|(o, _)| o.cores()).unwrap_or_default();
+    for m in &mut after.cores {
+        let Some(o) = m.label_str().and_then(|l| offered.iter().find(|o| o.label.eq_ignore_ascii_case(l.trim()))) else { continue };
+        m.group = o.group;
+        if o.earth && m.colours.is_none() {
+            m.colours = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
         }
     }
 }
@@ -276,7 +305,7 @@ pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
     scheme_colours(scheme, labels.len(), offer_has_earth(&text)).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
 }
 
-/// The `setprop` key word ticking core `<label>` as **Not used**:
+/// The `setprop` key word ticking core `<label>` as **Spare**:
 /// `unused.<label>` = `yes`. Nothing is stored under it: it sets the core's
 /// [`ecad_model::Purpose`]. An in-use core that is not connected at both ends is
 /// an open end (an error).
@@ -284,12 +313,12 @@ pub(crate) const UNUSED_PREFIX: &str = "unused.";
 /// The longest core label read in an `unused.` key.
 pub const MAX_LABEL_CHARS: usize = ecad_model::MAX_CORE_LABEL;
 
-/// The `setprop` key ticking core `label` as not used.
+/// The `setprop` key ticking core `label` as spare.
 pub fn unused_key(label: &str) -> String {
     format!("{UNUSED_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
 }
 
-/// Whether core `label` of cable `k` is ticked **Not used**: a stored core of that label is
+/// Whether core `label` of cable `k` is ticked **Spare**: a stored core of that label is
 /// [`ecad_model::Purpose::Spare`].
 pub fn is_unused(doc: &Document, k: CableId, label: &str) -> bool {
     doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.is_spare() && m.label_str() == Some(label)))
@@ -323,11 +352,11 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
     let label = key.strip_prefix(UNUSED_PREFIX).unwrap_or_default();
     let tick = match value.map(str::trim) {
         None | Some("") => false,
-        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Not used is yes or no (or null to clear it)."))?,
+        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Spare is yes or no (or null to clear it)."))?,
     };
     let Ok(text) = CoreLabel::new(label).map_err(|_| ()).and_then(|t| if t.as_str() == label { Ok(t) } else { Err(()) }) else {
         return Err(CmdError::refused(format!(
-            "Not used names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
+            "Spare names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
         )));
     };
     let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
@@ -365,7 +394,7 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
 }
 
 /// A stored core on no line (neither a wire nor a loose line) and in use (not
-/// ticked Not used). (A wire always runs between two connection points, so a core with a wire is
+/// marked spare). (A wire always runs between two connection points, so a core with a wire is
 /// never open at an end.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenCore {
@@ -373,9 +402,9 @@ pub struct OpenCore {
 }
 
 impl OpenCore {
-    /// The check's message: `Core 3 is open at an end: connect it, or tick Not used.`
+    /// The check's message: `Core 3 is open at an end: connect it, or mark it spare.`
     pub fn message(&self) -> String {
-        format!("Core {} is open at an end: connect it, or tick Not used.", self.label)
+        format!("Core {} is open at an end: connect it, or mark it spare.", self.label)
     }
 }
 
@@ -391,13 +420,15 @@ pub fn open_cores(doc: &Document, k: CableId) -> Vec<OpenCore> {
         .collect()
 }
 
-/// A cable's core size: its cable type's cross-section, else its type notation's (`4G1.5` → 1.5).
+/// A cable's core size: its offer's (`7G1.5` → 1.5), else its cable type's cross-section.
 pub fn size(doc: &Document, k: CableId) -> Option<String> {
-    let from_type = of(doc, k)
+    let cab = doc.cables().get(&k)?;
+    if let Some(s) = offer_value(doc, cab).and_then(|(o, _)| o.size()) {
+        return Some(s.to_string());
+    }
+    of(doc, k)
         .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, &id, "size", None))
-        .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
-    from_type
-        .or_else(|| doc.cables().get(&k).and_then(|x| x.properties.get("type")).and_then(|t| crate::cables::cores::notation_size(t)))
+        .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()))
         .map(crate::devices::ratings::dataset::fmt_num)
 }
 
@@ -429,7 +460,7 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "part_number" => text(t.part_number.as_ref().map(|v| v.as_str())),
         "maker" => text(t.maker.as_ref().map(|v| v.as_str())),
         "description" => text(t.description.as_ref().map(|v| v.as_str())),
-        TYPE_CORES => text(t.cores.as_ref().map(|v| v.as_str())),
+        TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_GLAND => text(t.gland.as_ref().map(|v| v.as_str())),
         TYPE_OUTER_DIAMETER => t.outer_diameter.map(|v| Value::Number(v.0)),
@@ -478,8 +509,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("maker", Some(v)) => t.maker = Some(text_of(key, v)?),
         ("description", Some(v)) => t.description = Some(text_of(key, v)?),
         (TYPE_CORES, Some(v)) => {
-            crate::cables::cores::parse_cores(v)?;
-            t.cores = Some(text_of(key, v)?);
+            t.cores = Some(crate::cables::cores::parse_core_offer(v)?);
         }
         (TYPE_SHIELD, Some(v)) => t.shield = Some(Word::parse(v).ok_or_else(|| bad(&SHIELDS.join(", ")))?),
         (TYPE_GLAND, Some(v)) => t.gland = Some(text_of(key, v)?),

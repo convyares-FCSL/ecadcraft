@@ -1,20 +1,21 @@
 //! A cable's cores: the core offer, its notation (`7G1.5`), and the used, spare and
 //! over count of its members.
 //!
-//! A cable's **core offer** is its `cores` property, else read from its `type` (`7G1.5` → `7G`).
+//! A cable's **core offer** is its own, else its cable type's, else read from its `type` text (`7G1.5`).
 //! Members are matched to it by label first, then in member order: **used**, **spare** and
 //! **over**.
 
 use std::collections::BTreeSet;
 
-use ecad_model::{CableId, Core, Document};
+use ecad_model::objects::styles::cable::{CoreOffer, Earth};
+use ecad_model::{CableId, Core, CoreLabel, Document};
 
-/// The cable property that offers cores.
+/// The `setprop` key of a cable's core offer.
 pub(crate) const CORES_KEY: &str = "cores";
 /// Most cores a cable offers.
 pub const MAX_CORES: usize = 100;
 /// The green-yellow core of an IEC `G` cable.
-pub const GNYE: &str = "GNYE";
+pub const GNYE: &str = ecad_model::objects::styles::cable::EARTH_LABEL;
 use crate::CmdError;
 
 fn cores_refusal(text: &str) -> CmdError {
@@ -201,84 +202,76 @@ pub fn notation_size(kind: &str) -> Option<f64> {
     None
 }
 
-/// Read a core offer: `7`, `7G`, `5X`, a type's notation (`4x2x0.25`, `4(2x0.25)`,
-/// `3x1.5`, `12G0.5`), or a list `BN,BK,GY,BU,GNYE` (one core that would read as a count is listed with a comma:
-/// `2,` is the core labelled 2, `2` is two cores).
+/// Read a core offer: `7`, `7G`, `5X`, a notation with its size (`7G1.5`, `3x2.5`, `4x2x0.25`,
+/// `4(2x0.25)`), a list `BN, BK, GY` (labels as typed), or the offer as its record
+/// (`{"listed": ["2"]}`: a list of one core that would read as a count). A bare number is always a count.
 ///
 /// # Errors
 /// Unreadable text, no cores, more than [`MAX_CORES`], an empty or repeated list entry.
-pub fn parse_cores(text: &str) -> Result<Vec<String>, CmdError> {
+pub fn parse_core_offer(text: &str) -> Result<CoreOffer, CmdError> {
     let t = text.trim();
+    let too_many = || CmdError::refused(format!("A cable offers at most {MAX_CORES} cores."));
     if t.chars().count() > MAX_CORES * (crate::cables::words::MAX_CORE_CHARS + 1) {
-        return Err(CmdError::refused(format!("A cable offers at most {MAX_CORES} cores.")));
+        return Err(too_many());
     }
-    let upper = t.to_ascii_uppercase();
-    let (digits, letter) = match upper.char_indices().last() {
-        Some((i, c @ ('G' | 'X'))) => (upper.get(..i).unwrap_or(""), Some(c)),
-        _ => (upper.as_str(), None),
-    };
-    if ecad_model::naming::words::is_digits(digits) {
-        let n: usize = digits.parse().map_err(|_| CmdError::refused(format!("A cable offers at most {MAX_CORES} cores.")))?;
-        if n == 0 {
-            return Err(CmdError::refused("A cable offers at least 1 core. Write 7, 7G or 5X; empty clears it."));
-        }
-        if n > MAX_CORES {
-            return Err(CmdError::refused(format!("A cable offers at most {MAX_CORES} cores.")));
-        }
-        let pe = match letter {
-            Some('G') => Some(true),
-            Some('X') => Some(false),
-            _ => None,
+    let offer = if t.starts_with('{') {
+        serde_json::from_str::<CoreOffer>(t).map_err(|_| cores_refusal(text))?
+    } else {
+        let upper = t.to_ascii_uppercase();
+        let (digits, letter) = match upper.char_indices().last() {
+            Some((i, c @ ('G' | 'X'))) => (upper.get(..i).unwrap_or(""), Some(c)),
+            _ => (upper.as_str(), None),
         };
-        return Ok(Notation { n, pe, group: 1 }.labels());
-    }
-    if !t.contains(',') && t.chars().any(|c| c.is_ascii_digit()) {
-        let n = type_notation(t).ok_or_else(|| cores_refusal(text))?;
-        return Ok(n.labels());
-    }
-    let mut out: Vec<String> = Vec::new();
-    // A list of one core that reads as a count (`2`) is written with a comma (`2,`).
-    for part in t.strip_suffix(',').unwrap_or(t).split(',') {
-        let label = crate::terminal_strips::core_label(Some(part))
-            .map_err(|e| CmdError::refused(format!("{e} {}", cores_refusal(text))))?
-            .ok_or_else(|| cores_refusal(text))?;
-        if out.iter().any(|x| x.eq_ignore_ascii_case(&label)) {
-            return Err(CmdError::refused(format!("The core list names {label} twice. Write each core once.")));
+        if ecad_model::naming::words::is_digits(digits) {
+            let n: u16 = digits.parse().map_err(|_| too_many())?;
+            let earth = match letter {
+                Some('G') => Earth::With,
+                Some('X') => Earth::Without,
+                _ => Earth::Unsaid,
+            };
+            CoreOffer::Counted { n, earth, size: None }
+        } else if !t.contains(',') && t.chars().any(|c| c.is_ascii_digit()) {
+            type_offer(t).ok_or_else(|| cores_refusal(text))?
+        } else {
+            let mut out: Vec<CoreLabel> = Vec::new();
+            for part in t.split(',') {
+                let label = crate::terminal_strips::core_label(Some(part))
+                    .map_err(|e| CmdError::refused(format!("{e} {}", cores_refusal(text))))?
+                    .ok_or_else(|| cores_refusal(text))?;
+                if out.iter().any(|x| x.as_str().eq_ignore_ascii_case(&label)) {
+                    return Err(CmdError::refused(format!("The core list names {label} twice. Write each core once.")));
+                }
+                out.push(CoreLabel::new(&label).map_err(|e| CmdError::refused(e.to_string()))?);
+            }
+            CoreOffer::Listed(out)
         }
-        out.push(label);
-        if out.len() > MAX_CORES {
-            return Err(CmdError::refused(format!("A cable offers at most {MAX_CORES} cores.")));
-        }
+    };
+    let count = match &offer {
+        CoreOffer::Counted { n, .. } => usize::from(*n),
+        CoreOffer::Grouped { groups, per_group, .. } => usize::from(*groups) * usize::from(*per_group),
+        CoreOffer::Listed(l) => l.len(),
+    };
+    if count == 0 {
+        return Err(CmdError::refused("A cable offers at least 1 core. Write 7, 7G or 5X; empty clears it."));
     }
-    Ok(out)
+    if count > MAX_CORES {
+        return Err(too_many());
+    }
+    Ok(offer)
 }
 
-/// The `cores` value as stored (counts upper-case, lists trimmed, notations as written); empty
-/// clears it.
-///
-/// # Errors
-/// [`parse_cores`]'s.
-pub fn cores_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
-    let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
-    let cores = parse_cores(v)?;
-    let upper = v.to_ascii_uppercase();
-    if upper.bytes().all(|b| matches!(b, b'0'..=b'9' | b'G' | b'X')) {
-        return Ok(Some(upper));
-    }
-    if !v.contains(',') && v.chars().any(|c| c.is_ascii_digit()) {
-        return Ok(Some(v.to_string()));
-    }
-    // A list of one core keeps its comma when without it the core would read as a count (`2,`).
-    let list = cores.join(",");
-    if cores.len() == 1 && parse_cores(&list).ok().as_deref() != Some(&cores[..]) {
-        return Ok(Some(format!("{list},")));
-    }
-    Ok(Some(list))
-}
-
-/// The core count a cable type names, as shown (`YSLY-JZ 7G1.5` → `7G`, `4x2x0.25` → `4x2`).
-pub fn offer_from_type(kind: &str) -> Option<String> {
-    type_notation(kind).map(Notation::text)
+/// The core offer a cable type's name or a cable's `type` text names (`YSLY-JZ 7G1.5` → `7G1.5`,
+/// `4x2x0.25` → 4 pairs of 0.25 mm²), with the size its notation gives.
+pub fn type_offer(kind: &str) -> Option<CoreOffer> {
+    let n = type_notation(kind)?;
+    let size = notation_size(kind).and_then(|x| ecad_model::objects::wire::WireSize::parse(&crate::devices::ratings::dataset::fmt_num(x)));
+    let count = u16::try_from(n.n).ok()?;
+    Some(match (n.group, n.pe) {
+        (g, _) if g > 1 => CoreOffer::Grouped { groups: count, per_group: u8::try_from(g).ok()?, size },
+        (_, Some(true)) => CoreOffer::Counted { n: count, earth: Earth::With, size },
+        (_, Some(false)) => CoreOffer::Counted { n: count, earth: Earth::Without, size },
+        (_, None) => CoreOffer::Counted { n: count, earth: Earth::Unsaid, size },
+    })
 }
 
 /// Where a cable's offer comes from; written as its word ([`OfferSource::word`]).
@@ -298,15 +291,10 @@ impl OfferSource {
     }
 }
 
-/// A cable's core offer and where it comes from; `None` when unknown.
-pub fn cable_offer(props: &ecad_model::Properties) -> Option<(Vec<String>, OfferSource, String)> {
-    if let Some(v) = props.get(CORES_KEY).map(|v| v.trim()).filter(|v| !v.is_empty())
-        && let Ok(c) = parse_cores(v)
-    {
-        return Some((c, OfferSource::Cores, v.to_string()));
-    }
-    let n = type_notation(props.get("type")?)?;
-    Some((n.labels(), OfferSource::Type, n.text()))
+/// A cable's core offer read from its `type` text, where it has no offer of its own or from its
+/// cable type.
+pub fn cable_offer(props: &ecad_model::Properties) -> Option<(CoreOffer, OfferSource)> {
+    Some((type_offer(props.get("type")?)?, OfferSource::Type))
 }
 
 /// How one core of a cable stands against its offer.
@@ -430,4 +418,10 @@ pub fn next_free_label(doc: &Document, k: CableId) -> Option<String> {
     }
     let high = cab.cores.iter().filter_map(|m| m.label_str()?.trim().parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
     Some((high + 1).to_string())
+}
+
+/// Core offer `o` as [`parse_core_offer`] reads it back exactly: its record (`{"listed":["2"]}`), so a list of one core
+/// that would read as a count stays a list.
+pub fn offer_record(o: &CoreOffer) -> String {
+    serde_json::to_string(o).unwrap_or_else(|_| o.to_string())
 }

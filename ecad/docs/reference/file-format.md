@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `8` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 7, this build 8)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 7, this build 8); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
+| Record version | `meta.schema_version` | `9` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 8, this build 9)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 8, this build 9); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
@@ -36,6 +36,7 @@ far:
 | 6 | A cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end. |
 | 7 | A route's `potential` (24 characters, left out when none): the potential chosen for a line with a free end, kept until the wire it becomes takes it. A wire number's `kind` replaces its `fixed` flag: `fixed` (typed by a person), `{"auto_from": "24V"}` (written from that potential's sequence), or left out (written from the plain sequence). |
 | 8 | Two protection kinds: `motor_breaker` (a current setting range `{low, high}` in amperes, a breaking capacity, auxiliary contacts) and `overload` (a current setting range, a trip class `class10`, `class20` or `class30`, auxiliary contacts). A terminal's connection point on one side of its circle: the point key `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. |
+| 9 | A cable's core offer is typed: the cable's `offer` and a cable type's `cores` are `{"counted": {n, earth, size}}` (`earth` is `with`, `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or `{"listed": [labels]}`; a cable has no `cores` property. A core has its own `size` and its `group` (from 1), each left out when none. A terminal strip's `numbering` (`pass_through`, left out, or `new_number`), `numbering_at` (a position's own, by label, left out when empty) and `inside` (`first`, left out, or `second`). |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head

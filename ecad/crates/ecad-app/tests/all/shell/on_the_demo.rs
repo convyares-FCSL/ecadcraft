@@ -83,7 +83,7 @@ fn refusal(h: &H) -> String {
 
 /// -W01's type is one thing: the demo's project cable type "H07RN-F 4G1.5", shown in the Cables table's Cable type
 /// column and in Properties, and its cores are the type's; Mark spare follows it (Remove is greyed on its core).
-/// Typing a name that is no cable type in that cell is refused, and leaves the type as it was.
+/// Typing a name that is no cable type in that cell makes that type, its cores read from the name, and picks it.
 #[test]
 fn the_demo_cable_has_one_cable_type() {
     let (mut h, dir, _) = demo("s2");
@@ -96,12 +96,15 @@ fn the_demo_cable_has_one_cable_type() {
     assert!(shown.iter().any(|t| t == "H07RN-F 4G1.5"), "the Cable type column shows it: {shown:?}");
     core_row(&mut h, "2");
     assert!(!ribbon_greyed(&h, "Mark spare") && ribbon_greyed(&h, "Remove"), "a typed cable's core is marked spare");
-    // A name that is no cable type: refused, the type unchanged.
+    // A name that is no cable type makes one, its cores read from the name, and picks it: one step.
     let n = head(&mut h);
-    let e = h.state_mut().submit_command(&format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"4G1.5"}}}}"#, w01.hex()));
-    assert!(e.is_some(), "a name that is no cable type is refused");
-    assert_eq!(head(&mut h), n);
-    assert_eq!(doc(&mut h).cables()[&w01].cable_type, Some(ty));
+    ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"YSLY-JZ 7G1.5"}}}}"#, w01.hex()));
+    assert_eq!(head(&mut h), n + 1, "one step");
+    let d = doc(&mut h);
+    let made = d.cables()[&w01].cable_type.clone().expect("the new type is picked");
+    assert_ne!(Some(made.clone()), Some(ty));
+    assert_eq!(ecad_model::registry::styles::name(&d, &ecad_electrical::styles::cable::CATALOGUE, &made), "YSLY-JZ 7G1.5");
+    assert_eq!(ecad_electrical::styles::cable::type_offer(&d, &made).map(|o| o.to_string()).as_deref(), Some("7G1.5"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -133,6 +136,138 @@ fn remove_takes_core_one_of_two() {
     assert_eq!(head(&mut h), n + 1, "one step: {}", refusal(&h));
     let labels = ecad_electrical::styles::cable::offer(&doc(&mut h), k).map(|o| o.0);
     assert_eq!(labels, Some(vec!["2".to_string()]), "core 2 stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `7G1.5` typed in a cable's Cores row gives 7 cores, one of them the green-yellow earth, each 1.5 mm².
+#[test]
+fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
+    let (mut h, dir, _) = demo("e1");
+    ok(&mut h, r#"cablenew {"tag":"-W21"}"#);
+    let k = doc(&mut h).cables_tagged("-W21")[0];
+    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"cores","value":"7G1.5"}}"#, k.hex()));
+    let d = doc(&mut h);
+    let cab = &d.cables()[&k];
+    assert_eq!(cab.offer.as_ref().map(ToString::to_string).as_deref(), Some("7G1.5"));
+    assert_eq!(cab.cores.len(), 7, "{:?}", cab.cores);
+    let gnye = ecad_model::objects::wire::Colours::parse("GNYE");
+    assert_eq!(cab.cores.iter().filter(|c| c.colours.is_some() && c.colours == gnye).count(), 1, "one earth core");
+    let size = ecad_model::objects::wire::WireSize::parse("1.5");
+    assert!(cab.cores.iter().all(|c| ecad_electrical::styles::cable::core_size(&d, cab, c) == size), "each 1.5 mm²");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// -W01's slash clicked in Draw: the panel is the one Wiring ▸ Cables shows (its Tag box and its Cores box), and the
+/// slash carries the cable's tag with its type under it.
+#[test]
+fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
+    use ecad_electrical::cables::layout::{Role, Shape};
+    let (mut h, dir, _) = demo("e1d");
+    let d = doc(&mut h);
+    let k = d.cables_tagged("-W01")[0];
+    // The page with -W01's slash, and a point near its start, beyond the wires it crosses.
+    let (page, mid) = d
+        .page_order()
+        .iter()
+        .find_map(|p| {
+            ecad_electrical::cables::slash::slashes_of(&d, *p, k).first().map(|(_, a, b)| (*p, (a.x + (b.x - a.x) * 0.03, a.y + (b.y - a.y) * 0.03)))
+        })
+        .expect("-W01 is drawn");
+    let parts = ecad_electrical::cables::layout::cable_on_page(
+        &d,
+        page,
+        k,
+        false,
+        1e-6,
+        &ecad_engine::cables::draw::font_width,
+        &ecad_engine::styles::draw::LOOK,
+    )
+    .parts;
+    let tags: Vec<String> = parts
+        .iter()
+        .filter(|p| p.role == Role::TagAtSlash)
+        .filter_map(|p| match &p.shape {
+            Shape::Text { value, .. } => Some(value.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tags, ["-W01", "H07RN-F 4G1.5"], "the tag, its type under it");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.run_steps(4);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(6);
+    let _ = h.state_mut().zoom_to_drawing();
+    h.run_steps(4);
+    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(mid.0, mid.1));
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.run_steps(10);
+    // The Cables models are built on the background pool the first time: wait for them, up to 30 s.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < until {
+        if h.query_by_label("ecad.project.detail.cable.tag").is_some() {
+            break;
+        }
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let shown = h.state().props.lock().map(|s| s.view.sections.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
+    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some(), "its Cores box");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// -X02:1 numbered `new_number`: -X02 faces its motor (`inside` second), so the wire on its inside side (bottom, to
+/// the motor) keeps its number and the cable's wire on its outside side (top) takes a new one from the same
+/// potential's sequence, in the same step; the terminal plan's outside Wire column shows it; `pass_through` joins
+/// them again.
+#[test]
+fn a_new_number_terminal_splits_the_wire_number_at_x02() {
+    use ecad_model::connectivity::wiring::wire_number;
+    use ecad_model::geometry::point::{Compass, PointKey};
+    let (mut h, dir, _) = demo("b4");
+    let d = doc(&mut h);
+    let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
+    // The wires at -X02:1's top and bottom points.
+    let at = |d: &ecad_model::Document, side: Compass| {
+        let p = d
+            .connection_points_of(strip)
+            .find(|(_, t)| t.label.as_ref().is_some_and(|l| l.as_str() == "1") && t.key == Some(PointKey::Edge(side)))
+            .map(|(p, _)| p)
+            .expect("an edge point");
+        d.wires().iter().find(|(_, w)| w.ends.contains(&p)).map(|(k, _)| *k).expect("a wire there")
+    };
+    let (top, bottom) = (at(&d, Compass::N), at(&d, Compass::S));
+    let before = wire_number(&d, top).expect("numbered");
+    assert_eq!(wire_number(&d, bottom).as_deref(), Some(before.as_str()), "one net, one number");
+    let n = head(&mut h);
+    let set = |v: &str, key: &str| format!(r#"setprop {{"device":"{}","key":"{key}","value":"{v}"}}"#, strip.hex());
+    ok(&mut h, &set("new_number", "numbering.1"));
+    assert_eq!(head(&mut h), n + 1, "one step");
+    let d = doc(&mut h);
+    let (t, b) = (wire_number(&d, top).unwrap_or_default(), wire_number(&d, bottom).unwrap_or_default());
+    assert_eq!(b, before, "the inside side keeps it");
+    assert_ne!(t, before, "the outside side has its own");
+    let prefix = before.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
+    assert!(t.starts_with(prefix), "{t} from the {prefix} sequence");
+    // The terminal plan: -X02:1's outside Wire column shows the new number, its inside the kept one.
+    let plan = h.state_mut().cad.run("stripplan", serde_json::json!({})).unwrap();
+    let row = plan["strips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["tag"] == "-X02")
+        .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
+        .find(|r| r["position"] == "1")
+        .expect("-X02:1 in the plan");
+    let wires = |k: &str| row[k].as_array().unwrap().iter().filter_map(|x| x["wire_number"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    assert_eq!(wires("outside"), [t], "{row}");
+    assert_eq!(wires("inside"), [before], "{row}");
+    ok(&mut h, &set("pass_through", "numbering.1"));
+    let d = doc(&mut h);
+    assert_eq!(wire_number(&d, top), wire_number(&d, bottom), "joined again: one number");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

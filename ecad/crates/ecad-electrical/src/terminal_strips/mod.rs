@@ -43,6 +43,7 @@ pub mod checks;
 pub mod commands;
 pub(crate) mod hover;
 pub mod jumper_bars;
+pub mod numbering;
 pub mod pages;
 pub mod strip_model;
 pub mod terminal_blocks;

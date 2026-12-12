@@ -188,6 +188,13 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
         snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
+    // Typed core offers and a core's size and group; a terminal strip's numbering and inside side: the
+    // fixture has none, so only the number moves.
+    Pin {
+        version: 9,
+        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
+        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
+    },
 ];
 
 /// One row of [`SCHEMA_PINS`].

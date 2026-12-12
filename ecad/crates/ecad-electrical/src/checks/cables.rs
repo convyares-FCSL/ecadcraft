@@ -41,14 +41,14 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     }
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
-    // Every core is connected at both ends or ticked Not used.
+    // Every core is connected at both ends or marked spare.
     let open = if drawn { crate::styles::cable::open_cores(doc, k) } else { Vec::new() };
     if !open.is_empty() {
         let (page, at) = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
         let name = crate::cables::cable_title(doc, k);
         for (i, o) in open.into_iter().enumerate() {
             // An unwired core is "not assigned".
-            let which = format!("{name} core {} is not assigned: slash or add a wire, or tick Not used.", o.label);
+            let which = format!("{name} core {} is not assigned: slash or add a wire, or mark it spare.", o.label);
             out.push(Check {
                 kind: Kind::CoreOpen,
                 page,
