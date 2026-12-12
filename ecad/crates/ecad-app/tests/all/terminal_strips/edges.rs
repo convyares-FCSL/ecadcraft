@@ -96,7 +96,7 @@ const WIRE_LIST: &[&str] = &[
     "PE: -G01:PE -X01:3",
 ];
 const CHECKS: &[&str] = &[
-    "core-open -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+    "core-open -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
     "function-none 10 devices have no function",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "lonely-continuation L1",

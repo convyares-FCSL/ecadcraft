@@ -129,7 +129,8 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
         (json!({"length": "x"}), "Length must be a number of metres"),
         (json!({"length": 0}), "Length must be a number of metres"),
         (json!({"cores": "4Q1.5"}), "Cores:"),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"from": {"gland": "M20 and a very long text"}}), "at most 16"),
         (json!({"colour": 1}), "`set.colour` is not a field of `set`"),
     ] {
@@ -961,7 +962,8 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"length": true}), ""),
         (json!({"shield": "lead"}), "`shield` must be one of"),
         (json!({"shield": 3}), ""),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"cable_type": big.clone()}), "No cable type"),
         (json!({"cable_type": "#00000000000000000000000000000000"}), ""),
         (json!({"from": {"gland": big.clone()}}), "at most 16"),
