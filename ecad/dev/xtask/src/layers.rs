@@ -35,8 +35,8 @@ pub(crate) enum Class {
     /// A developer or test tool under `ecad/dev/`, never shipped: may use anything, and no
     /// product crate may depend on it except through its own `dev` feature.
     Dev,
-    /// A build-time macro crate (`ecad-text-macros`): it depends on no workspace crate and on nothing but
-    /// [`MACRO_ALLOWED`], and only the crates that call its macro (`tr!`) depend on it. It reads the
+    /// A build-time macro crate (`ecad-text-macros`, `ecad-merge-derive`): it depends on no workspace crate and on
+    /// nothing but [`MACRO_ALLOWED`], and only the crates that use its macro (`tr!`, `derive(Merge3)`) depend on it. It reads the
     /// calling crate's own files while that crate compiles, so the OS rules do not apply to it.
     Macro,
     /// `xtask`: a developer tool under `dev/` (counted in Dev), exempt from the source guards; no rules.
@@ -47,6 +47,8 @@ pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-model", Class::Core),
     // `tr!`: message ids checked against the calling crate's catalog at build time.
     ("ecad-text-macros", Class::Macro),
+    // `#[derive(Merge3)]`: a stored struct's three-way merge made from its definition.
+    ("ecad-merge-derive", Class::Macro),
     ("ecad-store", Class::Core),
     ("ecad-file", Class::Core),
     ("ecad-engine", Class::Engine),
@@ -205,16 +207,19 @@ pub(crate) const UIKIT_ALLOWED: &[&str] = &["egui", "epaint", "egui_extras", "ec
 /// What a Macro crate may depend on, besides dev-dependencies: the macro toolkit and the catalog reader.
 pub(crate) const MACRO_ALLOWED: &[&str] = &["proc-macro2", "quote", "syn", "serde_json"];
 
-/// Whether the sources of the crate whose manifest is `manifest` call `tr!`: only such a crate may
-/// depend on the Macro crate that defines it.
-fn calls_tr(manifest: &str) -> bool {
+/// Each Macro crate and the call its users write: only a crate whose sources make that call depends on it.
+const MACRO_CALLS: &[(&str, &str)] = &[("ecad-text-macros", "tr!("), ("ecad-merge-derive", "Merge3)")];
+
+/// Whether the sources of the crate whose manifest is `manifest` make `call` (`tr!(`, `derive(…Merge3)`): only
+/// such a crate may depend on the Macro crate that defines it.
+fn calls(manifest: &str, call: &str) -> bool {
     let Some(dir) = Path::new(manifest).parent() else { return false };
     let mut files = Vec::new();
     rust_files(&dir.join("src"), &mut files);
     files.iter().any(|f| {
         let text = std::fs::read_to_string(f).unwrap_or_default();
         let code = strip_line_comments(&text);
-        code.match_indices("tr!(").any(|(i, _)| !code[..i].ends_with(|c: char| c == '_' || c == ':' || c.is_ascii_alphanumeric()))
+        code.match_indices(call).any(|(i, _)| !code[..i].ends_with(|c: char| c == '_' || c == ':' || c.is_ascii_alphanumeric()))
     })
 }
 
@@ -317,8 +322,9 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             } else if bad {
                 out.push(format!("{name} ({class:?}) must not depend on {dep}"));
             }
-            if dep_class == Some(Class::Macro) && !dev && !calls_tr(p["manifest_path"].as_str().unwrap_or_default()) {
-                out.push(format!("{name} depends on {dep} but calls no tr!: only the crates that read messages by id depend on it"));
+            let call = MACRO_CALLS.iter().find(|(m, _)| *m == dep).map_or("tr!(", |(_, c)| *c);
+            if dep_class == Some(Class::Macro) && !dev && !calls(p["manifest_path"].as_str().unwrap_or_default(), call) {
+                out.push(format!("{name} depends on {dep} but makes no `{call}` call: only the crates that use the macro depend on it"));
             }
             let product = matches!(class, Class::Core | Class::Engine | Class::App | Class::Programs | Class::UiKit);
             if product

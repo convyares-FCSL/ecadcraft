@@ -8,6 +8,7 @@
 //! the heat-transfer catalogue (a style catalogue).
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::{Amps, Celsius, Percent, Watts};
@@ -123,7 +124,7 @@ pub enum Climate {
 /// The power values typed from a device's datasheet. Part of
 /// [`crate::objects::panel::Datasheet`]; every field is left out while not typed. A power supply's
 /// efficiency and input current are its own rating fields, not repeated here.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(default, deny_unknown_fields)]
 pub struct PowerValues {
     /// The heat it gives off at its rated load.
@@ -143,6 +144,7 @@ pub struct PowerValues {
     pub derating: Option<Derating>,
     /// A fan or a heater.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[merge(label = "cooling or heating")]
     pub climate: Option<Climate>,
     /// The diversity group it belongs to, by name.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -339,7 +341,7 @@ pub struct HeaterNeed {
 }
 
 /// An enclosure's heat conditions. What is not typed follows the project's `power` defaults.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(default, deny_unknown_fields)]
 pub struct EnclosureHeat {
     pub installation: Installation,
@@ -348,6 +350,7 @@ pub struct EnclosureHeat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inside_limit: Option<Celsius>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[merge(label = "heat transfer")]
     pub transfer: Option<HeatTransfer>,
     /// Set when the enclosure is heated.
     #[serde(skip_serializing_if = "Option::is_none")]

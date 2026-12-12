@@ -2,12 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::naming::id::{DeviceId, FolderId};
+use crate::naming::id::DeviceId;
 use crate::naming::tag::{self};
-use crate::objects::route::Route;
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-use crate::{Cable, CableEnd, ConnectionPoint, Core, CorePosition, Device, Document, Folder, Item, Page, Properties, Representation, Subject, Wire};
+use crate::{ConnectionPoint, Core, CorePosition, Device, Document, Item, Properties, Representation, Subject};
 
+use super::fields::{Fields, Merge3};
 use super::state::*;
 
 /// Merge property maps: per key.
@@ -102,48 +102,11 @@ fn opt_text<T>(v: &Option<T>, words: impl Fn(&T) -> String) -> String {
     v.as_ref().map_or_else(|| "(none)".into(), words)
 }
 
-/// Merge a device's datasheet: each size, mounting and power value on its own.
-fn merge_datasheet(
-    ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Datasheet, t: &crate::objects::panel::Datasheet,
-    s: &crate::objects::panel::Datasheet,
-) -> crate::objects::panel::Datasheet {
-    use crate::naming::words::Word;
-    use crate::objects::panel::CutOutShape;
-    use crate::objects::power::Climate;
-    macro_rules! one {
-        ($($f:ident).+, $name:literal, $words:literal, $show:expr) => {
-            field(ctx, obj, $name, format!("{what} · {}", $words), &a.$($f).+, &t.$($f).+, &s.$($f).+, &|v| opt_text(v, $show))
-        };
-    }
-    crate::objects::panel::Datasheet {
-        size: one!(size, "datasheet.size", "size", |z| format!("{} × {} × {}", z.width, z.height, z.depth)),
-        mounting: one!(mounting, "datasheet.mounting", "mounting", |m| m.word().to_string()),
-        cut_out: one!(cut_out, "datasheet.cut_out", "cut-out", |c| match c {
-            CutOutShape::Rect { width, height } => format!("{width} × {height}"),
-            CutOutShape::Round { diameter } => format!("⌀ {diameter}"),
-        }),
-        pitch: one!(pitch, "datasheet.pitch", "pitch", |p| p.to_string()),
-        power: crate::objects::power::PowerValues {
-            dissipation: one!(power.dissipation, "datasheet.dissipation", "dissipation", |w| w.to_string()),
-            supply_current: one!(power.supply_current, "datasheet.supply_current", "supply current", |x| x.to_string()),
-            peak_current: one!(power.peak_current, "datasheet.peak_current", "peak current", |x| x.to_string()),
-            peak_limit: one!(power.peak_limit, "datasheet.peak_limit", "peak limit", |x| x.to_string()),
-            derating: one!(power.derating, "datasheet.derating", "derating", |d| format!("{} {}/K", d.from, d.slope)),
-            climate: one!(power.climate, "datasheet.climate", "cooling or heating", |c| match c {
-                Climate::Fan { airflow } => format!("fan {airflow} m³/h"),
-                Climate::Heater { power } => format!("heater {power}"),
-            }),
-            diversity_group: one!(power.diversity_group, "datasheet.diversity_group", "diversity group", |g| g.to_string()),
-        },
-    }
-}
-
 /// Merge the project settings: each diversity group and each potential's row on its own (a row in
 /// all three versions field by field), the rest as one value.
 fn merge_settings(
-    ctx: &mut Ctx<'_, '_>, obj: Obj, docs: &[&Document], a: &crate::ProjectSettings, t: &crate::ProjectSettings, s: &crate::ProjectSettings,
+    ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::ProjectSettings, t: &crate::ProjectSettings, s: &crate::ProjectSettings,
 ) -> crate::ProjectSettings {
-    use crate::naming::words::Word;
     let rest = |x: &crate::ProjectSettings| {
         let mut x = x.clone();
         x.power = crate::objects::power::PowerSettings::default();
@@ -165,22 +128,14 @@ fn merge_settings(
         });
         out.power.groups.extend(v);
     }
-    let device = |d: &Option<crate::DeviceId>| d.map_or_else(|| "(none)".into(), |d| name_of(docs, Obj::Device(d)));
     for name in names(sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.name.as_str()))) {
         let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.name.as_str() == name).cloned();
-        let what = |f: &str| format!("Project settings · potential {name} · {f}");
         let id = |f: &str| format!("potential.{name}.{f}");
         let v = match (get(a), get(t), get(s)) {
-            (Some(a), Some(t), Some(s)) => Some(crate::connectivity::wiring::PotentialDef {
-                prefix: field(ctx, obj, &id("prefix"), what("prefix"), &a.prefix, &t.prefix, &s.prefix, &|x| opt_text(x, ToString::to_string)),
-                numbered: field(ctx, obj, &id("numbered"), what("numbered"), &a.numbered, &t.numbered, &s.numbered, &|x| {
-                    if *x { "yes" } else { "no" }.into()
-                }),
-                supply: field(ctx, obj, &id("supply"), what("supply"), &a.supply, &t.supply, &s.supply, &|x| opt_text(x, ToString::to_string)),
-                kind: field(ctx, obj, &id("kind"), what("kind"), &a.kind, &t.kind, &s.kind, &|x| opt_text(x, |k| k.word().to_string())),
-                fed_by: field(ctx, obj, &id("fed_by"), what("fed by"), &a.fed_by, &t.fed_by, &s.fed_by, &device),
-                ..t
-            }),
+            (Some(a), Some(t), Some(s)) => {
+                let what = format!("Project settings · potential {name}");
+                Some(Merge3::merge3(&mut Fields::new(ctx, obj, &what, format!("potential.{name}.")), &a, &t, &s))
+            }
             (a, t, s) => {
                 field(ctx, obj, &id("row"), format!("Project settings · potential {name}"), &a, &t, &s, &|x| opt_text(x, |_| "its row".into()))
             }
@@ -195,8 +150,7 @@ fn merge_enclosure(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
     s: &crate::objects::panel::Enclosure,
 ) -> crate::objects::panel::Enclosure {
-    use crate::naming::words::Word;
-    use crate::objects::power::{EnclosureHeat, HeatTransfer};
+    use crate::objects::power::EnclosureHeat;
     let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, ..x.clone() };
     let mut out = field(ctx, obj, "enclosure", format!("{what} · size and parts"), &layout(a), &layout(t), &layout(s), &|x| {
         format!("{} × {} × {}", x.size.width, x.size.height, x.size.depth)
@@ -205,26 +159,7 @@ fn merge_enclosure(
         return out;
     }
     let (ha, ht, hs) = (a.heat.clone().unwrap_or_default(), t.heat.clone().unwrap_or_default(), s.heat.clone().unwrap_or_default());
-    let temp = |x: &Option<crate::geometry::units::Celsius>| opt_text(x, ToString::to_string);
-    macro_rules! one {
-        ($f:ident, $words:literal, $show:expr) => {
-            field(ctx, obj, concat!("heat.", stringify!($f)), format!("{what} · {}", $words), &ha.$f, &ht.$f, &hs.$f, $show)
-        };
-    }
-    let heat = EnclosureHeat {
-        installation: one!(installation, "installation", &|i: &crate::objects::power::Installation| {
-            format!("{}, left {}, right {}", i.stand.word(), i.left.word(), i.right.word())
-        }),
-        ambient: one!(ambient, "ambient", &temp),
-        inside_limit: one!(inside_limit, "inside limit", &temp),
-        transfer: one!(transfer, "heat transfer", &|x: &Option<HeatTransfer>| opt_text(x, |h| match h {
-            HeatTransfer::Entry(r) => r.text(),
-            HeatTransfer::Typed(w) => format!("{w} W/K"),
-        })),
-        heater: one!(heater, "heater", &|x: &Option<crate::objects::power::HeaterNeed>| opt_text(x, |h| {
-            format!("{} outside, {} inside", h.min_ambient, h.min_inside)
-        })),
-    };
+    let heat = EnclosureHeat::merge3(&mut Fields::new(ctx, obj, what, "heat."), &ha, &ht, &hs);
     out.heat = (heat != EnclosureHeat::default() || t.heat.is_some()).then_some(heat);
     out
 }
@@ -241,7 +176,7 @@ fn user_text(v: &crate::objects::user::UserValue) -> String {
 }
 
 /// Merge a device's user fields: per field.
-fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &UserFields, s: &UserFields) -> UserFields {
+pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &UserFields, s: &UserFields) -> UserFields {
     let keys: BTreeSet<_> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
     let mut out = UserFields::new();
     for k in keys {
@@ -263,7 +198,7 @@ fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &U
 }
 
 /// A device's user fields.
-type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
+pub(super) type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
 
 /// Merge a device's type: a PLC station's and module's fields one by one when all three keep the
 /// same group (a station is shown by its tag); otherwise the type whole.
@@ -407,7 +342,6 @@ pub(super) fn with_texts(ctx: &mut Ctx<'_, '_>, what: &str, mut d: Device, t: &D
 
 /// Merge every object of the scope into `m` (a copy of the target).
 pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[Obj]) {
-    use crate::naming::words::Word;
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     let docs = [t, s, a];
     let all = |_: &str| true;
@@ -417,147 +351,20 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             Obj::Device(id) => {
                 let v = object(ctx, obj, &what, a.devices.get(&id), t.devices.get(&id), s.devices.get(&id), |ctx, a, t, s| {
                     let texts = merge_props(ctx, obj, &what, &text_bag(a), &text_bag(t), &text_bag(s), &all);
-                    let d = Device {
-                        tag: field(ctx, obj, tag::TAG_KEY, format!("{what} · tag"), &a.tag, &t.tag, &s.tag, &|v| tag_text(v)),
-                        location: field(
-                            ctx,
-                            obj,
-                            crate::document::book::LOCATION_KEY,
-                            format!("{what} · location"),
-                            &a.location,
-                            &t.location,
-                            &s.location,
-                            &|x| place_text(x, crate::naming::id::LocationId::short),
-                        ),
-                        function: field(
-                            ctx,
-                            obj,
-                            crate::document::book::FUNCTION_KEY,
-                            format!("{what} · function"),
-                            &a.function,
-                            &t.function,
-                            &s.function,
-                            &|x| place_text(x, crate::naming::id::FunctionId::short),
-                        ),
-                        properties: merge_props(ctx, obj, &what, &a.properties, &t.properties, &s.properties, &all),
-                        definition: field(ctx, obj, "definition", format!("{what} · symbol"), &a.definition, &t.definition, &s.definition, &|d| {
-                            d.map_or_else(|| "(none)".into(), |d| name_of(&docs, Obj::Definition(d)))
-                        }),
-                        device_type: merge_device_type(ctx, obj, &what, &docs, &a.device_type, &t.device_type, &s.device_type),
-                        user: merge_user(ctx, obj, &what, &a.user, &t.user, &s.user),
-                        datasheet: Box::new(merge_datasheet(ctx, obj, &what, &a.datasheet, &t.datasheet, &s.datasheet)),
-                        ..Device::default()
-                    };
+                    let d = Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s);
                     with_texts(ctx, &what, d, t, &texts)
                 });
                 set(&mut m.devices, id, v);
             }
             Obj::Wire(id) => {
                 let v = object(ctx, obj, &what, a.wires.get(&id), t.wires.get(&id), s.wires.get(&id), |ctx, a, t, s| {
-                    let opt = |x: Option<String>| x.unwrap_or_else(|| "(none)".into());
-                    Wire {
-                        net: field(ctx, obj, "net", format!("{what} · net"), &a.net, &t.net, &s.net, &|x| x.to_string()),
-                        conductor: t.conductor,
-                        net_order: field(
-                            ctx,
-                            obj,
-                            "net_order",
-                            format!("{what} · place in its net"),
-                            &a.net_order,
-                            &t.net_order,
-                            &s.net_order,
-                            &|x| x.to_string(),
-                        ),
-                        ends: field(ctx, obj, "ends", format!("{what} · connection points"), &a.ends, &t.ends, &s.ends, &|e| {
-                            format!("{} – {}", name_of(&docs, Obj::ConnectionPoint(e[0])), name_of(&docs, Obj::ConnectionPoint(e[1])))
-                        }),
-                        order_fixed: field(
-                            ctx,
-                            obj,
-                            "order_fixed",
-                            format!("{what} · order fixed"),
-                            &a.order_fixed,
-                            &t.order_fixed,
-                            &s.order_fixed,
-                            &|x| {
-                                if *x { "yes".into() } else { "no".into() }
-                            },
-                        ),
-                        wire_type: field(ctx, obj, "wire_type", format!("{what} · wire type"), &a.wire_type, &t.wire_type, &s.wire_type, &|x| {
-                            opt(x.as_ref().map(StyleRef::text))
-                        }),
-                        size: field(ctx, obj, "size", format!("{what} · size"), &a.size, &t.size, &s.size, &|x| opt(x.map(|v| v.to_string()))),
-                        colours: field(ctx, obj, "colours", format!("{what} · colours"), &a.colours, &t.colours, &s.colours, &|x| {
-                            opt(x.as_ref().map(|v| v.to_string()))
-                        }),
-                        number: field(ctx, obj, "number", format!("{what} · wire number"), &a.number, &t.number, &s.number, &|x| {
-                            opt(x.as_ref().map(|n| if n.fixed { format!("{} (fixed)", n.text) } else { n.text.to_string() }))
-                        }),
-                        potential: field(ctx, obj, "potential", format!("{what} · potential"), &a.potential, &t.potential, &s.potential, &|x| {
-                            opt(x.as_ref().map(|v| v.to_string()))
-                        }),
-                        rating: field(ctx, obj, "rating", format!("{what} · rating inputs"), &a.rating, &t.rating, &s.rating, &|x| format!("{x:?}")),
-                        load: field(ctx, obj, "load", format!("{what} · load"), &a.load, &t.load, &s.load, &|x| opt(x.map(|v| v.to_string()))),
-                        protected_by: field(
-                            ctx,
-                            obj,
-                            "protected_by",
-                            format!("{what} · protected by"),
-                            &a.protected_by,
-                            &t.protected_by,
-                            &s.protected_by,
-                            &|x| opt(x.map(|p| name_of(&docs, Obj::Device(p.device)))),
-                        ),
-                        display: merge_props(ctx, obj, &what, &a.display, &t.display, &s.display, &all),
-                    }
+                    Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
                 });
                 set(&mut m.wires, id, v);
             }
             Obj::Cable(id) => {
-                let v = object(ctx, obj, &what, a.cables.get(&id), t.cables.get(&id), s.cables.get(&id), |ctx, a, t, s| Cable {
-                    tag: field(ctx, obj, tag::TAG_KEY, format!("{what} · tag"), &a.tag, &t.tag, &s.tag, &|v| tag_text(v)),
-                    description: field(
-                        ctx,
-                        obj,
-                        crate::objects::devices::DESCRIPTION_KEY,
-                        format!("{what} · description"),
-                        &a.description,
-                        &t.description,
-                        &s.description,
-                        &|v| v.as_ref().map_or_else(|| "(none)".into(), |t| t.to_string()),
-                    ),
-                    properties: merge_props(ctx, obj, &what, &a.properties, &t.properties, &s.properties, &all),
-                    cores: merge_members(&a.cores, &t.cores, &s.cores),
-                    cable_type: field(ctx, obj, "cable_type", format!("{what} · cable type"), &a.cable_type, &t.cable_type, &s.cable_type, &|x| {
-                        x.as_ref().map_or_else(|| "(none)".to_string(), StyleRef::text)
-                    }),
-                    shield: field(ctx, obj, "shield", format!("{what} · shield"), &a.shield, &t.shield, &s.shield, &|x| {
-                        x.map_or_else(|| "(none)".to_string(), |v| crate::naming::words::Word::word(v).to_string())
-                    }),
-                    rating: field(ctx, obj, "rating", format!("{what} · rating inputs"), &a.rating, &t.rating, &s.rating, &|x| format!("{x:?}")),
-                    load: field(ctx, obj, "load", format!("{what} · load"), &a.load, &t.load, &s.load, &|x| {
-                        x.map_or_else(|| "(none)".to_string(), |v| v.to_string())
-                    }),
-                    protected_by: field(
-                        ctx,
-                        obj,
-                        "protected_by",
-                        format!("{what} · protected by"),
-                        &a.protected_by,
-                        &t.protected_by,
-                        &s.protected_by,
-                        &|x| x.map_or_else(|| "(none)".to_string(), |p| name_of(&docs, Obj::Device(p.device))),
-                    ),
-                    cabinet_end: field(
-                        ctx,
-                        obj,
-                        "cabinet_end",
-                        format!("{what} · cabinet end"),
-                        &a.cabinet_end,
-                        &t.cabinet_end,
-                        &s.cabinet_end,
-                        &|x: &CableEnd| x.word().to_string(),
-                    ),
+                let v = object(ctx, obj, &what, a.cables.get(&id), t.cables.get(&id), s.cables.get(&id), |ctx, a, t, s| {
+                    Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
                 });
                 set(&mut m.cables, id, v);
             }
@@ -592,58 +399,20 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 set(&mut m.underlays, id, v);
             }
             Obj::Route(id) => {
-                let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| Route {
-                    page: field(ctx, obj, "page", format!("{what} · page"), &a.page, &t.page, &s.page, &|p| name_of(&docs, Obj::Page(*p))),
-                    points: field(ctx, obj, "points", format!("{what} · drawn differently on both"), &a.points, &t.points, &s.points, &|p| {
-                        format!("{} points", p.len())
-                    }),
-                    ends: field(ctx, obj, "ends", format!("{what} · ends"), &a.ends, &t.ends, &s.ends, &|e| format!("{e:?}")),
+                let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| {
+                    Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
                 });
                 set(&mut m.routes, id, v);
             }
             Obj::Page(id) => {
-                let v = object(ctx, obj, &what, a.pages.get(&id), t.pages.get(&id), s.pages.get(&id), |ctx, a, t, s| Page {
-                    title: field(ctx, obj, "title", format!("{what} · title"), &a.title, &t.title, &s.title, &|x| format!("\"{x}\"")),
-                    number: field(ctx, obj, "number", format!("{what} · number"), &a.number, &t.number, &s.number, &|x| shown_value(x.as_ref())),
-                    folder: field(ctx, obj, "folder", format!("{what} · folder"), &a.folder, &t.folder, &s.folder, &|x| {
-                        x.map_or_else(|| "(top level)".to_string(), FolderId::short)
-                    }),
-                    kind: field(ctx, obj, "kind", format!("{what} · kind"), &a.kind, &t.kind, &s.kind, &|x| {
-                        x.generated_kind().map_or("schematic", crate::Word::word).to_string()
-                    }),
-                    page_type: field(ctx, obj, "page_type", format!("{what} · page type"), &a.page_type, &t.page_type, &s.page_type, &|x| {
-                        shown_value(x.as_ref())
-                    }),
-                    sheet: field(ctx, obj, "sheet", format!("{what} · sheet"), &a.sheet, &t.sheet, &s.sheet, &|x| {
-                        x.map_or_else(|| "(project's)".to_string(), |s| s.text())
-                    }),
-                    title_block: field(
-                        ctx,
-                        obj,
-                        "title_block",
-                        format!("{what} · title block"),
-                        &a.title_block,
-                        &t.title_block,
-                        &s.title_block,
-                        &|x| shown_value(x.as_ref()),
-                    ),
-                    location: field(ctx, obj, "location", format!("{what} · location"), &a.location, &t.location, &s.location, &|x| {
-                        x.map_or_else(|| "(project's)".to_string(), crate::naming::id::LocationId::short)
-                    }),
-                    function: field(ctx, obj, "function", format!("{what} · function"), &a.function, &t.function, &s.function, &|x| {
-                        x.map_or_else(|| "(project's)".to_string(), crate::naming::id::FunctionId::short)
-                    }),
-                    display: merge_props(ctx, obj, &what, &a.display, &t.display, &s.display, &all),
+                let v = object(ctx, obj, &what, a.pages.get(&id), t.pages.get(&id), s.pages.get(&id), |ctx, a, t, s| {
+                    Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
                 });
                 set(&mut m.pages, id, v);
             }
             Obj::Folder(id) => {
-                let v = object(ctx, obj, &what, a.folders.get(&id), t.folders.get(&id), s.folders.get(&id), |ctx, a, t, s| Folder {
-                    name: field(ctx, obj, "name", format!("{what} · name"), &a.name, &t.name, &s.name, &|x| format!("\"{x}\"")),
-                    parent: field(ctx, obj, "parent", format!("{what} · placed in"), &a.parent, &t.parent, &s.parent, &|x| {
-                        x.map_or_else(|| "the top level".into(), |f| name_of(&docs, Obj::Folder(f)))
-                    }),
-                    start: field(ctx, obj, "start", format!("{what} · start number"), &a.start, &t.start, &s.start, &|x| shown_value(x.as_ref())),
+                let v = object(ctx, obj, &what, a.folders.get(&id), t.folders.get(&id), s.folders.get(&id), |ctx, a, t, s| {
+                    Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
                 });
                 set(&mut m.folders, id, v);
             }
@@ -707,7 +476,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     field(ctx, obj, "device_links", "Project · device links".into(), &a.device_links, &t.device_links, &s.device_links, &|x| {
                         format!("{} device links", x.len())
                     });
-                m.settings = merge_settings(ctx, obj, &docs, &a.settings, &t.settings, &s.settings);
+                m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
         }

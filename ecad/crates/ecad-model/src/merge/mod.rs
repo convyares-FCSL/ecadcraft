@@ -35,7 +35,9 @@
 
 pub mod apply;
 mod conflicts;
+pub(crate) mod fields;
 mod rules;
+pub(crate) mod shown;
 pub mod state;
 #[cfg(test)]
 mod tests;

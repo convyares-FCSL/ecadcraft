@@ -1,0 +1,231 @@
+//! How each stored value reads in a merge conflict ([`Shown`]), and the field-specific readings that
+//! `#[merge(show = …)]` names where one type reads differently in two places (a page's unset location is the
+//! project's; a folder's unset parent is the top level).
+
+use super::fields::Shown;
+use super::state::{Obj, name_of, shown_value};
+use crate::Document;
+use crate::geometry::units::{Amps, Celsius, Mm, Watts};
+use crate::naming::id::{ConnectionPointId, DefinitionId, DeviceId, FolderId, FunctionId, LocationId, NetId, PageId};
+use crate::naming::text::Text;
+use crate::naming::words::Word;
+use crate::objects::panel::{CutOutShape, Mounting, Size3};
+use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation};
+use crate::objects::route::RouteEnd;
+use crate::objects::styles::StyleRef;
+use crate::objects::wire::{CircuitInputs, Colours, ProtectedBy, WireNumber, WireSize};
+
+/// A value shown as written.
+macro_rules! as_written {
+    ($($t:ty),* $(,)?) => {
+        $(impl Shown for $t {
+            fn shown(&self, _: &[&Document]) -> String {
+                self.to_string()
+            }
+        })*
+    };
+}
+as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply);
+
+impl<const N: usize> Shown for Text<N> {
+    fn shown(&self, _: &[&Document]) -> String {
+        self.to_string()
+    }
+}
+
+/// A value shown by its word.
+macro_rules! by_word {
+    ($($t:ty),* $(,)?) => {
+        $(impl Shown for $t {
+            fn shown(&self, _: &[&Document]) -> String {
+                self.word().to_string()
+            }
+        })*
+    };
+}
+by_word!(crate::objects::styles::cable::Shield, crate::CableEnd, Mounting, crate::connectivity::wiring::PotentialKind);
+
+impl Shown for bool {
+    fn shown(&self, _: &[&Document]) -> String {
+        if *self { "yes" } else { "no" }.into()
+    }
+}
+
+impl Shown for crate::naming::tag::TagSlot {
+    /// The tag as drawn, or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        super::conflicts::tag_text(self)
+    }
+}
+
+impl Shown for crate::document::book::Place<LocationId> {
+    fn shown(&self, _: &[&Document]) -> String {
+        super::conflicts::place_text(self, LocationId::short)
+    }
+}
+
+impl Shown for crate::document::book::Place<FunctionId> {
+    fn shown(&self, _: &[&Document]) -> String {
+        super::conflicts::place_text(self, FunctionId::short)
+    }
+}
+
+impl Shown for DefinitionId {
+    /// The symbol's name.
+    fn shown(&self, docs: &[&Document]) -> String {
+        name_of(docs, Obj::Definition(*self))
+    }
+}
+
+impl Shown for DeviceId {
+    /// The device's tag.
+    fn shown(&self, docs: &[&Document]) -> String {
+        name_of(docs, Obj::Device(*self))
+    }
+}
+
+impl Shown for PageId {
+    /// The page's name.
+    fn shown(&self, docs: &[&Document]) -> String {
+        name_of(docs, Obj::Page(*self))
+    }
+}
+
+impl Shown for [ConnectionPointId; 2] {
+    /// The two connection points a wire joins: `-K01:A1 – -X01:1`.
+    fn shown(&self, docs: &[&Document]) -> String {
+        format!("{} – {}", name_of(docs, Obj::ConnectionPoint(self[0])), name_of(docs, Obj::ConnectionPoint(self[1])))
+    }
+}
+
+impl Shown for StyleRef {
+    fn shown(&self, _: &[&Document]) -> String {
+        self.text()
+    }
+}
+
+impl Shown for WireNumber {
+    /// The number, with `(fixed)` when it is.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.fixed { format!("{} (fixed)", self.text) } else { self.text.to_string() }
+    }
+}
+
+impl Shown for CircuitInputs {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{self:?}")
+    }
+}
+
+impl Shown for ProtectedBy {
+    /// The protecting device's tag.
+    fn shown(&self, docs: &[&Document]) -> String {
+        name_of(docs, Obj::Device(self.device))
+    }
+}
+
+impl Shown for Vec<crate::geometry::geom::Pt> {
+    /// How many points a route has.
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{} points", self.len())
+    }
+}
+
+impl Shown for [RouteEnd; 2] {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{self:?}")
+    }
+}
+
+impl Shown for crate::PageKind {
+    /// The generated page's kind, or `schematic`.
+    fn shown(&self, _: &[&Document]) -> String {
+        self.generated_kind().map_or("schematic", Word::word).to_string()
+    }
+}
+
+impl Shown for Size3 {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{} × {} × {}", self.width, self.height, self.depth)
+    }
+}
+
+impl Shown for CutOutShape {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            CutOutShape::Rect { width, height } => format!("{width} × {height}"),
+            CutOutShape::Round { diameter } => format!("⌀ {diameter}"),
+        }
+    }
+}
+
+impl Shown for Derating {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{} {}/K", self.from, self.slope)
+    }
+}
+
+impl Shown for Climate {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Climate::Fan { airflow } => format!("fan {airflow} m³/h"),
+            Climate::Heater { power } => format!("heater {power}"),
+        }
+    }
+}
+
+impl Shown for Installation {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{}, left {}, right {}", self.stand.word(), self.left.word(), self.right.word())
+    }
+}
+
+impl Shown for HeatTransfer {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            HeatTransfer::Entry(r) => r.text(),
+            HeatTransfer::Typed(w) => format!("{w} W/K"),
+        }
+    }
+}
+
+impl Shown for HeaterNeed {
+    fn shown(&self, _: &[&Document]) -> String {
+        format!("{} outside, {} inside", self.min_ambient, self.min_inside)
+    }
+}
+
+/// A value in quotes, or `(none)`: a page's number, type and title block, a folder's start number.
+pub(crate) fn quoted<T: std::fmt::Display>(v: &Option<T>, _: &[&Document]) -> String {
+    shown_value(v.as_ref())
+}
+
+/// A name in quotes: a page's title, a folder's name.
+pub(crate) fn quoted_name<T: std::fmt::Display>(v: &T, _: &[&Document]) -> String {
+    format!("\"{v}\"")
+}
+
+/// A page's folder: its short id, or `(top level)`.
+pub(crate) fn page_folder(v: &Option<FolderId>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(top level)".to_string(), FolderId::short)
+}
+
+/// A folder's parent: its name, or `the top level`.
+pub(crate) fn folder_parent(v: &Option<FolderId>, docs: &[&Document]) -> String {
+    v.map_or_else(|| "the top level".into(), |f| name_of(docs, Obj::Folder(f)))
+}
+
+/// A page's sheet: as written, or `(project's)`.
+pub(crate) fn page_sheet(v: &Option<crate::SheetSpec>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), |s| s.text())
+}
+
+/// A page's location: its short id, or `(project's)`.
+pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), LocationId::short)
+}
+
+/// A page's function: its short id, or `(project's)`.
+pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+}

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::document::book::PageNo;
@@ -23,15 +24,18 @@ use crate::objects::wire::End;
 /// (`page_type`, `sheet`, `title_block`) are fields; `display` holds only presentation choices and
 /// the defaults registry's page-level values. Every optional field is left out of records while
 /// unset.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
+    #[merge(show = crate::merge::shown::quoted_name)]
     pub title: PageTitle,
     /// The designer's page number (`100`, `105a`); `None` shows the book position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::quoted)]
     pub number: Option<PageNo>,
     /// The folder it is in; `None` at the top level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::page_folder)]
     pub folder: Option<FolderId>,
     /// What the page is; set when it is made.
     #[serde(default, skip_serializing_if = "PageKind::is_schematic")]
@@ -39,22 +43,28 @@ pub struct Page {
     /// Its page type (a style of catalogue `page`); `None` takes the type its kind
     /// implies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::quoted)]
     pub page_type: Option<StyleRef>,
     /// Its own sheet; `None` takes its page type's, else the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::page_sheet)]
     pub sheet: Option<SheetSpec>,
     /// The frame style whose title block it borrows; `None` takes its page type's,
     /// else its frame's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::quoted)]
     pub title_block: Option<StyleRef>,
     /// Its location (an entry of the project's list); `None` takes the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::page_location)]
     pub location: Option<crate::naming::id::LocationId>,
     /// Its function (an entry of the project's list); `None` takes the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::page_function)]
     pub function: Option<crate::naming::id::FunctionId>,
     /// Presentation choices and registry values at page level.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::props)]
     pub display: Properties,
 }
 
@@ -136,15 +146,18 @@ pub type LinetypeName = Text<MAX_LAYER_NAME>;
 /// A folder of pages: a name and a place in the tree. Pages name their
 /// folder in their `folder` field; sibling order is the relative order in
 /// [`Document::folder_order`](super::document::Document::folder_order).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Folder {
+    #[merge(show = crate::merge::shown::quoted_name)]
     pub name: FolderName,
     /// The folder it is in; `None` at the top level.
+    #[merge(label = "placed in", show = crate::merge::shown::folder_parent)]
     pub parent: Option<FolderId>,
     /// The number its pages are renumbered from; `None` keeps
     /// the run of the folder above. Left out of records while unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "start number", show = crate::merge::shown::quoted)]
     pub start: Option<PageNo>,
 }
 
