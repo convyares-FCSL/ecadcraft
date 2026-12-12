@@ -396,20 +396,37 @@ pub fn settle(doc: &Document, c: DeviceId, head: RepresentationId, placement: Pl
     (at, TableShown::Lifted)
 }
 
-/// The straight vertical run of a conductor route leaving `from` (one of its ends): the y of the
-/// run's far end, when it runs down.
-fn run_down(path: &[Pt], from: Pt) -> Option<f64> {
+/// The straight vertical run of a conductor route leaving `from` (one of its ends), when it runs down to a rail:
+/// the y of the run's far end. A run that ends where its route ends is a rail only when
+/// `on_line` says another line passes there (a T); a run that turns is one.
+fn run_down(path: &[Pt], from: Pt, on_line: impl Fn(Pt) -> bool) -> Option<f64> {
     let (first, last) = (*path.first()?, *path.last()?);
     let pts: Vec<Pt> = if first.dist(from) <= last.dist(from) { path.to_vec() } else { path.iter().rev().copied().collect() };
     let start = *pts.first()?;
     let mut end = start;
+    let mut turns = false;
     for p in pts.iter().skip(1) {
         if (p.x - start.x).abs() > 1e-6 {
+            turns = true;
             break;
         }
         end = *p;
     }
-    (end.y < start.y - 1e-6).then_some(end.y)
+    (end.y < start.y - 1e-6 && (turns || on_line(end))).then_some(end.y)
+}
+
+/// Whether a line of page `page` other than route `own` passes through `p` (on a segment or at a corner).
+fn on_other_line(doc: &Document, page: ecad_model::PageId, own: ecad_model::RouteId, p: Pt) -> bool {
+    doc.routes_on(page).filter(|r| *r != own).filter_map(|r| doc.routes().get(&r)).any(|x| {
+        x.points.windows(2).any(|w| match (w.first(), w.get(1)) {
+            (Some(a), Some(b)) => {
+                let (lo_x, hi_x, lo_y, hi_y) = (a.x.min(b.x) - 1e-6, a.x.max(b.x) + 1e-6, a.y.min(b.y) - 1e-6, a.y.max(b.y) + 1e-6);
+                let cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+                cross.abs() < 1e-6 && (lo_x..=hi_x).contains(&p.x) && (lo_y..=hi_y).contains(&p.y)
+            }
+            _ => false,
+        })
+    })
 }
 
 /// Where the table of head `head` of device `c` goes, for `placement`; `None` for `off` or a
@@ -421,24 +438,31 @@ pub fn table_top(doc: &Document, c: DeviceId, head: RepresentationId, placement:
     let pts = connection_point_points(doc, c, r);
     let lowest = pts.iter().min_by(|a, b| a.1.y.total_cmp(&b.1.y).then(a.0.cmp(&b.0))).copied();
     let below = || lowest.map_or(Pt::new(origin.x, origin.y - 4.0 * k), |(_, p)| Pt::new(origin.x, p.y - 4.0 * k));
+    let right = || {
+        let hi = match crate::devices::tags::rep_definition(doc, r) {
+            Some((def, pl)) if r.form == Form::Symbol => crate::devices::texts::placed_box(def, &pl).map(|(_, hi)| hi),
+            _ => bounds(&pts.iter().map(|(_, p)| *p).collect::<Vec<_>>()).map(|(_, hi)| hi),
+        };
+        hi.map(|hi| Pt::new(hi.x + 14.0 * k, hi.y))
+    };
     let top = match placement {
         Placement::Off => return None,
         Placement::At(d) => Pt::new(origin.x + d.x * k, origin.y + d.y * k),
         Placement::Below => below(),
-        Placement::Right => {
-            let hi = match crate::devices::tags::rep_definition(doc, r) {
-                Some((def, pl)) if r.form == Form::Symbol => crate::devices::texts::placed_box(def, &pl).map(|(_, hi)| hi),
-                _ => bounds(&pts.iter().map(|(_, p)| *p).collect::<Vec<_>>()).map(|(_, hi)| hi),
-            };
-            let hi = hi?;
-            Pt::new(hi.x + 14.0 * k, hi.y)
-        }
+        Placement::Right => right()?,
         Placement::Auto => {
             let run = lowest.and_then(|(t, p)| {
-                doc.routes_at(t).filter_map(|x| doc.routes().get(&x)).filter(|x| x.page == r.page).find_map(|x| run_down(&x.points, p))
+                doc.routes_at(t)
+                    .filter_map(|x| doc.routes().get(&x).map(|v| (x, v)))
+                    .filter(|(_, v)| v.page == r.page)
+                    .find_map(|(id, v)| run_down(&v.points, p, |q| on_other_line(doc, r.page, id, q)))
             });
+            // A wire that runs on below the head without meeting a rail (a power circuit) would cross a table under
+            // it: the table goes beside the head.
+            let runs_on = lowest.is_some_and(|(t, _)| doc.routes_at(t).filter_map(|x| doc.routes().get(&x)).any(|x| x.page == r.page));
             match run {
                 Some(y) => Pt::new(origin.x, y - 4.0 * k),
+                None if runs_on => right()?,
                 None => below(),
             }
         }

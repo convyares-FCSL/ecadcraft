@@ -30,20 +30,20 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Power);
-    let (keys, q02) = {
+    let (keys, q03) = {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         let keys = p.current.keys().to_vec();
-        let q02 =
-            keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q02");
-        (keys, q02)
+        let q03 =
+            keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q03");
+        (keys, q03)
     };
     assert!(!keys.is_empty(), "the demo has sources");
-    let q02 = q02.expect("-Q02 is a source");
+    let q03 = q03.expect("-Q03 is a source");
     {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
-        // -Q02 has loads and no rated current.
-        assert_eq!(p.current.cell(q02, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
-        assert!(matches!(p.current.cell(q02, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
+        // -Q03 (the control circuit breaker) has loads and no rated current.
+        assert_eq!(p.current.cell(q03, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
+        assert!(matches!(p.current.cell(q03, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
         assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK), "Peak is on by default");
     }
     ribbon(&h, "Peak", egui::accesskit::Role::Button);
@@ -53,7 +53,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.run_steps(4);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.copies, copies);
     // Selecting the row opens the right panel on it, with its sections.
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q02]);
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
     assert!(!h.state().shell.state.right_collapsed, "the panel opened");
     for title in ["Load", "Feeds"] {
@@ -64,17 +64,17 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;
     h.run_steps(4);
     assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK));
-    // Heat: the demo has no enclosure.
+    // Heat: one card per enclosure (the demo's +CP1).
     tab(&mut h, "Heat");
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 1, "the Heat tab shows Heat");
-    assert!(h.state().dialogs.reports.as_ref().unwrap().power.cards.is_empty());
-    // Show in Power (the Checks fix) selects -Q02's row in Current.
-    let device = h.state().dialogs.reports.as_ref().unwrap().power.current.lines[q02].key.device;
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.cards.len(), crate::canvas::mouse::doc(&mut h).enclosures().len());
+    // Show in Power (the Checks fix) selects -Q03's row in Current.
+    let device = h.state().dialogs.reports.as_ref().unwrap().power.current.lines[q03].key.device;
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::ShowPower(device));
     h.run_steps(4);
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;
     assert_eq!(p.mode, 0);
-    assert_eq!(p.selected().map(|l| l.row.source.as_str()), Some("-Q02"));
+    assert_eq!(p.selected().map(|l| l.row.source.as_str()), Some("-Q03"));
     assert_eq!(h.state().shell.lists, ListsView::Power);
     // Open Standards ▸ Power (the fix when the heat-transfer table is empty): its catalogue, empty, offers a new entry.
     h.state_mut().open_standards_at(ecad_model::StyleCatalogue::HeatTransfer);

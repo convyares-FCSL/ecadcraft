@@ -179,7 +179,9 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     h.state_mut().publish.dxf_folder = long.to_string_lossy().into_owned();
     click(&mut h, ecad_app::publish::EXPORT);
     h.run_steps(3);
-    let pages = if sheets == 1 { "1 page".to_string() } else { format!("{sheets} pages") };
+    // Pages ticked (every page but the first) and their sheets (a generated page may run to more than one).
+    let ticked = doc(&mut h).page_order().len() - 1;
+    let pages = if ticked == 1 { "1 page".to_string() } else { format!("{ticked} pages") };
     let files = if sheets == 1 { "1 file".to_string() } else { format!("{sheets} files") };
     let result = h.get_by_label_contains(&format!("Exported {pages} as DXF 2018")).rect();
     let count = h.get_by_label(&files).rect();

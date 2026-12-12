@@ -98,10 +98,11 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
         ok(&mut h, &format!(r#"setlocation {{"devices":{},"value":"{v}"}}"#, serde_json::json!(cs)));
     }
 
-    // 2. Page 3: the box +JB1 round -X02, a polyline box added, and -K01's NC contact prefixed.
-    let p3 = page(&mut h, 2);
-    show(&mut h, p3);
-    ok(&mut h, r#"locationbox {"location":"+JB2","points":[[110,60],[150,60],[160,75],[150,92],[110,92]]}"#);
+    // 2. Page 4 (Field): the box +JB1 round -X02, a polyline box added round the motor, and -K01's NC contact
+    // prefixed.
+    let p4 = page(&mut h, 3);
+    show(&mut h, p4);
+    ok(&mut h, r#"locationbox {"location":"+JB2","points":[[30,155],[70,155],[80,175],[70,195],[30,195]]}"#);
     let d = doc(&mut h);
     let m1 = d.components_tagged("-M01")[0];
     // The new box proposes +JB2 for -M01; its stored location does not change.
@@ -127,7 +128,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     assert!(texts.contains(&"=PUMP+CP1-K01".to_string()), "{texts:?}");
     assert!(texts.contains(&"+FIELD-M01".to_string()), "{texts:?}");
     assert!(texts.contains(&"+JB1".to_string()) && texts.contains(&"+JB2".to_string()), "box labels");
-    view(&mut h, 30.0, 45.0, 175.0, 160.0);
+    view(&mut h, 20.0, 150.0, 170.0, 280.0);
     save(&h, &deltas, "024-location-box.png");
     save(&h, &deltas, "024-prefix.png");
 
@@ -153,9 +154,13 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let bom = r.table().clone();
     assert_eq!(bom.headers[0], "Location");
-    let qty: usize = bom.rows.iter().map(|row| row[1].text.parse::<usize>().unwrap()).sum();
-    // The demo's eleven devices, no wire; strips -X01 and -X02 count their terminals.
-    assert_eq!(qty, 15, "the demo's devices and terminals, no wire");
+    // The demo's devices, no wire; strips -X01 and -X02 count their terminals. The panel layout's enclosure, rail
+    // and trunking are rows with no tag.
+    let qty: usize = bom.rows.iter().filter(|row| !row[2].text.is_empty()).map(|row| row[1].text.parse::<usize>().unwrap()).sum();
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let terminals: usize = o.strips.strips.values().map(|s| s.drawn).sum();
+    assert_eq!(qty, d.devices().len() - o.strips.len() + terminals, "the demo's devices and terminals, no wire");
     assert!(bom.rows.iter().any(|row| row[2].text == "-S01" && row[4].flag.is_some()));
     save(&h, &deltas, "024-reports-bom.png");
     // Export CSV, Excel-safe.
@@ -167,8 +172,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Wires);
     h.run_steps(4);
     let wires = &h.state().dialogs.reports.as_ref().unwrap().wires.source.rows;
-    // -W01 continues on page 3 (F4, F5): each core is one wire from -K01 to -X02, listed with its
-    // cable.
+    // -W01 continues on page 4: each core is one wire from -F11 to -X02, listed with its cable.
     let cored = wires.rows.iter().filter(|row| row.iter().any(|c| c.text.starts_with("-W01 core"))).count();
     assert_eq!(cored, 3, "the three cores with their cable");
     save(&h, &deltas, "024-reports-wires.png");
@@ -180,7 +184,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
         let k = v.source.keys()[0];
         let words = ecad_widgets::table::Words::default();
         let row: Vec<String> = v.source.columns().iter().map(|c| v.source.cell(k, c.id).text(&words).to_string()).collect();
-        // Cores is the offer read from the type. -W01 continues on page 3, so its ends read +CP1 (-K01) and
+        // Cores is the offer read from the type. -W01 continues on page 4, so its ends read +CP1 (-F11) and
         // +JB1 (-X02); 3 of its 4 cores used.
         for want in ["-W01", "H07RN-F 4G1.5", "4", "3 of 4"] {
             assert!(row.iter().any(|t| t == want), "{want} in {row:?}");
@@ -203,7 +207,13 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     save(&h, &deltas, "024-cover.png");
     show(&mut h, contents);
     save(&h, &deltas, "024-contents.png");
-    let bom_page = page(&mut h, 4);
+    let d = doc(&mut h);
+    let bom_page = d
+        .page_order()
+        .iter()
+        .position(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::BomLocation))
+        .map(|i| page(&mut h, i))
+        .expect("the BOM page");
     show(&mut h, bom_page);
     save(&h, &deltas, "024-bom-page.png");
     let e = h.state_mut().cad.cmdline(r#"place {"symbol":"coil","at":[100,100]}"#).unwrap_or_default();
@@ -215,10 +225,15 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     let pdf = dir.join("demo.pdf");
     h.state_mut().dialogs.print_book.as_mut().unwrap().path = pdf.to_string_lossy().into_owned();
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, 7, "five pages, a cover and contents");
+    // Every page, with the cover and contents; a generated page that runs on (the terminal plan) prints its sheets.
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let book: usize = d.page_order().iter().map(|p| ecad_electrical::pages::generated::sheets_of(&d, *p, Some(&o)).max(1)).sum();
+    assert!(book > d.page_order().len(), "the terminal plan runs to two sheets");
+    assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, book, "every page, a cover and contents");
     save(&h, &deltas, "024-printbook.png");
     let v = h.state_mut().print_from_dialog().unwrap();
-    assert_eq!(v.sheets, 7, "{v:?}");
+    assert_eq!(v.sheets, book, "{v:?}");
     assert!(std::fs::metadata(&pdf).unwrap().len() > 1000);
     if let Some(shots) = out() {
         let _ = std::fs::copy(&pdf, shots.join("024-demo.pdf"));

@@ -127,7 +127,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
 
     // Pages 2 and 1: every net labelled.
-    let (p1, p2, p3) = (page(&mut h, 0), page(&mut h, 1), page(&mut h, 2));
+    let (p1, p2, p3, p4) = (page(&mut h, 0), page(&mut h, 1), page(&mut h, 2), page(&mut h, 3));
     show(&mut h, p2);
     let labels = h.state().cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer == ecad_electrical::wires::LABEL_LAYER).count();
     let d = doc(&mut h);
@@ -140,16 +140,16 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         .collect();
     assert!(nets.len() > 1 && labels >= nets.len(), "{labels} labels for {} nets on page 2", nets.len());
     // The circuit, not the whole sheet: labels are small.
-    view(&mut h, 10.0, 35.0, 160.0, 195.0);
+    view(&mut h, 10.0, 90.0, 160.0, 280.0);
     save(&h, &deltas, "022-demo-page2.png");
     show(&mut h, p1);
-    view(&mut h, 0.0, 35.0, 110.0, 165.0);
+    view(&mut h, 20.0, 100.0, 280.0, 270.0);
     save(&h, &deltas, "022-demo-page1.png");
 
-    // The hover lens on the wire under the coil names its net.
-    show(&mut h, p2);
-    view(&mut h, 10.0, 35.0, 160.0, 195.0);
-    let at = screen(&h, 45.0, 105.0);
+    // The hover lens on the wire under the coil (page 3) names its net.
+    show(&mut h, p3);
+    view(&mut h, 10.0, 120.0, 160.0, 280.0);
+    let at = screen(&h, 65.0, 135.0);
     pointer_to(&mut h, at);
     h.run_steps(3);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
@@ -180,12 +180,12 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
                 .iter()
                 .find(|(c, _)| {
                     ecad_model::connectivity::wiring::label(doc, **c).is_some_and(|l| l.text.starts_with("0V-01"))
-                        && ecad_model::connectivity::derive::route_on_page(doc, **c, p2).is_some()
+                        && ecad_model::connectivity::derive::route_on_page(doc, **c, p3).is_some()
                 })
                 .map(|(c, _)| *c)
                 .unwrap();
-            let (item, _) = ecad_model::connectivity::derive::route_on_page(doc, w, p2).unwrap();
-            p.pages[&p2].map.item(item).unwrap()
+            let (item, _) = ecad_model::connectivity::derive::route_on_page(doc, w, p3).unwrap();
+            p.pages[&p3].map.item(item).unwrap()
         })
         .unwrap()
     };
@@ -199,33 +199,32 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
 
-    // The Checks tab: -M01:PE, a click goes to page 3, centres it, selects the motor, rings PE.
+    // The Checks tab: -M01:PE, a click goes to page 4, centres it, selects the motor, rings PE.
     click(&mut h, panel::CHECKS_TAB);
     // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
-    // Four wiring rows (-M01:PE's among them), the count of devices without a part number, two function
-    // rows (-K01 is =PUMP, which no page or box says; the others have none), the open core (-W01's
-    // unwired GNYE core is an error until ticked Not used) and -W01's rating rows (its cable type makes it rated:
-    // no rating table chosen, and the two project rows). -W01 continues on page 3: no orphan reference, no loose lines, every core
-    // landed at both ends.
-    // Six `no-rating` rows, for the demo's devices with no typed rating (as the MCP
-    // demo test lists). Seven power rows: `-Q02` has loads and no rated current, its loads have no
-    // current data, `L` and `24V` have no supply typed, and `L1`–`L3` nets on page 3 reach no source.
-    assert_eq!(rows.len(), 24, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
+    // -M01:PE unconnected, the counts of devices without a part number or a function, -K01's function row (it is
+    // =PUMP, which no page or box says), the open core (-W01's unwired GNYE core is an error until ticked Not used),
+    // -W01's rating rows (its cable type makes it rated: no rating table chosen, and the project rows), the panel
+    // trunking's fill, and the items with no part number. -W01 continues on page 4: no orphan reference, no loose
+    // lines, every core landed at both ends. Six `no-rating` rows, for the demo's devices with no typed rating (as
+    // the MCP demo test lists). Six power rows: -Q03 has loads and no rated current, its loads have no current data,
+    // and L1, L2, L3 and 24V have no supply typed.
+    assert_eq!(rows.len(), 21, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 6, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity
-            && r.check.which.starts_with("-Q02")
+            && r.check.which.starts_with("-Q03")
             && matches!(r.check.fix, Some(ecad_electrical::checks::Fix::ShowPower(_)))),
         "{rows:?}"
     );
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerNoSupply
-            && r.check.which.starts_with("L ")
+            && r.check.which.starts_with("L1 ")
             && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)),
         "{rows:?}"
     );
@@ -239,16 +238,16 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::NoPartNumber), "{rows:?}");
     let pe = rows.iter().find(|r| r.check.which == "-M01:PE").unwrap().clone();
-    assert_eq!(pe.locator, "3/E3");
+    assert_eq!(pe.locator, "4/C2");
     click(&mut h, &panel::row_label(&pe));
-    assert_eq!(h.state().panel.active, Some(p3));
+    assert_eq!(h.state().panel.active, Some(p4));
     assert!(!h.state().cad.session.selection().is_empty(), "the motor is selected");
     let ring = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| p.display.goto_ring).unwrap()
     };
-    assert!(ring.is_some_and(|(pg, at, _)| pg == p3 && Some(at) == pe.check.at), "{ring:?}");
+    assert!(ring.is_some_and(|(pg, at, _)| pg == p4 && Some(at) == pe.check.at), "{ring:?}");
     save(&h, &deltas, "022-checks.png");
     // The ring clears on Esc, and on a click on empty space.
     let ring_of = |h: &mut H| {
@@ -338,7 +337,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
     assert!(d.settings().wiring.label_height.is_some_and(|x| (x - 3.0).abs() < 1e-9));
-    let labels = ecad_engine::wires::draw::labels_on_page(&d, p2);
+    // The control page's 24 V labels now read BLU.
+    let labels = ecad_engine::wires::draw::labels_on_page(&d, p3);
     assert!(labels.iter().any(|l| l.text == "24V-04 0.5 BLU") && labels.iter().all(|l| (l.height - 3.0).abs() < 1e-9));
     ok(&mut h, "u");
     let d = doc(&mut h);

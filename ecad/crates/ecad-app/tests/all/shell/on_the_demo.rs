@@ -166,12 +166,13 @@ fn the_panels_words_are_catalog_ids() {
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
     h.run_steps(6);
-    let locations = doc(&mut h).project().locations.len() as u64;
+    let d = doc(&mut h);
+    let (locations, enclosures) = (d.project().locations.len() as u64, d.enclosures().len());
     let want = text::scope("fr", || {
         format!(
             "{} \u{b7} {}",
             text::plural_id("devices.structure.n_location", locations, &[("n", locations.to_string())]),
-            text::format_id("panels.n_with_an_enclosure", &[("n", "0".to_string())])
+            text::format_id("panels.n_with_an_enclosure", &[("n", enclosures.to_string())])
         )
     });
     let heads: Vec<String> = h.query_all_by_role(Role::Button).filter_map(|n| n.accesskit_node().description()).collect();
