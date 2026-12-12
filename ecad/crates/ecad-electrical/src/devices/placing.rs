@@ -123,38 +123,7 @@ pub fn plan_place(
         Target::New(t) => {
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
-            let c: DeviceId = ids.fresh();
-            let device_type = crate::plc::types::new_type(doc, &s.device_type());
-            ops.push(Op::CreateDevice {
-                id: c,
-                device: crate::devices::with_given(
-                    Device {
-                        description: description_of(s.name),
-                        definition: Some(definition),
-                        device_type: device_type.clone(),
-                        ..Device::default()
-                    },
-                    &t,
-                )?,
-            });
-            for td in &def.connection_points {
-                let tid: ConnectionPointId = ids.fresh();
-                ops.push(Op::AddConnectionPoint {
-                    id: tid,
-                    connection_point: ConnectionPoint {
-                        owner: c.into(),
-                        label: td.label.clone(),
-                        key: Some(td.key.clone()),
-                        accepts: td.accepts,
-                        protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(
-                            Some(&device_type),
-                            &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
-                        ),
-                    },
-                });
-                connection_points.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
-            }
+            let (c, connection_points) = new_device_ops(doc, ids, s, definition, &t, true, &mut ops)?;
             ops.push(Op::AddItem { id: item, item: instance });
             // A terminal with a point on each side of its circle names its own points: the strip's later terminals have
             // the same keys.
@@ -265,4 +234,61 @@ pub fn plan_place(
             })
         }
     }
+}
+
+/// A new device of starter `s` (its symbol definition `definition`, embedded) tagged `t`: its ops appended to
+/// `ops`, its ID and its connection points (key, label, ID). With `points` false it gets none: they come with its
+/// first symbol.
+fn new_device_ops(
+    doc: &Document, ids: &mut IdAllocator, s: &Starter, definition: DefinitionId, t: &tag::Given, points: bool, ops: &mut Vec<Op>,
+) -> Result<(DeviceId, Vec<(PointKey, String, ConnectionPointId)>), CmdError> {
+    let def = s.definition()?;
+    let c: DeviceId = ids.fresh();
+    let device_type = crate::plc::types::new_type(doc, &s.device_type());
+    ops.push(Op::CreateDevice {
+        id: c,
+        device: crate::devices::with_given(
+            Device { description: description_of(s.name), definition: Some(definition), device_type: device_type.clone(), ..Device::default() },
+            t,
+        )?,
+    });
+    let mut made = Vec::new();
+    for td in def.connection_points.iter().filter(|_| points) {
+        let tid: ConnectionPointId = ids.fresh();
+        ops.push(Op::AddConnectionPoint {
+            id: tid,
+            connection_point: ConnectionPoint {
+                owner: c.into(),
+                label: td.label.clone(),
+                key: Some(td.key.clone()),
+                accepts: td.accepts,
+                protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                role: crate::symbols::seeds_role(Some(&device_type), &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
+            },
+        });
+        made.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
+    }
+    Ok((c, made))
+}
+
+/// A new device of starter `s` on no page: its definition embedded and the device with the next tag, with no
+/// symbol and no connection points (they come with its first symbol) (it is listed under "Not on a page yet" until a symbol of it is drawn).
+/// Its ID, tag as shown, and ops.
+///
+/// # Errors
+/// No tag number left, or a starter with no definition.
+pub fn plan_unplaced(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, s: &Starter) -> Result<(DeviceId, String, Vec<Op>), CmdError> {
+    let doc = ledger.document();
+    let mut ops = Vec::new();
+    let definition = match symbols::catalogue::embedded(doc, s) {
+        Some(d) => d,
+        None => {
+            let d: DefinitionId = ids.fresh();
+            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+            d
+        }
+    };
+    let t = high.given(ledger, None, &prefix_for(doc, s))?;
+    let (c, _) = new_device_ops(doc, ids, s, definition, &t, false, &mut ops)?;
+    Ok((c, t.shown(), ops))
 }

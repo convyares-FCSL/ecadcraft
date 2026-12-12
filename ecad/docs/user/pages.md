@@ -116,8 +116,10 @@ schedule in Cables, BOM by location in Devices and Reports, the contents in Wire
 - **Page number**: the number the page will get there, which you may change. A new folder's first
   page takes its start number.
 
-**Add page** runs `newfolder` and `folderprops` for a new folder, then `newpage`, so an agent adds a page
-the same way: `newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`.
+**Add page** runs one `newpage`, so an agent adds a page the same way:
+`newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`, or with a new folder
+`newpage {"generated": "plcrack", "new_folder": {"name": "PLC", "start": "800"}}`. A new folder and its page
+are one step: one undo removes both.
 
 The kinds:
 

@@ -21,9 +21,16 @@
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::commands::request::line as command_line;
 use ecad_electrical::plc::commands::exchange::{Plcexport, PlcexportParams, Plcimport, PlcimportParams};
+use ecad_electrical::plc::commands::racks::{Plcadd, PlcaddParams};
 use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
+
+/// The symbols Add node and a free slot make: a CPU first, a bus coupler after, a digital input card.
+const NEW_CPU: &str = "plccpu";
+const NEW_COUPLER: &str = "plcim";
+const NEW_CARD: &str = "plcdi";
 use ecad_electrical::plc::iolist::{self, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
@@ -471,7 +478,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
-                text: tr!("plc.list.add_from_the_catalogue").into(),
+                text: tr!("plc.list.add_a_card").into(),
                 tone: Tone::Accent,
                 enabled: writable,
                 tip: off,
@@ -709,6 +716,13 @@ impl IoView {
     /// Forget what was read: the next sync rebuilds.
     pub fn invalidate(&mut self) {
         self.built = None;
+    }
+
+    /// A digital input card in `slot` of the node shown, on no page; its Type is changed in the right panel.
+    fn add_card(&self, slot: u32) -> Option<ListAction> {
+        let rack = self.node()?;
+        let slot = Some(TextOrNumber::Number(slot.into()));
+        run(command_line::<Plcadd>(&PlcaddParams { symbol: NEW_CARD.into(), rack: Some(Some(rack.hex())), slot }))
     }
 
     /// The node shown: the picked chip's head device.
@@ -1686,10 +1700,17 @@ impl IoView {
                 let c = self.selected_card()?;
                 run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None }))
             }
+            // A node or a card made here, on no page: Make its page draws it.
+            ListAction::AddRack => {
+                // The first node is a CPU, every later one a bus coupler (a remote station).
+                let symbol = if self.chips.iter().any(|c| matches!(c, Chip::Rack(..))) { NEW_COUPLER } else { NEW_CPU };
+                run(command_line::<Plcadd>(&PlcaddParams { symbol: symbol.into(), rack: None, slot: None }))
+            }
             ListAction::AddSlot => {
                 let slot = self.tiles.iter().find(|t| t.kind == TileKind::Free).and_then(|t| t.slot)?;
-                Some(ListAction::PlaceCard(slot))
+                self.add_card(slot)
             }
+            ListAction::PlaceCard(slot) => self.add_card(slot),
             ListAction::GoSlotPage => {
                 let t = self.selected.and_then(|i| self.tiles.get(i))?;
                 Some(ListAction::GoToCard(*t.pages.first()?, t.card()))

@@ -68,8 +68,11 @@ node down to its channels. Each panel has a grip at its head's left (drag it up 
 panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
 - **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
-  then **Add a node**. Pick a node to see its slots. An arrow at each end pages along when there are many.
+  then **Add a node**, which adds a CPU (the first node) or a bus coupler (each one after) on no page:
+  it is listed under **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
 - **Slots**: one card per slot of the picked node, the head in slot 0 first and the next free slot last.
+  **Add a card** on the free slot (or **Add slot** on the ribbon) puts a digital input card there on no page;
+  change its **Type** in Properties.
   A card shows the slot, the tag, its description, what it is (`16 outputs, relay`) and one square per
   channel, eight a row: filled when in use, outlined when free, tinted when reserved, red when it has a
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
