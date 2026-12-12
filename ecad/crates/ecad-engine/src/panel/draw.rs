@@ -262,6 +262,21 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles) -> Vec<Pan
             _ => pen.text(c, &tag, TextKind::Tag, HAlign::Center, VAlign::Middle, 0.0, tone, Some(width)),
         }
     }
+    // A device with no size is drawn dashed at the placeholder size, marked `size?`: a line under the plate's
+    // caption says so, while the page has one.
+    if footprints(doc, enclosure).iter().any(|f| footprint_size(doc, f.device).placeholder)
+        && let Some(plate) = enc.face(Face::Plate)
+    {
+        let mut pen = Pen { l: &l, draw, face: Face::Plate, of: PanelObject::Face(enclosure, Face::Plate), out: &mut out };
+        let p = ecad_electrical::defaults::panel::placeholder(doc);
+        let words = format!(
+            "Dashed, size?: no size yet, drawn {} \u{d7} {}. Give the device its size to draw it to scale.",
+            number_text(p.width.0, ""),
+            number_text(p.height.0, "")
+        );
+        let below = pen.on_face(CAPTION_OFFSET) + 1.6 * pen.text_height(TextKind::Description);
+        pen.text(FacePt::new(plate.width.0 / 2.0, -below), &words, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Missing, None);
+    }
     out
 }
 
