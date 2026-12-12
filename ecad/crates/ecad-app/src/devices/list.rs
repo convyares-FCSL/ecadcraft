@@ -11,7 +11,7 @@
 //! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::devices::device_list::DeviceEntry;
@@ -78,19 +78,19 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// the chips still filter by both.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(210.0)),
-        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(90.0)).groupable(),
-        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(130.0)).groupable(),
-        Column::read(MAKER.0, tr!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, tr!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
-        Column::read(PARTS.0, tr!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(EXCLUDE.0, tr!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
-        Column::read(CURRENT.0, tr!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(LOSS.0, tr!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(PANEL.0, tr!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
-        Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
-        Column::read(PAGES.0, tr!("devices.list.on_page"), Width::Remainder),
+        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
+        Column::read(MAKER.0, en!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, en!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
+        Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
+        Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
+        Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
+        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Remainder),
     ]
 }
 

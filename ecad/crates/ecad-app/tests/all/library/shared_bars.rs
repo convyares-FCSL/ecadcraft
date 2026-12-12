@@ -2,6 +2,7 @@
 //! inside the shared bars, and the screenshots (written only
 //! when `ECAD_TESTER_SHOTS` names a folder; nothing is asserted about the pictures).
 
+use crate::common::ById;
 use ecad_app::library::browser;
 use ecad_app::library::draft::Picked;
 use ecad_app::shell::Workspace;
@@ -39,8 +40,7 @@ fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
 }
 
 fn click(h: &mut H, label: &str) {
-    use egui_kittest::kittest::Queryable;
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -56,7 +56,7 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     let labels: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_eq!(labels, ["Project info", "Standards", "Pages and sheets", "Agent access", "Appearance", "Shortcuts"]);
     for s in Section::ALL {
-        assert!(h.query_by_label(s.name()).is_some(), "{}", s.name());
+        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
     }
     // Settings floats over the window under the title bar, centred across it, as Home does.
     let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
@@ -111,7 +111,6 @@ fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
 /// Book's pages and the count follows.
 #[test]
 fn publish_ticks_choose_the_pages_print_book_prints() {
-    use egui_kittest::kittest::Queryable;
     let dir = std::env::temp_dir().join(format!("ecad-uiv3f-publish-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = window(None);
@@ -121,7 +120,7 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     let slots = h.state().shell.slots.expect("laid out");
     assert_eq!(slots.rail.width(), 0.0, "no inspector rail in Publish");
     assert_eq!(slots.right.width(), ecad_app::shell::layout::RIGHT_W_PUBLISH);
-    assert!(h.query_by_label(ecad_app::publish::SET_FULL).is_some());
+    assert!(h.query_by_id(ecad_app::publish::SET_FULL).is_some());
     assert!(h.state().dialogs.release.is_none(), "Release opens only from its button");
     let all = h.state().dialogs.print_book.as_ref().map(|d| d.sheets).unwrap_or(0);
     assert!(all > 1, "{all} sheets");
@@ -153,11 +152,11 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     demo(&mut h, &dir);
     h.state_mut().set_workspace(Workspace::Publish);
     h.run_steps(4);
-    assert!(h.query_by_label(ecad_app::publish::DXF_FOLDER).is_none(), "PDF first");
+    assert!(h.query_by_id(ecad_app::publish::DXF_FOLDER).is_none(), "PDF first");
     click(&mut h, ecad_app::publish::FORMAT_DXF);
     h.run_steps(2);
     assert!(h.state().publish.dxf, "DXF chosen");
-    assert!(h.query_by_label(ecad_app::publish::DXF_FOLDER).is_some(), "its folder is shown");
+    assert!(h.query_by_id(ecad_app::publish::DXF_FOLDER).is_some(), "its folder is shown");
     let first = doc(&mut h).page_order()[0];
     click(&mut h, &format!("{}.{}.include", ecad_app::publish::PAGE, first.hex()));
     h.run_steps(2);

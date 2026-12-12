@@ -33,7 +33,7 @@ const STATUS_LINE_H: f32 = 40.0;
 /// The width of a text or label typed in place on the canvas.
 const ENTRY_WIDTH: f32 = 140.0;
 
-/// Element names.
+/// Stable ids (author ids); the builder's own is its area's id.
 pub(crate) const BUILDER: &str = "library.builder";
 pub const CANVAS: &str = "library.builder.canvas";
 pub(crate) const BREADCRUMB: &str = "library.builder.breadcrumb";
@@ -115,7 +115,7 @@ impl Tool {
     }
 }
 
-/// A strip button: its element name, key and tooltip.
+/// A strip button: its stable id (author id), key and tooltip.
 pub struct StripButton {
     pub name: &'static str,
     pub key: Key,
@@ -759,7 +759,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let paper = paper_rect(rect);
     p.rect_filled(paper, 0.0, c32(sheet.sheet));
     let resp = ui.interact(rect, egui::Id::unique(CANVAS), egui::Sense::click_and_drag());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, CANVAS));
+    ecad_widgets::prim::author_id(&resp, CANVAS);
 
     // Zoom about the cursor, pan with the middle button.
     if let Some(hover) = resp.hover_pos() {
@@ -983,6 +983,8 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             (tr!("commands.actions.new_symbol").to_string(), tr!("library.builder.library_draft", draft = b.draft.shown_name().to_string()))
         }
     };
+    // The canvas is named by the card's title: what is being made.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, &title));
     let back = matches!(b.draft.source, draft::Source::Make { .. } | draft::Source::Promote { .. })
         || matches!(&b.draft.source, draft::Source::Edit { rep: Some(_), .. });
     let card = Rect::from_min_size(rect.min + vec2(space::L, space::L), vec2(HINT_CARD.x.min(rect.width() - 2.0 * space::L), HINT_CARD.y));
@@ -1008,7 +1010,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                                     .kind(ecad_widgets::prim::Kind::Quiet)
                                     .small(),
                             );
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, BACK));
+                            ecad_widgets::prim::author_id(&r, BACK);
                             if r.clicked() {
                                 acts.push(Act::Back);
                             }
@@ -1016,7 +1018,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                     }
                 });
                 let r = ui.label(egui::RichText::new(&crumb).color(c32(shell.text_2)));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, BREADCRUMB));
+                ecad_widgets::prim::author_id(&r, BREADCRUMB);
             })
             .response
             .rect
@@ -1042,7 +1044,8 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                 for (t, label, _) in draft::SLOT_TEXTS {
                     let taken = used.iter().any(|u| u == t);
                     let r = ui.add_enabled_ui(!taken, |ui| ecad_widgets::prim::Chip::new(label).selected(b.slot_text == t).show(ui).response).inner;
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !taken, b.slot_text == t, format!("library.builder.slot.{t}")));
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !taken, b.slot_text == t, crate::text::label(label)));
+                    ecad_widgets::prim::author_id(&r, &format!("library.builder.slot.{t}"));
                     if r.clicked() && !taken {
                         b.slot_text = t.to_string();
                     }
@@ -1073,7 +1076,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         let placeholder = if matches!(e, Entry::Label(_)) { tr!("library.builder.label") } else { tr!("commands.actions.text") };
         let mut done = None;
         egui::Area::new(egui::Id::unique(ENTRY)).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
-            let r = TextEntry::new(text, ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
+            let r = TextEntry::new(text, placeholder).author_id(ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
             if !r.has_focus() && !r.lost_focus() {
                 r.request_focus();
             }
@@ -1106,7 +1109,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                     };
                     ui.label(egui::RichText::new(what).small());
                     let a = ui.add(ecad_widgets::prim::Button::new(tr!("library.builder.accept")).small());
-                    a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.offer.{i}.accept")));
+                    ecad_widgets::prim::author_id(&a, &format!("library.builder.offer.{i}.accept"));
                     if a.clicked() {
                         if let Err(e) = b.draft.accept(i) {
                             b.at_cursor = Some((e.to_string(), at));
@@ -1114,7 +1117,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                         b.selected = None;
                     }
                     let s = ui.add(ecad_widgets::prim::Button::new(tr!("library.builder.skip")).kind(ecad_widgets::prim::Kind::Quiet).small());
-                    s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.offer.{i}.skip")));
+                    ecad_widgets::prim::author_id(&s, &format!("library.builder.offer.{i}.skip"));
                     if s.clicked() {
                         b.draft.delete(Picked::Offer(i));
                         b.selected = None;
@@ -1134,7 +1137,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
                     let n = ui.add(ecad_widgets::prim::Button::new(&tr!("library.builder.edit_v_newest_seq", newest_seq = a.newest_seq.to_string())));
-                    n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VERSION_NEWEST));
+                    ecad_widgets::prim::author_id(&n, VERSION_NEWEST);
                     if n.clicked() {
                         acts.push(Act::EditVersion(a.newest));
                     }
@@ -1142,7 +1145,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                         ecad_widgets::prim::Button::new(&tr!("library.builder.edit_v_shown", shown = a.shown.to_string()))
                             .kind(ecad_widgets::prim::Kind::Quiet),
                     );
-                    s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VERSION_SHOWN));
+                    ecad_widgets::prim::author_id(&s, VERSION_SHOWN);
                     if s.clicked() {
                         b.ask_version = None;
                     }
@@ -1228,9 +1231,7 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
                             ecad_widgets::prim::read_value(ui, tr!("library.builder.draw_d_tools"));
                             for t in Tool::DRAW {
                                 let c = ui.add(ecad_widgets::prim::Button::new(t.label()).kind(ecad_widgets::prim::Kind::Quiet).small());
-                                c.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.draw.{}", t.label().to_lowercase()))
-                                });
+                                ecad_widgets::prim::author_id(&c, &format!("library.builder.draw.{}", t.label().to_lowercase()));
                                 if c.clicked() {
                                     b.set_tool(t);
                                     b.flyout = false;
@@ -1275,11 +1276,13 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     }
 }
 
-/// One builder strip button: the icon over its label, lit while its tool is on.
-fn strip_button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, name: &str, on: bool) -> egui::Response {
+/// One builder strip button: the icon over its label `text` (its accessible name), lit while its tool is on; `id`
+/// is its stable id.
+fn strip_button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, id: &str, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
-    let resp = ui.interact(r, egui::Id::unique(("library.builder.strip", name)), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    let resp = ui.interact(r, egui::Id::unique(("library.builder.strip", id)), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
+    ecad_widgets::prim::author_id(&resp, id);
     let fill = if on {
         Some(s.accent)
     } else if resp.hovered() {

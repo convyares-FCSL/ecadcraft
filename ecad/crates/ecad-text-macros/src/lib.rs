@@ -1,4 +1,5 @@
-//! ecad-text-macros: `tr!`, a message read by its id, checked while the calling crate compiles.
+//! ecad-text-macros: `tr!`, a message read by its id, checked while the calling crate compiles, and `en!`, a
+//! message's English kept as data (a table's column title) and translated where it is shown.
 //!
 //! `tr!("devices.panel.title")` is the message's text in the language shown;
 //! `tr!("pages.count", n = pages.len())` fills its placeholders. The id must be in the calling crate's
@@ -70,10 +71,12 @@ use std::sync::OnceLock;
 use proc_macro::{Delimiter, Group, Literal, Punct, Spacing, Span, TokenStream, TokenTree};
 use serde_json::Value;
 
-/// An English message: the `{placeholders}` it takes, and whether it is a plural (it then takes `n`).
+/// An English message: the `{placeholders}` it takes, whether it is a plural (it then takes `n`), and its text
+/// when it is not one.
 struct Message {
     names: BTreeSet<String>,
     plural: bool,
+    text: Option<String>,
 }
 
 /// The `{name}` placeholders in `text`.
@@ -83,11 +86,11 @@ fn placeholders(text: &str) -> impl Iterator<Item = String> + '_ {
 
 fn message(v: &Value) -> Option<Message> {
     match v {
-        Value::String(s) => Some(Message { names: placeholders(s).collect(), plural: false }),
+        Value::String(s) => Some(Message { names: placeholders(s).collect(), plural: false, text: Some(s.clone()) }),
         Value::Object(forms) => {
             let mut names: BTreeSet<String> = forms.values().filter_map(Value::as_str).flat_map(placeholders).collect();
             names.insert("n".to_string());
-            Some(Message { names, plural: true })
+            Some(Message { names, plural: true, text: None })
         }
         _ => None,
     }
@@ -296,6 +299,56 @@ fn expand(input: TokenStream) -> Result<TokenStream, Fail> {
 pub fn tr(input: TokenStream) -> TokenStream {
     match expand(input) {
         Ok(out) => out,
+        Err(Fail(msg, span)) => {
+            let mut lit = Literal::string(&msg);
+            lit.set_span(span);
+            let mut out = path("::core::compile_error!");
+            out.extend([group(Delimiter::Parenthesis, TokenStream::from(TokenTree::Literal(lit)))]);
+            out.into_iter()
+                .map(|mut t| {
+                    t.set_span(span);
+                    t
+                })
+                .collect()
+        }
+    }
+}
+
+/// The English of message `id` as a string literal, checked as `tr!` checks its id: for English kept as data and
+/// translated where it is shown (a table's column title, which the table reads in the language shown each
+/// time it is drawn). A message with placeholders or plural forms is refused: it has no one English text.
+///
+/// ```
+/// use ecad_text_macros::en;
+/// assert_eq!(en!("example.title"), "Example");
+/// ```
+///
+/// ```compile_fail
+/// use ecad_text_macros::en;
+/// let _ = en!("example.titel");
+/// ```
+#[proc_macro]
+pub fn en(input: TokenStream) -> TokenStream {
+    let english = parse(input).and_then(|(id, span, args)| {
+        if let Some(a) = args.first() {
+            return Err(Fail("en! takes the message id alone".to_string(), a.span));
+        }
+        let catalog = catalog().as_ref().map_err(|e| Fail(format!("en!: the English catalog: {e}"), span))?;
+        let Some(m) = catalog.get(&id) else {
+            let near = catalog.keys().min_by_key(|k| distance(k, &id)).map_or(String::new(), |k| format!("; nearest: \"{k}\""));
+            return Err(Fail(format!("no message \"{id}\" in locales/en.json or locales/pending{near}"), span));
+        };
+        match &m.text {
+            Some(t) if m.names.is_empty() => Ok((t.clone(), span)),
+            _ => Err(Fail(format!("\"{id}\" has placeholders or plural forms: use tr!"), span)),
+        }
+    });
+    match english {
+        Ok((text, span)) => {
+            let mut lit = Literal::string(&text);
+            lit.set_span(span);
+            TokenStream::from(TokenTree::Literal(lit))
+        }
         Err(Fail(msg, span)) => {
             let mut lit = Literal::string(&msg);
             lit.set_span(span);

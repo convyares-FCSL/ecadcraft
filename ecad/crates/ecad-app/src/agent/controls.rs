@@ -30,7 +30,7 @@ use crate::agent::AgentView;
 use crate::agent::status::{self, AgentState};
 use crate::shell::app::App;
 
-/// The live region's own label.
+/// The live region's stable id (its author id).
 pub const LIVE: &str = "agent.live";
 /// The switch's visible words and accessible name.
 pub const AGENT_SWITCH: &str = "Agent access";
@@ -38,7 +38,7 @@ pub const AGENT_SWITCH: &str = "Agent access";
 pub const AGENT_MODE: &str = "What an agent may do";
 /// The port field's label and accessible name.
 pub const AGENT_PORT: &str = "Port";
-/// The cards' names, by mode ([`CARD_MODES`]).
+/// The cards' stable ids (author ids), by mode ([`CARD_MODES`]).
 pub const MODE_CARDS: [&str; 2] = ["agent.access.mode.read", "agent.access.mode.write"];
 /// The modes the cards choose, in order.
 pub const CARD_MODES: [Mode; 2] = [Mode::Read, Mode::Write];

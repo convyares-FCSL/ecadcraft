@@ -186,14 +186,15 @@ impl Editor {
     }
 }
 
-/// One text box row; commits on Enter or focus loss, Esc restores.
+/// One text box row named `label` for a screen reader, with `name` as its stable id (its author id);
+/// commits on Enter or focus loss, Esc restores.
 pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str, name: &str, writable: bool, out: &mut Vec<Ask>) {
     let (value, hint) = ed.value(field);
     let error = ed.error.as_ref().filter(|(f, _)| *f == field).map(|(_, m)| m.clone());
     let focus = ed.focus_tag && field == CableField::Tag;
     let buf = ed.bufs.entry(field).or_insert_with(|| value.clone());
     control::row(ui, label, |ui| {
-        let mut te = TextEntry::new(buf, name).hint(hint).read_only(!writable).invalid(error.as_ref().map(|_| ""));
+        let mut te = TextEntry::new(buf, label).author_id(name).hint(hint).read_only(!writable).invalid(error.as_ref().map(|_| ""));
         if field == CableField::Tag {
             te = te.bold(true);
         }
@@ -220,7 +221,7 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
     }
 }
 
-/// A planned function or location row: a Select over the project's codes.
+/// A planned function or location row: a Select over the project's codes, named `label`, its stable id `name`.
 fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &str, writable: bool, out: &mut Vec<Ask>) {
     let list = match field {
         CableField::EndLocation(_) => &ed.copy.locations,
@@ -230,7 +231,7 @@ fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &s
     opts.extend(list.iter().map(String::as_str));
     let mut at = ed.copy.plans.get(&field).copied().unwrap_or(0);
     let before = at;
-    control::row(ui, label, |ui| Select::new(&mut at, &opts, name).read_only(!writable).show(ui));
+    control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(name).read_only(!writable).show(ui));
     if at != before {
         let code = if at == 0 { String::new() } else { opts.get(at).map(|s| (*s).to_string()).unwrap_or_default() };
         out.push(Ask::edit(field, CablenewParams::one(field, &code)));
@@ -265,7 +266,7 @@ pub fn show(
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = if ed.new_type.is_some() { new_item } else { ed.copy.type_index };
     control::row(ui, tr!("cables.editor.cable_type"), |ui| {
-        Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
+        Select::new(&mut ti, &opts, tr!("cables.editor.cable_type")).author_id("ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
     });
     // No cable type in the project yet: say where they are kept.
     if ed.copy.types.is_empty() && control::link(ui, tr!("cables.editor.make_a_cable_type")).clicked() {
@@ -301,7 +302,11 @@ pub fn show(
     let mut sh = ed.copy.shield;
     let shields: Vec<&str> = SHIELDS.iter().map(|w| crate::text::label(w)).collect();
     control::row(ui, tr!("cables.editor.shield"), |ui| {
-        Select::new(&mut sh, &shields, "ecad.project.detail.cable.shield").hint(ed.copy.shield_hint).read_only(!writable).show(ui)
+        Select::new(&mut sh, &shields, tr!("cables.editor.shield"))
+            .author_id("ecad.project.detail.cable.shield")
+            .hint(ed.copy.shield_hint)
+            .read_only(!writable)
+            .show(ui)
     });
     if sh != ed.copy.shield
         && let Some(w) = Shield::ALL.get(sh)
@@ -330,7 +335,10 @@ pub fn show(
         };
         let drawn = if ed.copy.drawn { nonempty(ends.get(i).map_or("", String::as_str)) } else { crate::reports::report::DASH.to_string() };
         let warn = ed.copy.off_plan.get(i).cloned().flatten().unwrap_or_default();
-        control::row(ui, label, |ui| control::read_text(ui, &drawn, control::Decor { hint: &warn, ..control::Decor::default() }, name));
+        control::row(ui, label, |ui| {
+            let r = control::read_text(ui, &drawn, control::Decor { hint: &warn, ..control::Decor::default() }, label);
+            ecad_widgets::prim::author_id(&r, name);
+        });
         plan(ui, ed, CableField::EndFunction(side), tr!("cables.editor.function"), f, writable, &mut out);
         plan(ui, ed, CableField::EndLocation(side), tr!("cables.editor.location"), l, writable, &mut out);
         let g = match side {
@@ -344,7 +352,8 @@ pub fn show(
     panel::section_header(ui, true, tr!("cables.editor.where_it_is_drawn"), "");
     if ed.copy.pages.is_empty() {
         control::row(ui, "", |ui| {
-            control::read_text(ui, crate::text::label(NOT_DRAWN_YET), control::Decor::default(), "ecad.project.detail.cable.drawn");
+            let r = control::read_text(ui, crate::text::label(NOT_DRAWN_YET), control::Decor::default(), tr!("cables.editor.where_it_is_drawn"));
+            ecad_widgets::prim::author_id(&r, "ecad.project.detail.cable.drawn");
             if writable && control::link(ui, crate::text::label(ASSIGN_IN_DRAWING)).clicked() {
                 out.push(Ask::Assign);
             }
@@ -360,7 +369,8 @@ pub fn show(
     }
     // A drawn cable's Remove refused, with a Go to per page.
     if let Some((words, pages)) = ed.refused.clone() {
-        panel::status_pill(ui, Tone::Warning, &words, "ecad.lists.cables.remove.refused");
+        let pill = panel::status_pill(ui, Tone::Warning, &words, &words);
+        ecad_widgets::prim::author_id(&pill, "ecad.lists.cables.remove.refused");
         ui.horizontal_wrapped(|ui| {
             for (page, w) in &pages {
                 if control::link(ui, &format!("\u{2192} {w}")).clicked() {
@@ -393,7 +403,7 @@ impl crate::shell::app::App {
             Some(Ok(Ok(o))) => self
                 .call::<Cableedit>(CableeditParams {
                     cable: k.hex(),
-                    set: CablenewParams::one(CableField::Cores, &ecad_electrical::cables::cores::offer_record(&o)),
+                    set: Some(CablenewParams::one(CableField::Cores, &ecad_electrical::cables::cores::offer_record(&o))),
                     swap_ends: false,
                 })
                 .err()
@@ -440,8 +450,7 @@ impl crate::shell::app::App {
     /// Swap cable `k`'s ends in the project (`cableedit {swap_ends}`): one step, undone by Undo. A refusal
     /// shows under the cores.
     pub fn cable_swap_ends(&mut self, k: CableId) {
-        let refusal =
-            self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: CablenewParams::default(), swap_ends: true }).err().map(|e| e.to_string());
+        let refusal = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: None, swap_ends: true }).err().map(|e| e.to_string());
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.core_refusal = refusal;
             r.invalidate();
@@ -451,7 +460,7 @@ impl crate::shell::app::App {
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
-                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set, swap_ends: false });
+                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(*set), swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
                 }

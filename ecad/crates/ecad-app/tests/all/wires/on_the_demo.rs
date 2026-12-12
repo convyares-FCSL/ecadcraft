@@ -2,6 +2,7 @@
 //! clicks; the wire carries the potential into the wire list, the Wires table and the label on the sheet. The tool
 //! stays on after each wire until Esc, and a double-click ends a line with an open end.
 
+use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_model::WireId;
 use serde_json::json;
@@ -192,7 +193,6 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
 #[test]
 fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     use eframe::egui::{self, Key};
-    use egui_kittest::kittest::Queryable;
     let (mut h, dir, _) = demo("b3line");
     let page2 = doc(&mut h).page_order()[1];
     h.state_mut().show_page(page2).unwrap();
@@ -219,10 +219,10 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     assert_eq!(row("potential"), "L1");
     assert_eq!((row("from").as_str(), row("to").as_str()), ("open end", "open end"), "{:?}", s.rows);
     let before = crate::pages::project_panel::head(&mut h);
-    h.get_by_label("ecad.props.line.potential").focus();
+    h.get_by_id("ecad.props.line.potential").focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label("ecad.props.line.potential").type_text("L2");
+    h.get_by_id("ecad.props.line.potential").type_text("L2");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);

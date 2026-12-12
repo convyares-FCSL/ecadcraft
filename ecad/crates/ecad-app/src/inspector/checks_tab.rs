@@ -20,9 +20,10 @@ const ELSEWHERE_ROW_H: f32 = 26.0;
 /// The filter box's width.
 const FILTER_WIDTH: f32 = 168.0;
 
-/// Accessible names.
+/// Stable ids (author ids): the scope switch's segments, and the Elsewhere heading.
 pub const SCOPE: &str = "ecad.inspector.checks.scope";
 pub const ELSEWHERE: &str = "ecad.inspector.checks.elsewhere";
+/// The go-to button's words (its accessible name).
 pub(crate) const GO_TO: &str = "Go to the check";
 /// At most this many cards, and lines under "Elsewhere in the project" (the rest are in Project
 /// ▸ Check list).
@@ -56,9 +57,11 @@ fn counts_of(rows: &[&Row]) -> String {
 fn sentence(r: &Row) -> String {
     let what = r.check.what();
     let mut s = what.clone();
-    if !r.check.which.is_empty() && !what.contains(&r.check.which) {
+    // A `which` may be a sentence of its own: its full stop goes, so the card ends with one.
+    let which = r.check.which.trim_end_matches('.');
+    if !which.is_empty() && !what.contains(which) {
         s.push_str(": ");
-        s.push_str(&r.check.which);
+        s.push_str(which);
     }
     if !r.locator.is_empty() {
         s.push_str(", ");
@@ -212,8 +215,8 @@ pub(crate) fn show(
                 let elsewhere: Vec<&Row> = rows.iter().filter(|r| !on_page(r)).collect();
                 if !elsewhere.is_empty() {
                     ui.add_space(space::L);
-                    ui.label(w::rich(ui, tr!("inspector.checks_tab.elsewhere_in_the_project"), ui_type::SMALL, w::text_3()))
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ELSEWHERE));
+                    let head = ui.label(w::rich(ui, tr!("inspector.checks_tab.elsewhere_in_the_project"), ui_type::SMALL, w::text_3()));
+                    ecad_widgets::prim::author_id(&head, ELSEWHERE);
                     ui.add_space(space::XS);
                     for r in elsewhere.iter().take(MAX_ELSEWHERE) {
                         if elsewhere_line(ui, r) {

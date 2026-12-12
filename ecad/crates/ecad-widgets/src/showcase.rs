@@ -604,7 +604,13 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         let add = Pick { name: "pick.add".into(), title: crate::i18n::t(ui.ctx(), "Add").to_string(), ..Pick::default() };
         let _ = strip::picker(ui, egui::Id::unique("ecad.showcase.picker"), &picks, Some(0), &add, true, arrows);
         ui.add_space(space::S);
+        let (go_to, make) = (crate::i18n::t(ui.ctx(), "Go to its page").to_string(), crate::i18n::t(ui.ctx(), "Make its page").to_string());
         let tile = |name: &str, head: &str, title: &str, line: &str, kind: &str, marks: Vec<Mark>, go: Option<GoKind>| Tile {
+            go_tip: match go {
+                Some(GoKind::GoTo) => go_to.clone(),
+                Some(GoKind::Make) => make.clone(),
+                None => String::new(),
+            },
             name: name.into(),
             head: head.into(),
             title: title.into(),

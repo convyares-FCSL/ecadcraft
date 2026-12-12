@@ -76,11 +76,15 @@ Issued revisions are the fixed points the real world relies on.
 - **Revisions are issued on the release line only.** Today the only release line is `main`. On another branch
   the pending revision's fields are read-only and Issue is refused with the way forward ("Merge … into main
   first").
-- **A revision is typed and follows the project's revision scheme** (`RevScheme`): letters (`A`, `B`…, with an
-  optional dash for the first issue) or numbers (`P01`, `P02`…). The next rev comes from the scheme only; a rev
+- **A revision is typed and follows the project's revision scheme** (`RevScheme`): one to four stages, each
+  letters (`A`, `B`…, an optional dash first, letters to skip) or numbers (`P01`, `P02`…); an issue may start the
+  next stage, never go back. The next rev comes from the scheme only; a rev
   outside it is refused, naming the problem. The scheme cannot change once anything is issued, because order
   across schemes has no meaning.
-- **Issued revisions never change.** No merge, edit or undo changes the state an issued revision names.
+- **Issued revisions never change**, except by a re-issue: no merge, edit or undo changes the state an issued
+  revision names. A re-issue of the newest issued revision (`issuerevision {reissue: true}`, for a quick fix) is an
+  explicit step of its own: the revision then names the drawing at that step, its number kept, and the first issue
+  stays in the log.
   Undoing an issue asks first.
 - **Finalise and the issue are one step**, so one undo takes back both.
 

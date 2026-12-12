@@ -3,6 +3,7 @@
 //! get; each kind is added with the number chosen; a new folder takes the start offered (the next
 //! free hundred), and the page is its first page.
 
+use crate::common::ById;
 use ecad_app::pages::add_page::{self, OFFERS};
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
@@ -56,7 +57,7 @@ fn the_first_rack_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
     assert_eq!(d.number, "2", "the number it will get is shown before adding");
     h.state_mut().dialogs.add_page.as_mut().unwrap().number = "900".into();
     h.run_steps(2);
-    h.get_by_label(add_page::ADD).click();
+    h.get_by_id(add_page::ADD).click();
     h.run_steps(4);
     assert!(h.state().dialogs.add_page.is_none());
     assert_eq!(kinds(&mut h, GenKind::PlcRack), vec![("900".to_string(), None)], "the number chosen");
@@ -74,7 +75,7 @@ fn every_kind_is_added_with_the_number_chosen() {
             d.number = n.clone();
         }
         h.run_steps(2);
-        h.get_by_label(add_page::ADD).click();
+        h.get_by_id(add_page::ADD).click();
         h.run_steps(4);
         assert!(h.state().dialogs.add_page.is_none(), "{o:?}: {:?}", h.state().dialogs.add_page.as_ref().and_then(|d| d.error.clone()));
         let d = doc(&mut h);
@@ -98,7 +99,7 @@ fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
     // The place changed: the number is worked out again, the folder's start.
     h.state_mut().dialogs.add_page.as_mut().unwrap().number.clear();
     h.run_steps(2);
-    h.get_by_label(add_page::ADD).click();
+    h.get_by_id(add_page::ADD).click();
     h.run_steps(4);
     assert!(h.state().dialogs.add_page.is_none(), "{:?}", h.state().dialogs.add_page.as_ref().and_then(|d| d.error.clone()));
     let d = doc(&mut h);

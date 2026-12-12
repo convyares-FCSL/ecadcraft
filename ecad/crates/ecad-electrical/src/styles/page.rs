@@ -238,7 +238,7 @@ pub(crate) fn panel_only(id: &StyleRef) -> bool {
 }
 
 /// The refusal of `newpage {type: "panel"}` with no location.
-pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made by location: `newpage {location: \"+CP1\"}`.";
+pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made for a location: in the Book choose ▾ ▸ Panel layout…, or + Page ▸ Panel layout, then the location (typed: newpage {\"location\": \"+CP1\"}).";
 
 /// Whether type `id` holds generated pages only (the built-in Front sheet and Report):
 /// `newpage {type}` with no `generated` is refused for them.

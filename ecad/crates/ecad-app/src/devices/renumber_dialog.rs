@@ -269,41 +269,44 @@ impl RenumberDialog {
             });
             prim::property_row(ui, tr!("devices.renumber_dialog.which"), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if Radio::new(self.which == Which::All, tr!("devices.renumber_dialog.all"))
-                        .show(ui)
-                        .accessible_name("ecad.renumber.scope.all")
-                        .clicked()
-                    {
+                    let all = Radio::new(self.which == Which::All, tr!("devices.renumber_dialog.all")).show(ui);
+                    prim::author_id(&all, "ecad.renumber.scope.all");
+                    if all.clicked() {
                         self.which = Which::All;
                         changed = true;
                     }
                     let n = self.selection.len();
                     let label = tr!("devices.renumber_dialog.selection_n", n = n.to_string());
                     let sel = ui.add_enabled_ui(n > 0, |ui| Radio::new(self.which == Which::Selection, &label).show(ui)).inner;
-                    if sel.accessible_name("ecad.renumber.scope.selection").clicked() {
+                    prim::author_id(&sel, "ecad.renumber.scope.selection");
+                    if sel.clicked() {
                         self.which = Which::Selection;
                         changed = true;
                     }
                     let prov = tr!("devices.renumber_dialog.provisional_provisional", provisional = self.provisional.to_string());
-                    if Radio::new(self.which == Which::Provisional, &prov).show(ui).accessible_name("ecad.renumber.scope.provisional").clicked() {
+                    let provisional = Radio::new(self.which == Which::Provisional, &prov).show(ui);
+                    prim::author_id(&provisional, "ecad.renumber.scope.provisional");
+                    if provisional.clicked() {
                         self.which = Which::Provisional;
                         changed = true;
                     }
                 });
             });
             prim::property_row(ui, "", |ui| {
-                if Radio::new(self.which == Which::Prefix, tr!("devices.renumber_dialog.prefix"))
-                    .show(ui)
-                    .accessible_name("ecad.renumber.scope.prefix")
-                    .clicked()
-                {
+                let prefix = Radio::new(self.which == Which::Prefix, tr!("devices.renumber_dialog.prefix")).show(ui);
+                prim::author_id(&prefix, "ecad.renumber.scope.prefix");
+                if prefix.clicked() {
                     self.which = Which::Prefix;
                     changed = true;
                 }
                 let list = if self.what == What::Wires { self.potentials.clone() } else { self.prefixes.clone() };
                 let names: Vec<&str> = list.iter().map(String::as_str).collect();
                 let mut k = list.iter().position(|p| *p == self.prefix).unwrap_or(usize::MAX);
-                if Select::new(&mut k, &names, "ecad.renumber.prefix").width(PICK_WIDTH).show(ui).changed()
+                if Select::new(&mut k, &names, tr!("devices.renumber_dialog.prefix"))
+                    .author_id("ecad.renumber.prefix")
+                    .width(PICK_WIDTH)
+                    .show(ui)
+                    .changed()
                     && let Some(p) = list.get(k)
                 {
                     self.prefix = p.clone();
@@ -315,13 +318,21 @@ impl RenumberDialog {
                 let folder = ui
                     .add_enabled_ui(has_folders, |ui| Radio::new(self.which == Which::Folder, tr!("devices.renumber_dialog.folder")).show(ui))
                     .inner;
-                if folder.accessible_name("ecad.renumber.scope.folder").clicked() {
+                prim::author_id(&folder, "ecad.renumber.scope.folder");
+                if folder.clicked() {
                     self.which = Which::Folder;
                     changed = true;
                 }
                 let paths: Vec<&str> = self.folders.iter().map(|(_, p)| p.as_str()).collect();
                 let mut k = self.folder;
-                let r = ui.add_enabled_ui(has_folders, |ui| Select::new(&mut k, &paths, "ecad.renumber.folder").width(PICK_WIDTH).show(ui)).inner;
+                let r = ui
+                    .add_enabled_ui(has_folders, |ui| {
+                        Select::new(&mut k, &paths, tr!("devices.renumber_dialog.folder"))
+                            .author_id("ecad.renumber.folder")
+                            .width(PICK_WIDTH)
+                            .show(ui)
+                    })
+                    .inner;
                 if r.changed() && k < self.folders.len() {
                     self.folder = k;
                     self.which = Which::Folder;
@@ -334,20 +345,31 @@ impl RenumberDialog {
         });
         prim::property_row(ui, tr!("devices.renumber_dialog.start"), |ui| {
             let next = self.finalise || (self.which == Which::Provisional && self.start.trim() == "next");
-            let r = ui.add_enabled_ui(!next, |ui| TextEntry::new(&mut self.start, "ecad.renumber.start").width(NUMBER_WIDTH).show(ui)).inner;
+            let r = ui
+                .add_enabled_ui(!next, |ui| {
+                    TextEntry::new(&mut self.start, tr!("devices.renumber_dialog.start"))
+                        .author_id("ecad.renumber.start")
+                        .width(NUMBER_WIDTH)
+                        .show(ui)
+                })
+                .inner;
             if r.on_disabled_hover_text(tr!("devices.renumber_dialog.each_prefix_continues_after_its_highest")).changed() {
                 changed = true;
             }
             ui.add_space(space::L);
             prim::caption(ui, tr!("devices.renumber_dialog.digits_caption"));
-            let r =
-                ui.add_enabled_ui(!self.finalise, |ui| TextEntry::new(&mut self.digits, "ecad.renumber.digits").width(NUMBER_WIDTH).show(ui)).inner;
+            let r = ui
+                .add_enabled_ui(!self.finalise, |ui| {
+                    TextEntry::new(&mut self.digits, tr!("settings.sheets.digits")).author_id("ecad.renumber.digits").width(NUMBER_WIDTH).show(ui)
+                })
+                .inner;
             if r.changed() {
                 changed = true;
             }
             if !self.finalise {
                 ui.add_space(space::L);
-                Checkbox::new(&mut self.new_tags, tr!("devices.renumber_dialog.also_for_new_tags")).show(ui).accessible_name("ecad.renumber.newtags");
+                let new_tags = Checkbox::new(&mut self.new_tags, tr!("devices.renumber_dialog.also_for_new_tags")).show(ui);
+                prim::author_id(&new_tags, "ecad.renumber.newtags");
             }
         });
         if let Err(e) = self.params(true) {
@@ -406,8 +428,9 @@ impl RenumberDialog {
                     );
                     // A provisional tag in the provisional colour, as everywhere.
                     let ink = if old.contains('?') && !skipped { s.provisional } else { s.text };
-                    let resp = ui.add(egui::Label::new(mono(text, ink)).sense(egui::Sense::click()));
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.renumber.row.{i}")));
+                    let resp = ui.add(egui::Label::new(mono(text.clone(), ink)).sense(egui::Sense::click()));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text.trim()));
+                    prim::author_id(&resp, &format!("ecad.renumber.row.{i}"));
                     if resp.clicked()
                         && let Some(g) = goto
                     {

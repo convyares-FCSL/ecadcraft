@@ -130,7 +130,7 @@ pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec
     ui.horizontal(|ui| {
         // The entry leaves room for **Choose…** in the width it is given (by default the row's).
         let w = width.unwrap_or_else(|| ui.available_width()) - CHOOSE_W;
-        let entry = ecad_widgets::control::TextEntry::new(path, id).read_only(!typed).width(w.max(MIN_W));
+        let entry = ecad_widgets::control::TextEntry::new(path, tr!("shell.pick.path")).author_id(id).read_only(!typed).width(w.max(MIN_W));
         let r = entry.show(ui);
         if choose_button(ui, can) {
             ask_path(ui.ctx(), id, spec, path);

@@ -26,7 +26,8 @@ fn every_primitive_in_every_state_is_found_by_its_label() {
         }
     }
     for icon in Icon::ALL {
-        h.get_by_role_and_label(Role::Button, icon.name());
+        // Some names are words other buttons use too (Delete).
+        assert!(h.query_all_by_role_and_label(Role::Button, icon.name()).next().is_some(), "{}", icon.name());
     }
     assert_eq!(h.get_by_label("Wire tool").accesskit_node().toggled().map(|t| t == Toggled::True), Some(true));
     assert!(h.get_by_label("Box tool").accesskit_node().is_disabled());
@@ -296,11 +297,11 @@ fn a_required_dialog_has_no_cross_and_esc_does_not_close_it() {
         },
         (false, false),
     );
-    assert!(h.query_by_label(CLOSE).is_some(), "a plain dialog has its cross");
+    assert!(h.query(egui_kittest::kittest::By::new().predicate(|n| n.author_id() == Some(CLOSE))).is_some(), "a plain dialog has its cross");
     h.state_mut().1 = true;
     h.run();
     h.run();
-    assert!(h.query_by_label(CLOSE).is_none(), "a required one has none");
+    assert!(h.query(egui_kittest::kittest::By::new().predicate(|n| n.author_id() == Some(CLOSE))).is_none(), "a required one has none");
     h.key_press(egui::Key::Escape);
     h.run();
     assert!(!h.state().0, "Esc does not close it");

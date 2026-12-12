@@ -12,7 +12,7 @@ fn the_default_folder_is_the_platforms_and_the_words_are_neutral() {
     assert!(!BANNER.contains("Linux"), "platform-neutral: {BANNER}");
     assert!(!USAGE.contains("Linux"), "platform-neutral: {USAGE}");
     for text in [BANNER, USAGE] {
-        assert!(text.contains("ECADCraft") && !text.to_lowercase().contains("experiment"), "one product name: {text}");
+        assert!(text.contains("ECAD") && !text.to_lowercase().contains("experiment"), "one product name: {text}");
     }
     assert_eq!(ecad_desktop::host::host().default_folder, DEFAULT_FOLDER);
 }

@@ -312,6 +312,68 @@ impl Size3 {
     }
 }
 
+/// A device's size from its datasheet: width and height, and its depth when it is known (a front view gives none;
+/// the panel layout needs only the front, a 3D model the depth too).
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::DeviceSize;
+/// assert_eq!(DeviceSize::read("45x90"), Some(DeviceSize::new(45.0, 90.0, None)));
+/// assert_eq!(DeviceSize::read("45x90x75"), Some(DeviceSize::new(45.0, 90.0, Some(75.0))));
+/// assert_eq!(DeviceSize::new(45.0, 90.0, None).words(), "45 \u{d7} 90 \u{d7} \u{2014}");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceSize {
+    pub width: Mm,
+    pub height: Mm,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<Mm>,
+}
+
+impl DeviceSize {
+    pub fn new(width: f64, height: f64, depth: Option<f64>) -> DeviceSize {
+        DeviceSize { width: Mm(width), height: Mm(height), depth: depth.map(Mm) }
+    }
+
+    /// `45x90x75`, or `45x90` with no depth ([`read_mm`]).
+    pub fn read(text: &str) -> Option<DeviceSize> {
+        if let Some(v) = read_mm(text, 3) {
+            return Some(DeviceSize::new(v[0], v[1], Some(v[2])));
+        }
+        read_mm(text, 2).map(|v| DeviceSize::new(v[0], v[1], None))
+    }
+
+    fn ok(&self) -> bool {
+        size_ok(self.width) && size_ok(self.height) && self.depth.is_none_or(size_ok)
+    }
+
+    /// Its front: width and height.
+    pub fn front(&self) -> Size2 {
+        Size2 { width: self.width, height: self.height }
+    }
+
+    /// Width, height and depth, when it has a depth.
+    pub fn whole(&self) -> Option<Size3> {
+        self.depth.map(|d| Size3 { width: self.width, height: self.height, depth: d })
+    }
+
+    /// `45 × 90 × 75`; a depth not known is `—`.
+    pub fn words(&self) -> String {
+        let n = |v: Mm| crate::geometry::units::number_text(v.0, "");
+        format!("{} \u{d7} {} \u{d7} {}", n(self.width), n(self.height), self.depth.map_or_else(|| "\u{2014}".to_string(), n))
+    }
+
+    /// As typed: `45x90x75`, or `45x90` with no depth.
+    pub fn typed(&self) -> String {
+        let n = |v: Mm| crate::geometry::units::number_text(v.0, "");
+        match self.depth {
+            Some(d) => format!("{}x{}x{}", n(self.width), n(self.height), n(d)),
+            None => format!("{}x{}", n(self.width), n(self.height)),
+        }
+    }
+}
+
 /// A part on the BOM: part number, maker and article number, each optional.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -574,8 +636,8 @@ impl PanelPlacement {
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::panel::{Datasheet, Mounting, Size3};
-/// let d = Datasheet { size: Some(Size3::new(45.0, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+/// use ecad_model::objects::panel::{Datasheet, DeviceSize, Mounting};
+/// let d = Datasheet { size: Some(DeviceSize::new(45.0, 90.0, Some(75.0))), mounting: Some(Mounting::Rail), ..Datasheet::default() };
 /// assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"size":{"width":45.0,"height":90.0,"depth":75.0},"mounting":"rail"}"#);
 /// assert!(Datasheet::default().is_empty());
 /// ```
@@ -583,7 +645,7 @@ impl PanelPlacement {
 #[serde(deny_unknown_fields)]
 pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<Size3>,
+    pub size: Option<DeviceSize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounting: Option<Mounting>,
     /// The door hole it needs.

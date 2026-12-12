@@ -214,7 +214,7 @@ impl App {
         } else if self.dialogs.name_box.is_some() {
             self.name_box_dialog(ctx);
         } else if let Some(msg) = self.dialogs.notice.clone() {
-            let shown = Dialog::new(egui::Id::unique("ecad_app_notice"), "ECADCraft", "ecad.notice").small().show(
+            let shown = Dialog::new(egui::Id::unique("ecad_app_notice"), "ECAD", "ecad.notice").small().show(
                 ctx,
                 |ui| prim::body(ui, &msg, false),
                 |ui| action(ui, "OK", Kind::Primary, "OK", None).clicked(),
@@ -329,7 +329,7 @@ impl App {
             ctx,
             |ui| {
                 prim::body(ui, &hint, true);
-                let field = ecad_widgets::control::TextEntry::new(&mut d.path, "ecad.file.path").show(ui);
+                let field = ecad_widgets::control::TextEntry::new(&mut d.path, tr!("developer.debugger.file")).author_id("ecad.file.path").show(ui);
                 // Enter ends the text field's input (it gives up focus): checked before focus is
                 // requested, which would otherwise cancel that.
                 if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {

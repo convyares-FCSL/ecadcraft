@@ -18,6 +18,7 @@ pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
+pub mod rev_scheme;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
@@ -107,7 +108,7 @@ impl Section {
         }
     }
 
-    /// The list item's accessible name.
+    /// The list item's stable id (its author id).
     pub fn name(self) -> &'static str {
         match self {
             Section::Standards => "settings.standards",
@@ -127,6 +128,8 @@ impl Section {
 #[derive(Debug, Default)]
 pub struct Settings {
     pub section: Section,
+    /// Settings has been open this run, so `section` is the section used last.
+    pub opened: bool,
     pub standards: standards::StandardsView,
     /// Pages and sheets' page type table.
     pub pages: pages::PagesView,
@@ -150,8 +153,20 @@ impl App {
     /// Open Settings at `section`.
     pub fn open_settings(&mut self, section: Section) {
         self.settings.section = section;
+        self.settings.opened = true;
         self.settings.over = Some(self.shell.state.workspace);
         self.shell.settings_open = true;
+    }
+
+    /// Open Settings from the title bar or Home: with a project open, at Project info or at the section used last, as
+    /// the person chose in Appearance (`ui.settingsopens`); with none, at Appearance.
+    pub fn open_settings_where_chosen(&mut self) {
+        let section = match (self.project_open(), self.shell.state.settings_opens) {
+            (false, _) => Section::Display,
+            (true, crate::shell::state::SettingsOpens::LastUsed) if self.settings.opened => self.settings.section,
+            (true, _) => Section::Project,
+        };
+        self.open_settings(section);
     }
 
     /// Open Settings ▸ Standards with the default `key` shown (an origin badge, the status bar).
@@ -385,7 +400,8 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         let r = Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, row_h));
         let on = current == *sec;
         let resp = ui.interact(r, egui::Id::unique(("ecad.settings.item", sec.name())), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.name()));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
+        ecad_widgets::prim::author_id(&resp, sec.name());
         if on {
             ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
         } else if resp.hovered() {

@@ -27,11 +27,12 @@ const BOX_PX: f32 = 1.2;
 /// The text size box: a size such as 3.5 and its chevron.
 const SIZE_WIDTH: f32 = 52.0;
 
-/// Accessible names.
+/// The segmented controls' stable ids (each segment's author id is `<id>.<its text in lower case>`).
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
 pub(crate) const MIRROR: &str = "ecad.inspector.layout.mirror";
 pub const CONTACT_TABLE: &str = "ecad.inspector.layout.contacts";
 pub(crate) const CONTACT_ROWS: &str = "ecad.inspector.layout.contact-rows";
+/// The button that resets every text set here.
 pub(crate) const RESET_TEXTS: &str = "Reset to standard";
 
 /// A slot's name on the sheet.
@@ -100,7 +101,8 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             .on_hover_text(tr!("inspector.layout_tab.other_variants_not_available_yet"));
         w::row(ui, tr!("inspector.layout_tab.lock"), |ui| {
             let mut locked = false;
-            ecad_widgets::control::Toggle::new(&mut locked, "ecad.inspector.layout.lock")
+            ecad_widgets::control::Toggle::new(&mut locked, tr!("inspector.layout_tab.lock"))
+                .author_id("ecad.inspector.layout.lock")
                 .read_only(true)
                 .show(ui)
                 .on_hover_text(crate::text::label(crate::inspector::device::NOT_YET));
@@ -278,8 +280,8 @@ impl crate::inspector::Inspector {
             let (r, resp) = ui.allocate_exact_size(vec2(STYLE_WIDTH, w::FIELD_H), Sense::click());
             ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::BODY), w::text());
             if let Some(s) = &style_row {
-                let name = format!("ecad.origin.{}", s.key);
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+                ecad_widgets::prim::author_id(&resp, &format!("ecad.origin.{}", s.key));
                 let from = crate::settings::standards_list::source_word(s.from);
                 if resp.on_hover_text(tr!("inspector.layout_tab.style_from_from_open_standards", from = from.to_string())).clicked() {
                     out.push(InspectorAction::Standards(s.key));
@@ -309,8 +311,8 @@ impl crate::inspector::Inspector {
                 );
             }
             if let Some(s) = &show_row {
-                let name = format!("ecad.inspector.{}", s.key);
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, on, &name));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, on, crate::text::label(&s.label)));
+                ecad_widgets::prim::author_id(&resp, &format!("ecad.inspector.{}", s.key));
                 let resp = resp.on_hover_text(format!("{}: {}", s.label, s.value));
                 if can
                     && resp.clicked()
@@ -350,11 +352,12 @@ impl crate::inspector::Inspector {
                 let colour = if set { w::text() } else { w::text_2() };
                 match s.here.filter(|_| writable && !s.styles.is_empty()) {
                     Some((level, target)) => {
-                        let name = format!("ecad.inspector.style.{}", s.key);
+                        let id = format!("ecad.inspector.style.{}", s.key);
                         // The box shows the size; the list names the catalogue's styles.
                         let names: Vec<&str> = s.styles.iter().map(|(_, n)| n.as_str()).collect();
                         let mut at = usize::MAX;
-                        let r = Select::new(&mut at, &names, &name).placeholder(size).width(SIZE_WIDTH).show(ui);
+                        let words = crate::text::label(&s.label);
+                        let r = Select::new(&mut at, &names, words).author_id(&id).placeholder(size).width(SIZE_WIDTH).show(ui);
                         let pick = r.changed().then(|| s.styles.get(at).map(|(id, _)| id.clone())).flatten();
                         r.on_hover_text(tr!("inspector.layout_tab.style_style", style = s.value.to_string()));
                         if let Some(id) = pick {
@@ -381,7 +384,7 @@ impl crate::inspector::Inspector {
                     let words =
                         if r.key.ends_with(".show") { tr!("inspector.layout_tab.reset_shown") } else { tr!("inspector.layout_tab.reset_size") };
                     let b = ui.small_button(words);
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", r.key)));
+                    ecad_widgets::prim::author_id(&b, &format!("ecad.inspector.reset.{}", r.key));
                     if b.clicked() {
                         out.push(InspectorAction::Run(r.key, crate::inspector::setdefault_line(r.key, level, target, None)));
                     }

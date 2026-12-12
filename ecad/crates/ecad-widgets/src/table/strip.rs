@@ -68,7 +68,7 @@ pub struct Link {
     /// It can be clicked (a greyed one shows `tip`).
     pub enabled: bool,
     pub tip: Option<String>,
-    /// Its element name.
+    /// Its stable id (its author id; empty: none). Its accessible name is its text.
     pub name: String,
 }
 
@@ -85,7 +85,7 @@ pub enum GoKind {
 /// One tile.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tile {
-    /// Its element name (`ecad.plc.tile.<slot>`).
+    /// Its stable id (its author id, `ecad.plc.tile.<slot>`). Its accessible name is its words.
     pub name: String,
     /// The head line's left words (`Slot 2`).
     pub head: String,
@@ -96,7 +96,8 @@ pub struct Tile {
     /// The small line under them (what it is, `16 outputs, relay`).
     pub kind: String,
     pub marks: Vec<Mark>,
-    /// Each mark's element name is this followed by its index (`ecad.plc.tile.2.ch.`).
+    /// Each mark's stable id (its author id) is this followed by its index (`ecad.plc.tile.2.ch.`); its
+    /// accessible name is its hover line, else its index.
     pub mark_name: String,
     /// One hover line per mark (empty: none).
     pub tips: Vec<String>,
@@ -104,9 +105,9 @@ pub struct Tile {
     pub links: Vec<Vec<Link>>,
     /// A dashed border (a free place).
     pub dashed: bool,
-    /// The mark at the title's right: its element name and what it does (`None`: no mark).
+    /// The mark at the title's right: its stable id (its author id) and what it does (`None`: no mark).
     pub go: Option<(String, GoKind)>,
-    /// The mark's words, shown when the pointer rests on it.
+    /// The mark's words: its accessible name, shown when the pointer rests on it.
     pub go_tip: String,
     /// The mark can be used (a greyed one shows its name only).
     pub go_enabled: bool,
@@ -264,7 +265,7 @@ pub fn show(ui: &mut Ui, id: Id, tiles: &[Tile], selected: Option<usize>, rows: 
 /// One choice of a [`picker`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pick {
-    /// Its element name.
+    /// Its stable id (its author id). Its accessible name is its words.
     pub name: String,
     /// The bold word (a tag) and the grey words after it.
     pub title: String,
@@ -337,7 +338,9 @@ fn pick_ground(ui: &Ui, rect: Rect, resp: &egui::Response, on: bool, dashed: boo
 pub fn pick_tile(ui: &mut Ui, p: &Pick, on: bool) -> egui::Response {
     let s = crate::SHELL;
     let (rect, resp) = ui.allocate_exact_size(vec2(PICK_WIDTH, PICK_HEIGHT), Sense::click());
-    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &p.name));
+    let words = joined([p.title.as_str(), p.kind.as_str(), p.line.as_str()]);
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &words));
+    crate::prim::author_id(&resp, &p.name);
     pick_ground(ui, rect, &resp, on, false);
     let inner = rect.shrink2(vec2(space::L, space::S));
     let g = cells::fitted(ui, &p.title, ui_type::BODY_EMPHASIS, color(s.text), inner.width());
@@ -355,7 +358,8 @@ pub fn pick_tile(ui: &mut Ui, p: &Pick, on: bool) -> egui::Response {
 fn add_tile(ui: &mut Ui, p: &Pick, can: bool) -> egui::Response {
     let s = crate::SHELL;
     let (rect, resp) = ui.allocate_exact_size(vec2(PICK_WIDTH, PICK_HEIGHT), if can { Sense::click() } else { Sense::hover() });
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, can, &p.name));
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, can, &p.title));
+    crate::prim::author_id(&resp, &p.name);
     pick_ground(ui, rect, &resp, false, true);
     let inner = rect.shrink2(vec2(space::L, space::S));
     let side = crate::tokens::size::ICON;
@@ -371,12 +375,18 @@ fn add_tile(ui: &mut Ui, p: &Pick, can: bool) -> egui::Response {
     resp
 }
 
+/// The non-empty parts of a tile's or a pick's words, joined for a screen reader.
+fn joined<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
+}
+
 /// One tile.
 fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &mut Vec<StripEvent>) -> Rect {
     let s = crate::SHELL;
     let (rect, resp) = ui.allocate_exact_size(vec2(TILE_WIDTH, h), Sense::click());
-    let name = t.name.clone();
-    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &name));
+    let words = joined([t.head.as_str(), t.title.as_str()].into_iter().chain(t.lines.iter().map(String::as_str)).chain([t.kind.as_str()]));
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &words));
+    crate::prim::author_id(&resp, &t.name);
     if !ui.is_rect_visible(rect) {
         if resp.clicked() {
             out.push(StripEvent::Select(i));
@@ -412,7 +422,9 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
         let side = crate::tokens::size::ICON;
         let r = Rect::from_min_size(pos2(right - side, y + (row - side) / 2.0), vec2(side, side));
         let gr = ui.interact(r.expand(space::XS), id.with("go"), if t.go_enabled { Sense::click() } else { Sense::hover() });
-        gr.widget_info(|| WidgetInfo::labeled(Role::Link, t.go_enabled, name));
+        let go_words = if t.go_tip.is_empty() { t.title.as_str() } else { t.go_tip.as_str() };
+        gr.widget_info(|| WidgetInfo::labeled(Role::Link, t.go_enabled, go_words));
+        crate::prim::author_id(&gr, name);
         let icon = match kind {
             GoKind::GoTo => crate::tokens::Icon::GoTo,
             GoKind::Make => crate::tokens::Icon::NewPage,
@@ -426,7 +438,7 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
         if t.go_enabled && gr.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        go_hit = gr.on_hover_text(if t.go_tip.is_empty() { name } else { &t.go_tip }).clicked() && t.go_enabled;
+        go_hit = gr.on_hover_text(go_words).clicked() && t.go_enabled;
         right = r.left() - space::S;
     }
     let title_w = if t.title.is_empty() {
@@ -473,8 +485,10 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
                 continue;
             }
             let lr = ui.interact(r, id.with(("link", li, pi)), if part.enabled { Sense::click() } else { Sense::hover() });
-            let name = if part.name.is_empty() { part.text.clone() } else { part.name.clone() };
-            lr.widget_info(|| WidgetInfo::labeled(Role::Link, part.enabled, &name));
+            lr.widget_info(|| WidgetInfo::labeled(Role::Link, part.enabled, &part.text));
+            if !part.name.is_empty() {
+                crate::prim::author_id(&lr, &part.name);
+            }
             let lr = match &part.tip {
                 Some(tip) => lr.on_hover_text(tip),
                 None => lr,
@@ -509,8 +523,10 @@ fn tile(ui: &mut Ui, id: Id, i: usize, t: &Tile, selected: bool, h: f32, out: &m
         let r = cell(k);
         let mr = ui.interact(r.expand(MARK_GAP / 2.0), id.with(("mark", k)), Sense::click());
         paint_mark(ui, r, *m);
-        mr.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}{k}", t.mark_name)));
-        let mr = match t.tips.get(k).filter(|x| !x.is_empty()) {
+        let tip = t.tips.get(k).filter(|x| !x.is_empty());
+        mr.widget_info(|| WidgetInfo::labeled(Role::Button, true, tip.cloned().unwrap_or_else(|| k.to_string())));
+        crate::prim::author_id(&mr, &format!("{}{k}", t.mark_name));
+        let mr = match tip {
             Some(tip) => mr.on_hover_text(tip),
             None => mr,
         };

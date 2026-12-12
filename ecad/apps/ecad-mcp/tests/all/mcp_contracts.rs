@@ -980,9 +980,9 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
         c.exec(cmd, params);
         assert_eq!(c.log().len(), before + 1, "{cmd}");
     }
-    assert_eq!(c.exec("openrevision", json!({"rev": "A"}))["rev"], json!("A"));
+    assert_eq!(c.exec("openrevision", json!({"rev": "1"}))["rev"], json!("1"));
     // An opened revision is read-only: the agent goes back to the current project before it writes.
-    assert_eq!(c.exec("closerevision", json!({}))["closed"], json!("A"));
+    assert_eq!(c.exec("closerevision", json!({}))["closed"], json!("1"));
     // Review W4: a plain undo by the agent across the issue is refused with the question; the
     // agent confirms with `undoissue`, recorded as the agent.
     c.exec("revision", json!({"description": "Second issue", "drawn": "CVA"}));
@@ -996,8 +996,8 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     assert_eq!(log.len(), before + 1);
     assert_eq!(log.last().unwrap().author, Author::Agent(AGENT.into()));
     assert!(
-        !c.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev::Letter(2)))
-            && c.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev::Letter(1)))
+        !c.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 2 }))
+            && c.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }))
     );
     // `setprop {components}`: two devices in one transaction, as the agent.
     let a = c.exec("place", json!({"symbol": "coil", "at": [200, 200]}))["device"].clone();
@@ -1280,4 +1280,9 @@ fn list_commands_lists_what_the_gate_offers_each_marked() {
     let r = c.request("resources/read", json!({"uri": "cadcraft://commands"}));
     let catalog: Vec<Value> = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(catalog.len(), listed.len());
+}
+
+/// Revs by letter (A, B …) for a test written with letter revs: the project's scheme set through `projectprops`.
+pub(crate) fn letters(c: &mut Client) {
+    c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}}));
 }

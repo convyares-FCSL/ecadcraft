@@ -37,6 +37,7 @@ far:
 | 7 | A route's `potential` (24 characters, left out when none): the potential chosen for a line with a free end, kept until the wire it becomes takes it. A wire number's `kind` replaces its `fixed` flag: `fixed` (typed by a person), `{"auto_from": "24V"}` (written from that potential's sequence), or left out (written from the plain sequence). |
 | 8 | Two protection kinds: `motor_breaker` (a current setting range `{low, high}` in amperes, a breaking capacity, auxiliary contacts) and `overload` (a current setting range, a trip class `class10`, `class20` or `class30`, auxiliary contacts). A terminal's connection point on one side of its circle: the point key `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. |
 | 9 | A cable's core offer is typed: the cable's `offer` and a cable type's `cores` are `{"counted": {n, earth, size}}` (`earth` is `with`, `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or `{"listed": [labels]}`; a cable has no `cores` property. A core has its own `size` and its `group` (from 1), each left out when none. A terminal strip's `numbering` (`pass_through`, left out, or `new_number`), `numbering_at` (a position's own, by label, left out when empty). A new-number block gives the new number to the wires on its second clamp. |
+| 10 | A device's datasheet `size` has `depth` only when it is known (`{"width", "height"}` from a front view, or with `"depth"`). The project's `rev_scheme` is `{"stages": [..]}` (one to four stages) and a rev is `{"stage", "n"}`; a revision point's key is `stage:n`. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head
@@ -141,7 +142,7 @@ snapshot never collide.
 | Kind byte | `kind` in the row | Name (the key) | What it is |
 | --- | --- | --- | --- |
 | 1 | `{"point": "version"}` | the version's text | a version a person named |
-| 2 | `{"point": "revision"}` | `initial`, `letter:<n>` or `number:<n>` | an issued revision |
+| 2 | `{"point": "revision"}` | `<stage>:<n>` (`0:3`) | an issued revision |
 | 3 | `"auto"` | its `seq` as 20 decimal digits | an automatic snapshot: a cache, never shown as a version |
 | 4 | `"merge"` | its step's `seq` as 20 decimal digits | the merge index: one row per live merge into the branch, no chunks |
 
@@ -301,10 +302,17 @@ computed from the op alone:
 
 - A **point name** is `{"version": "<text>"}` or `{"revision": <rev>}`. A version and a revision are told apart
   by the variant, never by a spelling such as `Rev `.
-- A **rev** is a position in the project's revision scheme: `"initial"` (the first issue, `–`), `{"letter": n}`
-  (A = 1, Z = 26, AA = 27) or `{"number": n}`. The scheme says how revs are written and what comes next; a rev
-  outside the scheme, or two rows with one rev, make the project not well formed. The scheme cannot change once a
-  revision is issued.
+- The project's **revision scheme** (`rev_scheme`, left out when it is the default: one stage of numbers from 1) is
+  `{"stages": [..]}`, one to four stages in order. A stage is `{"kind": "numbers", "prefix"?, "width", "start"}`
+  (at least `width` digits, from `start`) or `{"kind": "letters", "prefix"?, "dash_first"?, "skip"}` (`A`, `B` …,
+  `–` first when `dash_first`, the capital letters in `skip` never used, written together: `"IO"`). Letters run on
+  past `Z` as `AA`, `AB` …, every letter from the stage's run. Two stages that could spell the same text make the
+  project not well formed.
+- A **rev** is `{"stage": s, "n": n}`: stage `s` of the scheme (from 0) and the place in it, the number itself or
+  the letter's place in the run (1 is the first letter, 0 the `–`). The scheme says how revs are written and what
+  comes next; a rev outside the scheme, or a row whose rev does not come after the row before (by stage, then
+  place), make the project not well formed. A revision moves to the next stage only when its issue asks for it.
+  The scheme cannot change once a revision is issued.
 - A **revision record** has `rev`, `date` (`YYYY-MM-DD`), `description`, `drawn`, `checked`, `approved`, `ecr`,
   `custom` (the project's own columns), `issued` and `released`; every field is left out while unset.
 - `NameVersion` carries the point name, `at` (the `seq` it names, below this transaction's own) and an optional

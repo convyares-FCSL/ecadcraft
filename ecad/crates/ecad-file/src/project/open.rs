@@ -71,19 +71,15 @@ pub(crate) fn format_note(file: u64) -> Option<String> {
 
 /// The refusal of a file of format version `file` whose records this build cannot read.
 fn unreadable_format(file: u64) -> String {
-    format!("written by another format version (file {file}, this build {SCHEMA_VERSION}); this build cannot read it")
+    let note = format_note(file).unwrap_or_else(|| format!("format version {file}"));
+    format!("{note}; this build cannot read it")
 }
 
-fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
-    // Pre-v1 there is no forward compatibility: a `meta` name this build does not
-    // read is an unknown word, so the project opens read-only and names it. Every name this build
-    // needs is checked below.
-    let unknown = r
-        .meta_all()?
-        .into_iter()
-        .filter(|(name, _)| !crate::schema::META_NAMES.contains(&name.as_str()))
-        .map(|(name, _)| ecad_model::document::strict::UnknownWord::MetaName { name })
-        .collect();
+/// The file's `schema_version`, read with the container facts before anything else of it is decoded, so a file of
+/// another format is said to be one. The whole `meta` table is read first: a damaged page there stops the storage
+/// engine here, as for any file.
+fn schema_version(r: &Reader) -> Result<u64, OpenError> {
+    r.meta_all()?;
     let format = meta_json(r, "format")?;
     if format.as_ref().and_then(Value::as_str) != Some(FORMAT_PROJECT) {
         return Err(OpenError::Unsupported(format!("not an ECAD project file (format {format:?})")));
@@ -96,6 +92,34 @@ fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
     if sv == 0 {
         return Err(OpenError::Unsupported("the file has no schema version".into()));
     }
+    Ok(sv)
+}
+
+/// The container facts. A file of another format version whose facts do not read is refused as that format, never
+/// as damaged: damage is only said of a file of this build's format.
+fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
+    let sv = schema_version(r)?;
+    read_facts_at(r, sv).map_err(|e| other_format(sv, e))
+}
+
+/// `e`, or for a file of another format version than this build's, the refusal in that format's words.
+fn other_format(sv: u64, e: OpenError) -> OpenError {
+    match (format_note(sv), e) {
+        (Some(_), OpenError::Damaged(_) | OpenError::Unsupported(_)) => OpenError::Unsupported(unreadable_format(sv)),
+        (_, e) => e,
+    }
+}
+
+fn read_facts_at(r: &Reader, sv: u64) -> Result<Facts, OpenError> {
+    // Pre-v1 there is no forward compatibility: a `meta` name this build does not
+    // read is an unknown word, so the project opens read-only and names it. Every name this build
+    // needs is checked below.
+    let unknown = r
+        .meta_all()?
+        .into_iter()
+        .filter(|(name, _)| !crate::schema::META_NAMES.contains(&name.as_str()))
+        .map(|(name, _)| ecad_model::document::strict::UnknownWord::MetaName { name })
+        .collect();
     let codec = meta_json(r, "codec")?;
     if codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
         return Err(OpenError::Unsupported(format!("codec {codec:?} is not supported (this build reads {CODEC:?})")));
@@ -352,7 +376,7 @@ impl Project {
         let store = store.clone();
         let r = store.reader()?;
         let facts = read_facts(&r)?;
-        let (main, main_rec) = main_branch(&r, facts.project)?;
+        let (main, main_rec) = main_branch(&r, facts.project).map_err(|e| other_format(facts.schema_version, e))?;
         let (branch, rec) = match facts.active.filter(|a| *a != main) {
             Some(a) => match r.branch(a)? {
                 Some(rec) if rec.status == BranchStatus::Open => (a, rec),

@@ -4,6 +4,7 @@
 //! wheel's Edit and Make symbol slots, Update and Compare from Properties, and
 //! screenshots (written only when `ECAD_TESTER_SHOTS` names a folder).
 
+use crate::common::ById;
 use cadcraft_engine::doc::Handle;
 use ecad_app::commands::actions::{self, Slot};
 use ecad_app::library::builder::{self, Tool};
@@ -83,7 +84,7 @@ fn tool(h: &mut H, t: Tool) {
 
 /// Fill a Details field by its element name.
 fn fill(h: &mut H, name: &str, text: &str) {
-    h.get_by_label(name).click();
+    h.get_by_id(name).click();
     h.run_steps(2);
     type_text(h, text);
     h.run_steps(1);
@@ -124,16 +125,16 @@ fn new_symbol_opens_an_empty_builder_whose_missing_list_names_what_it_needs() {
     assert_eq!(h.state().shell_state().workspace, Workspace::Library);
     assert!(h.query_by_label(builder::EMPTY_HINT).is_some(), "the empty state's hint");
     for t in builder::STRIP {
-        assert!(h.query_by_label(t.name).is_some(), "{}", t.name);
+        assert!(h.query_by_id(t.name).is_some(), "{}", t.name);
     }
     let slots = h.state().shell.slots.unwrap();
     assert_eq!(slots.right.width(), 380.0, "the builder's right panel is 380 px");
     assert!(slots.tool_strip.is_some(), "the builder has a tool strip");
     assert!(slots.drawer.is_none(), "the drawer is closed while drawing");
     for item in ["name", "point", "prefix", "slot"] {
-        assert!(h.query_by_label(&format!("library.details.missing.{item}")).is_some(), "Missing: {item}");
+        assert!(h.query_by_id(&format!("library.details.missing.{item}")).is_some(), "Missing: {item}");
     }
-    assert!(h.get_by_label(details::SAVE).accesskit_node().is_disabled(), "Save waits for the Missing list");
+    assert!(h.get_by_id(details::SAVE).accesskit_node().is_disabled(), "Save waits for the Missing list");
     // A point off the 5 mm grid is refused at the cursor, in the rules' words.
     let main = h.state().shell.slots.unwrap().main;
     h.event(Event::PointerMoved(main.center()));
@@ -164,7 +165,7 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(2);
     let before = head(&mut h);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "Save is one transaction");
     let d = doc(&mut h);
@@ -172,8 +173,8 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     assert_eq!(v.seq, 1);
     assert!(h.state().library.builder.is_none(), "back to the browser");
     assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Project(v.lineage)));
-    assert!(h.query_by_label(&browser::Tile::Project(v.lineage).name()).is_some(), "its tile");
-    assert!(h.query_by_label(browser::PLACED_NEXT).is_some(), "Placed next");
+    assert!(h.query_by_id(&browser::Tile::Project(v.lineage).name()).is_some(), "its tile");
+    assert!(h.query_by_id(browser::PLACED_NEXT).is_some(), "Placed next");
     // It places from Ctrl+K's search too.
     let (rows, _, _) = ecad_app::library::search::rows(Some(&d), "float");
     assert!(rows.iter().any(|r| r.pick == ecad_app::library::search::Pick::Project("float1".into())));
@@ -210,21 +211,21 @@ fn edit_symbol_reviews_every_copy_with_update_selected_when_one_clashes() {
     let (reps, _) = three_copies(&mut h);
     h.state_mut().edit_placed(reps[1]).unwrap();
     h.run_steps(3);
-    assert!(h.query_by_label(builder::BACK).is_some(), "Back to the page");
+    assert!(h.query_by_id(builder::BACK).is_some(), "Back to the page");
     // Delete point 2 (wired on the first copy).
     h.state_mut().library.builder.as_mut().unwrap().draft.delete(Picked::Point(1));
     h.run_steps(2);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     let r = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review");
     assert_eq!(r.choice, review::Choice::Selected, "a clash pre-selects Update selected");
     assert!(r.header().ends_with("3 placed copies on 1 page · 1 would clash"), "{}", r.header());
     assert!(h.state().shell.slots.unwrap().drawer.is_some(), "the review opens the drawer");
-    assert!(h.query_by_label(review::HEADER).is_some());
+    assert!(h.query_by_id(review::HEADER).is_some());
     let clash = format!("{}.row.{}.check", review::BODY, reps[0].hex());
-    assert!(h.get_by_label(&clash).accesskit_node().is_disabled(), "a clashing row cannot be ticked");
+    assert!(h.get_by_id(&clash).accesskit_node().is_disabled(), "a clashing row cannot be ticked");
     let before = head(&mut h);
-    h.get_by_label(review::SAVE).click();
+    h.get_by_id(review::SAVE).click();
     h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
@@ -268,8 +269,8 @@ fn make_symbol_from_lines_offers_points_and_replaces_the_drawing_on_save() {
         assert_eq!(d.shape.offers.len(), 1, "the lead's free end is offered: {:?}", d.shape.offers);
         assert!(d.shape.points.is_empty(), "nothing applied until accepted");
     }
-    assert!(h.query_by_label(details::REPLACE).is_some(), "the replace choice");
-    h.get_by_label(details::ACCEPT_ALL).click();
+    assert!(h.query_by_id(details::REPLACE).is_some(), "the replace choice");
+    h.get_by_id(details::ACCEPT_ALL).click();
     h.run_steps(2);
     let main = h.state().shell.slots.unwrap().main;
     h.event(Event::PointerMoved(main.center()));
@@ -279,7 +280,7 @@ fn make_symbol_from_lines_offers_points_and_replaces_the_drawing_on_save() {
     fill(&mut h, details::KEY, "box1");
     fill(&mut h, details::PREFIX, "A");
     h.run_steps(2);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "box1").expect("made");
@@ -316,7 +317,7 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
     fill(&mut h, details::KEY, "mine");
     fill(&mut h, details::PREFIX, "A");
     h.run_steps(2);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     assert!(h.state().library.builder.is_none(), "saved: {:?}", h.state().library.builder.as_ref().and_then(|b| b.refusal.clone()));
     let d = doc(&mut h);
@@ -340,7 +341,7 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     click_mm(&mut h, 10.0, 0.0);
     fill(&mut h, details::KEY, "coil2");
     h.run_steps(2);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "coil2").expect("saved");
@@ -446,8 +447,8 @@ fn update_from_properties_and_compare_show_the_copy_in_the_drawer() {
     h.run_steps(3);
     let c = h.state().library.compare.clone().expect("Compare");
     assert_eq!(c.rows.len(), 1);
-    assert!(h.query_by_label(review::HEADER).is_some(), "Compare in the drawer");
-    h.get_by_label(review::UPDATE).click();
+    assert!(h.query_by_id(review::HEADER).is_some(), "Compare in the drawer");
+    h.get_by_id(review::UPDATE).click();
     h.run_steps(3);
     assert!(ecad_electrical::symbols::graphics::update_available(&doc(&mut h), reps[2]).is_none(), "updated from Compare");
     assert!(h.state().library.compare.is_none());
@@ -480,7 +481,7 @@ fn screenshots_for_the_owner() {
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(3);
     shot(&h, "048-builder-ready.png");
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     shot(&h, "048-browser.png");
     // Three copies, one wired on point 2; edit and delete point 2: the review.
@@ -495,10 +496,10 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     h.state_mut().library.builder.as_mut().unwrap().draft.delete(Picked::Point(1));
     h.run_steps(2);
-    h.get_by_label(details::SAVE).click();
+    h.get_by_id(details::SAVE).click();
     h.run_steps(4);
     shot(&h, "048-review.png");
-    h.get_by_label(review::BACK).click();
+    h.get_by_id(review::BACK).click();
     h.state_mut().close_builder(true);
     h.run_steps(3);
     // Make symbol: the lines arrive on the grid with their offers.

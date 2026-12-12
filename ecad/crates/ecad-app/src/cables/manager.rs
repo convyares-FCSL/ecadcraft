@@ -57,7 +57,7 @@ impl crate::shell::app::App {
                 let plan = EndParams { location: text(end.locations.iter().next()), function: text(end.functions.iter().next()), gland: None };
                 let mut set = CablenewParams::default();
                 *set.end_mut(side) = Some(plan);
-                let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set, swap_ends: false });
+                let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false });
             }
             (Fix::UseDrawing(cable, _), _) => {
                 let Some(p) = self.project.clone() else { return };

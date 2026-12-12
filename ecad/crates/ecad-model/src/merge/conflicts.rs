@@ -116,7 +116,7 @@ fn merge_datasheet(
         };
     }
     crate::objects::panel::Datasheet {
-        size: one!(size, "datasheet.size", "size", |z| format!("{} × {} × {}", z.width, z.height, z.depth)),
+        size: one!(size, "datasheet.size", "size", |z| z.words()),
         mounting: one!(mounting, "datasheet.mounting", "mounting", |m| m.word().to_string()),
         cut_out: one!(cut_out, "datasheet.cut_out", "cut-out", |c| match c {
             CutOutShape::Rect { width, height } => format!("{width} × {height}"),

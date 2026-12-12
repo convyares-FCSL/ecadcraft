@@ -3,6 +3,7 @@
 //! undrawn card, Description is edited in the table, and the strip follows its update map.
 //! A screenshot when `ECAD_TESTER_SHOTS` names a folder.
 
+use crate::common::ById;
 use ecad_app::plc::list::{self, IoView};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Workspace};
@@ -88,18 +89,18 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let dq_tile = &v.strip[2];
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
-    assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
+    assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
     // No page is added by itself: the AI card's page is the next one, 2.
     let go = |i: usize| view(&h).strip[i].go.clone().map(|(_, kind)| kind);
     assert_eq!(go(3), Some(ecad_widgets::table::strip::GoKind::GoTo), "the AI slot is drawn: its mark goes to its page");
     assert_eq!(go(2), Some(ecad_widgets::table::strip::GoKind::Make), "the DQ slot is not: its mark makes its page");
 
     // K: a tile filters the table; a square selects its row.
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     assert_eq!(view(&h).source.only(), Some(dq));
     take(&h, &deltas, "051-lists-plc.png");
-    h.get_by_label("ecad.plc.tile.1.ch.5").click();
+    h.get_by_id("ecad.plc.tile.1.ch.5").click();
     h.run_steps(4);
     let v = view(&h);
     assert_eq!(v.source.only(), Some(di));
@@ -145,18 +146,18 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     // L: Make its page draws the DQ card on a new page, one transaction; the tile then links it.
     let pages = doc(&mut h).page_order().len();
     let before = head(&mut h);
-    h.get_by_label("ecad.plc.tile.2.makepage").click();
+    h.get_by_id("ecad.plc.tile.2.makepage").click();
     h.run_steps(4);
     show_plc(&mut h);
     assert_eq!(head(&mut h), before + 1);
     assert_eq!(doc(&mut h).page_order().len(), pages + 1);
-    assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_none());
+    assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_none());
     assert!(view(&h).strip[2].go.as_ref().is_some_and(|(name, _)| name.starts_with("ecad.plc.tile.2.page.")), "its mark now goes to the page");
 
     // Selecting a drawn card's tile selects its symbols, so the inspector shows the card; Lists
     // stays on screen.
     h.state_mut().cad.session.set_selection(Vec::new());
-    h.get_by_label("ecad.plc.tile.3").click();
+    h.get_by_id("ecad.plc.tile.3").click();
     h.run_steps(4);
     assert!(!h.state().cad.session.selection().is_empty(), "the AI card's symbols are selected");
     assert_eq!(h.state().shell.state.workspace, Workspace::Plc);

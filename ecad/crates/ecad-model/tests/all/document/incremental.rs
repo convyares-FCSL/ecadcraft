@@ -1221,7 +1221,7 @@ impl Gen {
                     // Sometimes names a transaction that does not precede this one.
                     let at = self.rng.below(head as usize + 1 + usize::from(spoil) * 2) as u64;
                     let name = if spoil && !doc.versions().is_empty() {
-                        doc.versions().keys().next().cloned().unwrap_or(ecad_model::PointName::Revision(ecad_model::Rev::Initial))
+                        doc.versions().keys().next().cloned().unwrap_or(ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }))
                     } else {
                         ecad_model::PointName::version(&format!("v{}", self.rng.next() % 1000)).unwrap()
                     };

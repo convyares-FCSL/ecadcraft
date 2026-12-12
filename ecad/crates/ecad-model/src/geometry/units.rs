@@ -258,9 +258,9 @@ pub fn decimal_text(v: f64, digits: u32) -> String {
 }
 
 /// `12.5 mm`, `3`: a number with no trailing zeros (three decimals at most), then its unit when it has one.
+/// Zero is `0`, never `-0` (an empty sum of `f64` is negative zero).
 #[must_use]
 pub fn number_text(v: f64, unit: &str) -> String {
-    let s = format!("{v:.3}");
-    let n = s.trim_end_matches('0').trim_end_matches('.');
-    if unit.is_empty() { n.to_string() } else { format!("{n} {unit}") }
+    let n = decimal_text(v, 3);
+    if unit.is_empty() { n } else { format!("{n} {unit}") }
 }
