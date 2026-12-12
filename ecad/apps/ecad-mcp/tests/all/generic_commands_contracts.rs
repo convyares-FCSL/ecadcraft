@@ -202,7 +202,6 @@ const DEVICES: &[(&str, Params)] = &[
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"device": f.coil, "at": [75, 45]})
     }),
-    ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
@@ -224,6 +223,7 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"lineage": v2["lineage"]})
     }),
     ("tagsettings", |_, _| json!({"padding": 3})),
+    ("textplace", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "anchor": "ne"})),
     ("unlinkdevices", |c, f| {
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         let link = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [f.coil, other]}));

@@ -50,6 +50,7 @@ pub fn plan_tagless(
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Aid(id),
             page,
             form: Form::Symbol,

@@ -67,6 +67,7 @@ pub fn add_route(ids: &mut IdAllocator, page: PageId, style: Style, points: Vec<
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Route(r),
                 page,
                 form: Form::Drawn,

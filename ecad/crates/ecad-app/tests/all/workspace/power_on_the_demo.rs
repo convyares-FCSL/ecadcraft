@@ -34,6 +34,8 @@ fn heat_with_no_enclosure_sums_to_zero_watts() {
     let dir = std::env::temp_dir().join(format!("ecad-power-zero-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
+    // The demo's one enclosure goes, so Heat has none.
+    crate::pages::project_panel::ok(&mut h, r#"deleteenclosure {"location":"+CP1"}"#);
     show(&mut h, ListsView::Power);
     tab(&mut h, "Heat");
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;

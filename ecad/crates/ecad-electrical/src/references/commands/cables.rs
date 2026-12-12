@@ -36,6 +36,7 @@ fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: Cable
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Cable(cable),
                 page,
                 form: Form::Drawn,
@@ -146,6 +147,7 @@ pub(crate) fn continue_cable(
     ops.push(Op::LinkRepresentation {
         id: slash_rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Cable(cable),
             page,
             form: Form::Drawn,

@@ -1,4 +1,4 @@
-//! The text tools: Show/Hide Text and Move Text. Like every ECAD form it only collects
+//! The text tools: Show/Hide Text and Move Text (`textplace`). Like every ECAD form it only collects
 //! and resolves values; each click commits the command's JSON form (`showtext`).
 
 use crate::ProjectError;
@@ -13,7 +13,8 @@ use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely}
 use crate::styles::commands::{ShowLevelWord, Showtext, ShowtextParams};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::texts::TextOf;
-use ecad_electrical::styles::commands::text::{Movetext, MovetextParams, ShownAt};
+use ecad_electrical::styles::commands::text::ShownAt;
+use ecad_electrical::styles::commands::text_places::{Textplace, TextplaceParams};
 use ecad_model::look::TextKind;
 
 const PICK_A_TEXT: &str = "Pick a tag, a label or a symbol.";
@@ -166,23 +167,23 @@ const PICK_TO_MOVE: &str = "Pick a tag or label to move.";
 const FREE_TEXT_MOVE: &str = "That is free text; use MOVE.";
 const SHOW_FIRST: &str = "Show it first (Show/Hide Text, or Show Hidden Text).";
 
-/// `movetext`: pick a tag or label, then click where it goes (or Reset it).
-pub(crate) fn movetext(s: &Session) -> R<Box<dyn Interactive>> {
+/// `textplace`: pick a tag or label, then click where it goes (or Reset it).
+pub(crate) fn textplace(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(MoveText::default())))
+    Ok(Box::new(Safe(TextPlace::default())))
 }
 
 #[derive(Default)]
-struct MoveText {
+struct TextPlace {
     /// Reset (keyword before the pick): the next pick removes the stored place.
     reset: bool,
     picked: Option<(RepresentationId, TextOf, String)>,
     /// A justification typed after **Justify**.
-    justify: Option<String>,
+    justify: Option<ecad_model::Justify>,
     asking_justify: bool,
 }
 
-impl MoveText {
+impl TextPlace {
     fn pick_text(s: &Session, h: Handle) -> Result<(RepresentationId, TextOf, String), ProjectError> {
         read(s, |p, page| {
             let doc = p.ledger.document();
@@ -221,8 +222,8 @@ impl MoveText {
                 let h = pick(s, p).ok_or_else(|| other(PICK_TO_MOVE))?;
                 let (rep, of, what) = Self::pick_text(s, h).map_err(other)?;
                 if self.reset {
-                    let q = MovetextParams { reset: Some(true), ..ecad_electrical::styles::commands::text::movetext_call(rep, of) };
-                    crate::commands::call::<Movetext>(s, q).map_err(|e| other(e.to_string()))?;
+                    let q = TextplaceParams { reset: Some(true), ..TextplaceParams::of(rep, of) };
+                    crate::commands::call::<Textplace>(s, q).map_err(|e| other(e.to_string()))?;
                     s.echo(format!("{what} is placed automatically again."));
                     return Ok(Step::Done);
                 }
@@ -230,22 +231,48 @@ impl MoveText {
                 Ok(Step::Continue)
             }
             (Input::Point(p), Some((rep, of, what))) => {
-                let q = MovetextParams {
-                    to: Some(ecad_electrical::commands::input::Point(ecad_model::Pt::new(p.x, p.y))),
-                    justify: self.justify.clone(),
-                    ..ecad_electrical::styles::commands::text::movetext_call(rep, of)
+                // Near one of its symbol's eight anchors it snaps there; Shift (or a typed justification) places it freely.
+                let snap = if s.shift_down || self.justify.is_some() {
+                    None
+                } else {
+                    read(s, |pr, page| {
+                        let doc = pr.ledger.document();
+                        let Some(now) = crate::devices::draw::all_texts_on_page(doc, page).into_iter().find(|t| t.text.rep == rep && t.text.of == of)
+                        else {
+                            return Ok(None);
+                        };
+                        let by = ecad_model::Pt::new(p.x - now.text.at.x, p.y - now.text.at.y);
+                        let (kind, key) = match of {
+                            TextOf::ConnectionPoint(t) => (TextKind::PointLabel, ecad_electrical::devices::texts::point_key(doc, t)),
+                            _ => (TextKind::Tag, None),
+                        };
+                        Ok(ecad_electrical::devices::text_place::snap_anchor(doc, rep, kind, key.as_ref(), by, &crate::styles::draw::LOOK))
+                    })
+                    .ok()
+                    .flatten()
                 };
-                crate::commands::call::<Movetext>(s, q).map_err(|e| other(e.to_string()))?;
+                if let Some(c) = snap {
+                    let q = TextplaceParams { anchor: Some(c), ..TextplaceParams::of(rep, of) };
+                    crate::commands::call::<Textplace>(s, q).map_err(|e| other(e.to_string()))?;
+                    s.echo(format!("{what} placed at {}. Reset puts it back.", c.word().to_ascii_uppercase()));
+                    return Ok(Step::Done);
+                }
+                let q = TextplaceParams {
+                    at: Some(ecad_electrical::commands::input::Point(ecad_model::Pt::new(p.x, p.y))),
+                    justify: self.justify,
+                    ..TextplaceParams::of(rep, of)
+                };
+                crate::commands::call::<Textplace>(s, q).map_err(|e| other(e.to_string()))?;
                 s.echo(format!("{what} moved. Reset puts it back."));
                 Ok(Step::Done)
             }
             (Input::Keyword(k) | Input::Text(k), picked) => {
                 let w = k.trim().to_ascii_lowercase();
                 if self.asking_justify {
-                    if ecad_electrical::devices::text_place::parse_justify(&w).is_none() {
+                    let Some(j) = <ecad_model::Justify as Word>::parse(&w) else {
                         return Err(other(ecad_electrical::styles::commands::text::BAD_JUSTIFY));
-                    }
-                    self.justify = Some(w.to_ascii_uppercase());
+                    };
+                    self.justify = Some(j);
                     self.asking_justify = false;
                     return Ok(Step::Continue);
                 }
@@ -267,20 +294,20 @@ impl MoveText {
     }
 }
 
-impl Interactive for MoveText {
+impl Interactive for TextPlace {
     fn name(&self) -> &'static str {
-        "MOVETEXT"
+        "TEXTPLACE"
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.picked, self.asking_justify) {
             (_, true) => Prompt::new("Justify (two letters: L, C or R, then T, M or B)", Accept::TEXT),
             (None, _) if self.reset => Prompt::new("Pick a tag or label to place automatically again", Accept::POINT),
             (None, _) => Prompt::new("Pick a tag or label to move", Accept::POINT).kw(&["Reset"]),
-            (Some(_), _) => Prompt::new("Place the text", Accept::POINT).kw(&["Justify"]),
+            (Some(_), _) => Prompt::new("Place the text (it snaps beside the symbol; Shift: free)", Accept::POINT).kw(&["Justify"]),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         paper_guard(s, &i)?;
-        safely(s, "movetext", |s| self.step(s, i))
+        safely(s, "textplace", |s| self.step(s, i))
     }
 }

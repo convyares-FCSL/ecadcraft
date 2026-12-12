@@ -44,9 +44,9 @@ fn show(h: &mut H, v: ListsView) {
     h.run_steps(6);
 }
 
-/// The demo, rated: Power L rated 27 A at 30 °C (synthetic), panel 40 °C, Q01 4 A, the L wire
-/// from Q01:2 bundled 0.80; -W01 on the synthetic table, method E, 35 °C, 3 grouped, 12 m,
-/// protected by Q01.
+/// The demo, rated: Power L1 rated 27 A at 30 °C (synthetic), panel 40 °C, the motor breaker -Q11 (2.5–4 A, so
+/// 4 A), the L1 wire from Q11:2 bundled 0.80; -W01 on the synthetic table, method E, 35 °C, 3 grouped, 12 m,
+/// protected by -Q11.
 fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::CableId) {
     let path = crate::checks::ui::demo_file(dir);
     h.state_mut().close_project();
@@ -54,21 +54,20 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let d = doc(h);
-    let q01 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.trim_start_matches('-') == "Q01")).map(|(id, _)| *id).unwrap();
-    let tag = d.devices()[&q01].tag().unwrap().to_string();
-    // The L wire leaving Q01:2 (30, 110) downwards.
+    let q11 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.trim_start_matches('-') == "Q11")).map(|(id, _)| *id).unwrap();
+    let tag = d.devices()[&q11].tag().unwrap().to_string();
+    // The L1 wire leaving Q11:2 downwards.
     let wire = d
         .wires()
         .iter()
         .find(|(_, c)| {
-            c.potential_name() == Some("L")
-                && c.ends.iter().any(|t| d.connection_points().get(t).is_some_and(|x| x.device() == Some(q01) && x.label.as_deref() == Some("2")))
+            c.potential_name() == Some("L1")
+                && c.ends.iter().any(|t| d.connection_points().get(t).is_some_and(|x| x.device() == Some(q11) && x.label.as_deref() == Some("2")))
         })
         .map(|(id, _)| *id)
         .unwrap();
     let w01 = d.cables_tagged("-W01")[0];
-    ok(h, &format!(r#"setprop {{"device":"{}","key":"rating","value":"4A C"}}"#, q01.hex()));
-    ok(h, r#"setstyle {"catalogue":"wire","id":"l","fields":{"rated_current":"27","rated_at":"30","max_temperature":"70"}}"#);
+    ok(h, r#"setstyle {"catalogue":"wire","id":"l1","fields":{"rated_current":"27","rated_at":"30","max_temperature":"70"}}"#);
     ok(h, r#"setdefault {"key":"rating.panel_temperature","level":"project","value":"40"}"#);
     ok(h, &format!(r#"rating {{"wire":"{}","bundling":"0.80"}}"#, wire.hex()));
     ok(h, &format!(r#"ratingtable {{"name":"Test (synthetic)","source":"made up for tests","csv":"{SYNTHETIC}"}}"#));

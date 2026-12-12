@@ -178,6 +178,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Cable(cable),
                 page,
                 form: Form::Drawn,
@@ -679,6 +680,7 @@ fn hostile_geometry_never_panics() {
         parts.representations.insert(
             RepresentationId::from(78),
             Representation {
+                texts: Default::default(),
                 subject: Subject::Cable(k),
                 page,
                 form: Form::Drawn,
@@ -1006,6 +1008,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Cable(cable),
                 page,
                 form: Form::Drawn,

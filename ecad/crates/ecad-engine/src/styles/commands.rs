@@ -1,6 +1,6 @@
 //! The session commands `showtext` and `hiddentext`. Writes commit
 //! through [`crate::project::Project::apply_edit`] as one transaction; `textstyle`, `pagetexts`,
-//! `movetext` and `defaults` are generic commands in `ecad_electrical::styles::commands`, run by
+//! `textplace` and `defaults` are generic commands in `ecad_electrical::styles::commands`, run by
 //! [`crate::generic`].
 //!
 //! Each command is a thin shim: the rules in [`ecad_drawing_style::text::commands`] decide, and the

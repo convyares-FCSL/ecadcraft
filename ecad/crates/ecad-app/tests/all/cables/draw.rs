@@ -267,6 +267,7 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
         Op::LinkRepresentation {
             id: rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Cable(k),
                 page,
                 form: Form::Drawn,

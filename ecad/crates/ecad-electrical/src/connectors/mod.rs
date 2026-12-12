@@ -655,6 +655,7 @@ pub fn symbol_ops(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(c),
             page,
             form: Form::Symbol,

@@ -119,7 +119,8 @@ crate::word_enum! {
     /// `mirror` property overrides it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum ContactMirror {
-        /// Under the rail the coil's lower wire meets, else under the coil.
+        /// Under the rail the coil's lower wire meets; beside the coil when that wire runs on without meeting one;
+        /// else under the coil.
         #[default]
         Auto,
         /// Under the coil.

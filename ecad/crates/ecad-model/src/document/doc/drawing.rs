@@ -13,6 +13,7 @@ use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, Fold
 use crate::naming::text::Text;
 
 use super::Properties;
+use super::text_places::TextPlaces;
 use crate::objects::role::Role;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::End;
@@ -354,4 +355,8 @@ pub struct Representation {
     /// the definition by key; otherwise where each terminal sits in the **definition's local
     /// frame**, so the terminals follow the instance's placement.
     pub connection_points: BTreeMap<ConnectionPointId, Pt>,
+    /// Symbol form: where its tag and its connection point labels go, and which of them are hidden; empty (and left
+    /// out of records) while every text takes its default.
+    #[serde(default, skip_serializing_if = "TextPlaces::is_empty")]
+    pub texts: TextPlaces,
 }

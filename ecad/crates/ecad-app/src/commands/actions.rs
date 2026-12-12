@@ -365,6 +365,8 @@ pub enum Params {
 pub enum Choices {
     /// The project's potentials (`potential {wire, value}`), and "None".
     Potentials,
+    /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
+    Anchors,
 }
 
 /// Most choices a slot's list shows.
@@ -855,7 +857,8 @@ pub const ACTIONS: &[Action] = &[
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
-    slot("text.move", "movetext", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
+    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
+    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopLeft)], write),
     // ---- Reference.
     slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
     slot(
@@ -974,7 +977,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
     search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
-    search_only("text.movetool", "movetext", Params::Start, "Move text", Icon::Move, &["tag position"]),
+    search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only("device.propertiestool", "deviceprops", Params::Start, "Device properties", Icon::Properties, &["maker", "part number"]),
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),

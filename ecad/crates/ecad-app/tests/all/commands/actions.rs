@@ -98,7 +98,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "undoissue",
     "textstyle",
     "showtext",
-    "movetext",
+    "textplace",
     "hiddentext",
     "pagetexts",
     "defaults",

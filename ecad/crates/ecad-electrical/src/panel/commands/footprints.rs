@@ -271,6 +271,7 @@ impl Generic for PlaceFootprintCmd {
         }
         let rep_id: RepresentationId = cx.ids.fresh();
         let rep = Representation {
+            texts: Default::default(),
             subject: Subject::Device(d),
             page,
             form: Form::Footprint(place),

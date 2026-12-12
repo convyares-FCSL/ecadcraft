@@ -718,7 +718,13 @@ impl CadApp {
     /// the format of the render pass's stencil buffer when the app asked for one (eframe
     /// `NativeOptions::stencil_buffer`); clipped viewports are clipped with it.
     pub fn set_wgpu(&mut self, rs: &egui_wgpu::RenderState, stencil: Option<egui_wgpu::wgpu::TextureFormat>) {
-        self.canvas.gpu = Some(gpu::install(rs, &self.gpu_faults, stencil));
+        self.set_wgpu_with_samples(rs, stencil, 1);
+    }
+
+    // ECAD-SEAM(owner): the canvas drawn in a multisampled render pass (see `gpu::install_with_samples`).
+    /// [`Self::set_wgpu`] for a window whose render pass has `samples` samples per pixel.
+    pub fn set_wgpu_with_samples(&mut self, rs: &egui_wgpu::RenderState, stencil: Option<egui_wgpu::wgpu::TextureFormat>, samples: u32) {
+        self.canvas.gpu = Some(gpu::install_with_samples(rs, &self.gpu_faults, stencil, samples));
         self.canvas.gpu_device = Some(rs.device.clone());
     }
 

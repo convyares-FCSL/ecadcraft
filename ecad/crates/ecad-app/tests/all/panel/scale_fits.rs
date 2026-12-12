@@ -19,9 +19,8 @@ fn a_scale_at_which_the_plate_overflows_is_refused_naming_one_that_fits() {
     let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
     run(&mut h, "enclosure", json!({"location": "+P1", "plate": "560x1110", "door": "none"})).unwrap();
-    run(&mut h, "newpage", json!({"location": "+P1"})).unwrap();
-    let d = doc(&mut h);
-    let page = *d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).unwrap().0;
+    let page = run(&mut h, "newpage", json!({"location": "+P1"})).unwrap()["page"].as_str().unwrap().to_string();
+    let page = ecad_model::PageId::parse(&page).unwrap();
     let e = run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:5"})).unwrap_err().to_string();
     assert!(e.contains("At 1:5 the plate does not fit") && e.contains("1:10"), "{e}");
     run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:10"})).unwrap();
@@ -46,15 +45,19 @@ fn rails_are_numbered_top_to_bottom() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, c: &str, v: serde_json::Value| h.state_mut().cad.run(c, v);
-    run(&mut h, "newpage", json!({"location": "+CP1"})).unwrap();
+    // A location of its own (the demo's +CP1 has a rail already).
+    let before: Vec<_> = doc(&mut h).enclosures().keys().copied().collect();
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
+    run(&mut h, "enclosure", json!({"location": "+P1", "plate": "560x1110", "door": "none"})).unwrap();
+    run(&mut h, "newpage", json!({"location": "+P1"})).unwrap();
     // Six rails drawn bottom first, then the rest out of order.
     let mut by_y = Vec::new();
     for y in [100.0_f64, 600.0, 300.0, 700.0, 200.0, 500.0] {
-        let id = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, y], "length": 400})).unwrap()["item"].as_str().unwrap().to_string();
+        let id = run(&mut h, "rail", json!({"location": "+P1", "from": [20, y], "length": 400})).unwrap()["item"].as_str().unwrap().to_string();
         by_y.push((y, id));
     }
     let d = doc(&mut h);
-    let e = *d.enclosures().keys().next().unwrap();
+    let e = *d.enclosures().keys().find(|e| !before.contains(e)).unwrap();
     let names: std::collections::BTreeMap<String, String> =
         ecad_electrical::panel::checks::run_numbers(&d, e).into_iter().map(|(id, n)| (id.hex(), n)).collect();
     by_y.sort_by(|a, b| b.0.total_cmp(&a.0));

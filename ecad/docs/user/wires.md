@@ -168,8 +168,9 @@ nets**.
 
 ## Limits
 
-- A label sits on its wire's longest segment, clear of other labels and wires where it can be,
-  but it does not avoid tags or reference texts, so it can cross one.
+- A label sits on its wire's longest segment, clear of other labels, wires, the symbols' tags, labels and
+  references, and cable slashes with their core numbers. Where no place is clear (a short segment between busy
+  symbols) it takes the place that covers the least.
 - The marker showing which way a T's wire order runs is not drawn yet.
 - No built-in symbol accepts more than two wires on a point yet.
 
