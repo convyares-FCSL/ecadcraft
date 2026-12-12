@@ -1,0 +1,8 @@
+{
+  "en": {
+    "devices.structure.find_a_location": "Find a location",
+    "devices.structure.find_a_function": "Find a function",
+    "devices.structure.already_the_default": "Already the project's default",
+    "devices.structure.no_device_has_it": "No device has it"
+  }
+}

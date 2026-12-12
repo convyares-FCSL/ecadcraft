@@ -285,3 +285,20 @@ fn a_full_height_plate_keeps_its_caption_out_of_the_title_block() {
         assert!(*low >= bottom - 1e-6, "`{v}` reaches {low:.1}, below the drawing area's bottom {bottom:.1}");
     }
 }
+
+/// A device with no size is drawn dashed at the placeholder size and marked `size?`; while the page has one, a line
+/// under the plate's caption says what that means. Once every placed device has its size the line goes.
+#[test]
+fn a_legend_explains_the_boxes_with_no_size_while_there_are_any() {
+    let legend = |t: &[String]| t.iter().any(|x| x.starts_with("Dashed, size?: no size yet, drawn 45 \u{d7} 90."));
+    let mut doc = project();
+    assert!(legend(&texts(&parts(&doc))), "a box with no size: the legend says what it is");
+    doc.edit_parts(|p| {
+        for d in p.devices.values_mut() {
+            if d.datasheet.size.is_none() {
+                d.datasheet.size = Some(Size3::new(22.0, 45.0, 60.0));
+            }
+        }
+    });
+    assert!(!legend(&texts(&parts(&doc))), "every box has its size: no legend");
+}

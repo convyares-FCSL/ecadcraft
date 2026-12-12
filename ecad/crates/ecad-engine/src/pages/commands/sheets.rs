@@ -89,14 +89,22 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The ops of `newpage {title, number?, folder?}`, the new page's ID and number.
 /// The page is placed right after page `after` in its folder when given (the page well's +),
 /// else last in `folder`. The first page of a folder with a start
-/// number takes it.
+/// number takes it. The page is planned as if `before` (a new folder, in the same transaction) were applied.
 pub(crate) fn new_page_ops_at(
-    p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>,
+    p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>, before: &[Op],
 ) -> Result<(PageId, String, Vec<Op>), CmdError> {
     if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
         p.reports();
     }
-    let doc = p.ledger.document();
+    let mut ahead = None;
+    if !before.is_empty() {
+        let mut d = p.ledger.document().clone();
+        for op in before {
+            op.apply(&mut d).map_err(|e| CmdError::refused(e.to_string()))?;
+        }
+        ahead = Some(d);
+    }
+    let doc = ahead.as_ref().unwrap_or_else(|| p.ledger.document());
     let reports = p.kept_reports();
     rules::check_folder(doc, folder)?;
     let book = Book::of(doc);

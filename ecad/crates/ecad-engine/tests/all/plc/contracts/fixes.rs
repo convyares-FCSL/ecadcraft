@@ -179,7 +179,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
                 .iter()
                 .map(|c| ecad_electrical::plc::iolist::rows_of(d, &o.plc, c).len())
                 .collect();
-            let per = ecad_electrical::pages::generated::rows_per_sheet();
+            let per = ecad_electrical::pages::generated::rows_per_sheet(d, d.page_order()[0]);
             (o.plc.iolist_sheets(per), ecad_electrical::plc::sheets::pack(&made, 2.0, 1.0, 1.0, per as f64).len())
         });
         assert_eq!(kept, laid, "{n} channels");

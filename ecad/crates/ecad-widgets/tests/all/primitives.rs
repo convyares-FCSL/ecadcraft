@@ -305,3 +305,25 @@ fn a_required_dialog_has_no_cross_and_esc_does_not_close_it() {
     h.run();
     assert!(!h.state().0, "Esc does not close it");
 }
+
+/// A tree pick searches its rows: a match keeps the rows it sits under, and a click on a code
+/// picks it.
+#[test]
+fn a_tree_pick_searches_and_picks() {
+    use ecad_widgets::control::{TreeItem, TreePick, kept_rows};
+    let item = |depth: u16, code: &str, note: &str| TreeItem { depth, code: code.into(), note: note.into() };
+    let items = vec![item(0, "+CP1", "Control panel"), item(1, "+CP1.R1", "Rail 1"), item(0, "+FIELD", "Field")];
+    assert_eq!(kept_rows(&items, "rail"), [true, true, false], "a match keeps the row it sits under");
+    assert_eq!(kept_rows(&items, ""), [true, true, true]);
+    let mut h = harness(
+        |ui, s: &mut (Vec<TreeItem>, Option<String>)| {
+            if let Some(v) = TreePick::new(&s.0, "+CP1", "Location").placeholder("Find a location").show(ui) {
+                s.1 = Some(v);
+            }
+        },
+        (items, None),
+    );
+    h.get_by_label("+FIELD").click();
+    h.run();
+    assert_eq!(h.state().1.as_deref(), Some("+FIELD"));
+}

@@ -184,7 +184,8 @@ pub enum Cell {
     Lanes(LaneCell),
     /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
     /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
-    /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way.
+    /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way;
+    /// Right on an open row goes to the first row under it, Left on any other row to the row it is under.
     /// The table keeps no tree: the source leaves out the rows under a folded one.
     Tree {
         depth: u16,
@@ -380,4 +381,21 @@ pub trait TableSource {
     fn matches(&self, _key: Self::Key, _query: &str) -> Option<bool> {
         None
     }
+
+    /// Whether a right-click on a row opens a menu ([`TableSource::row_menu`]).
+    fn has_row_menu(&self) -> bool {
+        false
+    }
+
+    /// Row `key`'s menu, in order; a picked item is read with [`crate::table::Table::take_menu`].
+    fn row_menu(&self, _key: Self::Key) -> Vec<MenuItem> {
+        Vec::new()
+    }
+}
+
+/// An item of a row's menu: its words, and why it cannot be picked now (`None`: it can).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuItem {
+    pub label: String,
+    pub greyed: Option<String>,
 }

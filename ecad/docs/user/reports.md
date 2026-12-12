@@ -121,13 +121,19 @@ history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
   page, or add one after it with +.`
-- A long report runs onto further sheets of the same page. The page is numbered and counted once;
-  its later sheets take the next numbers (`400`, `401`), and a number that another page's sheet
-  holds is refused.
-- **One sheet at a time.** While a report page is shown, the Book lists its sheets under it
-  (`Sheet 2 of 3 · 401`); click one to show it. The page remembers its sheet while the project is
-  open. Going to a row from Reports, a list or Checks shows the right sheet.
-- Print Book prints every sheet of every page, in order.
+- A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
+  its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
+  its later sheets take the next numbers (`400`, `401`): the report page's own number starts its block, and a new
+  report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
+  When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
+  and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
+- **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
+  number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
+  sheet) carries its tick and menu for the whole report. The page bar at the bottom shows the page's number and its
+  place among the book's pages (`402 · 8 of 14`). The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  list or Checks shows the right sheet.
+- Print Book prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
+  field prints that sheet (`401`), and a range runs over sheets (`400-402`).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).

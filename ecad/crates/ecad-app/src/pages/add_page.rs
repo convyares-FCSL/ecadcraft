@@ -4,9 +4,9 @@
 //!
 //! The person picks the kind (the open Project area's kind first), where it goes (no folder, a
 //! folder of the Book, or a new folder whose start number is filled in with the next free hundred)
-//! and sees the page number it will get, which they may change. Add runs registered commands only:
-//! `newfolder` and `folderprops {start}` for a new folder, then `newpage {generated, folder,
-//! number}`.
+//! and sees the page number it will get, which they may change. Add runs one registered command,
+//! `newpage {generated, folder | new_folder {name, start}, number}`: a new folder and its page are one
+//! transaction, so one undo removes both.
 //!
 //! Update map: none. The folders, the numbers and the suggested start are read when the dialog
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
@@ -283,26 +283,22 @@ impl crate::shell::app::App {
     fn add_page_run(&mut self) -> Result<String, crate::AppError> {
         let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
         let offer = d.chosen();
-        let folder = match d.where_to() {
-            Place::NoFolder => None,
-            Place::Folder(f) => Some(f),
-            Place::NewFolder => {
-                let v = self.run_value("newfolder", serde_json::json!({"name": d.folder_name.trim()}))?;
-                let made: ecad_electrical::pages::commands::folders::FolderReply =
-                    serde_json::from_value(v).map_err(|e| crate::AppError::refused(e.to_string()))?;
-                let start = d.folder_start.trim();
-                if !start.is_empty() {
-                    self.run_value("folderprops", serde_json::json!({"folder": made.folder.hex(), "start": start}))?;
-                }
-                Some(made.folder)
-            }
-        };
         let mut v = serde_json::json!({"generated": ecad_model::Word::word(offer.kind)});
         if offer.graphic {
             v["style"] = serde_json::json!(ecad_electrical::defaults::strip_pages::GRAPHIC);
         }
-        if let Some(f) = folder {
-            v["folder"] = serde_json::json!(f.hex());
+        match d.where_to() {
+            Place::NoFolder => {}
+            Place::Folder(f) => v["folder"] = serde_json::json!(f.hex()),
+            // The folder and its page in one transaction: one undo removes both.
+            Place::NewFolder => {
+                let start = d.folder_start.trim();
+                v["new_folder"] = if start.is_empty() {
+                    serde_json::json!({"name": d.folder_name.trim()})
+                } else {
+                    serde_json::json!({"name": d.folder_name.trim(), "start": start})
+                };
+            }
         }
         let number = d.number.trim();
         if !number.is_empty() {

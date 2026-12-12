@@ -296,3 +296,29 @@ fn the_device_tab_keeps_every_text_inside_the_inspector() {
     assert!(past.is_empty(), "texts running past the inspector's right edge: {past:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The Location box's chevron opens the project's locations with a search: typing narrows them and a
+/// click sets the device's location.
+#[test]
+fn the_location_drop_down_searches_and_sets_the_location() {
+    use ecad_electrical::locations::designations::{self, Aspect};
+    let (mut h, dir, _one) = harness(None);
+    let d = doc(&mut h);
+    let k1 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(id, _)| *id).expect("-K01");
+    let now = ecad_electrical::locations::resolve(&d, k1).value;
+    let other = designations::entries(&d, Aspect::Location).into_iter().map(|e| e.code).find(|c| Some(c) != now.as_ref()).expect("another location");
+    select_coil(&mut h, RightTab::Device);
+    let field = h.get_by_label("ecad.props.device.location").rect();
+    let chevron = h
+        .query_all_by_label("Choose")
+        .min_by(|a, b| (a.rect().center().y - field.center().y).abs().total_cmp(&(b.rect().center().y - field.center().y).abs()))
+        .expect("the Location chevron");
+    chevron.click();
+    h.run_steps(3);
+    h.get_by_label("ecad.props.device.location Find a location").type_text(&other);
+    h.run_steps(3);
+    h.get_by_label(&other).click();
+    h.run_steps(5);
+    assert_eq!(ecad_electrical::locations::resolve(&doc(&mut h), k1).value, Some(other));
+    let _ = std::fs::remove_dir_all(dir);
+}

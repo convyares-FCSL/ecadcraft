@@ -758,6 +758,15 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
         .refused(true)
         .show(ui, rect);
     });
+    line(ui, crate::i18n::t(ui.ctx(), "Tree pick"), &mut |ui| {
+        let item = |depth: u16, code: &str, note: &str| crate::control::TreeItem { depth, code: code.into(), note: note.into() };
+        let items = [item(0, "+CP1", "Control panel"), item(1, "+CP1.R1", "Rail 1"), item(0, "+FIELD", "Field")];
+        ui.vertical(|ui| {
+            crate::control::TreePick::new(&items, "+CP1", crate::i18n::t(ui.ctx(), "Tree pick"))
+                .placeholder(crate::i18n::t(ui.ctx(), "Find a location"))
+                .show(ui);
+        });
+    });
     line(ui, crate::i18n::t(ui.ctx(), "Code view"), &mut |ui| {
         ui.allocate_ui(vec2(COLUMN * 2.0, 0.0), |ui| {
             crate::control::code_view(ui, "wire {\"points\": [[0, 0], [40, 0]]}", crate::i18n::t(ui.ctx(), "Code view"), Some(1))

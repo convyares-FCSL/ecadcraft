@@ -629,13 +629,18 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     bar::vline(ui, left_div, y - 8.0, y + 8.0);
     bar::vline(ui, right_div, y - 8.0, y + 8.0);
 
-    // The page shown: number, "/ total" and title, as one centred line.
-    let total = t.panel.rows().len();
-    let active = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| (r.number.clone(), r.title.clone()));
+    // The page shown: its number, its place among the pages of the book (a report's every sheet is a page) and its
+    // title, as one centred line: `402 · 8 of 14  Terminal plan`.
+    let (place, total) = book_place(t);
+    let active = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| {
+        let shown = if t.panel.sheets().page == Some(r.id) { t.panel.sheets().shown } else { 0 };
+        let number = t.panel.report_sheets(r.id).and_then(|n| n.get(shown)).cloned().unwrap_or_else(|| r.number.clone());
+        (number, r.title.clone())
+    });
     match &active {
         Some((number, title)) => {
             let number = padded(number);
-            let of = format!("/ {total:02}");
+            let of = tr!("shell.status_bar.place_of_total", place = place.to_string(), total = total.to_string()).to_string();
             let fixed = bar::text_width(ui, &number, ui_type::BODY_EMPHASIS) + space::XS + bar::text_width(ui, &of, ui_type::SMALL) + space::M;
             let title = clip(ui, title, (text.width() - fixed).max(0.0));
             let line = fixed + bar::text_width(ui, &title, ui_type::BODY);
@@ -1009,4 +1014,27 @@ fn sheet_choice(ui: &mut egui::Ui, sheet: crate::canvas::Sheet, chosen: bool) ->
         ui.painter().add(egui::Shape::line(tick, egui::Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.accent_text))));
     }
     resp
+}
+
+impl App {
+    /// The place (1-based) of the page shown among the pages of the book, and how many there are: a report's every
+    /// sheet is a page of its own (the page bar's `8 of 14`). `(0, total)` with no page shown.
+    #[must_use]
+    pub fn book_place(&self) -> (usize, usize) {
+        book_place(self)
+    }
+}
+
+fn book_place(t: &App) -> (usize, usize) {
+    let mut place = 0;
+    let mut total = 0;
+    for r in t.panel.rows() {
+        let n = t.panel.report_sheets(r.id).map_or(1, <[String]>::len);
+        if t.panel.active == Some(r.id) {
+            let shown = if t.panel.sheets().page == Some(r.id) { t.panel.sheets().shown } else { 0 };
+            place = total + shown.min(n.saturating_sub(1)) + 1;
+        }
+        total += n;
+    }
+    (place, total)
 }

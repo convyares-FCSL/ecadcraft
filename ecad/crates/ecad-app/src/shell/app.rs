@@ -821,10 +821,21 @@ impl App {
                 panel.deletable = doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::page_types::deletable(doc, *pg)).collect();
                 panel.starts_at = Some(p.change_count());
             }
-            // The active page's sheets, listed under its row.
-            let key = (p.change_count(), p.page_list_version(), p.active_page());
+            // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown
+            // sheet or the report models move.
+            let models = p.kept_reports().map(|o| (o.build_id, o.revision));
+            let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0), models);
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();
+                let book = ecad_model::document::book::Book::of(doc);
+                let reports = doc
+                    .page_order()
+                    .iter()
+                    .filter(|pg| ecad_electrical::pages::generated::kind_of(doc, **pg).is_some())
+                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.kept_reports())))
+                    .filter(|(_, n)| n.len() > 1)
+                    .collect();
+                panel.set_reports(reports);
                 let sheets = match p.active_page() {
                     Some(pg) if ecad_electrical::pages::generated::kind_of(doc, pg).is_some() => {
                         let book = ecad_model::document::book::Book::of(doc);

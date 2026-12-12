@@ -30,7 +30,9 @@ right, each with its overall dimensions and a caption (`Mounting plate 530 × 73
 drawing area, clear of the title block. Rails show their centre
 line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
-standard's placeholder size with `size?`. A door device with a cut-out draws its cut-out under it.
+standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
+("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
+cut-out draws its cut-out under it.
 
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.

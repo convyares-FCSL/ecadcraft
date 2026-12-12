@@ -112,7 +112,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("jumper-bar-orphan", "Jumper bar names positions the strip lacks", Severity::Warning),
     ("jumper-bar-on-non-strip", "Jumper bar on a device that is not a strip", Severity::Warning),
     ("table-over-title", "Contact table over the title block", Severity::Warning),
-    ("continuation-clash", "Continuation sheet has another page's number", Severity::Warning),
+    ("continuation-clash", "Report pages run into another page's number", Severity::Warning),
     ("level-twice", "Terminal level drawn twice", Severity::Error),
     ("position-mixed", "Position mixes terminal types", Severity::Warning),
     ("level-missing", "Jumper bar names a level the position lacks", Severity::Warning),
