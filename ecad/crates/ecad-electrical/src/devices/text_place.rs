@@ -514,6 +514,28 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
         .collect()
 }
 
+/// Every shown text on `page` with its box: the symbols' own texts (tags, labels, references), then the wire labels.
+/// What the overlap test reads.
+pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) -> Vec<(String, (ecad_model::Pt, ecad_model::Pt))> {
+    let mut out: Vec<(String, (ecad_model::Pt, ecad_model::Pt))> = crate::devices::texts::all_texts_measured(doc, page, None, m)
+        .into_iter()
+        .filter(|t| t.shown)
+        .map(|t| {
+            let d = t.text;
+            let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
+            let b = text_box(w, d.height, d.at, d.halign, d.valign);
+            (d.value, b)
+        })
+        .collect();
+    let draws = crate::styles::wire::WireDraws::new(doc);
+    out.extend(
+        crate::wires::labels::labels_measured(doc, page, &std::collections::BTreeSet::new(), m, &draws)
+            .iter()
+            .map(|l| (l.text.clone(), crate::wires::labels::label_box(l))),
+    );
+    out
+}
+
 /// How close, in millimetres, a dragged text's centre must come to an anchor's place to snap to it.
 pub const SNAP_MM: f64 = 3.0;
 
