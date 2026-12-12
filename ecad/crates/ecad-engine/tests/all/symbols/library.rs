@@ -462,38 +462,38 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
 }
 
 /// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
-/// terminal blocks, by stage (60 keys).
+/// terminal blocks, by stage (64 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
-    const NO: [(&str, f64, f64); 2] = [("13", 0.0, 10.0), ("14", 0.0, -10.0)];
-    const NC: [(&str, f64, f64); 2] = [("11", 0.0, 10.0), ("12", 0.0, -10.0)];
-    let co = [("11", 0.0, 10.0), ("12", 5.0, -10.0), ("14", 0.0, -10.0)];
-    let rcd = [("1", 0.0, 10.0), ("2", 0.0, -10.0), ("N1", 10.0, 10.0), ("N2", 10.0, -10.0)];
+    const NO: [(&str, f64, f64); 2] = [("13", 0.0, 5.0), ("14", 0.0, -5.0)];
+    const NC: [(&str, f64, f64); 2] = [("11", 0.0, 5.0), ("12", 0.0, -5.0)];
+    let co = [("11", 0.0, 5.0), ("12", 5.0, -5.0), ("14", 0.0, -5.0)];
+    let rcd = [("1", 0.0, 10.0), ("2", 0.0, -10.0), ("N1", 5.0, 10.0), ("N2", 5.0, -10.0)];
     let mut v = vec![
         // Stage 1.
-        sym("co", "K", "change-over", &co, Some((5.0, 20.0)), &[], S1),
-        sym("swco", "S", "change-over", &co, Some((13.0, 20.0)), &[], S1),
+        sym("co", "K", "change-over", &co, Some((5.0, 10.0)), &[], S1),
+        sym("swco", "S", "change-over", &co, Some((13.0, 10.0)), &[], S1),
         sym(
             "power4",
             "K",
             "4-pole",
             &[
-                ("1", -15.0, 10.0),
-                ("2", -15.0, -10.0),
-                ("3", -5.0, 10.0),
-                ("4", -5.0, -10.0),
-                ("5", 5.0, 10.0),
-                ("6", 5.0, -10.0),
-                ("7", 15.0, 10.0),
-                ("8", 15.0, -10.0),
+                ("1", -5.0, 5.0),
+                ("2", -5.0, -5.0),
+                ("3", 0.0, 5.0),
+                ("4", 0.0, -5.0),
+                ("5", 5.0, 5.0),
+                ("6", 5.0, -5.0),
+                ("7", 10.0, 5.0),
+                ("8", 10.0, -5.0),
             ],
-            Some((34.0, 20.0)),
+            Some((17.0, 10.0)),
             &[],
             S1,
         ),
-        sym("rcbo2", "Q", "rcbo", &rcd, Some((23.0, 20.0)), &[], S1),
-        sym("rcd2", "Q", "rcd", &rcd, Some((23.0, 20.0)), &[], S1),
+        sym("rcbo2", "Q", "rcbo", &rcd, Some((11.5, 20.0)), &[], S1),
+        sym("rcd2", "Q", "rcd", &rcd, Some((11.5, 20.0)), &[], S1),
         sym(
             "rcd4",
             "Q",
@@ -501,50 +501,53 @@ pub(crate) fn catalogue() -> Vec<Sym> {
             &[
                 ("1", 0.0, 10.0),
                 ("2", 0.0, -10.0),
-                ("3", 10.0, 10.0),
-                ("4", 10.0, -10.0),
-                ("5", 20.0, 10.0),
-                ("6", 20.0, -10.0),
-                ("N1", 30.0, 10.0),
-                ("N2", 30.0, -10.0),
+                ("3", 5.0, 10.0),
+                ("4", 5.0, -10.0),
+                ("5", 10.0, 10.0),
+                ("6", 10.0, -10.0),
+                ("N1", 15.0, 10.0),
+                ("N2", 15.0, -10.0),
             ],
-            Some((43.0, 20.0)),
+            Some((21.5, 20.0)),
             &[],
             S1,
         ),
-        sym("ssrin", "K", "ssr", &[("A1", 0.0, 10.0), ("A2", 0.0, -10.0)], Some((12.0, 20.0)), &[], S1),
-        sym("ssrout", "K", "ssr", &[("1", 0.0, 10.0), ("2", 0.0, -10.0)], Some((9.0, 20.0)), &[], S1),
-        sym("fuse_terminal_block", "F", "fuse terminal", &[("1", 0.0, 10.0), ("2", 0.0, -10.0)], Some((7.0, 20.0)), &[], S1),
+        sym("ssrin", "K", "ssr", &[("A1", 0.0, 5.0), ("A2", 0.0, -5.0)], Some((5.0, 10.0)), &[], S1),
+        sym("ssrout", "K", "ssr", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((4.5, 10.0)), &[], S1),
+        sym("fuse_terminal_block", "F", "fuse terminal", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((3.5, 10.0)), &[], S1),
     ];
     for n in [4usize, 6, 8, 10, 12] {
-        let xn = 10.0 * (n as f64 - 1.0);
-        let mut points = vec![("L+".to_string(), -10.0, 20.0), ("M".to_string(), -10.0, -15.0)];
-        points.extend((1..=n).map(|i| (i.to_string(), 10.0 * (i as f64 - 1.0), -15.0)));
+        let xn = 5.0 * (n as f64 - 1.0);
+        let mut points = vec![("L+".to_string(), -5.0, 20.0), ("M".to_string(), -5.0, -15.0)];
+        points.extend((1..=n).map(|i| (i.to_string(), 5.0 * (i as f64 - 1.0), -15.0)));
         let mut quiet = vec!["M".to_string()];
         quiet.extend((1..=n).map(|i| i.to_string()));
-        v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 20.0, 35.0)), quiet, block: S1 });
+        v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 10.0, 35.0)), quiet, block: S1 });
     }
+    // Power circuit switchgear.
+    const SIX: &[(&str, f64, f64)] = &[("1", 0.0, 5.0), ("2", 0.0, -5.0), ("3", 5.0, 5.0), ("4", 5.0, -5.0), ("5", 10.0, 5.0), ("6", 10.0, -5.0)];
+    // A breaker: the line side on the grid line above the origin's, 15 mm to the load side.
+    const BREAKER: &[(&str, f64, f64)] =
+        &[("1", 0.0, 10.0), ("2", 0.0, -5.0), ("3", 5.0, 10.0), ("4", 5.0, -5.0), ("5", 10.0, 10.0), ("6", 10.0, -5.0)];
+    v.extend([
+        sym("isolator3", "Q", "switch-disconnector", SIX, Some((13.25, 10.0)), &[], S1),
+        sym("mcb3", "Q", "mcb", BREAKER, Some((12.75, 15.0)), &[], S1),
+        sym("mpcb3", "Q", "motor circuit breaker", BREAKER, Some((13.5, 15.0)), &[], S1),
+        sym("overload3", "F", "overload", SIX, Some((14.0, 10.0)), &[], S1),
+    ]);
     // Stage 2.
     v.extend([
-        sym("prox3", "B", "proximity", &[("1", -5.0, 10.0), ("3", -5.0, -10.0), ("4", 5.0, -10.0)], Some((20.0, 20.0)), &[], S2),
-        sym("floatno", "B", "float", &NO, Some((9.5, 20.0)), &[], S2),
-        sym("floatnc", "B", "float", &NC, Some((11.5, 20.0)), &[], S2),
-        sym("rollerno", "B", "roller", &NO, Some((9.2, 20.0)), &[], S2),
-        sym("rollernc", "B", "roller", &NC, Some((11.2, 20.0)), &[], S2),
-        sym("interlocknc", "B", "interlock", &NC, Some((17.0, 20.0)), &[], S2),
-        sym("interlockno", "B", "interlock", &NO, Some((13.0, 20.0)), &[], S2),
-        sym("valve", "MB", "valve", &[("A1", 0.0, 10.0), ("A2", 0.0, -10.0)], Some((20.0, 20.0)), &[], S2),
-        sym(
-            "valve2",
-            "MB",
-            "valve",
-            &[("A1", -10.0, 10.0), ("A2", -10.0, -10.0), ("B1", 10.0, 10.0), ("B2", 10.0, -10.0)],
-            Some((32.0, 20.0)),
-            &[],
-            S2,
-        ),
-        sym("tc", "B", "thermocouple", &[("+", -5.0, 10.0), ("-", 5.0, 10.0)], Some((10.5, 15.5)), &[], S2),
-        sym("heater", "E", "heater", &[("1", 0.0, 10.0), ("2", 0.0, -10.0)], Some((5.0, 20.0)), &[], S2),
+        sym("prox3", "B", "proximity", &[("1", -5.0, 5.0), ("3", -5.0, -5.0), ("4", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("floatno", "B", "float", &NO, Some((4.75, 10.0)), &[], S2),
+        sym("floatnc", "B", "float", &NC, Some((5.75, 10.0)), &[], S2),
+        sym("rollerno", "B", "roller", &NO, Some((4.6, 10.0)), &[], S2),
+        sym("rollernc", "B", "roller", &NC, Some((5.6, 10.0)), &[], S2),
+        sym("interlocknc", "B", "interlock", &NC, Some((8.5, 10.0)), &[], S2),
+        sym("interlockno", "B", "interlock", &NO, Some((6.5, 10.0)), &[], S2),
+        sym("valve", "MB", "valve", &[("A1", 0.0, 5.0), ("A2", 0.0, -5.0)], Some((8.5, 10.0)), &[], S2),
+        sym("valve2", "MB", "valve", &[("A1", -5.0, 5.0), ("A2", -5.0, -5.0), ("B1", 5.0, 5.0), ("B2", 5.0, -5.0)], Some((16.0, 10.0)), &[], S2),
+        sym("tc", "B", "thermocouple", &[("+", -5.0, 5.0), ("-", 5.0, 5.0)], Some((10.5, 7.75)), &[], S2),
+        sym("heater", "E", "heater", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.5, 10.0)), &[], S2),
     ]);
     // Stage 3a: pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
     for n in [2usize, 3, 4, 6, 8, 12] {
@@ -725,7 +728,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 60, "the test table");
+    assert_eq!(cat.len(), 64, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -796,7 +799,7 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(prot.contains(k), "protection finds {k}: {prot:?}");
     }
     let q = search_keys(&mut h, "-Q");
-    for k in ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4"] {
+    for k in ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"] {
         assert!(q.contains(k), "-Q finds {k}: {q:?}");
     }
     let conn = search_keys(&mut h, "connectors");
@@ -912,9 +915,9 @@ fn change_over_takes_the_next_sequence_digit() {
     let page = h.first_page();
     let v = join_json(&mut h, "co", (170.0, 150.0), k1).unwrap();
     assert_eq!(labels_json(&v), ["41", "42", "44"]);
-    assert!(near(h.connection_point_pos(page, term(&v, "41")), Pt::new(170.0, 160.0)));
-    assert!(near(h.connection_point_pos(page, term(&v, "42")), Pt::new(175.0, 140.0)));
-    assert!(near(h.connection_point_pos(page, term(&v, "44")), Pt::new(170.0, 140.0)));
+    assert!(near(h.connection_point_pos(page, term(&v, "41")), Pt::new(170.0, 155.0)));
+    assert!(near(h.connection_point_pos(page, term(&v, "42")), Pt::new(175.0, 145.0)));
+    assert!(near(h.connection_point_pos(page, term(&v, "44")), Pt::new(170.0, 145.0)));
     docs.push(h.doc());
     for want in docs.iter().rev().skip(1) {
         h.cmdline("u");
@@ -1020,10 +1023,10 @@ fn fixed_and_contact_symbols_join_into_one_device() {
 fn fuse_bank_breaks_the_net_per_fuse() {
     let mut h = H::new(0x7034_0009);
     let v = place_json(&mut h, "fusebank8", (100.0, 150.0));
-    // L+ (90,170), outputs 1 (100,135) and 2 (110,135).
-    h.wire_pp(&[(90.0, 200.0), (90.0, 170.0)]).unwrap();
+    // L+ (95,170), outputs 1 (100,135) and 2 (105,135).
+    h.wire_pp(&[(95.0, 200.0), (95.0, 170.0)]).unwrap();
     h.wire_pp(&[(100.0, 135.0), (100.0, 100.0)]).unwrap();
-    h.wire_pp(&[(110.0, 135.0), (110.0, 90.0)]).unwrap();
+    h.wire_pp(&[(105.0, 135.0), (105.0, 90.0)]).unwrap();
     let d = h.doc();
     let (lp, o1, o2) = (term(&v, "L+"), term(&v, "1"), term(&v, "2"));
     for t in [lp, o1, o2] {
@@ -1040,8 +1043,8 @@ fn fuse_terminal_block_breaks_the_net() {
     let mut h = H::new(0x7034_000a);
     let v = place_json(&mut h, "fuse_terminal_block", (100.0, 150.0));
     assert_eq!(v["tag"], json!("-F01"));
-    h.wire_pp(&[(100.0, 200.0), (100.0, 160.0)]).unwrap();
-    h.wire_pp(&[(100.0, 140.0), (100.0, 100.0)]).unwrap();
+    h.wire_pp(&[(100.0, 200.0), (100.0, 155.0)]).unwrap();
+    h.wire_pp(&[(100.0, 145.0), (100.0, 100.0)]).unwrap();
     let d = h.doc();
     let (a, b) = (term(&v, "1"), term(&v, "2"));
     assert!(d.has_ends(a) && d.has_ends(b));
@@ -1360,26 +1363,26 @@ fn hostile_input_never_panics() {
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[
-        ("coil", "05b6bddc45534d29fc93c421e06a13084cae82ef44285f4482d39cda4c99ea78"),
-        ("no", "e6e1e24b6c7bd33d35e3d024514ce5dd6f62a105422ce42c0750183040271dab"),
-        ("nc", "de13074bc1f72b98a93f83f896e4b07a25bb7f4ef541d0b3cf91c899d0501631"),
-        ("power3", "82faf1478e1d9b589cc8462365a97147b4d14228e66ae81de26188d080b50032"),
-        ("mcb1", "f71a787bc5231e494dd4d3b212338bc5aa9ebb2f386d080077329c081b335e9e"),
-        ("mcb2", "83da96479e58451044ca0ec7df3b7eeb06ff201b964f0be2e4834ea973f8b400"),
-        ("fuse", "5ad58d42b7db9a3be54f4a7e7ed9656579d2eb0d3163be839fdd37b01a6f24c6"),
-        ("psu", "8533d527e794630088786d9150259f7507252d805af325b88f380e095558af0a"),
-        ("pbno", "b07c02ed07473d84b2f622453bd9bfa446731eded74dc1bd622c6e410fc716eb"),
-        ("pbnc", "9faea62fe300da57a72e512639a89c9c4a41b272d84b06b8aaa1fef204f4d0ab"),
-        ("sel", "c60160c8e3add0fb75d9f17df4a57401226a54ae530da9a5982a560bcfaaa5bd"),
-        ("lamp", "57775972955d04b3b45cfdd7875d86b6fb899c8e0194fcfaf79c7565e1b428bc"),
-        ("motor3", "9455fc346ec441fff99e4c88506343755b6009e95e7ddea374ef219852a25d9c"),
-        ("motor1", "6d9866b2882a1748cd5a0dc1e19c65954f5e2dbce192ff8b3006987b3b7857e9"),
-        ("trafo", "b700be20cb69c8cee00ee1bea53d3c281305df697d7ef6975b0ce95f9dba7ae2"),
-        ("terminal_block", "c904e326ee49fd84e63370c40f64130178894087d5e791e0b8030dbc0ce0d550"),
-        ("terminal_block_pe", "7884a98a0463a90da4d3b49bb72b2929dd65a829ffd0b02027f904e4f9805da8"),
+        ("coil", "5ba65deb8035eb52f274bbd45fe5c7a7df8400197a2fa501a33caceae0f6c973"),
+        ("no", "9f3afa690b6aa667b36eaf209f13467a6eac97fa5b848305993fcf48f02d0022"),
+        ("nc", "8b9835845f2c3e9df1ac77d8597592a9df6756d16a01585bb5ed957f9f9a6a73"),
+        ("power3", "dfcc731a0b3de1df9d163fff1c1e5a0523cf04d13f5ec5c63c2639b165a4a8b2"),
+        ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
+        ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
+        ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
+        ("psu", "b7c6f1224e2b12473b63d26fa7bf7b6f308dab7d519965d952d919ce4a5d5cf5"),
+        ("pbno", "64bca5481c21a0cbf715097b4ad29b33b4813e0f6c4c9e559442c7b092fa56ea"),
+        ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
+        ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
+        ("lamp", "c6aeb045a7b01cefc90859cf9840429bff4354bb89a34fd15a5270d36aa80703"),
+        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
+        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
+        ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
+        ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "934a7f03dce20dd5bbc8697f0440c92b2b7e0e2da486b70df0327408407b25f4"),
+        ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),
     ];
     assert_eq!(PINNED.len(), 20, "pin every old starter");
     for (key, want) in PINNED {

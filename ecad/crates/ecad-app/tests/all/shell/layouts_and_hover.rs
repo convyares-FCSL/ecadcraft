@@ -105,7 +105,7 @@ mod hover_and_marks {
     }
 
     /// Rectangle with connection points "1" (40,10, wired) and "2" (0,10, free); a coil rotated 90 at 100,0
-    /// (A1 90,0 wired; A2 110,0 free); a mirrored coil at 100,60; a wire from 1 to A1.
+    /// (A1 95,0 wired; A2 105,0 free); a mirrored coil at 100,60; a wire from 1 to A1.
     fn scene(h: &mut Harness<'static, App>) -> Vec<(String, f64, f64)> {
         ok(h, "line 0,0 40,0 40,20 0,20 c");
         let model: Vec<_> = h.state().cad.session.doc().unwrap().model.iter().cloned().collect();
@@ -125,7 +125,7 @@ mod hover_and_marks {
         ok(h, &format!("addconnectionpoint {}", json!({"handle": edge(0.0), "at": [0, 10], "label": "2"})));
         ok(h, r#"place {"at":[100,0],"rotation":90}"#);
         ok(h, r#"place {"at":[100,60],"mirror":true}"#);
-        ok(h, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+        ok(h, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
         let d = doc(h);
         let page = d.page_order()[0];
         ecad_model::connectivity::derive::connection_point_positions(&d, page)
@@ -145,7 +145,7 @@ mod hover_and_marks {
         h.state_mut().cad.session.set_selection(Vec::new());
         let mut wrong = Vec::new();
         for (zoom, p1, p2) in
-            [("near", [-10.0, -20.0], [130.0, 80.0]), ("far", [-400.0, -300.0], [500.0, 400.0]), ("deep", [85.0, -5.0], [95.0, 5.0])]
+            [("near", [-10.0, -20.0], [130.0, 80.0]), ("far", [-400.0, -300.0], [500.0, 400.0]), ("deep", [90.0, -5.0], [100.0, 5.0])]
         {
             zoom_window(&mut h, p1, p2);
             for (label, x, y) in &terms {
@@ -424,7 +424,7 @@ mod layout_refusals {
             .unwrap();
         ok(h, &format!("addconnectionpoint {}", json!({"handle": right, "at": [40, 10], "label": "1"})));
         ok(h, r#"place {"at":[100,0],"rotation":90}"#);
-        ok(h, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+        ok(h, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
         ok(h, r#"wire {"points":[[0,30],[20,30]]}"#);
         h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-10, -20], "p2": [130, 60]})).unwrap();
         h.state_mut().cad.session.set_selection(Vec::new());
@@ -625,7 +625,7 @@ mod layout_refusals {
         );
         assert!(h.state().cad.session.owner_overlay().is_empty(), "no marks inside the viewport");
         // The terminals as the viewport shows them: no terminal tooltip.
-        for (x, y) in [(40.0, 10.0), (90.0, 0.0), (110.0, 0.0)] {
+        for (x, y) in [(40.0, 10.0), (95.0, 0.0), (105.0, 0.0)] {
             let p = screen(&h, x, y);
             pointer_to(&mut h, p);
             let first = h.state().hover_lines().and_then(|l| l.first().map(|x| x.text.clone())).unwrap_or_default();

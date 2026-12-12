@@ -43,10 +43,11 @@ A PLC card's heat loss is its dissipation, like every other device's.
 
 ## Current
 
-Each **source** (a fuse, MCB or RCBO, each output of a fuse bank, a fuse position of a terminal strip, a
-power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
+terminal strip, a power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
 
-- From its outputs, through terminal blocks, connector pins, contacts and RCDs, to every **load** it
+- From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
+  relays and switches worked by hand (a main isolator), to every **load** it
   reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.

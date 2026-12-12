@@ -20,7 +20,7 @@ used last. The tool stays on: after each wire it waits for the next, until Esc.
    (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as
    Esc does.
 
-Typed: `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`; an end exactly on a connection point
+Typed: `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point
 attaches to it.
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it

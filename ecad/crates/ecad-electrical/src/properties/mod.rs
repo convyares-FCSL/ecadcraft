@@ -789,7 +789,12 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
     let props = doc.devices().get(&c).map(|x| &x.properties);
     let get = |k: &str| props.and_then(|p| p.get(k)).cloned().unwrap_or_default();
     rows.push(Row::rw(terminal_strips::OFFER_KEY, "Terminals offered", get(terminal_strips::OFFER_KEY)));
-    let drawn = terminal_strips::drawn_connection_points(doc, c).len();
+    // A terminal with a point on each side of its circle counts once.
+    let mut edged: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
+    let drawn = terminal_strips::drawn_connection_points(doc, c)
+        .into_iter()
+        .filter(|(t, rid, _)| !doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some()) || edged.insert(*rid))
+        .count();
     let value = match terminal_strips::offer_of(doc, c) {
         Some(o) => {
             let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();

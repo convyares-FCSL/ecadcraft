@@ -24,7 +24,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [100, 170]})).unwrap();
     h.run_steps(3);
     let g01_before = description(&doc(&mut h), "-G01");
-    let q01 = screen(&h, 35.0, 120.0);
+    let q01 = screen(&h, 30.0, 132.0);
     click(&mut h, q01);
     h.run_steps(3);
     let shown = h.state().props.lock().unwrap().view.sections.first().map(|s| s.title.clone()).unwrap_or_default();
@@ -42,7 +42,7 @@ fn a_typed_over_field_is_kept_when_another_object_is_clicked() {
     h.run_steps(2);
     let typed = h.get_by_label("ecad.props.device.description").accesskit_node().value().unwrap_or_default();
     assert_eq!(typed, "Isolator", "the typing replaced the whole text in the field");
-    let g01 = screen(&h, 40.0, 85.0);
+    let g01 = screen(&h, 35.0, 107.5);
     click(&mut h, g01);
     h.run_steps(4);
     let d = doc(&mut h);
@@ -59,7 +59,7 @@ fn a_tag_is_validated_and_the_digit_rule_is_said() {
     let (mut h, dir, _) = demo("m5");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [100, 170]})).unwrap();
     h.run_steps(3);
-    let q01 = screen(&h, 35.0, 120.0);
+    let q01 = screen(&h, 30.0, 132.0);
     click(&mut h, q01);
     h.run_steps(3);
     let type_tag = |h: &mut crate::shell::on_the_demo::H, text: &str| {
@@ -91,7 +91,7 @@ fn device_ratings_say_their_units_and_no_supply_current_on_breakers_or_power_sup
     let (mut h, dir, _) = demo("b6");
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [0, 60], "p2": [100, 170]})).unwrap();
     h.run_steps(3);
-    for (at, tag, want) in [((35.0, 120.0), "-Q01", "Rated current (A)"), ((40.0, 85.0), "-G01", "Output current (A)")] {
+    for (at, tag, want) in [((30.0, 132.0), "-Q01", "Rated current (A)"), ((35.0, 107.5), "-G01", "Output current (A)")] {
         let p = screen(&h, at.0, at.1);
         click(&mut h, p);
         h.run_steps(3);
@@ -139,7 +139,7 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
         h.run_steps(4);
         h.get_by_label("ecad.props.device.tag").rect().top()
     };
-    let without = tag_top(&mut h, (40.0, 85.0));
+    let without = tag_top(&mut h, (35.0, 107.5));
     assert!(h.query_by_label("ecad.inspector.section.checks").is_none(), "no checks section on -G01");
     let with = tag_top(&mut h, (150.0, 120.0));
     assert_eq!(without, with, "the field does not move with the checks");

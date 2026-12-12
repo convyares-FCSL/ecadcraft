@@ -1332,14 +1332,23 @@ pub fn segments(v: &[Pt]) -> impl Iterator<Item = (Pt, Pt)> + '_ {
     v.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?)))
 }
 
-/// The terminal of any strip drawn at `at` on `page`.
-pub(crate) fn strip_connection_point_at(doc: &Document, page: PageId, at: Pt) -> Option<ConnectionPointId> {
+/// The terminal of any strip drawn at `at` on `page`: a point it shows there, or a terminal whose circle has a point
+/// on each side and whose centre is there.
+pub fn strip_connection_point_at(doc: &Document, page: PageId, at: Pt) -> Option<ConnectionPointId> {
     // Each terminal symbol shows its own connection point: O(representations on the page).
     doc.representations_on(page).find_map(|(_, r)| {
         let Subject::Device(c) = r.subject else { return None };
         terminal_strips::strip_of(doc, c)?;
         let placement = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl);
-        crate::devices::merge::shown_connection_points(doc, c, r).into_iter().find_map(|(t, p)| {
+        let shown = crate::devices::merge::shown_connection_points(doc, c, r);
+        let edge = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
+        if let (Form::Symbol, Some(pl)) = (r.form, placement)
+            && pl.origin.near(at, ON_WIRE)
+            && let Some((t, _)) = shown.iter().find(|(t, _)| edge(t))
+        {
+            return Some(*t);
+        }
+        shown.into_iter().find_map(|(t, p)| {
             let p = match (r.form, placement) {
                 (Form::Symbol, Some(pl)) => pl.apply(p),
                 _ => p,

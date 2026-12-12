@@ -29,7 +29,7 @@ fn fixture(seed: u64) -> F {
     for i in 0..8 {
         let x = 100.0 + 20.0 * f64::from(i);
         placed(&mut h, "lamp", x, 260.0);
-        h.run("wire", json!({"points": pts(&[(x, 250.0), (x, 150.0)])})).unwrap();
+        h.run("wire", json!({"points": pts(&[(x, 255.0), (x, 150.0)])})).unwrap();
     }
     h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
     F { h, cpu, di, ai, dq }
@@ -397,7 +397,7 @@ fn text_styles_and_name_block_lines() {
     let F { mut h, di, .. } = fixture(5123);
     let d = h.doc();
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
-    assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (2.5, 2.0));
+    assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (1.5, 1.5));
     let page = h.first_page();
     h.run("setprop", json!({"device": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
     h.run("setprop", json!({"device": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
@@ -494,8 +494,8 @@ fn a_wire_through_the_card_is_kept_with_a_row() {
     placed(&mut h, "lamp", 100.0, 260.0);
     placed(&mut h, "lamp", 100.0, 140.0);
     placed(&mut h, "lamp", 120.0, 260.0);
-    h.run("wire", json!({"points": pts(&[(100.0, 250.0), (100.0, 150.0)])})).unwrap();
-    h.run("wire", json!({"points": pts(&[(120.0, 250.0), (120.0, 150.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 255.0), (100.0, 145.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(120.0, 255.0), (120.0, 150.0)])})).unwrap();
     h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [125.0, 200.0]})).unwrap();
     let rows = rows_of(&mut h, "wire-through-card");
     assert_eq!(rows.len(), 1, "{rows:?}");

@@ -254,7 +254,17 @@ impl Checks {
             let v = route_checks(doc, *r, &self.grid, tol);
             self.set(Key::Route(*r), v);
         }
+        // A terminal's sides are one point: when one is touched, every side is checked again (one carries its row).
+        let mut points = scope.connection_points.clone();
         for t in &scope.connection_points {
+            let Some(x) = doc.connection_points().get(t).filter(|x| x.key.as_ref().is_some_and(|k| k.edge().is_some())) else { continue };
+            points.extend(
+                doc.connection_points_of(x.owner)
+                    .filter(|(_, y)| y.label == x.label && y.key.as_ref().is_some_and(|k| k.edge().is_some()))
+                    .map(|(id, _)| id),
+            );
+        }
+        for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
         }
         // A motor's supply follows the potentials of its nets: the motors on the nets checked again.

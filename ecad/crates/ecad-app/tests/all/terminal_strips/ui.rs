@@ -48,12 +48,12 @@ fn terminal_strips_in_the_app() {
     let (k1, k2) = (d.components_tagged("-K01")[0], d.components_tagged("-K02")[0]);
     ok(&mut h, &format!(r#"place {{"symbol":"no","at":[200,220],"device":"{}"}}"#, k1.hex()));
     ok(&mut h, &format!(r#"place {{"symbol":"no","at":[250,220],"device":"{}"}}"#, k2.hex()));
-    ok(&mut h, r#"place {"symbol":"motor3","at":[110,50]}"#);
+    ok(&mut h, r#"place {"symbol":"motor3","at":[105,50]}"#);
     ok(&mut h, r#"place {"symbol":"pbno","at":[250,60]}"#);
-    ok(&mut h, r#"wire {"points":[[100,210],[100,65]]}"#);
-    ok(&mut h, r#"wire {"points":[[150,210],[150,100],[110,100],[110,65]]}"#);
-    ok(&mut h, r#"wire {"points":[[200,210],[200,95],[120,95],[120,65]]}"#);
-    ok(&mut h, r#"wire {"points":[[250,210],[250,70]]}"#);
+    ok(&mut h, r#"wire {"points":[[100,215],[100,60]]}"#);
+    ok(&mut h, r#"wire {"points":[[150,215],[150,100],[105,100],[105,60]]}"#);
+    ok(&mut h, r#"wire {"points":[[200,215],[200,95],[110,95],[110,60]]}"#);
+    ok(&mut h, r#"wire {"points":[[250,215],[250,65]]}"#);
     ok(&mut h, r#"cableslash {"from":[90,120],"to":[260,120],"tag":"-W01"}"#);
     let cable = *doc(&mut h).cables().keys().next().unwrap();
     // Its type is one of the project's cable types (the Cables table's Cable type column names it).
@@ -63,8 +63,13 @@ fn terminal_strips_in_the_app() {
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[260,170]}"#);
     let d = doc(&mut h);
     let x1 = d.components_tagged("-X01")[0];
-    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> =
-        d.connection_points_of(x1).map(|(t, x)| (x.label.as_ref().map(ToString::to_string).unwrap(), t)).collect();
+    // Each terminal by its first point (the north side of its circle).
+    assert_eq!(d.connection_points_of(x1).count(), 16, "four terminals, a point on each side of each circle");
+    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> = d
+        .connection_points_of(x1)
+        .filter(|(_, x)| x.key == Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)))
+        .map(|(t, x)| (x.label.as_ref().map(ToString::to_string).unwrap(), t))
+        .collect();
     terms.sort();
     assert_eq!(terms.len(), 4);
     ok(&mut h, &format!(r#"bridge {{"from":"{}","to":"{}"}}"#, terms[2].1.hex(), terms[3].1.hex()));

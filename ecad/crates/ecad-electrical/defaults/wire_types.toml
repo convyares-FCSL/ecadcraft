@@ -25,35 +25,35 @@ potential = "L"
 colours = "BN"
 size = "2.5"
 line_colour = "ink"
-line_weight = 0.6
+line_weight = 0.35
 
 [types.l1]
 potential = "L1"
 colours = "BN"
 size = "2.5"
 line_colour = "ink"
-line_weight = 0.6
+line_weight = 0.35
 
 [types.l2]
 potential = "L2"
 colours = "BK"
 size = "2.5"
 line_colour = "ink"
-line_weight = 0.6
+line_weight = 0.35
 
 [types.l3]
 potential = "L3"
 colours = "GY"
 size = "2.5"
 line_colour = "ink"
-line_weight = 0.6
+line_weight = 0.35
 
 [types.n]
 potential = "N"
 colours = "BU"
 size = "2.5"
 line_colour = "ink"
-line_weight = 0.6
+line_weight = 0.35
 
 [types.pe]
 potential = "PE"

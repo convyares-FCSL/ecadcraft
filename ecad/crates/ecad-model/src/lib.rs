@@ -62,7 +62,7 @@ pub use crate::document::rev::{PointKind, PointName, Rev, RevError, RevPrefix, R
 pub use crate::document::sheet::{GridLabels, PageColumn, PageRow, SheetSpec};
 pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
-pub use crate::geometry::point::{ChannelRole, LevelIo, PointKey};
+pub use crate::geometry::point::{ChannelRole, Compass, LevelIo, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
     LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UnderlayId,

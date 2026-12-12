@@ -27,7 +27,7 @@ use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::{Operator, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
-use super::trace::{load_side, pair};
+use super::trace::{crossed, load_side, pair};
 
 /// Most nets one source's walk visits.
 pub const MAX_TREE_NETS: usize = 4096;
@@ -52,6 +52,7 @@ pub enum SourceType {
     Fuse,
     Mcb,
     Rcbo,
+    MotorBreaker,
     FuseTerminal,
     FuseBankOutput,
     StripFuse,
@@ -67,6 +68,7 @@ impl SourceType {
             SourceType::Fuse => "Fuse",
             SourceType::Mcb => "MCB",
             SourceType::Rcbo => "RCBO",
+            SourceType::MotorBreaker => "Motor circuit breaker",
             SourceType::FuseTerminal => "Fuse terminal",
             SourceType::FuseBankOutput => "Fuse bank output",
             SourceType::StripFuse => "Strip fuse",
@@ -183,8 +185,9 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
                 Some(ProtectionKind::Fuse) => out.push((SourceKey::of(*c), SourceType::Fuse)),
                 Some(ProtectionKind::Mcb) => out.push((SourceKey::of(*c), SourceType::Mcb)),
                 Some(ProtectionKind::Rcbo) => out.push((SourceKey::of(*c), SourceType::Rcbo)),
+                Some(ProtectionKind::MotorBreaker) => out.push((SourceKey::of(*c), SourceType::MotorBreaker)),
                 Some(ProtectionKind::FuseTerminalBlock) => out.push((SourceKey::of(*c), SourceType::FuseTerminal)),
-                Some(ProtectionKind::Rcd) | None => {}
+                Some(ProtectionKind::Rcd | ProtectionKind::Overload) | None => {}
             },
             DeviceType::TerminalStrip(_) => {
                 for p in crate::terminal_strips::terminal_blocks::positions(doc, *c) {
@@ -216,7 +219,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
     let c = key.device;
     match ty {
         SourceType::FuseBankOutput => doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect(),
-        SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::FuseTerminal => {
+        SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::MotorBreaker | SourceType::FuseTerminal => {
             let Some(kind) = protective_kind(doc, c) else { return Vec::new() };
             doc.connection_points_of(c).filter(|(t, _)| load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
         }
@@ -293,17 +296,12 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
     if let DeviceType::PowerSupply(_) = &d.device_type {
         return if role(doc, t) == Some(PointRole::Supply) { Reach::Branch(vec![SourceKey::of(c)]) } else { Reach::Stop };
     }
-    // A contact or an RCD pole is crossed to its pair, when the device has it.
+    // A device the protection trace crosses (a contact, an RCD, an overload relay, a switch worked by hand) is
+    // crossed to the pole's pair, when the device has it.
     if let Some(other) = pair(&l) {
         let to: Vec<ConnectionPointId> =
             doc.connection_points_of(c).filter(|(_, x)| x.label.as_deref() == Some(other.as_str())).map(|(id, _)| id).collect();
-        let rcd = matches!(&d.device_type, DeviceType::Protection(p) if p.kind() == ProtectionKind::Rcd);
-        if !to.is_empty()
-            && (rcd
-                || doc
-                    .representations_of(ecad_model::Subject::Device(c))
-                    .any(|(_, r)| r.role == ecad_model::Role::Part(ecad_model::PartRole::Contact)))
-        {
+        if !to.is_empty() && crossed(doc, c) {
             return Reach::Cross(to);
         }
     }

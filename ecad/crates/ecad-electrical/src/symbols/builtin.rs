@@ -25,27 +25,27 @@ pub fn is_builtin_coil(d: &Definition, coil: &Definition) -> bool {
     d.origin.as_ref().is_some_and(|o| o.library == BUILTIN_LIBRARY && o.definition == BUILTIN_COIL && Some(o.content_hash) == want)
 }
 
-/// The built-in definition `place` uses without a symbol, saved as **Two-point coil**: 10 × 20,
+/// The built-in definition `place` uses without a symbol, saved as **Two-point coil**: 5 × 10,
 /// connection points A1 (top) and A2 (bottom). Its origin is [`BUILTIN_COIL`] in [`BUILTIN_LIBRARY`] with its
 /// content hash; `place` finds it again by that origin ([`is_builtin_coil`]).
 ///
 /// # Errors
 /// Its content hash could not be computed (not for this fixed content).
 pub fn builtin_coil() -> Result<Definition, CmdError> {
-    let r = [(-5.0, -10.0), (5.0, -10.0), (5.0, 10.0), (-5.0, 10.0)];
+    let r = [(-2.5, -5.0), (2.5, -5.0), (2.5, 5.0), (-2.5, 5.0)];
     let mut d = Definition {
         graphics: vec![Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true }],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A1")),
-                at: Pt::new(0.0, 10.0),
+                at: Pt::new(0.0, 5.0),
                 accepts: Default::default(),
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
                 label: Some(ecad_model::text!(ecad_model::PointLabel, "A2")),
-                at: Pt::new(0.0, -10.0),
+                at: Pt::new(0.0, -5.0),
                 accepts: Default::default(),
             },
         ],

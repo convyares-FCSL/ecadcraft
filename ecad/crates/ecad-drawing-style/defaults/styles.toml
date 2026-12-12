@@ -28,6 +28,7 @@
 "text.cover.style" = "cover"
 "text.channel_text.style" = "channel_text"
 "text.address.style" = "address"
+"text.terminal_text.style" = "terminal_text"
 "location.style" = "box"
 "print.frame.style" = "sheet"
 
@@ -41,7 +42,7 @@ fill = "none"
 [styles.location.box]
 
 [fields.frame]
-border_weight = 0.5
+border_weight = 0.35
 inner_weight = 0.25
 line_colour = "none"
 grid_labels = "yes"

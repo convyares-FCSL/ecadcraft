@@ -114,7 +114,7 @@ fn review_2_renaming_a_continuation_patches_the_cards_io_rows() {
     let b = h.run("place", json!({"symbol": "continuation", "at": [300, 250], "name": "B"})).unwrap();
     let b: ecad_model::AidId = id(&b, "aid");
     placed(&mut h, "lamp", 300.0, 160.0);
-    h.wire_pp(&[(300.0, 250.0), (300.0, 170.0)]).unwrap();
+    h.wire_pp(&[(300.0, 250.0), (300.0, 165.0)]).unwrap();
     h.run("newpage", json!({"generated": "iolist"})).unwrap();
     assert!(!targets(&mut h).iter().any(|t| t.ends_with(":X1")), "{:?}", targets(&mut h));
     h.cfg(|p| {

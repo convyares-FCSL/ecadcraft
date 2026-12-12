@@ -201,6 +201,15 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let target = rules::device_target(doc, device, tag.as_deref())?;
+        // A terminal clicked where a strip's terminal already is is refused, as on a wire.
+        if starter.kind == ecad_electrical::symbols::Kind::TerminalBlock
+            && let Some(x) = ecad_electrical::connectors::strip_connection_point_at(doc, page, at)
+        {
+            return Err(CmdError::refused(format!(
+                "{} is already there. Click elsewhere on the wire.",
+                ecad_electrical::terminal_strips::connection_point_words(doc, x)
+            )));
+        }
         // A terminal clicked on a wire lands on it, splitting it.
         let landing = (starter.kind == ecad_electrical::symbols::Kind::TerminalBlock)
             .then(|| ecad_electrical::wires::placing::landing_point(doc, page, at))
@@ -220,7 +229,16 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             ecad_electrical::devices::placing::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, starter, placement, target)?;
         let land = match (landing, plan.connection_points.first()) {
             (Some(on), Some((_, _, t))) => {
-                let land = ecad_electrical::connectors::plan_land(p.ledger.document(), &mut p.ids, on, *t)?;
+                // Each placed point with where its definition draws it: a terminal with a point on each side of its
+                // circle splits the wire on the two facing sides.
+                let def = starter.definition()?;
+                let shown: Vec<(ecad_model::PointKey, ecad_model::ConnectionPointId, ecad_model::Pt)> = plan
+                    .connection_points
+                    .iter()
+                    .filter_map(|(k, _, t)| def.connection_points.iter().find(|d| &d.key == k).map(|d| (k.clone(), *t, d.at)))
+                    .collect();
+                let land =
+                    ecad_electrical::terminal_strips::commands::terminal_strips::land_level(p.ledger.document(), &mut p.ids, on, &shown, placement)?;
                 plan.ops.extend(land.ops.clone());
                 Some((*t, land))
             }

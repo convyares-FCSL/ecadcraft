@@ -39,7 +39,10 @@ use crate::records;
 /// - 7: a route's `potential` (left out when none): the potential chosen for a line with a free end; a wire
 ///   number's `kind` (`fixed`, `{"auto_from": "24V"}`, left out when automatic from the plain sequence) in place of
 ///   its `fixed` flag.
-pub const SCHEMA_VERSION: u64 = 7;
+/// - 8: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
+///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts); a terminal's connection point
+///   on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
+pub const SCHEMA_VERSION: u64 = 8;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

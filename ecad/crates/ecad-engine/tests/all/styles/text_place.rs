@@ -205,7 +205,7 @@ fn apply_styles_an_entity_like_the_page_does() {
     let mut e: Entity = ecad_engine::devices::draw::text_entity_with("X", Pt::new(0.0, 0.0), 9.0, HAlign::Left, VAlign::Top, Handle(1), "0");
     ecad_engine::styles::draw::apply(&doc, &mut e, TextKind::Tag, &ecad_model::palette::sheet::PAPER);
     let EntityKind::Text(t) = &e.kind else { unreachable!() };
-    assert_eq!((t.height, t.style.as_str()), (2.5, "ECAD-BOLD"));
+    assert_eq!((t.height, t.style.as_str()), (2.0, "ECAD-BOLD"));
     let stroke = ecad_engine::styles::draw::Fonts::resolve(&doc).bold_lineweight;
     assert_eq!(e.common.lineweight, stroke.map_or(Lineweight::ByLayer, Lineweight::Mm100));
     // A kind's own font is its text style's `font`.
@@ -221,7 +221,7 @@ fn apply_styles_an_entity_like_the_page_does() {
     });
     ecad_engine::styles::draw::apply(&doc, &mut e, TextKind::Grid, &ecad_model::palette::sheet::PAPER);
     let EntityKind::Text(t) = &e.kind else { unreachable!() };
-    assert_eq!((t.height, t.style.as_str()), (3.0, "ECAD-GRID"));
+    assert_eq!((t.height, t.style.as_str()), (2.5, "ECAD-GRID"));
     // text_width measures one kind, the same as from a held Look.
     let draw = ecad_engine::styles::draw::DrawStyles::new(&doc, &ecad_model::palette::sheet::PAPER);
     let w = ecad_engine::styles::draw::width_in(draw.fonts_for(TextKind::Grid), draw.style(TextKind::Grid), "ABC");

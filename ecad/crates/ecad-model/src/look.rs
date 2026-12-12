@@ -74,12 +74,14 @@ pub enum TextKind {
     ChannelText,
     /// A PLC channel's address inside its cell (`I0.3`).
     Address,
+    /// A terminal block's label (`1`, `1.PE`), smaller than a device's connection point labels.
+    TerminalText,
 }
 }
 
 impl TextKind {
     /// Every kind, in the order of the style table.
-    pub const ALL: [TextKind; 23] = [
+    pub const ALL: [TextKind; 24] = [
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
@@ -103,6 +105,7 @@ impl TextKind {
         TextKind::Cover,
         TextKind::ChannelText,
         TextKind::Address,
+        TextKind::TerminalText,
     ];
 
     /// The built-in text style of this kind: its key word.
@@ -133,6 +136,7 @@ impl TextKind {
             TextKind::ContinuationCaption => "continuation captions",
             TextKind::LocationLabel => "location labels",
             TextKind::WireLabel => "wire labels",
+            TextKind::TerminalText => "terminal text",
             k => k.word(),
         }
     }
