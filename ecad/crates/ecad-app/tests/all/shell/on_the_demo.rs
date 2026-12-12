@@ -2,6 +2,7 @@
 //! list, [`crate::checks::ui::demo_file`]), opened as a file, driven through the app's own commands and UI. Nothing is
 //! added to the demo that would hide what the hand test saw.
 
+use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_model::CableId;
@@ -207,15 +208,15 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     // The Cables models are built on the background pool the first time: wait for them, up to 30 s.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while std::time::Instant::now() < until {
-        if h.query_by_label("ecad.project.detail.cable.tag").is_some() {
+        if h.query_by_id("ecad.project.detail.cable.tag").is_some() {
             break;
         }
         h.run_steps(2);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let shown = h.state().props.lock().map(|s| s.view.sections.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).unwrap_or_default();
-    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
-    assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some(), "its Cores box");
+    assert!(h.query_by_id("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
+    assert!(h.query_by_id("ecad.project.detail.cable.cores").is_some(), "its Cores box");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -382,14 +383,14 @@ fn the_panels_words_are_catalog_ids() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// with Rev A open read-only, an edit of a Devices ▸ Structure cell is refused under the cell, whole: the reason is
+/// with Rev 1 open read-only, an edit of a Devices ▸ Structure cell is refused under the cell, whole: the reason is
 /// drawn in full, never cut off with "…".
 #[test]
 fn a_table_refusal_is_shown_whole() {
     let (mut h, dir, _) = demo("s1");
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
     ok(&mut h, r#"issuerevision {}"#);
-    ok(&mut h, r#"openrevision {"rev": "A"}"#);
+    ok(&mut h, r#"openrevision {"rev": "1"}"#);
     h.state_mut().open_structure(None);
     h.run_steps(6);
     let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with('+'))).expect("a location row").rect();
@@ -526,10 +527,10 @@ fn choose_fills_the_demo_dxf_folder() {
     std::fs::create_dir_all(&chosen).unwrap();
     let asked = picker(&mut h, vec![craft_host::Picked::Paths(vec![chosen.clone()])]);
     h.run_steps(2);
-    h.get_by_label(ecad_app::publish::FORMAT_DXF).click();
+    h.get_by_id(ecad_app::publish::FORMAT_DXF).click();
     h.run_steps(2);
     // With the system's pickers the folder is a read value: it is chosen, never typed.
-    let field = h.get_by_label(ecad_app::publish::DXF_FOLDER);
+    let field = h.get_by_id(ecad_app::publish::DXF_FOLDER);
     assert!(field.accesskit_node().is_read_only(), "the DXF folder is chosen, not typed");
     let current = h.state().publish.dxf_folder.clone();
     ecad_app::shell::pick::ask_path(&h.ctx, ecad_app::publish::DXF_FOLDER, ecad_app::publish::DXF_FOLDER_SPEC, &current);

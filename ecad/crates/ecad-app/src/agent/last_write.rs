@@ -43,9 +43,9 @@ const GAP_PX: f32 = 4.0;
 const MARGIN_MM: f64 = 1.5;
 /// Most objects outlined for one transaction (a large agent call outlines the first ones).
 pub(crate) const MAX_OUTLINED: usize = 200;
-/// The accessible name of the last-write chip (tests find it).
+/// The stable id (author id) of the last-write chip, before `: <name>` (tests find it).
 pub const CHIP: &str = "agent.lastwrite";
-/// The accessible name of the History selection's chip.
+/// The stable id (author id) of the History selection's chip, likewise.
 pub(crate) const HISTORY_CHIP: &str = "history.touched";
 
 /// What one outline is for.
@@ -248,14 +248,15 @@ fn chip(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, name: &str, c: C
     let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::CAPTION);
     // An agent's outline says it is its last change; a selected change's says only whose it is.
     let words = if label == CHIP { format!("{name} \u{b7} {}", tr!("agent.last_write.last_change")) } else { name.to_string() };
-    let g = painter.layout_no_wrap(words, font, ecad_widgets::color(ecad_widgets::tokens::WHITE));
+    let g = painter.layout_no_wrap(words.clone(), font, ecad_widgets::color(ecad_widgets::tokens::WHITE));
     let size = g.size() + egui::vec2(2.0 * space::S, 2.0 * space::XXS);
     let r = egui::Rect::from_min_size(egui::pos2(at.x, at.y - size.y - space::XXS), size);
     painter.rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BADGE), ecad_widgets::color(c));
     painter.galley(r.min + egui::vec2(space::S, space::XXS), g, ecad_widgets::color(ecad_widgets::tokens::WHITE));
-    // Its accessible name, so tests and the control channel find it.
+    // Its words for a screen reader, and its stable id (`<label>: <name>`) so tests and the control channel find it.
     let resp = ui.interact(r, egui::Id::unique((label, name)), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label}: {name}")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+    ecad_widgets::prim::author_id(&resp, &format!("{label}: {name}"));
 }
 
 /// The part of `outline` (screen points) inside `view`, when the outline is finite and meets it.

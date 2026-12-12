@@ -102,7 +102,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         ("pbno", "-S01"),
         ("pbnc", "-S02"),
         ("sel", "-S03"),
-        ("lamp", "-H01"),
+        ("lamp", "-P01"),
         ("motor3", "-M01"),
         ("motor1", "-M02"),
         ("trafo", "-T01"),

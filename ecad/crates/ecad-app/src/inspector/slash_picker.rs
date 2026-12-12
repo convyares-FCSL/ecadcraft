@@ -14,7 +14,7 @@ use eframe::egui;
 
 use crate::shell::app::App;
 
-/// The picker's accessible name.
+/// The picker's stable id (author id); its words under it are `<id>.words`.
 pub const NAME: &str = "ecad.draw.slash.cable";
 pub const NEW_CABLE: &str = "New cable";
 
@@ -100,7 +100,8 @@ pub fn show(ui: &mut egui::Ui, p: &Picker) -> Option<usize> {
     let opts: Vec<&str> = p.labels.iter().map(String::as_str).collect();
     let mut at = p.picked;
     ecad_widgets::panel::section_header(ui, true, tr!("commands.actions.cable_slash"), tr!("inspector.slash_picker.one_transaction"));
-    control::row(ui, tr!("cables.list.cable"), |ui| Select::new(&mut at, &opts, NAME).show(ui));
+    let label = tr!("cables.list.cable");
+    control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(NAME).show(ui));
     let words = match at {
         0 => tr!("inspector.slash_picker.a_new_cable_takes_the_next").to_string(),
         i => p.items.get(i - 1).map_or_else(String::new, |x| {
@@ -111,6 +112,9 @@ pub fn show(ui: &mut egui::Ui, p: &Picker) -> Option<usize> {
             }
         }),
     };
-    control::row(ui, "", |ui| control::read_text(ui, &words, control::Decor::default(), "ecad.draw.slash.cable.words"));
+    control::row(ui, "", |ui| {
+        let r = control::read_text(ui, &words, control::Decor::default(), &words);
+        ecad_widgets::prim::author_id(&r, &format!("{NAME}.words"));
+    });
     (at != p.picked).then_some(at)
 }

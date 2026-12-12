@@ -129,7 +129,7 @@ fn a_panel_layout_page_is_made_by_location() {
     let mut h = H::new(SEED);
     let pages = h.doc().page_order().len();
     let err = h.run("newpage", json!({"type": "panel"})).unwrap_err();
-    assert!(err.contains("made by location"), "{err}");
+    assert!(err.contains("made for a location"), "{err}");
     assert_eq!(h.doc().page_order().len(), pages);
 }
 

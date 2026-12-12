@@ -419,6 +419,9 @@ pub struct ShellState {
     pub interface_scale: f32,
     /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
     pub language: crate::languages::Language,
+    /// Where Settings opens with a project open (`ui.settingsopens`, Settings ▸ Appearance), per computer. From Home,
+    /// with no project, it opens Appearance.
+    pub settings_opens: SettingsOpens,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -463,6 +466,7 @@ impl Default for ShellState {
             theme: Theme::Dark,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
+            settings_opens: SettingsOpens::ProjectInfo,
             builder: false,
             review: false,
             compare: false,
@@ -660,5 +664,39 @@ impl PlcPanels {
     pub fn checked(self) -> Self {
         let each_once = |have: &[usize], want: &[usize]| want.iter().all(|w| have.iter().filter(|h| *h == w).count() == 1);
         if each_once(&self.order, &[0, 1, 2]) && each_once(&self.net_order, &[3, 4]) { self } else { Self::default() }
+    }
+}
+
+/// Where Settings opens with a project open: Project info, or the section used last.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingsOpens {
+    #[default]
+    ProjectInfo,
+    LastUsed,
+}
+
+impl SettingsOpens {
+    pub const ALL: [SettingsOpens; 2] = [SettingsOpens::ProjectInfo, SettingsOpens::LastUsed];
+
+    /// The word `ui.settingsopens` takes.
+    pub fn word(self) -> &'static str {
+        match self {
+            SettingsOpens::ProjectInfo => "project",
+            SettingsOpens::LastUsed => "last",
+        }
+    }
+
+    /// `project` or `last` (any case).
+    pub fn parse(w: &str) -> Option<SettingsOpens> {
+        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
+    }
+
+    /// Its name in Settings ▸ Appearance.
+    pub fn name(self) -> &'static str {
+        match self {
+            SettingsOpens::ProjectInfo => tr!("settings.appearance.opens_project_info"),
+            SettingsOpens::LastUsed => tr!("settings.appearance.opens_last_used"),
+        }
     }
 }

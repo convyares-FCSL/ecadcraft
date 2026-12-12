@@ -5,6 +5,7 @@
 //! by a `textstyle` call and left alone by a commit that touches no default. Screenshots are
 //! written when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -27,7 +28,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -60,7 +61,7 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
     for s in Section::ALL {
-        assert!(h.query_by_label(s.name()).is_some(), "{}", s.name());
+        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
     }
     // Esc: back where you were.
     h.key_press(Key::Escape);
@@ -81,7 +82,7 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     let rows = &h.state().settings.inspector.rows;
     let tag = rows.iter().find(|r| r.key == "symbol.coil.prefix").expect("the coil prefix row");
     assert_eq!((tag.from, tag.value.as_str(), tag.here), (Source::Builtin, "-K", None), "read here, not set");
-    assert!(h.query_by_label("ecad.inspector.symbol.coil.prefix").is_some());
+    assert!(h.query_by_id("ecad.inspector.symbol.coil.prefix").is_some());
     save(&h, &deltas, "042-inspector.png");
     // A badge opens Standards at that key (the Tag style row's, on the Layout tab under Text on the
     // sheet).
@@ -107,17 +108,17 @@ fn standards_lists_every_default_says_the_consequence_first_and_resets() {
     h.run_steps(3);
     let v = &h.state().settings.standards;
     assert_eq!(ecad_widgets::table::TableSource::keys(&v.defaults).len(), ecad_drawing_style::REGISTRY.entries().count(), "one row per default");
-    assert!(h.query_by_label(standards::STANDARD_LINE).is_some());
+    assert!(h.query_by_id(standards::STANDARD_LINE).is_some());
     // The chain: built-in and the standard; the built-in in use.
-    assert!(h.query_by_label("ecad.standards.chain.builtin").is_some());
+    assert!(h.query_by_id("ecad.standards.chain.builtin").is_some());
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
-    assert!(h.query_by_label("ecad.standards.chain.standard").is_some());
-    assert!(h.query_by_label(standards::CONSEQUENCE).is_none(), "nothing typed, nothing said");
+    assert!(h.query_by_id("ecad.standards.chain.standard").is_some());
+    assert!(h.query_by_id(standards::CONSEQUENCE).is_none(), "nothing typed, nothing said");
     // Type Q: the consequence is said before anything is written.
     let before = head(&mut h);
     h.state_mut().settings.standards.edit = "Q".into();
     h.run_steps(3);
-    assert!(h.query_by_label(standards::CONSEQUENCE).is_some(), "the consequence line");
+    assert!(h.query_by_id(standards::CONSEQUENCE).is_some(), "the consequence line");
     assert_eq!(
         standards::consequence(ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap(), 1, "-K", "-Q"),
         "1 device uses -K; fixed and released tags keep their names; new devices get -Q."
@@ -130,7 +131,7 @@ fn standards_lists_every_default_says_the_consequence_first_and_resets() {
     let e = ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap();
     assert_eq!(ecad_model::registry::resolve(&d, e, Scope::project()).from, Source::Project);
     h.run_steps(2);
-    assert!(h.query_by_label("ecad.standards.chain.project").is_some(), "the project's level, above the built-in");
+    assert!(h.query_by_id("ecad.standards.chain.project").is_some(), "the project's level, above the built-in");
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
     let row = h.state().settings.standards.focus.unwrap();
     assert_eq!(h.state().settings.standards.defaults.from(row), Some(Source::Project), "the row's badge says Project");
@@ -186,9 +187,9 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     // The texts' rows are the Layout tab's.
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
-    h.get_by_label("ecad.inspector.reset.text.tag.show").scroll_to_me();
+    h.get_by_id("ecad.inspector.reset.text.tag.show").scroll_to_me();
     h.run_steps(3);
-    let r = h.get_by_label("ecad.inspector.reset.text.tag.show").rect();
+    let r = h.get_by_id("ecad.inspector.reset.text.tag.show").rect();
     assert!(h.ctx.content_rect().contains_rect(r), "Reset is inside the window: {r:?}");
     click(&mut h, "ecad.inspector.reset.text.tag.show");
     let errors = h.state().settings.inspector.errors.clone();

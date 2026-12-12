@@ -75,9 +75,13 @@ fn click_icon(h: &mut H) {
     h.run_steps(3);
 }
 
-/// The control labelled `label`: not a switch's words after it (a Label of the same name).
+/// The control named `label` (its words) or with stable id `label`: not a switch's words after it (a Label of the
+/// same name).
 fn control<'h>(h: &'h H, label: &'h str) -> egui_kittest::Node<'h> {
-    let Some(n) = h.query_all_by_label(label).find(|n| n.accesskit_node().role() != Role::Label) else { panic!("no control {label}") };
+    let Some(n) = h.query_all_by_label(label).chain(h.query_all(crate::common::by_id(label))).find(|n| n.accesskit_node().role() != Role::Label)
+    else {
+        panic!("no control {label}")
+    };
     n
 }
 
@@ -115,7 +119,7 @@ fn the_settings_page_shows_off_listening_and_saves_the_choice() {
     assert_eq!(h.state().agent.pref.mode, Mode::Off, "a card does not turn access on");
     assert_eq!(h.state().agent.last_on, Mode::Write);
     // The switch turns it on with Read and change: saved, and the listener starts.
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(h.state().agent.pref.mode, Mode::Write);
     assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"), "the port only, no address");
     assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
@@ -139,7 +143,7 @@ fn the_settings_page_shows_off_listening_and_saves_the_choice() {
     assert_eq!(h.state().agent.pref.port, port);
     assert!(h.query_by_label(ac::AGENT_PORT_RANGE).is_some());
     // Off again, by the switch in one click: saved.
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(access::load(&Settings::at(&d)).preference.mode, Mode::Off);
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     assert!(checked(&h, &card(WRITE.0, WRITE.1)), "the switch keeps what it turns on next");
@@ -160,10 +164,10 @@ fn control_flag_holds_changes_for_this_run() {
     assert!(!h.get_by_label(&read).accesskit_node().is_disabled(), "the cards work under --control");
     click(&mut h, &read);
     assert_eq!(h.state().agent.pref.mode, Mode::Read, "held for this run");
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(h.state().agent.pref.mode, Mode::Off, "off in one click");
     assert!(!Settings::at(&d).dir().unwrap().join(access::FILE_NAME).exists(), "the mode is never written under --control");
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(h.state().agent.pref.mode, Mode::Read, "on again with Read only");
     let next = crate::common::free_port();
     type_port(&mut h, next);
@@ -184,7 +188,7 @@ fn the_icon_opens_and_closes_the_panel_with_its_controls_editable_while_off() {
     assert!(h.state().agent_panel_open(), "one click opens the panel");
     assert!(h.query_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).is_some_and(|n| !n.accesskit_node().is_disabled()));
     for may in [READ.0, WRITE.0] {
-        assert!(h.query_by_role_and_label(Role::RadioButton, &may_choice(may)).is_some_and(|n| !n.accesskit_node().is_disabled()), "{may}");
+        assert!(h.query(crate::common::by_id(&may_choice(may))).is_some_and(|n| !n.accesskit_node().is_disabled()), "{may}");
     }
     assert!(h.query_by_role_and_label(Role::Link, ac::SETTINGS).is_some(), "the port is in Settings, a link away");
     assert!(h.query_by_label(ecad_app::agent::panel::NO_AGENT_OFF).is_some(), "how to start, not empty space");
@@ -194,7 +198,7 @@ fn the_icon_opens_and_closes_the_panel_with_its_controls_editable_while_off() {
     type_port(&mut h, port);
     assert_eq!(access::load(&Settings::at(&d)).preference.port, port, "the port is saved while off");
     click(&mut h, &may_choice(WRITE.0));
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(h.state().agent.pref, Preference { mode: Mode::Write, port });
     assert!(h.state().agent_panel_open(), "the panel stays open as access turns on");
     click_icon(&mut h);
@@ -215,7 +219,7 @@ fn the_switch_turns_access_off_with_an_agent_connected() {
     // What an agent may do stays editable while connected; the port is in Settings, a link away.
     assert!(!control(&h, &may_choice(READ.0)).accesskit_node().is_disabled());
     assert!(h.query_by_role_and_label(Role::Link, ac::SETTINGS).is_some());
-    click(&mut h, ac::AGENT_SWITCH);
+    click_switch(&mut h);
     assert_eq!(h.state().agent.state(), AgentState::Off);
     assert!(h.state().agent_view().is_some_and(|v| !v.live()), "the session ended, its record kept");
     assert!(h.state().agent_panel_open());
@@ -297,21 +301,21 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
     assert_eq!(c.plan.steps.len(), 3);
     assert_eq!(c.plan.after, 1);
     assert!(c.text().starts_with("1 of your own steps comes after the agent's: #"), "{}", c.text());
-    assert!(h.query_by_label(us::CONFIRM).is_some());
-    h.get_by_label(us::CANCEL).click();
+    assert!(h.query(crate::common::by_id(us::CONFIRM)).is_some());
+    h.get(crate::common::by_id(us::CANCEL)).click();
     h.run_steps(2);
     assert!(h.state().agent.undo_confirm.is_none());
     assert_eq!(conductors(&mut h), base + 3);
     // Only the agent's steps after my last one.
     h.state_mut().agent_run_session(SessionDo::Undo, None);
     h.run_steps(2);
-    h.get_by_label(us::AFTER).click();
+    h.get(crate::common::by_id(us::AFTER)).click();
     h.run_steps(2);
     assert_eq!(conductors(&mut h), base + 2);
     // Then all of it.
     h.state_mut().agent_run_session(SessionDo::Undo, None);
     h.run_steps(2);
-    h.get_by_label(us::ALL).click();
+    h.get(crate::common::by_id(us::ALL)).click();
     h.run_steps(2);
     assert_eq!(conductors(&mut h), base);
 }
@@ -385,4 +389,12 @@ fn the_switches_words_are_never_cut() {
     h.run();
     let r = h.get_by_role_and_label(Role::Label, long).rect();
     assert!(r.right() <= 260.0 && r.height() > ecad_widgets::tokens::size::CONTROL, "wrapped: {r:?}");
+}
+
+/// Click the Agent access switch (a check box; the Settings section of the same name is a button).
+fn click_switch(h: &mut H) {
+    h.get_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).scroll_to_me();
+    h.run_steps(30);
+    h.get_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).click();
+    h.run_steps(3);
 }

@@ -76,3 +76,10 @@ pub(crate) fn as_reply<R: ecad_electrical::commands::request::Reply>(mut v: serd
     assert_eq!(serde_json::to_value(&r).unwrap(), v);
     r
 }
+
+/// The filter for the control whose stable id (AccessKit's author id) is `id`: the window's tests find a control by
+/// it, while its accessible name is the translated words a screen reader says.
+pub(crate) fn by_id<'a>(id: &str) -> egui_kittest::kittest::By<'a> {
+    let id = id.to_string();
+    egui_kittest::kittest::By::new().predicate(move |n| n.author_id() == Some(id.as_str()))
+}

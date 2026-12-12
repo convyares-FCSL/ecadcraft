@@ -78,7 +78,7 @@ impl App {
     }
 }
 
-/// The Book header's Renumber pages.
+/// The Book header's Renumber pages: its stable id (its author id).
 pub(crate) const RENUMBER: &str = "ecad.book.renumber";
 /// Book's view switch.
 pub const BOOK_LIST: &str = "Show the pages as a list";
@@ -505,10 +505,10 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         // Renumber pages, each folder from its start number.
         let mut x = header.right() - space::S - HEAD_BTN;
         let can = t.project_open() && !t.header().read_only;
-        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, crate::text::label(RENUMBER), 14.0, can)
-            .on_hover_text(crate::text::label(crate::pages::project_panel::RENUMBER_PAGES))
-            .clicked()
-        {
+        let renumber = crate::text::label(crate::pages::project_panel::RENUMBER_PAGES);
+        let r = crate::shell::bar::icon_button(ui, at(x), Icon::Number, renumber, 14.0, can);
+        ecad_widgets::prim::author_id(&r, RENUMBER);
+        if r.on_hover_text(renumber).clicked() {
             t.panel_action(crate::pages::project_panel::Action::RenumberPages(None));
         }
         let view = t.shell.state.left.book_view;

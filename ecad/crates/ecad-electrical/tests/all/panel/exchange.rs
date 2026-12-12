@@ -69,7 +69,11 @@ fn project() -> Document {
                 part: Default::default(),
             }),
         );
-        let rail = Datasheet { size: Some(Size3::new(45.0, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+        let rail = Datasheet {
+            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, Some(75.0))),
+            mounting: Some(Mounting::Rail),
+            ..Datasheet::default()
+        };
         p.devices.insert(K01, device("-K01", rail, Some("3RT2016-1BB41")));
         let door = Datasheet { mounting: Some(Mounting::Door), cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }), ..Datasheet::default() };
         p.devices.insert(S01, device("-S01", door, None));
@@ -133,7 +137,7 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
     let mut changed = doc.clone();
     changed.edit_parts(|p| {
         if let Some(d) = p.devices.get_mut(&K01) {
-            d.datasheet.size = Some(Size3::new(54.0, 90.0, 75.0));
+            d.datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(54.0, 90.0, Some(75.0)));
         }
     });
     let before = exchange::fingerprint_now(&doc, ENC).unwrap();

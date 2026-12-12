@@ -1,6 +1,7 @@
 //! On a panel layout page the Devices panel starts with **Not in panel yet** and **No location**, each row with
 //! its size or `size?`; a click on a row starts placing that device, and a placed device leaves the group.
 
+use crate::common::ById;
 use crate::pages::project_panel::{click, new_app};
 use ecad_app::devices::panel::{NO_LOCATION_GROUP, NOT_IN_PANEL_GROUP};
 use ecad_app::pages::project_panel;
@@ -62,7 +63,7 @@ fn a_panel_layout_page_lists_what_is_still_to_place_and_a_row_starts_placing_it(
     assert_eq!(sizes, [Some("45 \u{d7} 90"), None], "tag order, the size or none");
     assert_eq!(g.no_location.len(), 1);
     assert_eq!(g.no_location[0].1.as_deref(), Some("22 \u{d7} 45"));
-    assert!(h.query_by_label(NOT_IN_PANEL_GROUP).is_some() && h.query_by_label(NO_LOCATION_GROUP).is_some(), "both groups");
+    assert!(h.query_by_id(NOT_IN_PANEL_GROUP).is_some() && h.query_by_id(NO_LOCATION_GROUP).is_some(), "both groups");
 
     // A row click starts placing that device.
     h.get_all_by_label_contains("Place Device").next().expect("a row").click();
@@ -82,5 +83,5 @@ fn a_panel_layout_page_lists_what_is_still_to_place_and_a_row_starts_placing_it(
     let first = crate::pages::project_panel::doc(&mut h).page_order()[0];
     run(&mut h, "openpage", json!({"page": first.hex()}));
     assert!(h.state().panel.devices.panel.is_none());
-    assert!(h.query_by_label(NOT_IN_PANEL_GROUP).is_none());
+    assert!(h.query_by_id(NOT_IN_PANEL_GROUP).is_none());
 }

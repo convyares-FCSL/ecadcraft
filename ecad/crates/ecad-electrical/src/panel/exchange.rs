@@ -258,7 +258,8 @@ pub fn enclosure_id(text: &str) -> Option<EnclosureId> {
     text.strip_prefix("enc-").and_then(EnclosureId::parse)
 }
 
-fn device_text(d: DeviceId) -> String {
+/// Device `d`'s id in an exchange file (`cmp-…`).
+pub fn device_text(d: DeviceId) -> String {
     id_text("cmp", &d.hex())
 }
 
@@ -299,7 +300,8 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
         description: text_of(&d.description),
         part: Part { part_number: text_of(&d.part_number), manufacturer: text_of(&d.manufacturer), article_number: text_of(&d.article_number) },
         type_text: text_of(&d.type_text),
-        size: sheet.size.map(|s| [s.width.0, s.height.0, s.depth.0]),
+        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
+        size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
         mounting: sheet.mounting,
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),

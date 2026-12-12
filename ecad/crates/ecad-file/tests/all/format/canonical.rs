@@ -137,8 +137,9 @@ fn record_and_definition_hashes_are_pinned() {
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
-        // point on one side of its circle.
-        ("head", "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1"),
+        // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
+        // letters skipped) with a revision issued in the second.
+        ("head", "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -158,7 +159,7 @@ fn record_and_definition_hashes_are_pinned() {
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
 // format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
-// terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: terminal clamps.
+// terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth and the rev scheme. Version 11: terminal clamps.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -195,11 +196,16 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
         snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
-    // Terminal clamps (`.n.c` keys): the fixture has no terminal level, so only the number moves.
     Pin {
         version: 10,
-        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
-        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
+        records: "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484",
+        snapshot: Some("aba0f552da7d5fe7d1677176a6053fb2297cb1f2c7821826e435a0eb2a59fa41"),
+    },
+    // Terminal clamps (`.n.c` keys): the fixture has no terminal level, so only the number moves.
+    Pin {
+        version: 11,
+        records: "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484",
+        snapshot: Some("aba0f552da7d5fe7d1677176a6053fb2297cb1f2c7821826e435a0eb2a59fa41"),
     },
 ];
 

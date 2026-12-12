@@ -3,6 +3,7 @@
 //! 0, 90, 45 and 135°. Screenshots are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu
 //! adapter exists; they are never committed.
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -328,7 +329,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     }
     h.run_steps(2);
     // The settings scroll since the Text section was added; bring the row into view.
-    h.get_by_label("ecad.projectsettings.colours.code3").scroll_to_me();
+    h.get_by_id("ecad.projectsettings.colours.code3").scroll_to_me();
     h.run_steps(3);
     click(&mut h, "ecad.projectsettings.colours.code3");
     save(&h, &deltas, "022-wire-settings.png");
@@ -347,13 +348,13 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // The label rule rows by element name; Every wire and 10 mm run one
     // `wiresettings` line.
     crate::pages::project_panel::project_settings(&mut h);
-    h.get_by_label("ecad.projectsettings.label_rule.each").scroll_to_me();
+    h.get_by_id("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
-    assert!(h.query_by_label("ecad.projectsettings.label_rule.net").is_some());
+    assert!(h.query_by_id("ecad.projectsettings.label_rule.net").is_some());
     click(&mut h, "ecad.projectsettings.label_rule.each");
     h.state_mut().dialogs.project_props.as_mut().unwrap().labels.as_mut().unwrap().min_length = "10".into();
     h.run_steps(2);
-    assert!(h.query_by_label("ecad.projectsettings.label_min_length").is_some());
+    assert!(h.query_by_id("ecad.projectsettings.label_min_length").is_some());
     let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
     assert_eq!(line, r#"wiresettings {"label_min_length":10.0,"label_rule":"each"}"#);
     let before = crate::canvas::mouse::head(&mut h);

@@ -304,3 +304,48 @@ pub(crate) fn off_cards(h: &Harness<'static, App>, p: Pos2) -> Pos2 {
     }
     p
 }
+
+/// The filter for the control whose stable id (AccessKit's author id) is `id`: tests find a control by it, as the
+/// control channel does, while its accessible name is the translated words a screen reader says.
+pub(crate) fn by_id<'a>(id: &str) -> egui_kittest::kittest::By<'a> {
+    let id = id.to_string();
+    egui_kittest::kittest::By::new().predicate(move |n| n.author_id() == Some(id.as_str()))
+}
+
+/// Finding controls by their stable id ([`by_id`]).
+pub(crate) trait ById<'t, 'n, N: egui_kittest::kittest::NodeT<'t> + 't>: egui_kittest::kittest::Queryable<'t, 'n, N> {
+    /// The control with stable id `id`, if one is shown.
+    fn query_by_id(&'n self, id: &str) -> Option<N> {
+        self.query(by_id(id))
+    }
+    /// The control with stable id `id`; panics when none is shown.
+    fn get_by_id(&'n self, id: &str) -> N {
+        self.get(by_id(id))
+    }
+    /// Every control with stable id `id`.
+    fn query_all_by_id(&'n self, id: &str) -> impl Iterator<Item = N> + 't {
+        self.query_all(by_id(id))
+    }
+}
+
+impl<'t, 'n, N: egui_kittest::kittest::NodeT<'t> + 't, Q: egui_kittest::kittest::Queryable<'t, 'n, N> + ?Sized> ById<'t, 'n, N> for Q {}
+
+/// The control named by `key`: its stable id when one carries it, else its accessible name. For the helpers that
+/// take either a control's id (`ecad.merge.ok`) or the words a person reads (`Cancel`): ids and words never coincide.
+pub(crate) fn get_by_key<'n>(h: &'n Harness<'static, App>, key: &'n str) -> egui_kittest::Node<'n> {
+    use egui_kittest::kittest::Queryable;
+    h.query_by_id(key).unwrap_or_else(|| h.get_by_label(key))
+}
+
+/// Whether a control named by `key` ([`get_by_key`]) is shown.
+pub(crate) fn has_key(h: &Harness<'static, App>, key: &str) -> bool {
+    use egui_kittest::kittest::Queryable;
+    h.query_by_id(key).is_some() || h.query_by_label(key).is_some()
+}
+
+/// Every control named by `key` ([`get_by_key`]).
+pub(crate) fn all_by_key<'n>(h: &'n Harness<'static, App>, key: &'n str) -> Vec<egui_kittest::Node<'n>> {
+    use egui_kittest::kittest::Queryable;
+    let by_id: Vec<_> = h.query_all_by_id(key).collect();
+    if by_id.is_empty() { h.query_all_by_label(key).collect() } else { by_id }
+}

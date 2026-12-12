@@ -90,11 +90,11 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         assert_eq!(m, ecad_engine::agent::policy::not_offered("table"));
         // The revision scheme is the project's; the agent changes it in one transaction.
         let n = c.log().len();
-        let v = c.exec("projectprops", json!({"rev_scheme": {"kind": "letters_dash"}}));
+        let v = c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters", "dash_first": true}]}}));
         let ops = assert_one_by_agent(&mut c, n, &format!("rev_scheme → {v}")).ops;
         assert!(
             ops.iter()
-                .any(|o| matches!(o, Op::ModifyProject { after, .. } if after.rev_scheme == ecad_model::RevScheme::Letters { dash_first: true })),
+                .any(|o| matches!(o, Op::ModifyProject { after, .. } if after.rev_scheme == ecad_model::RevScheme { stages: vec![ecad_model::RevStage::letters(true)] })),
             "{ops:?}"
         );
         // Every new write: one transaction by the agent, with its keys.
@@ -143,7 +143,7 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         ("projectprops", json!({"tag_case": "typed"})),
         ("projectprops", json!({"revision_columns": "rev, description"})),
         ("projectprops", json!({"revision_pending": "off"})),
-        ("projectprops", json!({"rev_scheme": {"kind": "numbered"}})),
+        ("projectprops", json!({"rev_scheme": {"stages": [{"kind": "numbers", "width": 2}]}})),
         ("revision", json!({"fields": {"ecr": "ECR-2"}})),
         ("newpage", json!({"title": "X", "number": "401"})),
         ("pageprops", json!({"page": bom, "number": "500"})),

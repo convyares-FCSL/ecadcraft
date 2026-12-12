@@ -91,14 +91,14 @@ impl Default for RevisionsView {
         Self {
             rows: Rows {
                 cols: vec![
-                    col(0, ecad_text_macros::tr!("history.release_dialog.rev"), Width::Initial(80.0), true),
-                    col(1, ecad_text_macros::tr!("history.release_dialog.date"), Width::Initial(130.0), true),
-                    col(2, ecad_text_macros::tr!("cables.editor.description"), Width::Initial(420.0), true),
-                    col(3, ecad_text_macros::tr!("history.release_dialog.drawn"), Width::Initial(130.0), true),
-                    col(4, ecad_text_macros::tr!("history.release_dialog.checked"), Width::Initial(130.0), true),
-                    col(5, ecad_text_macros::tr!("history.release_dialog.approved"), Width::Initial(130.0), true),
-                    col(usize::from(STATE.0), ecad_text_macros::tr!("plc.list.state"), Width::Initial(100.0), false),
-                    col(usize::from(FOLDER.0), ecad_text_macros::tr!("publish.revisions.released_to"), Width::Remainder, false),
+                    col(0, ecad_text_macros::en!("history.release_dialog.rev"), Width::Initial(80.0), true),
+                    col(1, ecad_text_macros::en!("history.release_dialog.date"), Width::Initial(130.0), true),
+                    col(2, ecad_text_macros::en!("cables.editor.description"), Width::Initial(420.0), true),
+                    col(3, ecad_text_macros::en!("history.release_dialog.drawn"), Width::Initial(130.0), true),
+                    col(4, ecad_text_macros::en!("history.release_dialog.checked"), Width::Initial(130.0), true),
+                    col(5, ecad_text_macros::en!("history.release_dialog.approved"), Width::Initial(130.0), true),
+                    col(usize::from(STATE.0), ecad_text_macros::en!("plc.list.state"), Width::Initial(100.0), false),
+                    col(usize::from(FOLDER.0), ecad_text_macros::en!("publish.revisions.released_to"), Width::Remainder, false),
                 ],
                 keys: vec![0],
                 ..Rows::default()

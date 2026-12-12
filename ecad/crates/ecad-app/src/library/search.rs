@@ -163,6 +163,11 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
             let prefix = ecad_electrical::devices::prefix_for(doc, s);
             let mut found: Vec<(u8, u8, DeviceId, String)> = ecad_electrical::devices::json::devices(doc, None)
                 .into_iter()
+                // A contact is offered to devices that carry contacts, never to a motor or a lamp.
+                .filter(|c| {
+                    !matches!(s.kind, symbols::Kind::Contact { .. } | symbols::Kind::ChangeOver)
+                        || ecad_electrical::devices::placing::takes_contacts(doc, *c)
+                })
                 .filter_map(|c| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let tag = ecad_electrical::devices::tags::tag_words(doc, c);

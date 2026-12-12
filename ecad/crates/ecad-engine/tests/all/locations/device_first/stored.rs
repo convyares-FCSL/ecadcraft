@@ -92,7 +92,8 @@ fn function_is_stored_and_prefixed_like_location() {
     let rows = v["functions"]["entries"].as_array().unwrap();
     let f1 = rows.iter().find(|r| r["code"] == "=F1").unwrap();
     assert_eq!(f1["devices"], 1, "{v}");
-    assert_eq!(f1["pages"], 1, "{v}");
+    // Page 105 names =F1; page 110 shows -K01 (=F1)'s contact.
+    assert_eq!(f1["pages"], 2, "{v}");
     let f2 = rows.iter().find(|r| r["code"] == "=F2").unwrap();
     assert_eq!(f2["devices"], 0, "{v}");
     // A function has no overrides.
@@ -186,7 +187,8 @@ fn remove_merge_and_typed_codes() {
     let v = h.run("designations", json!({"aspect": "location"})).unwrap();
     let rows = v["locations"]["entries"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "{v}");
-    assert_eq!((rows[0]["devices"].as_u64(), rows[0]["pages"].as_u64()), (Some(1), Some(1)), "{v}");
+    // Page 105 names +CP1; page 110 shows -K01 (+CP1)'s contact.
+    assert_eq!((rows[0]["devices"].as_u64(), rows[0]["pages"].as_u64()), (Some(1), Some(2)), "{v}");
     h.cmdline("u");
     let d = h.doc();
     assert_eq!(code(&d, k).as_deref(), Some("+CP01"));
@@ -207,8 +209,8 @@ fn remove_merge_and_typed_codes() {
     assert!(e.contains("designationadd"), "{e}");
 }
 
-/// A location's page count takes the pages that inherit it: a page with none of its own is in the project
-/// default, a panel layout page in its enclosure's location.
+/// A location's page count takes the pages that inherit it (a page with none of its own is in the project default, a
+/// panel layout page in its enclosure's location) and the pages that show a device in it.
 #[test]
 fn a_location_counts_the_pages_that_inherit_it() {
     let mut h = H::new(SEED);
@@ -227,7 +229,7 @@ fn a_location_counts_the_pages_that_inherit_it() {
     let v = h.run("designations", json!({"aspect": "location"})).unwrap();
     let rows = v["locations"]["entries"].as_array().unwrap();
     let pages = |code: &str| rows.iter().find(|r| r["code"] == code).and_then(|r| r["pages"].as_u64());
-    assert_eq!(pages("+CP2"), Some(2), "page 105 names it, the layout page takes it from its enclosure: {v}");
+    assert_eq!(pages("+CP2"), Some(3), "page 105 names it, the layout page takes it from its enclosure, page 110 shows -K01 (+CP2): {v}");
     assert_eq!(pages("+CP1"), Some(d.pages().len() as u64 - 2), "every other page takes the project default: {v}");
 }
 

@@ -7,6 +7,7 @@
 //! nothing; Panel layout lists the locations and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
 //! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
+use crate::common::ById;
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
 use ecad_app::settings::Section;
 use ecad_app::settings::pages;
@@ -18,7 +19,6 @@ use eframe::egui::Key;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
-use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 #[test]
@@ -28,9 +28,9 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     h.state_mut().open_settings(Section::Pages);
     h.run_steps(4);
     for id in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
-        assert!(h.query_by_label(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
+        assert!(h.query_by_id(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
     }
-    assert!(h.query_by_label(pages::TABLE).is_some());
+    assert!(h.query_by_id(pages::TABLE).is_some());
     // Panel layout is selected on opening.
     assert_eq!(h.state().settings.pages.selected, Some(StyleRef::Builtin(ptype::PANEL.into())));
     let before = head(&mut h);
@@ -61,7 +61,7 @@ fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
     // Opened from the page well's +: Schematic (the open page's type) is highlighted.
     let before = head(&mut h);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    assert!(h.query_by_label(new_page::PICKER).is_some(), "the picker is open");
+    assert!(h.query_by_id(new_page::PICKER).is_some(), "the picker is open");
     let pk = h.state().shell.new_page.clone().unwrap();
     assert_eq!(pk.rows.get(pk.hi).map(|r| r.id.text()), Some("schematic".into()));
     let panel = pk.rows.iter().find(|r| r.id.text() == "panel").expect("Panel layout");
@@ -116,7 +116,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
         ok(&mut h, &format!(r#"category {{"wire":"{}","value":"{cat}"}}"#, c.hex()));
     }
     ok(&mut h, r#"cableslash {"from":[200,55],"to":[205,70],"tag":"W1"}"#);
-    for (rev, what) in [("A", "First issue"), ("B", "Customer comments"), ("C", "Released for build")] {
+    for (rev, what) in [("1", "First issue"), ("2", "Customer comments"), ("3", "Released for build")] {
         ok(&mut h, &format!(r#"issuerevision {{"rev":"{rev}","description":"{what}","drawn":"CvA","provisional":"issue"}}"#));
     }
     let first = doc(&mut h).page_order()[0];
@@ -129,9 +129,9 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     ok(&mut h, "zoom e");
     h.run_steps(6);
     // The Page tab: the block rows with Edit…, the generated pages and the sheet from the type.
-    assert!(h.query_by_label("ecad.page.block.notes").is_some(), "the Page tab on the cover");
-    assert!(h.query_by_label("ecad.page.front.contents").is_some());
-    assert!(h.query_by_label(ecad_app::inspector::page::NOTES).is_none(), "no inline notes box (owner, fix round)");
+    assert!(h.query_by_id("ecad.page.block.notes").is_some(), "the Page tab on the cover");
+    assert!(h.query_by_id("ecad.page.front.contents").is_some());
+    assert!(h.query_by_id(ecad_app::inspector::page::NOTES).is_none(), "no inline notes box (owner, fix round)");
     // The rail's first button names what the panel shows: a page here.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Page");
     take(&h, &deltas, "054-cover.png");
@@ -144,7 +144,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     // The notes in the shared table editor: a row added, Save is one transaction; Cancel nothing.
     let before = head(&mut h);
     click(&mut h, "ecad.page.edit.notes");
-    assert!(h.query_by_label(ecad_app::shell::table_editor::EDITOR).is_some(), "the editor opens");
+    assert!(h.query_by_id(ecad_app::shell::table_editor::EDITOR).is_some(), "the editor opens");
     // A new window lays itself out over its first frames.
     h.run_steps(4);
     take(&h, &deltas, "054-cover-editor.png");
@@ -182,8 +182,8 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     ok(&mut h, "u");
     // Revisions: read only, with its link.
     click(&mut h, "ecad.page.edit.revisions");
-    assert!(h.query_by_label(ecad_app::shell::table_editor::LINK).is_some());
-    assert!(h.query_by_label(ecad_app::shell::table_editor::SAVE).is_none(), "read only");
+    assert!(h.query_by_id(ecad_app::shell::table_editor::LINK).is_some());
+    assert!(h.query_by_id(ecad_app::shell::table_editor::SAVE).is_none(), "read only");
     click(&mut h, ecad_app::shell::table_editor::CANCEL);
     // Contents on: one transaction, after the last front page; off again: one.
     let before = head(&mut h);
@@ -229,11 +229,11 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 }
 
 fn has(h: &H, name: &str) -> bool {
-    h.query_by_label(name).is_some()
+    crate::common::has_key(h, name)
 }
 
 fn disabled(h: &H, name: &str) -> bool {
-    h.get_by_label(name).accesskit_node().is_disabled()
+    crate::common::get_by_key(h, name).accesskit_node().is_disabled()
 }
 
 fn key(h: &mut H, k: Key) {
@@ -269,7 +269,7 @@ fn the_page_picker_adds_102_right_after_101() {
     for t in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         assert!(has(&h, &format!("ecad.newpage.type.{t}")), "row {t}");
     }
-    let row = h.get_by_label("ecad.newpage.type.schematic");
+    let row = h.get_by_id("ecad.newpage.type.schematic");
     assert!(
         row.accesskit_node().is_selected().unwrap_or(false) || format!("{:?}", row.accesskit_node()).contains("102"),
         "Schematic highlighted, showing 102"
@@ -366,7 +366,7 @@ fn read_only_disables_every_page_settings_control() {
     let mut h = shell();
     run(&mut h, "revision", json!({"description": "first", "drawn": "T"}));
     run(&mut h, "issuerevision", json!({}));
-    run(&mut h, "openrevision", json!({"rev": "A"}));
+    run(&mut h, "openrevision", json!({"rev": "1"}));
     h.state_mut().open_settings(Section::Pages);
     h.run_steps(4);
     for col in ["sheet", "zones", "titleblock"] {

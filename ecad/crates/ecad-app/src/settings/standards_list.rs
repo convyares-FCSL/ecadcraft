@@ -11,7 +11,7 @@
 
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Source};
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 
@@ -94,11 +94,11 @@ impl Default for DefaultsSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(SETTING.0, tr!("settings.standards_list.setting"), Width::Initial(220.0)),
-                Column::read(GROUP.0, tr!("reports.panel.group"), Width::Initial(130.0)).groupable(),
-                Column::read(VALUE.0, tr!("settings.sheets.value"), Width::Remainder),
-                Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(90.0)).groupable(),
-                Column::read(KEY.0, tr!("library.browser.key"), Width::Initial(210.0)),
+                Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)),
+                Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(130.0)).groupable(),
+                Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
+                Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
+                Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
             ],
             keys: Vec::new(),
             rows: Vec::new(),

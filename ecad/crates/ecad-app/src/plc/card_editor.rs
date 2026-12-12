@@ -36,7 +36,7 @@ use ecad_widgets::control::{Decor, Select, TextEntry, ValueBox, read_text};
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
-/// Element names.
+/// The stable id (author id) its fields' ids start with (`ecad.plc.card.editor.tag`).
 pub const PANEL: &str = "ecad.plc.card.editor";
 /// The card's symbols read for the Function and Location hints (a card draws a body and channels).
 const MAX_SYMBOLS: usize = 256;
@@ -245,7 +245,9 @@ fn field(
     let name = format!("{PANEL}.{key}");
     if boxed && st.editing != Some(key) {
         let shown = st.fields.get(key).map(|e| e.0.clone()).unwrap_or_default();
-        let clicked = w::row(ui, label, |ui| ui.add_enabled_ui(writable, |ui| ValueBox::new(&shown, &name).hint(hint).show(ui)).inner).clicked();
+        let clicked =
+            w::row(ui, label, |ui| ui.add_enabled_ui(writable, |ui| ValueBox::new(&shown, label).author_id(&name).hint(hint).show(ui)).inner)
+                .clicked();
         if clicked && writable {
             st.editing = Some(key);
             st.focus = true;
@@ -259,7 +261,14 @@ fn field(
     let r = w::row(ui, label, |ui| {
         ui.add_enabled_ui(writable, |ui| {
             // The card's ID is its key identity value: bold.
-            TextEntry::new(&mut entry.1, &name).id(id).placeholder(placeholder).hint(hint).bold(key == "tag").invalid(invalid.then_some("")).show(ui)
+            TextEntry::new(&mut entry.1, label)
+                .author_id(&name)
+                .id(id)
+                .placeholder(placeholder)
+                .hint(hint)
+                .bold(key == "tag")
+                .invalid(invalid.then_some(""))
+                .show(ui)
         })
         .inner
     });
@@ -315,7 +324,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             let names: Vec<String> = IO_TYPES.iter().map(|t| format!("{} \u{b7} {}", t.code(), overview::type_name(*t))).collect();
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
-            let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.type")).show(ui)).inner;
+            let id = format!("{PANEL}.type");
+            let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("cables.editor.type")).author_id(&id).show(ui)).inner;
             if r.changed()
                 && let Some(to) = IO_TYPES.get(picked)
             {
@@ -323,7 +333,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
                 st.error = None;
             }
         } else {
-            read_text(ui, info.ty.map_or("", |t| overview::type_name(t)), Decor::default(), &format!("{PANEL}.type"));
+            let r = read_text(ui, info.ty.map_or("", |t| overview::type_name(t)), Decor::default(), tr!("cables.editor.type"));
+            ecad_widgets::prim::author_id(&r, &format!("{PANEL}.type"));
         }
     });
     // The confirm step: what the change does to the signals.
@@ -357,7 +368,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         let current = info.rack.as_deref().unwrap_or(crate::text::label(NO_RACK));
         let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
         let mut picked = at;
-        let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.rack")).show(ui)).inner;
+        let id = format!("{PANEL}.rack");
+        let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, tr!("shell.ribbon.node")).author_id(&id).show(ui)).inner;
         if r.changed()
             && picked != at
             && let Some(to) = options.get(picked)

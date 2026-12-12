@@ -28,7 +28,8 @@ left. A wire stops at the circle on the side it comes from, never inside it, whe
 typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
 number pass through as before, and the terminal plan shows the block as one row. Its top and left points are its
 **clamp 1**, its bottom and right points its **clamp 2**. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo.
+click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
+there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the

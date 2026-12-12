@@ -13,9 +13,9 @@ pub struct PointQuery {
     /// The branch: its ID or name (default: the branch shown).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
-    /// A version's name.
+    /// A checkpoint's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub checkpoint: Option<String>,
     /// An issued revision, such as "B".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -54,12 +54,12 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
         None => current(p),
     };
     let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex()).map_err(CmdError::from)?.1.head.seq };
-    if let Some(name) = &q.version {
+    if let Some(name) = &q.checkpoint {
         let n = named_points(p, branch)
             .map_err(CmdError::from)?
             .into_iter()
             .find(|n| !n.is_revision() && n.name.eq_ignore_ascii_case(name.trim()))
-            .ok_or_else(|| CmdError::refused(format!("There is no version \"{}\" on this branch's line.", name.trim())))?;
+            .ok_or_else(|| CmdError::refused(format!("There is no checkpoint \"{}\" on this branch's line.", name.trim())))?;
         return Ok(Point { branch: n.branch, seq: n.seq, title: n.title(), kind: NodeKind::Version });
     }
     if let Some(rev) = &q.revision {
@@ -79,7 +79,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
     if q.now == Some(true) || q.branch.is_some() {
         return Ok(Point { branch, seq: head, title: "Now".into(), kind: NodeKind::Now });
     }
-    Err(CmdError::refused("Name a point: {\"version\": name}, {\"revision\": \"B\"} or {\"seq\": n}."))
+    Err(CmdError::refused("Name a point: {\"checkpoint\": name}, {\"revision\": \"B\"} or {\"seq\": n}."))
 }
 
 /// The document at `pt` (on a copy): the ledger for the branch shown, else read
@@ -251,7 +251,7 @@ pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, ProjectErro
     let bname = rows.iter().find(|(id, _)| *id == pt.branch).map(|(_, b)| b.name.clone()).unwrap_or_else(|| "main".into());
     let first = match pt.kind {
         NodeKind::Revision => format!("{}, issued on {bname}", pt.title),
-        NodeKind::Version => format!("Version on {bname}"),
+        NodeKind::Version => format!("Checkpoint on {bname}"),
         NodeKind::Auto => format!("Automatic snapshot on {bname}"),
         NodeKind::Now => format!("Now on {bname}"),
         NodeKind::Merge => format!("Merge into {bname}"),
@@ -466,9 +466,9 @@ pub struct RestoreParams {
     /// The branch: its ID or name (default: the branch shown); alone, its head.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
-    /// A version's name.
+    /// A checkpoint's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub checkpoint: Option<String>,
     /// An issued revision, such as "B".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -486,11 +486,11 @@ pub struct RestoreParams {
 impl RestoreParams {
     /// A restore of the point `q` names (`preview`: only the question).
     pub fn of(q: PointQuery, preview: bool) -> RestoreParams {
-        RestoreParams { branch: q.branch, version: q.version, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
+        RestoreParams { branch: q.branch, checkpoint: q.checkpoint, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
     }
 
     fn query(&self) -> PointQuery {
-        PointQuery { branch: self.branch.clone(), version: self.version.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
+        PointQuery { branch: self.branch.clone(), checkpoint: self.checkpoint.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
     }
 }
 
@@ -515,7 +515,7 @@ fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -
     let pt = point_at(p, q)?;
     let plan = plan_restore(p, &pt).map_err(CmdError::from)?;
     let quoted = match pt.kind {
-        NodeKind::Version => pt.title.trim_start_matches("Version ").to_string(),
+        NodeKind::Version => pt.title.trim_start_matches("Checkpoint ").to_string(),
         _ => format!("\"{}\"", pt.title),
     };
     if plan.objects == 0 || plan.ops.is_empty() {

@@ -356,7 +356,7 @@ impl Reply for RestoreReply {}
 
 /// What `version` answers: the version made.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
-pub struct VersionReply {
+pub struct CheckpointReply {
     /// Its name.
     pub name: String,
     /// The step it names.
@@ -367,7 +367,7 @@ pub struct VersionReply {
     pub message: String,
 }
 
-impl Reply for VersionReply {}
+impl Reply for CheckpointReply {}
 
 /// A merge choice's word, as a preview offers it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]

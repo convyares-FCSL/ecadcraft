@@ -73,6 +73,11 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit })
 }
 
+/// Whether both faces of `enc` fit `page`'s drawing area at `scale`.
+pub fn fits_at(doc: &Document, page: PageId, enc: &Enclosure, scale: Scale) -> bool {
+    fits_in(area(doc, page), extent(enc, scale))
+}
+
 /// The first scale of the list, from 1:1, at which both faces fit `page`'s drawing area.
 pub fn scale_that_fits(doc: &Document, page: PageId, enc: &Enclosure) -> Option<Scale> {
     let a = area(doc, page);

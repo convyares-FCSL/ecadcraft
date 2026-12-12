@@ -246,13 +246,11 @@ fn folder_start_numbers_are_checked_and_go_with_their_folder() {
 }
 
 #[test]
-fn deletepage_removes_generated_pages_only_and_undo_restores_them() {
+fn deletepage_removes_pages_but_a_layout_page_and_undo_restores_them() {
     let mut h = H::new(5409);
     let first = h.first_page();
     let rev = page(&mut h, json!({"generated": "revisions"}));
     let (title, num) = (h.doc().pages()[&rev].title.clone(), number(&mut h, rev));
-    let e = h.run("deletepage", json!({"page": first.hex()})).unwrap_err();
-    assert!(e.contains(ecad_electrical::pages::page_types::DRAWN_PAGE), "{e}");
     let head = h.head();
     let r = h.run("deletepage", json!({"page": rev.hex()})).unwrap();
     assert!(r["message"].as_str().unwrap_or_default().starts_with("Removed "), "{r}");
@@ -263,6 +261,13 @@ fn deletepage_removes_generated_pages_only_and_undo_restores_them() {
     let d = h.doc();
     assert_eq!((d.pages()[&rev].title.clone(), number(&mut h, rev)), (title, num), "same id, number and title");
     h.check();
+    // A panel layout page goes with its enclosure, never on its own.
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("newpage", json!({"location": "+CP1"})).unwrap();
+    let d = h.doc();
+    let layout = d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).map(|(id, _)| *id).unwrap();
+    let e = h.run("deletepage", json!({"page": layout.hex()})).unwrap_err();
+    assert!(e.contains("goes with its enclosure"), "{e}");
 }
 
 #[test]
@@ -1258,9 +1263,9 @@ fn notes_are_numbered_and_bounded() {
 // --------------------------------------------------------------------- deletepage
 
 /// `deletepage` on a generated page is one RemovePage; `u` restores it with the same
-/// id, number and title; a drawn page is refused with the words, recording nothing.
+/// id, number and title; a drawn page goes too, in one transaction, and `u` brings it back.
 #[test]
-fn deletepage_removes_generated_pages_only() {
+fn deletepage_removes_generated_and_drawn_pages() {
     let (mut h, cover, sch) = with_cover(0x54_1201);
     let revs = new_page(&mut h, json!({"type": "front", "generated": "revisions", "after": cover.hex()}));
     let (n, title) = (number_json(&mut h, revs), h.doc().pages()[&revs].title.clone());
@@ -1272,8 +1277,10 @@ fn deletepage_removes_generated_pages_only() {
     let d = h.doc();
     assert!(d.pages().contains_key(&revs), "same id");
     assert_eq!((number_json(&mut h, revs), d.pages()[&revs].title.clone()), (n, title));
-    let m = refused(&mut h, "deletepage", json!({"page": sch.hex()}));
-    assert!(m.contains("Deleting a drawn page comes later; move its content first."), "{m}");
+    one_tx(&mut h, "deletepage", json!({"page": sch.hex()}));
+    assert!(!h.doc().pages().contains_key(&sch));
+    undo(&mut h);
+    assert!(h.doc().pages().contains_key(&sch), "the drawn page is back");
     refused(&mut h, "deletepage", json!({"page": "0000000000000000000000000000beef"}));
 }
 

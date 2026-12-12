@@ -45,9 +45,13 @@ use crate::records;
 /// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
 ///   and a core has its own `size` and `group` (each left out when none); a terminal strip's `numbering`,
 ///   `numbering_at` (each left out when the default).
-/// - 10: a terminal level's connection points are its clamps, keyed `.n.c` (level n, clamp c, both from 1; a built-in
+/// - 10: a device's datasheet `size` has a `depth` only when it is known (a front view gives width and height); the
+///   project's `rev_scheme` is `{stages: [..]}`, each stage `{kind: numbers, prefix?, width, start}` or `{kind: letters,
+///   prefix?, dash_first?, skip}` (default one stage of numbers from 1); a rev is `{stage, n}` and a revision point's
+///   key is `stage:n`.
+/// - 11: a terminal level's connection points are its clamps, keyed `.n.c` (level n, clamp c, both from 1; a built-in
 ///   level has two); the keys `.n`, `.ni` and `.no` are gone.
-pub const SCHEMA_VERSION: u64 = 10;
+pub const SCHEMA_VERSION: u64 = 11;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

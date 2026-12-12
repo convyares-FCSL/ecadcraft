@@ -24,7 +24,7 @@ const WARNING_PX: f32 = 1.3;
 /// The width of a point's label entry.
 const LABEL_WIDTH: f32 = 120.0;
 
-/// Element names.
+/// Stable ids (author ids); the panel's own is its area's id.
 pub const DETAILS: &str = "library.details";
 pub const NAME: &str = "library.details.name";
 pub const KEY: &str = "library.details.key";
@@ -88,8 +88,8 @@ fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(space::XS);
 }
 
-/// One labelled text field; focused when the Missing list asked for it.
-fn field(ui: &mut egui::Ui, b: &mut Builder, label: &str, name: &'static str, which: usize, hint: &str, read_only: bool) {
+/// One labelled text field, named by its `label` with the stable id `id`; focused when the Missing list asked for it.
+fn field(ui: &mut egui::Ui, b: &mut Builder, label: &str, id: &'static str, which: usize, hint: &str, read_only: bool) {
     ui.label(RichText::new(label).small().color(c32(ecad_widgets::SHELL.text_2)));
     let d = &mut b.draft;
     let text = match which {
@@ -99,8 +99,8 @@ fn field(ui: &mut egui::Ui, b: &mut Builder, label: &str, name: &'static str, wh
         3 => &mut d.description,
         _ => &mut d.rating,
     };
-    let r = ui.add_enabled_ui(!read_only, |ui| TextEntry::new(text, name).placeholder(hint).show(ui)).inner;
-    if b.focus == Some(name) {
+    let r = ui.add_enabled_ui(!read_only, |ui| TextEntry::new(text, label).author_id(id).placeholder(hint).show(ui)).inner;
+    if b.focus == Some(id) {
         r.request_focus();
         b.focus = None;
     }
@@ -128,13 +128,14 @@ fn need(ui: &mut egui::Ui, done: bool, text: &str, pill: &str, item: &str, butto
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(b) = button.filter(|_| !done) {
                 let r = ui.add(ecad_widgets::prim::Button::new(b).small());
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.details.missing.{item}")));
+                ecad_widgets::prim::author_id(&r, &format!("library.details.missing.{item}"));
                 clicked = r.clicked();
             }
             ecad_widgets::prim::pill(ui, pill, if done { ecad_widgets::prim::Tone::Ok } else { ecad_widgets::prim::Tone::Warning });
         });
     });
-    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("library.details.need.{item}")));
+    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    ecad_widgets::prim::author_id(&r.response, &format!("library.details.need.{item}"));
     clicked
 }
 
@@ -152,11 +153,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)).color(c32(s.text)));
     if matches!(b.draft.source, Source::Edit { builtin: true, .. }) {
         egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(RichText::new(crate::text::label(BUILTIN_BANNER)).small())
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, BANNER));
+            let l = ui.label(RichText::new(crate::text::label(BUILTIN_BANNER)).small());
+            ecad_widgets::prim::author_id(&l, BANNER);
         });
     }
-    ui.label(RichText::new(&info.source).small().color(c32(s.text_2))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, SOURCE));
+    let l = ui.label(RichText::new(&info.source).small().color(c32(s.text_2)));
+    ecad_widgets::prim::author_id(&l, SOURCE);
     if let Some(v) = &info.versions {
         ui.label(RichText::new(v).small().color(c32(s.text_3)));
     }
@@ -174,7 +176,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             ecad_widgets::prim::segmented(ui, &mut join, &[tr!("library.details.a_device_of_its_own"), tr!("library.details.part_of_a_device")])
         })
         .inner;
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, JOIN));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("library.details.defaults")));
+    ecad_widgets::prim::author_id(&r, JOIN);
     b.draft.part = join == 1;
     for (label, name, which, hint, key) in [
         (tr!("library.details.tag_prefix"), PREFIX, 2, tr!("library.details.for_example_b"), "prefix"),
@@ -199,15 +202,16 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     let mut delete = None;
     for i in 0..b.draft.shape.points.len() {
         let Some(p) = b.draft.shape.points.get(i).cloned() else { continue };
-        let name = format!("library.details.points.row.{}", p.key);
+        let row_id = format!("library.details.points.row.{}", p.key);
         let r = ui.horizontal(|ui| {
             let chosen = b.selected == Some(Picked::Point(i));
             if ui.selectable_label(chosen, RichText::new(p.key.to_string()).monospace()).clicked() {
                 b.selected = Some(Picked::Point(i));
             }
             let mut label = p.label.as_ref().map(ToString::to_string).unwrap_or_default();
-            let label_name = format!("library.details.points.label.{}", p.key);
-            let e = ui.add_enabled_ui(!fixed, |ui| TextEntry::new(&mut label, &label_name).placeholder("label").width(LABEL_WIDTH).show(ui)).inner;
+            let label_id = format!("library.details.points.label.{}", p.key);
+            let entry = TextEntry::new(&mut label, tr!("text_styles.connection_point_label")).author_id(&label_id).placeholder("label");
+            let e = ui.add_enabled_ui(!fixed, |ui| entry.width(LABEL_WIDTH).show(ui)).inner;
             if e.changed() {
                 b.draft.set_label(i, &label);
             }
@@ -218,7 +222,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 delete = Some(Picked::Point(i));
             }
         });
-        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &name));
+        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, p.key.to_string()));
+        ecad_widgets::prim::author_id(&r.response, &row_id);
     }
 
     section(ui, tr!("library.browser.text_slots"));
@@ -227,7 +232,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     }
     for i in 0..b.draft.shape.slots.len() {
         let Some(sl) = b.draft.shape.slots.get(i).cloned() else { continue };
-        let name = format!("library.details.slots.row.{}", sl.text);
+        let row_id = format!("library.details.slots.row.{}", sl.text);
         let r = ui.horizontal(|ui| {
             let chosen = b.selected == Some(Picked::Slot(i));
             if ui.selectable_label(chosen, draft::slot_label(&sl.text.word())).clicked() {
@@ -248,7 +253,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 delete = Some(Picked::Slot(i));
             }
         });
-        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &name));
+        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, draft::slot_label(&sl.text.word())));
+        ecad_widgets::prim::author_id(&r.response, &row_id);
     }
     if let Some(d) = delete {
         b.draft.delete(d);
@@ -275,6 +281,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                     (tr!("library.details.the_text_text", text = text.to_string()), tr!("library.details.offered_as_the_tag_slot_else").to_string())
                 }
             };
+            let words = what.clone();
             let r = ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new(what).small().color(c32(s.connect)));
@@ -289,7 +296,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                     }
                 });
             });
-            r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, format!("library.details.offers.row.{i}")));
+            r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &words));
+            ecad_widgets::prim::author_id(&r.response, &format!("library.details.offers.row.{i}"));
         }
         match act {
             Some((i, true)) => {
@@ -301,7 +309,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             None => {}
         }
         let r = ui.add(ecad_widgets::prim::Button::new(tr!("library.details.accept_all")).small());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ACCEPT_ALL));
+        ecad_widgets::prim::author_id(&r, ACCEPT_ALL);
         if r.clicked()
             && let Err(e) = b.draft.accept_all()
         {
@@ -361,8 +369,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         go = Some("slot");
     }
     for m in info.missing.iter().filter(|m| m.item == ProblemItem::Other) {
-        ui.label(RichText::new(&m.text).small().color(c32(s.warning)))
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "library.details.missing.other"));
+        let l = ui.label(RichText::new(&m.text).small().color(c32(s.warning)));
+        ecad_widgets::prim::author_id(&l, "library.details.missing.other");
     }
     ui.label(RichText::new(tr!("library.details.optional_point_labels_a_description_slot")).small().color(c32(s.text_3)));
     match go {
@@ -380,11 +388,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     if let Source::Make { page_number, replace, .. } = &mut b.draft.source {
         ui.add_space(space::M);
         let r = ui.checkbox(replace, tr!("library.details.replace_the_drawing_on_page_page", page_number = page_number.to_string()));
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *replace, REPLACE));
+        ecad_widgets::prim::author_id(&r, REPLACE);
     }
     if let Some(e) = &b.refusal {
         ui.add_space(space::S);
-        ui.label(RichText::new(e).small().color(c32(s.error))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, REFUSAL));
+        let l = ui.label(RichText::new(e).small().color(c32(s.error)));
+        ecad_widgets::prim::author_id(&l, REFUSAL);
     }
 
     ui.add_space(space::M);
@@ -392,12 +401,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         ui.label(tr!("library.details.discard_the_draft_of_draft", draft = b.draft.shown_name().to_string()));
         ui.horizontal(|ui| {
             let d = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.discard")).kind(ecad_widgets::prim::Kind::Danger).small());
-            d.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, DISCARD));
+            ecad_widgets::prim::author_id(&d, DISCARD);
             if d.clicked() {
                 acts.push(Act::Close(true));
             }
             let k = ui.add(ecad_widgets::prim::Button::new(tr!("library.details.keep")).kind(ecad_widgets::prim::Kind::Quiet).small());
-            k.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, KEEP));
+            ecad_widgets::prim::author_id(&k, KEEP);
             if k.clicked() {
                 b.ask_discard = false;
             }
@@ -426,7 +435,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             save = save.disabled(w);
         }
         let r = ui.add(save);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE)));
+        ecad_widgets::prim::author_id(&r, SAVE);
         if r.clicked() && why.is_none() {
             if offers && let Err(e) = b.draft.accept_all() {
                 b.refusal = Some(e.to_string());
@@ -440,13 +449,13 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 as_new = as_new.disabled(w);
             }
             let r = ui.add(as_new);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE_AS)));
+            ecad_widgets::prim::author_id(&r, SAVE_AS);
             if r.clicked() && why.is_none() {
                 acts.push(Act::SaveAsNew);
             }
         }
         let c = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).kind(ecad_widgets::prim::Kind::Quiet));
-        c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
+        ecad_widgets::prim::author_id(&c, CANCEL);
         if c.clicked() {
             if b.draft.changed() {
                 b.ask_discard = true;

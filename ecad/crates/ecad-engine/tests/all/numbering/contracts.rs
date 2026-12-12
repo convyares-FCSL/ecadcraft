@@ -682,7 +682,7 @@ fn issue_with_unnumbered_nets_and_the_setting_off_does_not_stop() {
     let mut h = H::new(0x0260_0008);
     h.run("wire", json!({"points": [[0, 0], [60, 0]], "potential": "24V"})).unwrap();
     h.run("wire", json!({"points": [[0, 20], [60, 20]]})).unwrap();
-    for (f, v) in [("rev", "A"), ("description", "First"), ("drawn", "CV")] {
+    for (f, v) in [("rev", "1"), ("description", "First"), ("drawn", "CV")] {
         h.run("revision", json!({f: v})).unwrap();
     }
     assert!(provisional_left(&mut h).is_empty());
@@ -707,17 +707,17 @@ fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_on
     assert!(e.is_err());
     assert_eq!(h.head(), head, "fields missing: refused before Finalise ({e:?})");
     assert_eq!(tag_of(&mut h, k).as_deref(), Some("-K?1"));
-    for (f, v) in [("rev", "A"), ("description", "First"), ("drawn", "CV")] {
+    for (f, v) in [("rev", "1"), ("description", "First"), ("drawn", "CV")] {
         h.run("revision", json!({f: v})).unwrap();
     }
     let head = h.head();
     h.s.execute("issuerevision", &json!({"provisional": "finalise"})).unwrap();
     assert_eq!(h.head(), head + 1, "Finalise and the issue are one transaction");
-    assert_eq!(h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).as_deref(), Some("Issue Rev A"), "one history entry");
+    assert_eq!(h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).as_deref(), Some("Issue Rev 1"), "one history entry");
     let ops = h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
     assert!(
         ops.iter().any(|o| matches!(o, ecad_model::Op::NameVersion { name, at, .. }
-            if *name == ecad_model::PointName::Revision(ecad_model::Rev::Letter(1)) && *at == head)),
+            if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }) && *at == head)),
         "the point names the head before the one transaction: {ops:?}"
     );
     assert!(ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyProject { .. })), "the issue is in it");

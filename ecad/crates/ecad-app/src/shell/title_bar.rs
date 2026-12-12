@@ -232,7 +232,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.set_workspace(Workspace::Publish);
     }
     if settings {
-        t.open_settings(crate::settings::Section::Display);
+        t.open_settings_where_chosen();
     }
     if agent {
         t.set_agent_panel(!panel_open);

@@ -9,7 +9,7 @@
 
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
 use eframe::egui;
@@ -40,7 +40,7 @@ pub struct OnIt {
     pub size: String,
 }
 
-/// The element names.
+/// The table's id salt, and the stable ids (author ids) tests and the control channel find controls by.
 pub const TABLE: &str = "ecad.projectsettings.potentials";
 pub const MERGE: &str = "ecad.projectsettings.potentials.merge";
 /// The line a new potential's name is typed in.
@@ -159,20 +159,20 @@ impl Default for Potentials {
     }
 }
 
-/// The columns, their titles in the language shown now.
+/// The columns, their titles in English (the table shows them in the language shown).
 fn columns() -> Vec<Column> {
     vec![
-        Column::set(NAME.0, tr!("wires.detail.potential"), Width::Initial(110.0)),
-        Column::choice(KIND.0, tr!("settings.text_styles.kind"), Width::Initial(90.0), KINDS),
-        Column::set(SUPPLY.0, tr!("settings.potentials.voltage"), Width::Initial(140.0)),
-        Column::read(WIRE_TYPE.0, tr!("settings.potentials.wire_type"), Width::Initial(130.0)),
-        Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(100.0)),
-        Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)),
-        Column::read(LINE.0, tr!("settings.potentials.line_on_screen"), Width::Initial(120.0)),
-        Column::set(FED_BY.0, tr!("settings.potentials.fed_by"), Width::Initial(140.0)),
-        Column::read(WIRES.0, tr!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
-        Column::set(PREFIX.0, tr!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
-        Column::read(NUMBERED.0, tr!("settings.potentials.numbered"), Width::Remainder),
+        Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
+        Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(90.0), KINDS),
+        Column::set(SUPPLY.0, en!("settings.potentials.voltage"), Width::Initial(140.0)),
+        Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(130.0)),
+        Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
+        Column::read(SIZE.0, en!("cables.list.size"), Width::Initial(90.0)),
+        Column::read(LINE.0, en!("settings.potentials.line_on_screen"), Width::Initial(120.0)),
+        Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(140.0)),
+        Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(70.0)),
+        Column::set(PREFIX.0, en!("devices.renumber_dialog.prefix"), Width::Initial(80.0)),
+        Column::read(NUMBERED.0, en!("settings.potentials.numbered"), Width::Remainder),
     ]
 }
 
@@ -238,13 +238,7 @@ impl Potentials {
     /// lines to run.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Ask> {
         let mut out = Vec::new();
-        // The titles in the language shown now: built again when the language changed.
-        let cols = columns();
         self.table.empty = crate::text::label(EMPTY);
-        if cols.iter().map(|c| c.title).ne(self.source.cols.iter().map(|c| c.title)) {
-            self.source.cols = cols;
-            self.table.update(&self.source, Changed::All);
-        }
         if self.source.writable != writable {
             self.source.writable = writable;
             self.table.update(&self.source, Changed::All);
@@ -275,7 +269,8 @@ impl Potentials {
         if let Some(name) = &mut self.adding {
             let mut done = None;
             ui.horizontal(|ui| {
-                let r = ecad_widgets::control::TextEntry::new(name, NEW_NAME)
+                let r = ecad_widgets::control::TextEntry::new(name, tr!("settings.potentials.new_potential_s_name"))
+                    .author_id(NEW_NAME)
                     .placeholder(tr!("settings.potentials.new_potential_s_name"))
                     .width(160.0)
                     .show(ui);
@@ -313,7 +308,7 @@ impl Potentials {
                 let q = tr!("settings.potentials.to_is_a_potential_already_merge", to = to.clone(), from = from.clone());
                 ecad_widgets::prim::note(ui, &q, ecad_widgets::prim::Tone::Warning);
                 let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.busy.merge")).small());
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, MERGE));
+                ecad_widgets::prim::author_id(&r, MERGE);
                 if r.clicked() {
                     let p = RenamepotentialParams { from: from.clone(), to: to.clone(), merge: Some(true) };
                     if let Ok(l) = ecad_engine::commands::line::<Renamepotential>(&p) {

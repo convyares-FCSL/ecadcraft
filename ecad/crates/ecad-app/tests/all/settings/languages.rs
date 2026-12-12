@@ -91,7 +91,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.run_steps(3);
         let shown = |english: &str| text::scope(language, || text::label(english).to_string());
         let mut seen = vec![("frame", english_left(&mut h, language))];
-        // The groups the schematic page shows (the panel layout page's own groups are not drawn here).
+        // The groups the schematic page shows; the panel layout page's follow below.
         for g in GROUPS.iter().skip(1) {
             let Some(at) = h.query_by_label(&shown(g.label)).map(|n| n.rect().center()) else { continue };
             for _ in 0..2 {
@@ -100,6 +100,27 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
             }
             seen.push((g.label, english_left(&mut h, language)));
         }
+        // A panel layout page: its strip has the panel groups (rail, trunking, cut-out …).
+        let run = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, cmd: &str, params: serde_json::Value| {
+            let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+            h.run_steps(3);
+            v
+        };
+        let coil = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}))["device"].clone();
+        run(&mut h, "setprop", serde_json::json!({"device": coil, "key": "location", "value": "+CP1"}));
+        run(&mut h, "newpage", serde_json::json!({"location": "+CP1"}));
+        assert!(h.state_mut().on_panel_page(), "a panel layout page is shown");
+        let mut panel_groups = 0;
+        for g in GROUPS.iter().skip(1) {
+            let Some(at) = h.query_by_label(&shown(g.label)).map(|n| n.rect().center()) else { continue };
+            panel_groups += 1;
+            for _ in 0..2 {
+                h.hover_at(at);
+                h.run_steps(3);
+            }
+            seen.push((g.label, english_left(&mut h, language)));
+        }
+        assert!(panel_groups > 0, "{language}: the panel layout page's groups are drawn");
         h.hover_at(egui::pos2(900.0, 500.0));
         h.run_steps(2);
         h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
@@ -231,4 +252,26 @@ fn the_ui_kit_does_not_translate_a_german_word_again() {
     assert_eq!(shown, "Last");
     let yes = ecad_app::text::scope("de", || ecad_widgets::i18n::t(&ctx, "yes").to_string());
     assert_ne!(yes, "yes", "the kit's own words still come from the catalog");
+}
+
+/// A table kept between frames (Settings ▸ Standards) follows a change of language: its column headings are read
+/// in the language shown each time they are drawn, not when the table was made.
+#[test]
+fn a_table_shown_before_a_language_change_follows_it() {
+    use eframe::egui::accesskit::Role;
+    let mut h = harness_with(None);
+    h.state_mut().set_cad_chrome(false);
+    h.state_mut().open_settings(Section::Standards);
+    h.run_steps(4);
+    let headings = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
+        h.query_all(egui_kittest::kittest::By::new().role(Role::ColumnHeader)).filter_map(|n| n.accesskit_node().label()).collect()
+    };
+    let english = headings(&h);
+    assert!(!english.is_empty(), "the table has headings");
+    h.state_mut().language_command("ui.language de");
+    h.run_steps(4);
+    let german = headings(&h);
+    let want: Vec<String> = english.iter().map(|t| ecad_app::text::scope("de", || ecad_app::text::label(t).to_string())).collect();
+    assert_eq!(german, want, "the headings in German, from {english:?}");
+    assert_ne!(german, english, "some heading is translated");
 }
