@@ -1,6 +1,7 @@
 //! The right panel on a panel layout page: the Enclosure section with nothing selected, a rail's and a trunking
 //! run's sections when one is selected, each edit one transaction; and a device's Datasheet values fold.
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
 use ecad_app::inspector::panel_page::{self, RAIL, TRUNKING};
 use ecad_app::inspector::section_name;
@@ -36,10 +37,10 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 
 /// Type into the field named `label` (replacing its text) and press Enter.
 fn type_into(h: &mut H, label: &str, text: &str) {
-    h.get_by_label(label).focus();
+    crate::common::get_by_key(h, label).focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
@@ -102,7 +103,7 @@ fn a_selected_rail_and_trunking_run_show_their_sections() {
     let (mut h, _) = panel_page();
     let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}))["item"].as_str().unwrap().to_string();
     select_item(&mut h, &rail);
-    assert!(h.query_by_label(&section_name(RAIL)).is_some(), "the Rail section");
+    assert!(h.query_by_id(&section_name(RAIL)).is_some(), "the Rail section");
     let before = head(&mut h);
     type_into(&mut h, "ecad.panel.rail.length", "400");
     assert_eq!(head(&mut h), before + 1, "one transaction");
@@ -112,9 +113,9 @@ fn a_selected_rail_and_trunking_run_show_their_sections() {
 
     let run_id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
     select_item(&mut h, &run_id);
-    assert!(h.query_by_label(&section_name(TRUNKING)).is_some(), "the Trunking section");
-    assert!(h.query_by_label(panel_page::FILL).is_some(), "its fill");
-    h.get_by_label("ecad.panel.trunking.type.closed").click();
+    assert!(h.query_by_id(&section_name(TRUNKING)).is_some(), "the Trunking section");
+    assert!(h.query_by_id(panel_page::FILL).is_some(), "its fill");
+    h.get_by_id("ecad.panel.trunking.type.closed").click();
     h.run_steps(4);
     let d = doc(&mut h);
     let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&run_id).unwrap()];
@@ -194,7 +195,7 @@ fn a_trunking_size_is_picked_from_the_standards_sizes() {
     assert!(sizes.len() > 1, "{sizes:?}");
     let (w, d) = sizes[1];
     let before = head(&mut h);
-    h.get_by_label("ecad.panel.trunking.size").click();
+    h.get_by_id("ecad.panel.trunking.size").click();
     h.run_steps(3);
     h.get_by_label(&format!("{w} \u{d7} {d}")).click();
     h.run_steps(4);
@@ -248,8 +249,8 @@ fn the_enclosure_has_one_form_whichever_card_is_open() {
         h.state_mut().open_inspector(tab);
         h.run_steps(4);
         assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");
-        assert!(h.query_by_label("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
-        assert!(h.query_by_label("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
+        assert!(h.query_by_id("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
+        assert!(h.query_by_id("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
     }
 }
 

@@ -27,7 +27,7 @@ use serde_json::json;
 
 use crate::shell::app::App;
 
-/// The confirmation's element names.
+/// The confirmation's stable ids (author ids).
 pub const CONFIRM: &str = "agent.undo.confirm";
 pub const ALL: &str = "agent.undo.all";
 pub const AFTER: &str = "agent.undo.after";
@@ -220,23 +220,23 @@ impl App {
         egui::Modal::new(egui::Id::unique(CONFIRM)).show(ctx, |ui| {
             ui.set_width(480.0);
             let t = ui.label(egui::RichText::new(crate::text::label(TITLE)).strong());
-            t.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONFIRM));
+            ecad_widgets::prim::author_id(&t, CONFIRM);
             ui.label(c.text());
             ui.horizontal(|ui| {
                 let all = ui.button(tr!("agent.undo_session.undo_all_count", count = c.plan.steps.len().to_string()));
-                all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ALL));
+                ecad_widgets::prim::author_id(&all, ALL);
                 if all.clicked() {
                     choice = Some(Some(c.plan.steps.len()));
                 }
                 if c.plan.after > 0 {
                     let after = ui.button(tr!("agent.undo_session.undo_the_agent_s_steps_after", after = c.plan.after.to_string()));
-                    after.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, AFTER));
+                    ecad_widgets::prim::author_id(&after, AFTER);
                     if after.clicked() {
                         choice = Some(Some(c.plan.after));
                     }
                 }
                 let cancel = ui.button(tr!("agent.undo_session.cancel"));
-                cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
+                ecad_widgets::prim::author_id(&cancel, CANCEL);
                 if cancel.clicked() || crate::shell::keys::escape_pressed(ui.ctx()) {
                     choice = Some(None);
                 }

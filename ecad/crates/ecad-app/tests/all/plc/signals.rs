@@ -3,6 +3,7 @@
 //! editor in the right panel, and the footer's overview page. Screenshots when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
+use crate::common::ById;
 use ecad_app::plc::list::{self, IoView};
 use ecad_app::shell::app::App;
 use ecad_app::shell::{ListsView, Workspace};
@@ -129,7 +130,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert!(view(&h).book_page.is_some(), "the overview page is in the book");
 
     // B: -A03 selected: the slot named in the Channels head, the columns, every channel listed.
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     let v = view(&h);
     assert_eq!(v.source.only(), Some(a03));
@@ -148,7 +149,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert!(list::edit_line(r2, list::SAFE, "On").is_some_and(|l| l.contains(r#""safe":"On""#)));
     let r9 = v.source.row((a03, 9)).unwrap();
     assert_eq!(list::edit_line(r9, list::TAG, ecad_electrical::plc::iolist::FREE), None, "the placeholder is not a tag");
-    assert!(h.query_by_label("ecad.plc.card.editor.tag").is_some(), "the right panel edits the card");
+    assert!(h.query_by_id("ecad.plc.card.editor.tag").is_some(), "the right panel edits the card");
 
     // G: Import an I/O list fills tags and descriptions, one transaction.
     let before = head_of(&mut h);
@@ -168,7 +169,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
 
 /// Pick `option` in the slot's Type list.
 fn pick_type(h: &mut H, option: &str) {
-    h.get_by_label("ecad.plc.card.editor.type").click();
+    h.get_by_id("ecad.plc.card.editor.type").click();
     h.run_steps(4);
     h.get_by_label(option).click();
     h.run_steps(4);
@@ -184,7 +185,7 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     let mut h = harness(deltas.clone());
     p56(&mut h);
     show_plc(&mut h);
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     // The import then visibly brings channel 2's tag back.
     ok(&mut h, r#"plcchannel {"card":"-A03","channel":2,"tag":null}"#);
@@ -232,14 +233,14 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let mut h = harness(deltas.clone());
     p56(&mut h);
     show_plc(&mut h);
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     let a03 = tagged(&mut h, "-A03");
     // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
     for label in ["tag", "description", "type", "rack", "slot", "start"] {
-        assert!(h.query_by_label(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
+        assert!(h.query_by_id(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
-    assert!(h.query_by_label("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");
+    assert!(h.query_by_id("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");
     // The card's Parts: the main part (what the card is, maker and part number, `main part`),
     // then the front connector, each with its quantity; Function and Location with their source.
     let info = ecad_app::plc::card_editor::info(h.state_mut(), 2).unwrap();
@@ -310,7 +311,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     let mut h = harness(deltas);
     p56(&mut h);
     show_plc(&mut h);
-    h.get_by_label("ecad.plc.tile.2").click();
+    h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     let dir = std::env::temp_dir().join(format!("ecad-056-x-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

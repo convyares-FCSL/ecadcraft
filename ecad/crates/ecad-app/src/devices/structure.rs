@@ -121,23 +121,23 @@ impl Default for StructureView {
             lists: [
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 160.0),
-                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(70.0)),
-                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(60.0)),
-                        read(ENCLOSURE, ecad_text_macros::tr!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
-                        read(LAYOUT, ecad_text_macros::tr!("devices.structure.layout_page"), Width::Initial(90.0)),
-                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 160.0),
+                        read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(70.0)),
+                        read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(60.0)),
+                        read(ENCLOSURE, ecad_text_macros::en!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
+                        read(LAYOUT, ecad_text_macros::en!("devices.structure.layout_page"), Width::Initial(90.0)),
+                        read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 220.0),
-                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(80.0)),
-                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(70.0)),
-                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 220.0),
+                        read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(80.0)),
+                        read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(70.0)),
+                        read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
@@ -379,7 +379,8 @@ impl App {
                             }
                         };
                         ui.horizontal(|ui| {
-                            let r = ecad_widgets::control::TextEntry::new(buf, "ecad.structure.entry")
+                            let r = ecad_widgets::control::TextEntry::new(buf, &words)
+                                .author_id("ecad.structure.entry")
                                 .placeholder(ecad_electrical::locations::designations::example(a))
                                 .width(140.0)
                                 .show(ui);
@@ -468,8 +469,8 @@ impl App {
             title: ecad_text_macros::tr!("cables.editor.identity"),
             hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
             props: vec![
-                set(ecad_text_macros::tr!("settings.designations.code"), r.code.clone(), "").bold(),
-                set(ecad_text_macros::tr!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
+                set(ecad_text_macros::en!("settings.designations.code"), r.code.clone(), "").bold(),
+                set(ecad_text_macros::en!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
             ],
             ..Section::default()
         }];
@@ -480,7 +481,7 @@ impl App {
                 hint: housing.map_or_else(|| ecad_text_macros::tr!("properties.none").to_string(), |h| h.size.clone()),
                 props: match housing {
                     Some(h) => vec![
-                        read(ecad_text_macros::tr!("cables.list.size"), format!("{} mm", h.size)),
+                        read(ecad_text_macros::en!("cables.list.size"), format!("{} mm", h.size)),
                         read(
                             ecad_text_macros::tr!("devices.structure.layout_page"),
                             h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone()),
@@ -508,8 +509,8 @@ impl App {
             hint: devices.clone(),
             lines: tags.into_iter().map(|t| (t, String::new())).collect(),
             props: vec![
-                read(ecad_text_macros::tr!("developer.debugger.pages"), r.pages.to_string()),
-                read(ecad_text_macros::tr!("devices.structure.location_boxes"), r.boxes.to_string()),
+                read(ecad_text_macros::en!("developer.debugger.pages"), r.pages.to_string()),
+                read(ecad_text_macros::en!("devices.structure.location_boxes"), r.boxes.to_string()),
             ],
             ..Section::default()
         });

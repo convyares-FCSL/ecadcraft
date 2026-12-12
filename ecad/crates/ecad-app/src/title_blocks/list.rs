@@ -18,7 +18,7 @@ const THUMB_LINE_PX: f32 = 0.6;
 /// A row's chip.
 const CHIP_H: f32 = 18.0;
 
-/// Element names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub const NEW: &str = "library.tb.list.new";
 pub const IMPORT: &str = "library.tb.list.import";
 pub(crate) const IMPORT_PATH: &str = "library.tb.list.import.path";
@@ -79,7 +79,7 @@ pub const PALETTE: [PaletteRow; 15] = [
 ];
 
 impl PaletteRow {
-    /// Its element name: `library.tb.palette.project_drawing_number`.
+    /// Its stable id (its author id): `library.tb.palette.project_drawing_number`.
     pub fn name(&self) -> String {
         let key = match self.drops {
             Drops::Fields(f) => f.first().map_or("", |x| x.0).replace(':', "_"),
@@ -160,7 +160,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 for r in ed.rows.clone() {
                     let on = ed.open.as_deref() == Some(r.id.as_str());
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("library.tb.list.row.{}", r.id)));
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &r.name));
+                    ecad_widgets::prim::author_id(&resp, &format!("library.tb.list.row.{}", r.id));
                     if on {
                         ui.painter().rect_filled(rect, 4.0, c32(s.accent_soft));
                     } else if resp.hovered() {
@@ -180,7 +181,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                     resp.context_menu(|ui| row_menu(ui, &r, writable, &mut acts));
                 }
             });
-            list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, crate::title_blocks::LIST));
+            list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, tr!("library.browser.title_blocks")));
+            ecad_widgets::prim::author_id(&list.response, crate::title_blocks::LIST);
             ui.add_space(space::S);
             if ed.new_menu {
                 egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
@@ -213,7 +215,10 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 let mut cancel = false;
                 egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
                     ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
-                    ecad_widgets::control::TextEntry::new(&mut ask.path, IMPORT_PATH).placeholder("C:\\drawings\\block.dxf").show(ui);
+                    ecad_widgets::control::TextEntry::new(&mut ask.path, tr!("title_blocks.list.import_a_title_block_from_a"))
+                        .author_id(IMPORT_PATH)
+                        .placeholder("C:\\drawings\\block.dxf")
+                        .show(ui);
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(tr!("inspector.page.sheet")).small());
                         for size in ["A3", "A2", "A1", "A0"] {
@@ -227,7 +232,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                     }
                     ui.horizontal(|ui| {
                         let b = ui.add(ecad_widgets::prim::Button::new(tr!("plc.list.import")).small().kind(ecad_widgets::prim::Kind::Primary));
-                        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, IMPORT_GO));
+                        ecad_widgets::prim::author_id(&b, IMPORT_GO);
                         go = b.clicked();
                         cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
                     });
@@ -251,7 +256,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
             let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
             for (i, row) in PALETTE.iter().enumerate() {
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_TABLE), Sense::click_and_drag());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, row.name()));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, crate::text::label(row.label)));
+                ecad_widgets::prim::author_id(&resp, &row.name());
                 if resp.hovered() && !read_only {
                     ui.painter().rect_filled(rect, 4.0, c32(s.hover));
                 }
@@ -280,7 +286,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 let mut ok = false;
                 let mut cancel = false;
                 ui.horizontal(|ui| {
-                    let f = ecad_widgets::control::TextEntry::new(key, "library.tb.palette.project_field.key")
+                    let f = ecad_widgets::control::TextEntry::new(key, tr!("title_blocks.inspector.project_field"))
+                        .author_id("library.tb.palette.project_field.key")
                         .placeholder("job_no")
                         .width(140.0)
                         .show(ui);

@@ -28,7 +28,7 @@ use crate::shell::bar;
 /// A page type's thumbnail.
 const THUMB: egui::Vec2 = egui::vec2(24.0, 16.0);
 
-/// Accessible names.
+/// The picker's stable id (its author id); its accessible name is "New page".
 pub const PICKER: &str = "ecad.newpage.picker";
 /// The list's width and row height.
 pub(crate) const WIDTH: f32 = 220.0;
@@ -58,7 +58,7 @@ pub struct KindRow {
 }
 
 impl KindRow {
-    /// Its accessible name: `ecad.newpage.kind.cover`, `ecad.newpage.kind.terminal_blocks-graphic`,
+    /// Its stable id (its author id; its accessible name is its label): `ecad.newpage.kind.cover`, `ecad.newpage.kind.terminal_blocks-graphic`,
     /// `ecad.newpage.location.+CP1`, `ecad.newpage.location.new`.
     pub fn name(&self) -> String {
         match (&self.kind, self.style) {
@@ -356,8 +356,9 @@ impl App {
                 egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
                 egui::StrokeKind::Inside,
             );
-            ui.interact(list, egui::Id::unique((PICKER, "ground")), Sense::hover())
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Menu, true, PICKER));
+            let ground = ui.interact(list, egui::Id::unique((PICKER, "ground")), Sense::hover());
+            ground.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Menu, true, tr!("commands.actions.new_page")));
+            ecad_widgets::prim::author_id(&ground, PICKER);
             for (i, row) in pk.rows.iter().enumerate() {
                 let r = Rect::from_min_size(
                     pos2(list.left() + space::XS, list.top() + space::XS + ROW_H * i as f32),
@@ -365,9 +366,8 @@ impl App {
                 );
                 let resp =
                     ui.interact(r, egui::Id::unique(("ecad.newpage.type", row.id.text())), if row.enabled { Sense::click() } else { Sense::hover() });
-                resp.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::MenuItem, row.enabled, i == pk.hi, format!("ecad.newpage.type.{}", row.id.text()))
-                });
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, row.enabled, i == pk.hi, crate::text::label(&row.name)));
+                ecad_widgets::prim::author_id(&resp, &format!("ecad.newpage.type.{}", row.id.text()));
                 if (i == pk.hi || resp.hovered()) && row.enabled {
                     p.rect_filled(r, 4.0, ecad_widgets::color(if i == pk.hi { s.accent_soft } else { s.hover }));
                 }
@@ -425,7 +425,8 @@ impl App {
                         vec2(WIDTH - 2.0 * space::XS, ROW_H),
                     );
                     let resp = ui.interact(r, egui::Id::unique(("ecad.newpage.kind", kr.name())), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, j == si, kr.name()));
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, j == si, &kr.label));
+                    ecad_widgets::prim::author_id(&resp, &kr.name());
                     if j == si || resp.hovered() {
                         p.rect_filled(r, 4.0, ecad_widgets::color(if j == si { s.accent_soft } else { s.hover }));
                     }

@@ -45,7 +45,7 @@ pub use draft::{Draft, Drafts, State};
 
 use crate::shell::app::App;
 
-/// Element names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const LIST: &str = "library.tb.list";
 pub const CANVAS: &str = "library.tb.canvas";
 /// The Logo prompt's Cancel.

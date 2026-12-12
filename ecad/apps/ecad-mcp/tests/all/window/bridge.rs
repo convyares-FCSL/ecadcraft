@@ -772,9 +772,9 @@ impl Live {
     fn click(&mut self, name: &str) {
         // Scrolled into view, past egui's double-click window (simulated time), so each click is
         // a single click.
-        self.h.get_by_label(name).scroll_to_me();
+        self.h.query_by_label(name).unwrap_or_else(|| self.h.get(crate::common::by_id(name))).scroll_to_me();
         self.h.run_steps(30);
-        self.h.get_by_label(name).click();
+        self.h.query_by_label(name).unwrap_or_else(|| self.h.get(crate::common::by_id(name))).click();
         self.h.run_steps(3);
     }
 }
@@ -1608,7 +1608,7 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
     let before = live.log();
     // Cancel: nothing happens.
     live.undo_session();
-    assert!(live.h.query_by_label("agent.undo.confirm").is_some(), "the confirmation is shown");
+    assert!(live.h.query(crate::common::by_id(ecad_app::agent::undo_session::CONFIRM)).is_some(), "the confirmation is shown");
     let all_text = live.h.state().agent.undo_confirm.as_ref().map(|c| c.text()).unwrap_or_default();
     assert!(all_text.contains(&format!("#{}", mine.seq)), "the person's step is named: {all_text}");
     live.click("agent.undo.cancel");

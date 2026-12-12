@@ -19,8 +19,9 @@ const MARK_COLUMN: f32 = 26.0;
 /// The height of the pill at a row's right.
 const PILL_H: f32 = 20.0;
 
-/// Accessible names.
+/// The stable id (author id) of the list of what a click changes.
 pub const CHANGES: &str = "ecad.inspector.placing.changes";
+/// What a device not placed yet shows.
 pub(crate) const NOT_PLACED: &str = "not placed yet";
 
 /// What the inspector knows about the device being placed.
@@ -153,24 +154,28 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
         });
     }
     w::section(ui, &mut folded, full, "placing-changes", tr!("inspector.placing_view.what_this_click_changes"), "", false, |ui| {
-        ui.scope(|ui| {
-            for (mark, words) in p.changes() {
-                change_line(ui, mark, &words);
-            }
-        })
-        .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CHANGES));
+        let group = ui
+            .scope(|ui| {
+                for (mark, words) in p.changes() {
+                    change_line(ui, mark, &words);
+                }
+            })
+            .response;
+        group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("inspector.placing_view.what_this_click_changes")));
+        ecad_widgets::prim::author_id(&group, CHANGES);
     });
     cx.insp.folded = folded;
 }
 
-/// A value read from the tool or the page, in a box with where it comes from at the right.
-fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, name: &str) {
+/// A value read from the tool or the page, in a box with where it comes from at the right; named by its row's
+/// `label`, with the stable id `id`.
+fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, id: &str) {
     w::row(ui, label, |ui| {
         let width = ui.available_width();
         let rect = w::field_box(ui, width);
-        let r = ui.interact(rect, egui::Id::unique(name), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+        let r = ui.interact(rect, egui::Id::unique(id), Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
+        ecad_widgets::prim::author_id(&r, id);
         let p = ui.painter();
         p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, value, w::font(ui, ui_type::BODY), w::text_2());
         if !hint.is_empty() {

@@ -21,7 +21,7 @@ use eframe::egui::{self, Rect};
 
 use crate::shell::app::App;
 
-/// The list (element name).
+/// The list's stable id (its author id); its accessible name is its heading.
 pub(crate) const LIST: &str = "ecad.prompt.location_conflicts";
 /// The buttons.
 pub(crate) const MOVE_ALL: &str = "Move all";
@@ -103,58 +103,63 @@ impl App {
                     .shadow(ecad_widgets::style::shadow())
                     .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
                     .show(ui, |ui| {
-                        ui.scope(|ui| {
-                            prim::pill(ui, tr!("cables.editor.location"), Tone::Neutral);
-                            prim::read_value(ui, &head);
-                            for (c, tag, aspect, from, to, half) in rows.iter().take(MAX_ROWS) {
-                                let row = ui.horizontal(|ui| {
-                                    // Read values: the tag, its stored value (flagged) and the proposal.
-                                    let _ = prim::read_value(ui, tag);
-                                    let _ = prim::pill(ui, from, Tone::Warning);
-                                    let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
-                                    let r = ui.add(prim::Button::new(tr!("commands.actions.move")).small()).on_hover_text(tr!(
-                                        "shell.conflicts.set_tag_s_aspect_to_to",
-                                        tag = tag.to_string(),
-                                        aspect = aspect.word().to_string(),
-                                        to = to.to_string()
-                                    ));
-                                    if r.clicked() {
-                                        ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
-                                    }
-                                    // A connector half just placed: give that half its own location.
-                                    if *half {
-                                        let r = ui.add(prim::Button::new(crate::text::label(HALF)).small()).on_hover_text(tr!(
-                                            "shell.conflicts.set_only_this_half_of_tag",
+                        let list = ui
+                            .scope(|ui| {
+                                prim::pill(ui, tr!("cables.editor.location"), Tone::Neutral);
+                                prim::read_value(ui, &head);
+                                for (c, tag, aspect, from, to, half) in rows.iter().take(MAX_ROWS) {
+                                    let row = ui.horizontal(|ui| {
+                                        // Read values: the tag, its stored value (flagged) and the proposal.
+                                        let _ = prim::read_value(ui, tag);
+                                        let _ = prim::pill(ui, from, Tone::Warning);
+                                        let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
+                                        let r = ui.add(prim::Button::new(tr!("commands.actions.move")).small()).on_hover_text(tr!(
+                                            "shell.conflicts.set_tag_s_aspect_to_to",
                                             tag = tag.to_string(),
+                                            aspect = aspect.word().to_string(),
                                             to = to.to_string()
                                         ));
                                         if r.clicked() {
-                                            ask = answer(AnswerWord::Half, Some(*c), None);
+                                            ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
                                         }
+                                        // A connector half just placed: give that half its own location.
+                                        if *half {
+                                            let r = ui.add(prim::Button::new(crate::text::label(HALF)).small()).on_hover_text(tr!(
+                                                "shell.conflicts.set_only_this_half_of_tag",
+                                                tag = tag.to_string(),
+                                                to = to.to_string()
+                                            ));
+                                            if r.clicked() {
+                                                ask = answer(AnswerWord::Half, Some(*c), None);
+                                            }
+                                        }
+                                    });
+                                    // Choose: the row under the pointer rings its device in the
+                                    // warning colour (it will be left unless moved).
+                                    if row.response.hovered() || row.response.contains_pointer() {
+                                        chosen = Some(*c);
                                     }
+                                }
+                                if rows.len() > MAX_ROWS {
+                                    prim::read_value(
+                                        ui,
+                                        &tr!("shell.conflicts.rows_more_move_to_set_them", rows = (rows.len() - MAX_ROWS).to_string()),
+                                    );
+                                }
+                                ui.horizontal(|ui| {
+                                    if ui.add(prim::Button::new(crate::text::label(MOVE_ALL)).small()).clicked() {
+                                        ask = answer(AnswerWord::Move, None, None);
+                                    }
+                                    if ui.add(prim::Button::new(crate::text::label(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
+                                        ask = answer(AnswerWord::Leave, None, None);
+                                    }
+                                    prim::keycap(ui, tr!("commands.actions.esc"));
+                                    prim::read_value(ui, tr!("shell.conflicts.leave_default"));
                                 });
-                                // Choose: the row under the pointer rings its device in the
-                                // warning colour (it will be left unless moved).
-                                if row.response.hovered() || row.response.contains_pointer() {
-                                    chosen = Some(*c);
-                                }
-                            }
-                            if rows.len() > MAX_ROWS {
-                                prim::read_value(ui, &tr!("shell.conflicts.rows_more_move_to_set_them", rows = (rows.len() - MAX_ROWS).to_string()));
-                            }
-                            ui.horizontal(|ui| {
-                                if ui.add(prim::Button::new(crate::text::label(MOVE_ALL)).small()).clicked() {
-                                    ask = answer(AnswerWord::Move, None, None);
-                                }
-                                if ui.add(prim::Button::new(crate::text::label(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
-                                    ask = answer(AnswerWord::Leave, None, None);
-                                }
-                                prim::keycap(ui, tr!("commands.actions.esc"));
-                                prim::read_value(ui, tr!("shell.conflicts.leave_default"));
-                            });
-                        })
-                        .response
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, LIST));
+                            })
+                            .response;
+                        list.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, &head));
+                        prim::author_id(&list, LIST);
                     });
             });
         // The rings: every listed device's symbols on the shown page in the attach colour

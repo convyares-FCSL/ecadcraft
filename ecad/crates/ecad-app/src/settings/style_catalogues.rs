@@ -14,7 +14,7 @@
 //! selected row once per change count, never per frame.
 
 use crate::AppError;
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{Select, TextEntry};
 use std::collections::BTreeMap;
 
@@ -35,7 +35,7 @@ use crate::settings::standards_list::{source_tone, source_word};
 const FIELD_WIDTH: f32 = 110.0;
 const NAME_WIDTH: f32 = 160.0;
 
-/// Accessible names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const DETAIL: &str = "ecad.standards.style";
 pub const CONSEQUENCE: &str = "ecad.standards.style.consequence";
 pub const APPLY: &str = "ecad.standards.style.apply";
@@ -109,14 +109,14 @@ impl CatalogueSource {
     /// An empty source of `catalogue`.
     pub fn new(catalogue: &'static Catalogue) -> Self {
         let mut cols = vec![
-            Column::read(NAME.0, tr!("history.panel.name"), Width::Initial(170.0)),
-            Column::read(LAYER.0, tr!("library.browser.source"), Width::Initial(110.0)).groupable(),
+            Column::read(NAME.0, en!("history.panel.name"), Width::Initial(170.0)),
+            Column::read(LAYER.0, en!("library.browser.source"), Width::Initial(110.0)).groupable(),
         ];
         for (i, f) in catalogue.fields.iter().enumerate() {
             let id = FIRST_FIELD.saturating_add(u16::try_from(i).unwrap_or(u16::MAX - FIRST_FIELD));
             cols.push(Column::read(id, f.label, Width::Initial(95.0)));
         }
-        cols.push(Column::read(Self::used_col(catalogue).0, tr!("settings.style_catalogues.used_by"), Width::Remainder));
+        cols.push(Column::read(Self::used_col(catalogue).0, en!("settings.style_catalogues.used_by"), Width::Remainder));
         Self { catalogue, cols, keys: Vec::new(), rows: Vec::new(), used: None }
     }
 
@@ -348,7 +348,8 @@ pub(crate) fn show_detail(
         && !st.edit.trim().is_empty()
     {
         let line = consequence(cat, d, field, &f.current, st.edit.trim());
-        ui.label(RichText::new(line).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONSEQUENCE));
+        let r = ui.label(RichText::new(line).small());
+        ecad_widgets::prim::author_id(&r, CONSEQUENCE);
     }
     ui.label(RichText::new(&d.name).strong()).on_hover_text(d.id.text());
     ui.label(RichText::new(format!("{} · {}", cat.one, d.layer.badge())).small());
@@ -359,7 +360,8 @@ pub(crate) fn show_detail(
             for (on, word) in [(false, tr!("inspector.checks_tab.project")), (true, tr!("library.browser.standard"))] {
                 let name = format!("{DETAIL}.level.{}", word.to_lowercase());
                 let r = ui.selectable_label(st.at_standard == on, word);
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, writable, st.at_standard == on, &name));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, writable, st.at_standard == on, word));
+                ecad_widgets::prim::author_id(&r, &name);
                 if r.clicked() {
                     st.at_standard = on;
                 }
@@ -382,7 +384,9 @@ pub(crate) fn show_detail(
             let name = format!("{DETAIL}.field.{}", f.key);
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
-            let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut text, &name).width(FIELD_WIDTH).show(ui)).inner;
+            let r = ui
+                .add_enabled_ui(writable, |ui| TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui))
+                .inner;
             if r.changed() {
                 st.field = Some(f.key);
                 st.edit = text;
@@ -390,7 +394,7 @@ pub(crate) fn show_detail(
             let at_level = if level == StyleLayer::Standard { &f.standard } else { &f.project };
             ui.horizontal(|ui| {
                 let apply = editing && st.edit.trim() != f.current;
-                if ui.add_enabled(writable && apply, egui::Button::new(tr!("settings.standards.apply")).small()).widget_info_named(APPLY).clicked() {
+                if ui.add_enabled(writable && apply, egui::Button::new(tr!("settings.standards.apply")).small()).with_author_id(APPLY).clicked() {
                     let value = FieldParam::of_text(st.edit.trim());
                     let fields = BTreeMap::from([(f.key.to_string(), Some(value))]);
                     out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
@@ -399,7 +403,7 @@ pub(crate) fn show_detail(
                 if at_level.is_some() {
                     let reset = format!("{DETAIL}.reset.{}.{}", level.word(), f.key);
                     let r = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset")).small());
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, &reset));
+                    ecad_widgets::prim::author_id(&r, &reset);
                     if r.clicked() {
                         let fields = BTreeMap::from([(f.key.to_string(), None)]);
                         out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
@@ -420,15 +424,14 @@ pub(crate) fn show_detail(
     );
     // New style from this, Rename, Delete…, Promote.
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.new_style_from_this")).small()).widget_info_named(NEW).clicked()
-        {
+        if ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.new_style_from_this")).small()).with_author_id(NEW).clicked() {
             st.name = Some((true, tr!("settings.style_catalogues.name_copy", name = d.name.to_string())));
         }
         let own = !d.id.is_builtin();
-        if own && ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename")).small()).widget_info_named(RENAME).clicked() {
+        if own && ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename")).small()).with_author_id(RENAME).clicked() {
             st.name = Some((false, d.name.clone()));
         }
-        if own && ui.add_enabled(writable, egui::Button::new(tr!("settings.pages.delete")).small()).widget_info_named(DELETE).clicked() {
+        if own && ui.add_enabled(writable, egui::Button::new(tr!("settings.pages.delete")).small()).with_author_id(DELETE).clicked() {
             st.replace = Some(others.first().map(|o| o.0.clone()).unwrap_or_default());
         }
         if own
@@ -436,7 +439,7 @@ pub(crate) fn show_detail(
             && d.layer == Layer::Project
             && ui
                 .add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard")).small())
-                .widget_info_named(PROMOTE)
+                .with_author_id(PROMOTE)
                 .clicked()
         {
             out.push(run::<Promote>(&PromoteParams { key: None, catalogue: Some(cat.catalogue), id: Some(d.id.text()), name: None }));
@@ -447,8 +450,8 @@ pub(crate) fn show_detail(
         let mut go = false;
         let mut cancel = false;
         ui.horizontal(|ui| {
-            let name = format!("{DETAIL}.name");
-            let r = TextEntry::new(text, &name).width(NAME_WIDTH).show(ui);
+            let id = format!("{DETAIL}.name");
+            let r = TextEntry::new(text, tr!("history.panel.name")).author_id(&id).width(NAME_WIDTH).show(ui);
             go = ui.small_button(if is_new { tr!("plc.card_editor.add") } else { tr!("commands.actions.rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
@@ -480,7 +483,12 @@ pub(crate) fn show_detail(
         ui.horizontal(|ui| {
             let names: Vec<&str> = others.iter().map(|o| o.1.as_str()).collect();
             let mut at = others.iter().position(|o| o.0 == *pick).unwrap_or(usize::MAX);
-            if Select::new(&mut at, &names, REPLACE_WITH).placeholder(pick.as_str()).width(NAME_WIDTH).show(ui).changed()
+            if Select::new(&mut at, &names, tr!("settings.style_catalogues.replace_with"))
+                .author_id(REPLACE_WITH)
+                .placeholder(pick.as_str())
+                .width(NAME_WIDTH)
+                .show(ui)
+                .changed()
                 && let Some((oid, _)) = others.get(at)
             {
                 *pick = oid.clone();
@@ -512,14 +520,14 @@ pub fn word(s: Source) -> &'static str {
     source_word(s)
 }
 
-/// `widget_info` with a label, chained.
-trait Named {
-    fn widget_info_named(self, name: &str) -> Self;
+/// A button's stable id (its author id), chained; the button is named by its own words.
+trait AuthorId {
+    fn with_author_id(self, id: &str) -> Self;
 }
 
-impl Named for egui::Response {
-    fn widget_info_named(self, name: &str) -> Self {
-        self.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, self.enabled(), name));
+impl AuthorId for egui::Response {
+    fn with_author_id(self, id: &str) -> Self {
+        ecad_widgets::prim::author_id(&self, id);
         self
     }
 }

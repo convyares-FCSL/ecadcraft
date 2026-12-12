@@ -28,6 +28,14 @@ Every word the person reads is a message in ECAD's catalogs, so it can be transl
 - **English kept as data:** a `const` or a table field holding a label (which tests name) keeps its English and
   is read where it is shown with `crate::text::label(SAVE)` (`format_label`, `count_label`); its English is a
   message in `en.json`, found by its text.
+- **Table column titles:** `Column::read(ID, en!("history.panel.name"), …)`: the macro checks the id like `tr!` and gives
+  its English, which the table reads in the language shown each time it draws, so a table kept across a change of
+  language follows it.
+- **Accessible names and ids:** a control's accessible name is the translated words the person sees, starting with
+  its visible label. Its stable id (`ecad.props.device.tag`) is AccessKit's author id: `.author_id(ID)` on the kit's
+  controls (`TextEntry`, `Select`, `Toggle`, `ValueBox`, `TextArea`), `prim::Segmented::name(n)` for its segments
+  (`<n>.<text>`), and `ecad_widgets::prim::author_id(&response, ID)` for anything else. Never put an id in the
+  name: a screen reader says it.
 - **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
   translator is held in the egui context: `ecad-app` installs CADCraft's lookup, which reads ECAD's catalogs by

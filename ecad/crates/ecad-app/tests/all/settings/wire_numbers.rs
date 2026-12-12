@@ -2,7 +2,7 @@
 //! number counts, one per net or one per wire, as one `wiresettings` line and one transaction in
 //! which every wire's shown number follows.
 
-use egui_kittest::kittest::Queryable;
+use crate::common::ById;
 
 use crate::canvas::mouse::{doc, harness_with, head, ok};
 
@@ -21,9 +21,9 @@ fn wire_numbers_one_per_wire_from_project_settings_in_one_transaction() {
     assert!(per_net.len() == 2 && per_net[0].is_some() && per_net[0] == per_net[1], "{per_net:?}");
 
     crate::pages::project_panel::project_settings(&mut h);
-    h.get_by_label("ecad.projectsettings.number_by.conductor").scroll_to_me();
+    h.get_by_id("ecad.projectsettings.number_by.conductor").scroll_to_me();
     h.run_steps(3);
-    assert!(h.query_by_label("ecad.projectsettings.number_by.net").is_some());
+    assert!(h.query_by_id("ecad.projectsettings.number_by.net").is_some());
     crate::pages::project_panel::click(&mut h, "ecad.projectsettings.number_by.conductor");
     let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
     assert_eq!(line, r#"wiresettings {"number_by":"conductor"}"#);

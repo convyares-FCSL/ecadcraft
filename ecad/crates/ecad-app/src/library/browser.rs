@@ -33,7 +33,7 @@ const TILE_TEXT_H: f32 = 36.0;
 /// The preview's height in the details.
 const PREVIEW_H: f32 = 170.0;
 
-/// Element names.
+/// Stable ids (author ids); the browser's own is its area's id.
 pub(crate) const BROWSER: &str = "library.browser";
 pub const NEW: &str = "library.browser.new";
 pub const SEARCH: &str = "library.browser.search";
@@ -79,6 +79,7 @@ impl LibraryTab {
         }
     }
 
+    /// The tab's stable id (author id).
     pub fn name(self) -> String {
         format!("{TAB}.{}", self.label().to_lowercase().replace(' ', "_"))
     }
@@ -108,6 +109,7 @@ pub enum Tile {
 }
 
 impl Tile {
+    /// The tile's stable id (author id).
     pub fn name(self) -> String {
         match self {
             Tile::Project(l) => format!("{TILE}.{}", l.hex()),
@@ -398,8 +400,8 @@ fn chip(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool, reason: &str) ->
         s.text_3
     };
     ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font, c32(ink));
-    let label = format!("library.filter.{}", text.to_lowercase().replace(' ', "_"));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, &label));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, text));
+    ecad_widgets::prim::author_id(&resp, &format!("library.filter.{}", text.to_lowercase().replace(' ', "_")));
     let clicked = resp.clicked();
     if !enabled {
         resp.on_hover_text(reason);
@@ -433,7 +435,8 @@ pub fn tabs(ui: &mut egui::Ui, b: &mut Browser, list: &Listing) {
         let r = Rect::from_min_size(pos2(x, pill.top() + 3.0), vec2(*w, CHIP_H));
         let on = b.tab == *tab;
         let resp = bar::text_button(ui, r, label, &tab.name(), on, false);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, tab.name()));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
+        ecad_widgets::prim::author_id(&resp, &tab.name());
         if resp.clicked() {
             b.tab = *tab;
         }
@@ -474,10 +477,11 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     ui.scope_builder(egui::UiBuilder::new().max_rect(filters.shrink2(vec2(space::M, space::XS))), |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
-            ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
+            let search = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, tr!("shell.placing.search_symbols"))
                 .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
                 .width(SEARCH_W)
                 .show(ui);
+            ecad_widgets::prim::author_id(&search, SEARCH);
             ui.add_space(space::M);
             filter_label(ui, tr!("library.browser.poles"));
             chip(ui, tr!("library.browser.any"), true, false, later);
@@ -527,7 +531,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         let row = |ui: &mut egui::Ui, b: &mut Browser, c: Category, label: &str, n: usize| {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_LIST), Sense::click());
             let on = b.category == c;
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("library.category.{}", label.to_lowercase())));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+            ecad_widgets::prim::author_id(&resp, &format!("library.category.{}", label.to_lowercase()));
             if on {
                 ui.painter().rect_filled(r, 0.0, c32(s.accent_soft));
             } else if resp.hovered() {
@@ -613,8 +618,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         ui.painter().hline(f.x_range(), f.top() + 0.5, line);
         ui.scope_builder(egui::UiBuilder::new().max_rect(f.shrink2(vec2(space::L, space::XS))), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(tr!("library.browser.placed_next_name", name = name.to_string()))
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, PLACED_NEXT));
+                let l = ui.label(tr!("library.browser.placed_next_name", name = name.to_string()));
+                ecad_widgets::prim::author_id(&l, PLACED_NEXT);
                 if let Some(t) = b.selected {
                     let r = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.place")).kind(ecad_widgets::prim::Kind::Primary).small());
                     if r.clicked() {
@@ -631,7 +636,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
 fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palette::Sheet, acts: &mut Vec<Act>) {
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.selected == Some(e.tile), e.tile.name()));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.selected == Some(e.tile), &e.name));
+    ecad_widgets::prim::author_id(&resp, &e.tile.name());
     let p = ui.painter_at(r);
     let chosen = b.selected == Some(e.tile);
     p.rect_filled(r, 6.0, c32(if chosen { s.accent_soft } else { s.panel }));
@@ -796,12 +802,12 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
         // Place and Edit are in the ribbon; a draft is resumed or discarded here.
         if let Tile::Draft(n) = e.tile {
             let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.resume")).kind(ecad_widgets::prim::Kind::Primary).small());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RESUME));
+            ecad_widgets::prim::author_id(&r, RESUME);
             if r.clicked() {
                 acts.push(Act::Resume(n));
             }
             let f = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.discard")).kind(ecad_widgets::prim::Kind::Danger).small());
-            f.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, FORGET));
+            ecad_widgets::prim::author_id(&f, FORGET);
             if f.clicked() {
                 acts.push(Act::Forget(n));
             }

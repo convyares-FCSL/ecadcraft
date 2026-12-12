@@ -169,7 +169,8 @@ impl MergeDialog {
         if let Some(n) = &self.switch_note {
             prim::body(ui, n, true);
         }
-        prim::body(ui, &p.header, true).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.merge"));
+        let head = prim::body(ui, &p.header, true);
+        prim::author_id(&head, "ecad.merge");
         prim::body(ui, &p.counts, false);
         if p.nothing {
             let what = if update {
@@ -188,12 +189,16 @@ impl MergeDialog {
                     prim::caption(ui, &tr!("history.merge_dialog.conflicts_count", count = conflicts.len().to_string()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let all_branch = tr!("history.merge_dialog.keep_branch_word_for_all", branch_word = branch_word.to_string());
-                        if ui.add(Button::new(&all_branch).small()).accessible_name("ecad.merge.allbranch").clicked() {
+                        let b = ui.add(Button::new(&all_branch).small());
+                        prim::author_id(&b, "ecad.merge.allbranch");
+                        if b.clicked() {
                             self.all(ChoiceWord::Branch);
                             out = Some(Out::Preview(self.params(true)));
                         }
                         let all_main = tr!("history.merge_dialog.keep_main_word_for_all", main_word = main_word.to_string());
-                        if ui.add(Button::new(&all_main).small()).accessible_name("ecad.merge.allmain").clicked() {
+                        let m = ui.add(Button::new(&all_main).small());
+                        prim::author_id(&m, "ecad.merge.allmain");
+                        if m.clicked() {
                             self.all(ChoiceWord::Main);
                             out = Some(Out::Preview(self.params(true)));
                         }
@@ -203,8 +208,8 @@ impl MergeDialog {
             for c in conflicts {
                 let id = c.id.clone();
                 ui.add_space(space::XS);
-                prim::note(ui, &format!("\u{25b2} {}", c.text), Tone::Warning)
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("ecad.merge.conflict.{id}")));
+                let n = prim::note(ui, &format!("\u{25b2} {}", c.text), Tone::Warning);
+                prim::author_id(&n, &format!("ecad.merge.conflict.{id}"));
                 if matches!(c.kind, ConflictKind::Value | ConflictKind::Removed | ConflictKind::Order) {
                     ui.horizontal(|ui| {
                         ui.add_space(space::L);
@@ -223,12 +228,11 @@ impl MergeDialog {
                                 // Edit: a field prefilled with the branch's value.
                                 let mut typed = self.edits.get(&id).cloned().unwrap_or_else(|| c.branch.clone());
                                 let on = matches!(chosen, Some(ConflictChoice::Value(_)));
-                                let picked = Radio::new(on, tr!("commands.actions.edit"))
-                                    .show(ui)
-                                    .accessible_name(format!("ecad.merge.conflict.{id}.edit"))
-                                    .clicked();
-                                let name = format!("ecad.merge.conflict.{id}.value");
-                                let r = TextEntry::new(&mut typed, &name).width(EDIT_WIDTH).show(ui);
+                                let edit = Radio::new(on, tr!("commands.actions.edit")).show(ui);
+                                prim::author_id(&edit, &format!("ecad.merge.conflict.{id}.edit"));
+                                let picked = edit.clicked();
+                                let value_id = format!("ecad.merge.conflict.{id}.value");
+                                let r = TextEntry::new(&mut typed, tr!("commands.actions.edit")).author_id(&value_id).width(EDIT_WIDTH).show(ui);
                                 let typed_done = r.lost_focus() && on;
                                 self.edits.insert(id.clone(), typed.clone());
                                 if picked || typed_done {
@@ -256,17 +260,18 @@ impl MergeDialog {
                             ChoiceWord::One => (one_label(c).to_string(), "one"),
                         };
                         let on = chosen.as_ref() == Some(w);
-                        if Radio::new(on, &label).show(ui).accessible_name(format!("ecad.merge.conflict.{id}.{name}")).clicked() {
+                        let radio = Radio::new(on, &label).show(ui);
+                        prim::author_id(&radio, &format!("ecad.merge.conflict.{id}.{name}"));
+                        if radio.clicked() {
                             self.choices.insert(id.clone(), w.clone());
                             out = Some(Out::Preview(self.params(true)));
                         }
                     }
                     // Make them one, greyed with the reason when they cannot be one.
                     if let Some(u) = &c.unavailable {
-                        ui.add_enabled_ui(false, |ui| Radio::new(false, one_label(c)).show(ui))
-                            .inner
-                            .accessible_name(format!("ecad.merge.conflict.{id}.one"))
-                            .on_disabled_hover_text(&u.why);
+                        let one = ui.add_enabled_ui(false, |ui| Radio::new(false, one_label(c)).show(ui)).inner;
+                        prim::author_id(&one, &format!("ecad.merge.conflict.{id}.one"));
+                        one.on_disabled_hover_text(&u.why);
                         prim::note(ui, &u.why, Tone::Neutral);
                     }
                 });
@@ -288,11 +293,9 @@ impl MergeDialog {
             if changes.len() > shown {
                 ui.horizontal(|ui| {
                     prim::body(ui, &tr!("history.merge_dialog.shown_more", shown = (changes.len() - shown).to_string()), true);
-                    if ui
-                        .add(Button::new(tr!("history.merge_dialog.show_all")).kind(Kind::Quiet).small())
-                        .accessible_name("ecad.merge.showall")
-                        .clicked()
-                    {
+                    let all = ui.add(Button::new(tr!("history.merge_dialog.show_all")).kind(Kind::Quiet).small());
+                    prim::author_id(&all, "ecad.merge.showall");
+                    if all.clicked() {
                         self.show_all = true;
                     }
                 });
@@ -303,7 +306,8 @@ impl MergeDialog {
         prim::body(ui, &p.after, true);
         if !update {
             let label = tr!("history.merge_dialog.close_branch_from_after_merging", from = from.to_string());
-            Checkbox::new(&mut self.close_branch, &label).show(ui).accessible_name("ecad.merge.close");
+            let close = Checkbox::new(&mut self.close_branch, &label).show(ui);
+            prim::author_id(&close, "ecad.merge.close");
         }
         if let Some(e) = &self.error {
             prim::note(ui, e, Tone::Error);

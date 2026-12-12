@@ -18,7 +18,7 @@
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`); the same update map patches it.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::commands::request::line as command_line;
@@ -67,7 +67,7 @@ pub(crate) const SAFETY: ColumnId = ColumnId(19);
 /// Whether the channel is marked not used: no data yet.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
-/// Element names.
+/// Stable ids (egui ids and author ids).
 pub(crate) const CARD_HEAD: &str = "ecad.plc.cardhead";
 pub(crate) const ADD_NODE: &str = "ecad.plc.addnode";
 pub(crate) const NODES: &str = "ecad.plc.nodes";
@@ -109,16 +109,16 @@ impl NetSource {
     fn set(&mut self, rows: Vec<NodeRow>) -> bool {
         if self.cols.is_empty() {
             self.cols = vec![
-                Column::read(NET_NODE.0, tr!("shell.ribbon.node"), Width::Initial(96.0)),
-                Column::read(NET_KIND.0, tr!("cables.editor.type"), Width::Initial(96.0)),
-                Column::read(NET_PLACE.0, tr!("cables.editor.location"), Width::Initial(160.0)),
-                Column::read(NET_NETWORK.0, tr!("page_types.network"), Width::Initial(160.0)),
-                Column::read(NET_ADDRESS.0, tr!("plc.detail.address"), Width::Initial(140.0)),
-                Column::read(NET_NAME.0, tr!("plc.list.name_on_the_network"), Width::Initial(160.0)),
-                Column::read(NET_PORT.0, tr!("developer.port"), Width::Initial(72.0)),
-                Column::read(NET_CABLE.0, tr!("cables.list.cable"), Width::Initial(80.0)),
-                Column::read(NET_PAGE.0, tr!("cables.detail.page"), Width::Initial(72.0)),
-                Column::read(NET_SLOTS.0, tr!("plc.list.slots"), Width::Remainder),
+                Column::read(NET_NODE.0, en!("shell.ribbon.node"), Width::Initial(96.0)),
+                Column::read(NET_KIND.0, en!("cables.editor.type"), Width::Initial(96.0)),
+                Column::read(NET_PLACE.0, en!("cables.editor.location"), Width::Initial(160.0)),
+                Column::read(NET_NETWORK.0, en!("page_types.network"), Width::Initial(160.0)),
+                Column::read(NET_ADDRESS.0, en!("plc.detail.address"), Width::Initial(140.0)),
+                Column::read(NET_NAME.0, en!("plc.list.name_on_the_network"), Width::Initial(160.0)),
+                Column::read(NET_PORT.0, en!("developer.port"), Width::Initial(72.0)),
+                Column::read(NET_CABLE.0, en!("cables.list.cable"), Width::Initial(80.0)),
+                Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)),
+                Column::read(NET_SLOTS.0, en!("plc.list.slots"), Width::Remainder),
             ];
         }
         let changed = rows != self.rows;
@@ -180,7 +180,7 @@ const TABLE_ROW_PX: f32 = 30.0;
 /// The free channel's Tag placeholder.
 pub const FREE: &str = ecad_electrical::plc::iolist::FREE;
 
-/// Element names.
+/// The strip's egui id.
 pub const STRIP: &str = "ecad.plc.strip";
 /// The strip's line when the project has no PLC cards.
 pub const NO_CARDS: &str = "No PLC cards yet. Place a card body (Place \u{25b8} search \"card\").";
@@ -193,37 +193,37 @@ pub const WRITES_OFF: &str = "Writes are off.";
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(CARD.0, tr!("plc.list.card"), Width::Initial(56.0)).groupable(),
-            Column::read(RACK.0, tr!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
-            Column::read(SLOT.0, tr!("plc.slot"), Width::Initial(40.0)),
-            Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)).groupable(),
-            Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
-            Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
-            Column::set(TAG.0, tr!("plc.tag"), Width::Initial(140.0)),
-            Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(180.0)),
-            Column::set(PINS.0, tr!("commands.run.pins"), Width::Initial(64.0)),
-            Column::read(STATE.0, tr!("plc.list.state"), Width::Initial(80.0)).groupable(),
-            Column::set(SAFE.0, tr!("plc.detail.safe"), Width::Initial(60.0)),
-            Column::read(TARGETS.0, tr!("plc.list.wired_to"), Width::Initial(120.0)),
-            Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(64.0)),
-            Column::read(PLACE.0, tr!("library.browser.place"), Width::Remainder),
+            Column::read(CARD.0, en!("plc.list.card"), Width::Initial(56.0)).groupable(),
+            Column::read(RACK.0, en!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
+            Column::read(SLOT.0, en!("plc.slot"), Width::Initial(40.0)),
+            Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)).groupable(),
+            Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
+            Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+            Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
+            Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(180.0)),
+            Column::set(PINS.0, en!("commands.run.pins"), Width::Initial(64.0)),
+            Column::read(STATE.0, en!("plc.list.state"), Width::Initial(80.0)).groupable(),
+            Column::set(SAFE.0, en!("plc.detail.safe"), Width::Initial(60.0)),
+            Column::read(TARGETS.0, en!("plc.list.wired_to"), Width::Initial(120.0)),
+            Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(64.0)),
+            Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder),
         ];
     }
     vec![
-        Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
-        Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
-        Column::set(TAG.0, tr!("plc.tag"), Width::Initial(140.0)),
-        Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)),
-        Column::read(SIGNAL.0, tr!("plc.detail.signal"), Width::Initial(84.0)),
-        Column::read(SCALE_MIN.0, tr!("plc.list.min"), Width::Initial(56.0)),
-        Column::read(SCALE_MAX.0, tr!("plc.list.max"), Width::Initial(56.0)),
-        Column::read(SCALE_UNIT.0, tr!("reports.headers.unit"), Width::Initial(48.0)),
-        Column::set(SAFE.0, tr!("plc.list.safe_state"), Width::Initial(84.0)),
-        Column::read(SAFETY.0, tr!("plc.list.safety"), Width::Initial(64.0)),
-        Column::read(NOT_USED.0, tr!("cables.list.not_used"), Width::Initial(72.0)),
-        Column::read(DRIVES.0, tr!("plc.detail.drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Remainder),
+        Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)),
+        Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)),
+        Column::set(TAG.0, en!("plc.tag"), Width::Initial(140.0)),
+        Column::set(TEXT.0, en!("cables.editor.description"), Width::Initial(200.0)),
+        Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(44.0)),
+        Column::read(SIGNAL.0, en!("plc.detail.signal"), Width::Initial(84.0)),
+        Column::read(SCALE_MIN.0, en!("plc.list.min"), Width::Initial(56.0)),
+        Column::read(SCALE_MAX.0, en!("plc.list.max"), Width::Initial(56.0)),
+        Column::read(SCALE_UNIT.0, en!("reports.headers.unit"), Width::Initial(48.0)),
+        Column::set(SAFE.0, en!("plc.list.safe_state"), Width::Initial(84.0)),
+        Column::read(SAFETY.0, en!("plc.list.safety"), Width::Initial(64.0)),
+        Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
+        Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
     ]
 }
 
@@ -495,7 +495,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         Some(c) => (0..t.squares.len()).map(|i| tip_words(doc, c, t, i)).collect(),
         None => Vec::new(),
     };
-    // The mark's element name, its words and what it does.
+    // The mark's stable id, its words and what it does.
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
         (TileKind::Card(_), _) if !t.drawn => {

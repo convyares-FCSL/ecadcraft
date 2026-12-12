@@ -3,6 +3,7 @@
 //! the developer switch, keys only over the page), nothing lost from the old panels, and the
 //! update maps (a dot on a page changed elsewhere, no rebuild for it).
 
+use crate::common::ById;
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
@@ -132,7 +133,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     ctrl_workspace(&mut h, Workspace::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
-    assert!(h.query_by_label(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
+    assert!(h.query_by_id(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
     ctrl_workspace(&mut h, Workspace::Publish);
     assert!(h.state().dialogs.print_book.is_some());
     ctrl_workspace(&mut h, Workspace::Draw);
@@ -241,7 +242,7 @@ fn nothing_from_the_old_panels_is_lost() {
     // the inspector's tab).
     // Reports and Print Book are the Project and Publish workspaces.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
-        assert!(h.query_by_label(label).is_some(), "Pages: {label}");
+        assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
     // The panels: View ▸ Panels.
     let panels = ["Browser", "Devices", "History", "Properties", "Checks (F8)"];

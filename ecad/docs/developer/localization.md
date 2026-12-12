@@ -31,6 +31,9 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
   is found by its English in `en.json` (`format_label` and `count_label` likewise). Where two ids share
   an English text (a word with two meanings), `rekey-map.json` says which one English-keyed reads take.
+- `en!("area.name")` gives a message's English as a string literal, its id checked as `tr!` checks it: for English
+  kept as data and translated where it is shown, such as a table's column titles (the table reads them in the
+  language shown each time it draws).
 - ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
   English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
   engine.

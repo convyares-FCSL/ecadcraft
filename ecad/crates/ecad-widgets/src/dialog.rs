@@ -4,7 +4,7 @@
 //! the footer's buttons tight to the bottom edge, right-aligned.
 //!
 //! Esc and the cross close it; a click on the dimmed page does not, so a stray click never loses
-//! what was typed. The dialog's accessible role is `Dialog`, named by the caller.
+//! what was typed. The dialog's accessible role is `Dialog`, named by its title; the caller gives its stable id.
 
 use egui::{Align, Context, Frame, Id, Layout, Margin, Stroke, Ui, vec2};
 use {crate::tokens::Icon, crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
@@ -38,8 +38,8 @@ pub struct Shown<B, F> {
 
 /// One button of a dialog's footer (laid right to left: add the primary first). `kind` is
 /// [`Kind::Primary`] for the one action that answers the dialog, [`Kind::Danger`] when that
-/// action deletes or discards, [`Kind::Secondary`] for Cancel and the rest. `name` is its
-/// accessible name; `disabled` says why it cannot be pressed yet.
+/// action deletes or discards, [`Kind::Secondary`] for Cancel and the rest. `label` is also its
+/// accessible name, `name` its stable id (its author id); `disabled` says why it cannot be pressed yet.
 ///
 /// # Example
 /// ```
@@ -56,14 +56,16 @@ pub fn action(ui: &mut Ui, label: &str, kind: Kind, name: &str, disabled: Option
     if let Some(why) = disabled {
         b = b.disabled(why);
     }
-    ui.add(b).accessible_name(name)
+    let r = ui.add(b);
+    crate::prim::author_id(&r, name);
+    r
 }
 
-/// The close cross's accessible name.
+/// The close cross's stable id (its author id); its accessible name is its tooltip, "Close".
 pub const CLOSE: &str = "ecad.dialog.close";
 
 impl<'a> Dialog<'a> {
-    /// A dialog titled `title`, its accessible name `name`.
+    /// A dialog titled `title` (also its accessible name), its stable id `name` (its author id).
     pub fn new(id: Id, title: &'a str, name: &'a str) -> Self {
         Self { id, title, name, width: 480.0, required: false }
     }
@@ -110,8 +112,10 @@ impl<'a> Dialog<'a> {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width(self.width);
-                ui.interact(ui.max_rect(), self.id.with("ground"), egui::Sense::hover())
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, name));
+                let ground = ui.interact(ui.max_rect(), self.id.with("ground"), egui::Sense::hover());
+                let title = self.title;
+                ground.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Dialog, true, title));
+                crate::prim::author_id(&ground, name);
                 // The title and the cross.
                 let cross = ui
                     .allocate_ui_with_layout(vec2(self.width, size::CONTROL), Layout::left_to_right(Align::Center), |ui| {
@@ -119,7 +123,9 @@ impl<'a> Dialog<'a> {
                         !required
                             && ui
                                 .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.add(crate::prim::IconButton::new(Icon::Close, CLOSE)).clicked()
+                                    let close = ui.add(crate::prim::IconButton::new(Icon::Close, crate::i18n::t(ui.ctx(), "Close")));
+                                    crate::prim::author_id(&close, CLOSE);
+                                    close.clicked()
                                 })
                                 .inner
                     })

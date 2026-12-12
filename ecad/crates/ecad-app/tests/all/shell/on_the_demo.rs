@@ -182,14 +182,14 @@ fn the_panels_words_are_catalog_ids() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// with Rev A open read-only, an edit of a Devices ▸ Structure cell is refused under the cell, whole: the reason is
+/// with Rev 1 open read-only, an edit of a Devices ▸ Structure cell is refused under the cell, whole: the reason is
 /// drawn in full, never cut off with "…".
 #[test]
 fn a_table_refusal_is_shown_whole() {
     let (mut h, dir, _) = demo("s1");
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
     ok(&mut h, r#"issuerevision {}"#);
-    ok(&mut h, r#"openrevision {"rev": "A"}"#);
+    ok(&mut h, r#"openrevision {"rev": "1"}"#);
     h.state_mut().open_structure(None);
     h.run_steps(6);
     let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with('+'))).expect("a location row").rect();

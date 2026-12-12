@@ -29,7 +29,7 @@ use crate::shell::app::App;
 
 /// The sections' ids.
 pub const UNDERLAY: &str = "underlay";
-/// Accessible names of the rows.
+/// Stable ids (author ids) of the rows.
 pub const RESULT: &str = "ecad.underlay.result";
 pub const STATUS: &str = "ecad.underlay.status";
 pub const SOURCE: &str = "ecad.underlay.source";
@@ -154,29 +154,31 @@ pub(crate) fn head_words(v: &UnderlayView) -> (String, String) {
     )
 }
 
-/// A text entry showing `current`; `Some(text)` when an edit was committed (focus left with the text changed).
-fn entry(edits: &mut BTreeMap<String, String>, ui: &mut egui::Ui, name: &str, current: &str, hint: &str, writable: bool) -> Option<String> {
-    let buf = edits.entry(name.to_string()).or_insert_with(|| current.to_string());
-    let r = TextEntry::new(buf, name).hint(hint).width(ui.available_width()).read_only(!writable).show(ui);
+/// A text entry showing `current`, named by `field`'s label (its row's words) with `field`'s stable id; `Some(text)`
+/// when an edit was committed (focus left with the text changed).
+fn entry(edits: &mut BTreeMap<String, String>, ui: &mut egui::Ui, field: (&str, &str), current: &str, hint: &str, writable: bool) -> Option<String> {
+    let (label, id) = field;
+    let buf = edits.entry(id.to_string()).or_insert_with(|| current.to_string());
+    let r = TextEntry::new(buf, label).author_id(id).hint(hint).width(ui.available_width()).read_only(!writable).show(ui);
     let done = r.lost_focus() && buf.trim() != current.trim();
     let typed = buf.trim().to_string();
     if r.lost_focus() && !done {
-        edits.remove(name);
+        edits.remove(id);
     }
     done.then_some(typed)
 }
 
-/// A done action's message, wrapped under the section so it reads whole.
-fn result_line(ui: &mut egui::Ui, r: &str, name: &str) {
+/// A done action's message, wrapped under the section so it reads whole; `id` is its stable id.
+fn result_line(ui: &mut egui::Ui, r: &str, id: &str) {
     ui.add_space(space::S);
-    ui.add(egui::Label::new(w::rich(ui, r, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap())
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+    let l = ui.add(egui::Label::new(w::rich(ui, r, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
+    ecad_widgets::prim::author_id(&l, id);
 }
 
 fn error_line(ui: &mut egui::Ui, e: &str) {
     ui.add_space(space::S);
-    ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap())
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ERROR));
+    let l = ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
+    ecad_widgets::prim::author_id(&l, ERROR);
 }
 
 /// Run the asked command; its message as the result (on the page its reply names, else the page shown), or its
@@ -218,16 +220,21 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
     let summary = shown_scale.clone().unwrap_or_else(|| scale_words(u.scale));
     w::section(ui, &mut folded, full, UNDERLAY, tr!("inspector.underlay_page.drawing_from_3d"), &summary, false, |ui| {
         let (_, words) = head_words(v);
-        w::row(ui, tr!("cables.list.status"), |ui| ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, STATUS));
+        w::row(ui, tr!("cables.list.status"), |ui| {
+            let r = ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, &words);
+            ecad_widgets::prim::author_id(&r, STATUS);
+        });
         // Reading it again is the ribbon's Update drawing.
         let source = u.source.as_ref().map(ToString::to_string).unwrap_or_default();
-        if let Some(t) = w::row(ui, tr!("inspector.underlay_page.dxf"), |ui| entry(&mut tab.edits, ui, SOURCE, &source, "", writable)) {
+        let label = tr!("inspector.underlay_page.dxf");
+        if let Some(t) = w::row(ui, label, |ui| entry(&mut tab.edits, ui, (label, SOURCE), &source, "", writable)) {
             todo = Some(("modifyunderlay", json!({"page": page, "dxf_path": t})));
         }
         let map = u.map_source.as_ref().map(ToString::to_string).unwrap_or_default();
-        if let Some(t) = w::row(ui, tr!("inspector.underlay_page.map"), |ui| {
-            entry(&mut tab.edits, ui, MAP, &map, tr!("inspector.underlay_page.next_to_the_dxf"), writable)
-        }) {
+        let label = tr!("inspector.underlay_page.map");
+        if let Some(t) =
+            w::row(ui, label, |ui| entry(&mut tab.edits, ui, (label, MAP), &map, tr!("inspector.underlay_page.next_to_the_dxf"), writable))
+        {
             todo = Some(("modifyunderlay", json!({"page": page, "map_path": t})));
         }
         if let Some(m) = &u.map {
@@ -250,13 +257,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
         });
         let shift = words.len() - SCALES.len();
         let opts: Vec<&str> = words.iter().map(String::as_str).collect();
-        if w::row(ui, tr!("publish.scale"), |ui| Select::new(&mut k, &opts, SCALE).read_only(!writable).show(ui).changed())
+        let label = tr!("publish.scale");
+        if w::row(ui, label, |ui| Select::new(&mut k, &opts, label).author_id(SCALE).read_only(!writable).show(ui).changed())
             && let Some(s) = k.checked_sub(shift).and_then(|i| SCALES.get(i))
         {
             todo = Some(("modifyunderlay", json!({"page": page, "scale": s})));
         }
         let mut crop = u.crop;
-        if w::row(ui, tr!("inspector.underlay_page.crop"), |ui| Toggle::new(&mut crop, CROP).read_only(!writable).show(ui).changed()) {
+        let label = tr!("inspector.underlay_page.crop");
+        if w::row(ui, label, |ui| Toggle::new(&mut crop, label).author_id(CROP).read_only(!writable).show(ui).changed()) {
             todo = Some(("modifyunderlay", json!({"page": page, "crop": crop})));
         }
         if !v.skipped.is_empty() {

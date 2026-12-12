@@ -1,5 +1,6 @@
 {
   "en": {
+    "shell.status_bar.move_keys": "With the grip focused (Tab): Up docks it under the ribbon, Down at the bottom.",
     "properties.part.main_symbol": "Main symbol",
     "properties.part.pole": "Pole",
     "properties.part.terminal_block": "Terminal block",
@@ -15,7 +16,24 @@
     "settings.appearance.opens_reply": "Settings opens: {chosen}.",
     "settings.appearance.opens_refused": "{other} is not a place Settings opens: project or last.",
     "history.panel.undo_label": "Undo: {label}",
-    "history.panel.redo_label": "Redo: {label}"
+    "history.panel.redo_label": "Redo: {label}",
+    "publish.include_page_number": "Include page {number}",
+    "settings.pages.sheet_preview": "Sheet preview",
+    "settings.sheets.width": "Width",
+    "settings.style_catalogues.replace_with": "Replace with",
+    "title_blocks.frame_popover.border": "Border",
+    "title_blocks.frame_popover.inner": "Inner",
+    "title_blocks.inspector.from_x": "From X",
+    "title_blocks.inspector.from_y": "From Y",
+    "title_blocks.inspector.to_x": "To X",
+    "title_blocks.inspector.to_y": "To Y",
+    "title_blocks.inspector.x": "X",
+    "title_blocks.inspector.y": "Y",
+    "shell.table_editor.row_n": "Row {n}",
+    "shell.table_editor.row_n_shown": "Row {n} shown",
+    "developer.debugger.last_reply": "Last reply",
+    "panels.three_d.export_path": "Export for 3D: file",
+    "panels.three_d.drawing_path": "Place drawing: file"
     },
   "fr": {
     "settings.appearance.settings_title": "Ouverture des paramètres",

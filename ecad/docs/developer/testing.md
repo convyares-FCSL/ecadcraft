@@ -40,6 +40,9 @@ Which crate a test belongs to:
   own thread only; the scoped check still runs on every commit.
 - **UI tests** run the app headless (`egui_kittest`). A test that writes screenshots writes them only when
   `$ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
+  A test finds a control by its stable id with `crate::common::ById` (`query_by_id`, `get_by_id`,
+  `query_all_by_id`; the filter is `common::by_id`), and by its words with kittest's label queries. The accessible
+  name is words, never an id: `settings::no_ids_on_screen` checks the demo's screens for names that look like ids.
 
 ## Property tests
 

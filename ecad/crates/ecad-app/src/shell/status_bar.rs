@@ -292,17 +292,21 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 }
 
+/// The grip's stable id.
+pub const GRIP: &str = "ecad.status_bar.grip";
+
 /// The grip's width at the bar's left.
 const BAR_GRIP_W: f32 = 22.0;
 
 /// The bar's grip: drag it up or down (it docks at the bottom or under the ribbon, or stays where it
-/// is left); Esc puts it back; a double-click sends it home to the bottom.
+/// is left); Esc puts it back; a double-click sends it home to the bottom. Focused, Up and Down dock it.
 fn grip_drag(t: &mut App, ui: &mut egui::Ui, grip: Rect, bar: Rect) {
     let s = ecad_widgets::SHELL;
     let r = ui.interact(grip, egui::Id::unique("ecad.status_bar.grip"), egui::Sense::click_and_drag());
     let label = tr!("shell.status_bar.move");
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let r = r.on_hover_text(tr!("shell.status_bar.move_how"));
+    ecad_widgets::prim::author_id(&r, GRIP);
+    let r = r.on_hover_text(format!("{} {}", tr!("shell.status_bar.move_how"), tr!("shell.status_bar.move_keys")));
     let held = r.hovered() || r.dragged();
     let ink = if held { s.text } else { s.line_strong };
     let c = grip.center();
@@ -310,6 +314,17 @@ fn grip_drag(t: &mut App, ui: &mut egui::Ui, grip: Rect, bar: Rect) {
         ui.painter().circle_filled(pos2(c.x + dx, c.y + dy), 0.8, ecad_widgets::color(ink));
     }
     let state = &mut t.shell.state;
+    // From the keyboard: with the grip focused (Tab), Up docks the bar under the ribbon and Down at the bottom.
+    if r.has_focus() {
+        let key = |k: egui::Key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
+        if key(egui::Key::ArrowUp) {
+            state.bar_drag = None;
+            state.bar_place = crate::shell::cards::BarPlace::Top;
+        } else if key(egui::Key::ArrowDown) {
+            state.bar_drag = None;
+            state.bar_place = crate::shell::cards::BarPlace::Bottom;
+        }
+    }
     let pointer = r.interact_pointer_pos().or_else(|| ui.ctx().pointer_latest_pos());
     if r.double_clicked() {
         state.bar_drag = None;

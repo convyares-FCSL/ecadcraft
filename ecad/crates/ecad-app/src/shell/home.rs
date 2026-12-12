@@ -47,7 +47,7 @@ const COLUMNS: [f32; 5] = [0.0, 0.27, 0.56, 0.72, 0.84];
 /// How strongly the accent tints a picked row.
 const TINT: f32 = 0.14;
 
-/// Accessible names.
+/// Stable ids (author ids).
 pub const SEARCH: &str = "ecad.home.search";
 pub const NEW_NAME: &str = "ecad.home.new.name";
 pub const NEW_FOLDER: &str = "ecad.home.new.folder";
@@ -349,7 +349,7 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
     let learn = t.shell.home.view == View::Learn;
     let home = &mut t.shell.home;
     let (search, hint) = if learn { (&mut home.guides, tr!("shell.home.search_guides")) } else { (&mut home.search, tr!("shell.home.search")) };
-    TextEntry::new(search, SEARCH).placeholder(hint).width(SEARCH_W).show(&mut row);
+    TextEntry::new(search, hint).author_id(SEARCH).placeholder(hint).width(SEARCH_W).show(&mut row);
 }
 
 /// A row of the side list: an icon, its name and, for a view of things, how many it holds.
@@ -785,19 +785,30 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
         ctx,
         |ui| {
             prim::heading(ui, tr!("inspector.checks_tab.project"));
-            let name = control::row(ui, tr!("history.panel.name"), |ui| TextEntry::new(&mut d.name, NEW_NAME).show(ui));
+            let name =
+                control::row(ui, tr!("history.panel.name"), |ui| TextEntry::new(&mut d.name, tr!("history.panel.name")).author_id(NEW_NAME).show(ui));
             if !d.focused {
                 name.request_focus();
                 d.focused = true;
             }
-            control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| TextEntry::new(&mut d.folder, NEW_FOLDER).show(ui));
+            control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
+                TextEntry::new(&mut d.folder, tr!("devices.renumber_dialog.folder")).author_id(NEW_FOLDER).show(ui)
+            });
             prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral);
             let fixed = tr!("shell.home.why_fixed");
             control::row(ui, tr!("library.browser.standard"), |ui| {
-                Select::new(&mut 0, &["IEC"], "ecad.home.new.standard").read_only(true).show(ui).on_hover_text(fixed)
+                Select::new(&mut 0, &["IEC"], tr!("library.browser.standard"))
+                    .author_id("ecad.home.new.standard")
+                    .read_only(true)
+                    .show(ui)
+                    .on_hover_text(fixed)
             });
             control::row(ui, tr!("settings.appearance.language"), |ui| {
-                Select::new(&mut 0, &[language], "ecad.home.new.language").read_only(true).show(ui).on_hover_text(fixed)
+                Select::new(&mut 0, &[language], tr!("settings.appearance.language"))
+                    .author_id("ecad.home.new.language")
+                    .read_only(true)
+                    .show(ui)
+                    .on_hover_text(fixed)
             });
             ui.add_space(space::M);
             prim::heading(ui, tr!("shell.home.start_from"));

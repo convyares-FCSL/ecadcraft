@@ -14,7 +14,7 @@ use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::CableId;
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 
@@ -34,15 +34,15 @@ pub(crate) const CHECKS: ColumnId = ColumnId(8);
 /// Properties sets them); the rest is read from the drawing and the plan.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::set(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
-        Column::set(TYPE.0, tr!("cables.editor.cable_type"), Width::Initial(150.0)),
-        Column::read(CORES.0, tr!("cables.editor.cores"), Width::Initial(110.0)),
-        Column::set(LENGTH.0, tr!("cables.editor.length"), Width::Initial(80.0)),
-        Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(390.0)),
-        Column::read(TO.0, tr!("cables.list.to"), Width::Initial(390.0)),
-        Column::read(GLANDS.0, tr!("cables.list.glands"), Width::Initial(120.0)),
-        Column::read(USED.0, tr!("cables.list.cores_used"), Width::Initial(110.0)),
-        Column::read(CHECKS.0, tr!("cables.list.checks"), Width::Remainder),
+        Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)),
+        Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
+        Column::read(CORES.0, en!("cables.editor.cores"), Width::Initial(110.0)),
+        Column::set(LENGTH.0, en!("cables.editor.length"), Width::Initial(80.0)),
+        Column::read(FROM.0, en!("cables.list.from"), Width::Initial(390.0)),
+        Column::read(TO.0, en!("cables.list.to"), Width::Initial(390.0)),
+        Column::read(GLANDS.0, en!("cables.list.glands"), Width::Initial(120.0)),
+        Column::read(USED.0, en!("cables.list.cores_used"), Width::Initial(110.0)),
+        Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder),
     ]
 }
 
@@ -333,16 +333,16 @@ impl Default for CoresSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
-                Column::read(COLOUR.0, tr!("cables.list.colour"), Width::Initial(110.0)),
-                Column::read(SIZE.0, tr!("cables.list.size"), Width::Initial(90.0)),
-                Column::read(GROUP.0, tr!("reports.panel.group"), Width::Initial(90.0)),
-                Column::read(CABINET.0, tr!("cables.editor.cabinet_end"), Width::Initial(280.0)),
-                Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
-                Column::read(FIELD.0, tr!("cables.editor.field_end"), Width::Initial(280.0)),
-                Column::read(FIELD_WIRE.0, tr!("cables.list.wire"), Width::Initial(120.0)),
-                Column::read(STATUS.0, tr!("cables.list.status"), Width::Initial(150.0)),
-                Column::read(UNUSED.0, tr!("cables.list.not_used"), Width::Remainder),
+                Column::read(CORE.0, en!("cables.list.core"), Width::Initial(80.0)),
+                Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
+                Column::read(SIZE.0, en!("cables.list.size"), Width::Initial(90.0)),
+                Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(90.0)),
+                Column::read(CABINET.0, en!("cables.editor.cabinet_end"), Width::Initial(280.0)),
+                Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
+                Column::read(FIELD.0, en!("cables.editor.field_end"), Width::Initial(280.0)),
+                Column::read(FIELD_WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
+                Column::read(STATUS.0, en!("cables.list.status"), Width::Initial(150.0)),
+                Column::read(UNUSED.0, en!("cables.list.not_used"), Width::Remainder),
             ],
             rows: ReportRows::default(),
             colours: Vec::new(),
@@ -772,7 +772,7 @@ pub(crate) const PANEL_DRAWN: usize = 1;
 pub(crate) const PANEL_CORES: usize = 2;
 /// The cable filter's width in its panel's head.
 const FILTER_W: f32 = 260.0;
-/// The room the pager takes under a table, and the names of the cables filter.
+/// The room the pager takes under a table, and the cables filter's stable id (its author id).
 const PAGER_H: f32 = 40.0;
 pub const FILTER: &str = "ecad.cables.filter";
 
@@ -813,7 +813,8 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         "",
                         FILTER_W + space::M,
                         |ui| {
-                            ecad_widgets::control::TextEntry::new(&mut v.source.find, FILTER)
+                            ecad_widgets::control::TextEntry::new(&mut v.source.find, tr!("workspace.frame.filter_cables"))
+                                .author_id(FILTER)
                                 .placeholder(tr!("workspace.frame.filter_cables"))
                                 .width(FILTER_W)
                                 .show(ui);

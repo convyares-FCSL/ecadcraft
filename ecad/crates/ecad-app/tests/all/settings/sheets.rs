@@ -1,11 +1,12 @@
 //! In the app, headless with
 //! egui_kittest in a 1280×800 window: the Pages tree with folders, the Properties section drawn
-//! through CADCraft's seam, the Project Properties and Revisions dialogs, opening Rev A
+//! through CADCraft's seam, the Project Properties and Revisions dialogs, opening Rev 1
 //! read-only, and the question a plain `u` across an issue stops at. The reference screenshots
 //! are written to `$ECAD_TESTER_SHOTS` when it is set and a wgpu adapter exists: the sheet,
 //! title block, tree, page and device properties, project info, project settings, revisions
 //! and an opened revision.
 
+use crate::common::ById;
 use crate::pages::project_panel::{Deltas, active, build, click, doc, fixture_p, head, new_app, ok, take};
 
 use ecad_app::pages::project_panel::{self, Action};
@@ -22,11 +23,11 @@ fn enter(h: &mut Harness<'static, App>) {
 
 /// Type into the field labelled `label` (replacing its text) and press Enter.
 fn type_into(h: &mut Harness<'static, App>, label: &str, text: &str) {
-    let n = h.get_by_label(label);
+    let n = crate::common::get_by_key(h, label);
     n.focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(1);
     enter(h);
 }
@@ -199,13 +200,13 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
 
-    // Revisions (the panel's Revisions popout): the pending row, Issue Rev A (asks first), the
-    // title block, Reopen Rev A.
+    // Revisions (the panel's Revisions popout): the pending row, Issue Rev 1 (asks first), the
+    // title block, Reopen Rev 1.
     let p = h.state().project().unwrap().clone();
     crate::pages::project_panel::revisions(&mut h);
     {
         let r = h.state_mut().dialogs.revisions.as_mut().unwrap();
-        assert_eq!(r.pending[0], "A");
+        assert_eq!(r.pending[0], "1");
         assert!(!r.can_issue(), "Rev, Description and Drawn first");
     }
     let before = head(&mut h);
@@ -217,25 +218,27 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     crate::pages::project_panel::brought(&mut h, "ecad.revisions.issue", "Issue");
     assert_eq!(head(&mut h), before + 3);
     let (label, ops) = crate::pages::project_panel::last_ops(&mut h);
-    assert_eq!(label, "Issue Rev A");
-    assert!(ops.iter().any(|o| matches!(o, Op::NameVersion { name, .. } if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }))));
+    assert_eq!(label, "Issue Rev 1");
+    assert!(
+        ops.iter().any(|o| matches!(o, Op::NameVersion { name, .. } if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 })))
+    );
     h.state_mut().dialogs.revisions = None;
     // The title block, zoomed.
     let _ = h.state_mut().cad.run("zoom", serde_json::json!({"mode": "window", "p1": [-5, -60], "p2": [405, 20]}));
     h.run_steps(3);
     take(&h, &deltas, "019-titleblock.png");
 
-    // A wire after the issue; Open Rev A shows the page without it, under the revision bar.
+    // A wire after the issue; Open Rev 1 shows the page without it, under the revision bar.
     ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
     h.state_mut().open_revisions();
     h.run_steps(2);
-    click(&mut h, "ecad.revisions.open.A");
+    click(&mut h, "ecad.revisions.open.1");
     h.state_mut().dialogs.revisions = None;
     h.run_steps(3);
-    assert!(h.state().panel.revision.as_deref().is_some_and(|b| b.starts_with("Rev A")), "the bar");
+    assert!(h.state().panel.revision.as_deref().is_some_and(|b| b.starts_with("Rev 1")), "the bar");
     click(&mut h, "Page 100: Supply");
     let title = h.state().dialogs.preview.as_ref().map(|v| v.title.clone()).unwrap_or_default();
-    assert!(title.starts_with("Rev A · page 100: Supply"), "{title}");
+    assert!(title.starts_with("Rev 1 · page 100: Supply"), "{title}");
     take(&h, &deltas, "019-rev-open.png");
     assert_eq!(active(&mut h), Some(supply), "the live page stays");
     click(&mut h, project_panel::BACK_TO_CURRENT);
@@ -284,7 +287,7 @@ fn the_revisions_dialog_follows_undo_and_redo() {
     ok(&mut h, r#"revision {"description":"First issue","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     h.run_steps(2);
-    assert_eq!(h.state().dialogs.revisions.as_ref().map(|d| d.issued.len()), Some(1), "Rev A listed");
+    assert_eq!(h.state().dialogs.revisions.as_ref().map(|d| d.issued.len()), Some(1), "Rev 1 listed");
     h.state_mut().dialogs.revisions.as_mut().unwrap().pending[2] = "typed, not sent".into();
     ok(&mut h, "undoissue {}");
     h.run_steps(2);
@@ -310,7 +313,7 @@ fn the_project_popouts_keep_their_size() {
     for (label, open) in routes {
         open(&mut h);
         assert!(h.state().shell.settings_open, "{label} opens Settings");
-        let rect = |h: &Harness<'static, App>| h.query_by_label("ecad.projectprops.ok").map(|n| n.rect());
+        let rect = |h: &Harness<'static, App>| h.query_by_id("ecad.projectprops.ok").map(|n| n.rect());
         h.run_steps(4);
         let settled = rect(&h).unwrap_or_else(|| panic!("{label} is open"));
         let mut rects = Vec::new();

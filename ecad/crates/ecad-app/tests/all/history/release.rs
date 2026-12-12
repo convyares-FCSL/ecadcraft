@@ -5,6 +5,7 @@
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; they are
 //! never committed.
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(4);
 }
 
@@ -49,7 +50,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let w01 = crate::pages::project_panel::doc(&mut h).cables_tagged("-W01")[0];
     ok(&mut h, &format!(r#"setprop {{"cable": "{}", "key": "unused.GNYE", "value": "yes"}}"#, w01.hex()));
 
-    // Publish ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev A, its fields empty, Release
+    // Publish ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
     // disabled until Description and Drawn are filled.
     h.state_mut().open_revisions_tab();
     h.run_steps(3);
@@ -58,13 +59,10 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     h.run_steps(2);
     assert!(h.state().dialogs.release.is_some(), "the dialog is open");
     let d = h.state().dialogs.release.clone().unwrap();
-    assert_eq!(d.view.as_ref().unwrap().rev, "A");
+    assert_eq!(d.view.as_ref().unwrap().rev, "1");
     assert_eq!(d.blocked().as_deref(), Some(ecad_electrical::releases::revisions::FILL_FIRST));
-    assert!(h.query_by_label("ecad.release.go").is_some());
-    assert!(
-        h.query_by_label("ecad.release.group.open-ends").is_some() || h.query_by_label("ecad.release.group.parts").is_some(),
-        "the check is grouped"
-    );
+    assert!(h.query_by_id("ecad.release.go").is_some());
+    assert!(h.query_by_id("ecad.release.group.open-ends").is_some() || h.query_by_id("ecad.release.group.parts").is_some(), "the check is grouped");
     // The fields write `revision` (one transaction each, as in Revisions).
     let before = head(&mut h);
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
@@ -75,7 +73,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     assert_eq!(d.blocked(), None);
     save(&h, &deltas, "027-release.png");
     // A row goes to its place; the dialog stays open.
-    let row = ["open-ends", "parts", "orphans", "other"].iter().map(|g| format!("ecad.release.row.{g}.0")).find(|l| h.query_by_label(l).is_some());
+    let row = ["open-ends", "parts", "orphans", "other"].iter().map(|g| format!("ecad.release.row.{g}.0")).find(|l| h.query_by_id(l).is_some());
     if let Some(l) = row {
         click(&mut h, &l);
         assert!(h.state().dialogs.release.is_some(), "still open");
@@ -85,42 +83,42 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let before = head(&mut h);
     click(&mut h, "ecad.release.go");
     assert!(h.state().dialogs.release.is_none(), "closed after releasing");
-    assert_eq!(head(&mut h), before + 1, "Issue Rev A");
-    let out = dir.join("release").join("Rev A");
+    assert_eq!(head(&mut h), before + 1, "Issue Rev 1");
+    let out = dir.join("release").join("Rev 1");
     assert!(out.join("release.json").exists(), "{out:?}");
-    assert!(out.join("D-1001 Rev A.pdf").exists());
+    assert!(out.join("D-1001 Rev 1.pdf").exists());
 
-    // Revisions: Rev A's Folder cell reads Open.
+    // Revisions: Rev 1's Folder cell reads Open.
     h.state_mut().open_revisions();
     h.run_steps(3);
     let r = h.state().dialogs.revisions.clone().unwrap();
     assert!(r.issued[0].folder_exists, "{:?}", r.issued[0]);
-    assert!(h.query_by_label("ecad.revisions.folder.A").is_some());
-    assert!(h.query_by_label("ecad.revisions.release").is_some());
+    assert!(h.query_by_id("ecad.revisions.folder.1").is_some());
+    assert!(h.query_by_id("ecad.revisions.release").is_some());
     save(&h, &deltas, "027-revisions.png");
 
-    // Writing Rev A again into its folder asks first; Keep both writes `Rev A (2)`.
+    // Writing Rev 1 again into its folder asks first; Keep both writes `Rev 1 (2)`.
     h.state_mut().dialogs.revisions = None;
-    h.state_mut().open_release(Some("A".into()));
+    h.state_mut().open_release(Some("1".into()));
     h.run_steps(3);
     let before = head(&mut h);
     click(&mut h, "ecad.release.go");
     assert!(h.state().dialogs.release.as_ref().and_then(|d| d.exists.clone()).is_some_and(|q| q.contains("exists (")), "the question");
     save(&h, &deltas, "027-exists.png");
     click(&mut h, "ecad.release.exists.keep-both");
-    assert!(dir.join("release").join("Rev A (2)").join("release.json").exists());
+    assert!(dir.join("release").join("Rev 1 (2)").join("release.json").exists());
     assert_eq!(head(&mut h), before, "nothing recorded");
 
     // As the desktop runs it: an issued revision's check is worked out on the background pool,
     // the dialog saying Running… until it lands.
     h.state_mut().dialogs.release = None;
     h.state_mut().warm.set_inline(false);
-    h.state_mut().open_release(Some("A".into()));
+    h.state_mut().open_release(Some("1".into()));
     assert!(h.state().dialogs.release.as_ref().is_some_and(|d| d.view.is_none() && d.error.is_none()), "Running… first");
     assert!(h.state_mut().release_build.wait(std::time::Duration::from_secs(60)), "the build ends");
     h.run_steps(3);
     let v = h.state().dialogs.release.as_ref().and_then(|d| d.view.clone()).expect("the view landed");
-    assert_eq!((v.rev.as_str(), v.issued.as_deref()), ("A", Some("A")));
+    assert_eq!((v.rev.as_str(), v.issued.as_deref()), ("1", Some("1")));
     // The pending revision's rows are sorted and grouped on the pool too; only the shown rows
     // are kept, each with its place in words.
     h.state_mut().dialogs.release = None;
@@ -129,7 +127,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     assert!(h.state_mut().release_build.wait(std::time::Duration::from_secs(60)), "the build ends");
     h.run_steps(3);
     let v = h.state().dialogs.release.as_ref().and_then(|d| d.view.clone()).expect("the view landed");
-    assert!(v.issued.is_none() && v.rev != "A", "{}", v.rev);
+    assert!(v.issued.is_none() && v.rev != "1", "{}", v.rev);
     for (g, total, rows) in &v.groups {
         // The dialog shows 5 rows a group.
         assert!(rows.len() <= (*total).min(5), "{g:?}");
@@ -160,13 +158,13 @@ fn ticking_release_with_errors_leaves_release_in_place_and_pending_reads_whole()
     click(&mut h, "Release");
     h.run_steps(3);
     assert!(h.state().dialogs.release.as_ref().and_then(|d| d.view.as_ref()).is_some_and(|v| v.errors > 0), "the demo has an error");
-    assert!(h.query_by_label("ecad.release.why").is_some(), "Release is greyed and says why");
-    let at = h.get_by_label("ecad.release.go").rect();
+    assert!(h.query_by_id("ecad.release.why").is_some(), "Release is greyed and says why");
+    let at = h.get_by_id("ecad.release.go").rect();
     click(&mut h, "ecad.release.accept");
     h.run_steps(3);
     assert!(h.state().dialogs.release.as_ref().is_some_and(|d| d.accept && d.blocked().is_none()), "ticked, Release can be pressed");
-    assert!(h.query_by_label("ecad.release.why").is_none(), "the warning is gone");
-    assert_eq!(h.get_by_label("ecad.release.go").rect(), at, "Release stays where it was");
+    assert!(h.query_by_id("ecad.release.why").is_none(), "the warning is gone");
+    assert_eq!(h.get_by_id("ecad.release.go").rect(), at, "Release stays where it was");
 
     h.state_mut().dialogs.release = None;
     h.state_mut().open_revisions();

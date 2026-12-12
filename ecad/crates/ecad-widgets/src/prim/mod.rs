@@ -132,6 +132,13 @@ pub(crate) fn galley(ui: &Ui, text: &str, style: TypeStyle) -> Arc<Galley> {
     ui.painter().layout_no_wrap(text.to_string(), font, Color32::PLACEHOLDER)
 }
 
+/// Give `response`'s accessibility node the app's own stable id (AccessKit's author id). Tests and the control
+/// channel find a control by it, while its accessible name stays the translated words a screen reader says.
+pub fn author_id(response: &Response, id: &str) {
+    let id = id.to_string();
+    response.ctx.accesskit_node_builder(response.id, |node| node.set_author_id(id));
+}
+
 /// Give `response` its accessible role, state and label, and an optional description (a disabled
 /// control's reason, an invalid field's message).
 pub(crate) fn accessible(response: &Response, info: impl Fn() -> WidgetInfo, description: Option<&str>) {

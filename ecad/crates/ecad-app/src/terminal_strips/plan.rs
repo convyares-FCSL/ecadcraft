@@ -11,7 +11,7 @@
 //! rebuild only on first show, a reload of the models (`build_id`), or a new strip filter,
 //! accessories switch or reference style.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
@@ -55,21 +55,21 @@ pub fn columns() -> Vec<Column> {
     vec![
         // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
         // assumed to be wires or a cable.
-        Column::read(PLACE.0, tr!("cables.detail.page"), Width::Initial(80.0)),
-        Column::read(IN_TARGET.0, tr!("cables.list.from"), Width::Initial(150.0)).align(Align::Right),
-        Column::read(IN_CABLE.0, tr!("cables.list.cable"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.from_cable")).align(Align::Right),
-        Column::read(IN_CORE.0, tr!("cables.list.core"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.from_core")).align(Align::Right),
-        Column::read(IN_WIRE.0, tr!("cables.list.wire"), Width::Initial(80.0)).long(tr!("terminal_strips.plan.from_wire")).align(Align::Right),
+        Column::read(PLACE.0, en!("cables.detail.page"), Width::Initial(80.0)),
+        Column::read(IN_TARGET.0, en!("cables.list.from"), Width::Initial(150.0)).align(Align::Right),
+        Column::read(IN_CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_cable")).align(Align::Right),
+        Column::read(IN_CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.from_core")).align(Align::Right),
+        Column::read(IN_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.from_wire")).align(Align::Right),
         // The strip drawn: each terminal with its rings, its levels, PE in green and yellow; its links;
         // its part number.
-        Column::set(POSITION.0, tr!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
-        Column::read(JUMPER_BARS.0, tr!("terminal_strips.plan.link"), Width::Initial(48.0)),
-        Column::read(TYPE.0, tr!("cables.editor.part_number"), Width::Initial(160.0)).groupable(),
-        Column::read(ACCESSORY.0, tr!("commands.actions.accessory"), Width::Initial(120.0)),
-        Column::read(OUT_WIRE.0, tr!("cables.list.wire"), Width::Initial(80.0)).long(tr!("terminal_strips.plan.to_wire")),
-        Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.to_core")),
-        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(70.0)).long(tr!("terminal_strips.plan.to_cable")),
-        Column::read(OUT_TARGET.0, tr!("cables.list.to"), Width::Initial(150.0)),
+        Column::set(POSITION.0, en!("commands.actions.terminal"), Width::Initial(140.0)).align(Align::Center),
+        Column::read(JUMPER_BARS.0, en!("terminal_strips.plan.link"), Width::Initial(48.0)),
+        Column::read(TYPE.0, en!("cables.editor.part_number"), Width::Initial(160.0)).groupable(),
+        Column::read(ACCESSORY.0, en!("commands.actions.accessory"), Width::Initial(120.0)),
+        Column::read(OUT_WIRE.0, en!("cables.list.wire"), Width::Initial(80.0)).long(en!("terminal_strips.plan.to_wire")),
+        Column::read(CORE.0, en!("cables.list.core"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_core")),
+        Column::read(CABLE.0, en!("cables.list.cable"), Width::Initial(70.0)).long(en!("terminal_strips.plan.to_cable")),
+        Column::read(OUT_TARGET.0, en!("cables.list.to"), Width::Initial(150.0)),
         Column::read(REST.0, "", Width::Remainder),
     ]
 }

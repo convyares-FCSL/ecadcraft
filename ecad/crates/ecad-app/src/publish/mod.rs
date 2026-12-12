@@ -41,8 +41,9 @@ const PAGES_PILL: egui::Vec2 = egui::vec2(84.0, 26.0);
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.5, -3.5)];
 const TICK_PX: f32 = 1.8;
 
+/// Stable ids (author ids) of Publish's controls; the Full booklet row's comes first.
 pub const SET_FULL: &str = "publish.set.full_booklet";
-/// A page tile: `publish.page.<hex>`; its tick `publish.page.<hex>.include`.
+/// A page tile's stable id: `publish.page.<hex>`; its tick's `publish.page.<hex>.include`.
 pub const PAGE: &str = "publish.page";
 pub const EXPORT: &str = "publish.export";
 /// The height the result line adds to the footer (two lines of small text).
@@ -340,8 +341,9 @@ impl App {
             let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, SET_ROW_H));
             let on = i == 0;
             let resp = ui.interact(r, egui::Id::unique(("publish.set", i)), Sense::hover());
-            let label = if on { SET_FULL.to_string() } else { format!("publish.set.{}", name.to_lowercase().replace(' ', "_")) };
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, on, on, &label));
+            let id = if on { SET_FULL.to_string() } else { format!("publish.set.{}", name.to_lowercase().replace(' ', "_")) };
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, on, on, crate::text::label(name)));
+            ecad_widgets::prim::author_id(&resp, &id);
             if on {
                 ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
                 ui.painter().vline(
@@ -428,7 +430,9 @@ impl App {
                             let resp = ui.interact(r, egui::Id::unique(("publish.page", *id)), Sense::click());
                             let name = format!("{PAGE}.{}", id.hex());
                             let on = !excluded.contains(id);
-                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, preview == Some(*id), &name));
+                            let words = format!("{number:0>2} {title}");
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, preview == Some(*id), &words));
+                            ecad_widgets::prim::author_id(&resp, &name);
                             visible.push(*id);
                             let pic = Rect::from_min_size(r.min + egui::Vec2::splat(ecad_widgets::tokens::space::XS), vec2(THUMB_W, THUMB_H));
                             let p = ui.painter();
@@ -464,7 +468,9 @@ impl App {
                                 egui::Vec2::splat(ecad_widgets::tokens::size::ICON),
                             );
                             let tr = ui.interact(tick.expand(3.0), egui::Id::unique(("publish.tick", *id)), Sense::click());
-                            tr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("{name}.include")));
+                            let include = tr!("publish.include_page_number", number = format!("{number:0>2}"));
+                            tr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, &include));
+                            ecad_widgets::prim::author_id(&tr, &format!("{name}.include"));
                             let p = ui.painter();
                             p.rect_filled(tick, ecad_widgets::style::corner(3.0), c32(if on { s.accent } else { s.raised }));
                             p.rect_stroke(
@@ -613,7 +619,8 @@ impl App {
             let on = why.is_none() && (i == 1) == dxf;
             let name = if why.is_some() { PRINTER_TAB.to_string() } else { format!("{FORMAT}.{}", words.to_lowercase()) };
             let resp = ui.interact(r, egui::Id::unique(("publish.format", i)), if why.is_none() { Sense::click() } else { Sense::hover() });
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, why.is_none(), on, &name));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, why.is_none(), on, words));
+            ecad_widgets::prim::author_id(&resp, &name);
             let ink = if why.is_some() {
                 s.text_3
             } else if on {
@@ -681,14 +688,15 @@ impl App {
                             // As the print: wire and style colours, or everything in ink.
                             let mut i = usize::from(d.mono);
                             let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.colour")));
+                            ecad_widgets::prim::author_id(&r, COLOUR);
                             d.mono = i == 1;
                         });
                         kv(ui, tr!("publish.version"), &mut |ui| {
-                            ecad_widgets::control::Select::new(&mut version, &version_words, DXF_VERSION).show(ui);
+                            ecad_widgets::control::Select::new(&mut version, &version_words, tr!("publish.version")).author_id(DXF_VERSION).show(ui);
                         });
                         kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                            TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
+                            TextEntry::new(&mut folder, tr!("devices.renumber_dialog.folder")).author_id(DXF_FOLDER).show(ui);
                         });
                         kv(ui, "", &mut |ui| {
                             ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
@@ -708,11 +716,12 @@ impl App {
                                 // Print Book's two: as on screen, or black on white (grey comes later).
                                 let mut i = usize::from(d.mono);
                                 let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("cables.list.colour"), tr!("publish.black")]);
-                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.colour")));
+                                ecad_widgets::prim::author_id(&r, COLOUR);
                                 d.mono = i == 1;
                             });
                             kv(ui, tr!("publish.line_weights"), &mut |ui| {
-                                ecad_widgets::control::Toggle::new(&mut d.lineweights, LINEWEIGHTS).show(ui);
+                                ecad_widgets::control::Toggle::new(&mut d.lineweights, tr!("publish.line_weights")).author_id(LINEWEIGHTS).show(ui);
                             });
                         },
                     );
@@ -750,13 +759,13 @@ impl App {
                             let (mut dir, mut name) =
                                 (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
                             kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                                TextEntry::new(&mut dir, PATH).show(ui);
+                                TextEntry::new(&mut dir, tr!("devices.renumber_dialog.folder")).author_id(PATH).show(ui);
                             });
                             kv(ui, "", &mut |ui| {
                                 ui.add(ecad_widgets::prim::Button::new(tr!("publish.choose")).small().disabled(tr!("publish.choose_later")));
                             });
                             kv(ui, tr!("history.panel.name"), &mut |ui| {
-                                TextEntry::new(&mut name, FILE_NAME).show(ui);
+                                TextEntry::new(&mut name, tr!("history.panel.name")).author_id(FILE_NAME).show(ui);
                             });
                             if !dir.is_empty() && !dir.ends_with(['/', '\\']) {
                                 dir.push(std::path::MAIN_SEPARATOR);
@@ -770,13 +779,14 @@ impl App {
                 ui.add_space(space::S);
                 let title =
                     tr!("publish.as_it_will_print_w", w = (preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}"))).to_string());
-                egui::CollapsingHeader::new(egui::RichText::new(title).strong().color(c32(s.text)))
+                egui::CollapsingHeader::new(egui::RichText::new(&title).strong().color(c32(s.text)))
                     .id_salt("publish.as_printed")
                     .default_open(true)
                     .show(ui, |ui| {
                         let w = ui.available_width();
                         let (r, resp) = ui.allocate_exact_size(vec2(w, w * THUMB_H / THUMB_W), Sense::hover());
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, PREVIEW));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &title));
+                        ecad_widgets::prim::author_id(&resp, PREVIEW);
                         match thumb {
                             Some(t) => {
                                 ui.painter().image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), ecad_widgets::style::NO_TINT);
@@ -788,8 +798,8 @@ impl App {
                         ui.label(egui::RichText::new(tr!("publish.click_any_page_in_the_grid")).small().color(c32(s.text_3)));
                     });
                 for n in &d.notes {
-                    ui.label(egui::RichText::new(n).small().color(c32(s.warning)))
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.printbook.note"));
+                    let l = ui.label(egui::RichText::new(n).small().color(c32(s.warning)));
+                    ecad_widgets::prim::author_id(&l, "ecad.printbook.note");
                 }
                 if d.flagged > 0 {
                     let n = if d.flagged == 1 {
@@ -822,12 +832,12 @@ impl App {
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
                 let pr = ui.add(ecad_widgets::prim::Button::new(tr!("publish.print")).disabled(tr!("publish.printing_to_a_printer_comes_later")));
-                pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, PRINT));
+                ecad_widgets::prim::author_id(&pr, PRINT);
                 let w = ui.available_width();
                 let label = if dxf { tr!("publish.export_dxf") } else { tr!("publish.export_pdf") };
                 let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(EXPORT)));
+                ecad_widgets::prim::author_id(&b, EXPORT);
                 export = b.clicked();
             });
         });

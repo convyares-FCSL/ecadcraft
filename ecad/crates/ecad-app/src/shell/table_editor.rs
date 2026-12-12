@@ -16,7 +16,7 @@ use crate::shell::bar;
 /// The box with a row's number.
 const NUMBER_BOX: f32 = 22.0;
 
-/// Accessible names.
+/// Stable ids (author ids).
 pub const EDITOR: &str = "ecad.table.editor";
 pub const SAVE: &str = "ecad.table.save";
 pub const CANCEL: &str = "ecad.table.cancel";
@@ -119,8 +119,9 @@ impl TableEditor {
                                 ecad_widgets::color(s.text_3),
                             );
                             if self.caps.hide {
-                                let name = format!("ecad.table.shown.{i}");
-                                ecad_widgets::control::Toggle::new(&mut r.shown, &name).read_only(!self.writable).show(ui);
+                                let id = format!("ecad.table.shown.{i}");
+                                let words = tr!("shell.table_editor.row_n_shown", n = (i + 1).to_string());
+                                ecad_widgets::control::Toggle::new(&mut r.shown, &words).author_id(&id).read_only(!self.writable).show(ui);
                             }
                             // Right to left: the buttons at the end, then the entry takes the rest,
                             // so the rows never widen the window.
@@ -140,11 +141,13 @@ impl TableEditor {
                                         swap = Some((i, i - 1));
                                     }
                                 }
-                                let name = format!("ecad.table.row.{i}");
+                                let id = format!("ecad.table.row.{i}");
+                                let words = tr!("shell.table_editor.row_n", n = (i + 1).to_string());
                                 if edit {
-                                    ecad_widgets::control::TextEntry::new(&mut r.text, &name).show(ui);
+                                    ecad_widgets::control::TextEntry::new(&mut r.text, &words).author_id(&id).show(ui);
                                 } else {
-                                    ecad_widgets::control::read_text(ui, &r.text, ecad_widgets::control::Decor::default(), &name);
+                                    let v = ecad_widgets::control::read_text(ui, &r.text, ecad_widgets::control::Decor::default(), &words);
+                                    ecad_widgets::prim::author_id(&v, &id);
                                 }
                             });
                         });
@@ -169,14 +172,14 @@ impl TableEditor {
                     if self.caps.add_remove && self.writable {
                         let b =
                             ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new(tr!("shell.table_editor.row")).small());
-                        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(ADD)));
+                        ecad_widgets::prim::author_id(&b, ADD);
                         if b.clicked() {
                             self.rows.push(Row { shown: true, ..Row::default() });
                         }
                     }
                     if let Some(words) = self.link {
                         let b = ecad_widgets::control::link(ui, words);
-                        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, LINK));
+                        ecad_widgets::prim::author_id(&b, LINK);
                         if b.clicked() {
                             out = Some(Outcome::Link);
                         }
@@ -194,7 +197,7 @@ impl TableEditor {
                     let can = writable && checked.is_ok();
                     let b = ui
                         .add_enabled(can, ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(SAVE)));
+                    ecad_widgets::prim::author_id(&b, SAVE);
                     if b.clicked() || (can && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter))) {
                         out = Some(Outcome::Save);
                     }
@@ -203,7 +206,7 @@ impl TableEditor {
                     ecad_widgets::prim::Button::new(if read_only { tr!("developer.debugger.close") } else { tr!("agent.undo_session.cancel") })
                         .small(),
                 );
-                c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
+                ecad_widgets::prim::author_id(&c, CANCEL);
                 if c.clicked() {
                     out = Some(Outcome::Cancel);
                 }

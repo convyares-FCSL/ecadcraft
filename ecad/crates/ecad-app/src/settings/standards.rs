@@ -37,12 +37,12 @@ const VALUE_WIDTH: f32 = 160.0;
 const NAME_WIDTH: f32 = 200.0;
 const PATH_WIDTH: f32 = 320.0;
 
-/// Accessible names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub const STANDARD_LINE: &str = "ecad.standards.standard";
 /// `ecad.standards.catalogue.<word>`.
 pub(crate) const CATALOGUE_DEFAULTS: &str = "ecad.standards.catalogue.defaults";
 pub const CATALOGUE_STYLES: &str = "ecad.standards.catalogue.text";
-/// The old names of those two tabs, kept as aliases.
+/// The old ids of those two tabs, kept as aliases.
 pub(crate) const ALIAS_DEFAULTS: &str = "ecad.standards.defaults";
 pub(crate) const ALIAS_TEXT_STYLES: &str = "ecad.standards.text_styles";
 pub const VALUE: &str = "ecad.standards.value";
@@ -69,8 +69,8 @@ pub const HEADER_CONSEQUENCE: &str = "ecad.standards.header.consequence";
 pub const HEADER_CONFIRM: &str = "ecad.standards.header.confirm";
 
 /// The style catalogues on the strip after Defaults, one line each: the
-/// catalogue word, the tab's accessible name and the table's id. The
-/// `ecad.standards.text_styles` names the text styles' tab as an alias.
+/// catalogue word, the tab's stable id (its author id) and the table's id.
+/// `ecad.standards.text_styles` is an alias id of the text styles' tab.
 #[rustfmt::skip]
 pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Text, CATALOGUE_STYLES, "standards.text"),
@@ -377,13 +377,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         y += 30.0;
         let on = t.settings.standards.catalogue == i;
         let resp = ui.interact(r, egui::Id::unique(("ecad.standards.catalogue", name)), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, name));
-        // The old names stay as aliases over the same tab.
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &label));
+        ecad_widgets::prim::author_id(&resp, name);
+        // The old ids stay as aliases over the same tab.
         let alias = [(CATALOGUE_DEFAULTS, ALIAS_DEFAULTS), (CATALOGUE_STYLES, ALIAS_TEXT_STYLES)].iter().find(|(n, _)| *n == name).map(|(_, a)| *a);
         let mut clicked = resp.clicked();
         if let Some(a) = alias {
             let ar = ui.interact(r, egui::Id::unique(("ecad.standards.alias", a)), egui::Sense::click());
-            ar.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, a));
+            ar.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &label));
+            ecad_widgets::prim::author_id(&ar, a);
             clicked |= ar.clicked();
         }
         if on {
@@ -462,7 +464,8 @@ fn standard_cards(ui: &mut egui::Ui) {
             let on = i == 0;
             let (r, resp) = ui.allocate_exact_size(egui::vec2(w, CARD_H), egui::Sense::hover());
             if on {
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, CARD_IEC));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, *title));
+                ecad_widgets::prim::author_id(&resp, CARD_IEC);
             } else {
                 resp.on_hover_text(tr!("settings.standards.named_standards_come_later"));
             }
@@ -553,7 +556,9 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let words = level_words(*s);
             let name = format!("ecad.standards.chain.{}", s.as_str());
             let label = if used { RichText::new(&words).strong() } else { RichText::new(&words) };
-            ui.label(label).widget_info(|| egui::WidgetInfo::selected(egui::Role::Label, true, used, &name));
+            let r = ui.label(label);
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Label, true, used, &words));
+            ecad_widgets::prim::author_id(&r, &name);
             let shown = match (s, val) {
                 (_, Some(x)) => crate::settings::standards_list::value_shown(entry, x),
                 (Source::Standard, None) => tr!("settings.standards.no_value_of_its_own").into(),
@@ -580,12 +585,15 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mut reset = false;
     let v = &mut t.settings.standards;
     ui.horizontal(|ui| {
-        let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut v.edit, VALUE).width(VALUE_WIDTH).show(ui)).inner;
+        let r = ui
+            .add_enabled_ui(writable, |ui| {
+                TextEntry::new(&mut v.edit, tr!("settings.standards.project_value")).author_id(VALUE).width(VALUE_WIDTH).show(ui)
+            })
+            .inner;
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        apply =
-            ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.apply"))).widget_info_named(APPLY).clicked() || (enter && writable);
+        apply = ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.apply"))).with_author_id(APPLY).clicked() || (enter && writable);
         if d.from == Source::Project {
-            reset = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset"))).widget_info_named(RESET).clicked();
+            reset = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset"))).with_author_id(RESET).clicked();
         }
     });
     if !writable {
@@ -605,11 +613,10 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     if let Some(new) = &changes {
         let n = users(t, row, entry);
         let line = consequence(entry, n, &d.current, new);
-        ui.label(RichText::new(&line).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONSEQUENCE));
+        ui.label(RichText::new(&line).small()).with_author_id(CONSEQUENCE);
     }
     if let Some(e) = &t.settings.standards.error {
-        ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color))
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ERROR));
+        ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color)).with_author_id(ERROR);
     }
     let call = if reset {
         Some(default_cmds::call(entry.key, Level::Project, Target::Project, None))
@@ -647,32 +654,33 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mode = t.settings.standards.header.clone();
     let esc = crate::shell::keys::escape_pressed(ui.ctx());
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tr!("settings.standards.standard_caption")).small().strong())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
+        ui.label(RichText::new(tr!("settings.standards.standard_caption")).small().strong()).with_author_id(HEADER);
         let words = match &name {
             None => crate::text::label(crate::settings::STANDARD).to_string(),
             Some(n) => {
                 tr!("settings.standards.n_based_on_iec_values_values", n = n.to_string(), values = values.to_string(), styles = styles.to_string())
             }
         };
-        ecad_widgets::prim::read_value(ui, &words).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STANDARD_LINE));
+        // A label, not the read value's link: it goes nowhere.
+        let line = ecad_widgets::prim::read_value(ui, &words);
+        line.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        ecad_widgets::prim::author_id(&line, STANDARD_LINE);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let h = &mut t.settings.standards.header;
             match name {
                 None => {
-                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.make_a_standard"))).widget_info_named(MAKE).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.make_a_standard"))).with_author_id(MAKE).clicked() {
                         *h = HeaderMode::Make(String::new());
                     }
                 }
                 Some(ref n) => {
-                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.back_to_iec"))).widget_info_named(BACK_TO_IEC).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.back_to_iec"))).with_author_id(BACK_TO_IEC).clicked() {
                         *h = HeaderMode::Back;
                     }
-                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.copy_from_project"))).widget_info_named(COPY_FROM).clicked()
-                    {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.copy_from_project"))).with_author_id(COPY_FROM).clicked() {
                         *h = HeaderMode::Copy(String::new(), None);
                     }
-                    if ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename"))).widget_info_named(RENAME).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(tr!("commands.actions.rename"))).with_author_id(RENAME).clicked() {
                         *h = HeaderMode::Rename(n.clone());
                     }
                 }
@@ -691,10 +699,14 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let making = matches!(t.settings.standards.header, HeaderMode::Make(_));
             let mut go = false;
             ui.horizontal(|ui| {
-                let r = TextEntry::new(&mut text, HEADER_NAME).placeholder(tr!("settings.standards.standard_name")).width(NAME_WIDTH).show(ui);
+                let r = TextEntry::new(&mut text, tr!("settings.standards.standard_name"))
+                    .author_id(HEADER_NAME)
+                    .placeholder(tr!("settings.standards.standard_name"))
+                    .width(NAME_WIDTH)
+                    .show(ui);
                 go = ui
                     .button(if making { tr!("settings.standards.make") } else { tr!("commands.actions.rename") })
-                    .widget_info_named(HEADER_CONFIRM)
+                    .with_author_id(HEADER_CONFIRM)
                     .clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if ui.button(tr!("agent.undo_session.cancel")).clicked() {
@@ -716,11 +728,14 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let mut look = false;
             let mut copy = false;
             ui.horizontal(|ui| {
-                let r =
-                    TextEntry::new(&mut path, HEADER_NAME).placeholder(tr!("settings.standards.path_of_a_ecad_project")).width(PATH_WIDTH).show(ui);
+                let r = TextEntry::new(&mut path, tr!("settings.standards.path_of_a_ecad_project"))
+                    .author_id(HEADER_NAME)
+                    .placeholder(tr!("settings.standards.path_of_a_ecad_project"))
+                    .width(PATH_WIDTH)
+                    .show(ui);
                 look = ui.button(tr!("settings.standards.read")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if read.is_some() {
-                    copy = ui.button(tr!("commands.actions.copy")).widget_info_named(HEADER_CONFIRM).clicked();
+                    copy = ui.button(tr!("commands.actions.copy")).with_author_id(HEADER_CONFIRM).clicked();
                 }
                 if ui.button(tr!("agent.undo_session.cancel")).clicked() {
                     t.settings.standards.header = HeaderMode::Idle;
@@ -735,7 +750,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
                     v = v.to_string(),
                     n = n.to_string()
                 );
-                ui.label(RichText::new(words).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER_CONSEQUENCE));
+                ui.label(RichText::new(words).small()).with_author_id(HEADER_CONSEQUENCE);
             }
             if esc {
                 t.settings.standards.header = HeaderMode::Idle;
@@ -760,8 +775,8 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let words = tr!("settings.standards.values_values_and_styles_styles_go", values = values.to_string(), styles = styles.to_string());
             let mut go = false;
             ui.horizontal(|ui| {
-                ui.label(RichText::new(words).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER_CONSEQUENCE));
-                go = ui.button(tr!("settings.standards.back_to_iec")).widget_info_named(HEADER_CONFIRM).clicked();
+                ui.label(RichText::new(words).small()).with_author_id(HEADER_CONSEQUENCE);
+                go = ui.button(tr!("settings.standards.back_to_iec")).with_author_id(HEADER_CONFIRM).clicked();
                 if ui.button(tr!("agent.undo_session.cancel")).clicked() || esc {
                     t.settings.standards.header = HeaderMode::Idle;
                 }
@@ -822,7 +837,7 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     }
     // A frame's block is edited in Library ▸ Title blocks.
     if cat.catalogue == ecad_model::StyleCatalogue::Frame
-        && ui.button(tr!("settings.standards.edit_in_library")).widget_info_named(EDIT_IN_LIBRARY).clicked()
+        && ui.button(tr!("settings.standards.edit_in_library")).with_author_id(EDIT_IN_LIBRARY).clicked()
     {
         t.open_title_blocks(None);
         t.tb_refresh();
@@ -840,14 +855,14 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     }
 }
 
-/// `widget_info` with a label, chained.
-trait Named {
-    fn widget_info_named(self, name: &str) -> Self;
+/// A button's stable id (its author id), chained; the button is named by its own words.
+trait AuthorId {
+    fn with_author_id(self, id: &str) -> Self;
 }
 
-impl Named for egui::Response {
-    fn widget_info_named(self, name: &str) -> Self {
-        self.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, self.enabled(), name));
+impl AuthorId for egui::Response {
+    fn with_author_id(self, id: &str) -> Self {
+        ecad_widgets::prim::author_id(&self, id);
         self
     }
 }

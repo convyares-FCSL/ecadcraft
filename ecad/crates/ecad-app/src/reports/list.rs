@@ -8,7 +8,7 @@
 //!
 //! **Update map.** Nothing of its own; the hosted window keeps its own.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableSource, Width};
 use eframe::egui;
@@ -55,13 +55,13 @@ impl Default for ListSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(REPORT.0, tr!("reports.list.report"), Width::Initial(230.0)),
-                Column::read(READS.0, tr!("reports.detail.reads"), Width::Initial(180.0)),
-                Column::read(GROUPED.0, tr!("reports.list.grouped_and_sorted_by"), Width::Initial(220.0)),
-                Column::read(LAYOUT.0, tr!("reports.detail.layout"), Width::Initial(160.0)),
-                Column::read(IN_BOOK.0, tr!("reports.detail.in_the_book"), Width::Initial(180.0)),
-                Column::read(GENERATED.0, tr!("reports.list.last_generated"), Width::Initial(500.0)),
-                Column::read(EXPORTS.0, tr!("reports.list.also_exports"), Width::Remainder),
+                Column::read(REPORT.0, en!("reports.list.report"), Width::Initial(230.0)),
+                Column::read(READS.0, en!("reports.detail.reads"), Width::Initial(180.0)),
+                Column::read(GROUPED.0, en!("reports.list.grouped_and_sorted_by"), Width::Initial(220.0)),
+                Column::read(LAYOUT.0, en!("reports.detail.layout"), Width::Initial(160.0)),
+                Column::read(IN_BOOK.0, en!("reports.detail.in_the_book"), Width::Initial(180.0)),
+                Column::read(GENERATED.0, en!("reports.list.last_generated"), Width::Initial(500.0)),
+                Column::read(EXPORTS.0, en!("reports.list.also_exports"), Width::Remainder),
             ],
             keys: (0..REPORTS.len()).collect(),
         }
@@ -206,7 +206,7 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             .enumerate()
             .map(|(i, h)| {
                 let w = if i + 1 == table.headers.len() { Width::Remainder } else { Width::Initial(widths.get(i).copied().unwrap_or(140.0)) };
-                Column::read(i as u16, crate::text::label(h), w)
+                Column::read(i as u16, h, w)
             })
             .collect();
         p.source.keys = (0..table.rows.len()).collect();
@@ -231,7 +231,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(space::S);
             ecad_widgets::prim::body(ui, tr!("reports.panel.save_as"), true);
-            let e = ecad_widgets::control::TextEntry::new(path, "ecad.reports.export.path").width(520.0).show(ui);
+            let e =
+                ecad_widgets::control::TextEntry::new(path, tr!("reports.panel.save_as")).author_id("ecad.reports.export.path").width(520.0).show(ui);
             go = ui.add(ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small()).clicked()
                 || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
@@ -249,7 +250,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(space::S);
             ecad_widgets::prim::body(ui, tr!("reports.list.new_item"), true);
-            let e = ecad_widgets::control::TextEntry::new(text, crate::reports::panel::ITEM_ENTRY)
+            let e = ecad_widgets::control::TextEntry::new(text, tr!("reports.list.new_item"))
+                .author_id(crate::reports::panel::ITEM_ENTRY)
                 .placeholder(tr!("prompt.reports.interact.item_description"))
                 .width(420.0)
                 .show(ui);

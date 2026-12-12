@@ -615,8 +615,8 @@ impl ProjectPanel {
         if let Some(bar) = &header.branch_bar {
             let shown = egui::Frame::NONE.fill(t.chrome_dark).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::Label::new(RichText::new(bar).small().strong()).wrap())
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.project.branch"));
+                    let bar_label = ui.add(egui::Label::new(RichText::new(bar).small().strong()).wrap());
+                    ecad_widgets::prim::author_id(&bar_label, "ecad.project.branch");
                     let parent = header.parent.clone().unwrap_or_else(|| "main".into());
                     let branch = header.branch.clone().unwrap_or_default();
                     let can = writable && !header.read_only;
@@ -625,8 +625,8 @@ impl ProjectPanel {
                             can,
                             egui::Button::new(RichText::new(tr!("history.panel.merge_into_parent", parent = parent.to_string())).small()),
                         )
-                        .on_hover_text(tr!("pages.project_panel.bring_this_branch_s_changes_into", parent = parent.to_string()))
-                        .accessible_name("ecad.project.branch.merge");
+                        .on_hover_text(tr!("pages.project_panel.bring_this_branch_s_changes_into", parent = parent.to_string()));
+                    ecad_widgets::prim::author_id(&merge, "ecad.project.branch.merge");
                     if merge.clicked() {
                         out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
                             branch.clone(),
@@ -638,8 +638,8 @@ impl ProjectPanel {
                             can,
                             egui::Button::new(RichText::new(tr!("history.panel.update_from_parent", parent = parent.to_string())).small()),
                         )
-                        .on_hover_text(tr!("pages.project_panel.bring_parent_s_changes_into_this", parent = parent.to_string()))
-                        .accessible_name("ecad.project.branch.update");
+                        .on_hover_text(tr!("pages.project_panel.bring_parent_s_changes_into_this", parent = parent.to_string()));
+                    ecad_widgets::prim::author_id(&update, "ecad.project.branch.update");
                     if update.clicked() {
                         out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
                             parent.clone(),
@@ -1053,8 +1053,8 @@ impl ProjectPanel {
     fn start_field(&mut self, ui: &mut egui::Ui, rect: Rect, out: &mut Vec<Action>) {
         let Some(r) = &mut self.start_edit else { return };
         let folder = r.of;
-        let label = format!("ecad.book.folder.start.{}", folder.hex());
-        if let Some((text, done)) = in_place(ui, rect, &label, &label, r) {
+        let id = format!("ecad.book.folder.start.{}", folder.hex());
+        if let Some((text, done)) = in_place(ui, rect, &id, tr!("pages.add_page.start_number"), r) {
             if done {
                 let t = text.trim().to_string();
                 out.push(Action::SetFolderStart(folder, (!t.is_empty()).then_some(t)));
@@ -1337,22 +1337,22 @@ impl ProjectPanel {
     /// New page of a kind: page, the generated kinds, terminal strips.
     fn kinds_menu(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         ui.add_enabled_ui(writable, |ui| {
-            ui.menu_button(RichText::new("\u{25be}").small(), |ui| {
+            let menu = ui.menu_button(RichText::new("\u{25be}").small(), |ui| {
                 if ui.button(tr!("cables.detail.page")).clicked() {
                     out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
                     ui.close();
                 }
                 for &k in <ecad_model::GenKind as ecad_model::Word>::ALL {
-                    let b = ui.button(k.title()).on_hover_text(format!("ecad.project.newpage.{}", ecad_model::Word::word(k)));
+                    let b = ui.button(k.title());
+                    ecad_widgets::prim::author_id(&b, &format!("ecad.project.newpage.{}", ecad_model::Word::word(k)));
                     if b.clicked() {
                         out.push(Action::NewGenerated(k));
                         ui.close();
                     }
                     // Terminal strips after Terminal plan.
                     if k == ecad_model::GenKind::TerminalBlocks {
-                        let b = ui
-                            .button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE))
-                            .on_hover_text("ecad.project.newpage.terminal_blocks-graphic");
+                        let b = ui.button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE));
+                        ecad_widgets::prim::author_id(&b, "ecad.project.newpage.terminal_blocks-graphic");
                         if b.clicked() {
                             out.push(Action::NewStripPage);
                             ui.close();
@@ -1360,15 +1360,17 @@ impl ProjectPanel {
                     }
                 }
                 // A panel layout page is made for a location: the picker's list of them.
-                let b = ui.button(tr!("pages.project_panel.panel_layout_more")).on_hover_text("ecad.project.newpage.panel_layout");
+                let b = ui.button(tr!("pages.project_panel.panel_layout_more"));
+                ecad_widgets::prim::author_id(&b, "ecad.project.newpage.panel_layout");
                 if b.clicked() {
                     out.push(Action::NewPanelLayout);
                     ui.close();
                 }
-            })
-            .response
-            .on_hover_text(tr!("pages.project_panel.new_page_of_a_kind_page"))
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "ecad.project.newpage.kind"));
+            });
+            let words = tr!("pages.project_panel.new_page_of_a_kind_page");
+            menu.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+            ecad_widgets::prim::author_id(&menu.response, "ecad.project.newpage.kind");
+            menu.response.on_hover_text(words);
         });
     }
 
@@ -1476,13 +1478,15 @@ impl ProjectPanel {
     }
 }
 
-/// A field typed over a row (`edit` holds its text and the refusal shown under it). Returns
+/// A field typed over a row (`edit` holds its text and the refusal shown under it), named `label`
+/// for a screen reader, with `name` as its stable id (its author id). Returns
 /// `Some((text, true))` to commit (Enter or a click elsewhere, text changed), `Some((_, false))`
 /// to cancel (Esc or unchanged), `None` while typing.
-fn in_place<T>(ui: &mut egui::Ui, rect: Rect, id: &str, label: &str, edit: &mut InPlace<T>) -> Option<(String, bool)> {
-    let id = egui::Id::unique(id);
+fn in_place<T>(ui: &mut egui::Ui, rect: Rect, name: &str, label: &str, edit: &mut InPlace<T>) -> Option<(String, bool)> {
+    let id = egui::Id::unique(name);
     let refused = edit.error.is_some();
     let resp = InPlaceField::new(&mut edit.text, id, label).select(edit.old.chars().count()).refused(refused).show(ui, rect);
+    ecad_widgets::prim::author_id(&resp, name);
     if let Some(e) = &edit.error {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("error"), egui::PopupAnchor::Position(rect.left_bottom()))
             .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));

@@ -107,7 +107,7 @@ impl Section {
         }
     }
 
-    /// The list item's accessible name.
+    /// The list item's stable id (its author id).
     pub fn name(self) -> &'static str {
         match self {
             Section::Standards => "settings.standards",
@@ -399,7 +399,8 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         let r = Rect::from_min_size(pos2(list.left(), yy), vec2(list.width() - 1.0, row_h));
         let on = current == *sec;
         let resp = ui.interact(r, egui::Id::unique(("ecad.settings.item", sec.name())), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.name()));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, sec.label()));
+        ecad_widgets::prim::author_id(&resp, sec.name());
         if on {
             ui.painter().rect_filled(r, 0.0, ecad_widgets::color(s.accent_soft));
         } else if resp.hovered() {

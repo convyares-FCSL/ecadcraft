@@ -162,7 +162,13 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     assert_eq!(h.state().picker_shown(), Shown::Open);
     assert!(h.query_by_label(placing::PICKER).is_some());
     // A tile chooses the symbol: the picker folds to its chip, which names the next tag.
-    h.get_all_by_label("Contactor / relay coil").next().expect("its tile").click();
+    {
+        use egui_kittest::kittest::NodeT;
+        h.get_all_by_label("Contactor / relay coil")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .expect("its tile in the picker")
+    }
+    .click();
     h.run_steps(3);
     assert_eq!(running(&h).as_deref(), Some("place"));
     assert_eq!(h.state().picker_shown(), Shown::Chip);
@@ -214,7 +220,13 @@ fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
     demo(&mut h, &dir);
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    h.get_all_by_label("Contactor / relay coil").next().expect("its tile").click();
+    {
+        use egui_kittest::kittest::NodeT;
+        h.get_all_by_label("Contactor / relay coil")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .expect("its tile in the picker")
+    }
+    .click();
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Chip);
     hover(&mut h, Pos2::new(1100.0, 400.0));

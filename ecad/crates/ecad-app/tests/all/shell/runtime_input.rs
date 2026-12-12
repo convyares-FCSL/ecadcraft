@@ -129,8 +129,8 @@ fn cancels(h: &H, mark: u64) -> usize {
 /// A real click on the ribbon's control named `label` (the left cards' heads share View ▸ Panels' names).
 fn click_ribbon(h: &mut H, label: &str) {
     let ribbon = h.state().shell.slots.expect("laid out").ribbon;
-    let at = h
-        .query_all_by_label(label)
+    let at = crate::common::all_by_key(h, label)
+        .into_iter()
         .map(|n| n.rect())
         .find(|r| ribbon.contains(r.center()))
         .unwrap_or_else(|| panic!("the ribbon's {label}"))
@@ -156,7 +156,7 @@ fn over_main(h: &mut H) {
 
 /// A real click on the centre of the widget labelled `label`.
 fn click_label(h: &mut H, label: &str) {
-    let at = h.get_by_label(label).rect().center();
+    let at = crate::common::get_by_key(h, label).rect().center();
     click_at(h, at, PointerButton::Primary);
 }
 
@@ -302,7 +302,14 @@ fn the_picker_key_reopens_the_picker_after_a_click_on_the_page() {
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Open);
-    let tile = h.get_all_by_label("Contactor / relay coil").next().expect("its tile").rect().center();
+    let tile = {
+        use egui_kittest::kittest::NodeT;
+        h.get_all_by_label("Contactor / relay coil")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .expect("its tile in the picker")
+    }
+    .rect()
+    .center();
     click_at(&mut h, tile, PointerButton::Primary);
     assert_eq!((running(&h).as_deref(), h.state().picker_shown()), (Some("place"), Shown::Chip));
     // A click on the page places the coil; the tool goes on with the chip.

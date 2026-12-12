@@ -59,6 +59,8 @@ pub enum Align {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
     pub id: ColumnId,
+    /// The title in English: the table shows it in the language shown each time it is drawn, so a table kept
+    /// across a change of language follows it (the app gives it with `en!`).
     pub title: &'static str,
     pub width: Width,
     pub kind: ColumnKind,

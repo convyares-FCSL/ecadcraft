@@ -5,7 +5,7 @@
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
 //! tab is shown, and when a toggle changes.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::circuits::budget::{Budget, Options};
@@ -37,10 +37,10 @@ pub(crate) const SCALING: ColumnId = ColumnId(5);
 pub const HEAT: ColumnId = ColumnId(6);
 pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 
-/// The element names.
+/// The tables' salts (their egui ids).
 pub const TABLE: &str = "ecad.project.power.table";
 pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
-/// A card's element name: this, a dot, its location code.
+/// A card's stable id (its author id): this, a dot, its location code.
 pub const CARD: &str = "ecad.project.power.heat.card";
 
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
@@ -92,17 +92,17 @@ pub struct CurrentSource {
 impl CurrentSource {
     fn columns(peak: bool) -> Vec<Column> {
         let mut v = vec![
-            Column::read(SOURCE.0, tr!("library.browser.source"), Width::Initial(160.0)),
-            Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(130.0)),
-            Column::read(POTENTIAL.0, tr!("wires.detail.potential"), Width::Initial(90.0)),
-            Column::read(CAPACITY.0, tr!("devices.rating"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(RUNNING.0, tr!("wires.rating.load"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(SOURCE.0, en!("library.browser.source"), Width::Initial(160.0)),
+            Column::read(TYPE.0, en!("cables.editor.type"), Width::Initial(130.0)),
+            Column::read(POTENTIAL.0, en!("wires.detail.potential"), Width::Initial(90.0)),
+            Column::read(CAPACITY.0, en!("devices.rating"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(RUNNING.0, en!("wires.rating.load"), Width::Initial(90.0)).align(Align::Right),
         ];
         if peak {
-            v.push(Column::read(PEAK.0, tr!("power.detail.peak"), Width::Initial(90.0)).align(Align::Right));
+            v.push(Column::read(PEAK.0, en!("power.detail.peak"), Width::Initial(90.0)).align(Align::Right));
         }
-        v.push(Column::read(USED.0, tr!("reports.headers.used"), Width::Initial(150.0)));
-        v.push(Column::read(CHECK.0, tr!("power.list.check"), Width::Remainder));
+        v.push(Column::read(USED.0, en!("reports.headers.used"), Width::Initial(150.0)));
+        v.push(Column::read(CHECK.0, en!("power.list.check"), Width::Remainder));
         v
     }
 
@@ -185,17 +185,17 @@ pub struct HeatTable {
 
 impl HeatTable {
     fn columns(all: bool) -> Vec<Column> {
-        let mut v = vec![Column::read(DEVICE.0, tr!("commands.actions.device"), Width::Initial(100.0))];
+        let mut v = vec![Column::read(DEVICE.0, en!("commands.actions.device"), Width::Initial(100.0))];
         if all {
-            v.push(Column::read(ENCLOSURE.0, tr!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
+            v.push(Column::read(ENCLOSURE.0, en!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
         }
         v.extend([
-            Column::read(PLACED.0, tr!("power.list.placed"), Width::Initial(100.0)),
-            Column::read(LOSS.0, tr!("power.list.loss_at_rated"), Width::Initial(110.0)).align(Align::Right),
-            Column::read(LOAD.0, tr!("wires.rating.load"), Width::Initial(80.0)).align(Align::Right),
-            Column::read(SCALING.0, tr!("power.list.scaling"), Width::Initial(90.0)),
-            Column::read(HEAT.0, tr!("power.list.heat"), Width::Initial(90.0)).align(Align::Right),
-            Column::read(HEAT_CHECK.0, tr!("power.list.check"), Width::Remainder),
+            Column::read(PLACED.0, en!("power.list.placed"), Width::Initial(100.0)),
+            Column::read(LOSS.0, en!("power.list.loss_at_rated"), Width::Initial(110.0)).align(Align::Right),
+            Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(80.0)).align(Align::Right),
+            Column::read(SCALING.0, en!("power.list.scaling"), Width::Initial(90.0)),
+            Column::read(HEAT.0, en!("power.list.heat"), Width::Initial(90.0)).align(Align::Right),
+            Column::read(HEAT_CHECK.0, en!("power.list.check"), Width::Remainder),
         ]);
         v
     }
@@ -377,7 +377,7 @@ fn card_lines(c: &EnclosureRow) -> (String, String) {
     (heat_words, inside_words)
 }
 
-/// The titles of `cols`, to see whether they are in the language shown.
+/// The titles of `cols`, to see whether the columns changed.
 fn titles(cols: &[Column]) -> Vec<&'static str> {
     cols.iter().map(|c| c.title).collect()
 }
@@ -388,8 +388,9 @@ impl PowerView {
         self.sizes.get(&id).map(CardSize::words).unwrap_or_default()
     }
 
-    /// The tables' names, empty words and column titles in the language shown now: built again
-    /// when the language changed (the titles differ), not kept from the first frame.
+    /// The tables' names and empty words in the language shown now, and their columns built again when the peak or
+    /// card choice changed them (the titles differ). Column titles are English; the table shows them in the language
+    /// shown.
     fn relabel(&mut self) {
         self.table.name = tr!("power.list.power_sources");
         self.table.empty = crate::text::label(EMPTY);
@@ -712,8 +713,9 @@ impl PowerView {
             let meter_min = ecad_widgets::tokens::size::LABEL_COLUMN;
             let w = (ecad_widgets::tokens::size::DIALOG_S - space::XXL).max(cell_w(ui, &head).max(label_w + meter_min) + 2.0 * space::M);
             let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-            let name = format!("{CARD}.{}", c.enclosure);
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.card == Some(i), &name));
+            let words = format!("{head}, {heat_words}, {inside_words}");
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.card == Some(i), &words));
+            ecad_widgets::prim::author_id(&resp, &format!("{CARD}.{}", c.enclosure));
             let tone = tone_of(&c.check);
             let edge = match tone {
                 Tone::Error => s.error,

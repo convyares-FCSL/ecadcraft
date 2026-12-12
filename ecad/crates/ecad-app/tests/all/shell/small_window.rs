@@ -28,7 +28,7 @@ fn window(w: f32, h: f32) -> H {
 }
 
 fn rect(h: &H, label: &str) -> Rect {
-    h.get_by_label(label).rect()
+    crate::common::get_by_key(h, label).rect()
 }
 
 /// The mouse wheel turned `notches` times (down: negative) at `at`.

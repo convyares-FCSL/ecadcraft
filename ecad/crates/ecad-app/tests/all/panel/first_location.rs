@@ -3,6 +3,7 @@
 //! Enter adds it (as the ribbon's Add ▸ Location does), and + Page ▸ Panel layout ▸ `+CP1` adds its page. A
 //! location box is drawn by two clicks in a project with no locations.
 
+use crate::common::ById;
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::shell::app::App;
 use eframe::egui::{Key, vec2};
@@ -12,7 +13,7 @@ use egui_kittest::kittest::Queryable;
 type H = Harness<'static, App>;
 
 fn has(h: &H, label: &str) -> bool {
-    h.query_by_label(label).is_some()
+    crate::common::has_key(h, label)
 }
 
 /// Devices ▸ Structure's entry line, where a new code is typed.
@@ -47,7 +48,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     // **New location…** opens Devices ▸ Structure with the entry line ready to type in.
     let head0 = head(&mut h);
     assert!(h.state().structure_shown() && has(&h, ENTRY), "the entry line is open");
-    h.get_by_label(ENTRY).type_text("+CP1");
+    h.get_by_id(ENTRY).type_text("+CP1");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
@@ -57,7 +58,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     // The ribbon's Add ▸ Location opens the same line.
     click(&mut h, "Location");
     h.run_steps(2);
-    h.get_by_label(ENTRY).type_text("+CP2");
+    h.get_by_id(ENTRY).type_text("+CP2");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
@@ -126,7 +127,7 @@ fn new_location_scrolls_the_new_row_into_view() {
     click(&mut h, "ecad.newpage.type.panel");
     click(&mut h, "ecad.newpage.location.new");
     h.run_steps(6);
-    let entry = h.get_by_label(ENTRY);
+    let entry = h.get_by_id(ENTRY);
     let row = entry.rect();
     assert!(entry.is_focused(), "focused");
     let status = h.state().shell.slots.expect("laid out").status;
@@ -153,7 +154,7 @@ fn add_location_opens_the_entry_line_in_view() {
     h.run_steps(4);
     click(&mut h, "Location");
     h.run_steps(6);
-    let entry = h.get_by_label(ENTRY);
+    let entry = h.get_by_id(ENTRY);
     let row = entry.rect();
     assert!(entry.is_focused(), "focused");
     let bottom = h.state().shell.slots.expect("laid out").status.top();

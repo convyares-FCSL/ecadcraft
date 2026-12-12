@@ -153,7 +153,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     assert!(r.cables.cores.is_open(gnye));
     let open_rows = |h: &mut H| doc_checks(h).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).count();
     assert_eq!(open_rows(&mut h), 1);
-    assert!(h.query_by_label_contains("Field end").is_some(), "the board's columns");
+    assert!(h.query_all_by_label_contains("Field end").next().is_some(), "the board's columns");
     // v3: the row's fixes and the panel's buttons, the shared splitter.
     let fix = doc_checks(&mut h).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).and_then(|c| c.fix);
     assert_eq!(fix, Some(ecad_electrical::checks::Fix::CoreOpen(w01, 0)));

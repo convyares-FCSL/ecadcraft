@@ -56,7 +56,7 @@ pub(crate) fn rule(ui: &mut egui::Ui, full: egui::Rangef) {
     ecad_widgets::panel::hairline(ui, full);
 }
 
-/// Accessible name of a section's header.
+/// The stable id (author id) of a section's header; its accessible name is its title.
 pub fn section_name(id: &str) -> String {
     format!("ecad.inspector.section.{id}")
 }
@@ -72,8 +72,8 @@ pub(crate) fn section(
     let is_folded = if start_folded { !folded.contains(&open_key) } else { folded.contains(id) };
     ui.add_space(space::S);
     let resp = ecad_widgets::panel::section_header(ui, !is_folded, title, summary);
-    let name = section_name(id);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    ecad_widgets::prim::author_id(&resp, &section_name(id));
     if resp.clicked() {
         if start_folded {
             if !folded.remove(&open_key) {
@@ -113,11 +113,12 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui:
     .inner
 }
 
-/// A value read from the drawing: grey text in the value column.
-pub(crate) fn read(ui: &mut egui::Ui, label: &str, value: &str, name: &str) -> Response {
+/// A value read from the drawing: grey text in the value column, named by its row's label, with the stable id `id`.
+pub(crate) fn read(ui: &mut egui::Ui, label: &str, value: &str, id: &str) -> Response {
     row(ui, label, |ui| {
         let r = ui.add(egui::Label::new(rich(ui, value, ui_type::BODY, text_2())).truncate());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(label)));
+        ecad_widgets::prim::author_id(&r, id);
         r
     })
 }
@@ -130,21 +131,34 @@ pub(crate) fn field_box(ui: &mut egui::Ui, w: f32) -> Rect {
 }
 
 /// A text entry (`ecad_widgets::control::TextEntry`) with an optional grey `hint` at its right
-/// (`auto`, `from page`); `invalid` marks it (the caller shows the message under the row).
-/// Returns the edit's response.
-pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint: &str, name: &str, invalid: bool) -> Response {
-    ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show(ui)
+/// (`auto`, `from page`); `invalid` marks it (the caller shows the message under the row). `field` is its row's
+/// label (its accessible name) and its stable id. Returns the edit's response.
+pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint: &str, field: (&str, &str), invalid: bool) -> Response {
+    let (label, id) = field;
+    ecad_widgets::control::TextEntry::new(buf, crate::text::label(label))
+        .author_id(id)
+        .placeholder(placeholder)
+        .hint(hint)
+        .invalid(invalid.then_some(""))
+        .show(ui)
 }
 
-/// [`input`] that is also one of a list: the chevron inside the box at its right, named `choose`.
+/// [`input`] that is also one of a list (`field`: placeholder, hint, label, id): the chevron inside the box at its right, named `choose`.
 /// Returns the editor's response and the chevron's.
-pub(crate) fn input_choice(ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str), invalid: bool, choose: &str) -> (Response, Response) {
-    let (placeholder, hint, name) = field;
-    ecad_widgets::control::TextEntry::new(buf, name).placeholder(placeholder).hint(hint).invalid(invalid.then_some("")).show_choice(ui, choose)
+pub(crate) fn input_choice(
+    ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str, &str), invalid: bool, choose: &str,
+) -> (Response, Response) {
+    let (placeholder, hint, label, id) = field;
+    ecad_widgets::control::TextEntry::new(buf, crate::text::label(label))
+        .author_id(id)
+        .placeholder(placeholder)
+        .hint(hint)
+        .invalid(invalid.then_some(""))
+        .show_choice(ui, choose)
 }
 
 /// A segmented control as wide as the row (`ecad_widgets::prim::Segmented`). `enabled` false shows it
-/// read from the drawing (no clicks); `why` is its tooltip. Each segment is named
+/// read from the drawing (no clicks); `why` is its tooltip. Each segment's stable id is
 /// `<name>.<its text in lower case>`. Returns the segment clicked, also the selected one.
 pub(crate) fn segmented(ui: &mut egui::Ui, items: &[&str], selected: Option<usize>, enabled: bool, name: &str, why: &str) -> Option<usize> {
     // Out of range when nothing is selected, so no segment shows as chosen.
@@ -164,13 +178,14 @@ pub(crate) fn button(ui: &mut egui::Ui, label: &str, primary: bool, disabled: Op
 }
 
 /// A one-line status pill (`ecad_widgets::panel::status_pill`): a tick or a dot, then the words, then
-/// `after` in the label grey.
-pub(crate) fn status_pill(ui: &mut egui::Ui, ok: bool, words: &str, after: &str, name: &str) -> Response {
+/// `after` in the label grey. Its words are its accessible name; `id` is its stable id (author id).
+pub(crate) fn status_pill(ui: &mut egui::Ui, ok: bool, words: &str, after: &str, id: &str) -> Response {
     // Wrapped: in a narrow panel the words after the pill go to the next line rather than
     // widening the panel's content past its edge (which would push every row after it out too).
     ui.horizontal_wrapped(|ui| {
         let tone = if ok { ecad_widgets::prim::Tone::Ok } else { ecad_widgets::prim::Tone::Error };
-        let r = ecad_widgets::panel::status_pill(ui, tone, words, name);
+        let r = ecad_widgets::panel::status_pill(ui, tone, words, words);
+        ecad_widgets::prim::author_id(&r, id);
         if !after.is_empty() {
             ui.label(rich(ui, after, ui_type::SMALL, text_3()));
         }

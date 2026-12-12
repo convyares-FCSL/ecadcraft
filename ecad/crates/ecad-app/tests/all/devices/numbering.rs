@@ -4,6 +4,7 @@
 //! numbering now, and the merge dialog's Make them one device. Screenshots of each
 //! are written when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -71,7 +72,7 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
         "ecad.renumber.apply",
         "ecad.renumber.cancel",
     ] {
-        assert!(h.query_by_label(name).is_some(), "{name}");
+        assert!(h.query_by_id(name).is_some(), "{name}");
     }
     // A start that shifts every tag, so there is something to apply.
     h.state_mut().dialogs.renumber.as_mut().unwrap().start = "2".into();
@@ -94,8 +95,8 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     h.state_mut().panel.devices.selected = Some(k2);
     h.state_mut().panel_action(project_panel::Action::SetDeviceProperty { component: k2, key: "tag", value: "-K01".into(), conflict: None });
     h.run_steps(3);
-    assert!(h.query_by_label("ecad.tagclash.swap").is_some(), "Swap is offered");
-    assert!(h.query_by_label("ecad.tagclash.merge").is_some() && h.query_by_label("ecad.tagclash.next").is_some());
+    assert!(h.query_by_id("ecad.tagclash.swap").is_some(), "Swap is offered");
+    assert!(h.query_by_id("ecad.tagclash.merge").is_some() && h.query_by_id("ecad.tagclash.next").is_some());
     save_shot(&h, &deltas, "026-swap.png");
     let before = head(&mut h);
     click(&mut h, "ecad.tagclash.swap");
@@ -121,7 +122,7 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     save_shot(&h, &deltas, "026-checks.png");
 
     // Issue Revision with provisional items: the prompt, then Finalise numbering now.
-    for (f, v) in [("rev", "A"), ("description", "First issue"), ("drawn", "CV")] {
+    for (f, v) in [("rev", "1"), ("description", "First issue"), ("drawn", "CV")] {
         ok(&mut h, &format!("revision {}", json!({f: v})));
     }
     h.state_mut().open_revisions();
@@ -130,7 +131,7 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     click(&mut h, "Issue");
     assert!(h.state().dialogs.issue_prompt.is_some(), "the provisional question");
     for name in ["ecad.issue.finalise", "ecad.issue.anyway", "ecad.issue.cancel"] {
-        assert!(h.query_by_label(name).is_some(), "{name}");
+        assert!(h.query_by_id(name).is_some(), "{name}");
     }
     save_shot(&h, &deltas, "026-issue.png");
     let before = head(&mut h);
@@ -156,7 +157,7 @@ fn the_merge_dialog_offers_make_them_one_device() {
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
     let k = d.preview.conflicts.iter().find(|k| k.kind == ecad_model::merge::state::ConflictKind::Tag).cloned().expect("a tag conflict");
     let id = k.id;
-    assert!(h.query_by_label(&format!("ecad.merge.conflict.{id}.one")).is_some(), "Make them one device");
+    assert!(h.query_by_id(&format!("ecad.merge.conflict.{id}.one")).is_some(), "Make them one device");
     save_shot(&h, &deltas, "026-merge-one.png");
     click(&mut h, &format!("ecad.merge.conflict.{id}.one"));
     let before = head(&mut h);

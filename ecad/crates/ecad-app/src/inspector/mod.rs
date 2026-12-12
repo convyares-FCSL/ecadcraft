@@ -79,7 +79,7 @@ const VALUE_WIDTH: f32 = 240.0;
 pub const TITLE: &str = "PROPERTIES";
 /// The header's Row button: the device's row in Project ▸ Devices.
 pub const ROW: &str = "Row";
-/// The header's words (accessible names).
+/// The stable ids (author ids) of the header's two lines of words.
 pub const HEAD_TITLE: &str = "ecad.inspector.head.title";
 pub const HEAD_SUB: &str = "ecad.inspector.head.sub";
 /// The header's height (tag, two lines of words).
@@ -435,11 +435,11 @@ fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) ->
         ui.vertical(|ui| {
             ui.set_width(text_w);
             let ink = if accent { ecad_widgets::color(ecad_widgets::SHELL.accent_text) } else { widgets::text() };
-            ui.add(egui::Label::new(widgets::rich(ui, title, ui_type::TITLE, ink)).truncate())
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEAD_TITLE));
+            let t = ui.add(egui::Label::new(widgets::rich(ui, title, ui_type::TITLE, ink)).truncate());
+            ecad_widgets::prim::author_id(&t, HEAD_TITLE);
             if !sub.is_empty() {
-                ui.add(egui::Label::new(widgets::rich(ui, sub, ui_type::SMALL, widgets::text_2())).wrap())
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEAD_SUB));
+                let s = ui.add(egui::Label::new(widgets::rich(ui, sub, ui_type::SMALL, widgets::text_2())).wrap());
+                ecad_widgets::prim::author_id(&s, HEAD_SUB);
             }
         });
         if row {
@@ -488,8 +488,9 @@ pub fn shows_word(t: &mut App) -> &'static str {
     }
 }
 
+/// The stable id (author id) of "Select all N placements".
 pub const PLACEMENTS: &str = "ecad.inspector.placements";
-/// The part set section; its rows are `ecad.inspector.parts.row.<n>` (0 the main part).
+/// The stable id (author id) of the part set group; its rows' ids are `ecad.inspector.parts.row.<n>` (0 the main part).
 pub const PARTS: &str = "ecad.inspector.parts";
 
 /// What the inspector shows defaults for.
@@ -531,7 +532,7 @@ impl Row {
 }
 
 /// One row of a connector's Halves group, or the selected pin's Pin
-/// and Mate rows. Accessible name `ecad.props.connector.<key>`.
+/// and Mate rows. Its value's stable id (author id) is `ecad.props.connector.<key>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConnectorRow {
     /// `pins`, `half.s.description`…, `pin`, `mate`.
@@ -807,7 +808,7 @@ pub struct SymbolUpdate {
     pub newest: u64,
 }
 
-/// The update row's element name.
+/// The update row's stable id (author id); its buttons' are `<id>.button` and `<id>.compare`.
 pub(crate) const SYMBOL_UPDATE: &str = "ecad.props.symbol.update";
 
 fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
@@ -1025,34 +1026,33 @@ impl Inspector {
                         && let Some((level, target)) = row.here
                     {
                         let r = ui.small_button(tr!("inspector.reset"));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", row.key)));
+                        ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.reset.{}", row.key));
                         if r.clicked() {
                             out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
                         }
                     }
-                    let badge = ecad_widgets::prim::badge(
-                        ui,
-                        crate::settings::standards_list::source_word(row.from),
-                        crate::settings::standards_list::source_tone(row.from),
-                    );
+                    let source = crate::settings::standards_list::source_word(row.from);
+                    let badge = ecad_widgets::prim::badge(ui, source, crate::settings::standards_list::source_tone(row.from));
                     let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.origin.{}", row.key)));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, source));
+                    ecad_widgets::prim::author_id(&b, &format!("ecad.origin.{}", row.key));
                     if b.on_hover_text(tr!("inspector.where_this_value_comes_from_open")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
                 });
             });
             // Line two: the value, set here (a field or a list) or read (grey, goes to Standards).
-            let name = format!("ecad.inspector.{}", row.key);
+            let id = format!("ecad.inspector.{}", row.key);
+            let words = crate::text::label(&row.label);
             let width = ui.available_width();
             match row.here.filter(|_| writable) {
                 // A style choice's value list of the catalogue's
                 // styles, by name; choosing runs `setdefault … level object` with the ID.
                 Some((level, target)) if !row.styles.is_empty() => {
-                    let name = format!("ecad.inspector.style.{}", row.key);
+                    let id = format!("ecad.inspector.style.{}", row.key);
                     let names: Vec<&str> = row.styles.iter().map(|(_, n)| n.as_str()).collect();
                     let mut at = names.iter().position(|n| *n == row.value).unwrap_or(usize::MAX);
-                    let r = Select::new(&mut at, &names, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let r = Select::new(&mut at, &names, words).author_id(&id).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
                     let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
                         // A wire's category runs `category` (it may set the potential).
@@ -1072,7 +1072,7 @@ impl Inspector {
                 }
                 Some((level, target)) if !row.choices.is_empty() => {
                     let mut at = row.choices.iter().position(|w| *w == row.value).unwrap_or(usize::MAX);
-                    let r = Select::new(&mut at, row.choices, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let r = Select::new(&mut at, row.choices, words).author_id(&id).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
                     let pick = r.changed().then(|| row.choices.get(at).copied()).flatten();
                     if let Some(w) = pick {
                         out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(w))));
@@ -1080,14 +1080,15 @@ impl Inspector {
                 }
                 Some((level, target)) => {
                     let buf = self.edits.entry(row.key).or_insert_with(|| row.value.trim_end_matches(" mm").to_string());
-                    let r = TextEntry::new(buf, &name).width(width.min(VALUE_WIDTH)).show(ui);
+                    let r = TextEntry::new(buf, words).author_id(&id).width(width.min(VALUE_WIDTH)).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim_end_matches(" mm") {
                         out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(buf.trim()))));
                     }
                 }
                 None => {
                     let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, words));
+                    ecad_widgets::prim::author_id(&r, &id);
                     if r.on_hover_text(tr!("inspector.set_in_settings_standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
@@ -1107,7 +1108,7 @@ impl Inspector {
         if self.placements.len() > 1 {
             let n = self.placements.len();
             let r = widgets::button(ui, &tr!("inspector.select_all_n_placements", n = n.to_string()), false, None);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACEMENTS));
+            ecad_widgets::prim::author_id(&r, PLACEMENTS);
             if r.clicked() {
                 out.push(InspectorAction::Placements(self.placements.clone()));
             }
@@ -1122,7 +1123,9 @@ impl Inspector {
             return;
         }
         ui.add_space(space::M);
-        ecad_widgets::prim::read_value(ui, "HALVES").widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.props.connector"));
+        let halves = ecad_widgets::prim::read_value(ui, "HALVES");
+        halves.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("shell.connector.halves")));
+        ecad_widgets::prim::author_id(&halves, "ecad.props.connector");
         let weak = ui.visuals().weak_text_color();
         for row in &self.connector {
             if let Some(h) = &row.heading {
@@ -1135,20 +1138,21 @@ impl Inspector {
                     ecad_widgets::prim::badge(ui, row.origin, ecad_widgets::prim::Tone::Neutral);
                 });
             });
-            let name = format!("ecad.props.connector.{}", row.key);
+            let id = format!("ecad.props.connector.{}", row.key);
             let width = ui.available_width().min(VALUE_WIDTH);
             match (&row.set, writable) {
                 (Some(set), true) => {
                     let start = if row.value == "?" { String::new() } else { row.value.clone() };
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
-                    let r = TextEntry::new(buf, &name).width(width).show(ui);
+                    let r = TextEntry::new(buf, row.label).author_id(&id).width(width).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim() {
                         out.push(InspectorAction::RunLine(set.line(buf).map_err(AppError::from)));
                     }
                 }
                 _ => {
                     let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, row.label));
+                    ecad_widgets::prim::author_id(&r, &id);
                     if r.clicked() && !row.goto.is_empty() {
                         out.push(InspectorAction::Placements(row.goto.clone()));
                     }
@@ -1164,17 +1168,18 @@ impl Inspector {
         ui.add_space(space::M);
         ui.horizontal(|ui| {
             let text = tr!("inspector.symbol_v_shown_update_available_v", shown = u.shown.to_string(), newest = u.newest.to_string());
-            ui.label(RichText::new(text).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, SYMBOL_UPDATE));
+            let l = ui.label(RichText::new(text).small());
+            ecad_widgets::prim::author_id(&l, SYMBOL_UPDATE);
             if writable {
                 let r = ui.small_button(tr!("history.merge_dialog.update"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.button")));
+                ecad_widgets::prim::author_id(&r, &format!("{SYMBOL_UPDATE}.button"));
                 if r.clicked() {
                     out.push(InspectorAction::UpdateSymbol(u.rep));
                 }
             }
             // The drawer row of this copy alone, no save.
             let c = ui.small_button(tr!("history.panel.compare"));
-            c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.compare")));
+            ecad_widgets::prim::author_id(&c, &format!("{SYMBOL_UPDATE}.compare"));
             if c.clicked() {
                 out.push(InspectorAction::Compare(u.rep));
             }

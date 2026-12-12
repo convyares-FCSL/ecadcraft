@@ -426,10 +426,16 @@ impl ProjectProps {
         prim::PropertyGrid::new().show(ui, |g| {
             for (k, label) in FIELDS {
                 let v = self.fields.entry(k.to_string()).or_default();
-                let name = format!("ecad.projectprops.{k}");
+                let id = format!("ecad.projectprops.{k}");
+                let words = crate::text::label(label);
                 g.row(label, |ui| {
                     if k == "status" {
-                        TextEntry::new(v, &name).read_only(ro).width(FIELD_W).show(ui).on_hover_text(tr!("settings.sheets.any_text_or_pick_one"));
+                        TextEntry::new(v, words)
+                            .author_id(&id)
+                            .read_only(ro)
+                            .width(FIELD_W)
+                            .show(ui)
+                            .on_hover_text(tr!("settings.sheets.any_text_or_pick_one"));
                         ui.add_enabled_ui(!ro, |ui| {
                             ui.menu_button("\u{25be}", |ui| {
                                 for s in ecad_electrical::pages::frames::STATUS_SUGGESTIONS {
@@ -441,7 +447,7 @@ impl ProjectProps {
                             });
                         });
                     } else {
-                        TextEntry::new(v, &name).read_only(ro).width(FIELD_W).show(ui);
+                        TextEntry::new(v, words).author_id(&id).read_only(ro).width(FIELD_W).show(ui);
                     }
                 });
             }
@@ -451,12 +457,14 @@ impl ProjectProps {
         let mut remove = None;
         for (i, (k, v)) in self.others.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                TextEntry::new(k, &format!("ecad.projectprops.other.{i}.key"))
+                TextEntry::new(k, tr!("history.panel.name"))
+                    .author_id(&format!("ecad.projectprops.other.{i}.key"))
                     .placeholder(tr!("history.panel.name"))
                     .read_only(ro)
                     .width(size::LABEL_COLUMN)
                     .show(ui);
-                TextEntry::new(v, &format!("ecad.projectprops.other.{i}.value"))
+                TextEntry::new(v, tr!("settings.sheets.value"))
+                    .author_id(&format!("ecad.projectprops.other.{i}.value"))
                     .placeholder(tr!("settings.sheets.value"))
                     .read_only(ro)
                     .width(FIELD_W)
@@ -487,7 +495,12 @@ impl ProjectProps {
                         SheetSize::Preset(name) => PRESETS.iter().position(|p| *p == name).unwrap_or(usize::MAX),
                         SheetSize::Custom => PRESETS.len(),
                     };
-                    if Select::new(&mut k, &labels, "ecad.projectprops.size").width(size::LABEL_COLUMN).show(ui).changed() {
+                    if Select::new(&mut k, &labels, tr!("cables.list.size"))
+                        .author_id("ecad.projectprops.size")
+                        .width(size::LABEL_COLUMN)
+                        .show(ui)
+                        .changed()
+                    {
                         self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p));
                         if let Some(p) = PRESETS.get(k).and_then(|name| SheetSpec::preset(name)) {
                             self.columns = p.columns.to_string();
@@ -497,20 +510,30 @@ impl ProjectProps {
                         }
                     }
                     if self.size == SheetSize::Custom {
-                        TextEntry::new(&mut self.width, "ecad.projectprops.width").number("mm").width(SHORT_W * 1.5).show(ui);
+                        TextEntry::new(&mut self.width, tr!("settings.sheets.width"))
+                            .author_id("ecad.projectprops.width")
+                            .number("mm")
+                            .width(SHORT_W * 1.5)
+                            .show(ui);
                         prim::body(ui, "\u{d7}", true);
-                        TextEntry::new(&mut self.height, "ecad.projectprops.height").number("mm").width(SHORT_W * 1.5).show(ui);
+                        TextEntry::new(&mut self.height, tr!("settings.text_styles.height"))
+                            .author_id("ecad.projectprops.height")
+                            .number("mm")
+                            .width(SHORT_W * 1.5)
+                            .show(ui);
                     }
                 });
                 g.row(tr!("reports.detail.columns"), |ui| {
-                    TextEntry::new(&mut self.columns, "ecad.projectprops.columns").width(SHORT_W).show(ui);
+                    TextEntry::new(&mut self.columns, tr!("reports.detail.columns")).author_id("ecad.projectprops.columns").width(SHORT_W).show(ui);
                     Checkbox::new(&mut self.column_letters, tr!("settings.sheets.letters")).show(ui);
                 });
                 g.row(tr!("inspector.layout_tab.rows"), |ui| {
-                    TextEntry::new(&mut self.rows, "ecad.projectprops.rows").width(SHORT_W).show(ui);
+                    TextEntry::new(&mut self.rows, tr!("inspector.layout_tab.rows")).author_id("ecad.projectprops.rows").width(SHORT_W).show(ui);
                     Checkbox::new(&mut self.row_letters, tr!("settings.sheets.letters")).show(ui);
                 });
-                g.row(tr!("settings.sheets.page_step"), |ui| TextEntry::new(&mut self.step, "ecad.projectprops.step").width(SHORT_W).show(ui));
+                g.row(tr!("settings.sheets.page_step"), |ui| {
+                    TextEntry::new(&mut self.step, tr!("settings.sheets.page_step")).author_id("ecad.projectprops.step").width(SHORT_W).show(ui)
+                });
             });
         });
         let sheet = self.sheet();
@@ -537,7 +560,11 @@ impl ProjectProps {
                     use ecad_model::ContactMirror;
                     use ecad_model::naming::words::Word;
                     let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, ContactMirror::WORDS, "ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui).changed()
+                    if Select::new(&mut k, ContactMirror::WORDS, tr!("settings.sheets.contact_tables"))
+                        .author_id("ecad.projectprops.contact_mirror")
+                        .width(size::LABEL_COLUMN)
+                        .show(ui)
+                        .changed()
                         && let Some(w) = ContactMirror::ALL.get(k)
                     {
                         self.mirror = *w;
@@ -549,7 +576,9 @@ impl ProjectProps {
         prim::caption(ui, tr!("settings.sheets.tags_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row(tr!("settings.sheets.digits"), |ui| TextEntry::new(&mut self.padding, "ecad.projectsettings.padding").width(SHORT_W).show(ui));
+                g.row(tr!("settings.sheets.digits"), |ui| {
+                    TextEntry::new(&mut self.padding, tr!("settings.sheets.digits")).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui)
+                });
                 // The leading - and the case, a writing rule.
                 g.row(tr!("settings.sheets.case"), |ui| {
                     use ecad_model::naming::tag::Case;
@@ -564,28 +593,32 @@ impl ProjectProps {
                     }
                 });
                 g.row("", |ui| {
-                    Checkbox::new(&mut self.tag_dash, tr!("settings.sheets.leading_on_tags")).show(ui).accessible_name("ecad.project.props.tag_dash")
+                    let r = Checkbox::new(&mut self.tag_dash, tr!("settings.sheets.leading_on_tags")).show(ui);
+                    prim::author_id(&r, "ecad.project.props.tag_dash");
+                    r
                 });
                 let case = self.tag_case;
                 let pad = ecad_electrical::fields::tag_digits_or_default(&self.padding);
                 let example = ecad_model::naming::tag::normalise("k5", ecad_model::naming::tag::Style { padding: pad, dash: self.tag_dash, case })
                     .unwrap_or_default();
                 g.row(tr!("settings.sheets.example"), |ui| {
-                    control::read_text(
+                    let r = control::read_text(
                         ui,
                         &tr!("settings.sheets.k5_is_written_example", example = example.to_string()),
                         Decor::default(),
-                        "ecad.project.props.tag_example",
-                    )
+                        tr!("settings.sheets.example"),
+                    );
+                    prim::author_id(&r, "ecad.project.props.tag_example");
+                    r
                 });
             });
             prim::property_row(ui, tr!("settings.sheets.prefixes"), |ui| {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
                     for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
-                        // The symbol by its name, as the library shows it; its key only names the box for tests.
+                        // The symbol by its name, as the library shows it; its key is only the box's stable id, for tests.
                         let name = ecad_electrical::symbols::catalogue::by_key(k).map_or(k.as_str(), |s| s.name);
                         prim::body(ui, name, true);
-                        TextEntry::new(v, &format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
+                        TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                         if i % 2 == 1 {
                             ui.end_row();
                         }
@@ -612,7 +645,8 @@ impl ProjectProps {
                     }
                 });
                 g.row(tr!("reports.detail.columns"), |ui| {
-                    TextEntry::new(&mut self.rev_columns, "ecad.project.props.revision_columns")
+                    TextEntry::new(&mut self.rev_columns, tr!("reports.detail.columns"))
+                        .author_id("ecad.project.props.revision_columns")
                         .width(FIELD_W)
                         .show(ui)
                         .on_hover_text(tr!("settings.sheets.field_header_width_e_g_rev"));
@@ -629,10 +663,10 @@ impl ProjectProps {
         ui.add_space(space::M);
         prim::caption(ui, tr!("settings.sheets.numbering_caption"));
         ui.add_enabled_ui(!ro, |ui| {
-            Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
+            let r = Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
                 .show(ui)
-                .accessible_name("ecad.settings.provisional")
                 .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
+            prim::author_id(&r, "ecad.settings.provisional");
         });
         // The text styles are Settings ▸ Text styles.
         // Wire label colours and size.
@@ -646,13 +680,19 @@ impl ProjectProps {
                         (ColourWords::Code3, tr!("settings.sheets.brn_blu_grn_yel"), "ecad.projectsettings.colours.code3"),
                         (ColourWords::Name, tr!("settings.sheets.brown_blue_green_yellow"), "ecad.projectsettings.colours.name"),
                     ] {
-                        if Radio::new(self.colour_style == word, shown).show(ui).accessible_name(name).clicked() {
+                        let r = Radio::new(self.colour_style == word, shown).show(ui);
+                        prim::author_id(&r, name);
+                        if r.clicked() {
                             self.colour_style = word;
                         }
                     }
                 });
                 g.row(tr!("settings.sheets.label_height"), |ui| {
-                    TextEntry::new(&mut self.label_height, "ecad.projectsettings.label_height").number("mm").width(SHORT_W * 1.5).show(ui);
+                    TextEntry::new(&mut self.label_height, tr!("settings.sheets.label_height"))
+                        .author_id("ecad.projectsettings.label_height")
+                        .number("mm")
+                        .width(SHORT_W * 1.5)
+                        .show(ui);
                 });
             });
             if let Some(w) = &mut self.labels {
@@ -817,7 +857,8 @@ impl Revisions {
                                 "rev" => SHORT_W,
                                 _ => SHORT_W * 1.25,
                             };
-                            let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(w).show(ui);
+                            let words = headers.get(i).map_or("", String::as_str);
+                            let r = TextEntry::new(v, words).author_id(&format!("ecad.revisions.pending.{f}")).width(w).show(ui);
                             if r.lost_focus() && self.orig.get(i) != Some(v) {
                                 let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
                                 out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
@@ -827,9 +868,9 @@ impl Revisions {
                             }
                         }
                         // The custom columns' inputs (`revision {fields}`).
-                        for (i, (f, _)) in self.custom.iter().enumerate() {
+                        for (i, (f, h)) in self.custom.iter().enumerate() {
                             let Some(v) = self.custom_pending.get_mut(i) else { continue };
-                            let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(SHORT_W * 1.25).show(ui);
+                            let r = TextEntry::new(v, h).author_id(&format!("ecad.revisions.pending.{f}")).width(SHORT_W * 1.25).show(ui);
                             if r.lost_focus() && self.custom_orig.get(i) != Some(v) {
                                 let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
                                 out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
@@ -858,32 +899,29 @@ impl Revisions {
                         // Open the release folder, or Write… it.
                         match (&r.folder, r.folder_exists) {
                             (Some(f), true) => {
-                                if ui
+                                let b = ui
                                     .add(Button::new(tr!("agent.busy.open")).kind(Kind::Quiet).small())
-                                    .on_hover_text(tr!("settings.sheets.open_f_in_the_file_manager", f = f.display().to_string()))
-                                    .accessible_name(format!("ecad.revisions.folder.{rev}"))
-                                    .clicked()
-                                {
+                                    .on_hover_text(tr!("settings.sheets.open_f_in_the_file_manager", f = f.display().to_string()));
+                                prim::author_id(&b, &format!("ecad.revisions.folder.{rev}"));
+                                if b.clicked() {
                                     out = Some(Out::OpenFolder(f.clone()));
                                 }
                             }
                             _ => {
-                                if ui
+                                let b = ui
                                     .add(Button::new(tr!("settings.sheets.write")).kind(Kind::Quiet).small())
-                                    .on_hover_text(tr!("settings.sheets.write_rev_rev_s_release_folder", rev = rev.to_string()))
-                                    .accessible_name(format!("ecad.revisions.folder.{rev}"))
-                                    .clicked()
-                                {
+                                    .on_hover_text(tr!("settings.sheets.write_rev_rev_s_release_folder", rev = rev.to_string()));
+                                prim::author_id(&b, &format!("ecad.revisions.folder.{rev}"));
+                                if b.clicked() {
                                     out = Some(Out::Release(Some(rev.clone())));
                                 }
                             }
                         }
-                        if ui
+                        let b = ui
                             .add(Button::new(tr!("settings.sheets.reopen")).small())
-                            .on_hover_text(tr!("settings.sheets.reopen_this_revision_read_only"))
-                            .accessible_name(format!("ecad.revisions.open.{rev}"))
-                            .clicked()
-                        {
+                            .on_hover_text(tr!("settings.sheets.reopen_this_revision_read_only"));
+                        prim::author_id(&b, &format!("ecad.revisions.open.{rev}"));
+                        if b.clicked() {
                             out = Some(Out::Open(rev));
                         }
                         ui.end_row();
@@ -1018,7 +1056,9 @@ fn draw(ui: &mut egui::Ui, sh: &mut PropsShared) {
     let view = std::mem::take(&mut sh.view);
     for s in &view.sections {
         ui.add_space(space::XS);
-        prim::body(ui, &s.title, false).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("ecad.props.{}", s.kind.word())));
+        let head = prim::body(ui, &s.title, false);
+        head.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &s.title));
+        prim::author_id(&head, &format!("ecad.props.{}", s.kind.word()));
         for row in &s.rows {
             prop_row(ui, sh, &s.target, s.kind.word(), row);
         }
@@ -1050,7 +1090,8 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
         if !writable {
             let why = if sh.writable { tr!("settings.sheets.read_only") } else { tr!("inspector.checks_tab.the_project_is_read_only") };
             let shown = if row.varies { format!("{} (varies)", row.value) } else { row.value.clone() };
-            control::read_text(ui, &shown, Decor::default(), &name).on_hover_text(why);
+            let r = control::read_text(ui, &shown, Decor::default(), &row.label).on_hover_text(why);
+            prim::author_id(&r, &name);
             return;
         }
         let id = ui.make_persistent_id(&name);
@@ -1058,7 +1099,8 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
         let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
         let width = ui.available_width() - space::M - if row.choices.is_empty() { 0.0 } else { size::CONTROL };
         let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
-        let resp = TextEntry::new(&mut buf, &name).placeholder(placeholder).invalid(error.as_ref().map(|_| "")).width(width).show(ui);
+        let resp =
+            TextEntry::new(&mut buf, &row.label).author_id(&name).placeholder(placeholder).invalid(error.as_ref().map(|_| "")).width(width).show(ui);
         let mut commit: Option<String> = None;
         if resp.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
@@ -1101,18 +1143,24 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
             let noun = if matches!(tg, ecad_electrical::properties::Target::Cable(_)) { "cable" } else { "device" };
             ui.horizontal(|ui| {
                 if same_kind {
-                    if ui.add(Button::new(tr!("devices.panel.swap")).kind(Kind::Primary).small()).accessible_name("ecad.tagclash.swap").clicked() {
+                    let swap = ui.add(Button::new(tr!("devices.panel.swap")).kind(Kind::Primary).small());
+                    prim::author_id(&swap, "ecad.tagclash.swap");
+                    if swap.clicked() {
                         sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
                     }
                     let same = tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string());
-                    if ui.add(Button::new(&same).small()).accessible_name("ecad.tagclash.merge").clicked() {
+                    let merge = ui.add(Button::new(&same).small());
+                    prim::author_id(&merge, "ecad.tagclash.merge");
+                    if merge.clicked() {
                         sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
                     }
                 }
                 let label = next
                     .as_deref()
                     .map_or_else(|| tr!("devices.panel.use_the_next_free").to_string(), |n| tr!("devices.panel.use_n", n = n.to_string()));
-                if ui.add(Button::new(&label).small()).accessible_name("ecad.tagclash.next").clicked() {
+                let use_next = ui.add(Button::new(&label).small());
+                prim::author_id(&use_next, "ecad.tagclash.next");
+                if use_next.clicked() {
                     sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
                 }
             });
@@ -1195,7 +1243,9 @@ impl WireLabels {
                     ),
                     (ecad_model::connectivity::wiring::LabelRule::Each, tr!("settings.sheets.every_wire"), "ecad.projectsettings.label_rule.each"),
                 ] {
-                    if Radio::new(self.rule == rule, shown).show(ui).accessible_name(name).clicked() {
+                    let r = Radio::new(self.rule == rule, shown).show(ui);
+                    prim::author_id(&r, name);
+                    if r.clicked() {
                         self.rule = rule;
                     }
                 }
@@ -1203,7 +1253,11 @@ impl WireLabels {
             let each = self.rule == ecad_model::connectivity::wiring::LabelRule::Each;
             g.row(tr!("settings.sheets.shortest_wire"), |ui| {
                 ui.add_enabled_ui(each, |ui| {
-                    TextEntry::new(&mut self.min_length, "ecad.projectsettings.label_min_length").number("mm").width(SHORT_W * 1.5).show(ui);
+                    TextEntry::new(&mut self.min_length, tr!("settings.sheets.shortest_wire"))
+                        .author_id("ecad.projectsettings.label_min_length")
+                        .number("mm")
+                        .width(SHORT_W * 1.5)
+                        .show(ui);
                 });
             });
             g.row(tr!("settings.sheets.wire_numbers"), |ui| {
@@ -1211,7 +1265,9 @@ impl WireLabels {
                     (NumberBy::Net, tr!("settings.sheets.one_per_net"), "ecad.projectsettings.number_by.net"),
                     (NumberBy::Conductor, tr!("settings.sheets.one_per_wire"), "ecad.projectsettings.number_by.conductor"),
                 ] {
-                    if Radio::new(self.number_by == by, shown).show(ui).accessible_name(name).clicked() {
+                    let r = Radio::new(self.number_by == by, shown).show(ui);
+                    prim::author_id(&r, name);
+                    if r.clicked() {
                         self.number_by = by;
                     }
                 }

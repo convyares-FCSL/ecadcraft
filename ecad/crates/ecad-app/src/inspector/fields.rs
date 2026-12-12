@@ -38,10 +38,10 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         let menu = !row.choices.is_empty();
         // One of a list as well as typed: the chevron sits inside the box, at its right.
         let (r, chevron) = if menu {
-            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, &name), error.is_some(), tr!("inspector.fields.choose"));
+            let (r, c) = w::input_choice(ui, &mut buf, (placeholder, hint, label, &name), error.is_some(), tr!("inspector.fields.choose"));
             (r, Some(c))
         } else {
-            (w::input(ui, &mut buf, placeholder, hint, &name, error.is_some()), None)
+            (w::input(ui, &mut buf, placeholder, hint, (label, &name), error.is_some()), None)
         };
         if r.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
@@ -74,7 +74,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
             let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_code", code = code.to_string())).on_hover_text(from.as_str());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, format!("ecad.inspector.{}.use", row.key)));
+            ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.{}.use", row.key));
             if r.clicked() {
                 commit = Some(code.clone());
             }
@@ -107,19 +107,22 @@ fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, r
     ui.horizontal_wrapped(|ui| {
         ui.add_space(w::LABEL_W);
         if same_kind {
-            if w::button(ui, tr!("devices.panel.swap"), true, None).accessible_name("ecad.tagclash.swap").clicked() {
+            let swap = w::button(ui, tr!("devices.panel.swap"), true, None);
+            ecad_widgets::prim::author_id(&swap, "ecad.tagclash.swap");
+            if swap.clicked() {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
             }
-            if w::button(ui, &tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string()), false, None)
-                .accessible_name("ecad.tagclash.merge")
-                .clicked()
-            {
+            let merge = w::button(ui, &tr!("inspector.fields.make_it_the_same_noun", noun = noun.to_string()), false, None);
+            ecad_widgets::prim::author_id(&merge, "ecad.tagclash.merge");
+            if merge.clicked() {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
             }
         }
         let label =
             next.as_deref().map_or_else(|| tr!("devices.panel.use_the_next_free").to_string(), |n| tr!("devices.panel.use_n", n = n.to_string()));
-        if w::button(ui, &label, false, None).accessible_name("ecad.tagclash.next").clicked() {
+        let next_button = w::button(ui, &label, false, None);
+        ecad_widgets::prim::author_id(&next_button, "ecad.tagclash.next");
+        if next_button.clicked() {
             sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
         }
     });

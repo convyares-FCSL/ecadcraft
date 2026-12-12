@@ -3,6 +3,7 @@
 //! each one transaction; a bad kind is refused under its cell; a rename onto an existing name asks before it
 //! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
+use crate::common::ById;
 use ecad_app::settings::potentials::{Ask, KIND, MERGE, NAME, NEW_NAME, Potentials, SUPPLY};
 
 /// The ribbon's button.
@@ -59,7 +60,7 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     let before = head(&mut h);
     h.get_by_label(ADD).click();
     h.run_steps(3);
-    h.get_by_label(NEW_NAME).type_text("48V");
+    h.get_by_id(NEW_NAME).type_text("48V");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
@@ -87,7 +88,7 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     let asks = edit(&mut t, k, NAME, "24V");
     assert!(asks.is_empty(), "{asks:?}");
     assert_eq!(t.state().p.merge, Some(("48V".into(), "24V".into())));
-    assert!(t.query_by_label(MERGE).is_some(), "Merge is offered");
+    assert!(t.query_by_id(MERGE).is_some(), "Merge is offered");
     t.state_mut().p.merge = None;
     // A plain rename is renamepotential, one transaction.
     let asks = edit(&mut t, k, NAME, "48VDC");
@@ -105,7 +106,7 @@ fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     // Pages and sheets has no Potentials tab: they are Wiring's.
     h.state_mut().open_settings(ecad_app::settings::Section::Pages);
     h.run_steps(4);
-    assert!(h.query_by_label("ecad.settings.pages.tabs.potentials").is_none(), "no Potentials tab in Settings");
+    assert!(h.query_by_id("ecad.settings.pages.tabs.potentials").is_none(), "no Potentials tab in Settings");
     // Open potentials (the Checks fix) leaves Settings for Wiring ▸ Potentials.
     h.state_mut().open_potentials();
     h.run_steps(6);
@@ -116,7 +117,7 @@ fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     // The table with every row is in view.
     h.get_by_label(ADD).click();
     h.run_steps(3);
-    h.get_by_label(NEW_NAME).type_text("TRY24");
+    h.get_by_id(NEW_NAME).type_text("TRY24");
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);

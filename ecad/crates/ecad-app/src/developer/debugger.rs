@@ -496,7 +496,7 @@ impl Debugger {
         let titles = View::ALL.map(View::title);
         let mut chosen = View::ALL.iter().position(|v| *v == self.view).unwrap_or(0);
         prim::property_row(ui, tr!("developer.debugger.view"), |ui| {
-            Select::new(&mut chosen, &titles, "ecad.debug.view").width(size::LABEL_COLUMN * 2.0).show(ui)
+            Select::new(&mut chosen, &titles, tr!("developer.debugger.view")).author_id("ecad.debug.view").width(size::LABEL_COLUMN * 2.0).show(ui)
         });
         if let Some(v) = View::ALL.get(chosen) {
             self.view = *v;
@@ -573,7 +573,9 @@ impl Debugger {
         let Some(snap) = &self.snap else { return };
         let counts = objects::counts(&snap.doc);
         prim::body(ui, &counts.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", "), true);
-        if prim::SearchField::new(&mut self.query, "ecad.debug.search").show(ui).changed() {
+        let search = prim::SearchField::new(&mut self.query, tr!("settings.later.search")).show(ui);
+        prim::author_id(&search, "ecad.debug.search");
+        if search.changed() {
             self.list_page = 0;
         }
         let q = self.query.trim().to_lowercase();
@@ -641,7 +643,10 @@ impl Debugger {
         }
         ui.horizontal(|ui| {
             prim::body(ui, tr!("developer.debugger.state_at_transaction"), true);
-            TextEntry::new(&mut self.at_text, "ecad.debug.at").width(size::LABEL_COLUMN * 0.75).show(ui);
+            TextEntry::new(&mut self.at_text, tr!("developer.debugger.state_at_transaction"))
+                .author_id("ecad.debug.at")
+                .width(size::LABEL_COLUMN * 0.75)
+                .show(ui);
             if ui
                 .add(Button::new(tr!("developer.debugger.rebuild")).small())
                 .on_hover_text(tr!("developer.debugger.rebuilt_from_a_copy_of_the"))
@@ -941,12 +946,9 @@ impl Debugger {
             {
                 run = Some(CheckKind::File);
             }
-            if ui
-                .add(Button::new(tr!("developer.debugger.check_index")).small())
-                .on_hover_text(tr!("developer.debugger.rebuild_the_reference_index_from_a"))
-                .accessible_name("ecad.debug.referencecheck")
-                .clicked()
-            {
+            let check = ui.add(Button::new(tr!("developer.debugger.check_index")).small());
+            prim::author_id(&check, "ecad.debug.referencecheck");
+            if check.on_hover_text(tr!("developer.debugger.rebuild_the_reference_index_from_a")).clicked() {
                 run = Some(CheckKind::Index);
             }
         });

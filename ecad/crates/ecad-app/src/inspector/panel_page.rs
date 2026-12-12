@@ -29,14 +29,14 @@ use serde_json::{Value, json};
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
-/// The sections' ids (their headers are named [`crate::inspector::widgets::section_name`] of them).
+/// The sections' ids (their headers' stable ids are [`crate::inspector::widgets::section_name`] of them).
 pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
-/// A trunking run's fill pill, and its **Use …** button.
+/// The stable ids (author ids) of a trunking run's fill pill, and of its **Use …** button.
 pub const FILL: &str = "ecad.panel.trunking.fill";
 pub const USE_SUGGESTED: &str = "ecad.panel.trunking.suggested";
-/// The refusal under a section.
+/// The stable id of the refusal under a section.
 pub const ERROR: &str = "ecad.panel.error";
 
 /// The selected item and what the page reads of it.
@@ -180,11 +180,11 @@ struct Ed<'a> {
 }
 
 impl Ed<'_> {
-    /// A text entry showing `current`, `unit` after it when given; `Some(text)` when an edit was committed (focus
-    /// left with the text changed).
-    fn entry(&mut self, ui: &mut egui::Ui, name: &str, current: &str, unit: Option<&str>, width: f32) -> Option<String> {
-        let buf = self.edits.entry(name.to_string()).or_insert_with(|| current.to_string());
-        let mut e = TextEntry::new(buf, name).width(width).read_only(!self.writable);
+    /// A text entry showing `current`, `unit` after it when given, named `label` (its row's words) with the stable
+    /// id `id`; `Some(text)` when an edit was committed (focus left with the text changed).
+    fn entry(&mut self, ui: &mut egui::Ui, label: &str, id: &str, current: &str, unit: Option<&str>, width: f32) -> Option<String> {
+        let buf = self.edits.entry(id.to_string()).or_insert_with(|| current.to_string());
+        let mut e = TextEntry::new(buf, label).author_id(id).width(width).read_only(!self.writable);
         if let Some(u) = unit {
             e = e.number(u);
         }
@@ -192,14 +192,14 @@ impl Ed<'_> {
         let done = r.lost_focus() && buf.trim() != current.trim();
         let typed = buf.trim().to_string();
         if r.lost_focus() && !done {
-            self.edits.remove(name);
+            self.edits.remove(id);
         }
         done.then_some(typed)
     }
 
     /// Several entries in one row, committed together: `Some(texts)` when any of them was. An entry left as shown
-    /// gives its exact value, not the rounded one it shows.
-    fn entries(&mut self, ui: &mut egui::Ui, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
+    /// gives its exact value, not the rounded one it shows. Each is named `label`, with the stable id `<name>.<k>`.
+    fn entries(&mut self, ui: &mut egui::Ui, label: &str, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
         let shown: Vec<String> = current.iter().map(|v| num(*v)).collect();
         // The unit once, after the last box (`600  800  250 mm`), which is wider by it: in every box it would
         // leave too little room for the value.
@@ -211,7 +211,7 @@ impl Ed<'_> {
         for (k, c) in shown.iter().enumerate() {
             let last = k + 1 == shown.len();
             let (u, w) = if last { (unit, width + unit_w) } else { ("", width) };
-            any |= self.entry(ui, &format!("{name}.{k}"), c, Some(u), w).is_some();
+            any |= self.entry(ui, label, &format!("{name}.{k}"), c, Some(u), w).is_some();
         }
         any.then(|| {
             (0..current.len())
@@ -251,7 +251,7 @@ impl Ed<'_> {
             (tr!("library.draft.article_number"), "article_number", &part.article_number),
         ] {
             let current = part_text(value);
-            if let Some(t) = w::row(ui, label, |ui| self.entry(ui, &format!("{name}.{field}"), &current, None, ui.available_width())) {
+            if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
                 out = Some((field, t));
             }
         }
@@ -278,8 +278,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     }
     if let Some(e) = &error {
         ui.add_space(space::S);
-        ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ERROR));
+        let r = ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
+        ecad_widgets::prim::author_id(&r, ERROR);
     }
     t.settings.panel_tab.folded = folded;
     for (cmd, params) in todo {
@@ -305,8 +305,9 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
             w::section(ui, folded, full, RAIL, &i.name, i.used.as_deref().unwrap_or_default(), false, |ui| {
                 let mut k = RailProfile::ALL.iter().position(|p| p == profile).unwrap_or(0);
                 let shown: Vec<&str> = RailProfile::ALL.iter().map(|p| ecad_electrical::panel::profile_text(*p)).collect();
-                if w::row(ui, tr!("inspector.panel_page.profile"), |ui| {
-                    Select::new(&mut k, &shown, &format!("ecad.{RAIL}.profile")).read_only(!ed.writable).show(ui).changed()
+                let label = tr!("inspector.panel_page.profile");
+                if w::row(ui, label, |ui| {
+                    Select::new(&mut k, &shown, label).author_id(&format!("ecad.{RAIL}.profile")).read_only(!ed.writable).show(ui).changed()
                 }) && let Some(p) = RailProfile::WORDS.get(k)
                 {
                     todo.push(("rail", with("profile", json!(p))));
@@ -333,9 +334,9 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 let opts: Vec<&str> = words.iter().map(String::as_str).collect();
                 let mut k = sizes.iter().position(|s| close(*s, own)).unwrap_or(0);
                 let before = k;
-                w::row(ui, tr!("inspector.panel_page.size_w_d"), |ui| {
-                    Select::new(&mut k, &opts, &format!("ecad.{TRUNKING}.size")).read_only(!ed.writable).show(ui)
-                });
+                let label = tr!("inspector.panel_page.size_w_d");
+                let size_id = format!("ecad.{TRUNKING}.size");
+                w::row(ui, label, |ui| Select::new(&mut k, &opts, label).author_id(&size_id).read_only(!ed.writable).show(ui));
                 if k != before
                     && let Some((sw, sd)) = sizes.get(k)
                 {
@@ -368,7 +369,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                     if let Some((sw, sd)) = f.suggested {
                         let label = tr!("inspector.panel_page.use_w_d", w = num(sw), d = num(sd));
                         let r = w::row(ui, "", |ui| w::button(ui, &label, true, (!ed.writable).then_some("")));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ed.writable, USE_SUGGESTED));
+                        ecad_widgets::prim::author_id(&r, USE_SUGGESTED);
                         if r.clicked() && ed.writable {
                             todo.push(("trunking", with("size", json!(format!("{}x{}", num(sw), num(sd))))));
                         }
@@ -376,7 +377,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 }
                 let limit = fill_limit.map(|p| num(p.0)).unwrap_or_default();
                 if let Some(t) = w::row(ui, tr!("inspector.panel_page.fill_limit"), |ui| {
-                    ed.entry(ui, &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width())
+                    ed.entry(ui, tr!("inspector.panel_page.fill_limit"), &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width())
                 }) {
                     // Empty takes the standard's (0).
                     let v = if t.is_empty() {
@@ -399,21 +400,20 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 CutOutShape::Round { diameter } => num(diameter.0),
             };
             w::section(ui, folded, full, CUTOUT, &i.name, &size, false, |ui| {
-                if let Some(t) =
-                    w::row(ui, tr!("cables.list.size"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width()))
-                {
+                let label = tr!("cables.list.size");
+                if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width())) {
                     todo.push(("cutout", with("size", json!(t))));
                 }
                 let centre = [at.x.0, at.y.0];
-                if let Some(t) = w::row(ui, tr!("inspector.panel_page.centre_x_y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm"))
-                    && let Some(xy) = ed.mms(tr!("inspector.panel_page.centre_x_y"), &t)
+                let label = tr!("inspector.panel_page.centre_x_y");
+                if let Some(t) = w::row(ui, label, |ui| ed.entries(ui, label, &format!("ecad.{CUTOUT}.at"), &centre, "mm"))
+                    && let Some(xy) = ed.mms(label, &t)
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
                 let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
-                if let Some(t) =
-                    w::row(ui, tr!("commands.actions.note"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width()))
-                {
+                let label = tr!("commands.actions.note");
+                if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
                     todo.push(("cutout", with("note", json!(t))));
                 }
             });
@@ -429,15 +429,16 @@ fn run_rows(
     length: ecad_model::geometry::units::Mm, axis: Axis, axis_words: &[&str], axis_index: impl Fn(Axis) -> usize,
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
-    if let Some(t) =
-        w::row(ui, tr!("cables.editor.length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
-        && let Some(v) = ed.mm(tr!("cables.editor.length"), &t)
+    let label = tr!("cables.editor.length");
+    if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
+        && let Some(v) = ed.mm(label, &t)
     {
         todo.push((cmd, with("length", json!(v))));
     }
     let start = [from.x.0, from.y.0];
-    if let Some(t) = w::row(ui, tr!("inspector.panel_page.start_x_y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm"))
-        && let Some(xy) = ed.mms(tr!("inspector.panel_page.start_x_y"), &t)
+    let label = tr!("inspector.panel_page.start_x_y");
+    if let Some(t) = w::row(ui, label, |ui| ed.entries(ui, label, &format!("{name}.from"), &start, "mm"))
+        && let Some(xy) = ed.mms(label, &t)
     {
         todo.push((cmd, with("from", json!(xy))));
     }

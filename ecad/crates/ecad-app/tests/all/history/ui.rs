@@ -11,7 +11,6 @@ use ecad_app::history::panel::{self, Dialog, Do};
 use ecad_app::pages::project_panel;
 use eframe::egui::{self, Key};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
@@ -39,10 +38,10 @@ fn click(h: &mut H, label: &str) {
 
 /// Replace the text of the field labelled `label`.
 fn type_into(h: &mut H, label: &str, text: &str) {
-    h.get_by_label(label).focus();
+    crate::common::get_by_key(h, label).focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    crate::common::get_by_key(h, label).type_text(text);
     h.run_steps(2);
 }
 

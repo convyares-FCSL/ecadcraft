@@ -7,7 +7,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 #[test]
-fn f_fits_the_sheet_wherever_the_pointer_is() {
+fn the_fit_key_fits_the_sheet_wherever_the_pointer_is() {
     let dir = std::env::temp_dir().join(format!("ecad-fit-key-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

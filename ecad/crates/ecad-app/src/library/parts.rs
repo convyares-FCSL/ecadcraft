@@ -83,12 +83,12 @@ impl Default for PartsView {
         Self {
             source: Parts {
                 cols: vec![
-                    read(MAKER, ecad_text_macros::tr!("workspace.detail.manufacturer"), Width::Initial(180.0)),
-                    read(NUMBER, ecad_text_macros::tr!("cables.editor.part_number"), Width::Initial(200.0)),
-                    read(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), Width::Initial(320.0)),
-                    read(QTY, ecad_text_macros::tr!("reports.headers.used"), Width::Initial(70.0)),
-                    read(SIZE, ecad_text_macros::tr!("cables.list.size"), Width::Initial(130.0)),
-                    read(USED_BY, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
+                    read(MAKER, ecad_text_macros::en!("workspace.detail.manufacturer"), Width::Initial(180.0)),
+                    read(NUMBER, ecad_text_macros::en!("cables.editor.part_number"), Width::Initial(200.0)),
+                    read(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), Width::Initial(320.0)),
+                    read(QTY, ecad_text_macros::en!("reports.headers.used"), Width::Initial(70.0)),
+                    read(SIZE, ecad_text_macros::en!("cables.list.size"), Width::Initial(130.0)),
+                    read(USED_BY, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                 ],
                 ..Parts::default()
             },

@@ -19,7 +19,8 @@ const QUANTITY_BOX: egui::Vec2 = egui::vec2(24.0, 22.0);
 /// A row in the drawn-at and connection lists.
 const ROW_H: f32 = 26.0;
 
-/// Accessible names.
+/// Stable ids (author ids): the own-checks pill, and the rows of "Where it is drawn" and Connections
+/// (`<id>.<n>`).
 pub const OWN_CHECKS: &str = "ecad.inspector.own-checks";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
@@ -205,13 +206,15 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
     w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
         if !parts.is_empty() {
-            ui.scope(|ui| {
-                for p in &parts {
-                    part_card(ui, p);
-                }
-            })
-            .response
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::inspector::PARTS));
+            let group = ui
+                .scope(|ui| {
+                    for p in &parts {
+                        part_card(ui, p);
+                    }
+                })
+                .response;
+            group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("devices.detail.parts_bom")));
+            ecad_widgets::prim::author_id(&group, crate::inspector::PARTS);
         }
         for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
             fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
@@ -292,13 +295,13 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::hover());
-    let name = format!("{}.row.{}", crate::inspector::PARTS, p.n);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &title));
+    ecad_widgets::prim::author_id(&resp, &format!("{}.row.{}", crate::inspector::PARTS, p.n));
     let painter = ui.painter();
     painter.rect_filled(rect, ecad_widgets::style::corner(radius::INSET_CARD), ecad_widgets::color(s.raised));
     let dot = if p.n == 0 { ecad_widgets::color(s.accent_text) } else { w::text_3() };
     painter.circle_filled(pos2(rect.left() + 13.0, rect.top() + 15.0), 3.5, dot);
-    let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
     painter.text(
         pos2(rect.left() + 26.0, rect.top() + 15.0),
         egui::Align2::LEFT_CENTER,
@@ -342,8 +345,9 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
     let width = ui.available_width();
     let sense = if r.rep.is_some() { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), sense);
-    let name = format!("{DRAWN_ROW}.{i}");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &name));
+    let words = [r.pins.as_str(), r.what.as_str(), r.place.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &words));
+    ecad_widgets::prim::author_id(&resp, &format!("{DRAWN_ROW}.{i}"));
     let p = ui.painter();
     if r.this {
         p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.accent_soft));
@@ -377,8 +381,9 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
 fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    let name = format!("{CONNECTION_ROW}.{i}");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    let words = [c.pin.as_str(), c.wire.as_str(), c.others.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+    ecad_widgets::prim::author_id(&resp, &format!("{CONNECTION_ROW}.{i}"));
     let p = ui.painter();
     let open = c.open;
     p.text(

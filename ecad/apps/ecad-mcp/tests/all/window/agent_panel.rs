@@ -21,8 +21,9 @@ fn main_height(h: &H) -> f32 {
     h.state().shell.slots.map_or(0.0, |s| s.main.height())
 }
 
+/// Whether a control named `name` (its words) or with stable id `name` is shown.
 fn present(h: &H, name: &str) -> bool {
-    h.query_by_label(name).is_some()
+    h.query_by_label(name).is_some() || h.query(crate::common::by_id(name)).is_some()
 }
 
 /// Open the Agent panel as `ui.agentpanel on` does.
@@ -237,15 +238,21 @@ fn history_groups_an_agent_session_and_names_every_author() {
     let sessions: Vec<_> = groups.iter().filter(|g| g.is_session()).collect();
     assert_eq!(sessions.len(), 1, "{groups:?}");
     assert_eq!(sessions[0].seqs.len(), 14);
-    assert!(h.query_by_label_contains(&format!("{}: tester \u{b7} 14 changes \u{b7} ", hp::SESSION_GROUP)).is_some(), "the group's row");
+    assert!(
+        {
+            let prefix = format!("{}: tester \u{b7} 14 changes \u{b7} ", hp::SESSION_GROUP);
+            h.query(egui_kittest::kittest::By::new().predicate(move |n| n.author_id().is_some_and(|a| a.starts_with(&prefix)))).is_some()
+        },
+        "the group's row"
+    );
     let you = format!("{}: {}", hp::AUTHOR, hp::YOU);
     let agent = format!("{}: tester", hp::AUTHOR);
-    assert!(h.query_all_by_label(&you).count() >= 5, "the person's rows say You");
-    assert_eq!(h.query_all_by_label(&agent).count(), 1, "collapsed: the group's chip only");
+    assert!(h.query_all(crate::common::by_id(&you)).count() >= 5, "the person's rows say You");
+    assert_eq!(h.query_all(crate::common::by_id(&agent)).count(), 1, "collapsed: the group's chip only");
     assert!(present(&h, hp::UNDO_SESSION), "live: Undo session offered");
-    h.get_by_label_contains(hp::SESSION_GROUP).click();
+    h.get(egui_kittest::kittest::By::new().predicate(|n| n.author_id().is_some_and(|a| a.starts_with(hp::SESSION_GROUP)))).click();
     h.run_steps(2);
-    assert_eq!(h.query_all_by_label(&agent).count(), 15, "expanded: 14 rows and the group's chip");
+    assert_eq!(h.query_all(crate::common::by_id(&agent)).count(), 15, "expanded: 14 rows and the group's chip");
     a.bye(&mut h);
     h.run_steps(3);
     assert!(!present(&h, hp::UNDO_SESSION), "the session ended: its steps undo one by one");
@@ -364,7 +371,7 @@ fn back_to_back_sessions_of_one_agent_are_two_groups() {
     let panel = &h.state().panel.history;
     let sessions: Vec<(usize, bool)> = panel.groups().iter().filter(|g| g.is_session()).map(|g| (g.seqs.len(), panel.group_is_live(g))).collect();
     assert_eq!(sessions, [(3, true), (2, false)], "{:?}", panel.groups());
-    assert_eq!(h.query_all_by_label(hp::UNDO_SESSION).count(), 1, "Undo session on the live session only");
+    assert_eq!(h.query_all(crate::common::by_id(hp::UNDO_SESSION)).count(), 1, "Undo session on the live session only");
 }
 
 /// Long enough that a bridge session counts as idle (the app's limit is 600 s).

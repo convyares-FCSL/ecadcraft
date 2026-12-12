@@ -19,7 +19,7 @@ const ROW_FONT_WIDTH: f32 = 110.0;
 const HEIGHT_WIDTH: f32 = 36.0;
 const SHOWN_WIDTH: f32 = 110.0;
 
-/// The section's element name.
+/// The section's stable id (its heading's author id, and its grid's id salt).
 pub(crate) const SECTION_ID: &str = "ecad.projectsettings.text";
 /// The height refusal under a field.
 pub(crate) const BAD_HEIGHT: &str = ecad_electrical::styles::commands::text::BAD_HEIGHT;
@@ -227,11 +227,15 @@ impl TextSection {
     /// Draw the section.
     pub fn show(&mut self, ui: &mut egui::Ui, read_only: bool, warn: egui::Color32, error: egui::Color32) {
         self.refresh_status();
-        ui.label(RichText::new(tr!("commands.actions.text")).small().strong()).on_hover_text(SECTION_ID);
+        let head = ui.label(RichText::new(tr!("commands.actions.text")).small().strong());
+        ecad_widgets::prim::author_id(&head, SECTION_ID);
         ui.add_enabled_ui(!read_only, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr!("settings.text_styles.font"));
-                TextEntry::new(&mut self.font, "ecad.projectsettings.text.font").width(FONT_WIDTH).show(ui);
+                TextEntry::new(&mut self.font, tr!("settings.text_styles.font"))
+                    .author_id("ecad.projectsettings.text.font")
+                    .width(FONT_WIDTH)
+                    .show(ui);
                 ui.menu_button("v", |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                         for f in &self.families {
@@ -245,7 +249,8 @@ impl TextSection {
             });
         });
         let status = RichText::new(&self.status).small();
-        ui.label(if self.warn { status.color(warn) } else { status }).on_hover_text("ecad.projectsettings.text.font.status");
+        let status = ui.label(if self.warn { status.color(warn) } else { status });
+        ecad_widgets::prim::author_id(&status, "ecad.projectsettings.text.font.status");
         ui.add_enabled_ui(!read_only, |ui| {
             egui::Grid::new(SECTION_ID).num_columns(5).show(ui, |ui| {
                 ui.label(RichText::new(tr!("settings.text_styles.kind")).small());
@@ -256,11 +261,17 @@ impl TextSection {
                 ui.end_row();
                 for r in &mut self.rows {
                     ui.label(r.label);
-                    let font_name = format!("ecad.projectsettings.text.{}.font", r.kind.word());
-                    TextEntry::new(&mut r.font, &font_name).placeholder(tr!("settings.text_styles.project_font")).width(ROW_FONT_WIDTH).show(ui);
-                    let height_name = format!("ecad.projectsettings.text.{}.height", r.kind.word());
-                    TextEntry::new(&mut r.height, &height_name).width(HEIGHT_WIDTH).show(ui);
-                    ui.checkbox(&mut r.bold, "").accessible_name(format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
+                    let font_id = format!("ecad.projectsettings.text.{}.font", r.kind.word());
+                    TextEntry::new(&mut r.font, tr!("settings.text_styles.font"))
+                        .author_id(&font_id)
+                        .placeholder(tr!("settings.text_styles.project_font"))
+                        .width(ROW_FONT_WIDTH)
+                        .show(ui);
+                    let height_id = format!("ecad.projectsettings.text.{}.height", r.kind.word());
+                    TextEntry::new(&mut r.height, tr!("settings.text_styles.height")).author_id(&height_id).width(HEIGHT_WIDTH).show(ui);
+                    // No text beside the box: its name is its column's heading.
+                    let bold = ui.checkbox(&mut r.bold, "").accessible_name(tr!("settings.text_styles.bold"));
+                    ecad_widgets::prim::author_id(&bold, &format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
                     let current = r.show.clone().unwrap_or_else(|| Shown::On.word().into());
                     ui.add_enabled_ui(!r.show_fixed, |ui| {
                         // First (once per run) is for tags only.
@@ -268,8 +279,13 @@ impl TextSection {
                         let offered: Vec<&str> = (if r.kind == TextKind::Tag { &all[..] } else { &all[..2] }).iter().map(|s| s.word()).collect();
                         let labels: Vec<&str> = offered.iter().map(|w| show_words(w)).collect();
                         let mut at = offered.iter().position(|w| *w == current).unwrap_or(usize::MAX);
-                        let name = format!("ecad.projectsettings.text.{}.show", r.kind.word());
-                        if Select::new(&mut at, &labels, &name).placeholder(show_words(&current)).width(SHOWN_WIDTH).show(ui).changed()
+                        let id = format!("ecad.projectsettings.text.{}.show", r.kind.word());
+                        if Select::new(&mut at, &labels, tr!("settings.text_styles.shown"))
+                            .author_id(&id)
+                            .placeholder(show_words(&current))
+                            .width(SHOWN_WIDTH)
+                            .show(ui)
+                            .changed()
                             && let Some(w) = offered.get(at)
                         {
                             r.show = Some((*w).to_string());
@@ -278,7 +294,9 @@ impl TextSection {
                     ui.end_row();
                 }
             });
-            if ui.button(tr!("library.details.defaults")).accessible_name("ecad.projectsettings.text.defaults").clicked() {
+            let defaults = ui.button(tr!("library.details.defaults"));
+            ecad_widgets::prim::author_id(&defaults, "ecad.projectsettings.text.defaults");
+            if defaults.clicked() {
                 self.reset();
             }
         });

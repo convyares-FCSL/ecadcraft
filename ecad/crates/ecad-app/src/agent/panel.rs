@@ -49,7 +49,7 @@ pub const STATUS: &str = "Status";
 pub const NOW: &str = "Now";
 /// The head's name with no agent connected or finished.
 pub const NO_AGENT: &str = "No agent";
-/// What an agent may do: the choice's element name.
+/// What an agent may do: the choice's stable id (each segment's author id starts with it).
 pub const MAY: &str = "agent.access.may";
 /// Why Review and Merge into main are greyed.
 pub const BRANCH_LATER: &str = "An agent changes the project itself today, and undo is the way back. Working on its own branch comes later.";

@@ -15,7 +15,7 @@
 use egui::{Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2};
 use {crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
 
-use crate::prim::{Look, accessible, galley};
+use crate::prim::{Look, accessible, author_id, galley};
 use crate::style::corner;
 use {crate::Theme, crate::color};
 
@@ -59,8 +59,8 @@ impl<'a> Segmented<'a> {
         self.fill = true;
         self
     }
-    /// Name each segment `<name>.<its text in lower case>` for tests and the control channel,
-    /// instead of by its text alone.
+    /// Give each segment the stable id `<name>.<its text in lower case>` for tests and the control channel
+    /// ([`crate::prim::author_id`]); its accessible name stays its text.
     pub fn name(mut self, name: &'a str) -> Self {
         self.name = Some(name);
         self
@@ -109,9 +109,10 @@ impl<'a> Segmented<'a> {
             let mut r = ui.interact(seg, response.id.with(i), sense);
             let on = *self.selected == i;
             let text = self.items.get(i).copied().unwrap_or_default();
-            let named = self.name.map(|n| format!("{n}.{}", text.to_lowercase()));
-            let label = named.as_deref().unwrap_or(text);
-            accessible(&r, || WidgetInfo::selected(Role::RadioButton, enabled, on, label), None);
+            accessible(&r, || WidgetInfo::selected(Role::RadioButton, enabled, on, text), None);
+            if let Some(n) = self.name {
+                author_id(&r, &format!("{n}.{}", text.to_lowercase()));
+            }
             if let Some(why) = self.hover {
                 r = r.on_hover_text(why).on_disabled_hover_text(why);
             }

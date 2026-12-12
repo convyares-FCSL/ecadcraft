@@ -10,18 +10,18 @@
 //! alone; the catalogue strip names each catalogue.
 
 use crate::canvas::mouse::{doc, harness_with, head, ok};
+use crate::common::ById;
 use ecad_app::settings::standards;
 use ecad_app::settings::style_catalogues as sc;
 use ecad_model::StyleRef;
 use ecad_model::registry::Source;
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
-use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -37,9 +37,9 @@ fn the_header_makes_a_standard_and_the_status_bar_names_it() {
     let mut h = fixture();
     h.state_mut().open_standards(None);
     h.run_steps(3);
-    assert!(h.query_by_label(standards::HEADER).is_some());
+    assert!(h.query_by_id(standards::HEADER).is_some());
     click(&mut h, standards::MAKE);
-    assert!(h.query_by_label(standards::HEADER_NAME).is_some(), "an inline name field, no dialog");
+    assert!(h.query_by_id(standards::HEADER_NAME).is_some(), "an inline name field, no dialog");
     let before = head(&mut h);
     h.state_mut().settings.standards.header = standards::HeaderMode::Make("House".into());
     h.run_steps(2);
@@ -48,10 +48,10 @@ fn the_header_makes_a_standard_and_the_status_bar_names_it() {
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert_eq!(doc(&mut h).standard().map(|s| s.header.name.to_string()).as_deref(), Some("House"));
     assert_eq!(h.state_mut().standard_words(), "Standard: House");
-    assert!(h.query_by_label(standards::BACK_TO_IEC).is_some() && h.query_by_label(standards::RENAME).is_some());
+    assert!(h.query_by_id(standards::BACK_TO_IEC).is_some() && h.query_by_id(standards::RENAME).is_some());
     // Back to IEC says its consequence first, then goes on the confirm.
     click(&mut h, standards::BACK_TO_IEC);
-    assert!(h.query_by_label(standards::HEADER_CONSEQUENCE).is_some());
+    assert!(h.query_by_id(standards::HEADER_CONSEQUENCE).is_some());
     assert_eq!(head(&mut h), before + 1, "said, not applied");
     click(&mut h, standards::HEADER_CONFIRM);
     assert!(doc(&mut h).standard().is_none());
@@ -63,7 +63,7 @@ fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     h.state_mut().open_standards(None);
     h.run_steps(3);
     for (_, tab, _) in standards::CATALOGUES {
-        assert!(h.query_by_label(tab).is_some(), "{tab}");
+        assert!(h.query_by_id(tab).is_some(), "{tab}");
     }
     click(&mut h, standards::CATALOGUE_STYLES);
     let v = &h.state().settings.standards;
@@ -74,7 +74,7 @@ fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     assert_eq!(rows, 23, "one row per text style (051 adds two)");
     h.state_mut().settings.standards.style_focus = Some(tag);
     h.run_steps(3);
-    assert!(h.query_by_label("ecad.standards.style.field.colour").is_some());
+    assert!(h.query_by_id("ecad.standards.style.field.colour").is_some());
     let (rebuilds, patches) = (h.state().settings.standards.rebuilds, h.state().settings.standards.patches);
     // Typing a colour says the consequence first; Apply writes one transaction.
     let before = head(&mut h);
@@ -82,9 +82,9 @@ fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     st.field = Some("colour");
     st.edit = "RD".into();
     h.run_steps(2);
-    assert!(h.query_by_label(sc::CONSEQUENCE).is_some(), "the consequence line comes first");
+    assert!(h.query_by_id(sc::CONSEQUENCE).is_some(), "the consequence line comes first");
     assert_eq!(head(&mut h), before);
-    h.query_all_by_label(sc::APPLY).find(|n| !n.accesskit_node().is_disabled()).unwrap().click();
+    h.query_all_by_id(sc::APPLY).find(|n| !n.accesskit_node().is_disabled()).unwrap().click();
     h.run_steps(3);
     let err = h.state().settings.standards.style_detail.error.clone();
     assert_eq!(head(&mut h), before + 1, "one transaction ({err:?})");
@@ -116,7 +116,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     // The size list is on the Layout tab, under Text on the sheet.
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
-    assert!(h.query_by_label("ecad.inspector.style.text.tag.style").is_some());
+    assert!(h.query_by_id("ecad.inspector.style.text.tag.style").is_some());
     let large = style.styles.iter().find(|(_, n)| n == "Tag large").unwrap().0.clone();
     let line = ecad_app::inspector::setdefault_line(
         "text.tag.style",
@@ -130,7 +130,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     let rows = &h.state().settings.inspector.rows;
     let style = rows.iter().find(|r| r.key == "text.tag.style").unwrap();
     assert_eq!((style.value.as_str(), style.from), ("Tag large", Source::Object));
-    assert!(h.query_by_label("ecad.inspector.reset.text.tag.style").is_some(), "Reset clears it");
+    assert!(h.query_by_id("ecad.inspector.reset.text.tag.style").is_some(), "Reset clears it");
 }
 
 /// Screenshots for a person to look at (written when `ECAD_TESTER_SHOTS` names a folder and a
@@ -319,10 +319,10 @@ fn the_catalogue_strip_and_the_header_are_named() {
     let missing: Vec<String> = ["defaults", "text", "location", "frame"]
         .iter()
         .map(|w| format!("ecad.standards.catalogue.{w}"))
-        .filter(|n| h.query_by_label(n).is_none())
+        .filter(|n| h.query_by_id(n).is_none())
         .collect();
-    assert!(h.query_by_label("ecad.standards.header").is_some(), "header");
-    assert!(h.query_by_label("ecad.standards.header.make").is_some(), "Make a standard");
+    assert!(h.query_by_id("ecad.standards.header").is_some(), "header");
+    assert!(h.query_by_id("ecad.standards.header.make").is_some(), "Make a standard");
     assert!(missing.is_empty(), "tab names missing: {missing:?}");
 }
 
@@ -330,5 +330,5 @@ fn the_catalogue_strip_and_the_header_are_named() {
 #[test]
 fn the_wire_categories_tab_is_named() {
     let h = shown_standards();
-    assert!(h.query_by_label("ecad.standards.catalogue.wire").is_some());
+    assert!(h.query_by_id("ecad.standards.catalogue.wire").is_some());
 }

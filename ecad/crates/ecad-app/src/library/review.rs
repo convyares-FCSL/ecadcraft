@@ -11,7 +11,7 @@ use ecad_text_macros::tr;
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
 
-/// Element names.
+/// Stable ids (author ids); the body's own is its area's id.
 pub const BODY: &str = "drawer.symbol-review";
 pub const HEADER: &str = "drawer.symbol-review.header";
 pub const SAVE: &str = "drawer.symbol-review.save";
@@ -224,11 +224,12 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     ui.horizontal(|ui| {
         let title = if r.compare { tr!("history.panel.compare") } else { tr!("library.review.before_saving") };
         ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)).color(c32(shell.text)));
-        ui.label(RichText::new(r.header()).color(c32(shell.text_2))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
+        let head = ui.label(RichText::new(r.header()).color(c32(shell.text_2)));
+        ecad_widgets::prim::author_id(&head, HEADER);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if r.compare {
                 let c = ui.add(ecad_widgets::prim::Button::new(tr!("developer.debugger.close")).kind(ecad_widgets::prim::Kind::Quiet).small());
-                c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
+                ecad_widgets::prim::author_id(&c, CLOSE);
                 if c.clicked() {
                     acts.push(Act::Close);
                 }
@@ -239,12 +240,13 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     });
     ui.add_space(ecad_widgets::tokens::space::S);
     if let Some(e) = &r.refusal {
-        ui.label(RichText::new(e).color(c32(shell.error)).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, REFUSAL));
+        let l = ui.label(RichText::new(e).color(c32(shell.error)).small());
+        ecad_widgets::prim::author_id(&l, REFUSAL);
     }
     if r.builtin_edit && !r.compare && r.builtin_rows() > 0 {
         let label = tr!("library.review.also_update_the_r_placed_built", r = r.builtin_rows().to_string());
         let resp = ui.checkbox(&mut r.builtins, label);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, r.builtins, BUILTINS));
+        ecad_widgets::prim::author_id(&resp, BUILTINS);
     }
     let weak = c32(shell.text_2);
     let ok = c32(shell.ok);
@@ -263,7 +265,8 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
             }
             ui.end_row();
             for (i, row) in rows {
-                let name = format!("{BODY}.row.{}", row.rep.hex());
+                let id = format!("{BODY}.row.{}", row.rep.hex());
+                let shown = if row.description.is_empty() { row.tag.clone() } else { format!("{} {}", row.tag, row.description) };
                 if r.compare {
                     ui.label("");
                 } else {
@@ -275,14 +278,15 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                         Some(t) => cb.on_disabled_hover_text(t),
                         None => cb,
                     };
-                    cb.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, checked, format!("{name}.check")));
+                    cb.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, checked, &shown));
+                    ecad_widgets::prim::author_id(&cb, &format!("{id}.check"));
                     if let Some(x) = r.rows.get_mut(i) {
                         x.checked = checked;
                     }
                 }
-                let shown = if row.description.is_empty() { row.tag.clone() } else { format!("{} {}", row.tag, row.description) };
-                let tag = ui.add(egui::Label::new(RichText::new(shown).strong()).sense(egui::Sense::click()));
-                tag.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
+                let tag = ui.add(egui::Label::new(RichText::new(&shown).strong()).sense(egui::Sense::click()));
+                tag.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &shown));
+                ecad_widgets::prim::author_id(&tag, &id);
                 if tag.clicked() {
                     acts.push(Act::GoTo(row.rep));
                 }
@@ -309,7 +313,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                 ui.label(RichText::new(text).small().color(if updated { ok } else { warn }));
                 if r.compare && row.clash.is_none() && writable {
                     let u = ui.add(ecad_widgets::prim::Button::new(tr!("history.merge_dialog.update")).small());
-                    u.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, UPDATE));
+                    ecad_widgets::prim::author_id(&u, UPDATE);
                     if u.clicked() {
                         acts.push(Act::Update(row.rep));
                     }
@@ -341,12 +345,12 @@ fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<
         save = save.disabled(w);
     }
     let sv = ui.add(save);
-    sv.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE)));
+    ecad_widgets::prim::author_id(&sv, SAVE);
     if sv.clicked() && why.is_none() {
         acts.push(Act::Save);
     }
     let back = ui.add(ecad_widgets::prim::Button::new(tr!("library.review.back_to_the_drawing")).kind(ecad_widgets::prim::Kind::Quiet).small());
-    back.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, BACK));
+    ecad_widgets::prim::author_id(&back, BACK);
     if back.clicked() {
         acts.push(Act::Back);
     }
@@ -358,7 +362,8 @@ fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<
     ] {
         let off = c == Choice::All && r.clashes() > 0;
         let resp = ui.add_enabled_ui(!off, |ui| ecad_widgets::prim::Chip::new(&label).selected(r.choice == c).show(ui).response).inner;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !off, r.choice == c, format!("{BODY}.choice.{}", c.word())));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !off, r.choice == c, &label));
+        ecad_widgets::prim::author_id(&resp, &format!("{BODY}.choice.{}", c.word()));
         if resp.clicked() && !off {
             r.choice = c;
         }

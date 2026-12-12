@@ -1,6 +1,7 @@
 //! Home: a greyed row says why when hovered, and the Recent row of the open project counts its pages as
 //! they are now, not as they were when it was last saved.
 
+use crate::common::ById;
 use crate::pages::project_panel::new_app;
 use ecad_app::shell::app::App;
 use eframe::egui::vec2;
@@ -102,18 +103,18 @@ fn a_help_search_does_not_filter_the_projects() {
     let mut h = home();
     h.state_mut().shell.home.view = View::Learn;
     h.run_steps(3);
-    h.get_by_label(SEARCH).focus();
+    h.get_by_id(SEARCH).focus();
     h.run_steps(1);
-    h.get_by_label(SEARCH).type_text("wire");
+    h.get_by_id(SEARCH).type_text("wire");
     h.run_steps(2);
     assert_eq!(h.state().shell.home.guides, "wire", "typed in Help: the guide search");
     h.state_mut().shell.home.view = View::Recent;
     h.run_steps(3);
     assert_eq!(h.state().shell.home.search, "", "the projects' search is untouched");
-    assert_eq!(h.get_by_label(SEARCH).accesskit_node().value().unwrap_or_default(), "", "the box shows the projects' own search");
+    assert_eq!(h.get_by_id(SEARCH).accesskit_node().value().unwrap_or_default(), "", "the box shows the projects' own search");
     h.state_mut().shell.home.view = View::Learn;
     h.run_steps(3);
-    assert_eq!(h.get_by_label(SEARCH).accesskit_node().value().unwrap_or_default(), "wire");
+    assert_eq!(h.get_by_id(SEARCH).accesskit_node().value().unwrap_or_default(), "wire");
 }
 
 /// Help's search finds a word in a guide's text, not only in its title.
@@ -123,6 +124,6 @@ fn help_search_finds_a_word_in_the_guide_text() {
     h.state_mut().shell.home.view = ecad_app::shell::home::View::Learn;
     h.state_mut().shell.home.guides = "enclosure".into();
     h.run_steps(4);
-    assert!(h.query_by_label("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
-    assert!(h.query_by_label("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
+    assert!(h.query_by_id("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
+    assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
 }

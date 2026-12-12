@@ -4,6 +4,7 @@
 //! Wires grouped by potential; Cables with the core table; Reports' list and its
 //! preview. Screenshots when `ECAD_TESTER_SHOTS` names a folder.
 
+use crate::common::ById;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::RightTab;
 use ecad_app::shell::{ListsView, Slots};
@@ -167,7 +168,7 @@ fn the_plc_cards_are_drawn_at_their_token_sizes() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Plc);
-    let tile = h.get_by_label("ecad.plc.tile.1").rect();
+    let tile = h.get_by_id("ecad.plc.tile.1").rect();
     assert_eq!(tile.width(), strip::TILE_WIDTH);
     assert!(tile.height() >= strip::TILE_MIN_HEIGHT, "{tile:?}");
     let v = &h.state().dialogs.reports.as_ref().unwrap().io;
@@ -210,7 +211,7 @@ fn screenshots_of_each_project_tab_with_a_row_selected() {
     shot(&h, "uiv3-E-2.02-ours.png");
     // 2.03: the output card.
     show(&mut h, ListsView::Plc);
-    if let Some(n) = h.query_by_label("ecad.plc.tile.2") {
+    if let Some(n) = h.query_by_id("ecad.plc.tile.2") {
         n.click();
     }
     h.run_steps(8);

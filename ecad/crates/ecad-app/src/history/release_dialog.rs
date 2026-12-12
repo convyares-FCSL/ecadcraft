@@ -195,8 +195,8 @@ impl ReleaseDialog {
                     .enumerate()
                 {
                     let Some(val) = self.fields.get_mut(i) else { continue };
-                    let name = format!("ecad.release.{f}");
-                    let r = g.row(label, |ui| TextEntry::new(val, &name).read_only(!editable).show(ui));
+                    let id = format!("ecad.release.{f}");
+                    let r = g.row(label, |ui| TextEntry::new(val, label).author_id(&id).read_only(!editable).show(ui));
                     if r.lost_focus() && self.orig.get(i) != Some(val) {
                         let p = RevisionParams::one(f, (!val.trim().is_empty()).then(|| val.clone()));
                         out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
@@ -205,11 +205,12 @@ impl ReleaseDialog {
                         }
                     }
                 }
-                g.row(tr!("devices.renumber_dialog.folder"), |ui| TextEntry::new(&mut self.folder, "ecad.release.folder").show(ui));
+                let label = tr!("devices.renumber_dialog.folder");
+                g.row(label, |ui| TextEntry::new(&mut self.folder, label).author_id("ecad.release.folder").show(ui));
                 let writes: Vec<String> =
                     v.writes.iter().filter(|(s, _)| s != "manifest").map(|(s, f)| if s == "book" { f.clone() } else { s.clone() }).collect();
-                g.row(tr!("history.release_dialog.writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true))
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.writes"));
+                let w = g.row(tr!("history.release_dialog.writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true));
+                prim::author_id(&w, "ecad.release.writes");
             });
             // A list the project gives none of, and why (`No terminal strips in this project.`).
             for (slot, why) in &v.not_included {
@@ -241,8 +242,8 @@ impl ReleaseDialog {
                     let mut open = !self.collapsed.contains(g);
                     let title = format!("{} {}", severity_glyph(glyph), g.words());
                     let count = total.to_string();
-                    let name = format!("ecad.release.group.{}", g.id());
-                    if prim::SectionHeader::new(&mut open, &title).summary(&count).name(&name).show(ui).clicked() {
+                    let id = format!("ecad.release.group.{}", g.id());
+                    if prim::SectionHeader::new(&mut open, &title).summary(&count).author_id(&id).show(ui).clicked() {
                         if open {
                             self.collapsed.remove(g);
                         } else {
@@ -253,28 +254,27 @@ impl ReleaseDialog {
                         continue;
                     }
                     if *g == Group::Provisional && self.rev.is_none() && v.provisional > 0 && !self.read_only {
-                        let r = ui
-                            .add(Button::new(tr!("history.release_dialog.finalise_numbering_now")).small())
-                            .accessible_name("ecad.release.finalise");
+                        let r = ui.add(Button::new(tr!("history.release_dialog.finalise_numbering_now")).small());
+                        prim::author_id(&r, "ecad.release.finalise");
                         if r.clicked() {
                             out = Some(Out::Finalise);
                         }
                     }
-                    if *g == Group::Parts
-                        && ui
-                            .add(Button::new(tr!("history.release_dialog.show_in_reports")).small())
-                            .accessible_name("ecad.release.reports")
-                            .clicked()
-                    {
-                        out = Some(Out::ShowReports);
+                    if *g == Group::Parts {
+                        let r = ui.add(Button::new(tr!("history.release_dialog.show_in_reports")).small());
+                        prim::author_id(&r, "ecad.release.reports");
+                        if r.clicked() {
+                            out = Some(Out::ShowReports);
+                        }
                     }
                     for (i, (c, place)) in rows.iter().take(ROWS_SHOWN).enumerate() {
                         let text = format!("{} {:<34} {:<9} {}", severity_glyph(c.severity()), c.kind.words(), place, c.which);
                         let ink = ecad_widgets::color(Self::tone(c.severity()).text());
                         let r = ui
-                            .add(egui::Label::new(RichText::new(text).monospace().color(ink)).sense(egui::Sense::click()))
+                            .add(egui::Label::new(RichText::new(&text).monospace().color(ink)).sense(egui::Sense::click()))
                             .on_hover_cursor(egui::CursorIcon::PointingHand);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.release.row.{}.{i}", g.id())));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+                        prim::author_id(&r, &format!("ecad.release.row.{}.{i}", g.id()));
                         if r.on_hover_text(tr!("history.release_dialog.show_it_its_page_centred_with")).clicked() && c.page.is_some() {
                             out = Some(Out::GoTo(Box::new(c.clone())));
                         }
@@ -300,9 +300,8 @@ impl ReleaseDialog {
                 };
                 let them = if v.errors == 1 { tr!("history.release_dialog.it_is") } else { tr!("history.release_dialog.they_are") };
                 let label = tr!("history.release_dialog.release_with_n_them_listed_in", n = n.to_string(), them = them.to_string());
-                prim::Checkbox::new(&mut self.accept, &label)
-                    .show(ui)
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, "ecad.release.accept"));
+                let accept = prim::Checkbox::new(&mut self.accept, &label).show(ui);
+                prim::author_id(&accept, "ecad.release.accept");
             }
             if let Some(e) = &self.error {
                 prim::note(ui, e, Tone::Error);
@@ -310,19 +309,23 @@ impl ReleaseDialog {
             // The folder exists.
             if let Some(q) = self.exists.clone() {
                 ui.separator();
-                prim::body(ui, &q, false).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.exists"));
+                let ask = prim::body(ui, &q, false);
+                prim::author_id(&ask, "ecad.release.exists");
                 ui.horizontal(|ui| {
                     for (label, e) in [
                         (tr!("history.release_dialog.add_missing_files"), Existing::AddMissing),
                         (tr!("history.release_dialog.replace"), Existing::Replace),
                         (tr!("history.release_dialog.keep_both"), Existing::KeepBoth),
                     ] {
-                        if ui.add(Button::new(label)).accessible_name(format!("ecad.release.exists.{}", ecad_model::Word::word(e))).clicked() {
+                        let b = ui.add(Button::new(label));
+                        prim::author_id(&b, &format!("ecad.release.exists.{}", ecad_model::Word::word(e)));
+                        if b.clicked() {
                             out = Some(Out::Release(self.params(Some(e))));
                         }
                     }
-                    if ui.add(Button::new(tr!("agent.undo_session.cancel")).kind(Kind::Quiet)).accessible_name("ecad.release.exists.cancel").clicked()
-                    {
+                    let cancel = ui.add(Button::new(tr!("agent.undo_session.cancel")).kind(Kind::Quiet));
+                    prim::author_id(&cancel, "ecad.release.exists.cancel");
+                    if cancel.clicked() {
                         self.exists = None;
                     }
                 });
@@ -331,7 +334,7 @@ impl ReleaseDialog {
             let blocked = self.blocked().filter(|_| self.exists.is_none());
             if let Some(why) = &blocked {
                 let r = prim::note(ui, why, Tone::Warning);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.why"));
+                prim::author_id(&r, "ecad.release.why");
                 self.why_room = self.why_room.max(r.rect.height());
             } else if self.why_room > 0.0 {
                 ui.add_space(self.why_room + ui.spacing().item_spacing.y);

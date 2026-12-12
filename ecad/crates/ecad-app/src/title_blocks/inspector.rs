@@ -12,7 +12,7 @@ use crate::title_blocks::draft::{Draft, snap};
 use crate::title_blocks::list::{Drops, PALETTE};
 use crate::title_blocks::{Act, Editor, TbWrite};
 
-/// Element names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub const SOURCE: &str = "library.tb.inspector.value.source";
 pub const IFEMPTY: &str = "library.tb.inspector.value.ifempty";
 pub const LABEL: &str = "library.tb.inspector.draw.label";
@@ -47,8 +47,9 @@ fn grey(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(c32(ecad_widgets::SHELL.text_3)));
 }
 
-fn named(r: egui::Response, name: &str) -> egui::Response {
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+/// `r` with the stable id `id` (its author id); a button is named by its own words.
+fn with_id(r: egui::Response, id: &str) -> egui::Response {
+    ecad_widgets::prim::author_id(&r, id);
     r
 }
 
@@ -152,7 +153,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     let options: Vec<&str> = labels.iter().map(String::as_str).collect();
                     let current = format!("{} ▸ {}", capital(bind::chip(b)), bind::name(b));
                     let mut i = binds.iter().position(|x| *x == b.text()).unwrap_or(usize::MAX);
-                    let r = ecad_widgets::control::Select::new(&mut i, &options, SOURCE).placeholder(&current).show(ui);
+                    let r = ecad_widgets::control::Select::new(&mut i, &options, tr!("settings.project.filled_from"))
+                        .author_id(SOURCE)
+                        .placeholder(&current)
+                        .show(ui);
                     if r.changed() {
                         // The entry after the palette's bindings asks for a project key of one's own.
                         pick = match binds.get(i) {
@@ -198,7 +202,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         &mut i,
                         &[tr!("title_blocks.inspector.blank"), tr!("title_blocks.inspector.dash"), "?", tr!("title_blocks.inspector.text")],
                     );
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, IFEMPTY));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.if_empty")));
+                    ecad_widgets::prim::author_id(&r, IFEMPTY);
                     let now = match i {
                         0 => IfEmpty::Blank,
                         1 => IfEmpty::Dash,
@@ -218,7 +223,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 });
                 if let IfEmpty::Text(t) = if_empty {
                     let mut text = t.clone();
-                    let r = ecad_widgets::control::TextEntry::new(&mut text, IFEMPTY_TEXT).placeholder("n/a").show(ui);
+                    let r = ecad_widgets::control::TextEntry::new(&mut text, tr!("title_blocks.inspector.if_empty"))
+                        .author_id(IFEMPTY_TEXT)
+                        .placeholder("n/a")
+                        .show(ui);
                     limit(&mut text, ecad_model::objects::title_block::MAX_IF_EMPTY_TEXT);
                     if r.changed() {
                         set_fields(d, &sel, |it| {
@@ -248,7 +256,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     if let BlockItem::Text { text, .. } = &item {
                         ui.label(RichText::new(tr!("commands.actions.text")).small().color(c32(s.text_2)));
                         let mut t = text.clone();
-                        let r = ecad_widgets::control::TextEntry::new(&mut t, TEXT).show(ui);
+                        let r = ecad_widgets::control::TextEntry::new(&mut t, tr!("commands.actions.text")).author_id(TEXT).show(ui);
                         limit(&mut t, ecad_model::objects::title_block::MAX_BODY_TEXT);
                         if edit_text == Some(first) {
                             r.request_focus();
@@ -259,7 +267,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             *x = t;
                         }
                         let mf = ui.small_button(tr!("title_blocks.inspector.make_field"));
-                        named(mf.clone(), MAKE_FIELD);
+                        with_id(mf.clone(), MAKE_FIELD);
                         if mf.clicked() {
                             make_field(d, first);
                             acts.push(Act::Resample);
@@ -269,9 +277,13 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         ui.horizontal(|ui| {
                             let mut on = label.is_some();
                             let r = ui.checkbox(&mut on, tr!("terminal_strips.plan.label"));
-                            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, LABEL));
+                            ecad_widgets::prim::author_id(&r, LABEL);
                             let mut text = label.clone().unwrap_or_default();
-                            let t = ui.add_enabled_ui(on, |ui| ecad_widgets::control::TextEntry::new(&mut text, LABEL_TEXT).show(ui)).inner;
+                            let t = ui
+                                .add_enabled_ui(on, |ui| {
+                                    ecad_widgets::control::TextEntry::new(&mut text, tr!("terminal_strips.plan.label")).author_id(LABEL_TEXT).show(ui)
+                                })
+                                .inner;
                             limit(&mut text, ecad_model::objects::title_block::MAX_BODY_TEXT);
                             if r.changed() || t.changed() {
                                 let new = on.then(|| text.clone());
@@ -289,7 +301,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         let references: Vec<&str> = labels.iter().map(String::as_str).collect();
                         let mut i = SIZES.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, SIZE));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.size")));
+                        ecad_widgets::prim::author_id(&r, SIZE);
                         if let Some(v) = SIZES.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
                             set_draw(d, &sel, |l| l.size = *v);
                         }
@@ -297,7 +310,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     ui.horizontal(|ui| {
                         let mut b = draw.bold;
                         let r = ui.checkbox(&mut b, tr!("settings.text_styles.bold"));
-                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, b, BOLD));
+                        ecad_widgets::prim::author_id(&r, BOLD);
                         if r.changed() {
                             set_draw(d, &sel, |l| l.bold = b);
                         }
@@ -314,7 +327,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             &mut i,
                             &[tr!("title_blocks.inspector.left"), tr!("title_blocks.inspector.centre"), tr!("inspector.layout_tab.right")],
                         );
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, ALIGN));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.align")));
+                        ecad_widgets::prim::author_id(&r, ALIGN);
                         let a = [Align::Left, Align::Centre, Align::Right].get(i).copied().unwrap_or_default();
                         if a != draw.align {
                             set_draw(d, &sel, |l| l.align = a);
@@ -324,7 +338,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         ui.label(RichText::new(tr!("cables.list.colour")).small().color(c32(s.text_2)));
                         let mut i = usize::from(draw.colour == Ink::Red);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("title_blocks.inspector.ink"), tr!("title_blocks.inspector.red")]);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.colour")));
+                        ecad_widgets::prim::author_id(&r, COLOUR);
                         let c = if i == 1 { Ink::Red } else { Ink::Ink };
                         if c != draw.colour {
                             set_draw(d, &sel, |l| l.colour = c);
@@ -339,19 +354,20 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let mut v = [a.0, a.1, b.0, b.1];
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.from")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[0], BOX[0]);
-                    num(ui, &mut v[1], BOX[1]);
+                    num(ui, &mut v[0], tr!("title_blocks.inspector.from_x"), BOX[0]);
+                    num(ui, &mut v[1], tr!("title_blocks.inspector.from_y"), BOX[1]);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.to")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[2], BOX[2]);
-                    num(ui, &mut v[3], BOX[3]);
+                    num(ui, &mut v[2], tr!("title_blocks.inspector.to_x"), BOX[2]);
+                    num(ui, &mut v[3], tr!("title_blocks.inspector.to_y"), BOX[3]);
                 });
                 let mut wi = usize::from(*weight == LineWeight::Thick);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("title_blocks.inspector.weight")).small().color(c32(s.text_2)));
                     let r = ecad_widgets::prim::segmented(ui, &mut wi, &[tr!("title_blocks.inspector.thin"), tr!("title_blocks.inspector.thick")]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, WEIGHT));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.weight")));
+                    ecad_widgets::prim::author_id(&r, WEIGHT);
                 });
                 let nw = if wi == 1 { LineWeight::Thick } else { LineWeight::Thin };
                 let now = BlockItem::Line { a: (v[0], v[1]), b: (v[2], v[3]), weight: nw };
@@ -367,13 +383,13 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let mut v = [r.x, r.y, r.w, r.h];
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("inspector.layout_tab.position")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[0], BOX[0]);
-                    num(ui, &mut v[1], BOX[1]);
+                    num(ui, &mut v[0], tr!("title_blocks.inspector.x"), BOX[0]);
+                    num(ui, &mut v[1], tr!("title_blocks.inspector.y"), BOX[1]);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[2], BOX[2]);
-                    num(ui, &mut v[3], BOX[3]);
+                    num(ui, &mut v[2], tr!("settings.sheets.width"), BOX[2]);
+                    num(ui, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
                 });
                 let (bw, bh) = d.now.layout.size;
                 let nr = ecad_model::objects::title_block::Rect::new(v[0], v[1], v[2].max(0.5), v[3].max(0.5));
@@ -407,15 +423,17 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
                         let r = ui.add(egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ROWS));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
+                        ecad_widgets::prim::author_id(&r, ROWS);
                         let h = ui.checkbox(&mut hd, tr!("title_blocks.inspector.header"));
-                        h.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, hd, crate::text::label(HEADER)));
+                        ecad_widgets::prim::author_id(&h, HEADER);
                     });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("title_blocks.inspector.newest")).small().color(c32(s.text_2)));
                         let r =
                             ecad_widgets::prim::segmented(ui, &mut nw, &[tr!("title_blocks.inspector.top"), tr!("title_blocks.inspector.bottom")]);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, NEWEST));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.newest")));
+                        ecad_widgets::prim::author_id(&r, NEWEST);
                     });
                     let cols = sample
                         .as_ref()
@@ -432,7 +450,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 }
                 if let BlockItem::Logo { prims, .. } = other {
                     let rp = ui.small_button(tr!("title_blocks.inspector.replace"));
-                    named(rp.clone(), "library.tb.inspector.logo.replace");
+                    with_id(rp.clone(), "library.tb.inspector.logo.replace");
                     if rp.clicked() {
                         ed.dxf = Some(crate::title_blocks::DxfAsk { logo_at: Some(r), ..crate::title_blocks::DxfAsk::default() });
                     }
@@ -460,10 +478,11 @@ fn fmt(v: f64) -> String {
     if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.1}") }
 }
 
-/// A millimetre box: typed values snap to 0.1 mm.
-fn num(ui: &mut egui::Ui, v: &mut f64, name: &str) {
+/// A millimetre box named `name` (words) with the stable id `id`: typed values snap to 0.1 mm.
+fn num(ui: &mut egui::Ui, v: &mut f64, name: &str, id: &str) {
     let r = ui.add(egui::DragValue::new(v).speed(0.5).range(0.0..=2400.0).suffix(" mm"));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
+    ecad_widgets::prim::author_id(&r, id);
     *v = snap(*v, false);
 }
 
@@ -538,7 +557,7 @@ fn block_panel(
             ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
             for size in ["A3", "A2", "A1", "A0"] {
                 let b = ui.add_enabled(writable, egui::Button::new(size).small());
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
+                ecad_widgets::prim::author_id(&b, &format!("{DUPLICATE}.{}", size.to_lowercase()));
                 if b.clicked() {
                     acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
                 }
@@ -554,19 +573,20 @@ fn block_panel(
         n => tr!("title_blocks.inspector.saving_changes_n_pages", n = n.to_string()),
     };
     if changed {
-        ui.label(RichText::new(&consequence).color(c32(s.text))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONSEQUENCE));
+        let r = ui.label(RichText::new(&consequence).color(c32(s.text)));
+        ecad_widgets::prim::author_id(&r, CONSEQUENCE);
     }
     ui.horizontal(|ui| {
         let save = ui.add(crate::title_blocks::list::gate(
             ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small(),
             writable && changed,
         ));
-        save.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && changed, crate::text::label(SAVE)));
+        ecad_widgets::prim::author_id(&save, SAVE);
         if save.clicked() && writable && changed {
             acts.push(Act::Save);
         }
         let discard = ui.add_enabled(changed, egui::Button::new(tr!("library.browser.discard")).small());
-        discard.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, changed, DISCARD));
+        ecad_widgets::prim::author_id(&discard, DISCARD);
         if discard.clicked() {
             *ask_discard = true;
         }
@@ -591,7 +611,7 @@ fn block_panel(
     ui.add_space(space::M);
     ui.label(RichText::new(tr!("history.panel.name")).small().color(c32(s.text_2)));
     let mut name = d.now.name.clone();
-    let r = ecad_widgets::control::TextEntry::new(&mut name, NAME).show(ui);
+    let r = ecad_widgets::control::TextEntry::new(&mut name, tr!("history.panel.name")).author_id(NAME).show(ui);
     limit(&mut name, ecad_model::objects::styles::MAX_NAME_CHARS);
     if r.changed() && ecad_model::objects::styles::is_name(&name) {
         d.now.name = name;
@@ -610,7 +630,8 @@ fn block_panel(
         let a = ui.add(egui::DragValue::new(&mut w).range(1.0..=2400.0).suffix(" mm"));
         ui.label("×");
         let b = ui.add(egui::DragValue::new(&mut h).range(1.0..=400.0).suffix(" mm"));
-        a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, BLOCK_SIZE));
+        a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("cables.list.size")));
+        ecad_widgets::prim::author_id(&a, BLOCK_SIZE);
         if (a.changed() || b.changed()) && (w, h) != d.now.layout.size {
             d.step();
             d.now.layout.size = (snap(w, false), snap(h, false));
@@ -620,7 +641,8 @@ fn block_panel(
     let layer_word = if in_project { tr!("inspector.checks_tab.project") } else { tr!("library.browser.standard") };
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("library.browser.source")).small().color(c32(s.text_2)));
-        ui.label(layer_word).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LAYER));
+        let r = ui.label(layer_word);
+        ecad_widgets::prim::author_id(&r, LAYER);
         if in_project {
             let p = ui.add_enabled(writable, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard")).small());
             if p.clicked() {
@@ -634,14 +656,14 @@ fn block_panel(
         ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
         for size in ["A3", "A2", "A1", "A0"] {
             let b = ui.add_enabled(writable, egui::Button::new(size).small());
-            b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
+            ecad_widgets::prim::author_id(&b, &format!("{DUPLICATE}.{}", size.to_lowercase()));
             if b.clicked() {
                 acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
             }
         }
     });
     let del = ui.add_enabled(writable, egui::Button::new(tr!("title_blocks.inspector.delete_its_pages_go_back_to")).small());
-    del.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, DELETE));
+    ecad_widgets::prim::author_id(&del, DELETE);
     if del.clicked() {
         acts.push(Act::Run(TbWrite::Delete(d.id.clone())));
     }

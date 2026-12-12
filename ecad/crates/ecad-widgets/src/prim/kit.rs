@@ -32,6 +32,7 @@ pub struct SectionHeader<'a> {
     title: &'a str,
     summary: &'a str,
     name: Option<&'a str>,
+    author_id: Option<&'a str>,
     action: Option<(&'a str, bool)>,
 }
 
@@ -46,7 +47,7 @@ pub struct SectionResponse {
 
 impl<'a> SectionHeader<'a> {
     pub fn new(open: &'a mut bool, title: &'a str) -> Self {
-        Self { open, title, summary: "", name: None, action: None }
+        Self { open, title, summary: "", name: None, author_id: None, action: None }
     }
     /// A small quiet button at the right (`New branch`), in place of the summary; `enabled`
     /// false greys it. Read its click from [`Self::show_with_action`].
@@ -59,9 +60,14 @@ impl<'a> SectionHeader<'a> {
         self.summary = summary;
         self
     }
-    /// Its accessible name, when tests or the control channel look it up by another name.
+    /// Its accessible name, when the words a screen reader says are more than the title.
     pub fn name(mut self, name: &'a str) -> Self {
         self.name = Some(name);
+        self
+    }
+    /// Its stable id (its author id), which tests and the control channel look it up by.
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author_id = Some(id);
         self
     }
     /// Draw it; the response is clicked when it was folded or unfolded.
@@ -89,6 +95,9 @@ impl<'a> SectionHeader<'a> {
         }
         let (name, open) = (self.name.unwrap_or(self.title), *self.open);
         accessible(&r, || WidgetInfo::selected(Role::Button, true, open, name), None);
+        if let Some(id) = self.author_id {
+            crate::prim::author_id(&r, id);
+        }
         SectionResponse { header: r, action }
     }
 }

@@ -22,7 +22,7 @@ const PAPER_RISE: f32 = 10.0;
 const TAG_H: f32 = 26.0;
 const FIELD_POPOVER: egui::Vec2 = egui::vec2(360.0, 92.0);
 
-/// Element names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const LOGO_PATH: &str = "library.tb.logo.path";
 pub(crate) const LOGO_GO: &str = "library.tb.logo.go";
 /// The footer's height.
@@ -466,7 +466,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         egui::Id::unique(crate::title_blocks::USED_BY),
         Sense::hover(),
     );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::title_blocks::USED_BY));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &used));
+    ecad_widgets::prim::author_id(&resp, crate::title_blocks::USED_BY);
     ui.painter().text(pos2(footer.right() - space::M, footer.center().y), Align2::RIGHT_CENTER, used, f, c32(s.text_3));
 
     let sample_data = ed.sample_data.clone();
@@ -564,12 +565,12 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             ui.horizontal_centered(|ui| {
                 ui.label(egui::RichText::new(tr!("title_blocks.canvas.name_was_changed_meanwhile", name = name.to_string())).color(c32(s.warning)));
                 let r = ui.small_button(tr!("title_blocks.canvas.reload"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::RELOAD));
+                ecad_widgets::prim::author_id(&r, crate::title_blocks::RELOAD);
                 if r.clicked() {
                     acts.push(Act::Discard);
                 }
                 let k = ui.small_button(tr!("title_blocks.canvas.keep_mine"));
-                k.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::KEEP));
+                ecad_widgets::prim::author_id(&k, crate::title_blocks::KEEP);
                 if k.clicked() {
                     ed.meanwhile = false;
                 }
@@ -593,18 +594,21 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             frame.show(ui, |ui| {
                 ui.set_width(pop.width() - 2.0 * space::S);
                 ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-                ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
+                ecad_widgets::control::TextEntry::new(&mut ask.path, tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo"))
+                    .author_id(LOGO_PATH)
+                    .placeholder("C:\\logos\\company.dxf")
+                    .show(ui);
                 if let Some(e) = &ask.error {
                     ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }
                 ui.horizontal(|ui| {
                     let b = ui.small_button(tr!("title_blocks.canvas.insert"));
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
+                    ecad_widgets::prim::author_id(&b, LOGO_GO);
                     if b.clicked() {
                         logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
                     }
                     let cancel = ui.small_button(tr!("agent.undo_session.cancel"));
-                    cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, super::LOGO_CANCEL));
+                    ecad_widgets::prim::author_id(&cancel, super::LOGO_CANCEL);
                     logo_cancel = cancel.clicked();
                 });
             });
@@ -662,8 +666,9 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let Some(d) = ed.draft.as_mut() else { return acts };
     let read_only = d.builtin;
     let resp = ui.interact(area, egui::Id::unique(crate::title_blocks::CANVAS).with("input"), Sense::click_and_drag());
-    // The canvas is named for the UI tests.
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, crate::title_blocks::CANVAS));
+    // The canvas carries a stable id for the UI tests.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("inspector.page.title_block")));
+    ecad_widgets::prim::author_id(&resp, crate::title_blocks::CANVAS);
     let pointer = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
     let mm = pointer.map(|p| v.mm(p));
     let shift = ui.input(|i| i.modifiers.shift);
