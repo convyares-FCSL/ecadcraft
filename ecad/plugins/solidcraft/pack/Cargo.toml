@@ -10,7 +10,9 @@ publish = false
 
 [dependencies]
 wit-component = "0.264"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+# zip's Deflate through flate2's Rust backend (miniz_oxide): MIT or Apache, not zlib-rs (Zlib, off the allowlist).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde_json.workspace = true
 
 [lints]

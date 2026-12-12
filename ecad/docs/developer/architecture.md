@@ -49,7 +49,7 @@ guard.
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
-| **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros` |
+| **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros`, `ecad-merge-derive` |
 | **Dev** | Developer and test tools under `ecad/dev/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`dev/xtask`) |
 
 ```text
@@ -61,6 +61,7 @@ Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblin
              \      /
 Core    model -> store -> file -> electrical -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
+        ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
@@ -107,11 +108,12 @@ The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epa
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
 so the document and the engine never draw a screen, and the UI kit stays swappable and tests without wgpu.
 
-**Why a Macro layer.** Checking a message id while the code compiles needs a procedural macro, and Rust puts a
-procedural macro in a crate of its own. The macro reads files of the crate it expands in, so it fits none of the
-other layers: it must not pull in anything from them, and nothing but its callers needs it. So it gets a layer of
-its own: it depends on no workspace crate and only on the macro toolkit and the JSON reader, and a crate may depend
-on it only when its sources call `tr!` (`cargo xtask layers` checks both).
+**Why a Macro layer.** Checking a message id while the code compiles, or making a struct's merge from its fields,
+needs a procedural macro, and Rust puts a procedural macro in a crate of its own. Such a macro works on the crate it
+expands in (`tr!` reads its files), so it fits none of the other layers: it must not pull in anything from them,
+and nothing but its callers needs it. So it gets a layer of its own: it depends on no workspace crate and only on
+the macro toolkit and the JSON reader, and a crate may depend on it only when its sources use its macro, `tr!` or
+`derive(Merge3)` (`cargo xtask layers` checks both).
 
 More rules, in the same guard:
 
@@ -159,6 +161,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
 | `ecad-mcp` | Programs | ECAD for agents over MCP, with the write gate; headless use goes through it |
 | `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
+| `ecad-merge-derive` | Macro | `#[derive(Merge3)]`: a stored struct's three-way merge, field by field, made from its definition |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |
 | `ecad-inspector` | Dev | `ecadinspect`: look inside a `.ecad` file, as text or a local web page |
 | `ecad-xtask` | Dev | The workspace's own commands (`cargo xtask …`) |
