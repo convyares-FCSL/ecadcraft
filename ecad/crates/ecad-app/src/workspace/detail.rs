@@ -370,7 +370,7 @@ pub(crate) fn nonempty(s: &str) -> String {
     if s.trim().is_empty() || s == "?" { crate::reports::report::DASH.into() } else { s.to_string() }
 }
 
-fn detail(t: &App) -> Option<Detail> {
+fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     // Wiring ▸ Potentials has its own table: its picked row is the potential shown.
     if t.potentials_shown() {
         return t.potential_detail();
@@ -391,7 +391,7 @@ fn detail(t: &App) -> Option<Detail> {
     if let Some(v) = t.panel_page_enclosure() {
         return Some(crate::panels::enclosure_detail(v.0, &v.1.code, &v.1.enclosure, Some((v.1.page, v.1.scale)), None));
     }
-    match selected_key(t)? {
+    match key? {
         Selected::Device(c) => crate::devices::detail::device(t, c),
         Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
         Selected::Node(_) => crate::plc::detail::node(t),
@@ -727,9 +727,14 @@ enum Out {
 
 /// Draw the right panel for the Project workspace in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
+    let key = selected_key(t);
+    show_with(t, ui, rect, key);
+}
+
+/// [`show`] for the row `key` (Draw's one selected cable shows the Cables detail so).
+pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selected>) {
     // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
     // lines of the device or slot shown.
-    let key = selected_key(t);
     let slot_info = match key {
         Some(Selected::Card(i)) => crate::plc::card_editor::info(t, i),
         _ => None,
@@ -753,7 +758,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         }
     }
     let s = ecad_widgets::SHELL;
-    let Some(d) = detail(t) else {
+    let Some(d) = detail(t, key) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });

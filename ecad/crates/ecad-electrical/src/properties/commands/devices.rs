@@ -10,6 +10,17 @@ use crate::properties::commands::{Build, PropRule};
 /// These rows, asked before [`crate::properties::commands::PROP_RULES`].
 pub(crate) static RULES: &[PropRule] = &[
     PropRule {
+        what: "terminal numbering",
+        claims: |doc, o, k| match o {
+            ObjectRef::Device(c) => {
+                crate::terminal_strips::numbering::is_key(k)
+                    && doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)))
+            }
+            _ => false,
+        },
+        build: Build::Record(crate::terminal_strips::numbering::value),
+    },
+    PropRule {
         what: "user fields",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k.starts_with(crate::devices::commands::device_links::USER_PREFIX),
         build: Build::Record(crate::devices::commands::device_links::user_value),

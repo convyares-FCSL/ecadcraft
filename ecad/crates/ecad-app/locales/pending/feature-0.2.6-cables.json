@@ -1,0 +1,20 @@
+{
+  "en": {
+    "cables.list.spare": "Spare",
+    "cables.list.spare_lower": "spare",
+    "cables.editor.new_type": "New type…",
+    "cables.editor.new_type_name": "New type"
+  },
+  "de": {
+    "cables.list.spare": "Reserve",
+    "cables.list.spare_lower": "Reserve",
+    "cables.editor.new_type": "Neuer Typ…",
+    "cables.editor.new_type_name": "Neuer Typ"
+  },
+  "fr": {
+    "cables.list.spare": "Réserve",
+    "cables.list.spare_lower": "réserve",
+    "cables.editor.new_type": "Nouveau type…",
+    "cables.editor.new_type_name": "Nouveau type"
+  }
+}

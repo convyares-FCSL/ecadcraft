@@ -1651,7 +1651,7 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(t.contains("\"severity\":\"error\""), "an Error: {t}");
-    assert!(t.contains(&format!("-W01 core {label} is not assigned: slash or add a wire, or tick Not used.")), "{t}");
+    assert!(t.contains(&format!("-W01 core {label} is not assigned: slash or add a wire, or mark it spare.")), "{t}");
     let head = h.head();
     h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{label}"), "value": "yes"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -1688,7 +1688,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(
-        t.contains("\"severity\":\"error\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or tick Not used."),
+        t.contains("\"severity\":\"error\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or mark it spare."),
         "{t}"
     );
     assert!(t.contains("\"page\":\"1\""), "goes to the cable's page: {t}");
@@ -1703,7 +1703,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &v2, 5734).unwrap();
     let mut g = H { s, project, trail: Vec::new() };
     for r in checks_of(&mut g, "core-open") {
-        assert!(r.to_string().contains("tick Not used"), "{r}");
+        assert!(r.to_string().contains("mark it spare"), "{r}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

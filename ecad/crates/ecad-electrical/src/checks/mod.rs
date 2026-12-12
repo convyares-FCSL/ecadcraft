@@ -346,9 +346,9 @@ check_kinds! {
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
     RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
-    /// A cable core not connected at both ends, not ticked
-    /// Not used.
-    CoreOpen = "core-open", Error, "Cable core open at an end (tick Not used for a spare)";
+    /// A cable core not connected at both ends, not marked
+    /// spare.
+    CoreOpen = "core-open", Error, "Cable core open at an end (mark it spare if it is one)";
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Info, "A value is cut in the title block";
     /// A frame has fields this build cannot fill, or items past the bounds.
@@ -568,7 +568,7 @@ pub enum Fix {
     /// **Show** the rated wires (Project ▸ Wires).
     ShowRatedWires,
     /// An open core, by its place in [`crate::styles::cable::open_cores`]:
-    /// **Tick Not used** (one `setprop`) or **Go to the open end**.
+    /// **Mark spare** (one `setprop`) or **Go to the open end**.
     CoreOpen(CableId, u16),
     /// **Edit block** opens Library ▸ Title blocks on the page's frame with item `n` selected.
     EditTitleBlock(PageId, u16),

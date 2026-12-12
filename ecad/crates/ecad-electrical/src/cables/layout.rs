@@ -292,6 +292,8 @@ pub enum Role {
     ReferenceText,
     /// A core label just past a slash crossing (traditional view).
     CoreAtSlash,
+    /// The cable's tag, with its type under it, at a slash's end (traditional view).
+    TagAtSlash,
 }
 
 /// One computed part of a cable's drawing.
@@ -727,6 +729,43 @@ fn slash_labels(doc: &Document, idx: &PageIndex<'_>, cable: CableId, tol: f64, l
     out
 }
 
+/// The longest type drawn under a slash's tag.
+const MAX_SLASH_TYPE_CHARS: usize = 64;
+
+/// The cable's tag, with its type under it (its `type`, else its cores as typed), beside each slash's right-hand
+/// end, upright, at the label height.
+fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
+    let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
+    let Some(tag) = c.tag_shown() else { return Vec::new() };
+    let kind = c
+        .properties
+        .get("type")
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .or_else(|| crate::styles::cable::offer(doc, cable).map(|(_, _, text)| text));
+    let h = label_height(doc, look);
+    let mut out = Vec::new();
+    for (_, r) in idx.cable_reps(cable) {
+        for i in &r.items {
+            let Some(ItemKind::Primitive(Primitive::Line { a, b })) = doc.items().get(i).map(|x| &x.kind) else { continue };
+            let end = if (b.x, b.y) >= (a.x, a.y) { *b } else { *a };
+            if !end.is_finite() {
+                continue;
+            }
+            let at = Pt::new(end.x + 0.5 * h, end.y + 0.2 * h);
+            out.push(Part::new(Role::TagAtSlash, Shape::Text { at, rotation: 0.0, value: tag.clone() }, Weight::Text));
+            if let Some(k) = &kind {
+                let under = Pt::new(at.x, at.y - box_line_pitch(h));
+                out.push(Part::new(
+                    Role::TagAtSlash,
+                    Shape::Text { at: under, rotation: 0.0, value: shorten(k, MAX_SLASH_TYPE_CHARS) },
+                    Weight::Text,
+                ));
+            }
+        }
+    }
+    out
+}
 /// `cable` on `page`: its fan when `fan` is asked for and can be drawn, else its traditional
 /// computed parts (core labels at the slashes), with its reference ends in both views.
 pub fn cable_on_page(
@@ -834,7 +873,10 @@ fn cable_unfiltered(
                 }
             }
         }
-        None => out.parts = slash_labels(doc, idx, cable, tol, look),
+        None => {
+            out.parts = slash_labels(doc, idx, cable, tol, look);
+            out.parts.extend(slash_tag(doc, idx, cable, look));
+        }
     }
     // Stored fan joins are not drawn: the trunk shows where the cable joins.
     out.hidden.extend(idx.cable_reps(cable).iter().filter(|(_, r)| r.role == ecad_model::Role::FanAnchor).flat_map(|(_, r)| r.items.iter().copied()));

@@ -58,6 +58,12 @@ Select a terminal block or its strip:
 - **PE part number**, **PE maker**, **Accessories placed**, and a part number and maker for each kind of
   accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value
   shows faint.
+- **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
+  the default) or **new_number** (the wires on each block's second clamp, its bottom or right, take a number of
+  their own from the potential's sequence; the first clamp keeps the net's: `L1-01` on top, `L1-02` below). The
+  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip:
+  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}` (empty goes back to the strip's).
+  Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**

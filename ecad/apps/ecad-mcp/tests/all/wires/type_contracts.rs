@@ -49,7 +49,7 @@ fn setstyle_records_a_cable_type_with_a_core_scheme() {
     let [Op::SetStyle { catalogue: StyleCatalogue::Cable, after: Some(r), .. }] = last.ops.as_slice() else { panic!("{:?}", last.ops) };
     let t = r.body.cable().expect("a cable type body");
     assert_eq!(t.core_scheme, Some(CoreScheme::Harmonised));
-    assert_eq!(t.cores.as_ref().map(|c| c.as_str()), Some("5G"));
+    assert_eq!(t.cores.as_ref().map(ToString::to_string).as_deref(), Some("5G"));
     c.refused(
         "execute",
         json!({"command": "setstyle", "params": {"catalogue": "cable", "new": true, "name": "Bad", "fields": {"core_scheme": "rainbow"}}}),

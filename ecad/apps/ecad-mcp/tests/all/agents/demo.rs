@@ -139,7 +139,7 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
-            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
             // The demo's MCBs have no typed rating.
             "NoRating 1/D1 -Q01 has no rating",
             "NoRating 2/C1 -Q02 has no rating",

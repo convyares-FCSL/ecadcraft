@@ -542,6 +542,9 @@ fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
             .collect();
         p.ledger.commit(ecad_model::Author::User, "shared provisional tag", ops).unwrap();
     });
+    // The shortcut drew nothing: undo and redo it so the page shows the cables' tags as they now are.
+    f.h.run("undo", json!({})).unwrap();
+    f.h.run("redo", json!({})).unwrap();
     let pre = f.h.run("prerelease", json!({})).unwrap();
     assert!(pre["errors"].as_u64().unwrap() >= 1, "an error before Finalise: {pre}");
     let head = f.h.head();

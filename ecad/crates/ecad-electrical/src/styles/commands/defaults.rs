@@ -94,6 +94,7 @@ pub(crate) fn stored_text(entry: &Entry, typed: &str) -> Result<String, CmdError
         ecad_model::registry::Value::Sheet(s) => s.text(),
         ecad_model::registry::Value::Margins(m) => ecad_model::document::sheet::margins_text(&m),
         ecad_model::registry::Value::CoreColours(c) => c.to_string(),
+        ecad_model::registry::Value::CoreOffer(c) => c.to_string(),
         ecad_model::registry::Value::Text(t) => t.trim().to_string(),
         ecad_model::registry::Value::OwnStyle(id) => ecad_model::StyleRef::Own(id).text(),
     })

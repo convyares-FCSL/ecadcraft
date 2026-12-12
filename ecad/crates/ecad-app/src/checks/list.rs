@@ -95,7 +95,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::ChooseRatingTable => tr!("checks.list.go_to_rating_defaults"),
             Fix::ShowRatedWires => cp::SHOW,
             // Two buttons, named by `cp::pair`.
-            Fix::CoreOpen(..) => crate::text::label(cp::TICK_NOT_USED),
+            Fix::CoreOpen(..) => crate::text::label(cp::MARK_SPARE),
             Fix::EditTitleBlock(..) => crate::text::label(cp::EDIT_BLOCK),
             Fix::ClearPageSheet(_) => crate::text::label(cp::CLEAR_PAGE_SHEET),
             // The pairs are in `cable_manager::pair`.

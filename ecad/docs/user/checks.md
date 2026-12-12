@@ -153,7 +153,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Core used by two wires | `core-twice` | Warning |
 | Cables without a core count | `no-core-count` | Note, count |
 | Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core open at an end (tick Not used for a spare) | `core-open` | Error |
+| Cable core open at an end (mark it spare if it is one) | `core-open` | Error |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |

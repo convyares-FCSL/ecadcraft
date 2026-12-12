@@ -362,15 +362,15 @@ pub(crate) fn rating_key(position: &str) -> String {
     format!("{RATING_PREFIX}{position}")
 }
 
-/// Whether strip `d` has a fuse position rating on a label `map` (old → new) moves.
+/// Whether strip `d` has a fuse position rating or a position's own numbering on a label `map` (old → new) moves.
 pub(crate) fn fuses_move(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> bool {
     match &d.device_type {
-        ecad_model::DeviceType::TerminalStrip(s) => s.fuses.keys().any(|l| map.contains_key(l.as_str())),
+        ecad_model::DeviceType::TerminalStrip(s) => s.fuses.keys().chain(s.numbering_at.keys()).any(|l| map.contains_key(l.as_str())),
         _ => false,
     }
 }
 
-/// Strip `d` with its fuse position ratings relabelled by `map` (old → new), and a preview line
+/// Strip `d` with its fuse position ratings and positions' own numbering relabelled by `map` (old → new), and a preview line
 /// per move (`rating rating.2 → rating.7`). A rating whose new label is no valid position label
 /// stays where it is, and says so.
 pub(crate) fn moved_fuses(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> (ecad_model::Device, Vec<String>) {
@@ -394,7 +394,13 @@ pub(crate) fn moved_fuses(d: &ecad_model::Device, map: &BTreeMap<String, String>
         };
         fuses.insert(label, f.clone());
     }
-    let strip = ecad_model::objects::devices::TerminalStrip { fuses };
+    // A position's own numbering moves with it.
+    let numbering_at = s
+        .numbering_at
+        .iter()
+        .map(|(l, n)| (map.get(l.as_str()).and_then(|x| ecad_model::objects::devices::PositionLabel::new(x).ok()).unwrap_or_else(|| l.clone()), *n))
+        .collect();
+    let strip = ecad_model::objects::devices::TerminalStrip { fuses, numbering_at, ..s.clone() };
     (ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() }, lines)
 }
 

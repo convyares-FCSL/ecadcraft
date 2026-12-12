@@ -226,6 +226,13 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     if t.project_open() {
         sync(t);
     }
+    // One cable selected on a page: the same panel as Wiring ▸ Cables shows for it.
+    if t.shell.state.right_tab != RightTab::Checks
+        && let Some(row) = t.draw_cable_row()
+    {
+        crate::workspace::detail::show_with(t, ui, rect, Some(crate::workspace::detail::Selected::Cable(row)));
+        return;
+    }
     let writable = t.project_open() && !t.header().read_only;
     // A check's fix writes the live project: never while an old revision is shown read-only
     // (the guard the drawer's Checks list had, as `shell/mod.rs` and the wheel keep it).

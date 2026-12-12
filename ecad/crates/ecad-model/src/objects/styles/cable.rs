@@ -89,8 +89,131 @@ impl<'de> Deserialize<'de> for CoreColours {
     }
 }
 
-/// The longest core offer (`4G`, `BN,BK,GY,GN/YE`).
-pub(crate) const MAX_OFFER: usize = 256;
+/// Most cores an offer names.
+pub const MAX_OFFER_CORES: usize = 100;
+
+crate::word_enum! {
+    /// Whether a counted core offer says one of its cores is the earth core.
+    ///
+    /// # Semantics
+    /// - `With` (`7G`): the last core is the green-yellow earth core.
+    /// - `Without` (`7X`): no core is an earth core.
+    /// - `Unsaid` (`7`, `3x2.5`): the offer does not say.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum Earth {
+        With,
+        Without,
+        #[default]
+        Unsaid,
+    }
+}
+
+impl Earth {
+    /// Whether it is the default, unsaid.
+    pub fn is_unsaid(&self) -> bool {
+        *self == Earth::Unsaid
+    }
+}
+
+/// The label of the earth core a `G` offer names.
+pub const EARTH_LABEL: &str = "GNYE";
+
+/// What cores a cable offers, as typed: a count, a count of groups, or a list of labels.
+///
+/// # Semantics
+/// - `Counted { n, earth, size }` (`7`, `7G`, `5X`, `7G1.5`, `3x2.5`): cores `1`…`n`; with an
+///   earth, the last is the green-yellow core [`EARTH_LABEL`].
+/// - `Grouped { groups, per_group, size }` (`4x2x0.25`): pairs (2) or triples (3), cores `1a`,
+///   `1b`, `2a`…, each core knowing its group.
+/// - `Listed(labels)` (`BN, BK, GY`): one core per label, as typed. A label is a name, never read
+///   for a colour.
+///
+/// `size` is the cores' cross-section the offer names; a core's own size wins over it, and it
+/// wins over the cable type's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoreOffer {
+    Counted {
+        n: u16,
+        #[serde(default, skip_serializing_if = "Earth::is_unsaid")]
+        earth: Earth,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<WireSize>,
+    },
+    Grouped {
+        groups: u16,
+        per_group: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<WireSize>,
+    },
+    Listed(Vec<crate::CoreLabel>),
+}
+
+/// One core an offer names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OfferedCore {
+    pub label: String,
+    /// The green-yellow earth core of a `G` offer.
+    pub earth: bool,
+    /// Its group (1, 2…) in a grouped offer.
+    pub group: Option<u16>,
+}
+
+impl CoreOffer {
+    /// The cores it names, in core order (at most [`MAX_OFFER_CORES`]).
+    pub fn cores(&self) -> Vec<OfferedCore> {
+        let plain = |label: String| OfferedCore { label, earth: false, group: None };
+        match self {
+            CoreOffer::Counted { n, earth, .. } => {
+                let n = usize::from(*n).min(MAX_OFFER_CORES);
+                (1..=n)
+                    .map(|i| match earth {
+                        Earth::With if i == n => OfferedCore { label: EARTH_LABEL.to_string(), earth: true, group: None },
+                        Earth::With | Earth::Without | Earth::Unsaid => plain(i.to_string()),
+                    })
+                    .collect()
+            }
+            CoreOffer::Grouped { groups, per_group, .. } => {
+                let letters = ['a', 'b', 'c'];
+                let per = usize::from(*per_group);
+                (1..=*groups)
+                    .flat_map(|g| letters.iter().take(per).map(move |l| OfferedCore { label: format!("{g}{l}"), earth: false, group: Some(g) }))
+                    .take(MAX_OFFER_CORES)
+                    .collect()
+            }
+            CoreOffer::Listed(labels) => labels.iter().take(MAX_OFFER_CORES).map(|l| plain(l.to_string())).collect(),
+        }
+    }
+
+    /// The labels of [`CoreOffer::cores`].
+    pub fn labels(&self) -> Vec<String> {
+        self.cores().into_iter().map(|c| c.label).collect()
+    }
+
+    /// The cores' cross-section it names.
+    pub fn size(&self) -> Option<WireSize> {
+        match self {
+            CoreOffer::Counted { size, .. } | CoreOffer::Grouped { size, .. } => *size,
+            CoreOffer::Listed(_) => None,
+        }
+    }
+}
+
+/// As typed: `7G1.5`, `5X`, `3x2.5`, `4x2x0.25`, `BN, BK`.
+impl fmt::Display for CoreOffer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let size = |s: &Option<WireSize>| s.map(|s| s.to_string()).unwrap_or_default();
+        match self {
+            CoreOffer::Counted { n, earth: Earth::With, size: s } => write!(f, "{n}G{}", size(s)),
+            CoreOffer::Counted { n, earth: Earth::Without, size: s } => write!(f, "{n}X{}", size(s)),
+            CoreOffer::Counted { n, earth: Earth::Unsaid, size: None } => write!(f, "{n}"),
+            CoreOffer::Counted { n, earth: Earth::Unsaid, size: Some(s) } => write!(f, "{n}x{s}"),
+            CoreOffer::Grouped { groups, per_group, size: None } => write!(f, "{groups}x{per_group}"),
+            CoreOffer::Grouped { groups, per_group, size: Some(s) } => write!(f, "{groups}x{per_group}x{s}"),
+            CoreOffer::Listed(l) => f.write_str(&l.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(", ")),
+        }
+    }
+}
 /// The longest gland size.
 pub(crate) const MAX_GLAND: usize = 16;
 /// The longest part number, maker or description.
@@ -119,7 +242,7 @@ pub struct CableType {
     pub description: Option<Text<MAX_PART_TEXT>>,
     /// The core offer a cable of this type gets when it has none of its own (`4G`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cores: Option<Text<MAX_OFFER>>,
+    pub cores: Option<CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<Shield>,
     /// The gland at both ends (`M20`).
