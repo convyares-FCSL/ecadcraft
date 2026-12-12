@@ -154,7 +154,7 @@ impl TextKind {
 }
 
 /// The refusal of a `text.` key through `projectprops`, `pageprops` or `setprop`.
-pub const RESERVED_KEY: &str = "\"text.…\" is set with Text styles (textstyle, showtext, movetext).";
+pub const RESERVED_KEY: &str = "\"text.…\" is set with Text styles (textstyle, showtext, textplace).";
 
 /// Whether `key` is one of the text commands' keys (`text.` prefix, any case).
 pub fn is_reserved_key(key: &str) -> bool {

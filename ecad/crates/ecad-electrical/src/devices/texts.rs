@@ -156,7 +156,7 @@ pub fn texts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
 pub struct PageText {
     pub text: DerivedText,
     pub shown: bool,
-    /// Its place is stored (Move Text).
+    /// Its place is stored on its symbol (`textplace`).
     pub moved: bool,
     /// Its tag block found no free candidate.
     pub overlaps: bool,
@@ -208,6 +208,15 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         if let Some(label) = crate::terminal_strips::terminal_blocks::shown_label(doc, t) {
             by_rep.entry(rid).or_default().push((TextOf::ConnectionPoint(t), label, at));
         }
+    }
+    // A terminal's sides share one label: its first side's.
+    for labels in by_rep.values_mut() {
+        let side = |of: &TextOf| match of {
+            TextOf::ConnectionPoint(t) if is_edge(doc, *t) => Some(*t),
+            _ => None,
+        };
+        let first = labels.iter().filter_map(|(of, _, _)| side(of)).min_by_key(|t| point_key(doc, *t));
+        labels.retain(|(of, _, _)| side(of).is_none_or(|t| Some(t) == first));
     }
     let mut out = Vec::new();
     let sizes = TagSizes::of(doc, m);
@@ -269,30 +278,35 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         let terminal = matches!(rep_starter(doc, r).map(|s| s.kind), Some(Kind::TerminalBlock));
         let label_kind = if terminal { TextKind::TerminalText } else { TextKind::PointLabel };
         let label_style = m.text_style(doc, label_kind);
-        let props = doc.devices().get(&c).map(|x| &x.properties);
+        let symbol_box = placed_box(def, &pl);
+        let point_at: BTreeMap<TextOf, Pt> = labels.iter().map(|(of, _, at)| (*of, *at)).collect();
         for (of, value, at, height, halign, valign) in texts_for(def, &pl, None, &labels, sizes) {
             let (kind, height) = match of {
                 TextOf::ConnectionPoint(_) => (label_kind, label_style.height),
                 _ => (kind_of(of), height),
             };
             let height = height_of(c, kind, height);
-            let (mut at, mut halign, mut valign, mut moved) = (at, halign, valign, false);
-            if let TextOf::ConnectionPoint(t) = of
-                && let Some((p, h, v)) = props
-                    .and_then(|p| p.get(&point_label_key(doc, rid, t)))
-                    .and_then(|s| crate::devices::text_place::parse_at(s))
-                    .map(|(p, h, v)| (pl.apply(p), h, v))
-                    .filter(|(p, _, _)| p.is_finite())
-            {
-                (at, halign, valign, moved) = (p, h, v, true);
+            let (mut at, mut halign, mut valign, mut moved, mut on) = (at, halign, valign, false, labels_shown);
+            // A label's own place: stored on the symbol, else its starter's default anchor beside its point.
+            if let TextOf::ConnectionPoint(t) = of {
+                let mine = label_place(doc, r, t);
+                on = on && mine.shown;
+                if let Some(place) = mine.place
+                    && let Some(point) = point_at.get(&of)
+                {
+                    let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
+                    if let Some((p, h, v)) = crate::devices::text_place::placed(place, &pl, lo, hi, label_gap(doc, height)) {
+                        (at, halign, valign, moved) = (p, h, v, mine.stored);
+                    }
+                }
             }
-            if labels_shown {
+            if on {
                 let w = m.width(doc, label_kind, ecad_model::look::TextStyle { height, ..label_style }, &value);
                 fixed.push(crate::devices::text_place::text_box(w, height, at, halign, valign));
             }
             out.push(PageText {
                 text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind), kind },
-                shown: labels_shown,
+                shown: on,
                 moved,
                 overlaps: false,
             });
@@ -327,6 +341,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         }
         // The tag block: the tag, then the description and part number.
         let Some((lo, hi)) = placed_box(def, &pl) else { continue };
+        // Its place, stored on the symbol or its starter's default, and whether the symbol hides the tag.
+        let tag_own = tag_place(doc, r);
         // A provisional tag is drawn in `ecad.provisional`.
         let prov = doc.devices().get(&c).is_some_and(ecad_model::Device::is_provisional);
         let mut lines: Vec<(TextOf, String, f64, bool, Option<u8>)> = Vec::new();
@@ -337,7 +353,13 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             None => crate::devices::tags::tag_shown_of(doc, c),
         };
         if let Some(t) = tag_text.map(|t| crate::locations::shown_tag(doc, c, r, &t, &mut boxes)) {
-            lines.push((TextOf::Tag, t, height_of(c, TextKind::Tag, sizes.tag), shown(TextKind::Tag), prov.then_some(PROVISIONAL_ACI)));
+            lines.push((
+                TextOf::Tag,
+                t,
+                height_of(c, TextKind::Tag, sizes.tag),
+                shown(TextKind::Tag) && tag_own.shown,
+                prov.then_some(PROVISIONAL_ACI),
+            ));
         }
         for (of, key, kind) in
             [(TextOf::Description, "description", TextKind::Description), (TextOf::PartNumber, "part_number", TextKind::PartNumber)]
@@ -365,7 +387,21 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             .fold(0.0, f64::max);
         // Line tops are `text.line_pitch` × each line's height apart.
         let h = sized.iter().map(|l| pitch * l.2).sum::<f64>() - sized.last().map_or(0.0, |l| (pitch - 1.0) * l.2);
-        pending.push(Pending { block: Block { rep: rid, component: c, lo, hi, vertical: vertical(&pl), placement: pl, w, h }, lines });
+        pending.push(Pending {
+            block: Block {
+                rep: rid,
+                component: c,
+                lo,
+                hi,
+                vertical: vertical(&pl),
+                placement: pl,
+                w,
+                h,
+                place: tag_own.place,
+                stored: tag_own.stored,
+            },
+            lines,
+        });
     }
     let placed = crate::devices::text_place::place_blocks(
         doc,
@@ -376,10 +412,15 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     );
     for p in pending {
         let place = placed.get(&p.block.rep).copied().unwrap_or_else(|| {
-            // Nothing shown: the first candidate, for Show Hidden Text only.
+            // Nothing shown: its place, else the first candidate, for Show Hidden Text only.
             let gap = sizes.gap;
-            let (rect, halign) = crate::devices::text_place::candidates(p.block.lo, p.block.hi, p.block.vertical, p.block.w, p.block.h, gap)[0];
-            crate::devices::text_place::BlockPlace { rect, halign, moved: false, overlaps: false }
+            let b = &p.block;
+            let at = b.place.and_then(|place| crate::devices::text_place::placed(place, &b.placement, b.lo, b.hi, gap));
+            let (rect, halign) = match at {
+                Some((at, h, v)) => (crate::devices::text_place::block_rect(at, b.w, b.h, h, v), h),
+                None => crate::devices::text_place::candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap)[0],
+            };
+            crate::devices::text_place::BlockPlace { rect, halign, moved: b.stored && at.is_some(), overlaps: false }
         });
         let mut top = place.rect.1.y;
         for (of, value, height, shown, aci) in p.lines {
@@ -454,6 +495,7 @@ fn slot_texts(
     let prop = |k: &str| device.and_then(|d| d.value(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let (h, v) = (|a: HAlign| a, |a: VAlign| a);
     let mut out = Vec::new();
+    let symbol_box = placed_box(def, pl);
     for (i, slot) in def.texts.iter().enumerate().take(usize::from(u8::MAX)) {
         let (of, kind, value, aci) = match &slot.text {
             SlotText::Tag => {
@@ -482,12 +524,19 @@ fn slot_texts(
             None if of == TextOf::Tag => sizes.tag,
             None => style.height,
         };
-        let on = if of == TextOf::Tag { shown(kind) } else { true };
-        let at = pl.apply(slot.at);
+        // The tag keeps its slot unless the symbol places it, and the symbol may hide it.
+        let tag_own = (of == TextOf::Tag).then(|| tag_place(doc, r));
+        let on = match tag_own {
+            Some(t) => shown(kind) && t.shown,
+            None => true,
+        };
+        let own_place = tag_own
+            .and_then(|t| Some((t.place?, t.stored)))
+            .and_then(|(place, stored)| crate::devices::text_place::placed(place, pl, symbol_box?.0, symbol_box?.1, sizes.gap).map(|p| (p, stored)));
+        let ((at, ha, va), moved) = own_place.unwrap_or(((pl.apply(slot.at), h(slot.h), v(slot.v)), false));
         if !at.is_finite() {
             continue;
         }
-        let (ha, va) = (h(slot.h), v(slot.v));
         if on {
             let w = m.width(doc, kind, ecad_model::look::TextStyle { height, ..style }, &value);
             fixed.push(crate::devices::text_place::text_box(w, height, at, ha, va));
@@ -495,22 +544,63 @@ fn slot_texts(
         out.push(PageText {
             text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own, kind: kind_of(of) },
             shown: on,
-            moved: false,
+            moved,
             overlaps: false,
         });
     }
     out
 }
 
-/// The key a connection point label's stored place is kept under:
-/// `text.<rep>.point_label.<terminal key>.at`, the terminal key being its definition key, else its
-/// label.
-pub(crate) fn point_label_key(doc: &Document, rep: RepresentationId, t: ConnectionPointId) -> String {
-    let term = doc.connection_points().get(&t);
-    let key = term
-        .and_then(|x| x.key.as_ref())
-        .map(ToString::to_string)
-        .or_else(|| term.and_then(|x| x.label.as_ref().map(ToString::to_string)))
-        .unwrap_or_else(|| t.hex());
-    format!("{}point_label.{key}.at", crate::devices::text_place::symbol_prefix(rep))
+/// One of a symbol's own texts as placed: its place (stored on the symbol, else its starter's default anchor, else
+/// `None` for the automatic placement), whether that place is stored, and whether the symbol hides it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct OwnPlace {
+    pub place: Option<ecad_model::Place>,
+    pub stored: bool,
+    pub shown: bool,
+}
+
+impl OwnPlace {
+    fn of(stored: Option<&ecad_model::TextPlace>, default: Option<ecad_model::Compass8>) -> OwnPlace {
+        let at = stored.and_then(|t| t.place);
+        OwnPlace { place: at.or(default.map(ecad_model::Place::Anchor)), stored: at.is_some(), shown: stored.is_none_or(|t| t.shown) }
+    }
+}
+
+/// Where symbol `r`'s tag goes and whether it hides it.
+pub(crate) fn tag_place(doc: &Document, r: &Representation) -> OwnPlace {
+    let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).tag);
+    OwnPlace::of(r.texts.tag.as_ref(), default)
+}
+
+/// Where the label of connection point `t` of symbol `r` goes and whether it hides it (a point without a key takes
+/// its default).
+pub(crate) fn label_place(doc: &Document, r: &Representation, t: ConnectionPointId) -> OwnPlace {
+    let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).label);
+    let stored = point_key(doc, t).and_then(|k| r.texts.label(&k));
+    OwnPlace::of(stored, default)
+}
+
+/// The key of connection point `t` in its symbol's definition: what its label's place is stored under.
+pub fn point_key(doc: &Document, t: ConnectionPointId) -> Option<PointKey> {
+    doc.connection_points().get(&t).and_then(|x| x.key.clone())
+}
+
+/// Whether connection point `t` is one side of a terminal's circle, whose four sides share one label placed around
+/// the symbol.
+pub(crate) fn is_edge(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some())
+}
+
+/// The box a label's anchor is beside: the point itself, or a terminal's symbol box for the label its sides share.
+pub(crate) fn label_anchor_box(doc: &Document, t: ConnectionPointId, at: Pt, symbol: Option<(Pt, Pt)>) -> (Pt, Pt) {
+    match symbol {
+        Some(b) if is_edge(doc, t) => b,
+        _ => (at, at),
+    }
+}
+
+/// The gap between a label and its point: `text.tag.gap` × the label height.
+pub(crate) fn label_gap(doc: &Document, label_height: f64) -> f64 {
+    ecad_model::registry::resolve(doc, &crate::defaults::text::TAG_GAP, ecad_model::registry::Scope::project()).number() * label_height
 }

@@ -13,7 +13,7 @@
 [Quick start](ecad/docs/user/quick-start.md) · [User guides](ecad/docs/README.md#user-guides) ·
 [Roadmap](ecad/docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/convyares-FCSL/ecadcraft/discussions)
 
-<img src="ecad/docs/images/main-window.jpg" alt="ECADCraft's main window: the page list on the left, a motor control schematic on an A3 sheet in the middle, and the page's properties on the right" width="100%">
+<img src="ecad/docs/images/main-window.png" alt="ECADCraft's main window: the page list on the left, a motor control schematic on an A3 sheet in the middle, and the page's properties on the right" width="100%">
 
 </div>
 
@@ -60,7 +60,7 @@ Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, n
 
 <table>
   <tr>
-    <td width="50%"><img src="ecad/docs/images/panel-layout.jpg" alt="A panel layout page: the mounting plate with trunking, three DIN rails and placed devices, and the door with its cut-outs"></td>
+    <td width="50%"><img src="ecad/docs/images/panel-layout.png" alt="A panel layout page: the mounting plate with a DIN rail of devices and trunking, and the door with its buttons and lamp"></td>
     <td width="50%"><img src="ecad/docs/images/panel-3d.jpg" alt="A page holding the 2D drawing of the panel built in SolidCraft, with the plate and door views"></td>
   </tr>
   <tr>
@@ -68,7 +68,7 @@ Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, n
     <td align="center"><b>Back from 3D</b>: SolidCraft builds the panel and its drawing comes back to a page</td>
   </tr>
   <tr>
-    <td width="50%"><img src="ecad/docs/images/reports.jpg" alt="The Project workspace's Reports tab with the parts list grouped by location"></td>
+    <td width="50%"><img src="ecad/docs/images/reports.png" alt="The Devices workspace's parts list, grouped by location, with the panel's rail, trunking and enclosure"></td>
     <td width="50%"><img src="ecad/docs/images/schematic-page.png" alt="A motor control schematic page with its column grid and title block, as it prints"></td>
   </tr>
   <tr>

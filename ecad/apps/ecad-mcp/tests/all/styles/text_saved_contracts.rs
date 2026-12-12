@@ -1,6 +1,6 @@
 //! Text styles through MCP: on a
 //! project saved at a path with spaces and non-ASCII letters, every text write (`textstyle`,
-//! `showtext` at four levels, `movetext` and its reset, `text` with `justify`) records one
+//! `showtext` at four levels, `textplace` (an anchor, a point, a hide and a reset), `text` with `justify`) records one
 //! transaction by `Author::Agent(<client>)`; `textstyle {}`, `pagetexts` and `defaults` read and
 //! record nothing; `projectprops`, `pageprops` and `setprop` refuse `text.` keys with
 //! an explanatory message; reopened with writes off, every write is refused and the reads give what they
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::common::assert_one_by_agent;
 use crate::mcp_contracts::{Client, TempDir};
 
-const RESERVED: &str = "is set with Text styles (textstyle, showtext, movetext).";
+const RESERVED: &str = "is set with Text styles (textstyle, showtext, textplace).";
 
 fn hex(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap().to_string()
@@ -56,8 +56,10 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
             ("showtext", json!({"kind": "tag", "show": "on", "page": page})),
             ("showtext", json!({"kind": "tag", "show": "off", "device": k1})),
             ("showtext", json!({"kind": "tag", "show": "on", "representation": rep})),
-            ("movetext", json!({"representation": rep, "kind": "tag", "to": [80, 215]})),
-            ("movetext", json!({"representation": rep, "kind": "tag", "reset": true})),
+            ("textplace", json!({"representation": rep, "kind": "tag", "anchor": "sw"})),
+            ("textplace", json!({"representation": rep, "kind": "tag", "at": [80, 215], "justify": "rb"})),
+            ("textplace", json!({"representation": rep, "kind": "tag", "shown": false})),
+            ("textplace", json!({"representation": rep, "kind": "tag", "reset": true, "shown": true})),
             ("text", json!({"at": [100, 100], "text": "MITTE", "height": 2.5, "justify": "MC"})),
         ];
         for (cmd, params) in writes {
@@ -77,7 +79,7 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
             ("projectprops", json!({"props": {"text.font": "Y"}})),
             ("pageprops", json!({"page": page, "props": {"text.tag.show": "off"}})),
             ("setprop", json!({"device": k1, "key": "text.tag.show", "value": "off"})),
-            ("setprop", json!({"device": k1, "key": format!("text.{rep}.tag.at"), "value": "1,1,LT"})),
+            ("setprop", json!({"device": k1, "key": format!("text.{rep}.tag.show"), "value": "no"})),
         ] {
             let n = c.log().len();
             let m = c.refused("execute", json!({"command": cmd, "params": params}));
@@ -99,8 +101,8 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
         ("showtext", json!({"kind": "tag", "show": "off", "page": page})),
         ("showtext", json!({"kind": "tag", "show": "on", "device": k1})),
         ("showtext", json!({"kind": "tag", "show": "off", "representation": rep})),
-        ("movetext", json!({"representation": rep, "kind": "tag", "to": [70, 215]})),
-        ("movetext", json!({"representation": rep, "kind": "tag", "reset": true})),
+        ("textplace", json!({"representation": rep, "kind": "tag", "anchor": "n"})),
+        ("textplace", json!({"representation": rep, "kind": "tag", "reset": true})),
         ("text", json!({"at": [50, 50], "text": "LINKS", "height": 2.5, "justify": "ML"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

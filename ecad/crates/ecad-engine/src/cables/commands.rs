@@ -444,6 +444,7 @@ impl Command for Cablefan {
                         Op::LinkRepresentation {
                             id: rid,
                             rep: Representation {
+                                texts: Default::default(),
                                 subject: Subject::Cable(cable),
                                 page,
                                 form: Form::Drawn,

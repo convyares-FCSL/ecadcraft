@@ -106,7 +106,7 @@ fn describe_command_shows_the_style_commands() {
         "setdefault",
         "textstyle",
         "pagetexts",
-        "movetext",
+        "textplace",
         "showtext",
         "hiddentext",
     ]);
@@ -118,7 +118,8 @@ fn the_style_commands_replies_read_as_their_types() {
     use ecad_drawing_style::text::commands::TextstyleReply;
     use ecad_electrical::styles::commands::defaults::DefaultsReply;
     use ecad_electrical::styles::commands::styles::{DeletestyleReply, PromoteReply, StandardInfo, StandardReply, StyleRow, StylesReply};
-    use ecad_electrical::styles::commands::text::{DefaultEntry, MovetextReply, PagetextsReply};
+    use ecad_electrical::styles::commands::text::{DefaultEntry, PagetextsReply};
+    use ecad_electrical::styles::commands::text_places::TextplaceReply;
     use ecad_engine::styles::commands::{HiddentextReply, ShowLevelWord, ShowtextReply};
 
     let mut c = writer(WRITER_SEED + 1);
@@ -156,10 +157,10 @@ fn the_style_commands_replies_read_as_their_types() {
     let _: TextstyleReply = as_reply(c.exec("textstyle", json!({"kind": "tag", "weight": "bold"})));
     let texts: PagetextsReply = as_reply(c.exec("pagetexts", json!({})));
     assert!(!texts.texts.is_empty());
-    let moved: MovetextReply = as_reply(c.exec("movetext", json!({"representation": rep, "to": [120, 90]})));
-    assert!(moved.changed && moved.at.is_some(), "{moved:?}");
-    let back: MovetextReply = as_reply(c.exec("movetext", json!({"representation": rep, "reset": true})));
-    assert!(back.at.is_none(), "{back:?}");
+    let moved: TextplaceReply = as_reply(c.exec("textplace", json!({"representation": rep, "at": [120, 90]})));
+    assert!(moved.changed && moved.stored && moved.at.is_some(), "{moved:?}");
+    let back: TextplaceReply = as_reply(c.exec("textplace", json!({"representation": rep, "reset": true})));
+    assert!(back.changed && !back.stored, "{back:?}");
 
     let shown: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": "no", "device": k})));
     assert_eq!((shown.level, shown.changed), (ShowLevelWord::Device, true));

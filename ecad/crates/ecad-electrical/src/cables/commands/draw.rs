@@ -99,6 +99,7 @@ pub fn slash_new(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Cable(cable),
             page,
             form: Form::Drawn,
@@ -164,6 +165,7 @@ pub fn plan_slash_assign(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Cable(k),
             page,
             form: Form::Drawn,

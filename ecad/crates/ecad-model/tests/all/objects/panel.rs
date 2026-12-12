@@ -70,6 +70,7 @@ fn rail(e: EnclosureId, face: Face) -> PanelItem {
 
 fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemId>) -> Representation {
     Representation {
+        texts: Default::default(),
         subject: Subject::Device(device),
         page,
         form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail }),

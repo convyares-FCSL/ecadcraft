@@ -27,6 +27,20 @@ pub struct WireLabel {
     pub own: Option<ecad_model::look::OwnStyle>,
 }
 
+/// The area two boxes share.
+fn overlap_area(a: &Bbox, b: &Bbox) -> f64 {
+    let w = a.1.x.min(b.1.x) - a.0.x.max(b.0.x);
+    let h = a.1.y.min(b.1.y) - a.0.y.max(b.0.y);
+    if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
+}
+
+/// How far, in millimetres, a wire label keeps from a symbol's tag or label (a measured text box is a little
+/// narrower than its printed letters).
+const TEXT_ROOM: f64 = 0.5;
+
+/// How far, in millimetres, a wire label keeps from a cable slash: room for the core numbers drawn beside it.
+const SLASH_ROOM: f64 = 2.5;
+
 /// The vertices of a route path.
 pub fn path_vertices(p: &Primitive) -> Option<Vec<Pt>> {
     match p {
@@ -210,6 +224,29 @@ pub fn labels_measured(
             }
         }
     }
+    // The symbols' own shown texts (tags, point labels, references): a wire label keeps clear of them. They are placed
+    // without looking at wire labels, so this never goes round in a circle.
+    let mut device_texts: Grid<Bbox> = Grid::default();
+    if !chosen.is_empty() {
+        for t in crate::devices::texts::all_texts_measured(doc, page, None, m).into_iter().filter(|t| t.shown) {
+            let d = &t.text;
+            let tw = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
+            let bx = crate::devices::text_place::text_box(tw, d.height, d.at, d.halign, d.valign);
+            if bx.0.is_finite() && bx.1.is_finite() {
+                device_texts.insert(bx, bx);
+            }
+        }
+    }
+    // Cable slashes on the page, with their core numbers beside them: a wire label keeps clear of both.
+    let slashes: Vec<(Pt, Pt)> = doc
+        .representations_on(page)
+        .filter(|(_, r)| matches!(r.subject, ecad_model::Subject::Cable(_)))
+        .flat_map(|(_, r)| r.items.iter())
+        .filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
+            Some(ItemKind::Primitive(Primitive::Line { a, b })) => Some((*a, *b)),
+            _ => None,
+        })
+        .collect();
     let mut placed: Grid<Bbox> = Grid::default();
     let mut out = Vec::new();
     for (i, label) in chosen {
@@ -233,7 +270,10 @@ pub fn labels_measured(
         let tried: Vec<(Pt, Bbox)> = candidates(a, b, w, h).into_iter().filter(|p| p.is_finite()).map(|p| (p, text_box(p, theta, w, h))).collect();
         // Both tests need the boxes to meet within the clearance, so looking only at what is filed
         // near the box grown by it finds every label and line that could touch.
-        let clear_of_labels = |bx: &Bbox| placed.near(&grown(bx, LABEL_CLEARANCE)).into_iter().all(|q| !boxes_meet(bx, q, LABEL_CLEARANCE));
+        let clear_of_labels = |bx: &Bbox| {
+            placed.near(&grown(bx, LABEL_CLEARANCE)).into_iter().all(|q| !boxes_meet(bx, q, LABEL_CLEARANCE))
+                && device_texts.near(&grown(bx, TEXT_ROOM)).into_iter().all(|q| !boxes_meet(bx, q, TEXT_ROOM))
+        };
         let clear_of_wires = |bx: &Bbox| {
             segments
                 .near(&grown(bx, LABEL_CLEARANCE / 2.0))
@@ -241,11 +281,17 @@ pub fn labels_measured(
                 .filter(|(k, _, _)| routes.get(*k).is_some_and(|(r, _, _)| r != rid))
                 .all(|(_, p, q)| !segment_meets(bx, *p, *q, LABEL_CLEARANCE / 2.0))
         };
+        let clear_of_slashes = |bx: &Bbox| slashes.iter().all(|(p, q)| !segment_meets(bx, *p, *q, SLASH_ROOM));
         let pick = tried
             .iter()
-            .find(|(_, bx)| clear_of_labels(bx) && clear_of_wires(bx))
+            .find(|(_, bx)| clear_of_labels(bx) && clear_of_wires(bx) && clear_of_slashes(bx))
+            .or_else(|| tried.iter().find(|(_, bx)| clear_of_labels(bx) && clear_of_slashes(bx)))
             .or_else(|| tried.iter().find(|(_, bx)| clear_of_labels(bx)))
-            .or_else(|| tried.first());
+            // Nowhere clear: the place that covers the least of the other texts.
+            .or_else(|| {
+                let covered = |bx: &Bbox| -> f64 { placed.near(bx).into_iter().chain(device_texts.near(bx)).map(|q| overlap_area(bx, q)).sum() };
+                tried.iter().min_by(|x, y| covered(&x.1).total_cmp(&covered(&y.1)))
+            });
         let Some((at, bx)) = pick else { continue };
         placed.insert(*bx, *bx);
         out.push(WireLabel {

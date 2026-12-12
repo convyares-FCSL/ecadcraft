@@ -138,11 +138,18 @@ cargo run --release -p ecad-desktop -- <path>.ecad               # open a projec
 cargo run --release -p ecad-desktop -- --snapshots <folder>      # allow exporting inspector snapshots
 cargo run --release -p ecad-desktop -- --control <port>          # agent access on for this run (127.0.0.1)
 cargo xtask demo [<path>.ecad] [--force]                         # write the demo project
+cargo xtask readme-shots [--out <folder>]                        # retake the README's pictures from the demo
 ```
 
 `cargo xtask demo` builds the demo project from `ecad/examples/demo/commands.jsonl` through `ecad-mcp`'s
 `execute` tool, so it never goes stale; an existing file is replaced only with `--force`. Headless and agent use
 go through `ecad-mcp` ([`../agents/mcp.md`](../agents/mcp.md)).
+
+`cargo xtask readme-shots` retakes the main README's pictures from the demo: it writes the demo to a scratch
+folder, opens it in a release `ecad-desktop` with agent access on a local port, and takes the control page as it
+prints (`ui.render` on paper), the window on that page, the panel layout and the parts list (`ui.screenshot`)
+into `ecad/docs/images`. Run it after a change to the demo or to how pages look; the picture from SolidCraft
+(`panel-3d.jpg`) is not retaken.
 
 ## Start-up timing
 
@@ -162,6 +169,7 @@ Windows has no console, so read the JSON file (or redirect stderr from Git Bash)
 | --- | --- |
 | `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0` | Smaller build folders; always set |
 | `ECAD_STARTUP_TIMING=1` | Start-up marks (above) |
+| `ECAD_SAMPLES=1` | Draw the window with one sample per pixel instead of four (to compare frame times, or where a driver draws multisampled windows badly). By default the window asks the graphics adapter for 4× multisampling, so the sheet's lines and text have smooth edges, and uses one sample where the adapter doesn't offer it |
 | `ECAD_VERIFY_INVARIANTS=1` | Verify mode at run time: the full invariant check after every transaction ([`testing.md`](testing.md#where-tests-go)) |
 | `ECAD_TESTER_SHOTS=<folder>` | UI tests write their screenshots there |
 | `ECAD_TEST_CHILD` | Set by a test for the child process it starts; never set it yourself |

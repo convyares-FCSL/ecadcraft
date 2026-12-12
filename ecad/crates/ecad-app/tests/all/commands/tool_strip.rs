@@ -70,14 +70,17 @@ fn running(h: &H) -> Option<String> {
     h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
-/// Where -H01 (the demo's lamp on page 2) is drawn: the middle of its symbol on the page shown, found
-/// by selecting it and reading the selection's extent; the selection is cleared again.
+/// Where -H01 (the demo's running lamp) is drawn: the middle of its symbol, found by going to it (its page is
+/// shown) and reading the selection's extent; the selection is cleared again.
 fn lamp(h: &mut H) -> Pos2 {
     let d = doc(h);
-    let page = h.state().panel.active.expect("a page is shown");
     let (id, _) = d.devices().iter().find(|(_, dev)| format!("{:?}", dev.tag).contains("H01")).expect("-H01");
-    let reps: Vec<_> =
-        d.representations().iter().filter(|(_, r)| r.page == page && r.subject == ecad_model::Subject::Device(*id)).map(|(k, _)| *k).collect();
+    let reps: Vec<_> = d
+        .representations()
+        .iter()
+        .filter(|(_, r)| r.subject == ecad_model::Subject::Device(*id) && r.form == ecad_model::Form::Symbol)
+        .map(|(k, _)| *k)
+        .collect();
     h.state_mut().goto_symbols(&reps).expect("-H01's symbols are selected");
     h.run_steps(2);
     let xf = h.state().cad.canvas.xf.expect("the canvas was laid out");

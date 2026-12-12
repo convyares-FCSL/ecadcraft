@@ -56,6 +56,7 @@ mod history_guards;
 mod i18n;
 mod layers;
 mod readme;
+mod readme_shots;
 mod starter_guards;
 mod test_paths;
 mod types_guards;
@@ -308,6 +309,10 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
   demo [<path.ecad>] [--force]
         write the demo project (default C:\\dev\\ecad-projects\\demo.ecad, ~/ecad-projects/demo.ecad
         elsewhere) from ecad/examples/demo/commands.jsonl; an existing file needs --force
+  readme-shots [--out <folder>]
+        retake the main README's pictures from the demo (release build; opens a window and drives it
+        over the control channel): the control page as it prints, the window, the panel layout,
+        the Reports window; default folder ecad/docs/images
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
         project load benchmark (release build), run on demand only; not part of ci
   bench-gate [record]
@@ -520,6 +525,7 @@ fn main() -> ExitCode {
         "bench" => bench(rest),
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
+        "readme-shots" => readme_shots::readme_shots(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &ecad_root()),
         "i18n" => i18n::run(rest),

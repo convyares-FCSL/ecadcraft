@@ -39,14 +39,14 @@ fn one_click_on_a_symbol_selects_one_object() {
     h.run_steps(5);
     h.state_mut().fit_sheet();
     h.run_steps(5);
-    // On the coil's lead: a fifth of the way from one connection point toward the other.
+    // On the coil's body: halfway between its connection points (its point labels sit by the points).
     let pts: Vec<ecad_model::Pt> = ecad_model::connectivity::derive::connection_point_positions(&d, r.page)
         .into_iter()
         .filter(|(_, rep, _)| *rep == coil)
         .map(|(_, _, at)| at)
         .collect();
     assert_eq!(pts.len(), 2, "A1 and A2");
-    let mid = ecad_model::Pt::new(pts[0].x + (pts[1].x - pts[0].x) * 0.2, pts[0].y + (pts[1].y - pts[0].y) * 0.2);
+    let mid = ecad_model::Pt::new(pts[0].x + (pts[1].x - pts[0].x) * 0.5, pts[0].y + (pts[1].y - pts[0].y) * 0.5);
     let at = screen(&h, mid.x, mid.y);
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(1);

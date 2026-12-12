@@ -345,7 +345,7 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
 }
 
 /// A headless print (no window: the commands installed as `ecad-mcp` does) draws its text in the
-/// sheet font.
+/// sheet font, semi-bold as on screen; a print with regular text names the font's regular face.
 #[test]
 fn a_headless_print_draws_in_the_sheet_font() {
     ecad_engine::install();
@@ -358,8 +358,15 @@ fn a_headless_print_draws_in_the_sheet_font() {
         printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
     assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF was made");
     assert!(!cadcraft_engine::fonts::ttf::embedder_faces().is_empty(), "the sheet font is registered");
-    let (scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
-    let font = |name: &str| scratch.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
-    assert_eq!(font("Standard").as_deref(), Some("Barlow Semi Condensed"));
-    assert_eq!(font("ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
+    let (mut scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
+    let font =
+        |d: &cadcraft_engine::doc::Drawing, name: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
+    assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed SemiBold"), "sheet text is semi-bold");
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
+    ecad_engine::styles::draw::plain_text(&mut scratch, &doc);
+    assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed"), "regular text: the regular face");
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"), "bold stays bold");
+    let regular = printbook::Options { text_weight: ecad_engine::styles::draw::TextWeight::Regular, ..printbook::Options::default() };
+    let printed = printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, regular, None, &mut |_, _| true);
+    assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF with regular text was made");
 }

@@ -204,6 +204,7 @@ pub(crate) fn base() -> Base {
     let item_v = line(page, layer, 5.0);
     let rep_sym = ids.fresh();
     let rep_sym_v = Representation {
+        texts: Default::default(),
         subject: Subject::Device(comp),
         page,
         form: Form::Symbol,
@@ -221,6 +222,7 @@ pub(crate) fn base() -> Base {
     let route = ids.fresh();
     let rep_wire = ids.fresh();
     let rep_wire_v = Representation {
+        texts: Default::default(),
         subject: Subject::Route(route),
         page,
         form: Form::Drawn,
@@ -926,6 +928,7 @@ impl Gen {
                 .find(|(i, it)| matches!(&it.kind, ItemKind::Symbol(s) if s.definition == def) && doc.representation_of_item(**i).is_none())
         {
             return Representation {
+                texts: Default::default(),
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -945,6 +948,7 @@ impl Gen {
             let mut connection_points = std::collections::BTreeMap::new();
             connection_points.insert(t, Pt::new(0.0, 10.0));
             return Representation {
+                texts: Default::default(),
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -984,7 +988,15 @@ impl Gen {
             }
         }
         let form = if self.rng.chance(15) { Form::Symbol } else { Form::Drawn };
-        Representation { subject, page, form, role: ecad_model::Role::Part(ecad_model::PartRole::Other), items, connection_points }
+        Representation {
+            texts: Default::default(),
+            subject,
+            page,
+            form,
+            role: ecad_model::Role::Part(ecad_model::PartRole::Other),
+            items,
+            connection_points,
+        }
     }
 
     fn definition(&mut self) -> Definition {

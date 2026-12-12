@@ -1002,6 +1002,7 @@ mod tests {
             d.representations.insert(
                 RepresentationId(7000 + id),
                 Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(DeviceId(*id)),
                     page: pg,
                     form: Form::Symbol,

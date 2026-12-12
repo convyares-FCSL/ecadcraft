@@ -69,6 +69,8 @@ pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
 pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
+/// The Text weight choice (SemiBold or Regular) of the PDF and DXF output; remembered by the app.
+pub const TEXT_WEIGHT: &str = "publish.text_weight";
 pub(crate) const PREVIEW: &str = "publish.preview";
 /// The output sets; only the first exists today.
 pub(crate) const OUTPUT_SETS: [(&str, &str); 4] = [
@@ -650,6 +652,7 @@ impl App {
             folder: Some(folder),
             colour: p.colour,
             version: Some(self.publish.dxf_version),
+            text_weight: p.text_weight,
         };
         self.call::<ecad_engine::export::commands::Exportdxf>(params).map_err(|e| crate::AppError::refused(e.to_string()))
     }
@@ -776,6 +779,10 @@ impl App {
                 d.error = None;
             }
         }
+        // The Text weight chosen last frame is remembered with the shell.
+        if let Some(d) = &self.dialogs.print_book {
+            self.shell.state.print_regular_text = d.regular_text;
+        }
         let mut folder = std::mem::take(&mut self.publish.dxf_folder);
         let versions = ecad_engine::export::dxf::DxfVersion::ALL;
         let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
@@ -809,6 +816,13 @@ impl App {
                             ecad_widgets::prim::author_id(&r, COLOUR);
                             d.mono = i == 1;
                         });
+                        kv(ui, tr!("publish.text_weight"), &mut |ui| {
+                            // Sheet text as on screen (semi-bold), or the font's regular face: the output only.
+                            let mut i = usize::from(d.regular_text);
+                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("publish.semibold"), tr!("publish.regular")]);
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, TEXT_WEIGHT));
+                            d.regular_text = i == 1;
+                        });
                         kv(ui, tr!("publish.version"), &mut |ui| {
                             ecad_widgets::control::Select::new(&mut version, &version_words, tr!("publish.version")).author_id(DXF_VERSION).show(ui);
                         });
@@ -839,6 +853,13 @@ impl App {
                             });
                             kv(ui, tr!("publish.line_weights"), &mut |ui| {
                                 ecad_widgets::control::Toggle::new(&mut d.lineweights, tr!("publish.line_weights")).author_id(LINEWEIGHTS).show(ui);
+                            });
+                            kv(ui, tr!("publish.text_weight"), &mut |ui| {
+                                // Sheet text as on screen (semi-bold), or the font's regular face: the output only.
+                                let mut i = usize::from(d.regular_text);
+                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("publish.semibold"), tr!("publish.regular")]);
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, TEXT_WEIGHT));
+                                d.regular_text = i == 1;
                             });
                         },
                     );

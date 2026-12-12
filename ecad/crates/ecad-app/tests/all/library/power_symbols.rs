@@ -79,16 +79,16 @@ fn each_power_symbol_places_as_a_device_of_its_own_kind() {
     let (mut t, dir) = demo_app("place");
     let first = page(&mut t, 0);
     run(&mut t, "openpage", json!({"page": first}));
-    for (key, tag, x) in [("isolator3", "Q10", 200), ("mcb3", "Q11", 240), ("mpcb3", "Q12", 280), ("overload3", "F10", 320)] {
-        run(&mut t, "place", json!({"symbol": key, "at": [x, 200], "tag": tag}));
+    for (key, tag, x) in [("isolator3", "Q90", 200), ("mcb3", "Q91", 240), ("mpcb3", "Q92", 280), ("overload3", "F90", 320)] {
+        run(&mut t, "place", json!({"symbol": key, "at": [x, 80], "tag": tag}));
     }
     assert!(
-        matches!(device(&mut t, "-Q10").1, DeviceType::Switching(s) if s.operator == Operator::Manual),
+        matches!(device(&mut t, "-Q90").1, DeviceType::Switching(s) if s.operator == Operator::Manual),
         "a switch-disconnector is worked by hand"
     );
-    assert!(matches!(device(&mut t, "-Q11").1, DeviceType::Protection(Protection::Mcb(_))), "a 3-pole MCB is an MCB");
-    assert!(matches!(device(&mut t, "-Q12").1, DeviceType::Protection(Protection::MotorBreaker(_))), "a motor circuit breaker is its own kind");
-    assert!(matches!(device(&mut t, "-F10").1, DeviceType::Protection(Protection::Overload(_))), "an overload relay is its own kind");
+    assert!(matches!(device(&mut t, "-Q91").1, DeviceType::Protection(Protection::Mcb(_))), "a 3-pole MCB is an MCB");
+    assert!(matches!(device(&mut t, "-Q92").1, DeviceType::Protection(Protection::MotorBreaker(_))), "a motor circuit breaker is its own kind");
+    assert!(matches!(device(&mut t, "-F90").1, DeviceType::Protection(Protection::Overload(_))), "an overload relay is its own kind");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -97,10 +97,10 @@ fn a_motor_circuit_breakers_aux_contact_shows_where_its_poles_are() {
     let (mut t, dir) = demo_app("aux");
     let (first, second) = (page(&mut t, 0), page(&mut t, 1));
     run(&mut t, "openpage", json!({"page": first}));
-    run(&mut t, "place", json!({"symbol": "mpcb3", "at": [280, 200], "tag": "Q12"}));
+    run(&mut t, "place", json!({"symbol": "mpcb3", "at": [280, 80], "tag": "Q92"}));
     run(&mut t, "openpage", json!({"page": second}));
-    run(&mut t, "place", json!({"symbol": "no", "at": [300, 200], "tag": "Q12"}));
-    let (c, _) = device(&mut t, "-Q12");
+    run(&mut t, "place", json!({"symbol": "no", "at": [300, 80], "tag": "Q92"}));
+    let (c, _) = device(&mut t, "-Q92");
     let rows = run(&mut t, "references", json!({"device": c}))["references"].as_array().cloned().unwrap_or_default();
     let numbers = run(&mut t, "project", json!({}))["pages"].as_array().cloned().unwrap_or_default();
     let number = |i: usize| numbers[i]["number"].as_str().unwrap_or_default().to_string();
