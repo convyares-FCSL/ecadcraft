@@ -8,7 +8,8 @@
 //!
 //! The table draws and reports [`TableEvent`]s; it never runs a command. Its owner turns a commit
 //! into the same command the page runs (`ecad-app`'s `lists`), and reports changes back through
-//! [`Table::update`] with the keys its update map names. Rows are virtualised
+//! [`Table::update`] with the keys its update map names. A source may give rows a right-click menu
+//! ([`TableSource::row_menu`]); the item picked is read with [`Table::take_menu`]. Rows are virtualised
 //! (`egui_extras::TableBuilder`, heterogeneous rows): a frame lays out only the visible ones.
 //!
 //! Excluded: anything about projects or commands; the proposal row state; XLSX.
@@ -24,7 +25,9 @@ pub(crate) mod view_model;
 
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
-pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, TableSource, TerminalCell, Width, Words};
+pub use source::{
+    Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, GroupHead, Lane, LaneCell, MenuItem, TableSource, TerminalCell, Width, Words,
+};
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
 
@@ -132,6 +135,8 @@ pub struct Table<K: Ord> {
     pub columns_open: bool,
     /// The Columns button at the header row's right end, as last drawn: the chooser drops from it.
     chooser_button: Option<Rect>,
+    /// The row menu item last picked (the row and the item's index), until [`Table::take_menu`] takes it.
+    menu: Option<(K, usize)>,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -225,7 +230,13 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             bands: Vec::new(),
             columns_open: false,
             chooser_button: None,
+            menu: None,
         }
+    }
+
+    /// The row menu item picked since the last call: the row and the index in [`TableSource::row_menu`].
+    pub fn take_menu(&mut self) -> Option<(K, usize)> {
+        self.menu.take()
     }
 
     pub fn id(&self) -> Id {
@@ -372,14 +383,32 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             self.refusal = None;
         }
         let Some(k) = self.selection.cursor() else { return };
-        // Left folds the cursor's tree row, Right unfolds it (as a click on its chevron).
+        // On a tree row, Right unfolds a folded row (as a click on its chevron), then goes to its first
+        // row under it; Left folds an open row, then goes to the row it is under.
         if left || right {
-            let fold = src.columns().iter().find_map(|c| match src.cell(k, c.id) {
-                Cell::Tree { open: Some(open), .. } if open == left => Some(c.id),
-                _ => None,
-            });
-            if let Some(col) = fold {
-                out.push(TableEvent::Button { key: k, col, index: 0 });
+            let tree = |k: K| {
+                src.columns().iter().find_map(|c| match src.cell(k, c.id) {
+                    Cell::Tree { depth, open, .. } => Some((c.id, depth, open)),
+                    _ => None,
+                })
+            };
+            if let Some((col, depth, open)) = tree(k) {
+                if open == Some(left) {
+                    out.push(TableEvent::Button { key: k, col, index: 0 });
+                } else {
+                    let shown = self.view.visible_keys();
+                    let at = shown.iter().position(|x| *x == k);
+                    let to = match at {
+                        Some(at) if right && open == Some(true) => shown.get(at + 1).copied().filter(|n| tree(*n).is_some_and(|(_, d, _)| d > depth)),
+                        Some(at) if left && depth > 0 => shown[..at].iter().rev().copied().find(|p| tree(*p).is_some_and(|(_, d, _)| d < depth)),
+                        _ => None,
+                    };
+                    if let Some(to) = to {
+                        self.selection.click(to);
+                        self.scroll_to = Some(to);
+                        out.push(TableEvent::Selected(vec![to]));
+                    }
+                }
             }
         }
         let col = self.cursor_col.or_else(|| src.columns().first().map(|c| c.id));
@@ -704,6 +733,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let grouped = self.view.group_by().is_some();
         let mut drawn = 0usize;
         let mut clicked: Option<(K, Option<ColumnId>, bool, Modifiers)> = None;
+        let mut menu: Option<(K, usize)> = None;
         let mut toggle: Option<String> = None;
         let mut goto: Option<(K, ColumnId)> = None;
         let mut button: Option<(K, ColumnId, usize)> = None;
@@ -874,6 +904,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 clicked = Some((k, col, true, Modifiers::NONE));
                             } else if resp.clicked() {
                                 clicked = Some((k, col, false, resp.ctx.input(|i| i.modifiers)));
+                            } else if resp.secondary_clicked() && !selected {
+                                clicked = Some((k, col, false, Modifiers::NONE));
+                            }
+                            // A right-click opens the row's menu, when the source gives rows one.
+                            if src.has_row_menu() {
+                                resp.context_menu(|ui| {
+                                    for (i, item) in src.row_menu(k).into_iter().enumerate() {
+                                        let b = ui.add_enabled(item.greyed.is_none(), prim::Button::new(&item.label).kind(Kind::Quiet).small());
+                                        let b = match &item.greyed {
+                                            Some(why) => b.on_disabled_hover_text(why),
+                                            None => b,
+                                        };
+                                        if b.clicked() {
+                                            menu = Some((k, i));
+                                            ui.close();
+                                        }
+                                    }
+                                });
                             }
                         }
                     }
@@ -892,6 +940,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         });
         self.rows_drawn = drawn;
+        if menu.is_some() {
+            self.menu = menu;
+        }
 
         if open_chooser {
             self.columns_open = true;

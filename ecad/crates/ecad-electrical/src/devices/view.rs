@@ -17,8 +17,9 @@
 //!   position changed are added.
 //! - The project settings: `settings` (the symbol search's prefixes and next tags); the sheet,
 //!   the length unit or the reference style also `pages`.
+//! - A location or function renamed, added or removed in the project's lists: the devices storing it.
 //! - Every other effect (wires, ends, cables, members, connection points, layers, plain item adds
-//!   and removes, styles other than frames, the project's own data, versions) changes nothing.
+//!   and removes, styles other than frames, the rest of the project's own data, versions) changes nothing.
 //!
 //! After the commit it notes nothing: the numbering pass's ops renumber wires only.
 //!
@@ -161,8 +162,19 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::Project { .. } => {}
+            | Effect::Underlay { .. } => {}
+            // An entry's code changed: the devices storing it show that code.
+            Effect::Project { before, after } => {
+                use crate::locations::designations::{Aspect, changed_codes, device_keys};
+                let changed: std::collections::BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_codes(before, after, a)).collect();
+                if !changed.is_empty() {
+                    for (c, x) in doc.devices() {
+                        if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
+                            t.devices.insert(*c);
+                        }
+                    }
+                }
+            }
         }
         if moves && scope.book_before.is_none() {
             scope.book_before = Some(ecad_model::document::book::Book::of(doc).positions);
