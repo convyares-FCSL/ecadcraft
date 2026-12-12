@@ -234,6 +234,9 @@ it is finished (done, delivered, finished, merged) fails `cargo xtask layers`.
 
 ## Operating model: overseer and sub-agents
 
+**How we work** (`HOW-WE-WORK.md`, beside this file) holds the day-to-day working rules for every session: release shape,
+build settings, lean working, tests, hand tests and the overseer's rules. Read it before starting.
+
 The main Claude Code session is the **overseer**. It plans and coordinates; it does not write
 production code itself. Sub-agents are defined in `.claude/agents/`:
 
