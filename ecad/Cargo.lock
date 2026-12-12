@@ -2365,7 +2365,7 @@ dependencies = [
  "eframe",
  "log",
  "objc2-app-kit 0.3.2",
- "pollster",
+ "pollster 1.0.1",
  "ron",
  "serde_json",
  "sys-locale",
