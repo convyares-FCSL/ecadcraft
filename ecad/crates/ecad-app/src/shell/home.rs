@@ -51,6 +51,11 @@ const TINT: f32 = 0.14;
 pub const SEARCH: &str = "ecad.home.search";
 pub const NEW_NAME: &str = "ecad.home.new.name";
 pub const NEW_FOLDER: &str = "ecad.home.new.folder";
+/// New project's standard choice, and the project whose standard it copies.
+pub const NEW_STANDARD: &str = "ecad.home.new.standard";
+pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
+/// A project file, as a path field holds it.
+const PROJECT_FILE: crate::shell::pick::PathSpec = crate::shell::pick::ECAD_FILE;
 /// The sample project's file name in the default projects folder.
 const DEMO_FILE: &str = "demo.ecad";
 
@@ -60,7 +65,7 @@ pub struct Home {
     /// Shown over an open project (it always shows while none is open).
     pub open: bool,
     /// The New project dialog, while open.
-    pub(crate) new: Option<NewDraft>,
+    pub new: Option<NewDraft>,
     /// The picture of the open project's page.
     picture: Option<(ecad_model::PageId, Preview)>,
     /// The file and whether it was saved, as last recorded in the recent list.
@@ -85,6 +90,8 @@ pub enum View {
     #[default]
     Recent,
     Samples,
+    /// What changed in this release.
+    WhatsNew,
     /// Help: the guides, read here.
     Learn,
     /// The version and where things are kept.
@@ -97,14 +104,29 @@ pub struct NewDraft {
     pub name: String,
     /// Where to save it at once; empty leaves it unsaved.
     pub folder: String,
+    /// The standard it starts on: the built-in IEC, or a copy of another project's.
+    pub standard: StartStandard,
+    /// The project file whose standard is copied (with [`StartStandard::FromProject`]).
+    pub standard_from: String,
     focused: bool,
+}
+
+/// The standard a new project starts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartStandard {
+    /// The built-in IEC standard.
+    #[default]
+    Iec,
+    /// A copy of another project's standard (`standard {"from": …}` once the project is made).
+    FromProject,
 }
 
 /// What a click on Home asks for.
 enum Do {
     Back,
     AskNew,
-    Create(String, String),
+    /// Create the project New project asked for.
+    Create(NewDraft),
     CancelNew,
     Open,
     OpenFile(String),
@@ -142,10 +164,19 @@ impl App {
     }
 
     /// Open the New project dialog (Home, and File ▸ New project).
+    /// New project's **Create**: the project the dialog asks for is made (the open one closed first).
+    pub fn create_new_project(&mut self) {
+        if let Some(d) = self.shell.home.new.clone() {
+            self.home_do(Do::Create(d));
+        }
+    }
+
     pub fn ask_new_project(&mut self) {
         self.shell.home.new = Some(NewDraft {
             name: crate::text::label(crate::shell::app::PROJECT_NAME).to_string(),
             folder: self.in_default_folder(""),
+            standard: StartStandard::Iec,
+            standard_from: String::new(),
             focused: false,
         });
     }
@@ -182,10 +213,11 @@ impl App {
             Do::Back => self.shell.home.open = false,
             Do::AskNew => self.ask_new_project(),
             Do::CancelNew => self.shell.home.new = None,
-            Do::Create(name, folder) => {
+            Do::Create(d) => {
+                let standard = (d.standard == StartStandard::FromProject).then(|| d.standard_from.trim().to_string()).filter(|s| !s.is_empty());
                 self.shell.home.new = None;
                 self.shell.home.open = false;
-                self.files.pending_new = Some((name, folder));
+                self.files.pending_new = Some((d.name.trim().to_string(), d.folder.trim().to_string(), standard));
                 self.close_then(AfterClose::New);
             }
             Do::Open => {
@@ -320,6 +352,7 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match t.shell.home.view {
                 View::Recent => recent_view(t, ui, &mut todo),
                 View::Samples => samples_view(t, ui, &mut todo),
+                View::WhatsNew => whats_new_view(ui),
                 View::Learn => {}
                 View::About => about_view(t, ui),
             });
@@ -418,6 +451,9 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(1), view == View::Samples, None) {
         todo.push(Do::View(View::Samples));
     }
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Cloud, tr!("shell.home.whats_new"), None, view == View::WhatsNew, None) {
+        todo.push(Do::View(View::WhatsNew));
+    }
     // The foot, and over it what is about ECAD itself.
     let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0 * ui_type::SMALL.line - 2.0 * space::L), rect.max);
     let step = size::ROW_GROUP + space::XXS;
@@ -465,6 +501,20 @@ fn recent_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     let w = ui.available_width();
     ui.spacing_mut().item_spacing.y = space::XS;
     ui.add_space(space::L);
+    // A project being read on the background pool: its name, until it opens.
+    if let Some(path) = t.files.opening.clone() {
+        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let text = tr!("shell.home.opening_name", name = name).to_string();
+        ui.horizontal(|ui| {
+            ui.add(egui::Spinner::new().size(ui_type::BODY.line));
+            words(ui, &text, ui_type::BODY_EMPHASIS, s.text);
+        })
+        .response
+        .on_hover_text(&path)
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &text));
+        ecad_widgets::live::announce_new(ui.ctx(), "ecad.home.opening", &text);
+        ui.add_space(space::L);
+    }
     let picked = t.pick_up();
     if let Some(p) = &picked {
         words(ui, tr!("shell.home.pick_up"), ui_type::CAPTION, s.text_2);
@@ -478,6 +528,54 @@ fn recent_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     });
     ui.add_space(space::XS);
     recent_table(t, ui, w, picked.as_ref().and_then(|p| p.path.as_deref()), todo);
+    ui.add_space(space::XL);
+    // The first changes of this release, and the way to the rest.
+    let changes: Vec<String> = crate::shell::whats_new::areas().into_iter().flat_map(|a| a.changes).collect();
+    if !changes.is_empty() {
+        words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
+        ui.add_space(space::XS);
+        for c in changes.iter().take(WHATS_NEW_SHOWN) {
+            change(ui, c);
+        }
+        if changes.len() > WHATS_NEW_SHOWN && control::link(ui, &tr!("shell.home.all_n_changes", n = changes.len() as u64)).clicked() {
+            todo.push(Do::View(View::WhatsNew));
+        }
+        ui.add_space(space::XL);
+    }
+}
+
+/// How many changes the Recent view shows of this release.
+const WHATS_NEW_SHOWN: usize = 3;
+
+/// One change: a bullet and its sentence, wrapped.
+fn change(ui: &mut egui::Ui, text: &str) {
+    let s = ecad_widgets::SHELL;
+    ui.horizontal_top(|ui| {
+        words(ui, "\u{2022}", ui_type::BODY, s.text_3);
+        ui.add(egui::Label::new(egui::RichText::new(text).font(bar::font(ui, ui_type::BODY)).color(ecad_widgets::color(s.text))).wrap());
+    });
+}
+
+/// The What's new view: this release's changes, area by area.
+fn whats_new_view(ui: &mut egui::Ui) {
+    let s = ecad_widgets::SHELL;
+    ui.spacing_mut().item_spacing.y = space::XS;
+    ui.add_space(space::L);
+    words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
+    let areas = crate::shell::whats_new::areas();
+    if areas.is_empty() {
+        ui.add_space(space::XS);
+        words(ui, tr!("shell.home.nothing_new_yet"), ui_type::BODY, s.text_2);
+    }
+    for a in areas {
+        ui.add_space(space::L);
+        if !a.name.is_empty() {
+            words(ui, &a.name, ui_type::OBJECT, s.text);
+        }
+        for c in &a.changes {
+            change(ui, c);
+        }
+    }
     ui.add_space(space::XL);
 }
 
@@ -792,17 +890,28 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                 d.focused = true;
             }
             control::row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
-                TextEntry::new(&mut d.folder, tr!("devices.renumber_dialog.folder")).author_id(NEW_FOLDER).show(ui)
+                crate::shell::pick::path_field(
+                    ui,
+                    &mut d.folder,
+                    NEW_FOLDER,
+                    crate::shell::pick::PathSpec::folder(crate::shell::pick::PROJECTS),
+                    None,
+                )
             });
             prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral);
             let fixed = tr!("shell.home.why_fixed");
+            let mut which = usize::from(d.standard == StartStandard::FromProject);
             control::row(ui, tr!("library.browser.standard"), |ui| {
-                Select::new(&mut 0, &["IEC"], tr!("library.browser.standard"))
-                    .author_id("ecad.home.new.standard")
-                    .read_only(true)
+                Select::new(&mut which, &[tr!("shell.home.standard_iec"), tr!("shell.home.standard_from_project")], tr!("library.browser.standard"))
+                    .author_id(NEW_STANDARD)
                     .show(ui)
-                    .on_hover_text(fixed)
             });
+            d.standard = if which == 1 { StartStandard::FromProject } else { StartStandard::Iec };
+            if d.standard == StartStandard::FromProject {
+                control::row(ui, tr!("shell.home.standard_project"), |ui| {
+                    crate::shell::pick::path_field(ui, &mut d.standard_from, NEW_STANDARD_FROM, PROJECT_FILE, None)
+                });
+            }
             control::row(ui, tr!("settings.appearance.language"), |ui| {
                 Select::new(&mut 0, &[language], tr!("settings.appearance.language"))
                     .author_id("ecad.home.new.language")
@@ -835,11 +944,7 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
             (create, cancel)
         },
     );
-    let step = if shown.footer.0 {
-        Some(Do::Create(d.name.trim().to_string(), d.folder.trim().to_string()))
-    } else {
-        (shown.footer.1 || shown.closed).then_some(Do::CancelNew)
-    };
+    let step = if shown.footer.0 { Some(Do::Create(d.clone())) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
     if let Some(step) = step {
         t.home_do(step);
     }

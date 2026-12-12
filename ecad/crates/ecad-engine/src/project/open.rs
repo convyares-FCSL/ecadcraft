@@ -274,6 +274,18 @@ impl Project {
     pub fn open_file_with(
         s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings, reading: bool,
     ) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
+        Self::read_file(path, seed, settings, reading)?.attach(s)
+    }
+
+    /// The part of [`Project::open_file_with`] that needs no session: the file read, replayed and checked, and
+    /// the journal looked at. It may run off the UI thread (the app opens a project on its background pool);
+    /// [`Opening::attach`] then shows the first page in the session.
+    ///
+    /// # Errors
+    /// As [`Project::open_file`].
+    pub fn read_file(
+        path: &str, seed: u64, settings: crate::cables::views::Settings, reading: bool,
+    ) -> Result<Opening, crate::file::ProjectFileError> {
         use crate::file::ProjectFileError as E;
         let path = crate::file::normalize(path)?;
         let mut o = if reading {
@@ -392,10 +404,34 @@ impl Project {
         }
         let head = p.ledger.head();
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
-        if let Some(first) = pages.first() {
-            p.open_page(&mut Pages(s), *first).map_err(|e| E::Other(e.to_string()))?;
-        }
         drop(p);
-        Ok((ProjectHandle::new(project), summary))
+        Ok(Opening { project, summary, first: pages.first().copied() })
     }
 }
+
+/// A project read from its file ([`Project::read_file`]) and not yet shown in a session.
+pub struct Opening {
+    project: Arc<Mutex<Project>>,
+    summary: String,
+    first: Option<PageId>,
+}
+
+impl Opening {
+    /// Show the project's first page in `s`: the handle, and what opening found, in words.
+    ///
+    /// # Errors
+    /// The first page cannot be shown.
+    pub fn attach(self, s: &mut Session) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
+        if let Some(first) = self.first {
+            let mut p = crate::access::try_lock(&self.project).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))?;
+            p.open_page(&mut Pages(s), first).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))?;
+        }
+        Ok((ProjectHandle::new(self.project), self.summary))
+    }
+}
+
+// An opening is read on the background pool and handed back to the UI thread.
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<Opening>();
+};

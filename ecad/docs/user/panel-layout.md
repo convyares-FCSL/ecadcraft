@@ -185,8 +185,9 @@ Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunk
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An empty Fill limit takes the standard's.
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out
-and, on a terminal strip, Pitch: each the `setprop` key of the same name.
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
+and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
+(**Rated current (A)**, **Rated power (W)**).
 
 ## In 3D
 

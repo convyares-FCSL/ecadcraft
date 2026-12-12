@@ -349,7 +349,7 @@ fn generated_pages_follow_the_project_and_print() {
             _ => None,
         })
         .collect();
-    assert!(texts.iter().any(|t| t == "BOM by location (2/2)"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "BOM by location") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
     assert!(texts.iter().any(|t| t == "+CP1 (continued)"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "3"), "Total counts sheets: {texts:?}");
     // Print Book: one PDF, every sheet, in book order.
@@ -1307,7 +1307,7 @@ fn contents_follow_pages_and_overflow() {
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, c, None), 2);
     assert_eq!(ecad_electrical::pages::generated::book_sheets_of(&doc, None), 47);
     let t = texts(&doc, c);
-    assert!(t.iter().any(|x| x == "Contents (2/2)"), "{t:?}");
+    assert!(t.iter().any(|x| x == "Contents") && !t.iter().any(|x| x.ends_with("/2)")), "each page titled by the report: {t:?}");
     assert!(t.iter().any(|x| x == "P42"), "the last page is listed: {t:?}");
     // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     let t = texts(&doc, cover);

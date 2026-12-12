@@ -1,5 +1,6 @@
 {
   "en": {
+    "shell.pick.path": "Path",
     "history.release_dialog.start_next_stage": "Start the next stage at this issue: Rev {next} instead of {same}",
     "history.release_dialog.reissue_note": "A quick fix to Rev {rev}, such as a text error, can keep its number:",
     "history.release_dialog.reissue": "Re-issue Rev {rev}",

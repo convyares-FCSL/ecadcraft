@@ -145,13 +145,24 @@ pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, as
     let max_points = ecad_model::objects::route::MAX_POINTS;
     let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join: false, tol: drawn.tol, quiet: &[], max_points };
     let plan = plan_wire(doc, ids, input)?;
-    let landed: BTreeSet<(End, ConnectionPointId)> = plan.attached.iter().copied().collect();
-    if !landed.contains(&(End::A, from)) || !landed.contains(&(End::B, to)) {
+    // A terminal's side facing the other end counts as the terminal: its four sides are one point.
+    let lands = |end: End, want: ConnectionPointId| plan.attached.iter().any(|(e, t)| *e == end && (*t == want || same_terminal(doc, *t, want)));
+    if !lands(End::A, from) || !lands(End::B, to) {
         return Err(CmdError::refused(format!(
             "The wire's ends would not land on {a} and {b} (another point is shown at the same place). Nothing was changed."
         )));
     }
     Ok((page, plan.ops, plan.route))
+}
+
+/// Whether `a` and `b` are two sides of one terminal: points on the sides of its circle (`PointKey::Edge`) of one
+/// device with one label.
+fn same_terminal(doc: &Document, a: ConnectionPointId, b: ConnectionPointId) -> bool {
+    let side = |t: ConnectionPointId| doc.connection_points().get(&t).filter(|x| x.key.as_ref().is_some_and(|k| k.edge().is_some()));
+    match (side(a), side(b)) {
+        (Some(x), Some(y)) => x.owner == y.owner && x.label == y.label,
+        _ => false,
+    }
 }
 
 /// The page to draw on: `page` when given and both points are shown there, else the one page

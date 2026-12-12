@@ -240,6 +240,22 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
+    // A terminal's point on one side of its circle.
+    let edge: ConnectionPointId = f.ids.fresh();
+    f.commit(
+        "Terminal side",
+        vec![Op::AddConnectionPoint {
+            id: edge,
+            connection_point: ConnectionPoint {
+                owner: c2.into(),
+                label: Some("1".parse().unwrap()),
+                key: Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)),
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
+        }],
+    );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -364,6 +380,22 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 2, outputs: [(1, fuse()), (2, fuse())].into_iter().collect() })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::MotorBreaker(MotorBreaker {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                breaking: Some(KiloAmps(50.0)),
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Overload(Overload {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                trip_class: Some(TripClass::Class10),
+                contacts: contacts(),
+            })),
         ),
         (
             f.ids.fresh(),

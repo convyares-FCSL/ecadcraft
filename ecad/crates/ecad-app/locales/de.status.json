@@ -7947,6 +7947,10 @@
     "en": "Table text",
     "status": "draft"
   },
+  "settings.text_styles.terminal_text": {
+    "en": "Terminal text",
+    "status": "draft"
+  },
   "settings.text_styles.title_block_caption": {
     "en": "Title block caption",
     "status": "draft"

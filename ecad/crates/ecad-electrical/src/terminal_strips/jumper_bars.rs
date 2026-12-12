@@ -5,6 +5,8 @@
 //! # Semantics
 //! - Through the jumper bar's terminals on this page in plan order; between two that are not in one
 //!   row or column, an orthogonal dog-leg.
+//! - A terminal drawn as a circle with a point on each side is never crossed: the line runs from circle to
+//!   circle, edge to edge, as a wire does.
 //! - Lane `k` (from the strip's jumper bars, greedy by first position then number, as the plan's) is
 //!   offset `k × 1.5 mm` up for a horizontal row, left for a vertical one.
 //! - Where the jumper bar goes on past the first or last terminal shown here, a 4 mm stub in the line's
@@ -66,14 +68,19 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
             continue;
         }
         let order = crate::terminal_strips::accessories::positions(doc, c);
-        // Each level's symbols; the in point stands for a two-point level.
-        let here: BTreeMap<(String, u32), Pt> = crate::terminal_strips::drawn_points(doc, c)
-            .into_iter()
-            .filter(|(t, _, p, _)| *p == page && crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 != Some('o'))
-            .map(|(t, _, _, at)| {
-                ((crate::terminal_strips::terminal_blocks::position_label(doc, t), crate::terminal_strips::terminal_blocks::level_of(doc, t).0), at)
-            })
-            .collect();
+        // Each level's symbols; the in point stands for a two-point level, and a terminal drawn with a point on each
+        // side of its circle stands at its circle's centre.
+        let mut drawn: BTreeMap<(String, u32), Vec<Pt>> = BTreeMap::new();
+        for (t, _, p, at) in crate::terminal_strips::drawn_points(doc, c) {
+            let (level, side) = crate::terminal_strips::terminal_blocks::level_of(doc, t);
+            if p == page && side != Some('o') {
+                drawn.entry((crate::terminal_strips::terminal_blocks::position_label(doc, t), level)).or_default().push(at);
+            }
+        }
+        let rings: Vec<Pt> = drawn.values().filter(|v| v.len() == EDGES).map(|v| centre(v)).collect();
+        let here: BTreeMap<(String, u32), Pt> = drawn.iter().map(|(k, v)| (k.clone(), centre(v))).collect();
+        // Every segment leaves a terminal's circle at its edge and never runs inside it.
+        let out_start = out.len();
         // Cross-level jumper bars: a dog-leg between the levels shown, else stubs.
         for (n, p) in &found {
             for sp in p.spans() {
@@ -152,8 +159,44 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
                 seg(lp, stub(lp, fp, true));
             }
         }
+        for part in out.iter_mut().skip(out_start) {
+            for ring in &rings {
+                part.a = leave(part.a, part.b, *ring);
+                part.b = leave(part.b, part.a, *ring);
+            }
+        }
+        out.retain(|p| (p.a.x - p.b.x).hypot(p.a.y - p.b.y) > 1e-9);
     }
     out
+}
+
+/// The points of a terminal drawn with one on each side of its circle.
+const EDGES: usize = 4;
+
+/// The mean of `pts`: a four-sided terminal's circle centre, or a one-point terminal's point.
+fn centre(pts: &[Pt]) -> Pt {
+    let n = pts.len().max(1) as f64;
+    Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
+}
+
+/// `from` moved toward `to` to where the segment leaves the terminal circle at `ring`; `from` itself when it is
+/// outside the circle.
+fn leave(from: Pt, to: Pt, ring: Pt) -> Pt {
+    let r = crate::symbols::printed::TERMINAL_RADIUS;
+    let (fx, fy) = (from.x - ring.x, from.y - ring.y);
+    if fx * fx + fy * fy >= r * r - 1e-12 {
+        return from;
+    }
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let a = dx * dx + dy * dy;
+    if a < 1e-18 {
+        return from;
+    }
+    // |from + t·d − ring| = r, the root past `from`.
+    let b = 2.0 * (fx * dx + fy * dy);
+    let cc = fx * fx + fy * fy - r * r;
+    let t = ((-b + (b * b - 4.0 * a * cc).max(0.0).sqrt()) / (2.0 * a)).min(1.0);
+    Pt::new(from.x + t * dx, from.y + t * dy)
 }
 
 /// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.

@@ -128,7 +128,9 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         let w: WireId = ids.fresh();
         let wire = Wire {
             net_order: order,
-            number: ecad_model::naming::text::Text::new(number).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: false }),
+            number: ecad_model::naming::text::Text::new(number)
+                .ok()
+                .map(|text| ecad_model::objects::wire::WireNumber { text, kind: ecad_model::objects::wire::NumberKind::Auto }),
             size: ecad_model::objects::wire::WireSize::parse("1.5"),
             ..Wire::new(net, ids.fresh(), a, b)
         };

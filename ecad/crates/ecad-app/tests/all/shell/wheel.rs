@@ -217,8 +217,12 @@ fn while_wire_runs_right_click_finishes_the_segment_and_the_intent_line_replaces
     pointer(&mut h, rc, PointerButton::Secondary, true);
     pointer(&mut h, rc, PointerButton::Secondary, false);
     assert!(h.state().wheel_target().is_none(), "no wheel while a tool runs");
-    assert!(running(&h).is_none(), "right-click finished the wire: {:?}", h.state().cad.session.log.iter().rev().take(4).collect::<Vec<_>>());
+    let said = h.state().cad.session.log.iter().rev().take(4).cloned().collect::<Vec<_>>();
+    assert!(said.first().is_some_and(|l| l.starts_with("Wire ")), "right-click finished the wire: {said:?}");
+    assert_eq!(running(&h).as_deref(), Some("wire"), "the Wire tool waits for the next wire");
     assert_eq!(head(&mut h), before + 1, "the wire with its typed segment, one transaction");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
     // At rest again: nothing reads the project for the line.
     let reads = h.state().shell.tools.intent.reads;
     h.run_steps(5);
@@ -630,4 +634,34 @@ fn the_wheel_shows_every_slots_name() {
     for n in &names {
         assert!(painted.contains(n), "{n} is shown: {painted:?}");
     }
+}
+
+/// The wire wheel's Wire settings opens the wire's own settings: it selects the wire and Properties shows its
+/// section (number, potential, size, colour), with the right panel open; project settings stay closed.
+#[test]
+fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
+    let F { mut h, wire, .. } = fixture();
+    let mid = {
+        let d = doc(&mut h);
+        let page = d.page_order()[0];
+        let (_, drawn) = ecad_model::connectivity::derive::route_on_page(&d, wire, page).expect("the wire is drawn");
+        let v = ecad_electrical::wires::labels::path_vertices(&drawn).expect("a path");
+        let (a, b) = (v[0], v[1]);
+        Vec2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
+    };
+    h.state_mut().shell.state.right_collapsed = true;
+    let at = to_screen(&h, mid);
+    pointer(&mut h, at, PointerButton::Secondary, true);
+    pointer(&mut h, at, PointerButton::Secondary, false);
+    assert_eq!(h.state().wheel_target().map(|t| t.kind), Some(ObjectKind::Wire), "the wire's wheel");
+    wheel_slot(&h, "Wire settings").click();
+    h.run_steps(4);
+    assert!(!h.state().shell.state.right_collapsed, "the right panel opens");
+    let view = h.state().props.lock().unwrap().view.clone();
+    assert_eq!(view.sections.first().map(|s| s.title.as_str()), Some("ECAD · WIRE"), "{:?}", view.sections.first().map(|s| &s.title));
+    let labels: Vec<&str> = view.sections[0].rows.iter().map(|r| r.label.as_str()).collect();
+    for want in ["Wire number", "Potential", "Cross-section", "Colour"] {
+        assert!(labels.contains(&want), "{want} in {labels:?}");
+    }
+    assert!(h.state().dialogs.project_props.is_none(), "project settings stay closed");
 }

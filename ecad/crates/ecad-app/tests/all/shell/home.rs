@@ -127,3 +127,21 @@ fn help_search_finds_a_word_in_the_guide_text() {
     assert!(h.query_by_id("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
     assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
 }
+
+/// What's new reads areas and their changes from the release's files, as plain sentences; every build has at least
+/// one change listed while a release is being built.
+#[test]
+fn whats_new_reads_areas_and_changes() {
+    use ecad_app::shell::whats_new::{Area, parse};
+    let rows: &[(&str, &[(&str, &[&str])])] = &[
+        ("## Files\n\n- **Open** uses the `system` dialog.\n- Save says so.\n", &[("Files", &["Open uses the system dialog.", "Save says so."])]),
+        ("- Before any area.\n## A\n- one\n## Empty\nprose\n", &[("", &["Before any area."]), ("A", &["one"])]),
+        ("", &[]),
+    ];
+    for (text, want) in rows {
+        let want: Vec<Area> =
+            want.iter().map(|(n, c)| Area { name: (*n).to_string(), changes: c.iter().map(|s| (*s).to_string()).collect() }).collect();
+        assert_eq!(parse(text), want, "{text:?}");
+    }
+    assert!(!ecad_app::shell::whats_new::areas().is_empty(), "this build lists its changes");
+}

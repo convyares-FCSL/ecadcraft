@@ -236,10 +236,24 @@ pub struct Files {
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
-    /// The name and folder Home's New project dialog asked for, taken by the next new project.
-    pub(crate) pending_new: Option<(String, String)>,
+    /// The name, folder and standard to copy that Home's New project dialog asked for, taken by the next new project.
+    pub(crate) pending_new: Option<(String, String, Option<String>)>,
     /// The file Home asked to open (a recent project or a sample), taken by the next Open.
     pub(crate) pending_open: Option<String>,
+    /// The system's file pickers ([`crate::shell::pick`]): the program installs them; by default none, and Open
+    /// and Save As show the app's path dialog.
+    pub picker: std::sync::Arc<dyn craft_host::Files>,
+    /// The picks waiting for their answer, and what each is for.
+    pub(crate) picks: Vec<(craft_host::PickId, crate::shell::pick::PickFor)>,
+    /// A close waiting for the Save As pick: it continues once the project is saved.
+    pub(crate) pick_close: Option<Closing>,
+    /// The system's picker could not be shown this session: paths are typed from then on.
+    pub picker_failed: bool,
+    /// The project file being read on the background pool, shown as "Opening…" until it is open.
+    pub opening: Option<String>,
+    /// The read of [`Files::opening`], and which request it answers.
+    pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
+    pub(crate) open_serial: u64,
 }
 
 /// What follows the close that New or Open started.
@@ -466,6 +480,13 @@ impl App {
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
+                picker: std::sync::Arc::new(craft_host::NoPickFiles::default()),
+                picks: Vec::new(),
+                pick_close: None,
+                picker_failed: false,
+                opening: None,
+                open_job: Default::default(),
+                open_serial: 0,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY },
@@ -630,6 +651,13 @@ impl App {
         self.ecad_clicks(ctx);
         self.sync_cursor_tooltip();
         self.sync_interface_scale();
+        // The system's file pickers that answered since the last frame.
+        self.take_picks(ctx);
+        // A project read on the background pool, once it is ready.
+        self.take_opened();
+        if self.files.opening.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -793,10 +821,21 @@ impl App {
                 panel.deletable = doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::page_types::deletable(doc, *pg)).collect();
                 panel.starts_at = Some(p.change_count());
             }
-            // The active page's sheets, listed under its row.
-            let key = (p.change_count(), p.page_list_version(), p.active_page());
+            // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown
+            // sheet or the report models move.
+            let models = p.kept_reports().map(|o| (o.build_id, o.revision));
+            let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0), models);
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();
+                let book = ecad_model::document::book::Book::of(doc);
+                let reports = doc
+                    .page_order()
+                    .iter()
+                    .filter(|pg| ecad_electrical::pages::generated::kind_of(doc, **pg).is_some())
+                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.kept_reports())))
+                    .filter(|(_, n)| n.len() > 1)
+                    .collect();
+                panel.set_reports(reports);
                 let sheets = match p.active_page() {
                     Some(pg) if ecad_electrical::pages::generated::kind_of(doc, pg).is_some() => {
                         let book = ecad_model::document::book::Book::of(doc);

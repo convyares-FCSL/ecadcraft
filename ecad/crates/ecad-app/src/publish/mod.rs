@@ -43,6 +43,8 @@ const TICK_PX: f32 = 1.8;
 
 /// Stable ids (author ids) of Publish's controls; the Full booklet row's comes first.
 pub const SET_FULL: &str = "publish.set.full_booklet";
+/// The "All n pages" tick on a report's first tile: its size.
+const ALL_LINK: egui::Vec2 = egui::vec2(64.0, 16.0);
 /// A page tile's stable id: `publish.page.<hex>`; its tick's `publish.page.<hex>.include`.
 pub const PAGE: &str = "publish.page";
 pub const EXPORT: &str = "publish.export";
@@ -59,7 +61,12 @@ pub const FORMAT: &str = "publish.format";
 pub const FORMAT_PDF: &str = "publish.format.pdf";
 pub const FORMAT_DXF: &str = "publish.format.dxf";
 /// DXF's folder and version.
+/// The page range that ticks only those pages, and its button.
+pub const RANGE: &str = "publish.range";
+pub const RANGE_TICK: &str = "publish.range.tick";
 pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
+/// What DXF's folder holds.
+pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
 pub(crate) const PREVIEW: &str = "publish.preview";
@@ -89,14 +96,17 @@ impl std::fmt::Debug for Thumb {
     }
 }
 
+/// A page of the book: a page, and which of its sheets (0-based; a report's sheets are each a page of the book).
+pub type Leaf = (PageId, usize);
+
 /// Publish's state between frames.
 #[derive(Debug, Default)]
 pub struct Publish {
-    /// Pages unticked (left out of the output).
-    pub excluded: BTreeSet<PageId>,
-    /// The page shown "as it will print".
-    pub preview: Option<PageId>,
-    thumbs: BTreeMap<PageId, Thumb>,
+    /// Pages of the book unticked (left out of the output).
+    pub excluded: BTreeSet<Leaf>,
+    /// The page of the book shown "as it will print".
+    pub preview: Option<Leaf>,
+    thumbs: BTreeMap<Leaf, Thumb>,
     /// The project serial and change count the thumbnails are good for.
     thumbs_at: Option<(u64, u64)>,
     /// The scope and change count the sheet count was taken at.
@@ -113,13 +123,15 @@ pub struct Publish {
     pub drawn: u64,
     /// Pages whose thumbnail could not be drawn, kept until a change touches them (so they are
     /// not projected again every frame).
-    failed: BTreeSet<PageId>,
+    failed: BTreeSet<Leaf>,
     /// Bumped whenever `excluded` changes.
     excluded_rev: u64,
     /// The book as Publish lays it out, kept until the Pages rows or the ticks change.
     book: Book,
     /// How many times the book was worked out (tests: not every frame).
     pub books: u64,
+    /// The page range typed to tick only those pages (`400-449`).
+    pub range: String,
 }
 
 /// The pages in book order, their groups, their places in the output and Print Book's page list,
@@ -129,17 +141,29 @@ struct Book {
     /// (the Pages rows' rebuild count, `excluded_rev`) they were worked out at.
     at: Option<(u64, u64)>,
     groups: Vec<Group>,
-    order: Vec<PageId>,
-    position: BTreeMap<PageId, usize>,
+    order: Vec<Leaf>,
+    position: BTreeMap<Leaf, usize>,
     /// Print Book's page list (`None`: every page).
     pages: Option<String>,
 }
 
 impl Publish {
-    /// Tick or untick `page`.
-    pub fn toggle(&mut self, page: PageId) {
-        if !self.excluded.remove(&page) {
-            self.excluded.insert(page);
+    /// Tick or untick a page of the book.
+    pub fn toggle(&mut self, leaf: Leaf) {
+        if !self.excluded.remove(&leaf) {
+            self.excluded.insert(leaf);
+        }
+        self.excluded_rev += 1;
+    }
+
+    /// Tick (`on`) or untick every page of report `page`, its `sheets` sheets.
+    pub fn tick_report(&mut self, page: PageId, sheets: usize, on: bool) {
+        for k in 0..sheets.max(1) {
+            if on {
+                self.excluded.remove(&(page, k));
+            } else {
+                self.excluded.insert((page, k));
+            }
         }
         self.excluded_rev += 1;
     }
@@ -155,7 +179,8 @@ impl Publish {
 #[derive(Debug)]
 struct Group {
     name: String,
-    pages: Vec<(PageId, String, String)>,
+    /// Each page of the book in the group: (page and sheet, number, title).
+    pages: Vec<(Leaf, String, String)>,
 }
 
 fn c32(c: ecad_model::palette::Color) -> egui::Color32 {
@@ -173,13 +198,18 @@ impl App {
         }
         let mut groups: Vec<(Option<FolderId>, Group)> = Vec::new();
         for r in self.panel.rows() {
+            // A report's every sheet is a page of the book, by its own number.
+            let leaves: Vec<(Leaf, String, String)> = match self.panel.report_sheets(r.id) {
+                Some(numbers) => numbers.iter().enumerate().map(|(k, n)| ((r.id, k), n.clone(), r.title.clone())).collect(),
+                None => vec![((r.id, 0), r.number.clone(), r.title.clone())],
+            };
             match groups.last_mut() {
-                Some((f, g)) if *f == r.folder => g.pages.push((r.id, r.number.clone(), r.title.clone())),
+                Some((f, g)) if *f == r.folder => g.pages.extend(leaves),
                 _ => groups.push((
                     r.folder,
                     Group {
                         name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| tr!("developer.debugger.pages").into()),
-                        pages: vec![(r.id, r.number.clone(), r.title.clone())],
+                        pages: leaves,
                     },
                 )),
             }
@@ -194,8 +224,8 @@ impl App {
         let at = (self.panel.rebuilds, self.publish.excluded_rev);
         if self.publish.book.at != Some(at) {
             let groups = self.publish_groups();
-            let order: Vec<PageId> = groups.iter().flat_map(|g| g.pages.iter().map(|p| p.0)).collect();
-            let present: BTreeSet<PageId> = order.iter().copied().collect();
+            let order: Vec<Leaf> = groups.iter().flat_map(|g| g.pages.iter().map(|p| p.0)).collect();
+            let present: BTreeSet<Leaf> = order.iter().copied().collect();
             let before = self.publish.excluded.len();
             self.publish.excluded.retain(|p| present.contains(p));
             if self.publish.excluded.len() != before {
@@ -249,7 +279,7 @@ impl App {
 
     /// Draw up to [`THUMBS_PER_FRAME`] missing thumbnails of `want`; drop the ones a change
     /// touched.
-    fn publish_thumbs(&mut self, ctx: &egui::Context, want: &[PageId]) {
+    fn publish_thumbs(&mut self, ctx: &egui::Context, want: &[Leaf]) {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             self.publish.thumbs.clear();
             self.publish.thumbs_at = None;
@@ -265,8 +295,8 @@ impl App {
                 self.publish.failed.clear();
             }
             Some(Some(pages)) => {
-                self.publish.thumbs.retain(|k, _| !pages.contains(k));
-                self.publish.failed.retain(|k| !pages.contains(k));
+                self.publish.thumbs.retain(|k, _| !pages.contains(&k.0));
+                self.publish.failed.retain(|k| !pages.contains(&k.0));
             }
         }
         self.publish.thumbs_at = Some((serial, count));
@@ -274,20 +304,26 @@ impl App {
         let bg = [sheet.r, sheet.g, sheet.b];
         let (w, h) = (THUMB_W as u32 * 2, THUMB_H as u32 * 2);
         let mut drawn = 0;
-        for page in want {
+        for leaf in want {
+            let (page, sheet) = leaf;
             if drawn >= THUMBS_PER_FRAME {
                 ctx.request_repaint();
                 break;
             }
-            if self.publish.thumbs.contains_key(page) || self.publish.failed.contains(page) {
+            if self.publish.thumbs.contains_key(leaf) || self.publish.failed.contains(leaf) {
                 continue;
             }
             drawn += 1;
-            let d = match p.read(&mut self.cad.session, |p, _| preview_drawing(p, *page)) {
-                Ok(Ok(d)) => d,
+            // The page's drawing, and for a report of several sheets the window of this sheet in it.
+            let read = p.read(&mut self.cad.session, |p, _| {
+                let windows = ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.kept_reports());
+                (preview_drawing(p, *page), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
+            });
+            let (d, window) = match read {
+                Ok((Ok(d), w)) => (d, w),
                 // The page cannot be drawn: remember it until a change touches it.
-                Ok(Err(_)) => {
-                    self.publish.failed.insert(*page);
+                Ok((Err(_), _)) => {
+                    self.publish.failed.insert(*leaf);
                     continue;
                 }
                 // The project is busy: try again next frame.
@@ -296,16 +332,24 @@ impl App {
                     break;
                 }
             };
-            let view = PreviewView::extents(&d, w, h);
+            let view = match window {
+                // The sheet's own window, at the thumbnail's aspect, with the same room as a whole page.
+                Some((lo, hi)) => {
+                    let aspect = f64::from(w.max(1)) / f64::from(h.max(1));
+                    let height = (hi.y - lo.y).max((hi.x - lo.x) / aspect).max(1e-6) * 1.05;
+                    PreviewView { center: ecad_model::Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0), height }
+                }
+                None => PreviewView::extents(&d, w, h),
+            };
             match rasterise(&d, view, w, h, bg, 0.0) {
                 Ok(img) => {
                     let image = ecad_widgets::rgba_image([img.width as usize, img.height as usize], &img.rgba);
-                    let texture = ctx.load_texture(format!("publish.thumb.{}", page.hex()), image, egui::TextureOptions::LINEAR);
-                    self.publish.thumbs.insert(*page, Thumb { texture });
+                    let texture = ctx.load_texture(format!("publish.thumb.{}.{sheet}", page.hex()), image, egui::TextureOptions::LINEAR);
+                    self.publish.thumbs.insert(*leaf, Thumb { texture });
                     self.publish.drawn += 1;
                 }
                 Err(_) => {
-                    self.publish.failed.insert(*page);
+                    self.publish.failed.insert(*leaf);
                 }
             }
         }
@@ -365,6 +409,7 @@ impl App {
         }
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
+        let mut range_tick = false;
         let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
@@ -374,8 +419,23 @@ impl App {
                 ui.label(
                     egui::RichText::new(tr!("publish.included_pages_in_book_order_untick", included = included.to_string())).color(c32(s.text_2)),
                 );
+                // A page range ticks exactly those pages (a 50-sheet BOM at once).
+                if open {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let tick = ui.add(ecad_widgets::prim::Button::new(tr!("publish.tick_only_these")).small());
+                        tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RANGE_TICK));
+                        let e = TextEntry::new(&mut self.publish.range, RANGE).placeholder("400-449").width(140.0).show(ui);
+                        ui.label(egui::RichText::new(tr!("developer.debugger.pages")).color(c32(s.text_2)));
+                        if tick.clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                            range_tick = true;
+                        }
+                    });
+                }
             });
         });
+        if range_tick {
+            self.publish_tick_range();
+        }
         let body = Rect::from_min_max(pos2(centre.left(), chead.bottom()), centre.max);
         if !open {
             crate::shell::in_rect(ui, body.shrink(space::XL), "publish.empty", |ui| {
@@ -384,11 +444,18 @@ impl App {
             return;
         }
         let book = &self.publish.book;
-        let in_book = |p: &PageId| book.position.contains_key(p) || self.publish.excluded.contains(p);
+        let in_book = |p: &Leaf| book.position.contains_key(p) || self.publish.excluded.contains(p);
         if self.publish.preview.is_none_or(|p| !in_book(&p)) {
-            self.publish.preview = self.panel.active.filter(in_book).or(book.order.first().copied());
+            let shown = self.panel.active.map(|a| (a, if self.panel.sheets().page == Some(a) { self.panel.sheets().shown } else { 0 }));
+            self.publish.preview = shown.filter(in_book).or(book.order.first().copied());
         }
         let mut toggles = Vec::new();
+        // "All n" on a report's first tile: (report, its sheets, tick them).
+        let mut whole: Option<(PageId, usize, bool)> = None;
+        let reports: BTreeMap<PageId, usize> = book.order.iter().filter(|l| l.1 > 0).fold(BTreeMap::new(), |mut m, l| {
+            m.insert(l.0, l.1 + 1);
+            m
+        });
         let mut chosen = None;
         let mut visible = Vec::new();
         let sheet = crate::canvas::Sheet::Paper.tokens();
@@ -428,7 +495,8 @@ impl App {
                             let at = origin + vec2(col as f32 * (tile.x + gap.x), top + group_head + row as f32 * (tile.y + gap.y));
                             let r = Rect::from_min_size(at, tile);
                             let resp = ui.interact(r, egui::Id::unique(("publish.page", *id)), Sense::click());
-                            let name = format!("{PAGE}.{}", id.hex());
+                            // A report's later sheets are named by their sheet too (`publish.page.<hex>.2`).
+                            let name = if id.1 == 0 { format!("{PAGE}.{}", id.0.hex()) } else { format!("{PAGE}.{}.{}", id.0.hex(), id.1 + 1) };
                             let on = !excluded.contains(id);
                             let words = format!("{number:0>2} {title}");
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, preview == Some(*id), &words));
@@ -491,6 +559,27 @@ impl App {
                             let ink = c32(if on { s.text } else { s.text_3 });
                             let x = bar::text_at(ui, pic.left() + 2.0, label_y, &format!("{number:0>2}"), ui_type::SMALL, c32(s.text_3));
                             let end = bar::text_at(ui, x + space::S, label_y, title, ui_type::BODY, ink);
+                            // A report's first tile ticks or unticks all its pages at once.
+                            if id.1 == 0
+                                && let Some(n) = reports.get(&id.0).copied()
+                            {
+                                let all_on = (0..n).all(|k| !excluded.contains(&(id.0, k)));
+                                let words = tr!("publish.all_n_pages", n = n as u64);
+                                let link = Rect::from_min_size(pos2(r.right() - ALL_LINK.x, label_y - ALL_LINK.y / 2.0), ALL_LINK);
+                                let lr = ui.interact(link, egui::Id::unique(("publish.whole", id.0)), Sense::click());
+                                lr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_on, words.clone()));
+                                ecad_widgets::prim::author_id(&lr, &format!("{name}.all"));
+                                ui.painter().text(
+                                    pos2(link.right(), label_y),
+                                    Align2::RIGHT_CENTER,
+                                    words,
+                                    bar::font(ui, ui_type::SMALL),
+                                    c32(s.accent_text),
+                                );
+                                if lr.on_hover_text(tr!("publish.tick_or_untick_every_page_of_this_report")).clicked() {
+                                    whole = Some((id.0, n, !all_on));
+                                }
+                            }
                             if !on {
                                 ui.painter().hline(
                                     (pic.left() + 2.0)..=end,
@@ -510,6 +599,9 @@ impl App {
         for id in toggles {
             self.publish.toggle(id);
         }
+        if let Some((page, n, on)) = whole {
+            self.publish.tick_report(page, n, on);
+        }
         if let Some(p) = chosen {
             self.publish.preview = Some(p);
         }
@@ -520,6 +612,28 @@ impl App {
         }
         let ctx = ui.ctx().clone();
         self.publish_thumbs(&ctx, &visible);
+    }
+
+    /// Tick exactly the pages of the book the typed range names, read as Print Book reads a range (`400-449`, a report's
+    /// sheets by their own numbers); the others are unticked. Nothing changes for an empty range or one naming no page.
+    pub fn publish_tick_range(&mut self) {
+        let text = self.publish.range.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let Some(p) = self.project.clone() else { return };
+        let scope = ecad_engine::export::printbook::Scope::Pages(text);
+        let Ok(Ok(r)) =
+            p.read(&mut self.cad.session, |p, _| ecad_engine::export::printbook::resolve_with(p.ledger.document(), &scope, p.kept_reports()))
+        else {
+            return;
+        };
+        if r.pages.is_empty() {
+            return;
+        }
+        let keep = |l: &Leaf| r.pages.contains(&l.0) && r.prints(l.0, l.1);
+        self.publish.excluded = self.publish.book.order.iter().copied().filter(|l| !keep(l)).collect();
+        self.publish.excluded_rev += 1;
     }
 
     /// Export the ticked pages as DXF into the folder typed in Publish, through the command path
@@ -646,8 +760,8 @@ impl App {
             .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::releases::revisions::pending_rev(p.ledger.document())).ok());
         let preview = self.publish.preview;
         let preview_words = preview
-            .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
-            .map(|r| tr!("publish.page_number", number = format!("{:0>2}", r.number)));
+            .and_then(|p| self.publish.book.groups.iter().flat_map(|g| g.pages.iter()).find(|x| x.0 == p))
+            .map(|x| tr!("publish.page_number", number = format!("{:0>2}", x.1)));
         // The result line has rows of its own under the count, so a long folder never hides it.
         let status = self.publish.note.is_some() || self.dialogs.print_book.as_ref().is_some_and(|d| d.error.is_some() || d.sheets == 0);
         let foot_h = if status { 84.0 + RESULT_H } else { 84.0 };
@@ -666,6 +780,9 @@ impl App {
         let versions = ecad_engine::export::dxf::DxfVersion::ALL;
         let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
         let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
+        let can_pick = !self.typed_paths();
+        let typed = self.typed_paths();
+        let mut choose: Option<crate::shell::pick::PickFor> = None;
         let Some(d) = &mut self.dialogs.print_book else {
             self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
@@ -696,7 +813,7 @@ impl App {
                             ecad_widgets::control::Select::new(&mut version, &version_words, tr!("publish.version")).author_id(DXF_VERSION).show(ui);
                         });
                         kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                            TextEntry::new(&mut folder, tr!("devices.renumber_dialog.folder")).author_id(DXF_FOLDER).show(ui);
+                            crate::shell::pick::path_field(ui, &mut folder, DXF_FOLDER, DXF_FOLDER_SPEC, None);
                         });
                         kv(ui, "", &mut |ui| {
                             ecad_widgets::prim::read_value(ui, tr!("publish.one_file_per_sheet_named_by"));
@@ -759,13 +876,15 @@ impl App {
                             let (mut dir, mut name) =
                                 (d.path.get(..at).unwrap_or_default().to_string(), d.path.get(at..).unwrap_or_default().to_string());
                             kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
-                                TextEntry::new(&mut dir, tr!("devices.renumber_dialog.folder")).author_id(PATH).show(ui);
+                                TextEntry::new(&mut dir, tr!("devices.renumber_dialog.folder")).author_id(PATH).read_only(!typed).show(ui);
                             });
                             kv(ui, "", &mut |ui| {
-                                ui.add(ecad_widgets::prim::Button::new(tr!("publish.choose")).small().disabled(tr!("publish.choose_later")));
+                                if crate::shell::pick::choose_button(ui, can_pick) {
+                                    choose = Some(crate::shell::pick::PickFor::PdfFile);
+                                }
                             });
                             kv(ui, tr!("history.panel.name"), &mut |ui| {
-                                TextEntry::new(&mut name, tr!("history.panel.name")).author_id(FILE_NAME).show(ui);
+                                TextEntry::new(&mut name, tr!("history.panel.name")).author_id(FILE_NAME).read_only(!typed).show(ui);
                             });
                             if !dir.is_empty() && !dir.ends_with(['/', '\\']) {
                                 dir.push(std::path::MAIN_SEPARATOR);
@@ -844,6 +963,9 @@ impl App {
         self.publish.dxf_folder = folder;
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
+        }
+        if let Some(w) = choose {
+            self.choose_file(w);
         }
         if export {
             self.publish_export(dxf);

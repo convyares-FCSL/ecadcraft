@@ -1,0 +1,224 @@
+//! A terminal's wires stop at its circle: on the demo's strip -X02, each terminal offers a connection point on the
+//! top, right, bottom and left of its circle, and no drawn wire segment passes inside a circle.
+
+use ecad_app::shell::app::App;
+use ecad_model::geometry::geom::Pt;
+use ecad_model::{Document, Subject};
+use serde_json::{Value, json};
+
+/// The demo, built from the checked-in command list and opened.
+fn demo_app(tag: &str) -> (App, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("ecad-terminal-edges-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut t = App::new(None).unwrap();
+    t.close_project();
+    t.open_project(&path).unwrap();
+    (t, dir)
+}
+
+/// The demo's document.
+fn demo_doc(tag: &str) -> (Document, std::path::PathBuf) {
+    let (mut t, dir) = demo_app(tag);
+    let p = t.project().unwrap().clone();
+    let doc = p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    (doc, dir)
+}
+
+/// The shortest distance from `c` to the segment `a`–`b`.
+fn distance(c: Pt, a: Pt, b: Pt) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 { (((c.x - a.x) * dx + (c.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let (px, py) = (a.x + t * dx, a.y + t * dy);
+    ((c.x - px).powi(2) + (c.y - py).powi(2)).sqrt()
+}
+
+#[test]
+fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
+    let (doc, dir) = demo_doc("x02");
+    let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
+    let mut circles = Vec::new();
+    for (_, r) in doc.representations_of(Subject::Device(x02)) {
+        let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
+        let centre_and_radius = def.graphics.iter().find_map(|g| match g {
+            ecad_model::Primitive::Circle { center, radius } => Some((pl.apply(*center), *radius)),
+            _ => None,
+        });
+        let Some((centre, radius)) = centre_and_radius else { continue };
+        assert_eq!(def.connection_points.len(), 4, "a terminal offers a connection point on each side of its circle");
+        for p in &def.connection_points {
+            let d = ((p.at.x - 0.0).powi(2) + (p.at.y - 0.0).powi(2)).sqrt();
+            assert!((d - radius).abs() < 1e-9, "each point sits on the circle: {:?} at {d} from the centre", p.key);
+        }
+        circles.push((centre, radius, r.page));
+    }
+    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    for route in doc.routes().values() {
+        for w in route.points.windows(2) {
+            for (centre, radius, page) in &circles {
+                if route.page != *page {
+                    continue;
+                }
+                let d = distance(*centre, w[0], w[1]);
+                assert!(d >= radius - 1e-6, "a wire segment {:?}–{:?} passes inside the terminal at {centre:?} ({d} < {radius})", w[0], w[1]);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// What the demo's terminal strip plan, wire list and checks read: the same connections whatever points a terminal
+// offers. Rows by target and wire number, never by ID.
+const STRIP_PLAN: &[&str] = &[
+    "-X01 1.1 in[-Q01:1 L-01] out[]",
+    "-X01 2.1 in[-Q01:3 N-01] out[]",
+    "-X01 3.1 in[-G01:PE PE] out[]",
+    "-X02 1.1 in[] out[-K01:2 L1-01 -W01 1/-M01:U1 L1-01]",
+    "-X02 2.1 in[] out[-K01:4 L2-01 -W01 2/-M01:V1 L2-01]",
+    "-X02 3.1 in[] out[-K01:6 L3-01 -W01 3/-M01:W1 L3-01]",
+];
+const WIRE_LIST: &[&str] = &[
+    "0V-01: -G01:- -H01:X2 -H02:X2 -K01:A2",
+    "24V-01: -G01:+ -K01:21 -Q02:1",
+    "24V-02: -Q02:2 -S01:11",
+    "24V-03: -K01:13 -S01:12 -S02:13",
+    "24V-04: -H01:X1 -K01:14 -K01:A1 -S02:14",
+    "24V-05: -H02:X1 -K01:22",
+    "L-01: -Q01:1 -X01:1",
+    "L-02: -G01:L -Q01:2",
+    "L1-01: -K01:2 -M01:U1 -X02:1 | -W01 core 1",
+    "L2-01: -K01:4 -M01:V1 -X02:2 | -W01 core 2",
+    "L3-01: -K01:6 -M01:W1 -X02:3 | -W01 core 3",
+    "N-01: -Q01:3 -X01:2",
+    "N-02: -G01:N -Q01:4",
+    "PE: -G01:PE -X01:3",
+];
+const CHECKS: &[&str] = &[
+    "core-open -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+    "function-none 10 devices have no function",
+    "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
+    "lonely-continuation L1",
+    "lonely-continuation L2",
+    "lonely-continuation L3",
+    "no-part-number 7 devices have no part number",
+    "no-rating -H01 has no rating",
+    "no-rating -H02 has no rating",
+    "no-rating -K01 has no rating",
+    "no-rating -M01 has no rating",
+    "no-rating -Q01 has no rating",
+    "no-rating -Q02 has no rating",
+    "power-no-capacity -Q02 has loads but no rated current",
+    "power-no-load-data 4 loads under sources have no current, power or supply current",
+    "power-no-supply 24V has no supply typed; power on its nets gives no current",
+    "power-no-supply L has no supply typed; power on its nets gives no current",
+    "power-potential-unfed L1: 2 nets reach no supply; set Fed by",
+    "power-potential-unfed L2: 2 nets reach no supply; set Fed by",
+    "power-potential-unfed L3: 2 nets reach no supply; set Fed by",
+    "rating-no-data 8 protected wires and cables have no rating data",
+    "rating-no-device 1 rated wire or cable has no protective device upstream",
+    "rating-no-table -W01: No rating table chosen",
+    "unconnected -M01:PE",
+];
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+#[test]
+fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
+    let (mut t, dir) = demo_app("reads");
+    let mut run = |cmd: &str| t.cad.run(cmd, json!({})).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+    let plan = run("stripplan");
+    let mut rows = Vec::new();
+    for s in plan["strips"].as_array().unwrap() {
+        for r in s["rows"].as_array().unwrap() {
+            let side = |k: &str, outside: bool| {
+                let mut v: Vec<String> = r[k]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| {
+                        let parts = if outside {
+                            vec![text(&x["target"]), text(&x["wire_number"]), text(&x["cable"]), text(&x["core"])]
+                        } else {
+                            vec![text(&x["target"]), text(&x["wire_number"])]
+                        };
+                        parts.join(" ").trim().to_string()
+                    })
+                    .collect();
+                v.sort();
+                v.join("/")
+            };
+            rows.push(format!(
+                "{} {}.{} in[{}] out[{}]",
+                text(&s["tag"]),
+                text(&r["position"]),
+                r["level"],
+                side("inside", false),
+                side("outside", true)
+            ));
+        }
+    }
+    assert_eq!(rows, STRIP_PLAN, "the terminal strip plan");
+    // Each wire number with every end it reaches and its cable cores: the connections, whatever order the rows pair
+    // them in.
+    let mut by_number: std::collections::BTreeMap<String, (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>)> =
+        Default::default();
+    for r in run("wirelist")["rows"].as_array().unwrap() {
+        let e = by_number.entry(text(&r["wire_number"])).or_default();
+        e.0.extend([text(&r["from"]), text(&r["to"])]);
+        if !text(&r["cable"]).is_empty() {
+            e.1.insert(text(&r["cable"]));
+        }
+    }
+    let wires: Vec<String> = by_number
+        .into_iter()
+        .map(|(n, (ends, cables))| {
+            let ends = ends.into_iter().collect::<Vec<_>>().join(" ");
+            if cables.is_empty() { format!("{n}: {ends}") } else { format!("{n}: {ends} | {}", cables.into_iter().collect::<Vec<_>>().join(" ")) }
+        })
+        .collect();
+    assert_eq!(wires, WIRE_LIST, "the wire list");
+    let mut checks: Vec<String> =
+        run("checks")["checks"].as_array().unwrap().iter().map(|c| format!("{} {}", text(&c["kind"]), text(&c["which"]))).collect();
+    checks.sort();
+    assert_eq!(checks, CHECKS, "the checks");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
+    let (mut t, dir) = demo_app("jumper");
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
+    t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let mut circles = Vec::new();
+    for (_, r) in doc.representations_of(Subject::Device(x02)) {
+        let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
+        for g in &def.graphics {
+            if let ecad_model::Primitive::Circle { center, radius } = g {
+                circles.push((pl.apply(*center), *radius, r.page));
+            }
+        }
+    }
+    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    let page = circles[0].2;
+    let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
+    assert!(!parts.is_empty(), "the jumper bar is drawn on -X02's page");
+    for p in &parts {
+        for (centre, radius, _) in &circles {
+            let d = distance(*centre, p.a, p.b);
+            assert!(d >= radius - 1e-6, "a jumper bar segment {:?}–{:?} lies inside the circle at {centre:?} ({d} < {radius})", p.a, p.b);
+        }
+    }
+    // Edge to edge: the line touches each terminal's circle.
+    for (centre, radius, _) in &circles {
+        let touches = parts.iter().any(|p| [p.a, p.b].iter().any(|e| ((e.x - centre.x).hypot(e.y - centre.y) - radius).abs() < 1e-6));
+        assert!(touches, "the jumper bar reaches the circle at {centre:?}");
+    }
+    drop(t);
+    let _ = std::fs::remove_dir_all(dir);
+}

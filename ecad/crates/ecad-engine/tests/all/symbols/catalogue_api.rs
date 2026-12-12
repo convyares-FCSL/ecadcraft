@@ -55,7 +55,21 @@ fn families() {
     for k in ["co", "swco", "power4", "ssrin", "ssrout"] {
         assert!(matches!(s(k).family, Family::Contacts), "{k}");
     }
-    for k in ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"] {
+    for k in [
+        "rcbo2",
+        "rcd2",
+        "rcd4",
+        "fuse_terminal_block",
+        "fusebank4",
+        "fusebank6",
+        "fusebank8",
+        "fusebank10",
+        "fusebank12",
+        "isolator3",
+        "mcb3",
+        "mpcb3",
+        "overload3",
+    ] {
         assert!(matches!(s(k).family, Family::Protection), "{k}");
     }
     for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
@@ -238,7 +252,7 @@ fn anchors() {
             for i in 1..=n {
                 let a =
                     per.iter().find(|a| matches!(&a.role, TextRole::RatingOf(l) if *l == i.to_string())).unwrap_or_else(|| panic!("{key} fuse {i}"));
-                assert!(close(a.at.x, 10.0 * (i as f64 - 1.0) + 3.0) && close(a.at.y, -8.0), "{key} fuse {i} {:?}", a.at);
+                assert!(close(a.at.x, 5.0 * (i as f64 - 1.0) + 3.0) && close(a.at.y, -8.0), "{key} fuse {i} {:?}", a.at);
                 assert!(matches!((a.h, a.v), (HAlign::Left, VAlign::Middle)) && close(a.rotation, 90.0), "{key} fuse {i}");
             }
         } else {

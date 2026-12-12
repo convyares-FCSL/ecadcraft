@@ -383,7 +383,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
     let pages = printbook::resolve(b.doc, &printbook::Scope::All)?.pages;
-    let done = printbook::print(b.doc, &pages, b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
+    let done = printbook::print(b.doc, &pages, &Default::default(), b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
     st.sheets = done.sheets;
     for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
         let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };

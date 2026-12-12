@@ -117,7 +117,7 @@ connection point follows it.
 | Ctrl+1 … Ctrl+4 | Draw, Project, Library, Publish |
 | Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
 | Ctrl+/ | Open or close the command window (the Text panel) |
-| PgUp, PgDn | The previous or next page |
+| PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | ] | Fold or open the inspector |

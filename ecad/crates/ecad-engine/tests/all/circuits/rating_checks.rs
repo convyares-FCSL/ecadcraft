@@ -72,8 +72,8 @@ fn ratings(h: &mut H, p: Value) -> Value {
 }
 
 /// The trace fixture: -Q01 (mcb1) → -K01 (power3, 3–4) → L2-03 →
-/// -X01 (terminal) → -W01's core → -M01's terminal. -Q01 at (50, 100): pins 1 (50, 110), 2 (50, 90);
-/// -K01 at (50, 50): pins 3 (50, 60), 4 (50, 40); -X01 at (50, 0); -X02 at (150, 0).
+/// -X01 (terminal) → -W01's core → -M01's terminal. -Q01 at (50, 100): pins 1 (50, 110), 2 (50, 95);
+/// -K01 at (50, 50): pins 3 (50, 55), 4 (50, 45); -X01 at (50, 0); -X02 at (150, 0).
 struct Fx {
     h: H,
     q01: DeviceId,
@@ -89,8 +89,8 @@ fn fixture() -> Fx {
     let _x01 = place(&mut h, "terminal_block", [50.0, 0.0], "-X01");
     let _x02 = place(&mut h, "terminal_block", [150.0, 0.0], "-X02");
     setprop(&mut h, "device", q01.hex(), "rating", json!("4A C"));
-    let _feed = wire(&mut h, &[(50.0, 90.0), (50.0, 60.0)]);
-    let l2 = wire(&mut h, &[(50.0, 40.0), (50.0, 0.0)]);
+    let _feed = wire(&mut h, &[(50.0, 95.0), (50.0, 55.0)]);
+    let l2 = wire(&mut h, &[(50.0, 45.0), (50.0, 0.0)]);
     h.run("potential", json!({"wire": l2.hex(), "value": "L2"})).unwrap();
     let core = wire(&mut h, &[(50.0, 0.0), (150.0, 0.0)]);
     let w01: CableId = id(&h.run("cableslash", json!({"from": [100, -5], "to": [100, 5], "tag": "-W01"})).unwrap(), "cable");
@@ -309,7 +309,7 @@ fn two_devices_and_the_bound() {
     let q02 = place(&mut f.h, "mcb1", [80.0, 100.0], "-Q02");
     setprop(&mut f.h, "device", q02.hex(), "rating", json!("C10"));
     setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C6"));
-    wire(&mut f.h, &[(80.0, 90.0), (50.0, 90.0)]);
+    wire(&mut f.h, &[(80.0, 95.0), (50.0, 95.0)]);
     let r = ratings(&mut f.h, json!({"wire": f.l2.hex()}));
     assert_eq!(r["device"]["tag"], json!("-Q02"), "{r}");
     assert_eq!(checks_of(&mut f.h, "rating-two-devices").len(), 1);
@@ -462,7 +462,7 @@ fn protected_wires_with_no_rating_data_are_counted() {
     // No rating data anywhere: no rows.
     assert!(checks_of(&mut f.h, "rating-no-data").is_empty());
     // A second wire on -Q01's load side, of no rated category.
-    let other = wire(&mut f.h, &[(50.0, 90.0), (90.0, 90.0)]);
+    let other = wire(&mut f.h, &[(50.0, 95.0), (90.0, 95.0)]);
     let _ = other;
     rate_category(&mut f.h);
     let rows = texts(&checks_of(&mut f.h, "rating-no-data"));
@@ -702,7 +702,7 @@ fn fixture_json(seed: u64) -> R {
     let q01 = placed(&mut h, "mcb1", 100.0, 300.0);
     h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "4A C"})).unwrap();
     let lamp = placed(&mut h, "lamp", 100.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 295.0), (100.0, 205.0)])})).unwrap();
     let x = h.run("place", json!({"symbol": "terminal_block", "at": [100, 250], "tag": "-X01"})).unwrap();
     assert!(x["split"].is_object() || x["joined"] == true, "-X01 lands on the wire: {x}");
     let wire = conductor_at(&mut h, lamp, "X1");
@@ -752,7 +752,7 @@ fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &
     let dev = placed(h, "mcb1", x, 120.0);
     h.run("setprop", json!({"device": dev.hex(), "key": "rating", "value": dev_rating})).unwrap();
     placed(h, "lamp", x, 20.0);
-    h.run("wire", json!({"points": pts(&[(x, 110.0), (x, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(x, 115.0), (x, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [x - 5.0, 70.0], "to": [x + 5.0, 70.0], "tag": tag})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "type", "value": type_text})).unwrap();
@@ -876,7 +876,7 @@ fn the_datasheet_factor_is_capped_and_too_hot_is_an_error() {
 fn a_wire_across_two_locations_takes_the_hotter() {
     let R { mut h, cab, wire, .. } = fixture_json(5706);
     box_temp(&mut h, cab, "44");
-    // +CAB2 over the lamp end only (the lamp's X1 is at y 210).
+    // +CAB2 over the lamp end only (the lamp's X1 is at y 205).
     let cab2: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB2", "corners": [[60, 160], [140, 230]]})).unwrap(), "aid");
     box_temp(&mut h, cab2, "56");
     // A box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
@@ -1082,7 +1082,7 @@ fn volt_drop_over_the_limit_names_the_next_size() {
         .unwrap(),
     );
     placed(&mut h, "lamp", 300.0, 20.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W12"})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "length", "value": "60 m"})).unwrap();
@@ -1113,7 +1113,7 @@ fn no_current_no_volt_drop() {
     let R { mut h, .. } = fixture_json(5715);
     table(&mut h, "");
     placed(&mut h, "lamp", 300.0, 20.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W20"})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "type", "value": "4G1.5"})).unwrap();
@@ -1211,7 +1211,7 @@ fn trace_line_side_rcd_and_two_devices() {
     // Line side of -Q01: -Q00 above feeds it; a wire -Q00:2 → -Q01:1 is protected by -Q00.
     let q00 = placed(&mut h, "mcb1", 100.0, 370.0);
     h.run("setprop", json!({"device": q00.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 360.0), (100.0, 310.0)])})).unwrap(), "wire");
+    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 365.0), (100.0, 310.0)])})).unwrap(), "wire");
     h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w);
     assert_eq!(device_in(&r), Some(10.0), "line side of -Q01: its feeder, not -Q01: {r}");
@@ -1220,8 +1220,8 @@ fn trace_line_side_rcd_and_two_devices() {
     h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C6"})).unwrap();
     placed(&mut h, "rcd2", 200.0, 290.0);
     let lamp = placed(&mut h, "lamp", 200.0, 220.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 330.0), (200.0, 300.0)])})).unwrap();
-    h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 230.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 335.0), (200.0, 300.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 225.0)])})).unwrap();
     let w2 = conductor_at(&mut h, lamp, "X1");
     h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w2);
@@ -1231,7 +1231,7 @@ fn trace_line_side_rcd_and_two_devices() {
     let q04 = placed(&mut h, "mcb1", 340.0, 350.0);
     h.run("setprop", json!({"device": q03.hex(), "key": "rating", "value": "C6"})).unwrap();
     h.run("setprop", json!({"device": q04.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 340.0), (300.0, 300.0), (340.0, 300.0), (340.0, 340.0)])})).unwrap(), "wire");
+    let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 345.0), (300.0, 300.0), (340.0, 300.0), (340.0, 345.0)])})).unwrap(), "wire");
     h.run("category", json!({"wire": w3.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w3);
     assert_eq!(device_in(&r), Some(10.0), "the largest In: {r}");
@@ -1258,16 +1258,16 @@ fn a_long_chain_stops_after_64_nets() {
         }
         for j in 0..14 {
             let y = 40.0 + 25.0 * f64::from(j);
-            h.run("wire", json!({"points": pts(&[(x, y + 10.0), (x, y + 15.0)])})).unwrap();
+            h.run("wire", json!({"points": pts(&[(x, y + 5.0), (x, y + 20.0)])})).unwrap();
         }
     }
-    h.run("wire", json!({"points": pts(&[(10.0, 420.0), (10.0, 400.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(10.0, 425.0), (10.0, 395.0)])})).unwrap();
     for (i, pair) in xs.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let (y, y2) = if i % 2 == 0 { (30.0, 20.0) } else { (400.0, 410.0) };
+        let (y, y2) = if i % 2 == 0 { (35.0, 20.0) } else { (395.0, 410.0) };
         h.run("wire", json!({"points": pts(&[(a, y), (a, y2), (b, y2), (b, y)])})).unwrap();
     }
-    h.run("wire", json!({"points": pts(&[(130.0, 30.0), (130.0, -10.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(130.0, 35.0), (130.0, -15.0)])})).unwrap();
     let w = conductor_at(&mut h, lamp, "X1");
     h.run("rating", json!({"wire": w.hex(), "basis": "manual", "manual": 10})).unwrap();
     let r = wire_r(&mut h, w);
@@ -1287,11 +1287,11 @@ fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
     let q = placed(&mut h, "mcb1", 100.0, 300.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l1 = placed(&mut h, "lamp", 100.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 295.0), (100.0, 205.0)])})).unwrap();
     let q2 = placed(&mut h, "mcb1", 200.0, 300.0);
     h.run("setprop", json!({"device": q2.hex(), "key": "rating", "value": "C4"})).unwrap();
     placed(&mut h, "lamp", 200.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 295.0), (200.0, 205.0)])})).unwrap();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating data anywhere: no rows (no nagging)");
     let cat = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Synth rated", "fields": {"rated_current": 2}})).unwrap());
     let w = conductor_at(&mut h, l1, "X1");
@@ -1441,7 +1441,7 @@ fn a_device_rating_change_rechecks_only_its_subjects() {
     let q02 = placed(&mut h, "mcb1", 200.0, 300.0);
     h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l2 = placed(&mut h, "lamp", 200.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 295.0), (200.0, 205.0)])})).unwrap();
     let w2 = conductor_at(&mut h, l2, "X1");
     h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     // (evaluated, retraced, re-checked subjects) of the last update.
@@ -1561,7 +1561,7 @@ fn a_location_temperature_rechecks_only_the_wires_there() {
     let q = placed(&mut h, "mcb1", 300.0, 120.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l = placed(&mut h, "lamp", 300.0, 40.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 50.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 115.0), (300.0, 45.0)])})).unwrap();
     let w = conductor_at(&mut h, l, "X1");
     h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     // Bring the kept results up to date first: the update is lazy, so a later read would cover the
@@ -1605,8 +1605,8 @@ fn the_trace_crosses_connector_pin_pairs() {
         let v = h.run("wire", json!({"points": pts(&[(10.0, y + 5.0), (10.0, y + 10.0)])})).unwrap();
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "{v}");
     }
-    let v1 = h.run("wire", json!({"points": pts(&[(10.0, 140.0), (10.0, 75.0)])})).unwrap();
-    let v2 = h.run("wire", json!({"points": pts(&[(10.0, 35.0), (10.0, 10.0)])})).unwrap();
+    let v1 = h.run("wire", json!({"points": pts(&[(10.0, 145.0), (10.0, 75.0)])})).unwrap();
+    let v2 = h.run("wire", json!({"points": pts(&[(10.0, 35.0), (10.0, 5.0)])})).unwrap();
     for v in [v1, v2] {
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "{v}");
     }
@@ -1624,7 +1624,7 @@ fn cored(h: &mut H, x0: f64, tag: &str, type_text: &str) -> ecad_model::CableId 
         let x = x0 + 20.0 * f64::from(i);
         placed(h, "lamp", x, 200.0);
         placed(h, "lamp", x, 40.0);
-        let v = h.run("wire", json!({"points": pts(&[(x, 190.0), (x, 50.0)])})).unwrap();
+        let v = h.run("wire", json!({"points": pts(&[(x, 195.0), (x, 45.0)])})).unwrap();
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "fixture: both ends attached: {v}");
     }
     let v = h.run("cableslash", json!({"from": [x0 - 5.0, 120.0], "to": [x0 + 45.0, 120.0], "tag": tag})).unwrap();

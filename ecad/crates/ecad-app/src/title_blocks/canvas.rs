@@ -594,10 +594,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             frame.show(ui, |ui| {
                 ui.set_width(pop.width() - 2.0 * space::S);
                 ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-                ecad_widgets::control::TextEntry::new(&mut ask.path, tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo"))
-                    .author_id(LOGO_PATH)
-                    .placeholder("C:\\logos\\company.dxf")
-                    .show(ui);
+                crate::shell::pick::path_field(ui, &mut ask.path, LOGO_PATH, crate::shell::pick::DXF_FILE, None);
                 if let Some(e) = &ask.error {
                     ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }

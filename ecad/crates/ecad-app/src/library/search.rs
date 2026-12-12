@@ -422,7 +422,16 @@ mod tests {
         let (r, _, _) = rows(None, "-Q");
         assert_eq!(
             r.iter().map(|x| x.pick.clone()).collect::<Vec<_>>(),
-            [Pick::Symbol(K::Mcb1), Pick::Symbol(K::Mcb2), Pick::Symbol(K::Rcbo2), Pick::Symbol(K::Rcd2), Pick::Symbol(K::Rcd4)]
+            [
+                Pick::Symbol(K::Mcb1),
+                Pick::Symbol(K::Mcb2),
+                Pick::Symbol(K::Rcbo2),
+                Pick::Symbol(K::Rcd2),
+                Pick::Symbol(K::Rcd4),
+                Pick::Symbol(K::Isolator3),
+                Pick::Symbol(K::Mcb3),
+                Pick::Symbol(K::Mpcb3)
+            ]
         );
         let (r, _, nothing) = rows(None, "xyz");
         assert!(r.is_empty());

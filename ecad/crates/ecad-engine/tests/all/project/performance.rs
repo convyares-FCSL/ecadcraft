@@ -20,7 +20,7 @@ fn a_bom_page_lays_its_table_out_once_per_draw() {
         let doc = p.ledger.document();
         let before = o.half_groupings.load(Ordering::Relaxed);
         std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, page, Some(&o)));
-        (o.bom_sheets(), o.half_groupings.load(Ordering::Relaxed) - before)
+        (o.bom_sheets(44), o.half_groupings.load(Ordering::Relaxed) - before)
     });
     assert!(sheets >= 3, "the page needs several sheets, it has {sheets}");
     assert_eq!(groupings, 1, "the BOM rows were grouped {groupings} times for {sheets} sheets");

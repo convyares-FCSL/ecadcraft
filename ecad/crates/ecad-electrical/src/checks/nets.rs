@@ -105,13 +105,14 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
     let page = route.page;
     let v = &route.points;
     let loose: Vec<End> = End::BOTH.into_iter().zip(route.ends).filter(|(_, e)| *e == RouteEnd::Free).map(|(end, _)| end).collect();
-    // A supply's feed: one end free, the other on a connection point whose wires carry a potential. Its open end is
-    // where the supply goes on, not a mistake.
+    // A supply's feed: one end free, the other on a connection point whose wires carry a potential (a terminal's
+    // sides are one point: a wire on any side counts). Its open end is where the supply goes on, not a mistake.
     let feed = loose.len() == 1
         && route
             .ends
             .iter()
             .filter_map(|e| e.point())
+            .flat_map(|t| one_point(doc, t))
             .any(|t| doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some())));
     match loose.len() {
         2 => {
@@ -226,6 +227,18 @@ pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Chec
     if is_quiet_point(doc, t) {
         return out;
     }
+    // A terminal's sides are one point: connected when any side has a line, and the first side it has (N, E, S, W)
+    // carries the row.
+    if let Some(side) = term.key.as_ref().and_then(|k| k.edge()) {
+        let siblings: Vec<(ConnectionPointId, ecad_model::Compass)> = doc
+            .connection_points_of(term.owner)
+            .filter(|(id, x)| *id != t && x.label == term.label)
+            .filter_map(|(id, x)| x.key.as_ref().and_then(|k| k.edge()).map(|c| (id, c)))
+            .collect();
+        if siblings.iter().any(|(id, c)| *c < side || doc.has_ends(*id) || doc.routes_at(*id).next().is_some()) {
+            return out;
+        }
+    }
     let (page, at) = connection_point_place(doc, t);
     out.push(Check { kind: Kind::Unconnected, page, at, object: Object::ConnectionPoint(t), which: wires::words::point_words(doc, t), fix: None });
     out
@@ -265,4 +278,19 @@ pub(super) fn box_checks(doc: &Document, a: ecad_model::AidId, b: &ecad_model::L
             fix: Some(Fix::ShowDesignations),
         })
         .collect()
+}
+
+/// Connection point `t` and, for a terminal's side, its other sides: one point electrically.
+fn one_point(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    let Some(term) = doc.connection_points().get(&t) else { return vec![t] };
+    if !term.key.as_ref().is_some_and(|k| k.edge().is_some()) {
+        return vec![t];
+    }
+    let mut out = vec![t];
+    out.extend(
+        doc.connection_points_of(term.owner)
+            .filter(|(id, x)| *id != t && x.label == term.label && x.key.as_ref().is_some_and(|k| k.edge().is_some()))
+            .map(|(id, _)| id),
+    );
+    out
 }

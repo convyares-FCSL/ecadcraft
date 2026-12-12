@@ -114,7 +114,7 @@ fn review_2_renaming_a_continuation_patches_the_cards_io_rows() {
     let b = h.run("place", json!({"symbol": "continuation", "at": [300, 250], "name": "B"})).unwrap();
     let b: ecad_model::AidId = id(&b, "aid");
     placed(&mut h, "lamp", 300.0, 160.0);
-    h.wire_pp(&[(300.0, 250.0), (300.0, 170.0)]).unwrap();
+    h.wire_pp(&[(300.0, 250.0), (300.0, 165.0)]).unwrap();
     h.run("newpage", json!({"generated": "iolist"})).unwrap();
     assert!(!targets(&mut h).iter().any(|t| t.ends_with(":X1")), "{:?}", targets(&mut h));
     h.cfg(|p| {
@@ -179,7 +179,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
                 .iter()
                 .map(|c| ecad_electrical::plc::iolist::rows_of(d, &o.plc, c).len())
                 .collect();
-            let per = ecad_electrical::pages::generated::rows_per_sheet();
+            let per = ecad_electrical::pages::generated::rows_per_sheet(d, d.page_order()[0]);
             (o.plc.iolist_sheets(per), ecad_electrical::plc::sheets::pack(&made, 2.0, 1.0, 1.0, per as f64).len())
         });
         assert_eq!(kept, laid, "{n} channels");

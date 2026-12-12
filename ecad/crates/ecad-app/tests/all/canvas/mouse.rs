@@ -73,13 +73,13 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     assert_eq!(prompt(&h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
     let first = screen(&h, 40.0, 10.0) + egui::vec2(2.0, -2.0);
     click(&mut h, first);
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:");
     for (x, y) in [(70.0, 10.0), (70.0, 0.0)] {
         let p = screen(&h, x, y);
         click(&mut h, p);
     }
     // Within 5 px of the coil's A1: the attach ring and name show before the click.
-    let near = screen(&h, 90.0, 0.0) + egui::vec2(-4.0, 3.0);
+    let near = screen(&h, 95.0, 0.0) + egui::vec2(-4.0, 3.0);
     pointer_to(&mut h, near);
     let cursor = h.state().cad.canvas.cursor.unwrap();
     let preview = h.state().cad.session.preview(cursor);
@@ -88,7 +88,9 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
         "the capture shows before the click"
     );
     click(&mut h, near);
-    assert!(h.state().cad.session.running.is_none(), "a click on a terminal finishes the wire");
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(1);
     // The result: that example's structure (IDs aside), drawn by clicks.
     let d = doc(&mut h);
     assert_eq!(d.devices().len(), 2);
@@ -115,7 +117,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
         End::BOTH.iter().map(|e| d.connection_points()[&c.end(*e)].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect();
     assert_eq!(ends, ["1", "A1"], "both ends attached: to terminal 1 and to the coil's A1");
     let vertices = d.routes().values().find(|r| r.page == page).unwrap().points.clone();
-    let expected = [(40.0, 10.0), (70.0, 10.0), (70.0, 0.0), (90.0, 0.0)];
+    let expected = [(40.0, 10.0), (70.0, 10.0), (70.0, 0.0), (95.0, 0.0)];
     assert_eq!(vertices.len(), 4);
     // Bends are where the clicks were (to screen precision); ends are the terminals' points.
     for (i, (v, (x, y))) in vertices.iter().zip(expected).enumerate() {
@@ -155,16 +157,16 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
 fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     let mut h = harness();
     component_and_coil(&mut h);
-    assert!(h.state_mut().submit_command(r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#).is_none());
+    assert!(h.state_mut().submit_command(r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#).is_none());
     // Nothing selected, nothing running: hovering shows the tooltip after the delay (0 here).
     let (head0, sel0) = (head(&mut h), h.state().cad.session.selection());
-    // The middle of the coil body's top edge (the body spans 97..103 by -6..6), well away from
-    // A1 (90,0) and A2 (110,0). A connection point within APERTURE pixels wins over the symbol
+    // The middle of the coil body's top edge (the body spans 98.75..101.25 by -2.5..2.5), well away from
+    // A1 (95,0) and A2 (105,0). A connection point within APERTURE pixels wins over the symbol
     // around it, and the canvas's pixel scale depends on the panels' text widths, so a point a
     // few drawing units from A2 named A2 on Linux CI (10.2 px away on Windows, against 10 px).
-    let coil_edge = screen(&h, 100.0, 6.0);
+    let coil_edge = screen(&h, 100.0, 2.5);
     let aperture = h.state().cad.session.settings.aperture as f32;
-    for (x, y) in [(90.0, 0.0), (110.0, 0.0)] {
+    for (x, y) in [(95.0, 0.0), (105.0, 0.0)] {
         let px = (coil_edge - screen(&h, x, y)).length();
         assert!(px > 2.0 * aperture, "the hover point is {px} px from the connection point at {x},{y}");
     }
@@ -275,7 +277,7 @@ fn r6(v: f64) -> f64 {
 }
 
 /// A primitive with its coordinates rounded to 1e-6 (the captured end of a wire is the terminal's
-/// computed position, which may differ from the typed 90,0 by rounding).
+/// computed position, which may differ from the typed 95,0 by rounding).
 fn prim(p: &Primitive) -> String {
     match p {
         Primitive::Line { a, b } => format!("line {},{} {},{}", r6(a.x), r6(a.y), r6(b.x), r6(b.y)),
@@ -367,9 +369,11 @@ fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
         let p = screen(h, x, y);
         click(h, p);
     }
-    let last = screen(h, 90.0, 0.0) + egui::vec2(-3.0, -3.0);
+    let last = screen(h, 95.0, 0.0) + egui::vec2(-3.0, -3.0);
     click(h, last);
-    assert!(h.state().cad.session.running.is_none(), "a click on a terminal finishes the wire");
+    assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(1);
 }
 
 /// With connection points placed by clicks, the result has the structure of the same example built by JSON lines
@@ -416,7 +420,7 @@ fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
     ok(&mut j, &format!("addconnectionpoint {}", json!({"handle": left, "at": [0, 10], "label": "2"})));
     // Place Symbol by clicks places the starter coil, a device.
     ok(&mut j, r#"place {"symbol":"coil","at":[100,0],"rotation":90}"#);
-    ok(&mut j, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+    ok(&mut j, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
     let mut by_clicks = doc(&mut h);
     // Clicked bends land within a pixel of 70,10 and 70,0; put them on the grid to compare.
     by_clicks.edit_parts(|parts| {
@@ -456,7 +460,7 @@ fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
     pointer_to(&mut h, rest);
     type_enter(&mut h, "60,-20");
     let px = h.state().cad.session.pixel_size();
-    let near = format!("{},0", 90.0 + 3.0 * px);
+    let near = format!("{},0", 95.0 + 3.0 * px);
     type_enter(&mut h, &near);
     let ended_by_capture = h.state().cad.session.running.is_none();
     if !ended_by_capture {
@@ -492,7 +496,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
     let after = (head(&mut h), doc(&mut h));
     assert!(after == before, "Ctrl+Z during Wire changed the project (it undid a committed object)");
     assert_eq!(still.as_deref(), Some("wire"), "Ctrl+Z ended the Wire command");
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:", "one point is left");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "one point is left");
     h.key_press(Key::Escape);
     h.run_steps(2);
     // Space as Enter ends Add Connection Point at its point prompt.
@@ -552,20 +556,20 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
         .unwrap();
     ok(&mut h, &format!("addconnectionpoint {}", json!({"handle": left, "at": [0, 10], "label": "2"})));
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
-    ok(&mut h, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+    ok(&mut h, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
     h.state_mut().save_as(&dir.join("hover.ecad").display().to_string()).unwrap();
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);
     let before = (head(&mut h), h.state().cad.session.selection(), unsaved(&mut h));
     assert!(!before.2.0, "saved");
-    // Each terminal ring in turn: free drawn (2 at 0,10), free symbol (A2 at 110,0), connected
-    // drawn (1 at 40,10, where the wire ends), connected symbol (A1 at 90,0).
+    // Each terminal ring in turn: free drawn (2 at 0,10), free symbol (A2 at 105,0), connected
+    // drawn (1 at 40,10, where the wire ends), connected symbol (A1 at 95,0).
     let mut seen = Vec::new();
     for (x, y, want) in [
         (0.0, 10.0, "Connection point 2"),
-        (110.0, 0.0, "Connection point A2"),
+        (105.0, 0.0, "Connection point A2"),
         (40.0, 10.0, "Connection point 1"),
-        (90.0, 0.0, "Connection point A1"),
+        (95.0, 0.0, "Connection point A1"),
     ] {
         let p = screen(&h, x, y);
         pointer_to(&mut h, p);
@@ -574,7 +578,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
         seen.push((want, first));
     }
     // Over the coil, then the wire, then away.
-    for (x, y) in [(110.0, 3.0), (55.0, 10.0), (60.0, 40.0)] {
+    for (x, y) in [(100.0, 2.5), (55.0, 10.0), (60.0, 40.0)] {
         let p = screen(&h, x, y);
         pointer_to(&mut h, p);
         h.run_steps(3);
@@ -582,7 +586,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
     let after = (head(&mut h), h.state().cad.session.selection(), unsaved(&mut h));
     assert_eq!(after, before, "hovering wrote something");
     // A command starting hides the tooltip.
-    let p = screen(&h, 110.0, 3.0);
+    let p = screen(&h, 100.0, 2.5);
     pointer_to(&mut h, p);
     h.run_steps(3);
     assert!(h.state().hover_lines().is_some(), "tooltip over the coil");
@@ -640,14 +644,14 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
         .collect();
     ok(&mut h, &format!("convertcomponent {}", json!({ "handles": lines })));
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
-    ok(&mut h, r#"wire {"points":[[90,0],[90,-20]]}"#);
+    ok(&mut h, r#"wire {"points":[[95,0],[95,-20]]}"#);
     // The token colours and sizes (paper sheet).
     let cyan = egui::Color32::from_rgb(0x0a, 0x8f, 0x94);
     let green = egui::Color32::from_rgb(0x17, 0xa0, 0x5b);
     for (what, zoom) in [
         ("extents", json!({"mode": "extents"})),
         ("x0.01", json!({"mode": "scale", "factor": 0.01})),
-        ("x100 at A1", json!({"mode": "window", "p1": [89.9, -0.1], "p2": [90.1, 0.1]})),
+        ("x100 at A1", json!({"mode": "window", "p1": [94.9, -0.1], "p2": [95.1, 0.1]})),
     ] {
         if what == "x0.01" {
             h.state_mut().cad.run("zoom", json!({"mode": "extents"})).unwrap();
@@ -656,13 +660,13 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
         let r = h.state_mut().cad.run("zoom", zoom.clone());
         assert!(r.is_ok(), "zoom {what}: {r:?}");
         h.run_steps(3);
-        let a1 = screen(&h, 90.0, 0.0);
+        let a1 = screen(&h, 95.0, 0.0);
         let shapes = overlay_shapes(&h);
         let at_a1: Vec<_> = shapes.iter().filter(|s| (s.0 - a1).length() < 0.5).collect();
         assert!(at_a1.iter().any(|s| s.2 == cyan && (s.1 - 8.0).abs() < 0.01 && !s.3), "{what}: 8 px cyan ring at A1: {at_a1:?}");
         assert!(at_a1.iter().any(|s| s.2 == green && (s.1 - 5.0).abs() < 0.01 && s.3), "{what}: 5 px green dot at A1: {at_a1:?}");
         if what != "x100 at A1" {
-            let loose = screen(&h, 90.0, -20.0);
+            let loose = screen(&h, 95.0, -20.0);
             let sq: Vec<_> = shapes.iter().filter(|s| (s.0 - loose).length() < 0.5).collect();
             assert!(sq.iter().any(|s| (s.1 - 7.0).abs() < 0.01 && s.2 != egui::Color32::from_rgb(255, 0, 0)), "{what}: 7 px neutral square: {sq:?}");
         }
@@ -830,10 +834,10 @@ fn drawing_by_mouse_screenshots() {
     // Rings at the four terminals, green dots at the attached ends, neutral squares on the loose wire.
     let cyan = egui::Color32::from_rgb(0, 255, 255);
     let green = egui::Color32::from_rgb(0, 255, 0);
-    for (x, y) in [(40.0, 10.0), (0.0, 10.0), (90.0, 0.0), (110.0, 0.0)] {
+    for (x, y) in [(40.0, 10.0), (0.0, 10.0), (95.0, 0.0), (105.0, 0.0)] {
         assert!(painted_near(&img, screen(&h, x, y), 5.0, cyan), "ring at {x},{y}");
     }
-    for (x, y) in [(40.0, 10.0), (90.0, 0.0)] {
+    for (x, y) in [(40.0, 10.0), (95.0, 0.0)] {
         assert!(painted_near(&img, screen(&h, x, y), 2.0, green), "dot at {x},{y}");
     }
     for (x, y) in [(0.0, 30.0), (20.0, 30.0)] {
@@ -843,11 +847,11 @@ fn drawing_by_mouse_screenshots() {
     button(&mut h, "Wire");
     let s = screen(&h, 40.0, 10.0);
     click(&mut h, s);
-    let near = screen(&h, 90.0, 0.0) + egui::vec2(4.0, -3.0);
+    let near = screen(&h, 95.0, 0.0) + egui::vec2(4.0, -3.0);
     pointer_to(&mut h, near);
     h.run_steps(3);
     let img = shot(&h, &deltas, &dir.join("008-wire-snap.png")).unwrap();
-    let ring = screen(&h, 90.0, 0.0) + egui::vec2(8.0, 0.0);
+    let ring = screen(&h, 95.0, 0.0) + egui::vec2(8.0, 0.0);
     assert!(painted_near(&img, ring, 2.0, green), "attach ring around A1");
     h.key_press(Key::Escape);
     h.run_steps(2);
@@ -923,8 +927,8 @@ fn marks_are_not_painted_over_a_paper_space_layout_at_model_positions() {
         let _ = shot(&h, &deltas, &dir.join("008-layout1-marks.png"));
     }
     let xf = h.state().cad.canvas.xf.unwrap();
-    let ring_at_model_pos = overlay_shapes(&h).iter().any(|s| s.2 == cyan && (s.0 - xf.to_screen(Vec2::new(90.0, 0.0))).length() < 0.5);
-    assert!(!ring_at_model_pos, "a terminal ring is painted at the model position 90,0 on the paper sheet");
+    let ring_at_model_pos = overlay_shapes(&h).iter().any(|s| s.2 == cyan && (s.0 - xf.to_screen(Vec2::new(95.0, 0.0))).length() < 0.5);
+    assert!(!ring_at_model_pos, "a terminal ring is painted at the model position 95,0 on the paper sheet");
 }
 
 /// A click with `modifiers` held at `at`: press and release in frames of their own, as a hand

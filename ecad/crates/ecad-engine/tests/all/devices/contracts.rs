@@ -133,6 +133,10 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         // A channel's labels are pins (1…), not its definition's names.
         if ecad_electrical::plc::channels::cell_type(s).is_some() {
             assert_eq!(labels(&r), ["1"], "{key}: its first pin");
+        } else if s.definition().is_ok_and(|d| d.connection_points.iter().all(|p| p.key.edge().is_some())) {
+            // A terminal offers a point on each side of its circle (north, east, south, west), each with its one name.
+            let names: Vec<String> = s.labels().into_iter().flat_map(|l| std::iter::repeat_n(l, 4)).collect();
+            assert_eq!(labels(&r), names, "{key}: the definition's terminal names");
         } else {
             assert_eq!(labels(&r), s.labels(), "{key}: the definition's terminal names");
         }
@@ -267,7 +271,7 @@ fn a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     assert_eq!(tags, ["-K01", "-K1A"]);
     let q = f.h.run("symbols", json!({"query": "-Q"})).unwrap();
     let keys: Vec<&str> = q["symbols"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4"]);
+    assert_eq!(keys, ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
 }
 
 #[test]
@@ -286,7 +290,7 @@ fn merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
     let k2v = place(&mut f.h, "no", [100.0, 0.0]);
     let k2: DeviceId = id(&k2v, "device");
     assert_eq!(labels(&k2v), ["13", "14"]);
-    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[100, 10], [140, 10]]})).unwrap(), "route");
+    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[100, 5], [140, 5]]})).unwrap(), "route");
     assert!(f.h.doc().routes()[&w].ends[0].point().is_some());
     let r = f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "-K01", "merge": true})).unwrap();
     assert_eq!(r["merged"], json!(true));
@@ -591,14 +595,14 @@ fn delete_device_asks_first() {
 #[test]
 fn moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_next_tag() {
     let mut f = k1();
-    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[0, 10], [0, 40]]})).unwrap(), "route");
+    let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[0, 5], [0, 40]]})).unwrap(), "route");
     let t13: ConnectionPointId = id(&f.no["connection_points"][0], "connection_point");
     assert_eq!(f.h.doc().routes()[&w].ends[0], ecad_model::RouteEnd::Point(t13));
     let item: ItemId = id(&f.no, "item");
     let h = f.h.handle_of(f.p2, item);
     f.h.run("move", json!({"handles": [h.hex()], "delta": [5, 0]})).unwrap();
     let a = f.h.doc().routes()[&w].points[0];
-    assert!(a.near(ecad_model::Pt::new(5.0, 10.0), 1e-9), "the wire end followed its connection_point: {a:?}");
+    assert!(a.near(ecad_model::Pt::new(5.0, 5.0), 1e-9), "the wire end followed its connection_point: {a:?}");
     f.h.activate(f.p1);
     let coil = f.h.symbol_item(f.k1);
     let ch = f.h.handle_of(f.p1, coil);

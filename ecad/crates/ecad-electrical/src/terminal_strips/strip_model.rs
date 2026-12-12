@@ -156,9 +156,9 @@ pub struct StripData {
     pos_of_row: Vec<usize>,
     /// The type word of each `mixed` terminal's own symbol.
     mixed_types: BTreeMap<ConnectionPointId, &'static str>,
-    /// Sheets of its terminal plan section and rows of its BOM:
-    /// kept with the strip, so sheet counts never walk the rows.
-    pub sheets: usize,
+    /// Lines of its terminal plan section (its heading first) and rows of its BOM: kept with the strip, so
+    /// sheet counts never walk the rows ([`StripData::sheets`]).
+    pub lines: usize,
     pub bom_rows: usize,
     /// The accessories placed and the jumper bars.
     pub acc: crate::terminal_strips::accessories::StripAcc,
@@ -170,6 +170,12 @@ pub struct StripData {
 }
 
 impl StripData {
+    /// Sheets of its terminal plan section at `per` lines a sheet: its heading is repeated on each sheet.
+    #[must_use]
+    pub fn sheets(&self, per: usize) -> usize {
+        self.lines.saturating_sub(1).div_ceil(per.saturating_sub(1).max(1)).max(1)
+    }
+
     /// `12 positions: 10 drawn, 2 spare`, or `4 drawn` with no offer.
     pub fn counts_text(&self) -> String {
         match self.offer {
@@ -315,9 +321,7 @@ pub struct Strips {
     pub fuse_devices: BTreeSet<DeviceId>,
     /// How many strips the last update recomputed (tests, bench).
     pub last_work: usize,
-    /// Kept totals: every strip's plan sheets, and BOM rows per
-    /// location.
-    pub sheets_total: usize,
+    /// Kept totals: BOM rows per location.
     pub bom_rows: BTreeMap<Option<String>, usize>,
     /// Kept Checks rows of the strips (for the badge): `terminal-block-twice` errors and
     /// `too-many-terminal-blocks` warnings.
@@ -480,7 +484,6 @@ impl Strips {
 
     fn remove(&mut self, c: DeviceId) {
         let Some(old) = self.strips.remove(&c) else { return };
-        self.sheets_total = self.sheets_total.saturating_sub(old.sheets);
         let (er, wa) = old.check_rows();
         self.check_errors = self.check_errors.saturating_sub(er);
         self.check_warnings = self.check_warnings.saturating_sub(wa);
@@ -514,7 +517,6 @@ impl Strips {
         add_to(&mut self.by_cable, &d.cables, c);
         add_to(&mut self.inherits, &d.acc.inherits, c);
         self.acc_no_part += d.acc.no_part;
-        self.sheets_total += d.sheets;
         let (er, wa) = d.check_rows();
         self.check_errors += er;
         self.check_warnings += wa;
@@ -542,7 +544,6 @@ impl Strips {
             && self.inherits == other.inherits
             && self.acc_no_part == other.acc_no_part
             && self.fuse_devices == other.fuse_devices
-            && self.sheets_total == other.sheets_total
             && self.check_errors == other.check_errors
             && self.check_warnings == other.check_warnings
             && self.bom_rows == other.bom_rows
@@ -555,6 +556,12 @@ impl Strips {
             Some(c) => self.changed_at.get(&c).copied().unwrap_or(0),
             None => self.revision,
         }
+    }
+
+    /// Sheets of every strip's terminal plan section at `per` lines a sheet (O(strips), never the rows).
+    #[must_use]
+    pub fn sheets(&self, per: usize) -> usize {
+        self.strips.values().map(|s| s.sheets(per)).sum::<usize>().max(1)
     }
 
     pub fn get(&self, c: DeviceId) -> Option<&StripData> {
@@ -639,7 +646,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         no_rating: 0,
         pos_of_row: Vec::new(),
         mixed_types: BTreeMap::new(),
-        sheets: 1,
+        lines: 1,
         bom_rows: 0,
         acc: crate::terminal_strips::accessories::StripAcc::default(),
         wires: BTreeSet::new(),
@@ -653,6 +660,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mine: BTreeSet<ConnectionPointId> = doc.connection_points_of(c).map(|(t, _)| t).collect();
     let mut grids: BTreeMap<PageId, ecad_model::document::sheet::Grid> = BTreeMap::new();
     let mut rows: Vec<BlockRow> = Vec::new();
+    // A row's other sides (a terminal with a point on each side of its circle), by its row point.
+    let mut row_sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
     // Bridges, for groups: union of terminals joined by a bridge.
     let mut parent: BTreeMap<ConnectionPointId, ConnectionPointId> = mine.iter().map(|t| (*t, *t)).collect();
     fn find(p: &mut BTreeMap<ConnectionPointId, ConnectionPointId>, t: ConnectionPointId) -> ConnectionPointId {
@@ -776,8 +785,10 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 rows.push(r);
                 continue;
             }
-            // Split into drawings: in/out pairs for a two-point level, one terminal otherwise.
+            // Split into drawings: in/out pairs for a two-point level, one terminal otherwise. A terminal with a point on
+            // each side of its circle is one drawing: its points shown by one symbol share a row (`sides`).
             let mut drawings: Vec<(ConnectionPointId, Option<ConnectionPointId>)> = Vec::new();
+            let mut sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
             if ty.breaks {
                 let ins: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 != Some('o')).collect();
                 let outs: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 == Some('o')).collect();
@@ -788,7 +799,16 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     drawings.push((*t, None));
                 }
             } else {
-                drawings.extend(terms.iter().map(|t| (*t, None)));
+                let groups = tt::side_groups(doc, &terms);
+                if groups.is_empty() {
+                    drawings.extend(terms.iter().map(|t| (*t, None)));
+                }
+                for g in groups {
+                    if let Some((first, rest)) = g.split_first() {
+                        drawings.push((*first, None));
+                        sides.insert(*first, rest.to_vec());
+                    }
+                }
             }
             for (k, (t, out)) in drawings.into_iter().enumerate() {
                 let (rid, pe, at) = match shown_at.get(&t).or_else(|| out.and_then(|x| shown_at.get(&x))) {
@@ -823,6 +843,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     }
                 } else {
                     cells(t, None, page, &mut row, &mut d);
+                    for x in sides.get(&t).into_iter().flatten() {
+                        cells(*x, None, page, &mut row, &mut d);
+                    }
+                    if let Some(v) = sides.get(&t) {
+                        row_sides.insert(t, v.clone());
+                    }
                 }
                 if k > 0 || !seen_levels.insert(n) {
                     d.twice.push((row.shown.clone(), t));
@@ -835,14 +861,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut groups: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
     for r in &mut rows {
         let Some(t) = r.connection_point else { continue };
-        let t = if bridged.contains(&t) {
-            t
-        } else {
-            match r.out.filter(|x| bridged.contains(x)) {
-                Some(x) => x,
-                None => continue,
-            }
-        };
+        let sides = row_sides.get(&t).map(Vec::as_slice).unwrap_or_default();
+        let Some(t) = std::iter::once(t).chain(sides.iter().copied()).chain(r.out).find(|x| bridged.contains(x)) else { continue };
         let root = find(&mut parent, t);
         let n = groups.len() + 1;
         r.bridge_group = Some(*groups.entry(root).or_insert(n));
@@ -1013,7 +1033,7 @@ fn type_parts(
 impl StripData {
     /// Its kept sheet and BOM row counts, from its rows and accessories.
     fn finish(&mut self) {
-        self.sheets = (plan_lines(self) - 1).div_ceil(crate::pages::generated::rows_per_sheet() - 1).max(1);
+        self.lines = plan_lines(self);
         self.bom_rows = self.types.iter().filter(|t| t.qty() > 0).count() + self.acc.bom.len();
     }
 

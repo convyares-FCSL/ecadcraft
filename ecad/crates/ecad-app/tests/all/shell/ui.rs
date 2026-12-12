@@ -215,6 +215,21 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     assert_eq!(h.state().search.query, "VDTWC");
 }
 
+/// W always starts Wire: with Bridge the Wire group's last-used tool, and pressed again while Wire runs (it stays
+/// Wire, never steps to Bridge).
+#[test]
+fn the_wire_key_always_starts_wire() {
+    let mut h = shell_harness();
+    over_page(&mut h);
+    let gi = tool_strip::GROUPS.iter().position(|g| g.letter() == Some('W')).unwrap();
+    let bridge = tool_strip::GROUPS[gi].tools().iter().position(|a| a.command == "bridge").unwrap();
+    h.state_mut().shell.tools.last[gi] = bridge;
+    keys(&mut h, Modifiers::NONE, Key::W);
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("wire"), "W: Wire");
+    keys(&mut h, Modifiers::NONE, Key::W);
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("wire"), "W again: still Wire");
+}
+
 #[test]
 fn nothing_from_the_old_panels_is_lost() {
     // Every ECAD Tool Sets button's command is reachable from an action (`wheel_ui`); the developer

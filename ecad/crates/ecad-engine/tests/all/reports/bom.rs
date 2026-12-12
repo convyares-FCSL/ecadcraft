@@ -76,7 +76,7 @@ fn same_as_built(h: &mut H) {
         }
     }
     assert_eq!(kept.bom_count(Group::Location), built.bom_count(Group::Location));
-    assert_eq!(kept.bom_sheets(), built.bom_sheets());
+    assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
     assert_eq!(kept.check_counts(), built.check_counts());
     let mut a = kept.checks();
     let mut b = built.checks();

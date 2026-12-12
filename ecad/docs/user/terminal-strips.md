@@ -21,9 +21,15 @@ The **Terminal** group in the tool strip holds the tools:
 Place Terminals asks, in order: the strip (Enter for the last strip, or a new one), the **Type**, the
 **Level** and the **Position** (Enter for the next free one); then click on a wire or draw a line across
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
-number. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the
-page's, or a location box's there), as a placed device does; a value it already has is kept.
+number.
+
+A feed-through or PE terminal block has a connection point on each side of its circle: top, right, bottom and
+left. A wire stops at the circle on the side it comes from, never inside it, whether it is drawn by clicking,
+typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
+number pass through as before, and the terminal plan shows the block as one row. For anything that tells a block's
+two sides apart, the top and left are its first side and the bottom and right its second. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
+click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
+there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the
@@ -86,7 +92,8 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 ## Jumper bars
 
 A jumper bar joins positions of one strip into one net. It is a part owned by the strip, not a wire,
-and is drawn as a dashed line through its terminal blocks on every page.
+and is drawn as a dashed line between its terminal blocks on every page, from circle to circle, edge to edge:
+like a wire, it never crosses a terminal's circle.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
@@ -112,7 +119,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
   shows its break mark and rating. Jumper bars run in lanes with a dot on each level they join; accessories
   are columns of their own; markers are small boxes on top. Each cable has a bar under its cores and a
   box with its tag, type and maker. Long strips run onto further sheets, never splitting a position;
-  each sheet is titled `Terminal strips: -X01 <description> (2/3)`.
+  each sheet is a page of the book with its own number, titled `Terminal strips: -X01 <description>`.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
@@ -156,3 +163,5 @@ with accessories, the default). Each edit is one transaction.
 - Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
 - **Swap top and bottom** and **Reorder the strip…** are greyed in the Terminal group: not available yet.
 - A fuse position cannot be turned back into a device.
+- Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
+  and PE blocks have a point on each side.

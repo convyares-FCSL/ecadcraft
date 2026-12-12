@@ -44,7 +44,9 @@ actuator, breaker or PLC card body.
 
 ## Tags
 
-Tags are written with two digits by default (`-K01`, `-Q03`); `-K1` and `-K01` are the same tag.
+Tags are written with two digits by default (`-K01`, `-Q03`); `-K1` and `-K01` are the same tag. A short tag typed
+in Properties is written with the project's digits and says so under the field (`Tag -Q7 is written -Q07: tags here
+have 2 digits`). A tag has no spaces: `-CONVEYOR MOTOR` is refused; put the words in the description.
 Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the law. Devices and
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
 
@@ -147,8 +149,8 @@ Enter or **Run**.
    point `1` at 40,10 on the right-hand edge. Or type `addconnectionpoint` alone, then `40,10`,
    Enter, and Enter again to finish; clicking on an edge works too, and `N` names the next point.
 4. **Place a coil.** `place {"at":[100,0],"rotation":90}` places the coil turned 90°; its
-   connection points land at 90,0 and 110,0.
-5. **Wire them.** `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`. Both ends land on connection
+   connection points land at 95,0 and 105,0.
+5. **Wire them.** `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`. Both ends land on connection
    points, so the line is a wire.
 6. **Move it.** Move the rectangle with its connection point 5 mm down (select it, then `move` and
    two points, or the wheel's **Move**). The wire's end follows to 40,5 and stays attached.

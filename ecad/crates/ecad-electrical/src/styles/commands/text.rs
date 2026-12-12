@@ -362,7 +362,7 @@ pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> 
         .take(MAX_TEXT_ROWS)
         .map(|t| {
             let d = &t.text;
-            let kind = crate::devices::texts::kind_of(d.of);
+            let kind = d.kind;
             let style = look.text_style(doc, kind);
             let w = look.width(doc, kind, TextStyle { height: d.height, ..style }, &d.value);
             let (lo, hi) = text_box(w, d.height, d.at, d.halign, d.valign);

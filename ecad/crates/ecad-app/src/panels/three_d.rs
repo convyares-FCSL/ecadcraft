@@ -25,6 +25,9 @@ use crate::shell::{Tab, Workspace};
 /// The stable ids (author ids) of the card's two files: where Export for 3D writes, and the drawing Place drawing reads.
 pub const EXPORT_PATH: &str = "ecad.panels.3d.export_path";
 pub const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
+/// What the two files are.
+const EXPORT_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::save(crate::shell::pick::DRAWINGS, Some(("JSON", &["json"])));
+const DRAWING_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::DXF_FILE;
 const CARD: &str = "ecad.panels.3d.card";
 const CARD_W: f32 = 640.0;
 const CARD_H: f32 = 360.0;
@@ -278,17 +281,11 @@ impl App {
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.1_export_for_3d_writes_this"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
-                ecad_widgets::control::TextEntry::new(&mut state.export_path, ecad_text_macros::tr!("panels.three_d.export_path"))
-                    .author_id(EXPORT_PATH)
-                    .width(w - 2.0 * space::L)
-                    .show(ui);
+                crate::shell::pick::path_field(ui, &mut state.export_path, EXPORT_PATH, EXPORT_SPEC, Some(w - 2.0 * space::L));
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.2_place_drawing_reads_the_dxf"), ui_type::BODY_EMPHASIS, s.text);
                 ui.add_space(space::XS);
-                ecad_widgets::control::TextEntry::new(&mut state.drawing_path, ecad_text_macros::tr!("panels.three_d.drawing_path"))
-                    .author_id(DRAWING_PATH)
-                    .width(w - 2.0 * space::L)
-                    .show(ui);
+                crate::shell::pick::path_field(ui, &mut state.drawing_path, DRAWING_PATH, DRAWING_SPEC, Some(w - 2.0 * space::L));
                 ui.add_space(space::M);
                 text(ui, ecad_text_macros::tr!("panels.three_d.both_are_in_the_ribbon_in"), ui_type::SMALL, s.text_3);
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {

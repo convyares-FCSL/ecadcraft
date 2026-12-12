@@ -4,21 +4,21 @@ use ecad_model::{Document, ObjectRef, Op};
 use {ecad_model::look::TextKind, ecad_model::look::TextStyle, ecad_model::objects::styles::text::Weight};
 
 const KINDS: &[(TextKind, f64, Weight)] = &[
-    (TextKind::Tag, 2.5, Weight::Bold),
+    (TextKind::Tag, 2.0, Weight::Bold),
     (TextKind::PointLabel, 1.5, Weight::Regular),
-    (TextKind::Description, 1.6, Weight::Regular),
-    (TextKind::PartNumber, 1.6, Weight::Regular),
-    (TextKind::ContinuationName, 2.0, Weight::Regular),
-    (TextKind::Reference, 2.5, Weight::Regular),
-    (TextKind::WireLabel, 2.5, Weight::Regular),
-    (TextKind::CableText, 1.6, Weight::Regular),
-    (TextKind::LocationLabel, 1.6, Weight::Regular),
+    (TextKind::Description, 2.0, Weight::Regular),
+    (TextKind::PartNumber, 1.5, Weight::Regular),
+    (TextKind::ContinuationName, 1.5, Weight::Regular),
+    (TextKind::Reference, 1.5, Weight::Regular),
+    (TextKind::WireLabel, 1.5, Weight::Regular),
+    (TextKind::CableText, 1.5, Weight::Regular),
+    (TextKind::LocationLabel, 1.5, Weight::Regular),
     (TextKind::TitleValue, 2.5, Weight::Regular),
-    (TextKind::TitleCaption, 1.8, Weight::Regular),
-    (TextKind::TitleMain, 3.5, Weight::Bold),
-    (TextKind::Grid, 3.0, Weight::Regular),
-    (TextKind::Table, 2.5, Weight::Regular),
-    (TextKind::TableHeader, 2.5, Weight::Bold),
+    (TextKind::TitleCaption, 1.5, Weight::Regular),
+    (TextKind::TitleMain, 2.5, Weight::Bold),
+    (TextKind::Grid, 2.5, Weight::Regular),
+    (TextKind::Table, 2.0, Weight::Regular),
+    (TextKind::TableHeader, 2.0, Weight::Bold),
 ];
 
 /// A project with these values. A kind's `text.<kind>.<field>` (height, weight, font)
@@ -75,13 +75,13 @@ fn getter_ignores_hostile_stored_values() {
     for bad in ["NaN", "abc", "0.1", "11", "1e308", "-1", "inf", "", " 3 x"] {
         let d = doc_with(&[("text.tag.height", bad), ("text.tag.weight", "heavy")]);
         let s = ecad_drawing_style::text::text_style(&d, TextKind::Tag);
-        assert_eq!(s.height, 2.5, "{bad:?}");
+        assert_eq!(s.height, 2.0, "{bad:?}");
         assert!(s.height.is_finite());
         assert_eq!((s.weight, s.style_name), (Weight::Bold, "ECAD-BOLD"), "{bad:?}");
     }
     let huge = "9".repeat(10_000);
     let d = doc_with(&[("text.tag.height", &huge)]);
-    assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 2.5);
+    assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 2.0);
     let d = doc_with(&[("text.tag.height", "0.5"), ("text.point_label.height", "10"), ("text.tag.weight", "regular")]);
     assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 0.5);
     assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::PointLabel).height, 10.0);

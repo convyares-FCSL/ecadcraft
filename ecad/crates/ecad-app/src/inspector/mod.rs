@@ -726,6 +726,8 @@ pub struct Inspector {
     pub page_words: Option<(String, String)>,
     /// The folded sections' ids (`!id` for one that starts folded and was opened).
     pub folded: BTreeSet<String>,
+    /// A click on the device's status pill: scroll to its check cards, at the end of the panel, next frame.
+    pub scroll_to_checks: bool,
     /// The Checks tab shows the whole project (else this page).
     pub checks_project: bool,
 }

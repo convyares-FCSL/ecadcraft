@@ -205,8 +205,15 @@ impl ReleaseDialog {
                         }
                     }
                 }
-                let label = tr!("devices.renumber_dialog.folder");
-                g.row(label, |ui| TextEntry::new(&mut self.folder, label).author_id("ecad.release.folder").show(ui));
+                g.row(tr!("devices.renumber_dialog.folder"), |ui| {
+                    crate::shell::pick::path_field(
+                        ui,
+                        &mut self.folder,
+                        "ecad.release.folder",
+                        crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS),
+                        None,
+                    )
+                });
                 let writes: Vec<String> =
                     v.writes.iter().filter(|(s, _)| s != "manifest").map(|(s, f)| if s == "book" { f.clone() } else { s.clone() }).collect();
                 let w = g.row(tr!("history.release_dialog.writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true));

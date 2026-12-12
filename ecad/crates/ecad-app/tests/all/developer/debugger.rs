@@ -161,7 +161,7 @@ is not counted as a change until the project has a file."
     // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points): the wire's
     //    trail shows the route drawn and the wire made, before (none) and after (its two connection
     //    points).
-    ok(&mut t, r#"wire {"points":[[90,0],[110,0]]}"#);
+    ok(&mut t, r#"wire {"points":[[95,0],[105,0]]}"#);
     let route = |d: &ecad_model::Document| {
         let (c, _) = d.wires().iter().next().unwrap();
         vec![ecad_model::connectivity::derive::route_on_page(d, *c, d.page_order()[0]).unwrap().0]

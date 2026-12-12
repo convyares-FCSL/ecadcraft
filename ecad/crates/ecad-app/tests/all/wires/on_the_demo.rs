@@ -1,0 +1,298 @@
+//! Wires drawn by the UI on the demo project (`ecad-demo` writes it): the Wire tool's Potential keyword, then
+//! clicks; the wire carries the potential into the wire list, the Wires table and the label on the sheet. The tool
+//! stays on after each wire until Esc, and a double-click ends a line with an open end.
+
+use crate::common::ById;
+use ecad_app::shell::ListsView;
+use ecad_model::WireId;
+use serde_json::json;
+
+use crate::canvas::mouse::{button, prompt, screen, type_enter};
+use crate::common::click;
+use crate::pages::project_panel::{doc, ok};
+use crate::shell::on_the_demo::{H, demo};
+
+/// Page 1 of the demo with two coils placed clear of its drawing, -K09 at (150, 60) and -K10 at (180, 60) (A1 5
+/// above, A2 5 below), and the view round them.
+fn coils_on_page_one(h: &mut H) {
+    ok(h, r#"place {"symbol":"coil","at":[150,60],"tag":"K09"}"#);
+    ok(h, r#"place {"symbol":"coil","at":[180,60],"tag":"K10"}"#);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 30], "p2": [200, 110]})).unwrap();
+    h.run_steps(3);
+}
+
+/// The Wire tool started from the strip, with potential `L1` chosen by its keyword.
+fn wire_tool_with_l1(h: &mut H) {
+    button(h, "Wire (W)");
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase()), Some("wire".into()), "the Wire tool runs");
+    type_enter(h, "P");
+    assert!(prompt(h).starts_with("Potential for new wires"), "{}", prompt(h));
+    type_enter(h, "L1");
+}
+
+/// Clicks at each model point in turn.
+fn clicks(h: &mut H, at: &[(f64, f64)]) {
+    for (x, y) in at {
+        let p = screen(h, *x, *y);
+        click(h, p);
+    }
+}
+
+/// The wires not in `before`.
+fn new_wires(h: &mut H, before: &std::collections::BTreeSet<WireId>) -> Vec<WireId> {
+    doc(h).wires().keys().filter(|w| !before.contains(w)).copied().collect()
+}
+
+/// `wire` is in the wire list with potential L1 and the L1 wire type's colour and size, Wiring ▸ Wires groups it
+/// under L1, and its label on the sheet shows L1.
+fn carries_l1(h: &mut H, wire: WireId) {
+    let row = h.state_mut().cad.run("wirelist", json!({})).unwrap();
+    let rows = row["rows"].as_array().cloned().unwrap_or_default();
+    let r = rows.iter().find(|r| r.to_string().contains(&wire.hex())).unwrap_or_else(|| panic!("the wire is listed: {row}"));
+    assert_eq!(r["potential"].as_str(), Some("L1"), "{r}");
+    assert_eq!(r["colour"].as_str(), Some("BN"), "the L1 type's colour: {r}");
+    assert!(r["cross_section"].as_str().is_some_and(|s| s.starts_with("2.5")), "the L1 type's size: {r}");
+    h.state_mut().show_project_tab(ListsView::Wires);
+    h.run_steps(6);
+    let w = &h.state().dialogs.reports.as_ref().unwrap().wires;
+    assert_eq!(w.table.view.group_by(), Some(ecad_app::wires::list::POTENTIAL));
+    let k = w.source.ids.iter().position(|c| *c == wire).expect("the Wires table lists it");
+    assert_eq!(w.source.rows.text(k, "Potential"), "L1");
+    let d = doc(h);
+    let label = ecad_model::connectivity::wiring::label_with(&d, wire, None, None).map(|l| l.text).unwrap_or_default();
+    assert!(label.contains("L1"), "the sheet label shows the potential: {label:?}");
+}
+
+/// Wire tool, Potential, `L1`, then -K09:A2 and -K10:A2: the wire carries L1 everywhere it is shown.
+#[test]
+fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
+    let (mut h, dir, _) = demo("m1");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    wire_tool_with_l1(&mut h);
+    clicks(&mut h, &[(150.0, 55.0), (180.0, 55.0)]);
+    let new = new_wires(&mut h, &before);
+    assert_eq!(new.len(), 1, "one wire drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
+    carries_l1(&mut h, new[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Wire tool, Potential, `L1`, a free point then -K09:A1 (a line with a free end, no wire yet), then from that free
+/// end on to -K10:A1: the wire that forms carries L1.
+#[test]
+fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
+    let (mut h, dir, _) = demo("m1f");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    wire_tool_with_l1(&mut h);
+    clicks(&mut h, &[(120.0, 90.0), (150.0, 65.0)]);
+    assert!(new_wires(&mut h, &before).is_empty(), "a line with a free end carries no wire");
+    // Back to auto, so only the line can give the wire its potential.
+    button(&mut h, "Wire (W)");
+    type_enter(&mut h, "P");
+    type_enter(&mut h, "auto");
+    clicks(&mut h, &[(120.0, 90.0), (180.0, 65.0)]);
+    let new = new_wires(&mut h, &before);
+    assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
+    carries_l1(&mut h, new[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Wire tool: -K09:A2 to -K10:A2, then -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a
+/// double-click on a free point ends a line there with an open end, and Esc with a line begun says it was dropped.
+#[test]
+fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
+    let (mut h, dir, _) = demo("b1");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    let routes = doc(&mut h).routes().len();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 55.0), (180.0, 55.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool waits for the next wire: {}", prompt(&h));
+    clicks(&mut h, &[(150.0, 65.0), (165.0, 90.0), (180.0, 65.0)]);
+    assert_eq!(new_wires(&mut h, &before).len(), 2, "two wires in one run");
+    // A double-click on a free point: the line ends there.
+    clicks(&mut h, &[(105.0, 75.0), (105.0, 45.0), (105.0, 45.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
+    assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
+    // Esc with a line begun: dropped, and said so.
+    clicks(&mut h, &[(110.0, 40.0), (130.0, 40.0)]);
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+    assert!(h.state().cad.session.running.is_none(), "Esc ends the tool");
+    let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
+    assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
+    assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
+/// the `24V` chip gives the wire being drawn 24V.
+#[test]
+fn a_potential_is_picked_from_its_chip_while_drawing() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (mut h, dir, _) = demo("b2chips");
+    coils_on_page_one(&mut h);
+    let before = doc(&mut h).wires().keys().copied().collect();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 55.0)]);
+    // The Potential chip stays where it was when the pointer moves onto it from the page.
+    let potential_chip =
+        |h: &H| h.query_all_by_label("Potential").rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
+    let still = potential_chip(&h);
+    crate::common::pointer_to(&mut h, still.center());
+    assert_eq!(potential_chip(&h), still, "the chip stays under the mouse");
+    // The intent line's chips: its keywords, shown in its text, and the last buttons of their name (the ribbon,
+    // above it, may have a button of the same name).
+    let chip = |h: &H, label: &str| h.state().intent_text().split_whitespace().any(|w| w == label);
+    let click_chip = |h: &mut H, label: &str| {
+        let at = h.query_all_by_label(label).rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
+        crate::common::click(h, at.center());
+    };
+    assert!(chip(&h, "Potential"), "Potential is offered while drawing: {}", h.state().intent_text());
+    click_chip(&mut h, "Potential");
+    assert!(prompt(&h).starts_with("Potential for new wires"), "{}", prompt(&h));
+    for p in ["auto", "24V", "0V", "L1"] {
+        assert!(chip(&h, p), "{p} is a chip: {}", h.state().intent_text());
+    }
+    click_chip(&mut h, "24V");
+    h.run_steps(3);
+    clicks(&mut h, &[(180.0, 55.0)]);
+    let new = new_wires(&mut h, &before);
+    assert_eq!(new.len(), 1);
+    assert_eq!(doc(&mut h).wires()[&new[0]].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Power on the demo: the power supply -G01 feeds the 24 V side, so the coil -K01 and the lamp -H01 on page 2,
+/// reached over the demo's 24V and 0V continuations, are among its loads (through the branches it feeds).
+#[test]
+fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
+    let (mut h, dir, _) = demo("m2");
+    let (mut loads, mut todo, mut seen) = (Vec::new(), vec!["-G01".to_string()], Vec::new());
+    while let Some(s) = todo.pop() {
+        let r = h.state_mut().cad.run("power", json!({ "source": s })).unwrap();
+        for l in r["loads"].as_array().into_iter().flatten() {
+            let d = l["device"].as_str().unwrap_or_default().to_string();
+            if l["branch"].as_bool() == Some(true) {
+                todo.push(d);
+            } else {
+                loads.push(d);
+            }
+        }
+        seen.push(r);
+    }
+    for want in ["-K01", "-H01"] {
+        assert!(loads.iter().any(|l| l.starts_with(want)), "{want} under -G01: {seen:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A line with a free end, drawn on page 2 of the demo with L1, is shown in Properties as a line: its potential, its two ends, and how it becomes a wire. Typing another
+/// potential there changes the line, in one step.
+#[test]
+fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
+    use eframe::egui::{self, Key};
+    let (mut h, dir, _) = demo("b3line");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    // A line in free space on page 2, with L1.
+    let r = h.state_mut().cad.run("wire", json!({"points": [[160, 100], [180, 100]], "potential": "L1"})).unwrap();
+    let r = ecad_model::RouteId::parse(r["route"].as_str().unwrap()).unwrap();
+    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L1"));
+    let handle = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| {
+            let (_, item, _) = ecad_electrical::wires::routes::route_item(p.ledger.document(), r).unwrap();
+            p.pages[&page2].map.item(item).unwrap()
+        })
+        .unwrap()
+    };
+    h.state_mut().cad.session.set_selection(vec![handle]);
+    h.run_steps(4);
+    let view = h.state().props.lock().unwrap().view.clone();
+    let s = view.sections.first().expect("a section, not nothing to show");
+    assert_eq!(s.title, "ECAD · LINE");
+    let row = |k: &str| s.rows.iter().find(|x| x.key == k).map(|x| x.value.clone()).unwrap_or_default();
+    assert_eq!(row("potential"), "L1");
+    assert_eq!((row("from").as_str(), row("to").as_str()), ("open end", "open end"), "{:?}", s.rows);
+    let before = crate::pages::project_panel::head(&mut h);
+    h.get_by_id("ecad.props.line.potential").focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.get_by_id("ecad.props.line.potential").type_text("L2");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
+    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L2"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Wire tool draws square: from -K09:A2 to a point further across than up the preview and the line run
+/// horizontally first; to a point further up than across the vertical leg comes first; Undo takes back a click and
+/// the corner it put in.
+#[test]
+fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
+    use ecad_model::Pt;
+    let (mut h, dir, _) = demo("b1ortho");
+    coils_on_page_one(&mut h);
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(150.0, 55.0)]);
+    // The preview before the click: two legs, not one slanted line.
+    let to = screen(&h, 185.0, 40.0);
+    crate::common::pointer_to(&mut h, to);
+    let cursor = h.state().cad.canvas.cursor.unwrap();
+    let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::Line(_))).count();
+    assert_eq!(legs, 2, "the preview shows the corner");
+    clicks(&mut h, &[(185.0, 40.0), (185.0, 40.0)]);
+    let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
+    assert_eq!(line(&mut h, Pt::new(150.0, 55.0)), Some(vec![Pt::new(150.0, 55.0), Pt::new(185.0, 55.0), Pt::new(185.0, 40.0)]));
+    // Further up than across: the vertical leg first; Undo takes the click and its corner.
+    clicks(&mut h, &[(150.0, 65.0), (140.0, 90.0)]);
+    assert!(prompt(&h).contains("Enter: end the line here"), "two points or more: {}", prompt(&h));
+    type_enter(&mut h, "U");
+    assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
+    clicks(&mut h, &[(140.0, 90.0), (140.0, 90.0)]);
+    assert_eq!(line(&mut h, Pt::new(150.0, 65.0)), Some(vec![Pt::new(150.0, 65.0), Pt::new(150.0, 90.0), Pt::new(140.0, 90.0)]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One label rule on the demo's page 1: number, potential, size, colour; the potential left out when the number came
+/// from its sequence (its kind says so); the number never dropped. A wire with no potential shows its number alone;
+/// set to 24V it is renumbered in 24V's sequence and says so; a fixed 11 on 24V shows `11 24V`.
+#[test]
+fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
+    use ecad_model::objects::wire::NumberKind;
+    let (mut h, dir, _) = demo("b3label");
+    coils_on_page_one(&mut h);
+    let page = doc(&mut h).page_order()[0];
+    let label = |h: &mut H, w: WireId| {
+        let d = doc(h);
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|l| l.conductor == w).map(|l| l.text).unwrap_or_default()
+    };
+    let wire = |h: &mut H, from: (f64, f64), to: (f64, f64)| {
+        let r = h.state_mut().cad.run("wire", json!({"points": [[from.0, from.1], [to.0, to.1]]})).unwrap();
+        WireId::parse(r["wire"].as_str().unwrap()).unwrap()
+    };
+    // No potential: the number alone.
+    let a = wire(&mut h, (150.0, 55.0), (180.0, 55.0));
+    let number = doc(&mut h).wires()[&a].number_text().unwrap().to_string();
+    assert_eq!(label(&mut h, a), number, "no potential, no size or colour: the number alone");
+    // Set to 24V: renumbered in 24V's sequence, said in words; the label does not repeat 24V.
+    let r = h.state_mut().cad.run("potential", json!({"wire": a.hex(), "value": "24V"})).unwrap();
+    let now = doc(&mut h).wires()[&a].number.clone().unwrap();
+    assert_eq!(now.kind, NumberKind::AutoFrom(ecad_model::naming::text::Text::new("24V").unwrap()), "the kind is stored with the number");
+    assert!(now.text.as_str().starts_with("24V-"), "{}", now.text);
+    assert_eq!(r["message"].as_str(), Some(format!("Wire {number} is now {}: 24V wires are numbered in 24V's own sequence.", now.text).as_str()));
+    assert_eq!(label(&mut h, a), format!("{} 0.5 BU", now.text));
+    // A fixed 11 on 24V: the number kept, the potential said.
+    let b = wire(&mut h, (150.0, 65.0), (180.0, 65.0));
+    ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"11"}}"#, b.hex()));
+    ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
+    assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
+    assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
+    let _ = std::fs::remove_dir_all(&dir);
+}

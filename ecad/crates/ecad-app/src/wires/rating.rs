@@ -516,10 +516,7 @@ pub(crate) fn catalogue_ui(
         }
     });
     ui.horizontal(|ui| {
-        ecad_widgets::control::TextEntry::new(&mut path, tr!("wires.rating.csv_file_path"))
-            .placeholder(tr!("wires.rating.csv_file_path"))
-            .width(200.0)
-            .show(ui);
+        crate::shell::pick::path_field(ui, &mut path, tr!("wires.rating.csv_file_path"), crate::shell::pick::CSV_FILE, Some(200.0));
         let has = !path.trim().is_empty();
         let import = if writable && has {
             prim::Button::new(tr!("wires.rating.import_csv")).small()

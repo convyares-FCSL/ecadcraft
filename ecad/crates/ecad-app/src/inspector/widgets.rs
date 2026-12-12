@@ -131,12 +131,14 @@ pub(crate) fn field_box(ui: &mut egui::Ui, w: f32) -> Rect {
 }
 
 /// A text entry (`ecad_widgets::control::TextEntry`) with an optional grey `hint` at its right
-/// (`auto`, `from page`); `invalid` marks it (the caller shows the message under the row). `field` is its row's
-/// label (its accessible name) and its stable id. Returns the edit's response.
-pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint: &str, field: (&str, &str), invalid: bool) -> Response {
-    let (label, id) = field;
+/// (`auto`, `from page`); `field` is its placeholder, hint, its row's label (its accessible name) and its stable id;
+/// `edit` keys it to the object it edits, so another object's field is another field; `invalid` marks it (the caller
+/// shows the message under the row). Returns the edit's response.
+pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str, &str), edit: egui::Id, invalid: bool) -> Response {
+    let (placeholder, hint, label, id) = field;
     ecad_widgets::control::TextEntry::new(buf, crate::text::label(label))
         .author_id(id)
+        .id(edit)
         .placeholder(placeholder)
         .hint(hint)
         .invalid(invalid.then_some(""))
@@ -146,11 +148,12 @@ pub(crate) fn input(ui: &mut egui::Ui, buf: &mut String, placeholder: &str, hint
 /// [`input`] that is also one of a list (`field`: placeholder, hint, label, id): the chevron inside the box at its right, named `choose`.
 /// Returns the editor's response and the chevron's.
 pub(crate) fn input_choice(
-    ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str, &str), invalid: bool, choose: &str,
+    ui: &mut egui::Ui, buf: &mut String, field: (&str, &str, &str, &str), edit: egui::Id, invalid: bool, choose: &str,
 ) -> (Response, Response) {
     let (placeholder, hint, label, id) = field;
     ecad_widgets::control::TextEntry::new(buf, crate::text::label(label))
         .author_id(id)
+        .id(edit)
         .placeholder(placeholder)
         .hint(hint)
         .invalid(invalid.then_some(""))

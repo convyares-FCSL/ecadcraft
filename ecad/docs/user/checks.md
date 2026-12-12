@@ -13,7 +13,7 @@ stored.
   when there are problems). Choose **This page** or **Project**. Each check is a card with what was
   found, where, its fix button when there is one, and an arrow that goes to it. On This page, the
   checks on other pages follow under **Elsewhere in the project**.
-- **A device's own checks**: the status line at the top of its Device tab.
+- **A device's own checks**: the status line at the top of its Device tab, and its cards at the end of the tab.
 - **Show:** at the foot of the Checks tab chooses which kinds are listed (**All kinds** or **Some
   kinds**).
 
@@ -195,7 +195,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Continuation sheet has another page's number | `continuation-clash` | Warning |
+| Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |
 | A folder's page numbers run into another folder's | `folder-runs-overlap` | Warning |

@@ -222,12 +222,18 @@ impl Request for Wirenumber {
 
 // ---------------------------------------------------------------- potential
 
-/// Sets the potential of a wire's whole net, or clears it with null.
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// Sets the potential of a wire's whole net, or clears it with null. Give `wire`, or `line`: a drawn line
+/// sets the net of the wire it carries, and a line with a free end (no wire yet) keeps the potential until the
+/// wire it becomes takes it.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialParams {
     /// A wire of the net.
-    pub wire: WireId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
+    /// A drawn line (a route).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<ecad_model::RouteId>,
     /// The potential (24V, L1…), or null to clear it.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
@@ -243,6 +249,9 @@ pub struct PotentialReply {
     pub wires: usize,
     /// The wire's number now.
     pub number: Option<String>,
+    /// The renumbering the potential brought, in words (`Wire 02 is now 24V-01: …`), when the number changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 impl Reply for PotentialReply {}
 
@@ -644,10 +653,25 @@ impl Generic for Potential {
             Some(v) => wiring::valid_text("potential", Some(&v)).map_err(|e| CmdError::refused(e.to_string()))?,
             None => None,
         };
-        let c = p.wire;
-        let (ops, conductors) = rules::potential(cx.doc, c, value.as_deref())?;
-        let number = rules::number_of(cx.doc, c);
-        Ok(Outcome::edit_if_any("Set potential", ops, PotentialReply { potential: value, wires: conductors, number }))
+        let (ops, conductors, wire) = match (p.wire, p.line) {
+            (Some(c), None) => {
+                let (ops, n) = rules::potential(cx.doc, c, value.as_deref())?;
+                (ops, n, Some(c))
+            }
+            (None, Some(r)) => rules::line_potential(cx.doc, r, value.as_deref())?,
+            _ => return Err(CmdError::input("Give one of `wire` or `line`.")),
+        };
+        // The number is read after the transaction (the numbering pass runs in it): a change is said in words.
+        let before = wire.and_then(|c| rules::number_of(cx.doc, c));
+        if ops.is_empty() {
+            return Ok(Outcome::answer(PotentialReply { potential: value, wires: conductors, number: before, message: None }));
+        }
+        Ok(Outcome::edit_then("Set potential", ops, move |doc| {
+            let number = wire.and_then(|c| rules::number_of(doc, c));
+            let message = rules::renumber_words(before.as_deref(), number.as_deref(), value.as_deref());
+            PotentialReply { potential: value, wires: conductors, number, message }
+        })
+        .echo_message())
     }
 }
 

@@ -18,7 +18,9 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 | Wire list | Wiring ▸ Wires | Wires | CSV |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
-their counts, and **Columns** (the article number, rating columns, part lines under their device). The
+their counts, and **Columns** (the article number, rating columns, part lines under their device). **Columns ▸ Rating** offers
+the rating fields some device has a value for; another shows there once a device has one (set it in the
+device's Properties, under Rating). The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
 (it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
@@ -98,7 +100,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 
 ## Export as CSV
 
-**Export CSV…** on a tab writes the rows shown. Type the path (**Save as**), then **Save**. The
+**Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
 spreadsheet would read as a formula (a tag such as `-K01`) is written with a leading `'`. The BOM's
 CSV has a `Unit` column after `Qty` (`pcs` or `m`), a `Line` column when lines are nested, and
@@ -119,13 +121,19 @@ history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
   page, or add one after it with +.`
-- A long report runs onto further sheets of the same page. The page is numbered and counted once;
-  its later sheets take the next numbers (`400`, `401`), and a number that another page's sheet
-  holds is refused.
-- **One sheet at a time.** While a report page is shown, the Book lists its sheets under it
-  (`Sheet 2 of 3 · 401`); click one to show it. The page remembers its sheet while the project is
-  open. Going to a row from Reports, a list or Checks shows the right sheet.
-- Print Book prints every sheet of every page, in order.
+- A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
+  its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
+  its later sheets take the next numbers (`400`, `401`): the report page's own number starts its block, and a new
+  report page in a folder with a start number takes that start. A number that another page's sheet holds is refused.
+  When a report grows onto another page's number, Checks warns, naming both pages (`Terminal plan (400) runs to 408
+  and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
+- **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
+  number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
+  sheet) carries its tick and menu for the whole report. The page bar at the bottom shows the page's number and its
+  place among the book's pages (`402 · 8 of 14`). The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  list or Checks shows the right sheet.
+- Print Book prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
+  field prints that sheet (`401`), and a range runs over sheets (`400-402`).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).

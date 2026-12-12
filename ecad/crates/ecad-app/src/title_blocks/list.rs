@@ -215,10 +215,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 let mut cancel = false;
                 egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
                     ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
-                    ecad_widgets::control::TextEntry::new(&mut ask.path, tr!("title_blocks.list.import_a_title_block_from_a"))
-                        .author_id(IMPORT_PATH)
-                        .placeholder("C:\\drawings\\block.dxf")
-                        .show(ui);
+                    crate::shell::pick::path_field(ui, &mut ask.path, IMPORT_PATH, crate::shell::pick::DXF_FILE, None);
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(tr!("inspector.page.sheet")).small());
                         for size in ["A3", "A2", "A1", "A0"] {
