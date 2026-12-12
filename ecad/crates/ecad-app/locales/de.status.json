@@ -799,10 +799,6 @@
     "en": "Take out of rack",
     "status": "draft"
   },
-  "checks.panel.tick_not_used": {
-    "en": "Tick Not used",
-    "status": "draft"
-  },
   "checks.panel.use_for_all": {
     "en": "Use for all",
     "status": "draft"

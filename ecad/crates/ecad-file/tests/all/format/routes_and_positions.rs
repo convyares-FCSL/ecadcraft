@@ -31,7 +31,7 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
     let mut f = fixture();
     let (r, k): (RouteId, CableId) = (f.ids.fresh(), f.ids.fresh());
     let loose = Route::new(f.page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free, RouteEnd::Free]);
-    // A core's label, colours and purpose come back as written too.
+    // A core's label, colours, purpose, size and group come back as written too.
     let on_line = Core { position: CorePosition::Route { route: r, landed: None }, ..Core::unplaced(CoreLabel::new("1").ok()) };
     let spare = Core {
         label: CoreLabel::new("2").ok(),
@@ -39,6 +39,8 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
         purpose: Purpose::Spare,
         position: CorePosition::Unplaced,
         through: Vec::new(),
+        size: ecad_model::objects::wire::WireSize::parse("1.5"),
+        group: Some(2),
     };
     f.ledger
         .commit(

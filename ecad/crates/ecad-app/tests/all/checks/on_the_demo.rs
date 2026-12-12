@@ -73,7 +73,7 @@ fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
     assert_eq!(core.severity(), Severity::Warning);
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Checks);
     h.run_steps(6);
-    let cards: Vec<String> = h.query_all_by_label_contains("Not used").filter_map(|n| n.accesskit_node().label()).collect();
+    let cards: Vec<String> = h.query_all_by_label_contains("mark it spare").filter_map(|n| n.accesskit_node().label()).collect();
     assert!(!cards.is_empty(), "the core's card");
     assert!(cards.iter().all(|c| !c.contains("., ") && !c.ends_with("..")), "{cards:?}");
 }

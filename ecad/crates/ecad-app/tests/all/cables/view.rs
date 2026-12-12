@@ -112,7 +112,7 @@ fn the_cable_view_button_switches_a_cable_both_ways() {
     fixture(&mut h);
     let cable = views_of(&mut h).as_object().unwrap().keys().next().cloned().expect("C1");
     let (before, changes) = (head(&mut h), unsaved(&mut h));
-    assert_eq!(fan_lines(&mut h), 0);
+    assert_eq!(fan_lines(&mut h), 1, "traditional: only the slash's tag");
     h.get_by_label(tools::TAB).click();
     h.run_steps(3);
     h.get_by_label("Cable View").click();
@@ -134,7 +134,7 @@ fn the_cable_view_button_switches_a_cable_both_ways() {
     let trunk = screen(&h, 24.0, 5.0);
     click(&mut h, trunk);
     assert_eq!(views_of(&mut h)[&cable], "traditional");
-    assert_eq!(fan_lines(&mut h), 0);
+    assert_eq!(fan_lines(&mut h), 1, "traditional: only the slash's tag");
     h.key_press(Key::Enter);
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
@@ -499,7 +499,7 @@ fn child_app_reopen() {
     assert!(h.state().notice().is_none_or(|n| !n.contains("could not be read")), "{:?}", h.state().notice());
     let vs = views_of(&mut h);
     assert_eq!((vs[&fan_id].as_str(), vs[&trad_id].as_str()), (Some("fan"), Some("traditional")), "{vs}");
-    assert_eq!(fan_lines(&mut h), 16, "trunk 2, box 2, spines 2, bends 4, tails 6");
+    assert_eq!(fan_lines(&mut h), 17, "trunk 2, box 2, spines 2, bends 4, tails 6; the traditional cable's tag");
     assert_eq!(h.state_mut().status().unwrap().unsaved, 0);
     drop(h);
     // Garbage settings: all traditional, the message once, the open works.
@@ -511,7 +511,7 @@ fn child_app_reopen() {
     eprintln!("notice shown at open: {:?}", h.state().notice());
     let vs = views_of(&mut h);
     assert_eq!((vs[&fan_id].as_str(), vs[&trad_id].as_str()), (Some("traditional"), Some("traditional")));
-    assert_eq!(fan_lines(&mut h), 0);
+    assert_eq!(fan_lines(&mut h), 2, "both traditional: only their slashes' tags");
     // The next switch rewrites the file.
     let r = h.state_mut().cad.run("cableview", json!({"cable": trad_id, "view": "fan"})).unwrap();
     assert_eq!(r["remembered"], true, "{r}");

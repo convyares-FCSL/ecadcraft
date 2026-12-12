@@ -200,6 +200,7 @@ pub fn registry_value(r: &Resolved<'_>) -> RegistryValue {
         V::Sheet(s) => RegistryValue::Text(s.text()),
         V::Margins(m) => RegistryValue::Text(ecad_model::document::sheet::margins_text(&m)),
         V::CoreColours(c) => RegistryValue::Text(c.to_string()),
+        V::CoreOffer(c) => RegistryValue::Text(c.to_string()),
     }
 }
 

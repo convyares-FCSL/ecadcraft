@@ -189,8 +189,15 @@ const SCHEMA_PINS: &[Pin] = &[
         records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
         snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
+    // Typed core offers and a core's size and group; a terminal strip's numbering: the
+    // fixture has none, so only the number moves.
     Pin {
         version: 9,
+        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
+        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
+    },
+    Pin {
+        version: 10,
         records: "96332cff0b18fc4c9d98c6755ae5da70e8d57cd648304de908a492c52d4e2484",
         snapshot: Some("aba0f552da7d5fe7d1677176a6053fb2297cb1f2c7821826e435a0eb2a59fa41"),
     },

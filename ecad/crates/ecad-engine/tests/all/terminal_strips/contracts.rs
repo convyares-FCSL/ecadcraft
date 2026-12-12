@@ -200,7 +200,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let doc = t.h.doc();
     assert_eq!(doc.cables()[&t.cable].cores.iter().find(|m| m.wire() == Some(w5)).unwrap().label_str(), Some("5"));
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
-    assert_eq!(cores["offer"], "7G");
+    assert_eq!(cores["offer"], "7G1.5", "the type notation's size is part of the offer");
     assert_eq!(cores["source"], "type");
     assert_eq!(cores["cores"].as_array().unwrap().len(), 7);
     assert_eq!(cores["cores"][6]["state"], "spare");
@@ -227,11 +227,11 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(plan["strips"][0]["location"], "+CP1");
 }
 
-/// A field device wired without a cable is outside by its stored
-/// location; moving it into the `+CP1` box changes nothing (the box only proposes); setting it to
-/// `+CP1` flips only its row.
+/// A terminal block drawn with a point on each side lists each wire by the side it lands on and the
+/// strip's setting, not by the far device's location: moving the device into the `+CP1` box or setting
+/// it to `+CP1` changes no row.
 #[test]
-fn setting_a_field_device_to_the_strip_location_flips_only_its_rows() {
+fn a_field_device_set_to_the_strip_location_changes_no_row() {
     let mut t = fixture(0x28_03);
     t.h.cfg(|p| {
         p.reports();
@@ -264,15 +264,15 @@ fn setting_a_field_device_to_the_strip_location_flips_only_its_rows() {
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
     assert_eq!(plan["strips"][0]["rows"][4]["outside"][0]["target"], "-P01:X1", "a box proposes, it moves nothing: {plan}");
-    // Set -P01 to +CP1: its far side matches the strip's location, so it is inside now.
+    // Set -P01 to +CP1: sides come from the drawing, so its row stays as it was.
     t.h.run("setlocation", json!({"device": h1.hex(), "value": "+CP1"})).unwrap();
     let work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(work, 1, "one strip recomputed");
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
     let row5 = plan["strips"][0]["rows"][4].clone();
-    assert_eq!(row5["inside"].as_array().unwrap().len(), 2, "{row5}");
-    assert_eq!(plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec(), others, "only row 5 changed");
+    assert_eq!(row5["outside"][0]["target"], "-P01:X1", "a location moves no row: {row5}");
+    assert_eq!(plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec(), others, "no other row changed");
 }
 
 /// The offer, a PE terminal, spares and the BOM per terminal type.

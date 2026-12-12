@@ -1,11 +1,12 @@
-//! A `ModifyCable` (the cable before and after,
-//! its shield, cores, rating inputs and design current) is shown in the Readable view of its transaction,
-//! the Raw view is the stored bytes, and the cables table shows the shield.
+//! A `ModifyCable` (the cable before and after, its shield, core offer, cores with their size and group, rating
+//! inputs and design current) is shown in the Readable view of its transaction, the Raw view is the stored bytes,
+//! and the cables table shows the shield.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::styles::cable::Shield;
+use ecad_model::objects::styles::cable::{CoreOffer, Shield};
+use ecad_model::objects::wire::WireSize;
 use ecad_model::{Author, Cable, CableId, Core, CoreLabel, IdAllocator, Op, Purpose};
 
 use crate::common::*;
@@ -23,6 +24,8 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     after.rating.basis = Some(ecad_model::objects::wire::Basis::Manual);
     after.load = Some(ecad_model::geometry::units::Amps(4.0));
     after.cores.push(Core { purpose: Purpose::Spare, ..Core::unplaced(CoreLabel::new("GNYE").ok()) });
+    after.offer = Some(CoreOffer::Grouped { groups: 2, per_group: 2, size: WireSize::parse("0.25") });
+    after.cores.push(Core { size: WireSize::parse("0.5"), group: Some(2), ..Core::unplaced(CoreLabel::new("2a").ok()) });
     l.commit(Author::User, "edit", Op::modify_cable(k, &made, after).into_iter().collect()).unwrap();
     let path = written(&dir, &l);
     let f = FileSource::from_path(&path);
@@ -33,7 +36,26 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     let key = rows.last().and_then(|r| r["key"].as_str().map(str::to_string)).unwrap();
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["ModifyCable", "before", "after", "shield", "overall+pairs", "GNYE", "spare", "unplaced", "rating", "manual", "load"] {
+    for want in [
+        "ModifyCable",
+        "before",
+        "after",
+        "shield",
+        "overall+pairs",
+        "GNYE",
+        "spare",
+        "unplaced",
+        "rating",
+        "manual",
+        "load",
+        "offer",
+        "grouped",
+        "per_group",
+        "0.25",
+        "size",
+        "0.5",
+        "group",
+    ] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));

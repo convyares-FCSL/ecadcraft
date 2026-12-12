@@ -198,18 +198,19 @@ fn a_frame_style_reads_its_typed_fields_only() {
 #[test]
 fn a_cable_type_reads_its_typed_fields_only() {
     use ecad_model::objects::styles::CableType;
-    use ecad_model::objects::styles::cable::{CoreColours, CoreScheme, Shield};
+    use ecad_model::objects::styles::cable::{CoreColours, CoreOffer, CoreScheme, Earth, Shield};
     let c = CableType {
         size: WireSize::parse("1.5"),
         core_colours: CoreColours::parse("BN,BK,GY,GNYE"),
         core_scheme: Some(CoreScheme::Harmonised),
-        cores: ecad_model::naming::text::Text::new("4G").ok(),
+        cores: Some(CoreOffer::Counted { n: 4, earth: Earth::With, size: None }),
         shield: Some(Shield::OverallAndPairs),
         outer_diameter: Some(Mm(9.5)),
         ..CableType::default()
     };
     let v = serde_json::to_value(StyleRecord::new("H07", StyleBody::Cable(c.clone()))).unwrap();
     assert_eq!(v["body"]["cable"]["core_colours"], "BN,BK,GY,GN/YE");
+    assert_eq!(v["body"]["cable"]["cores"], serde_json::json!({"counted": {"n": 4, "earth": "with"}}));
     assert_eq!(v["body"]["cable"]["shield"], "overall+pairs");
     assert_eq!(serde_json::from_value::<StyleRecord>(v.clone()).unwrap().body, StyleBody::Cable(c));
     for (k, bad) in
@@ -219,4 +220,24 @@ fn a_cable_type_reads_its_typed_fields_only() {
         w["body"]["cable"][k] = bad;
         assert!(serde_json::from_value::<StyleRecord>(w).is_err(), "{k}");
     }
+}
+
+/// A core offer is typed: a count with its earth and size, groups, or labels as typed; it shows as written.
+#[test]
+fn a_core_offer_names_its_cores() {
+    use ecad_model::objects::styles::cable::{CoreOffer, Earth};
+    let counted = CoreOffer::Counted { n: 7, earth: Earth::With, size: WireSize::parse("1.5") };
+    assert_eq!(counted.to_string(), "7G1.5");
+    let cores = counted.cores();
+    assert_eq!(cores.len(), 7);
+    assert_eq!(cores.iter().filter(|c| c.earth).count(), 1);
+    assert_eq!(counted.size(), WireSize::parse("1.5"));
+    let grouped = CoreOffer::Grouped { groups: 4, per_group: 2, size: WireSize::parse("0.25") };
+    assert_eq!(grouped.to_string(), "4x2x0.25");
+    assert_eq!(grouped.labels(), ["1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b"]);
+    assert_eq!(grouped.cores().iter().filter_map(|c| c.group).collect::<Vec<_>>(), [1, 1, 2, 2, 3, 3, 4, 4]);
+    let listed: CoreOffer = serde_json::from_value(serde_json::json!({"listed": ["2"]})).unwrap();
+    assert_eq!(listed.labels(), ["2"]);
+    assert_eq!(serde_json::to_value(&counted).unwrap(), serde_json::json!({"counted": {"n": 7, "earth": "with", "size": "1.5"}}));
+    assert_eq!(CoreOffer::Counted { n: 3, earth: Earth::Unsaid, size: WireSize::parse("2.5") }.to_string(), "3x2.5");
 }

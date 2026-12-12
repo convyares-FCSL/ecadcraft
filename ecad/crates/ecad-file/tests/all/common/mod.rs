@@ -479,7 +479,13 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 ip_rating: None,
             }),
         ),
-        (f.ids.fresh(), DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect() })),
+        (
+            f.ids.fresh(),
+            DeviceType::TerminalStrip(TerminalStrip {
+                fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(),
+                ..TerminalStrip::default()
+            }),
+        ),
         (
             f.ids.fresh(),
             DeviceType::Connector(Box::new(Connector {

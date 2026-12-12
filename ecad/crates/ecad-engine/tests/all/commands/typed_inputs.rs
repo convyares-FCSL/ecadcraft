@@ -1077,7 +1077,8 @@ fn the_cable_manager_commands_keep_their_rule_words() {
     let rows: &[(&str, Value, &str)] = &[
         ("cablenew", json!({"length": "x"}), "Length must be a number of metres from"),
         ("cablenew", json!({"maker": "x".repeat(65)}), "Maker is at most 64 characters."),
-        ("cablenew", json!({"cable_type": "H07X"}), "No cable type \"H07X\" in this project's standards."),
+        // A name no style can take (too long); a new name makes the type.
+        ("cablenew", json!({"cable_type": "H".repeat(300)}), "No cable type \""),
         ("cablenew", json!({"tag": "-W01"}), "-W01 is already the tag of -W01 (cable). Choose another tag."),
         ("cableedit", json!({"cable": "-W09", "set": {}}), "No cable \"-W09\"."),
         (

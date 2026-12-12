@@ -132,8 +132,8 @@ fn the_demo_nets_and_wire_numbers() {
     let points = ecad_electrical::wires::words::net_points(&doc, k04);
     assert_eq!(points, ["-H01:X1", "-K01:14", "-K01:A1", "-S02:14"], "{points:?}");
     // Checks: -M01:PE, and the three L continuations whose partners are not drawn; the count of
-    // devices without a part number (-S01 among them); -W01's open core (its unwired GNYE core is an
-    // warning until ticked Not used). -K01's function =PUMP is stored, and no box, page or project
+    // devices without a part number (-S01 among them); -W01's open core (its unwired GNYE core is a
+    // warning until marked spare). -K01's function =PUMP is stored, and no box, page or project
     // says =PUMP. -W01's cable type gives it glands and makes it rated. -W01 continues on page 3: no orphan
     // reference and no loose lines.
     assert_eq!(
@@ -147,7 +147,7 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 2/D1 -K01 has no rating",
             // The demo's lamps have no typed rating either.
             "NoRating 2/D2 -H01 has no rating",
-            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
             "NoRating 3/E1 -H02 has no rating",
             // The demo's motor has no typed rating either.
             "NoRating 3/E3 -M01 has no rating",
