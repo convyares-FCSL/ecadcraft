@@ -113,6 +113,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "plcracks",
     "plcchannels",
     "plcchannel",
+    "plcadd",
     "plcaddress",
     "iolist",
     // Parts and the bill of materials.

@@ -132,6 +132,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::terminal_strips::commands::reads::Stripplan>(),
     Entry::of::<ecad_electrical::cables::commands::cores::Cablecores>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plcslot>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plcadd>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plcracks>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plccardtype>(),
     Entry::of::<ecad_electrical::plc::commands::channel::Plcchannel>(),

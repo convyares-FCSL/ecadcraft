@@ -69,6 +69,22 @@ pub(crate) fn plan_folderprops(doc: &Document, folder: FolderId, start: Option<O
     Ok(FolderStart { name: old.name.to_string(), before, write })
 }
 
+/// A new top-level folder named `name`, starting at `start` when one is given (blank: none): its id and the
+/// one op that adds it.
+///
+/// # Errors
+/// A bad name, a sibling of that name, or a bad start number.
+pub fn plan_new_folder(doc: &Document, ids: &mut ecad_model::IdAllocator, name: &str, start: Option<&str>) -> Result<(FolderId, Op), CmdError> {
+    let name = super::sheets::folder_name(name)?;
+    let (id, mut op) = super::sheets::new_folder(doc, ids, &name, None)?;
+    if let Some(n) = start.map(str::trim).filter(|t| !t.is_empty()).map(start_value).transpose()?.flatten()
+        && let Op::AddFolder { folder, .. } = &mut op
+    {
+        folder.start = Some(PageNo::parse(&n).ok_or(CmdError::refused(BAD_START))?);
+    }
+    Ok((id, op))
+}
+
 /// The echo of a folder's new start number.
 pub(crate) fn start_words(name: &str, after: Option<&str>) -> String {
     match after {
