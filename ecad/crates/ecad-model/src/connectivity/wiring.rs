@@ -30,6 +30,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::Document;
@@ -91,9 +92,10 @@ impl Scheme {
 }
 
 /// One row of the potentials table.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
+    #[merge(target)]
     pub name: PotentialName,
     /// The number prefix; `None` numbers this potential's nets with no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,6 +113,7 @@ pub struct PotentialDef {
     /// The device that feeds it, when typed: nets of this potential that reach no source on their own
     /// wires are fed by it. A device since deleted feeds nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
 }
 

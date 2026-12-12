@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::geom::Pt;
@@ -18,21 +19,26 @@ use crate::objects::devices::DeviceType;
 /// [`Definition::device_type`] when the symbol is placed as a new device; it is never worked out
 /// from the symbol, the tag or a property. The fields not yet typed
 /// are still in [`Device::properties`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
     /// Its tag (`-K01`) and what it is (the identity of the device): automatic, fixed
     /// (typed, kept by renumbering) or provisional, or none. One field: the state holds the tag.
     pub tag: crate::naming::tag::TagSlot,
     /// What it is for, in words (`setprop` key `description`).
+    #[merge(skip)]
     pub description: Option<crate::objects::devices::Description>,
     /// Its main part's number (`part_number`).
+    #[merge(skip)]
     pub part_number: Option<crate::objects::devices::PartText>,
     /// Its main part's maker (`maker`).
+    #[merge(skip)]
     pub manufacturer: Option<crate::objects::devices::PartText>,
     /// Its main part's article number (`article_number`).
+    #[merge(skip)]
     pub article_number: Option<crate::objects::devices::PartText>,
     /// Its type text (`type`): a terminal strip's type notation reads it.
+    #[merge(skip)]
     pub type_text: Option<crate::objects::devices::PartText>,
     /// Its location (an entry of the project's list) and how it came to be: manual
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
@@ -41,18 +47,24 @@ pub struct Device {
     /// Its function (an entry of the project's list), as [`Device::location`].
     pub function: crate::document::book::Place<crate::naming::id::FunctionId>,
     /// Its rating note: text that did not read as its group's typed rating.
+    #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,
+    #[merge(with = crate::merge::fields::props)]
     pub properties: Properties,
     /// The embedded definition its symbol representations use, if any.
+    #[merge(label = "symbol")]
     pub definition: Option<DefinitionId>,
     /// What the device is.
+    #[merge(with = crate::merge::fields::device_type)]
     pub device_type: DeviceType,
     /// Its values of the project's user fields, by field; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
     pub user: BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>,
     /// Its datasheet values (size, mounting, door cut-out, a strip's pitch); left out while empty. Boxed:
     /// most devices have none, and a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]
+    #[merge(nested = "datasheet.")]
     pub datasheet: Box<crate::objects::panel::Datasheet>,
 }
 

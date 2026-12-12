@@ -12,6 +12,7 @@
 //! This module excludes how routes are drawn and edited (ecad-electrical, ecad-engine) and the
 //! nets they make (connectivity).
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::geom::Pt;
@@ -21,12 +22,13 @@ use crate::naming::id::{ConnectionPointId, PageId, RouteId};
 pub const MAX_POINTS: usize = 4096;
 
 /// A line drawn on a page (stored intent).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     /// The page it is drawn on.
     pub page: PageId,
     /// Its points in order, the first and the last being its ends.
+    #[merge(label = "drawn differently on both")]
     pub points: Vec<Pt>,
     /// What its first and its last point land on.
     pub ends: [RouteEnd; 2],

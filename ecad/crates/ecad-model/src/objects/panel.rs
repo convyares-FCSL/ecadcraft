@@ -23,6 +23,7 @@
 //! This module excludes how a panel layout page is drawn, what Checks says about it and the fill estimate
 //! (ecad-electrical's `panel`), and the commands that edit it.
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::{Mm, Percent};
@@ -579,7 +580,7 @@ impl PanelPlacement {
 /// assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"size":{"width":45.0,"height":90.0,"depth":75.0},"mounting":"rail"}"#);
 /// assert!(Datasheet::default().is_empty());
 /// ```
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -588,12 +589,14 @@ pub struct Datasheet {
     pub mounting: Option<Mounting>,
     /// The door hole it needs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "cut-out")]
     pub cut_out: Option<CutOutShape>,
     /// A terminal strip's width per position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<Mm>,
     /// Its power values: dissipation, currents, efficiency, derating, fan or heater, diversity group.
     #[serde(default, skip_serializing_if = "crate::objects::power::PowerValues::is_empty")]
+    #[merge(nested)]
     pub power: crate::objects::power::PowerValues,
 }
 

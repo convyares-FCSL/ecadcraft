@@ -2471,10 +2471,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-merge-derive"
+version = "0.2.6-dev"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "ecad-model"
 version = "0.2.6-dev"
 dependencies = [
  "chrono",
+ "ecad-merge-derive",
  "ecad-model",
  "proptest",
  "rayon",
