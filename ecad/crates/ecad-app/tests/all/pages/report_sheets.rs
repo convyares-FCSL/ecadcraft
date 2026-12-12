@@ -28,11 +28,15 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
     for i in 0..50 {
         ok(&mut h, &format!("place {}", json!({"symbol": "coil", "at": [10 + (i % 12) * 30, 40 + (i / 12) * 30]})));
     }
-    assert!(h.query_all_by_label_contains("Sheet 2 of 2").next().is_none(), "sheets are listed only under the shown page");
+    // Each sheet is a page of the Book, its own row by its own number, shown or not.
+    h.run_steps(3);
+    let numbers = h.state().panel.report_sheets(bom).map(<[String]>::to_vec).unwrap_or_default();
+    assert_eq!(numbers.len(), 2, "both sheets are pages of the Book");
+    let second = ecad_app::pages::project_panel::row_label(&numbers[1], "Parts");
+    assert!(h.query_by_label(&second).is_some(), "sheet 2 is a row of its own");
     ok(&mut h, &format!("openpage {}", json!({"page": bom.hex()})));
     h.run_steps(3);
-    assert!(h.query_all_by_label_contains("Sheet 1 of 2").next().is_some(), "the shown report page lists its sheets");
-    h.query_all_by_label_contains("Sheet 2 of 2").next().expect("sheet 2's row").click();
+    h.get_by_label(&second).click();
     h.run_steps(3);
     assert_eq!(shown(&mut h, bom), (1, 2));
 

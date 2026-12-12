@@ -12,7 +12,6 @@
 
 use ecad_model::{Document, PageId};
 
-use crate::pages::generated::rows_per_sheet;
 use crate::plc::overview::{self, Square, Tile, TileKind};
 use crate::plc::{CardData, iolist, kept::Plc};
 
@@ -92,11 +91,11 @@ pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<V
     sheets
 }
 
-/// The I/O list's sheets from the kept row counts: (lines a sheet holds) per [`rows_per_sheet`].
-pub fn io_pack(plc: &Plc) -> Vec<Vec<Seg>> {
+/// The I/O list's sheets from the kept row counts, at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`] of its page).
+pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
     let rows: Vec<usize> = iolist::cards_in_order(plc).iter().map(|c| c.rows).collect();
     // A heading line and the header row; one empty row between groups.
-    pack(&rows, 2.0, 1.0, 1.0, rows_per_sheet() as f64)
+    pack(&rows, 2.0, 1.0, 1.0, per.max(3) as f64)
 }
 
 /// `-A01 slot 2 · -A03 · DQ 16 · <part number> · 9 used, 1 reserved, 6 spare`.

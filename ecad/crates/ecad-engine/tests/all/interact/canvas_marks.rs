@@ -354,7 +354,8 @@ fn a_headless_print_draws_in_the_sheet_font() {
     h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
     let page = h.first_page();
     let doc = h.doc();
-    let printed = printbook::print(&doc, &[page], &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
+    let printed =
+        printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
     assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF was made");
     assert!(!cadcraft_engine::fonts::ttf::embedder_faces().is_empty(), "the sheet font is registered");
     let (scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();

@@ -426,16 +426,14 @@ pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportModels, i: usize)
     Ok(None)
 }
 
-/// The words after a graphic sheet's page title: `-X01 Interface (2/3)`.
+/// The words after a graphic sheet's page title: its strip, `-X01 Interface` (each sheet is a page of the book, with its own
+/// number, so no sheet count).
 pub fn sheet_title(doc: &Document, page: PageId, o: &ReportModels, i: usize) -> Option<String> {
-    let (s, j, n) = sheet_at(doc, page, o, i).ok().flatten()?;
+    let (s, _, _) = sheet_at(doc, page, o, i).ok().flatten()?;
     let mut t = s.tag.clone();
     if let Some(d) = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         t.push(' ');
         t.push_str(d);
-    }
-    if n > 1 {
-        t.push_str(&format!(" ({}/{n})", j + 1));
     }
     Some(t)
 }

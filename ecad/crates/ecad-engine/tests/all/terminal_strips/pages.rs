@@ -194,9 +194,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let before = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o));
     assert_eq!(before, doc.page_order().len() + 1, "Total counts both sheets");
     let p = parts(&mut g.h, page);
-    // `<page title>: <tag> <description> (i/n)`.
+    // `<page title>: <tag> <description>`: each sheet is a page of the book with its own number, so no sheet count.
     let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
-    assert!(titles.len() == 2 && titles[0].ends_with(" (1/2)") && titles[1].ends_with(" (2/2)"), "{titles:?}");
+    assert!(titles.len() == 2 && titles.iter().all(|t| !t.ends_with(')')), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);

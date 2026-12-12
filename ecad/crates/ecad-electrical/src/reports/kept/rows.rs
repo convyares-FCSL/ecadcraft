@@ -3,10 +3,9 @@
 use super::*;
 
 impl ReportModels {
-    /// How many sheets the BOM-by-location page needs: from the rows per
+    /// How many sheets the BOM-by-location page needs at `per` rows a sheet: from the rows per
     /// location only (O(locations)), never the BOM rows themselves.
-    pub fn bom_sheets(&self) -> usize {
-        let per = crate::pages::generated::rows_per_sheet();
+    pub fn bom_sheets(&self, per: usize) -> usize {
         let (mut sheets, mut used) = (1, 0);
         // The strips' rows per location, kept with them (O(locations), never the rows).
         // The nested layout's counts are kept too (main rows, then each part line).

@@ -17,8 +17,10 @@ Press **Publish** in the top bar (Ctrl+4).
 - **Left: output sets.** **Full booklet** is the print you have today, with how many pages it
   includes. **Panel builder pack**, **Customer approval** and **Site wiring** are placeholders until
   output sets exist.
-- **Centre: every page**, drawn from the project and grouped as in the book, with its number and name under
-  it. **Untick a page to leave it out**. Click a page to preview it on the right. Pages print in book order.
+- **Centre: every page** of the book, drawn from the project and grouped as in the book, with its number and name
+  under it; each sheet of a report is a page of its own. **Untick a page to leave it out**; a report's first page has
+  **All n pages** to tick or untick the whole report, and **Pages** in the header (`400-449`, **Tick only these**)
+  ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, and **Line weights**; the paper is each sheet's own size), **On every page** (the pending
   revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
@@ -90,7 +92,7 @@ printed fitted, and the result says so. A book of more than 256 sheets is writte
 ## Typed
 
 `printbook {"path":"C:/tmp/demo.pdf"}` prints every page; `"scope":{"pages":"1, 3"}` a page list
-(`100, 105-110`: a range runs in book order), `"scope":{"folder":"<id>"}` a folder with its
+(`100, 105-110`: a range runs in book order; a report's sheet is named by its own number, `401`), `"scope":{"folder":"<id>"}` a folder with its
 sub-folders; `"colour":"mono"` (or `"colour"`), `"lineweights":false`. A page number that does not
 exist is left out and named in the reply's notes. It records nothing.
 

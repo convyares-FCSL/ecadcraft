@@ -156,9 +156,9 @@ pub struct StripData {
     pos_of_row: Vec<usize>,
     /// The type word of each `mixed` terminal's own symbol.
     mixed_types: BTreeMap<ConnectionPointId, &'static str>,
-    /// Sheets of its terminal plan section and rows of its BOM:
-    /// kept with the strip, so sheet counts never walk the rows.
-    pub sheets: usize,
+    /// Lines of its terminal plan section (its heading first) and rows of its BOM: kept with the strip, so
+    /// sheet counts never walk the rows ([`StripData::sheets`]).
+    pub lines: usize,
     pub bom_rows: usize,
     /// The accessories placed and the jumper bars.
     pub acc: crate::terminal_strips::accessories::StripAcc,
@@ -170,6 +170,12 @@ pub struct StripData {
 }
 
 impl StripData {
+    /// Sheets of its terminal plan section at `per` lines a sheet: its heading is repeated on each sheet.
+    #[must_use]
+    pub fn sheets(&self, per: usize) -> usize {
+        self.lines.saturating_sub(1).div_ceil(per.saturating_sub(1).max(1)).max(1)
+    }
+
     /// `12 positions: 10 drawn, 2 spare`, or `4 drawn` with no offer.
     pub fn counts_text(&self) -> String {
         match self.offer {
@@ -315,9 +321,7 @@ pub struct Strips {
     pub fuse_devices: BTreeSet<DeviceId>,
     /// How many strips the last update recomputed (tests, bench).
     pub last_work: usize,
-    /// Kept totals: every strip's plan sheets, and BOM rows per
-    /// location.
-    pub sheets_total: usize,
+    /// Kept totals: BOM rows per location.
     pub bom_rows: BTreeMap<Option<String>, usize>,
     /// Kept Checks rows of the strips (for the badge): `terminal-block-twice` errors and
     /// `too-many-terminal-blocks` warnings.
@@ -480,7 +484,6 @@ impl Strips {
 
     fn remove(&mut self, c: DeviceId) {
         let Some(old) = self.strips.remove(&c) else { return };
-        self.sheets_total = self.sheets_total.saturating_sub(old.sheets);
         let (er, wa) = old.check_rows();
         self.check_errors = self.check_errors.saturating_sub(er);
         self.check_warnings = self.check_warnings.saturating_sub(wa);
@@ -514,7 +517,6 @@ impl Strips {
         add_to(&mut self.by_cable, &d.cables, c);
         add_to(&mut self.inherits, &d.acc.inherits, c);
         self.acc_no_part += d.acc.no_part;
-        self.sheets_total += d.sheets;
         let (er, wa) = d.check_rows();
         self.check_errors += er;
         self.check_warnings += wa;
@@ -542,7 +544,6 @@ impl Strips {
             && self.inherits == other.inherits
             && self.acc_no_part == other.acc_no_part
             && self.fuse_devices == other.fuse_devices
-            && self.sheets_total == other.sheets_total
             && self.check_errors == other.check_errors
             && self.check_warnings == other.check_warnings
             && self.bom_rows == other.bom_rows
@@ -555,6 +556,12 @@ impl Strips {
             Some(c) => self.changed_at.get(&c).copied().unwrap_or(0),
             None => self.revision,
         }
+    }
+
+    /// Sheets of every strip's terminal plan section at `per` lines a sheet (O(strips), never the rows).
+    #[must_use]
+    pub fn sheets(&self, per: usize) -> usize {
+        self.strips.values().map(|s| s.sheets(per)).sum::<usize>().max(1)
     }
 
     pub fn get(&self, c: DeviceId) -> Option<&StripData> {
@@ -639,7 +646,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         no_rating: 0,
         pos_of_row: Vec::new(),
         mixed_types: BTreeMap::new(),
-        sheets: 1,
+        lines: 1,
         bom_rows: 0,
         acc: crate::terminal_strips::accessories::StripAcc::default(),
         wires: BTreeSet::new(),
@@ -1026,7 +1033,7 @@ fn type_parts(
 impl StripData {
     /// Its kept sheet and BOM row counts, from its rows and accessories.
     fn finish(&mut self) {
-        self.sheets = (plan_lines(self) - 1).div_ceil(crate::pages::generated::rows_per_sheet() - 1).max(1);
+        self.lines = plan_lines(self);
         self.bom_rows = self.types.iter().filter(|t| t.qty() > 0).count() + self.acc.bom.len();
     }
 

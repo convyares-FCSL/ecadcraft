@@ -106,7 +106,8 @@ pub(crate) fn print_project(
     let o = Options { pending: p.frame.pending, ..o };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let done = printbook::print(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress).map_err(CmdError::from)?;
+    let done = printbook::print(doc, &resolved.pages, &resolved.only, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress)
+        .map_err(CmdError::from)?;
     let files: Vec<PrintedFile> = done
         .files
         .iter()
@@ -143,7 +144,7 @@ pub(crate) fn print_project(
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PrintbookParams {
-    /// "all" (default), {folder: id} or {pages: "100, 105-110"}.
+    /// "all" (default), {folder: id} or {pages: "100, 105-110"} (a report's sheet by its own number: "401").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
     /// The PDF file to write.

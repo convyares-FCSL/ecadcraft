@@ -195,7 +195,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Continuation sheet has another page's number | `continuation-clash` | Warning |
+| Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |
 | A folder's page numbers run into another folder's | `folder-runs-overlap` | Warning |

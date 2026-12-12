@@ -241,7 +241,7 @@ check_kinds! {
     /// A contact table the user placed overlaps the title block.
     TableOverTitle = "table-over-title", Warning, "Contact table over the title block";
     /// A generated page grew onto another page's number.
-    ContinuationClash = "continuation-clash", Warning, "Continuation sheet has another page's number";
+    ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
     /// A level of a multi-level position drawn twice.
     LevelTwice = "level-twice", Error, "Terminal level drawn twice";
     /// A position whose levels are drawn by symbols of two types.
