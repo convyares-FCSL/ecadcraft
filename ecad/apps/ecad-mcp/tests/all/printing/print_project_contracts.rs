@@ -85,7 +85,7 @@ fn table_is_refused_on_an_ecad_page_in_clean_words() {
 }
 
 #[test]
-fn continuation_sheets_are_numbered_taken_and_printed_whole() {
+fn continuation_sheets_are_numbered_taken_and_printed_alone() {
     let mut c = writer(WRITER_SEED);
     let contents = c.exec("newpage", json!({"generated": "contents", "number": "C10"}));
     let page = hex(&contents, "page");
@@ -104,10 +104,9 @@ fn continuation_sheets_are_numbered_taken_and_printed_whole() {
     let m = c.refused("execute", json!({"command": "pageprops", "params": {"page": first, "number": "C11"}}));
     assert!(m.contains("Number C11 is sheet 2 of page C10 (Contents)."), "{m}");
     assert_eq!(c.log().len(), before);
-    // Print Book's Pages: the continuation number prints its whole page, with a note.
+    // Each sheet is a page of its own: Print Book's Pages prints the sheet a number names.
     let p = c.exec("printbook", json!({"scope": {"pages": "C11"}}));
-    assert_eq!(p["sheets"], json!(2), "{p}");
-    assert!(p["notes"].as_array().unwrap().iter().any(|n| n == "C11 is sheet 2 of page C10; the whole page is printed."), "{p}");
+    assert_eq!(p["sheets"], json!(1), "{p}");
     // A page numbered C12 while it is free; the contents then grows onto it: a warning, not a refusal.
     c.exec("pageprops", json!({"page": first, "number": "C12"}));
     for _ in 0..44 {
@@ -118,7 +117,8 @@ fn continuation_sheets_are_numbered_taken_and_printed_whole() {
     let checks = c.exec("checks", json!({"kinds": ["continuation-clash"]}));
     let rows = checks["checks"].as_array().cloned().unwrap_or_default();
     assert_eq!(rows.len(), 1, "{checks}");
-    assert_eq!(rows[0]["which"], json!("Page C10 (Contents) now runs to C12, and page C12 has that number."), "{checks}");
+    let which = rows[0]["which"].as_str().unwrap_or_default();
+    assert!(which.starts_with("Contents (C10) runs to C12 and meets page C12 (") && which.ends_with("Renumber pages to make room."), "{which}");
 }
 
 #[test]
