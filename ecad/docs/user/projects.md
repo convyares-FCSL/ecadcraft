@@ -11,7 +11,8 @@ its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project**, **Open project…** and **Import…** (greyed, not built yet); then the views
-  **Recent**, **Templates** (greyed, not built yet) and **Samples**, each with how many it holds. At the
+  **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
+  release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
   foot, **Recover** (greyed: unsaved work is offered by itself, see [Recovery](recovery.md)) and the
   standard a new project starts on.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
@@ -44,10 +45,10 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. An open project is closed first, as **Close project** does. **Standard**, **Language** and templates cannot be chosen here yet |
-| **Open project…** | Lists the `.ecad` files in a folder to pick from, or takes a typed path; an open project is closed first |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
-| **Save As…** | Saves under a new name; the old file keeps its last saved state |
+| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
 | **Close project** | Closes; with unsaved changes it asks first. Home shows again |
 
 The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
@@ -56,8 +57,14 @@ until it is saved).
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 `ecad-desktop` alone starts on Home.
 
-**The file dialog** is ECAD's own: type a path and press Enter. `.ecad` is added when missing.
-In **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
+**The file dialogs** are the system's own, as in any desktop program: Open, Save As, and **Choose…** beside
+every path you give (Publish, the Release dialog, Panels ▸ 3D, New project, Export CSV, PLC tag tables, rating
+tables, title-block DXF files, a standard copied from another project). A path is shown as a value beside its
+**Choose…**; you choose it, you do not type it. Each dialog starts in the folder of the path it replaces (or the
+default projects folder) and fills that path in. Where the system cannot show its dialog (some Linux desktops
+without a file-chooser portal), the message says so, and from then on paths are typed: ECAD's own path dialog
+asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecad` is added when
+missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). The dialog suggests
 `C:\dev\ecad-projects` on Windows and `~/ecad-projects` elsewhere, and the first save into that
@@ -184,7 +191,6 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 ## Limits
 
 - One project at a time. Only `.ecad` projects are saved.
-- No native file dialogs: paths are typed in ECAD's own dialog.
 - Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.

@@ -253,6 +253,9 @@ pub struct Route {
     pub page: PageId,
     pub points: Vec<Pt>,
     pub ends: [RouteEnd; 2],
+    /// The potential chosen for a line with a free end; left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
 }
 
 /// What one end of a route lands on.
@@ -1277,7 +1280,7 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end) }
+        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential.clone() }
     }
 }
 
@@ -1288,7 +1291,7 @@ impl From<Route> for m::Route {
             RouteEnd::On { route, at } => m::RouteEnd::On { route, at: mpt(at) },
             RouteEnd::Free => m::RouteEnd::Free,
         };
-        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end) }
+        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end), potential: r.potential }
     }
 }
 

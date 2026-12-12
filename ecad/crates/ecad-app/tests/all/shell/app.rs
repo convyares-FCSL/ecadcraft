@@ -113,7 +113,7 @@ fn save_asks_for_a_file_name_once_then_saves_to_it() {
     let s = t.status().unwrap();
     assert_eq!((s.name.as_str(), s.unsaved, s.file.path.as_deref()), ("demo", 0, Some(path.as_str())));
     assert!(!t.cad.session.doc_unsaved(0));
-    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved:")));
+    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
     // Later saves go to the same file, with no dialog.
     edit(&mut t);
     assert_eq!(t.status().unwrap().unsaved, 1);
@@ -517,7 +517,7 @@ fn the_quick_start_runs_headless() {
         t.cad.session.docs.iter().any(|d| d.title == "demo - page 1: 1"),
         "the page's tab (CADCraft's tab strip, shown by the developer switch) names the project and page"
     );
-    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved:")));
+    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
     let saved = doc(&mut t);
     let history = p.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap();
     t.close_project();

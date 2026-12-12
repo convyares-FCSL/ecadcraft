@@ -398,7 +398,7 @@ impl App {
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
-            A::OpenProject => self.close_then(AfterClose::Open),
+            A::OpenProject => self.open_project_dialog(),
             A::Save => {
                 let _ = self.save();
             }
@@ -677,7 +677,6 @@ impl App {
                     }
                 }
             }
-            A::ProjectSettings => self.open_project_popout(crate::settings::sheets::Popout::Settings),
             A::BackToCurrent => {
                 let _ = self.run_line("closerevision {}");
                 self.dialogs.preview = None;

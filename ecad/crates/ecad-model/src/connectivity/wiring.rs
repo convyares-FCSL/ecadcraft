@@ -38,7 +38,7 @@ use crate::document::op::{ObjectRef, Op};
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
-use crate::objects::wire::{Colours, WireNumber};
+use crate::objects::wire::{Colours, NumberKind, WireNumber};
 
 pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NUMBER_KEY};
 
@@ -495,11 +495,12 @@ impl Allocator {
     }
 }
 
-/// `ModifyWire` ops writing `number` (and the fixed flag) on every wire of `net` that does not
-/// already carry it. A number that is not a valid wire number writes nothing.
+/// `ModifyWire` ops writing `number` and its kind on every wire of `net` that does not already carry it: fixed, or
+/// written by the numbering pass ([`auto_kind`]). A number that is not a valid wire number writes nothing.
 pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Vec<Op> {
     let Ok(text) = Text::new(number) else { return Vec::new() };
-    let want = WireNumber { text, fixed };
+    let kind = if fixed { NumberKind::Fixed } else { auto_kind(doc, net) };
+    let want = WireNumber { text, kind };
     let mut ops = Vec::new();
     for c in &net.wires {
         let Some(cond) = doc.wires.get(c) else { continue };
@@ -510,6 +511,12 @@ pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Ve
         }
     }
     ops
+}
+
+/// The kind of number the numbering pass writes on `net`: from its potential's sequence when it carries one
+/// (`24V-01`), else from the plain sequence.
+pub fn auto_kind(doc: &Document, net: &NetData) -> NumberKind {
+    net_potential(doc, net).name.and_then(|n| Text::new(&n).ok()).map_or(NumberKind::Auto, NumberKind::AutoFrom)
 }
 
 /// Whether every conductor of `net` already carries `number` (fixed or not as `fixed` says), read
@@ -828,8 +835,10 @@ pub struct Label {
     pub provisional: bool,
 }
 
-/// The label of conductor `c`: its net's number, then its own cross-section and colour. A cable
-/// core shows its number only. The app labels with [`label_with`] and the wire's
+/// The label of conductor `c`, the same everywhere it is shown: its net's number (never dropped; `?` when it has
+/// none), its net's potential unless the number came from that potential's sequence ([`NumberKind::AutoFrom`]),
+/// then its own cross-section and colour (`11 24V 0.5 BU`, `24V-01 0.5 BU`). A cable core shows its number and
+/// potential only. The app labels with [`label_with`] and the wire's
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
@@ -852,9 +861,16 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         }
         _ => "?".into(),
     };
+    // Number, potential, size, colour: the potential once, left out when the number came from its sequence (its
+    // kind says so: never read from the number's text).
     let mut words = vec![number.clone().unwrap_or(unnumbered)];
+    let said = cond.number.as_ref().map(|n| &n.kind);
+    if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+        && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
+    {
+        words.push(p);
+    }
     if doc.cables_of(c).is_empty() {
-        let _ = cond;
         words.extend(cross_section.filter(|v| !v.trim().is_empty()));
         words.extend(colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c)));
     }

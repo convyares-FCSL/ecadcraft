@@ -261,3 +261,23 @@ pub(crate) fn plan_split(
     ops.extend(edits.ops());
     Ok(Split { ops, route: r, new, new_item })
 }
+
+/// The corner of an orthogonal run from `last` to `to`, none when they share a horizontal or vertical line: the
+/// horizontal leg first when `mouse` is further from `last` along X than along Y (the vertical leg then takes the Y
+/// difference), the vertical leg first otherwise. Moving the mouse picks the corner.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::wires::placing::elbow;
+/// use ecad_model::Pt;
+/// let (last, to) = (Pt::new(0.0, 0.0), Pt::new(30.0, 10.0));
+/// assert_eq!(elbow(last, to, to), Some(Pt::new(30.0, 0.0)), "further across: across first");
+/// assert_eq!(elbow(last, to, Pt::new(5.0, 20.0)), Some(Pt::new(0.0, 10.0)), "further up: up first");
+/// assert_eq!(elbow(last, Pt::new(30.0, 0.0), to), None, "on one line: no corner");
+/// ```
+pub fn elbow(last: Pt, to: Pt, mouse: Pt) -> Option<Pt> {
+    if (to.x - last.x).abs() < 1e-9 || (to.y - last.y).abs() < 1e-9 {
+        return None;
+    }
+    if (mouse.x - last.x).abs() >= (mouse.y - last.y).abs() { Some(Pt::new(to.x, last.y)) } else { Some(Pt::new(last.x, to.y)) }
+}
