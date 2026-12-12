@@ -165,7 +165,14 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     let (mut h, dir, _) = demo("e1d");
     let d = doc(&mut h);
     let k = d.cables_tagged("-W01")[0];
-    let page = d.page_order()[1];
+    // The page with -W01's slash, and a point near its start, beyond the wires it crosses.
+    let (page, mid) = d
+        .page_order()
+        .iter()
+        .find_map(|p| {
+            ecad_electrical::cables::slash::slashes_of(&d, *p, k).first().map(|(_, a, b)| (*p, (a.x + (b.x - a.x) * 0.03, a.y + (b.y - a.y) * 0.03)))
+        })
+        .expect("-W01 is drawn");
     let parts = ecad_electrical::cables::layout::cable_on_page(
         &d,
         page,
@@ -191,7 +198,7 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     h.run_steps(6);
     let _ = h.state_mut().zoom_to_drawing();
     h.run_steps(4);
-    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(130.0, 85.0));
+    let at = h.state().cad.canvas.xf.expect("canvas laid out").to_screen(cadcraft_engine::geom::Vec2::new(mid.0, mid.1));
     h.event(egui::Event::PointerMoved(at));
     for pressed in [true, false] {
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
@@ -206,8 +213,51 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
         h.run_steps(2);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box");
+    let shown = h.state().props.lock().map(|s| s.view.sections.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
     assert!(h.query_by_label("ecad.project.detail.cable.cores").is_some(), "its Cores box");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// -X02:1 numbered `new_number`: the wire on its inside side (top, from -W01) keeps its number, the wire on its outside
+/// side (bottom, to the motor) takes a new one from the same potential's sequence, in the same step; `inside` second
+/// swaps which side keeps it; `pass_through` joins them again.
+#[test]
+fn a_new_number_terminal_splits_the_wire_number_at_x02() {
+    use ecad_model::connectivity::wiring::wire_number;
+    use ecad_model::geometry::point::{Compass, PointKey};
+    let (mut h, dir, _) = demo("b4");
+    let d = doc(&mut h);
+    let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
+    // The wires at -X02:1's top and bottom points.
+    let at = |d: &ecad_model::Document, side: Compass| {
+        let p = d
+            .connection_points_of(strip)
+            .find(|(_, t)| t.label.as_ref().is_some_and(|l| l.as_str() == "1") && t.key == Some(PointKey::Edge(side)))
+            .map(|(p, _)| p)
+            .expect("an edge point");
+        d.wires().iter().find(|(_, w)| w.ends.contains(&p)).map(|(k, _)| *k).expect("a wire there")
+    };
+    let (top, bottom) = (at(&d, Compass::N), at(&d, Compass::S));
+    let before = wire_number(&d, top).expect("numbered");
+    assert_eq!(wire_number(&d, bottom).as_deref(), Some(before.as_str()), "one net, one number");
+    let n = head(&mut h);
+    let set = |v: &str, key: &str| format!(r#"setprop {{"device":"{}","key":"{key}","value":"{v}"}}"#, strip.hex());
+    ok(&mut h, &set("new_number", "numbering.1"));
+    assert_eq!(head(&mut h), n + 1, "one step");
+    let d = doc(&mut h);
+    let (t, b) = (wire_number(&d, top).unwrap_or_default(), wire_number(&d, bottom).unwrap_or_default());
+    assert_eq!(t, before, "the inside side keeps it");
+    assert_ne!(b, before, "the outside side has its own");
+    let prefix = before.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
+    assert!(b.starts_with(prefix), "{b} from the {prefix} sequence");
+    ok(&mut h, &set("second", "inside"));
+    let d = doc(&mut h);
+    assert_eq!(wire_number(&d, bottom).as_deref(), Some(b.as_str()), "the bottom side now keeps its number");
+    assert_ne!(wire_number(&d, top).as_deref(), Some(b.as_str()));
+    ok(&mut h, &set("pass_through", "numbering.1"));
+    let d = doc(&mut h);
+    assert_eq!(wire_number(&d, top), wire_number(&d, bottom), "joined again: one number");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

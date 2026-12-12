@@ -1,5 +1,5 @@
 //! MCP contract: `place` of a terminal block
-//! on a wire, `connection_points`, `bridge`, `setprop` with `connection_points` and `cores`, and `newpage` of a
+//! on a wire, `connection_points`, `bridge`, `setprop` with `connection_points`, `cores` and a strip's `numbering`, and `newpage` of a
 //! terminal strip plan through `execute` record the agent's transaction and are refused with writes
 //! off; `stripplan`, `cablecores`, `cablelist` and `checks` work with writes off and record
 //! nothing.
@@ -67,6 +67,13 @@ fn terminal_strip_commands_through_execute() {
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::ModifyCable { after, .. }] if after.offer.as_ref().map(ToString::to_string).as_deref() == Some("5G"))
     );
+    // The strip's terminal numbering: one ModifyDevice by the agent (with the wire numbers it moves).
+    c.exec("setprop", json!({"device": strip, "key": "numbering", "value": "new_number"}));
+    let (_, ops) = last_by_agent(&mut c);
+    assert!(
+        ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(&after.device_type, ecad_model::DeviceType::TerminalStrip(s) if s.numbering == ecad_model::objects::devices::TerminalNumbering::NewNumber))),
+        "{ops:?}"
+    );
     // A terminal plan page.
     let page = c.exec("newpage", json!({"generated": "terminal_blocks", "strip": strip}));
     assert!(page["page"].is_string(), "{page}");
@@ -97,6 +104,7 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
         ("bridge", json!({"from": "00000000000000000000000000000001", "to": "00000000000000000000000000000002"})),
         ("setprop", json!({"device": "00000000000000000000000000000001", "key": "terminal_blocks", "value": "12"})),
         ("setprop", json!({"cable": "00000000000000000000000000000001", "key": "cores", "value": "7G"})),
+        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "numbering", "value": "new_number"})),
         ("newpage", json!({"generated": "terminal_blocks"})),
         ("renumber", json!({"kind": "terminal_blocks"})),
     ] {

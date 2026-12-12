@@ -43,7 +43,8 @@ use crate::records;
 ///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts); a terminal's connection point
 ///   on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
 /// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
-///   and a core has its own `size` and `group` (each left out when none).
+///   and a core has its own `size` and `group` (each left out when none); a terminal strip's `numbering`,
+///   `numbering_at` and `inside` (each left out when the default).
 pub const SCHEMA_VERSION: u64 = 9;
 
 /// Longest string in a record (1 MiB).
