@@ -143,7 +143,7 @@ fn step(doc: &Document, t: ConnectionPointId) -> Step {
                 // in point (supply side) or an old one-point drawing stops the trace, so a supply-side
                 // wire is never passed against it.
                 if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
-                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 == Some('o') {
+                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 >= 2 {
                         return Step::Found(c, Some(p.label.clone()));
                     }
                     return Step::Stop;

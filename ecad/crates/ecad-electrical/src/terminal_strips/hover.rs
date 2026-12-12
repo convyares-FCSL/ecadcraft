@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, RepresentationId, WireId};
 
-use super::strip_model::geometric_inside;
 use super::*;
 
 /// The far end of `w` from end `mine`, in words (`-K01:A1`, `24V >`, `loose`).
@@ -22,7 +21,8 @@ fn far_words(doc: &Document, w: WireId, mine: End) -> (String, Option<DeviceId>)
 }
 
 /// The hover lines of a terminal symbol `here` of strip `c`, from the document
-/// alone: `-X01:3  feed-through  +CP1`, `inside  -K01:A1  24V-07`, `outside  -W01 core 3 → -M01:U1`,
+/// alone: `-X01:3  feed-through  +CP1`, `clamp 1  -K01:A1  24V-07`, `clamp 2  -W01 core 3 → -M01:U1` (each
+/// conductor under the clamp it lands on),
 /// `bridged to 4`, then the strip's positions.
 pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<String> {
     let mut lines = Vec::new();
@@ -47,6 +47,7 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
         };
         lines.push(format!("{}  {kind}  {}", crate::terminal_strips::connection_point_words(doc, t), location.clone().unwrap_or_else(|| "?".into())));
         let mut bridged = Vec::new();
+        let clamp = crate::terminal_strips::terminal_blocks::level_of(doc, t).1;
         for (w, end) in doc.ends_at(t) {
             let far_t = doc.wires().get(&w).map(|x| {
                 x.end(match end {
@@ -58,17 +59,8 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
                 bridged.push(crate::terminal_strips::terminal_blocks::connection_point_name(doc, o));
                 continue;
             }
-            let (target, far) = far_words(doc, w, end);
+            let (target, _) = far_words(doc, w, end);
             let cable = doc.cables_of(w).into_iter().next();
-            let inside = if cable.is_some() {
-                false
-            } else {
-                let far_loc = far.filter(|f| crate::locations::is_device(doc, *f)).and_then(|f| crate::locations::resolve(doc, f).value);
-                match (&location, far_loc) {
-                    (Some(a), Some(b)) => *a == b,
-                    _ => geometric_inside(doc, w, end, r.page).unwrap_or(true),
-                }
-            };
             match cable {
                 Some(k) => {
                     let core = doc
@@ -77,9 +69,9 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
                         .and_then(|x| x.cores.iter().find(|m| m.wire() == Some(w)))
                         .and_then(|m| m.label_str().map(str::to_string))
                         .unwrap_or_else(|| "?".into());
-                    lines.push(format!("outside  {} core {core} \u{2192} {target}", crate::cables::slash::cable_name(doc, k)));
+                    lines.push(format!("clamp {clamp}  {} core {core} \u{2192} {target}", crate::cables::slash::cable_name(doc, k)));
                 }
-                None => lines.push(format!("{}  {target}  {}", if inside { "inside" } else { "outside" }, number(w))),
+                None => lines.push(format!("clamp {clamp}  {target}  {}", number(w))),
             }
         }
         if !bridged.is_empty() {

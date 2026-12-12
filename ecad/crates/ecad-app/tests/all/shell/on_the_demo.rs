@@ -261,12 +261,78 @@ fn a_new_number_terminal_splits_the_wire_number_at_x02() {
         .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
         .find(|r| r["position"] == "1")
         .expect("-X02:1 in the plan");
-    let wires = |k: &str| row[k].as_array().unwrap().iter().filter_map(|x| x["wire_number"].as_str().map(str::to_string)).collect::<Vec<_>>();
-    assert_eq!(wires("outside"), [b], "{row}");
-    assert_eq!(wires("inside"), [before], "{row}");
+    let wires = |i: usize| {
+        let clamp = row["clamps"][i].as_array().unwrap_or_else(|| panic!("clamp {} in {row}", i + 1));
+        clamp.iter().filter_map(|x| x["wire_number"].as_str().map(str::to_string)).collect::<Vec<_>>()
+    };
+    assert_eq!(wires(1), [b], "{row}");
+    assert_eq!(wires(0), [before], "{row}");
     ok(&mut h, &set("pass_through", "numbering.1"));
     let d = doc(&mut h);
     assert_eq!(wire_number(&d, top), wire_number(&d, bottom), "joined again: one number");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A two-level terminal placed across a wire between two coils on page 2: its level 1 has two clamps (`.1.1`, `.1.2`),
+/// the wire is cut there and lands on both, one wire on each, and the terminal plan lists each wire under the clamp it lands on.
+#[test]
+fn a_two_level_terminal_lands_a_wire_on_its_two_clamps() {
+    use ecad_model::PointKey;
+    let (mut h, dir, _) = demo("clamps");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    // -K09:A2 at (170, 115) above, -K10:A1 at (170, 85) below.
+    ok(&mut h, r#"place {"symbol":"coil","at":[170,120],"tag":"K09"}"#);
+    ok(&mut h, r#"place {"symbol":"coil","at":[170,80],"tag":"K10"}"#);
+    h.state_mut().cad.run("wire", serde_json::json!({"points": [[170, 115], [170, 85]]})).unwrap();
+    let r = h.state_mut().cad.run("terminalblocks", serde_json::json!({"type": "x2", "level": "1", "from": [160, 100], "to": [180, 100]})).unwrap();
+    let strip = ecad_model::DeviceId::parse(r["strip"].as_str().unwrap()).unwrap();
+    let d = doc(&mut h);
+    let points: Vec<(String, ecad_model::ConnectionPointId)> =
+        d.connection_points_of(strip).map(|(t, x)| (x.key.as_ref().map(PointKey::to_string).unwrap_or_default(), t)).collect();
+    let mut keys: Vec<&str> = points.iter().map(|(k, _)| k.as_str()).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, [".1.1", ".1.2"], "level 1's two clamps");
+    for (k, t) in &points {
+        assert_eq!(d.wires().values().filter(|w| w.ends.contains(t)).count(), 1, "one wire on clamp {k}");
+    }
+    let plan = h.state_mut().cad.run("stripplan", serde_json::json!({"strip": strip.hex()})).unwrap();
+    let row = plan["strips"][0]["rows"].as_array().unwrap().iter().find(|r| r["level"] == 1).cloned().expect("level 1's row");
+    let clamps = row["clamps"].as_array().unwrap_or_else(|| panic!("clamps in {row}"));
+    assert_eq!(clamps.len(), 2, "{row}");
+    assert!(clamps.iter().all(|c| c.as_array().is_some_and(|v| v.len() == 1)), "one wire under each clamp: {row}");
+    assert_eq!((clamps[0][0]["target"].as_str(), clamps[1][0]["target"].as_str()), (Some("-K09:A2"), Some("-K10:A1")), "{row}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A terminal level with one connection point (a symbol drawn with one clamp) on -X02 is a Checks error that names the
+/// level, never a guess at a second clamp.
+#[test]
+fn a_level_with_one_clamp_is_a_checks_error() {
+    use ecad_model::{ConnectionPoint, ConnectionPointId, IdAllocator, Op, PointKey};
+    let (mut h, dir, _) = demo("oneclamp");
+    let d = doc(&mut h);
+    let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
+    let t: ConnectionPointId = IdAllocator::seeded(0xc1a).fresh();
+    let point = ConnectionPoint {
+        owner: strip.into(),
+        label: Some("9".parse().unwrap()),
+        key: Some(PointKey::parse(".1.1").unwrap()),
+        accepts: Default::default(),
+        protective_earth: false,
+        role: None,
+    };
+    {
+        let s = h.state_mut();
+        let p = s.project().unwrap().clone();
+        p.apply_ops(&mut s.cad.session, "One clamp", vec![Op::AddConnectionPoint { id: t, connection_point: point }]).unwrap();
+    }
+    let rows = h.state_mut().cad.run("checks", serde_json::json!({"kinds": ["level-one-clamp"]})).unwrap();
+    let rows = rows["checks"].as_array().cloned().unwrap_or_default();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["severity"], "error", "{rows:?}");
+    assert!(rows[0]["which"].as_str().is_some_and(|w| w.contains("-X02:9")), "{rows:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -118,10 +118,10 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     let plan = strip_plan(&mut t.h);
     let row = &plan["strips"][0]["rows"][0];
     assert_eq!(row["label"], "1");
-    assert_eq!(row["inside"][0]["target"], "-K01:A2", "{plan}");
-    assert_eq!(row["outside"][0]["cable"], "-W01", "{plan}");
-    assert_eq!(row["outside"][0]["target"], "-M01:U1", "{plan}");
-    assert_eq!(row["inside"][0]["wire_number"], row["outside"][0]["wire_number"], "one wire number");
+    assert_eq!(row["clamps"][0][0]["target"], "-K01:A2", "{plan}");
+    assert_eq!(row["clamps"][1][0]["cable"], "-W01", "{plan}");
+    assert_eq!(row["clamps"][1][0]["target"], "-M01:U1", "{plan}");
+    assert_eq!(row["clamps"][0][0]["wire_number"], row["clamps"][1][0]["wire_number"], "one wire number");
     t.h.cmdline("u");
     let after = t.h.doc();
     assert_eq!(after.wires(), before.wires());
@@ -216,19 +216,19 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(rows.len(), 1, "{checks}");
     assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (YSLY-JZ 7G1.5)");
     same_as_built(&mut t.h);
-    // The plan: inside on -K0x, outside -W01 cores to -M01/-S01.
+    // The plan: clamp 1 to -K0x, clamp 2 the -W01 cores to -M01/-S01.
     let plan = strip_plan(&mut t.h);
     let rows = plan["strips"][0]["rows"].as_array().unwrap().clone();
-    let inside: Vec<&str> = rows.iter().map(|r| r["inside"][0]["target"].as_str().unwrap_or("")).collect();
-    assert_eq!(inside, ["-K01:A2", "-K02:A2", "-K01:14", "-K02:14"], "{plan}");
-    let outside: Vec<&str> = rows.iter().map(|r| r["outside"][0]["target"].as_str().unwrap_or("")).collect();
-    assert_eq!(outside, ["-M01:U1", "-M01:V1", "-M01:W1", "-S01:13"]);
-    assert!(rows.iter().all(|r| r["outside"][0]["cable"] == "-W01"));
+    let clamp1: Vec<&str> = rows.iter().map(|r| r["clamps"][0][0]["target"].as_str().unwrap_or("")).collect();
+    assert_eq!(clamp1, ["-K01:A2", "-K02:A2", "-K01:14", "-K02:14"], "{plan}");
+    let clamp2: Vec<&str> = rows.iter().map(|r| r["clamps"][1][0]["target"].as_str().unwrap_or("")).collect();
+    assert_eq!(clamp2, ["-M01:U1", "-M01:V1", "-M01:W1", "-S01:13"]);
+    assert!(rows.iter().all(|r| r["clamps"][1][0]["cable"] == "-W01"));
     assert_eq!(plan["strips"][0]["location"], "+CP1");
 }
 
-/// A terminal block drawn with a point on each side lists each wire by the side it lands on and the
-/// strip's setting, not by the far device's location: moving the device into the `+CP1` box or setting
+/// A terminal block drawn with a point on each side lists each wire under the clamp it lands on, never by the far
+/// device's location: moving the device into the `+CP1` box or setting
 /// it to `+CP1` changes no row.
 #[test]
 fn a_field_device_set_to_the_strip_location_changes_no_row() {
@@ -255,23 +255,23 @@ fn a_field_device_set_to_the_strip_location_changes_no_row() {
     let plan = strip_plan(&mut t.h);
     let row5 = plan["strips"][0]["rows"][4].clone();
     assert_eq!(row5["label"], "5");
-    assert_eq!(row5["outside"][0]["target"], "-H01:X1", "{row5}");
+    assert_eq!(row5["clamps"][1][0]["target"], "-H01:X1", "{row5}");
     let others: Vec<Value> = plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec();
-    // Move -H01 into the +CP1 box: it keeps +FIELD, so its row stays outside.
+    // Move -H01 into the +CP1 box: it keeps +FIELD, so its row stays as it was.
     let item = t.h.symbol_item(h1);
     let hd = t.h.handle_of(t.page, item);
     t.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 180]})).unwrap();
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
-    assert_eq!(plan["strips"][0]["rows"][4]["outside"][0]["target"], "-H01:X1", "a box proposes, it moves nothing: {plan}");
-    // Set -H01 to +CP1: sides come from the drawing, so its row stays as it was.
+    assert_eq!(plan["strips"][0]["rows"][4]["clamps"][1][0]["target"], "-H01:X1", "a box proposes, it moves nothing: {plan}");
+    // Set -H01 to +CP1: clamps come from the drawing, so its row stays as it was.
     t.h.run("setlocation", json!({"device": h1.hex(), "value": "+CP1"})).unwrap();
     let work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(work, 1, "one strip recomputed");
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
     let row5 = plan["strips"][0]["rows"][4].clone();
-    assert_eq!(row5["outside"][0]["target"], "-H01:X1", "a location moves no row: {row5}");
+    assert_eq!(row5["clamps"][1][0]["target"], "-H01:X1", "a location moves no row: {row5}");
     assert_eq!(plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec(), others, "no other row changed");
 }
 
@@ -539,9 +539,8 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     assert!(ops.iter().all(|o| !matches!(o, Op::ModifyRoute { .. } | Op::DeleteWire { .. })), "Remove + Add of the same ID, no detaching");
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
-    // The first row is -X01:4's: its cable core to -S01:13 is outside. (The moved terminal's
-    // -K02 side leaves it to the right, so with no strip location it is outside too.)
-    let out = plan["strips"][0]["rows"][0]["outside"].as_array().cloned().unwrap_or_default();
+    // The first row is -X01:4's: its cable core to -S01:13 lands on clamp 2.
+    let out = plan["strips"][0]["rows"][0]["clamps"][1].as_array().cloned().unwrap_or_default();
     assert!(out.iter().any(|c| c["target"] == "-S01:13" && c["cable"] == "-W01"), "{plan}");
     t.h.cmdline("u");
     assert_eq!(t.h.doc().connection_points()[&terms[3]].label.as_deref(), Some("4"));
@@ -606,7 +605,7 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     assert!(c.get("next").is_none(), "{c}");
     let row0 = &a["strips"][0]["rows"][0];
     assert!(row0.get("bridge_group").is_none(), "{row0}");
-    assert!(row0["inside"][0].get("cable").is_none(), "inside cells have no cable key");
+    assert!(row0["clamps"][0][0].get("cable").is_none(), "a wire in no cable has no cable key");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     let spare = cores["cores"].as_array().unwrap().iter().find(|c| c["state"] == "spare").unwrap().clone();
     assert!(spare.get("from").is_none() && spare.get("wire").is_none(), "{spare}");

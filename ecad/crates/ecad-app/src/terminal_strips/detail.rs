@@ -14,7 +14,7 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
     };
     let strip = r.strips.iter().find(|(c, _)| *c == k.0).map_or_else(|| tag.clone(), |(_, t)| t.clone());
     let mut checks = Vec::new();
-    if row.inside.iter().chain(&row.outside).any(|c| c.target.is_none()) {
+    if row.clamps.iter().flatten().any(|c| c.target.is_none()) {
         checks.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
     }
     let go = row.go.map(|(pg, at)| Go::Place(pg, at));

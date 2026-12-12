@@ -244,6 +244,8 @@ check_kinds! {
     ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
     /// A level of a multi-level position drawn twice.
     LevelTwice = "level-twice", Error, "Terminal level drawn twice";
+    /// A terminal level drawn with fewer than two clamps: where its conductors land cannot be told apart.
+    LevelOneClamp = "level-one-clamp", Error, "Terminal level with one clamp";
     /// A position whose levels are drawn by symbols of two types.
     PositionMixed = "position-mixed", Warning, "Position mixes terminal types";
     /// A jumper bar naming a level its position does not have.

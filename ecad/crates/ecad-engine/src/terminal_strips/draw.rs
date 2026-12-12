@@ -1,6 +1,6 @@
 //! Graphical terminal-strip pages: the `graphic` style of a `connection_points`
 //! generated page. Each strip is drawn as it is wired on the rail: one column per plan row of
-//! [`ecad_electrical::terminal_strips::strip_model::StripData::plan`], inside conductors up to their targets, outside conductors
+//! [`ecad_electrical::terminal_strips::strip_model::StripData::plan`], clamp 1's conductors up to their targets, clamp 2's
 //! down, cable bars and boxes under them, jumper bars, bridges, levels and accessories in the band.
 //!
 //! It reads only the kept report models ([`ReportModels`]: the strips, the cable and device rows). It
@@ -45,9 +45,9 @@ const LEAD_OFFSET_MM: f64 = 1.5;
 /// Cable box: width and height.
 const BOX_W_MM: f64 = 8.0;
 const BOX_H_MM: f64 = 24.0;
-/// Room for an outside target's text below its lead.
+/// Room for a clamp 2 target's text below its lead.
 const OUT_TARGET_MM: f64 = 26.0;
-/// The most room an inside target's text gets above its lead.
+/// The most room a clamp 1 target's text gets above its lead.
 const IN_TARGET_MM: f64 = 45.0;
 /// `ecad.dot-size`: a connection dot's radius.
 const DOT_MM: f64 = 0.5;
@@ -332,10 +332,10 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                 if r.connection_point.is_none() {
                     continue;
                 }
-                side(doc, pen, &r.inside, cx, top, fr.yc + half + fr.lead, true, fr, lk);
-                side(doc, pen, &r.outside, cx, bot, fr.yc - half - fr.lead, false, fr, lk);
-                let n = r.outside.len().min(MAX_LEADS_PER_SIDE);
-                for (k, c) in r.outside.iter().take(MAX_LEADS_PER_SIDE).enumerate() {
+                side(doc, pen, r.clamp(1), cx, top, fr.yc + half + fr.lead, true, fr, lk);
+                side(doc, pen, r.clamp(2), cx, bot, fr.yc - half - fr.lead, false, fr, lk);
+                let n = r.clamp(2).len().min(MAX_LEADS_PER_SIDE);
+                for (k, c) in r.clamp(2).iter().take(MAX_LEADS_PER_SIDE).enumerate() {
                     if c.cable.is_some() {
                         out_leads.push((lead_x(cx, k, n), c));
                     }
@@ -386,16 +386,16 @@ fn gap(pen: &mut Pen, acc: Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &Strip
     }
 }
 
-/// One side's leads of a column: lead, dot, wire number, core label (outside), target.
+/// One clamp's leads of a column (`up`: clamp 1, drawn above the strip): lead, dot, wire number, core label, target.
 #[allow(clippy::too_many_arguments)]
-fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, to: f64, inside: bool, fr: &Frame, lk: &Draws) {
+fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, to: f64, up: bool, fr: &Frame, lk: &Draws) {
     let n = cells.len().min(MAX_LEADS_PER_SIDE);
     let lead = (to - from).abs();
     for (k, c) in cells.iter().take(MAX_LEADS_PER_SIDE).enumerate() {
         let x = lead_x(cx, k, n);
         pen.line((x, from), (x, to));
         pen.dot((x, from), DOT_MM);
-        if inside {
+        if up {
             pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.6));
             let room = (fr.t - to - 2.0).clamp(5.0, IN_TARGET_MM);
             pen.value(doc, (x, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
@@ -409,7 +409,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
     }
     if cells.len() > MAX_LEADS_PER_SIDE {
         let more = format!("+{}", cells.len() - MAX_LEADS_PER_SIDE);
-        let y = if inside { (to + 1.0 + IN_TARGET_MM).min(fr.t - 2.0) } else { to - 2.0 - OUT_TARGET_MM };
+        let y = if up { (to + 1.0 + IN_TARGET_MM).min(fr.t - 2.0) } else { to - 2.0 - OUT_TARGET_MM };
         pen.text((cx, y), lk.description, &more, HAlign::Center, false, None);
     }
 }
@@ -526,7 +526,7 @@ fn bridges(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64, lk: &Dra
     }
 }
 
-/// Cable bars in lanes below the outside targets, one box per bar with its tag, type and
+/// Cable bars in lanes below the clamp 2 targets, one box per bar with its tag, type and
 /// maker, and an arrow to the far devices.
 #[allow(clippy::too_many_arguments)]
 fn cables(
@@ -575,7 +575,7 @@ fn cables(
         .unwrap_or_default()
         .iter()
         .filter_map(|(c, _)| if let Col::Block(_, r) = c { Some(r) } else { None })
-        .flat_map(|r| r.outside.iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
+        .flat_map(|r| r.clamp(2).iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
         .collect();
     for ((k, a, b, tag, far), lane) in order.iter().zip(&lanes) {
         let y = bar0 - *lane as f64 * CABLE_LANE_MM;

@@ -207,13 +207,13 @@ impl Kept {
         let mut cables = BTreeSet::new();
         let mut far = BTreeSet::new();
         for r in &s.rows {
-            for c in &r.outside {
+            for c in r.clamp(2) {
                 if let Some((k, _)) = &c.cable {
                     cables.insert(*k);
                     far.extend(c.far);
                 }
             }
-            for c in &r.inside {
+            for c in r.clamp(1) {
                 if let Some((k, _)) = &c.cable {
                     cables.insert(*k);
                 }

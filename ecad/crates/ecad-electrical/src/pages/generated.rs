@@ -530,14 +530,14 @@ pub const BOM_QTY_COLUMN: usize = 2;
 
 /// The terminal plan's columns with their A3 widths.
 const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 9] = [
-    ("Inside target", 70.0),
-    ("Inside wire", 30.0),
+    ("Clamp 1 target", 70.0),
+    ("Clamp 1 wire", 30.0),
     ("Terminal", 16.0),
     ("Bridge", 10.0),
-    ("Outside wire", 30.0),
+    ("Clamp 2 wire", 30.0),
     ("Cable", 24.0),
     ("Core", 16.0),
-    ("Outside target", 70.0),
+    ("Clamp 2 target", 70.0),
     ("Place", 24.0),
 ];
 
@@ -561,7 +561,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
-                // A gap row is a full row, the word in Inside target,
+                // A gap row is a full row, the word in Clamp 1 target,
                 // a mark across Terminal, the part in Place.
                 crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
@@ -616,31 +616,32 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 last_cable = None;
                 continue;
             }
-            let lines = r.inside.len().max(r.outside.len()).max(1);
+            let lines = r.lines();
             for i in 0..lines {
-                let inside = r.inside.get(i);
-                let outside = r.outside.get(i);
+                let c1 = r.clamp(1).get(i);
+                let c2 = r.clamp(2).get(i);
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                 let label = if pe_mark { format!("{label} PE") } else { label };
-                let cable = outside.and_then(|c| c.cable.as_ref());
+                let carrier = c2.filter(|c| c.cable.is_some()).or(c1.filter(|c| c.cable.is_some()));
+                let cable = carrier.and_then(|c| c.cable.as_ref());
                 let starts = cable.is_some_and(|(k, _)| last_cable != Some(*k));
                 last_cable = cable.map(|(k, _)| *k);
                 let cells = vec![
-                    inside.map_or_else(String::new, |c| q(c.target.as_ref())),
-                    inside.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     label,
                     if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
-                    outside.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
                     match cable {
                         Some((_, t)) if starts => t.clone().unwrap_or_else(|| "?".into()),
                         _ => String::new(),
                     },
-                    match (cable, outside) {
+                    match (cable, carrier) {
                         (Some(_), Some(c)) => q(c.core.as_ref()),
                         _ => String::new(),
                     },
-                    outside.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {

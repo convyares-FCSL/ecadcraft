@@ -172,6 +172,12 @@ fn every_starter_is_valid_and_on_the_grid() {
                 assert!((t.at.x.hypot(t.at.y) - 1.0).abs() < 1e-9, "{} side {} off its circle", s.key, t.key);
                 continue;
             }
+            let one_level = ecad_electrical::terminal_strips::terminal_blocks::of_starter(s.key).is_some_and(|(ty, n)| ty.multi() && n.is_some());
+            if one_level {
+                // One level drawn alone: its clamps sit on the top and bottom of its Ø 3 circle around an origin on the grid.
+                assert!((t.at.x.hypot(t.at.y) - 1.5).abs() < 1e-9, "{} clamp {} off its circle", s.key, t.key);
+                continue;
+            }
             assert!(on(t.at.x) && on(t.at.y), "{} terminal {} off the grid", s.key, t.key);
         }
         assert_eq!(of_definition(d).map(|x| x.key), Some(s.key));

@@ -148,12 +148,12 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01 Pump", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
-    // Wire numbers, inside and outside, and core labels on -W01's cores.
+    // Wire numbers on both clamps, and core labels on -W01's cores.
     let r0 = &s.rows[0];
-    if let Some(w) = r0.inside.first().and_then(|c| c.wire.clone()) {
+    if let Some(w) = r0.clamp(1).first().and_then(|c| c.wire.clone()) {
         assert!(texts(&p).iter().filter(|(t, _)| *t == w).count() >= 2, "wire number {w} above and below");
     }
-    for c in s.rows.iter().flat_map(|r| &r.outside).filter(|c| c.cable.is_some()) {
+    for c in s.rows.iter().flat_map(|r| r.clamp(2)).filter(|c| c.cable.is_some()) {
         if let Some(core) = &c.core {
             assert!(has(&p, core), "core {core}");
         }
@@ -277,15 +277,15 @@ fn switching_the_style_is_one_transaction() {
     g.h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "page", "page": page.hex(), "value": "table"})).unwrap();
     assert_eq!(g.h.head(), head + 1);
     let p = parts(&mut g.h, page);
-    assert!(has(&p, "Inside target"), "the table");
+    assert!(has(&p, "Clamp 1 target"), "the table");
     g.h.cmdline("u");
     let p = parts(&mut g.h, page);
-    assert!(!has(&p, "Inside target") && has(&p, "-W01"), "the graphic again");
+    assert!(!has(&p, "Clamp 1 target") && has(&p, "-W01"), "the graphic again");
     // The project default reaches a page with no style of its own.
     let plain: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
-    assert!(has(&parts(&mut g.h, plain), "Inside target"));
+    assert!(has(&parts(&mut g.h, plain), "Clamp 1 target"));
     g.h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "project", "value": "graphic"})).unwrap();
-    assert!(!has(&parts(&mut g.h, plain), "Inside target"));
+    assert!(!has(&parts(&mut g.h, plain), "Clamp 1 target"));
     same_as_built(&mut g.h);
 }
 
@@ -323,7 +323,7 @@ fn an_old_terminal_blocks_page_still_draws_the_table() {
     let page: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
     let doc = g.h.doc();
     assert_eq!(ecad_electrical::terminal_strips::pages::style_of(&doc, page), ecad_electrical::terminal_strips::pages::Style::Table);
-    assert!(has(&parts(&mut g.h, page), "Inside target"));
+    assert!(has(&parts(&mut g.h, page), "Clamp 1 target"));
 }
 
 /// Hostile and empty states: no strips; a `strip` naming a deleted device; a huge offer.

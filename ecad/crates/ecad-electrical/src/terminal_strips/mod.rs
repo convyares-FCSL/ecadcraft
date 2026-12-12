@@ -3,16 +3,15 @@
 //!
 //! # Semantics
 //! - A **terminal strip** is a device whose definition is a terminal block starter (`terminal_block`,
-//!   `terminal_block_pe`); each terminal block is one symbol with one connection point. A terminal
-//!   block is PE when its connection point is a protective earth point (stored on the point, set
+//!   `terminal_block_pe`); each terminal block is one symbol with a connection point on each side of its circle (N and W
+//!   its clamp 1, S and E its clamp 2). A terminal block is PE when its connection points are protective earth points (stored on the point, set
 //!   from `terminal_block_pe` when it is placed); anything else is feed-through.
 //! - The strip's **offer** is its `terminal_blocks` property, `12` or `12+2PE`: feed-through
 //!   positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12 feed-through and 2 PE).
 //!   Positions with no drawn terminal block are **spare**.
 //! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
-//!   conductor on a terminal block is **inside** or **outside** by this rule: a cable core is outside;
-//!   else the far device's location against the strip's; else the route's direction at the
-//!   terminal block (up or left is inside).
+//!   conductor on a terminal block is listed under the **clamp** it lands on, read from its connection point's key;
+//!   nothing about it is guessed from locations, cables or the drawing's directions.
 //! - Nothing here is refused because of a check; it is flagged.
 //! - A strip's rows are its **levels**, grouped by position in plan order
 //!   ([`crate::terminal_strips::terminal_blocks::positions`]); a position whose type has more levels than are drawn
@@ -216,7 +215,7 @@ pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
 /// The rows a generated `connection_points` sheet needs for `strip` (`None`: every strip): one heading per
 /// strip and one per position's conductor line (at least one).
 pub(crate) fn plan_lines(s: &StripData) -> usize {
-    1 + s.rows.iter().map(|r| r.inside.len().max(r.outside.len()).max(1)).sum::<usize>() + s.acc.gap_rows()
+    1 + s.rows.iter().map(|r| r.lines()).sum::<usize>() + s.acc.gap_rows()
 }
 
 /// A core label as given: trimmed; empty or only spaces clears it (`None`).

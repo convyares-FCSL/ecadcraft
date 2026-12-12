@@ -3,10 +3,11 @@
 //! geometry of the level starters.
 //!
 //! # Semantics
-//! - A **position** is the strip terminals that share one position label (`ConnectionPoint.label`); each
-//!   is one **level**, read from its key: `.n` (one point), `.ni`/`.no` (two-point levels: in and
-//!   out). A key that does not start with `.` is level 1 of a one-level position
-//!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]).
+//! - A **position** is the strip terminals that share one position label (`ConnectionPoint.label`). Each
+//!   **level** of it has **clamps**, numbered 1… in its symbol's order and read from their keys (`.n.c`: level n,
+//!   clamp c); a built-in level has two. A terminal drawn with a point on each side of its circle is level 1, its N
+//!   and W points clamp 1, its S and E points clamp 2; a key that does not start with `.` is level 1, clamp 1
+//!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
 //! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
 //!   level (lowest terminal ID) decides when they differ (`position-mixed`).
 //! - The **shown label** of level n of position p is the strip property `block_label.<p>.<n>`, else
@@ -20,7 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::jumper_bars::{level_of_key, natural_key};
-use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, LevelIo, PointKey, Primitive, Pt, RepresentationId, Subject};
+use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt, RepresentationId, Subject};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
@@ -43,6 +44,8 @@ pub const POSITION_KEYED: &[&str] =
 pub const MAX_POSITION_CHARS: usize = 16;
 /// Most characters of a level's own label (`terminalblocklabel {text}`).
 pub const MAX_LABEL_CHARS: usize = 24;
+/// How many clamps each level of a built-in terminal type has: clamp 1 and clamp 2.
+pub const CLAMPS: u8 = 2;
 /// Most characters of an offer read.
 pub(crate) const MAX_OFFER_CHARS: usize = 64;
 
@@ -61,9 +64,9 @@ pub struct BlockType {
     pub word: &'static str,
     /// Built-in level names, one per level, top deck first.
     pub levels: &'static [&'static str],
-    /// Levels joined inside the block, by key.
-    pub bridges: &'static [&'static [PointKey]],
-    /// Two-point levels that break the net (disconnect, fuse).
+    /// Levels joined inside the block, by level number (all their clamps are one net).
+    pub bridges: &'static [&'static [u8]],
+    /// Levels whose clamps are not joined: the block breaks the net between clamp 1 and clamp 2 (disconnect, fuse).
     pub breaks: bool,
     /// The level that carries the PE mark.
     pub pe_level: Option<u32>,
@@ -86,14 +89,21 @@ impl BlockType {
         self.levels.len() > 1
     }
 
-    /// The definition keys of level `n` (`.n`, or `.ni` and `.no`).
+    /// The definition keys of level `n`: its two clamps (`.n.1`, `.n.2`).
     pub(crate) fn level_keys(&self, n: u32) -> Vec<PointKey> {
         let level = u8::try_from(n).unwrap_or(u8::MAX);
-        if self.breaks {
-            vec![PointKey::Level { level, io: Some(LevelIo::In) }, PointKey::Level { level, io: Some(LevelIo::Out) }]
-        } else {
-            vec![PointKey::Level { level, io: None }]
+        (1..=CLAMPS).map(|clamp| PointKey::Level { level, clamp }).collect()
+    }
+
+    /// The bridges inside a block of this type, by key: each group is one net. A level that does not break joins its
+    /// own clamps; a bridged group of levels joins all their clamps.
+    pub fn bridge_keys(&self) -> Vec<Vec<PointKey>> {
+        let mut out: Vec<Vec<PointKey>> = self.bridges.iter().map(|g| g.iter().flat_map(|n| self.level_keys(u32::from(*n))).collect()).collect();
+        if !self.breaks {
+            let bridged = |n: u32| self.bridges.iter().any(|g| g.iter().any(|l| u32::from(*l) == n));
+            out.extend((1..=self.count()).filter(|n| !bridged(*n)).map(|n| self.level_keys(n)));
         }
+        out
     }
 
     /// The word its registry and strip keys use: its whole-terminal starter's word
@@ -120,12 +130,7 @@ impl BlockType {
     }
 }
 
-const NONE: &[&[PointKey]] = &[];
-
-/// Level `n` of a strip terminal as a point key (`.n`).
-const fn level(n: u8) -> PointKey {
-    PointKey::Level { level: n, io: None }
-}
+const NONE: &[&[u8]] = &[];
 
 /// The catalogue, in offer order. Adding a type is a row here and its starters.
 pub static TYPES: &[BlockType] = &[
@@ -169,7 +174,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Two-level terminal, bridged",
         word: "two-level bridged",
         levels: &["1", "2"],
-        bridges: &[&[level(1), level(2)]],
+        bridges: &[&[1, 2]],
         breaks: false,
         pe_level: None,
     },
@@ -322,9 +327,9 @@ pub(crate) fn type_of_connection_point(doc: &Document, t: ConnectionPointId) -> 
     starter.and_then(|s| of_starter(s.key)).map_or_else(feedthrough, |(t, _)| t)
 }
 
-/// A terminal's level and point (`.1i` → (1, `i`)); a hostile key is level 1.
-pub fn level_of(doc: &Document, t: ConnectionPointId) -> (u32, Option<char>) {
-    level_of_key(doc.connection_points().get(&t).and_then(|x| x.key.as_ref())).unwrap_or((1, None))
+/// A terminal's level and clamp (`.1.2` → (1, 2)); a hostile key is level 1, clamp 1.
+pub fn level_of(doc: &Document, t: ConnectionPointId) -> (u32, u8) {
+    level_of_key(doc.connection_points().get(&t).and_then(|x| x.key.as_ref())).unwrap_or((1, 1))
 }
 
 /// The registry value of `terminal_block.level.separator` for strip `c`: strip → project → built-in;
@@ -549,14 +554,8 @@ pub(crate) fn position_groups(doc: &Document, c: DeviceId) -> Vec<Vec<Connection
     let mut out = Vec::new();
     for p in positions(doc, c) {
         let mut main: Vec<ConnectionPointId> = Vec::new();
-        let ty = p.ty;
         for ts in p.levels.values() {
-            let mut drawn = side_groups(doc, ts);
-            if drawn.is_empty() {
-                let per = if ty.breaks { 2 } else { 1 };
-                drawn = ts.chunks(per).map(<[ConnectionPointId]>::to_vec).collect();
-            }
-            let mut drawn = drawn.into_iter();
+            let mut drawn = drawings(doc, ts).into_iter();
             main.extend(drawn.next().unwrap_or_default());
             out.extend(drawn);
         }
@@ -565,18 +564,20 @@ pub(crate) fn position_groups(doc: &Document, c: DeviceId) -> Vec<Vec<Connection
     out
 }
 
-/// A level's terminals with a point on each side of their circle, one group per symbol that shows them (its four
-/// sides); empty when the level has none.
-pub(crate) fn side_groups(doc: &Document, ts: &[ConnectionPointId]) -> Vec<Vec<ConnectionPointId>> {
+/// A level's terminals by drawing: one group per symbol that shows them (its clamps), in the order of their lowest
+/// ID. Terminals no symbol shows are grouped in twos, in ID order.
+pub(crate) fn drawings(doc: &Document, ts: &[ConnectionPointId]) -> Vec<Vec<ConnectionPointId>> {
     let mut by_symbol: BTreeMap<RepresentationId, Vec<ConnectionPointId>> = BTreeMap::new();
+    let mut unshown: Vec<ConnectionPointId> = Vec::new();
     for t in ts {
-        if !doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some()) {
-            return Vec::new();
+        match doc.representations_showing(*t).next() {
+            Some((rid, _)) => by_symbol.entry(rid).or_default().push(*t),
+            None => unshown.push(*t),
         }
-        let Some((rid, _)) = doc.representations_showing(*t).next() else { return Vec::new() };
-        by_symbol.entry(rid).or_default().push(*t);
     }
+    unshown.sort();
     let mut groups: Vec<Vec<ConnectionPointId>> = by_symbol.into_values().collect();
+    groups.extend(unshown.chunks(usize::from(CLAMPS)).map(<[ConnectionPointId]>::to_vec));
     groups.sort_by_key(|g| g.iter().min().copied());
     groups
 }
@@ -765,20 +766,20 @@ pub fn counts_text(c: &Counts) -> String {
 
 /// The text of a jumper bar item for position `p`, level `n` as every ECAD writer writes it: `p` for
 /// level 1 of an undotted position, else `p.n` (a dotted position is always written with its
-/// level, roadmap question 5).
-pub fn jumper_bar_end(p: &str, n: u32, point: Option<char>) -> String {
+/// level), with `/c` after it for a clamp other than clamp 1 (`3.1/2`).
+pub fn jumper_bar_end(p: &str, n: u32, point: Option<u8>) -> String {
     match point {
-        Some(c) => format!("{p}.{n}{c}"),
-        None if n == 1 && !p.contains('.') => p.to_string(),
-        None => format!("{p}.{n}"),
+        Some(c) if c != 1 => format!("{p}.{n}/{c}"),
+        _ if n == 1 && !p.contains('.') => p.to_string(),
+        _ => format!("{p}.{n}"),
     }
 }
 
 /// Canonical jumper bar text on level `n` and point `point` for `labels` (plan order) out of `order`:
 /// runs become ranges, each end written with [`jumper_bar_end`] (the point is kept).
-pub fn jumper_bar_text(labels: &[&String], order: &[String], n: u32, point: Option<char>) -> String {
+pub fn jumper_bar_text(labels: &[&String], order: &[String], n: u32, point: Option<u8>) -> String {
     let base = ecad_model::connectivity::jumper_bars::canonical(labels, order);
-    if n == 1 && point.is_none() && !labels.iter().any(|l| l.contains('.')) {
+    if n == 1 && point.unwrap_or(1) == 1 && !labels.iter().any(|l| l.contains('.')) {
         return base;
     }
     // Rebuild from the runs: canonical() never puts a level in, and its items are positions.
@@ -920,6 +921,9 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
             for i in 1..=t.count() {
                 let y = -5.0 * f64::from(i - 1);
                 g.push(circle((0.0, y), 1.5));
+                // Leads from the body to the deck's two clamps.
+                g.push(line((-5.0, y), (-2.5, y)));
+                g.push(line((2.5, y), (5.0, y)));
                 if i > 1 {
                     g.push(line((-2.5, y + 2.5), (2.5, y + 2.5)));
                 }
@@ -928,7 +932,7 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
                 }
             }
             for group in t.bridges {
-                let ys: Vec<f64> = group.iter().filter_map(|k| k.level()).map(|(n, _)| -5.0 * f64::from(n - 1)).collect();
+                let ys: Vec<f64> = group.iter().map(|n| -5.0 * f64::from(n.saturating_sub(1))).collect();
                 if let (Some(a), Some(b)) = (ys.iter().copied().reduce(f64::max), ys.iter().copied().reduce(f64::min)) {
                     g.push(line((1.0, a - 1.2), (1.0, b + 1.2)));
                 }
@@ -938,21 +942,29 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
     })
 }
 
-/// The connection points of a new starter (`None` for any other key).
+/// The connection points of a new starter (`None` for any other key): two clamps per level, clamp 1 on the top or
+/// left of the level and clamp 2 on the bottom or right. A disconnect or fuse level has its clamps at the ends of its
+/// leads, one level drawn alone on its circle's top and bottom, a whole terminal at the ends of short leads left and right
+/// of each deck.
 pub fn connection_points(key: StarterKey) -> Option<Vec<ConnectionPointDef>> {
     let (t, n) = of_starter(key).filter(|(t, _)| !t.legacy())?;
     let d = |k: PointKey, x: f64, y: f64| ConnectionPointDef { key: k, label: None, at: p(x, y), accepts: Default::default() };
-    let level = |n: u32, io: Option<LevelIo>| PointKey::Level { level: u8::try_from(n).unwrap_or(u8::MAX), io };
+    let clamp = |n: u32, c: u8| PointKey::Level { level: u8::try_from(n).unwrap_or(u8::MAX), clamp: c };
     Some(match (t.breaks, n) {
-        (true, _) => vec![d(level(1, Some(LevelIo::In)), 0.0, 10.0), d(level(1, Some(LevelIo::Out)), 0.0, -10.0)],
-        (false, Some(_)) => t.level_keys(n.unwrap_or(1)).into_iter().take(1).map(|k| d(k, 0.0, 0.0)).collect(),
-        (false, None) => (1..=t.count()).map(|i| d(level(i, None), 0.0, -5.0 * f64::from(i - 1))).collect(),
+        (true, _) => vec![d(clamp(1, 1), 0.0, 10.0), d(clamp(1, 2), 0.0, -10.0)],
+        (false, Some(n)) => vec![d(clamp(n, 1), 0.0, 1.5), d(clamp(n, 2), 0.0, -1.5)],
+        (false, None) => (1..=t.count())
+            .flat_map(|i| {
+                let y = -5.0 * f64::from(i - 1);
+                [d(clamp(i, 1), -5.0, y), d(clamp(i, 2), 5.0, y)]
+            })
+            .collect(),
     })
 }
 
-/// The internal bridges of a new starter's definition: its type's groups.
+/// The internal bridges of a new starter's definition: its type's ([`BlockType::bridge_keys`]).
 pub fn bridges(key: StarterKey) -> Vec<Vec<PointKey>> {
-    of_starter(key).map(|(t, _)| t.bridges.iter().map(|g| g.to_vec()).collect()).unwrap_or_default()
+    of_starter(key).map(|(t, _)| t.bridge_keys()).unwrap_or_default()
 }
 
 /// Where each level of a symbol of strip `c` sits, keyed by the definition keys it shows (the

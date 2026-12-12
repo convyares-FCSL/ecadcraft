@@ -1,6 +1,6 @@
 //! The terminal manager as a column set: the row model laid out
-//! as a terminal plan, mirrored: inside columns right-aligned towards the strip, the strip in the
-//! middle, outside columns left-aligned away from it. Only the editable fields are inputs:
+//! as a terminal plan, mirrored: clamp 1's columns right-aligned towards the strip, the strip in the
+//! middle, clamp 2's columns left-aligned away from it. Only the editable fields are inputs:
 //! Position and Label (`terminalblocklabel`), Rating on a fuse position (`setprop rating.<position>`); the
 //! jumper bars are lanes beside the terminals. Everything else is read.
 //!
@@ -48,8 +48,8 @@ pub const IN_CORE: ColumnId = ColumnId(16);
 /// The room left, empty.
 pub const REST: ColumnId = ColumnId(17);
 
-/// The columns, laid out as a terminal plan: inside (read from the
-/// drawing, right-aligned towards the strip), the strip (what you set), outside (read, left-aligned
+/// The columns, laid out as a terminal plan: clamp 1 (read from the
+/// drawing, right-aligned towards the strip), the strip (what you set), clamp 2 (read, left-aligned
 /// away from it). Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
 pub fn columns() -> Vec<Column> {
     vec![
@@ -78,9 +78,9 @@ pub fn columns() -> Vec<Column> {
 pub fn bands() -> Vec<ecad_widgets::table::Band> {
     use ecad_widgets::table::Band;
     vec![
-        Band { caption: tr!("terminal_strips.plan.inside_panel_side_read_from_the"), first: PLACE, last: JUMPER_BARS },
+        Band { caption: tr!("terminal_strips.plan.clamp_1_read_from_the_drawing"), first: PLACE, last: JUMPER_BARS },
         Band { caption: tr!("terminal_strips.plan.the_strip_what_you_set"), first: POSITION, last: ACCESSORY },
-        Band { caption: tr!("terminal_strips.plan.outside_field_side_read_from_the"), first: CABLE, last: OUT_TARGET },
+        Band { caption: tr!("terminal_strips.plan.clamp_2_read_from_the_drawing"), first: CABLE, last: OUT_TARGET },
     ]
 }
 
@@ -258,10 +258,10 @@ impl TableSource for TerminalStripPlanSource {
                     return Cell::read(part.clone());
                 }
                 if col == IN_CABLE || col == IN_CORE {
-                    return side_cable(&row.inside, col == IN_CORE);
+                    return side_cable(row.clamp(1), col == IN_CORE);
                 }
                 if col == CABLE || col == CORE {
-                    return side_cable(&row.outside, col == CORE);
+                    return side_cable(row.clamp(2), col == CORE);
                 }
                 (tag, row, *first, *marker, lanes, place)
             }
@@ -269,8 +269,8 @@ impl TableSource for TerminalStripPlanSource {
         let drawn = row.connection_point.is_some();
         match col {
             STRIP => Cell::read(tag.clone()),
-            IN_TARGET => Cell::read(side(&row.inside, |c| c.target.clone())),
-            IN_WIRE => Cell::read(side(&row.inside, |c| c.wire.clone())),
+            IN_TARGET => Cell::read(side(row.clamp(1), |c| c.target.clone())),
+            IN_WIRE => Cell::read(side(row.clamp(1), |c| c.wire.clone())),
             POSITION if first && drawn => Cell::Input(row.label.clone()),
             POSITION if first => Cell::read(format!("{}{}", row.label, if marker { " \u{25ad}" } else { "" })),
             POSITION => Cell::Empty,
@@ -281,7 +281,7 @@ impl TableSource for TerminalStripPlanSource {
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
-            OUT_WIRE => Cell::read(side(&row.outside, |c| c.wire.clone())),
+            OUT_WIRE => Cell::read(side(row.clamp(2), |c| c.wire.clone())),
             // A marker on the position, a fuse with its rating.
             ACCESSORY => {
                 let mut v = Vec::new();
@@ -296,7 +296,7 @@ impl TableSource for TerminalStripPlanSource {
                 }
                 if v.is_empty() { Cell::Empty } else { Cell::Badge(v.join(" \u{b7} "), ecad_widgets::prim::Tone::Neutral) }
             }
-            OUT_TARGET => Cell::read(side(&row.outside, |c| c.target.clone())),
+            OUT_TARGET => Cell::read(side(row.clamp(2), |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
             _ => Cell::Empty,
         }

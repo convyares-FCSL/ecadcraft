@@ -114,6 +114,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("table-over-title", "Contact table over the title block", Severity::Warning),
     ("continuation-clash", "Report pages run into another page's number", Severity::Warning),
     ("level-twice", "Terminal level drawn twice", Severity::Error),
+    ("level-one-clamp", "Terminal level with one clamp", Severity::Error),
     ("position-mixed", "Position mixes terminal types", Severity::Warning),
     ("level-missing", "Jumper bar names a level the position lacks", Severity::Warning),
     ("fuse-device", "Fuse terminals that are devices of their own", Severity::Info),
@@ -200,7 +201,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 107);
+    assert_eq!(PERSISTED_KINDS.len(), 108);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

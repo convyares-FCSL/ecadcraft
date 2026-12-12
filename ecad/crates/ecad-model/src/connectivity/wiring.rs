@@ -18,7 +18,7 @@
 //! | Split, automatic | the part with more conductors keeps it (tie: the lowest conductor ID); the other gets the next free |
 //! | Split, fixed | both keep it (a Checks error) |
 //! | Its potential changed and the automatic number has another prefix | the next free of the new potential |
-//! | A terminal block it runs through is numbered `new_number` | the wires on the block's second clamp take a number of their own, from the potential's sequence |
+//! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
 //! | Settings changed | nothing until Renumber Wires, except `wiring.number_by` (below) |
 //!
 //! `wiring.number_by` says what one number counts: per net (the rules above), or
@@ -390,7 +390,7 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 /// The groups of wires that each carry one number under the project's `wiring.number_by`:
 /// the whole net, or each of its wires alone, in net order. Per net, a terminal block numbered
 /// [`TerminalNumbering::NewNumber`](crate::objects::devices::TerminalNumbering) splits it: the wires on
-/// its second clamp are a group of their own ([`split_at_terminals`]). A wire's group keeps the net's
+/// its clamp 2 are a group of their own ([`split_at_terminals`]). A wire's group keeps the net's
 /// potentials and continuation names, so its prefix is the net's.
 pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     if doc.settings.wiring.number_by == NumberBy::Net || net.wires.len() < 2 {
@@ -402,36 +402,38 @@ pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     wires.into_iter().map(|(_, id, w)| Cow::Owned(unit_of(net, id, w))).collect()
 }
 
-/// Where a wire end lands for numbering: one clamp of a new-number terminal block (the block's strip and
-/// position, and whether it is the second clamp, which takes the new number), else the connection point itself.
+/// Where a wire end lands for numbering: one clamp of a new-number terminal block (the block's strip, position and
+/// level, and whether the clamp is clamp 2 or later, which takes the new number), else the connection point itself.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Landing {
-    Side { strip: crate::naming::id::DeviceId, position: String, renumbered: bool },
+    Clamp { strip: crate::naming::id::DeviceId, position: String, level: u32, renumbered: bool },
     Point(crate::naming::id::ConnectionPointId),
 }
 
 fn landing(doc: &Document, p: crate::naming::id::ConnectionPointId) -> Landing {
-    use crate::geometry::point::PointKey;
-    use crate::objects::devices::{DeviceType, TerminalNumbering, TerminalSide};
+    use crate::objects::devices::{DeviceType, TerminalNumbering};
     let Some(cp) = doc.connection_points.get(&p) else { return Landing::Point(p) };
-    let (Some(PointKey::Edge(c)), crate::ConnectionPointOwner::Device(d)) = (&cp.key, cp.owner) else { return Landing::Point(p) };
+    let (Some(key), crate::ConnectionPointOwner::Device(d)) = (&cp.key, cp.owner) else { return Landing::Point(p) };
+    let (Some(clamp), Some((level, _))) = (key.clamp_number(), crate::connectivity::jumper_bars::level_of_key(Some(key))) else {
+        return Landing::Point(p);
+    };
     let Some(DeviceType::TerminalStrip(s)) = doc.devices.get(&d).map(|x| &x.device_type) else { return Landing::Point(p) };
     let Some(position) = cp.label.as_ref().map(|l| l.as_str().to_string()) else { return Landing::Point(p) };
     if s.numbering_of(&position) != TerminalNumbering::NewNumber {
         return Landing::Point(p);
     }
-    Landing::Side { strip: d, position, renumbered: TerminalSide::of(*c) == TerminalSide::Second }
+    Landing::Clamp { strip: d, position, level, renumbered: clamp >= 2 }
 }
 
 /// `net` as its numbering groups when numbering per net: the whole net, or, where a new-number terminal block
 /// splits it, the wires joined without passing through such a block. The group holding the net's first wire
-/// with no end on a second clamp keeps the net's number; every other group gives that number up, so it is
+/// with no end on a clamp 2 keeps the net's number; every other group gives that number up, so it is
 /// numbered anew (from the potential's sequence when the net carries one). A fixed number stays where it is.
 fn split_at_terminals<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     let wires: Vec<(u16, WireId, &crate::objects::wire::Wire)> =
         net.wires.iter().filter_map(|id| doc.wires.get(id).map(|w| (w.net_order, *id, w))).collect();
     let lands: Vec<[Landing; 2]> = wires.iter().map(|(_, _, w)| w.ends.map(|e| landing(doc, e))).collect();
-    if !lands.iter().flatten().any(|l| matches!(l, Landing::Side { .. })) {
+    if !lands.iter().flatten().any(|l| matches!(l, Landing::Clamp { .. })) {
         return vec![Cow::Borrowed(net)];
     }
     // Groups: wires sharing a landing are one group.
@@ -467,7 +469,7 @@ fn split_at_terminals<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetDa
     for &i in &order {
         members.entry(root(&group, i)).or_default().push(i);
     }
-    let renumbered = |i: &usize| lands.get(*i).is_some_and(|ends| ends.iter().any(|l| matches!(l, Landing::Side { renumbered: true, .. })));
+    let renumbered = |i: &usize| lands.get(*i).is_some_and(|ends| ends.iter().any(|l| matches!(l, Landing::Clamp { renumbered: true, .. })));
     let keeper = order.iter().map(|i| root(&group, *i)).find(|r| members.get(r).is_some_and(|m| !m.iter().any(renumbered)));
     let mut groups: Vec<(usize, NetData)> = members
         .into_iter()

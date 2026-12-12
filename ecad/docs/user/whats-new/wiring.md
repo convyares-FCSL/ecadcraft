@@ -17,4 +17,5 @@
 - A core set aside is **Spare** everywhere (**Mark spare**).
 - Typing a cable type name that is not there yet makes it, its cores and size read from the name; the type list ends with **New type…**.
 - Clicking a slash in Draw shows the same cable panel as Wiring ▸ Cables, and each slash shows the cable's tag with its type under it.
-- A terminal strip, or one of its positions, can give the wires on each block's second clamp a new number (**Numbering** ▸ **new_number**); the first clamp keeps the net's. See [Terminal strips](../terminal-strips.md).
+- A terminal strip, or one of its positions, can give the wires on each block's clamp 2 a new number (**Numbering** ▸ **new_number**); clamp 1 keeps the net's. See [Terminal strips](../terminal-strips.md).
+- Every terminal level has two clamps, and the terminal plan, its pages and the hover list each wire under the clamp it lands on; nothing is sorted into inside or outside. A level drawn with one clamp is a Checks error. See [Terminal strips](../terminal-strips.md).

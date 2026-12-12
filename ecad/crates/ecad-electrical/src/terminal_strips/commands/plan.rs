@@ -33,13 +33,11 @@ impl Reply for StripplanReply {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldGroup {
-    /// The inside wires.
-    Inside,
+    /// The wires on the block's clamps, each under the clamp it lands on.
+    Clamps,
     /// The terminal block itself.
     Strip,
-    /// The outside wires.
-    Outside,
-    /// The row's place, either side.
+    /// The row as a whole: its place and its connection points.
     Either,
 }
 
@@ -134,12 +132,12 @@ pub enum RowState {
 /// A terminal block row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct BlockPlan {
-    /// Its terminal, when drawn.
+    /// Its terminal (its lowest clamp), when drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_point: Option<ConnectionPointId>,
-    /// Its out terminal, for a level with two.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub out: Option<ConnectionPointId>,
+    /// Every connection point of its drawing (its clamps), when drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<ConnectionPointId>,
     /// The label shown.
     pub label: String,
     /// The position.
@@ -165,10 +163,8 @@ pub struct BlockPlan {
     /// The level bridged inside the block, when one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub internal_bridge: Option<usize>,
-    /// The wires on the inside.
-    pub inside: Vec<SideCellPlan>,
-    /// The wires on the outside.
-    pub outside: Vec<SideCellPlan>,
+    /// The wires on each clamp, clamp 1 first: each wire under the clamp it lands on.
+    pub clamps: Vec<Vec<SideCellPlan>>,
     /// The bridge group (1, 2… per strip) it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridge_group: Option<usize>,
@@ -185,7 +181,7 @@ pub struct BlockPlan {
     pub jumper_bars: Option<Vec<RowJumperBar>>,
 }
 
-/// One wire on a side of a terminal block.
+/// One wire on a clamp of a terminal block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SideCellPlan {
     /// The wire.
@@ -196,10 +192,10 @@ pub struct SideCellPlan {
     /// Its wire number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire_number: Option<String>,
-    /// Outside: the cable it runs in (`?` for a cable with no tag).
+    /// The cable it runs in (`?` for a cable with no tag).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<String>,
-    /// Outside: its core in that cable.
+    /// Its core in that cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core: Option<String>,
 }
@@ -271,13 +267,13 @@ pub(crate) fn plan_fields() -> Vec<PlanField> {
         .collect()
 }
 
-fn side(c: &SideCell, outside: bool) -> SideCellPlan {
+fn side(c: &SideCell) -> SideCellPlan {
     SideCellPlan {
         wire: c.conductor,
         target: c.target.clone(),
         wire_number: c.wire.clone(),
-        cable: outside.then(|| c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_else(|| "?".into()))).flatten(),
-        core: outside.then(|| c.core.clone()).flatten(),
+        cable: c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())),
+        core: c.cable.as_ref().and(c.core.clone()),
     }
 }
 
@@ -299,7 +295,7 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
     }
     BlockPlan {
         connection_point: r.connection_point,
-        out: r.out,
+        points: r.points.clone(),
         label: r.shown.clone(),
         position: r.label.clone(),
         level: r.level,
@@ -311,8 +307,7 @@ pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan 
         breaks: r.breaks(),
         rating: r.rating.clone(),
         internal_bridge: r.internal_bridge,
-        inside: r.inside.iter().map(|c| side(c, false)).collect(),
-        outside: r.outside.iter().map(|c| side(c, true)).collect(),
+        clamps: r.clamps.iter().map(|v| v.iter().map(side).collect()).collect(),
         bridge_group: r.bridge_group,
         place: r.place.as_ref().map(|p| p.text(style)),
         editable,

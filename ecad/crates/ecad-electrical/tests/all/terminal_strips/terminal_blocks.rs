@@ -60,5 +60,6 @@ fn jumper_bar_ends() {
     let sel: Vec<&String> = order.iter().collect();
     assert_eq!(jumper_bar_text(&sel, &order, 2, None), "1.2-4.2");
     assert_eq!(jumper_bar_text(&sel, &order, 1, None), "1-4");
-    assert_eq!(jumper_bar_text(&sel, &order, 1, Some('o')), "1.1o-4.1o", "review 036, 2: the point is kept");
+    assert_eq!(jumper_bar_text(&sel, &order, 1, Some(2)), "1.1/2-4.1/2", "the clamp is kept");
+    assert_eq!(jumper_bar_end("4", 1, Some(1)), "4", "clamp 1 is not written");
 }

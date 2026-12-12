@@ -104,7 +104,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             }
         }
         // terminalblocklabel: position and text, each one transaction.
-        let t = level(&mut c, &x1, "2", ".1");
+        let t = level(&mut c, &x1, "2", ".1.1");
         for params in [
             json!({"connection_point": t, "position": "7"}),
             json!({"connection_point": t, "text": "2.1S"}),
@@ -115,7 +115,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             assert_one_by_agent(&mut c, n, &format!("terminalblocklabel {params} → {v}"));
         }
         // Jumper on two picked levels of one position: a cross-level link.
-        let (a, b) = (level(&mut c, &x1, "1", ".1"), level(&mut c, &x1, "1", ".3"));
+        let (a, b) = (level(&mut c, &x1, "1", ".1.1"), level(&mut c, &x1, "1", ".3.1"));
         let n = c.log().len();
         c.exec("jumper", json!({"connection_points": [a, b]}));
         let ops = assert_one_by_agent(&mut c, n, "jumper 1.1 → 1.3").ops;
@@ -161,7 +161,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
     let mut c = Client::new(s);
     assert!(!c.s.writes());
     let log = c.log();
-    let t = level(&mut c, &x1, "1", ".1");
+    let t = level(&mut c, &x1, "1", ".1.1");
     for (cmd, params) in [
         ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "L", "from": [90, 200], "to": [130, 200]})),
         ("terminalblocks", json!({"strip": null, "type": "x3", "level": "All", "from": [495, 200], "to": [515, 200]})),

@@ -45,7 +45,9 @@ use crate::records;
 /// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
 ///   and a core has its own `size` and `group` (each left out when none); a terminal strip's `numbering`,
 ///   `numbering_at` (each left out when the default).
-pub const SCHEMA_VERSION: u64 = 9;
+/// - 10: a terminal level's connection points are its clamps, keyed `.n.c` (level n, clamp c, both from 1; a built-in
+///   level has two); the keys `.n`, `.ni` and `.no` are gone.
+pub const SCHEMA_VERSION: u64 = 10;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

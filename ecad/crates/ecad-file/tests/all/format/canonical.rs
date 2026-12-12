@@ -158,7 +158,7 @@ fn record_and_definition_hashes_are_pinned() {
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
 // format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
-// terminal's points on the sides of its circle.
+// terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: terminal clamps.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -192,6 +192,12 @@ const SCHEMA_PINS: &[Pin] = &[
     // fixture has none, so only the number moves.
     Pin {
         version: 9,
+        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
+        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
+    },
+    // Terminal clamps (`.n.c` keys): the fixture has no terminal level, so only the number moves.
+    Pin {
+        version: 10,
         records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
         snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
