@@ -247,7 +247,11 @@ mod tests {
             protective_earth: false,
             role: None,
         };
-        let number = |n: &str| ecad_model::naming::text::Text::new(n).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: true });
+        let number = |n: &str| {
+            ecad_model::naming::text::Text::new(n)
+                .ok()
+                .map(|text| ecad_model::objects::wire::WireNumber { text, kind: ecad_model::objects::wire::NumberKind::Fixed })
+        };
         let ops = vec![
             Op::CreateDevice { id: k, device: Device::default().with_tag(Some("-K1"), ecad_model::naming::tag::TagState::Automatic) },
             Op::AddConnectionPoint { id: a, connection_point: point("1") },

@@ -41,11 +41,12 @@ pub const MAX_TEXT_CHARS: usize = 20_000;
 pub(crate) const MAX_LEVEL: u32 = 99;
 
 /// A terminal's level from its key: `.2` → (2, none), `.1i` → (1, `i`). Any key
-/// that does not start with `.` is level 1 of a one-level position; a dotted key that does not
-/// read (`.0`, `.-1`, `.x`) is `None`.
+/// that does not start with `.`, and a side of a terminal's circle (`.edge.n`), is level 1 of a one-level position;
+/// a dotted key that does not read (`.0`, `.-1`, `.x`) is `None`.
 pub fn level_of_key(key: Option<&PointKey>) -> Option<(u32, Option<char>)> {
     match key {
-        None | Some(PointKey::Def(_)) => Some((1, None)),
+        // A terminal's point on a side of its circle is level 1 of a one-level position.
+        None | Some(PointKey::Def(_) | PointKey::Edge(_)) => Some((1, None)),
         Some(PointKey::Level { level, io }) => {
             let n = u32::from(*level);
             (1..=MAX_LEVEL).contains(&n).then_some((n, io.map(|io| if io == LevelIo::In { 'i' } else { 'o' })))

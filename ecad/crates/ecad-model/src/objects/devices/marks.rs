@@ -19,6 +19,8 @@ pub const INSULATION_CLASS: &[&str] = &["class"];
 pub const IMPEDANCE_VOLTAGE: &[&str] = &["uk"];
 /// A breaker's trip curve: `curve C`.
 pub const CURVE: &[&str] = &["curve"];
+/// An overload relay's trip class: `class 10`.
+pub const TRIP_CLASS: &[&str] = &["class"];
 /// An RCD's residual type: `type A`.
 pub const RESIDUAL_TYPE: &[&str] = &["type"];
 /// An RCD's conditional short-circuit current: `Inc 10 kA`.

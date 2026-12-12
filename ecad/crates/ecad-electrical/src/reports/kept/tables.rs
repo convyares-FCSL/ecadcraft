@@ -32,6 +32,13 @@ impl ReportModels {
         }
     }
 
+    /// The rating fields some BOM entry has a value for, each with its header, in the order the BOM offers them:
+    /// the rating columns worth choosing.
+    pub fn ratings_in_use(&self) -> Vec<(&'static str, &'static str)> {
+        let used: std::collections::BTreeSet<&str> = self.entries.values().flat_map(|e| e.ratings.iter().map(|(w, _)| *w)).collect();
+        crate::reports::bom::rating_column_choices().into_iter().filter(|(w, _)| used.contains(w)).collect()
+    }
+
     /// The wire report as a table: every [`WireColumn`].
     pub fn wire_table(&self) -> Table {
         Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r))

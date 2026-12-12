@@ -90,7 +90,7 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
 /// use ecad_model::objects::styles::text::Weight;
 /// let doc = ecad_model::Document::default();
 /// let tag = text_style(&doc, TextKind::Tag);
-/// assert_eq!((tag.height, tag.weight, tag.style_name), (2.5, Weight::Bold, "ECAD-BOLD"));
+/// assert_eq!((tag.height, tag.weight, tag.style_name), (2.0, Weight::Bold, "ECAD-BOLD"));
 /// ```
 pub fn text_style(doc: &Document, kind: TextKind) -> TextStyle {
     text_style_at(doc, kind, Scope::project())
@@ -206,6 +206,7 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-COVER", "ECAD-COVER-BOLD"),
     ("ECAD-CHANNEL-TEXT", "ECAD-CHANNEL-TEXT-BOLD"),
     ("ECAD-ADDRESS", "ECAD-ADDRESS-BOLD"),
+    ("ECAD-TERMINAL-TEXT", "ECAD-TERMINAL-TEXT-BOLD"),
 ];
 
 /// The style a kind with its own font names, for `weight`.
@@ -274,30 +275,31 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 23] = [
-        (TextKind::Tag, 2.5, Weight::Bold),
+    const TABLE: [(TextKind, f64, Weight); 24] = [
+        (TextKind::Tag, 2.0, Weight::Bold),
         (TextKind::PointLabel, 1.5, Weight::Regular),
-        (TextKind::Description, 1.6, Weight::Regular),
-        (TextKind::PartNumber, 1.6, Weight::Regular),
-        (TextKind::ContinuationName, 2.0, Weight::Regular),
-        (TextKind::Reference, 2.5, Weight::Regular),
-        (TextKind::ContinuationCaption, 2.5, Weight::Regular),
-        (TextKind::WireLabel, 2.5, Weight::Regular),
-        (TextKind::CableText, 1.6, Weight::Regular),
-        (TextKind::LocationLabel, 1.6, Weight::Regular),
+        (TextKind::Description, 2.0, Weight::Regular),
+        (TextKind::PartNumber, 1.5, Weight::Regular),
+        (TextKind::ContinuationName, 1.5, Weight::Regular),
+        (TextKind::Reference, 1.5, Weight::Regular),
+        (TextKind::ContinuationCaption, 1.5, Weight::Regular),
+        (TextKind::WireLabel, 1.5, Weight::Regular),
+        (TextKind::CableText, 1.5, Weight::Regular),
+        (TextKind::LocationLabel, 1.5, Weight::Regular),
         (TextKind::TitleValue, 2.5, Weight::Regular),
-        (TextKind::TitleCaption, 1.8, Weight::Regular),
-        (TextKind::TitleMain, 3.5, Weight::Bold),
-        (TextKind::Grid, 3.0, Weight::Regular),
-        (TextKind::Table, 2.5, Weight::Regular),
-        (TextKind::TableHeader, 2.5, Weight::Bold),
-        (TextKind::Free, 2.5, Weight::Regular),
-        (TextKind::TitlePage, 7.0, Weight::Regular),
-        (TextKind::TitleRev, 5.0, Weight::Regular),
-        (TextKind::TableHeading, 3.5, Weight::Regular),
+        (TextKind::TitleCaption, 1.5, Weight::Regular),
+        (TextKind::TitleMain, 2.5, Weight::Bold),
+        (TextKind::Grid, 2.5, Weight::Regular),
+        (TextKind::Table, 2.0, Weight::Regular),
+        (TextKind::TableHeader, 2.0, Weight::Bold),
+        (TextKind::Free, 2.0, Weight::Regular),
+        (TextKind::TitlePage, 2.5, Weight::Regular),
+        (TextKind::TitleRev, 2.5, Weight::Regular),
+        (TextKind::TableHeading, 2.5, Weight::Regular),
         (TextKind::Cover, 10.0, Weight::Regular),
-        (TextKind::ChannelText, 2.5, Weight::Regular),
-        (TextKind::Address, 2.0, Weight::Regular),
+        (TextKind::ChannelText, 1.5, Weight::Regular),
+        (TextKind::Address, 1.5, Weight::Regular),
+        (TextKind::TerminalText, 1.0, Weight::Regular),
     ];
 
     #[test]
@@ -324,7 +326,7 @@ mod tests {
             doc.edit_parts(|parts| {
                 parts.styles.entry(ecad_model::StyleCatalogue::Text).or_default().insert(TextKind::Tag.builtin_style(), rec);
             });
-            let want = TextStyle { height: 2.5, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None };
+            let want = TextStyle { height: 2.0, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None };
             assert_eq!(text_style(&doc, TextKind::Tag), want, "{bad:?}");
         }
     }
@@ -339,7 +341,7 @@ mod tests {
         doc.edit_parts(|parts| {
             parts.display.insert("text.tag.weight".into(), "regular".into());
         });
-        assert_eq!(text_style(&doc, TextKind::Tag), TextStyle { height: 2.5, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None });
+        assert_eq!(text_style(&doc, TextKind::Tag), TextStyle { height: 2.0, weight: Weight::Bold, style_name: STYLE_BOLD, colour: None });
     }
 
     #[test]

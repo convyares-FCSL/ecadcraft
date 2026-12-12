@@ -491,7 +491,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                             opt(x.as_ref().map(|v| v.to_string()))
                         }),
                         number: field(ctx, obj, "number", format!("{what} · wire number"), &a.number, &t.number, &s.number, &|x| {
-                            opt(x.as_ref().map(|n| if n.fixed { format!("{} (fixed)", n.text) } else { n.text.to_string() }))
+                            opt(x.as_ref().map(|n| if n.fixed() { format!("{} (fixed)", n.text) } else { n.text.to_string() }))
                         }),
                         potential: field(ctx, obj, "potential", format!("{what} · potential"), &a.potential, &t.potential, &s.potential, &|x| {
                             opt(x.as_ref().map(|v| v.to_string()))
@@ -601,6 +601,9 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                         format!("{} points", p.len())
                     }),
                     ends: field(ctx, obj, "ends", format!("{what} · ends"), &a.ends, &t.ends, &s.ends, &|e| format!("{e:?}")),
+                    potential: field(ctx, obj, "potential", format!("{what} · potential"), &a.potential, &t.potential, &s.potential, &|x| {
+                        shown_value(x.as_ref())
+                    }),
                 });
                 set(&mut m.routes, id, v);
             }

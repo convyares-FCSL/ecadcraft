@@ -175,8 +175,6 @@ pub enum Action {
     NewPageIn(Option<FolderId>),
     /// `pageprops {page, number}`.
     SetNumber(PageId, String),
-    /// Open Settings ▸ Pages and sheets at the project's own rows (the action wheel's wire settings).
-    ProjectSettings,
     /// Leave the revision view.
     BackToCurrent,
     /// Preview this page of the revision opened read-only.

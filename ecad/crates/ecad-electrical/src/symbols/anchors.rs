@@ -134,6 +134,10 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Power3
         | K::Mcb1
         | K::Mcb2
+        | K::Isolator3
+        | K::Mcb3
+        | K::Mpcb3
+        | K::Overload3
         | K::Fuse
         | K::Psu
         | K::Pbno

@@ -653,6 +653,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mine: BTreeSet<ConnectionPointId> = doc.connection_points_of(c).map(|(t, _)| t).collect();
     let mut grids: BTreeMap<PageId, ecad_model::document::sheet::Grid> = BTreeMap::new();
     let mut rows: Vec<BlockRow> = Vec::new();
+    // A row's other sides (a terminal with a point on each side of its circle), by its row point.
+    let mut row_sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
     // Bridges, for groups: union of terminals joined by a bridge.
     let mut parent: BTreeMap<ConnectionPointId, ConnectionPointId> = mine.iter().map(|t| (*t, *t)).collect();
     fn find(p: &mut BTreeMap<ConnectionPointId, ConnectionPointId>, t: ConnectionPointId) -> ConnectionPointId {
@@ -776,8 +778,10 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 rows.push(r);
                 continue;
             }
-            // Split into drawings: in/out pairs for a two-point level, one terminal otherwise.
+            // Split into drawings: in/out pairs for a two-point level, one terminal otherwise. A terminal with a point on
+            // each side of its circle is one drawing: its points shown by one symbol share a row (`sides`).
             let mut drawings: Vec<(ConnectionPointId, Option<ConnectionPointId>)> = Vec::new();
+            let mut sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
             if ty.breaks {
                 let ins: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 != Some('o')).collect();
                 let outs: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 == Some('o')).collect();
@@ -788,7 +792,16 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     drawings.push((*t, None));
                 }
             } else {
-                drawings.extend(terms.iter().map(|t| (*t, None)));
+                let groups = tt::side_groups(doc, &terms);
+                if groups.is_empty() {
+                    drawings.extend(terms.iter().map(|t| (*t, None)));
+                }
+                for g in groups {
+                    if let Some((first, rest)) = g.split_first() {
+                        drawings.push((*first, None));
+                        sides.insert(*first, rest.to_vec());
+                    }
+                }
             }
             for (k, (t, out)) in drawings.into_iter().enumerate() {
                 let (rid, pe, at) = match shown_at.get(&t).or_else(|| out.and_then(|x| shown_at.get(&x))) {
@@ -823,6 +836,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     }
                 } else {
                     cells(t, None, page, &mut row, &mut d);
+                    for x in sides.get(&t).into_iter().flatten() {
+                        cells(*x, None, page, &mut row, &mut d);
+                    }
+                    if let Some(v) = sides.get(&t) {
+                        row_sides.insert(t, v.clone());
+                    }
                 }
                 if k > 0 || !seen_levels.insert(n) {
                     d.twice.push((row.shown.clone(), t));
@@ -835,14 +854,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut groups: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
     for r in &mut rows {
         let Some(t) = r.connection_point else { continue };
-        let t = if bridged.contains(&t) {
-            t
-        } else {
-            match r.out.filter(|x| bridged.contains(x)) {
-                Some(x) => x,
-                None => continue,
-            }
-        };
+        let sides = row_sides.get(&t).map(Vec::as_slice).unwrap_or_default();
+        let Some(t) = std::iter::once(t).chain(sides.iter().copied()).chain(r.out).find(|x| bridged.contains(x)) else { continue };
         let root = find(&mut parent, t);
         let n = groups.len() + 1;
         r.bridge_group = Some(*groups.entry(root).or_insert(n));

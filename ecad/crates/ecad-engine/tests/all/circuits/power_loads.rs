@@ -33,14 +33,14 @@ fn a_wires_load_comes_from_the_loads_reached_through_its_net() {
     // -Q01 (mcb1) → feed → -K01 (power3, 3–4) → out → -H01 and -H02 (lamps).
     let q = place(&mut h, "mcb1", [50.0, 100.0], "-Q01");
     place(&mut h, "power3", [50.0, 50.0], "-K01");
-    let h1 = place(&mut h, "lamp", [100.0, 30.0], "-H01");
-    let h2 = place(&mut h, "lamp", [150.0, 30.0], "-H02");
+    let h1 = place(&mut h, "lamp", [100.0, 40.0], "-H01");
+    let h2 = place(&mut h, "lamp", [150.0, 40.0], "-H02");
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "10A C"})).unwrap();
     h.run("setstyle", json!({"catalogue": "wire", "id": "l2", "fields": {"rated_current": "27", "rated_at": "30", "max_temperature": "70"}}))
         .unwrap();
-    let feed = wire(&mut h, &[(50.0, 90.0), (50.0, 60.0)]);
-    let out = wire(&mut h, &[(50.0, 40.0), (100.0, 40.0)]);
-    let out2 = wire(&mut h, &[(100.0, 40.0), (150.0, 40.0)]);
+    let feed = wire(&mut h, &[(50.0, 95.0), (50.0, 55.0)]);
+    let out = wire(&mut h, &[(50.0, 45.0), (100.0, 45.0)]);
+    let out2 = wire(&mut h, &[(100.0, 45.0), (150.0, 45.0)]);
     for c in [feed, out, out2] {
         h.run("potential", json!({"wire": c.hex(), "value": "L2"})).unwrap();
     }

@@ -76,14 +76,24 @@ style of its kind. Change a style and every text of that kind follows.
 
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
-| Tag | 2.5 mm | bold |
+| Tag | 2 mm | bold |
 | Connection point label | 1.5 mm | regular |
-| Description, part number | 1.6 mm | regular |
-| Continuation name | 2.0 mm | regular |
-| Reference (cross-references, contact tables, continuations, cable reference ends) | 2.5 mm | regular |
-| Wire label | 2.5 mm | regular |
-| Cable text (core labels, the cable's label box) | 1.6 mm | regular |
-| Location label | 1.6 mm | regular |
+| Terminal text (a terminal block's `1`, `1.PE`) | 1 mm | regular |
+| Description, rating | 2 mm | regular |
+| Part number | 1.5 mm | regular |
+| Continuation name | 1.5 mm | regular |
+| Reference (cross-references, contact tables, continuations, cable reference ends) | 1.5 mm | regular |
+| Wire label | 1.5 mm | regular |
+| Cable text (core labels, the cable's label box) | 1.5 mm | regular |
+| Location label | 1.5 mm | regular |
+| Title block caption / value / title / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title bold) |
+| Frame grid label | 2.5 mm | regular |
+| Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
+| Free text | 2 mm | regular |
+| PLC channel text, PLC address | 1.5 mm | regular |
+
+The built-in heights match printed A3 reference schematics: sizes are judged on paper, not on screen. Terminal
+text is shown with the connection point labels (one show rule for both).
 
 The project font is **Barlow Semi Condensed** unless the project names another. A font the
 computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
@@ -144,8 +154,8 @@ Built-in types:
 
 | Type | Potential | Colours | Size | Drawn |
 | --- | --- | --- | --- | --- |
-| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.6 mm |
-| Neutral | N | BU | 2.5 | ink, 0.6 mm |
+| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.35 mm |
+| Neutral | N | BU | 2.5 | ink, 0.35 mm |
 | Protective earth | PE | GN/YE | 2.5 | insulation colour |
 | 230 V AC L, 230 V AC N | none | BN, BU | 1.5 | insulation colour |
 | 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |

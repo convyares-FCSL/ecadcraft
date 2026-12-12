@@ -25,6 +25,11 @@ each fuse position. Everything else about a strip is an ordinary property or is 
 - A **level** is one deck of a position. It is read from the connection point's key: `.1`, `.2`, `.3`
   for one-point levels, `.1i` / `.1o` for the in and out points of a two-point level. A key that does
   not start with `.` is level 1 of a one-level position.
+- A feed-through or PE terminal block has four points on its circle, keyed `.edge.n`, `.edge.e`, `.edge.s`,
+  `.edge.w` (level 1), with its one position label. Its definition bridges the four, so they are one net, and the
+  terminal plan reads them as one row. Why: a wire ends on the side it comes from and never crosses the circle. The
+  key says the side as data: N and W are the block's first side, S and E its second (`Compass::first_side`), for
+  anything that numbers or lists a block's two sides.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them
@@ -92,7 +97,7 @@ often drawn on different pages. A wire would need a route on one page. Spare pos
 jumper bar (the bar is bought for them); only drawn blocks join nets.
 
 **Drawn, never stored.** On every page that shows blocks of a jumper bar, a dashed line is drawn
-through them in plan order, derived on each draw and never editable as geometry. Overlapping and skip
+between them in plan order (from circle to circle, edge to edge, never inside a terminal's circle), derived on each draw and never editable as geometry. Overlapping and skip
 bars run in **lanes** (greedy by first position, then number), offset so they never cross; the plan's
 jumper bar column uses the same lanes, so the page and the plan agree. Where a bar continues past the
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes

@@ -178,6 +178,8 @@ pub struct Reports {
     pub writable: bool,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
     csv: Option<Table>,
+    /// The rating fields some device in the BOM has a value for, with their headers: what Columns ▸ Rating offers.
+    pub ratings_in_use: Vec<(&'static str, &'static str)>,
 }
 
 /// The BOM's element names.
@@ -271,6 +273,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
         self.csv = None;
         if self.tab == Tab::Bom {
@@ -358,7 +361,11 @@ impl Reports {
                     ui.close();
                 }
                 ui.menu_button(tr!("reports.panel.rating"), |ui| {
-                    let choices = ecad_electrical::reports::bom::rating_column_choices();
+                    // The fields some device has a value for, and any column already on (so it can be turned off).
+                    let choices: Vec<(&str, &str)> = ecad_electrical::reports::bom::rating_column_choices()
+                        .into_iter()
+                        .filter(|(w, _)| self.view.ratings.contains(w) || self.ratings_in_use.iter().any(|(u, _)| u == w))
+                        .collect();
                     for (word, label) in &choices {
                         // A header two words share says which it is.
                         let text =
@@ -372,6 +379,8 @@ impl Reports {
                             ui.close();
                         }
                     }
+                    // Where a rating not offered yet comes from.
+                    ui.label(egui::RichText::new(tr!("reports.panel.other_ratings")).small().weak());
                 })
                 .response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, COLUMN_RATING));

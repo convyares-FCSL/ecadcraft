@@ -36,9 +36,15 @@ use crate::records;
 ///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
 ///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 /// - 6: a cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end.
-/// - 7: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
+/// - 7: a route's `potential` (left out when none): the potential chosen for a line with a free end; a wire
+///   number's `kind` (`fixed`, `{"auto_from": "24V"}`, left out when automatic from the plain sequence) in place of
+///   its `fixed` flag.
+/// - 8: two protection kinds, `motor_breaker` and `overload` (a current setting range `{low, high}`, a breaking
+///   capacity or a trip class `class10`/`class20`/`class30`, and auxiliary contacts); a terminal's connection point
+///   on one side of its circle, keyed `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`.
+/// - 9: a cable's `offer` and a cable type's `cores` are typed core offers (counted, grouped or listed),
 ///   and a core has its own `size` and `group` (each left out when none).
-pub const SCHEMA_VERSION: u64 = 7;
+pub const SCHEMA_VERSION: u64 = 9;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

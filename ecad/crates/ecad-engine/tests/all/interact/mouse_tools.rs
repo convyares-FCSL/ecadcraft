@@ -37,6 +37,13 @@ fn prompt(h: &H) -> String {
     h.s.current_prompt().map(|p| p.display()).unwrap_or_default()
 }
 
+/// The Wire tool stays on after each wire: Enter at its first-point prompt ends it.
+fn end_wire_tool(h: &mut H) {
+    if h.s.running.as_ref().is_some_and(|r| r.id == "wire") && prompt(h).starts_with("Specify first point of wire") {
+        typed(h, "");
+    }
+}
+
 fn click(h: &mut H, at: Vec2) {
     h.s.cursor = at;
     let _ = h.s.input(Input::Point(at));
@@ -83,7 +90,7 @@ fn route_from(d: &Document, page: PageId, x: f64, y: f64) -> ecad_model::RouteId
 }
 
 /// Base scene, by JSON: rectangle component (terminal "1" at 40,10), coil at 100,0 rotated 90
-/// (A1 at 90,0), a loose wire 0,30 -> 20,30 and a wire 40,10 -> 90,0 attached at both ends.
+/// (A1 at 95,0), a loose wire 0,30 -> 20,30 and a wire 40,10 -> 95,0 attached at both ends.
 fn base(h: &mut H) -> DeviceId {
     h.cmdline("line 0,0 40,0 40,20 0,20 c");
     let lines: Vec<String> =
@@ -94,7 +101,7 @@ fn base(h: &mut H) -> DeviceId {
     h.run("addconnectionpoint", json!({"handle": right.hex(), "at": [40, 10], "label": "1"})).unwrap();
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
     h.run("wire", json!({"points": [[0, 30], [20, 30]]})).unwrap();
-    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [90, 0]]})).unwrap();
+    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [95, 0]]})).unwrap();
     c
 }
 
@@ -169,23 +176,28 @@ fn each_interactive_case_records_the_json_forms_transaction() {
                 start(h, "wire");
                 typed(h, "40,10");
                 typed(h, "40,-30");
-                typed(h, "90,-30");
-                typed(h, "90,0");
-                assert!(h.s.running.is_none(), "a point on a terminal finishes the wire");
+                typed(h, "95,-30");
+                typed(h, "95,0");
+                assert!(
+                    prompt(h).starts_with("Specify first point of wire"),
+                    "a point on a connection point finishes the wire; the tool waits for the next"
+                );
+                h.s.cancel();
             },
             |h| {
-                h.run("wire", json!({"points": [[40, 10], [40, -30], [90, -30], [90, 0]]})).unwrap();
+                h.run("wire", json!({"points": [[40, 10], [40, -30], [95, -30], [95, 0]]})).unwrap();
             },
         ),
         (
-            "wire: loose, clicked, with a repeated click ignored, Enter commits",
+            "wire: loose, clicked, the first point clicked twice is one point, a double-click on the last keeps the line",
             |h| {
                 start(h, "wire");
                 click(h, Vec2::new(0.0, 100.0));
-                click(h, Vec2::new(25.0, 100.0));
+                click(h, Vec2::new(0.0, 100.0));
                 click(h, Vec2::new(25.0, 100.0));
                 click(h, Vec2::new(25.0, 120.0));
-                typed(h, "");
+                click(h, Vec2::new(25.0, 120.0));
+                assert!(prompt(h).starts_with("Specify first point of wire"), "the double-click kept the line");
             },
             |h| {
                 h.run("wire", json!({"points": [[0, 100], [25, 100], [25, 120]]})).unwrap();
@@ -275,6 +287,7 @@ fn each_interactive_case_records_the_json_forms_transaction() {
         base(&mut a);
         let before = a.head();
         by_prompts(&mut a);
+        end_wire_tool(&mut a);
         assert!(a.s.running.is_none(), "{what}: the form is still running");
         a.check();
         let mut b = new_h();
@@ -310,7 +323,7 @@ fn esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
             start(&mut h, tool);
             assert!(h.s.running.is_some(), "{tool} prompts");
             // The cursor moves over the drawing (previews are drawn) before Esc.
-            for at in [Vec2::new(40.0, 10.0), Vec2::new(90.0, 0.0), Vec2::new(10.0, 30.0)] {
+            for at in [Vec2::new(40.0, 10.0), Vec2::new(95.0, 0.0), Vec2::new(10.0, 30.0)] {
                 h.s.cursor = at;
                 let _ = h.s.preview(at);
             }
@@ -372,6 +385,7 @@ fn undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
         // Convert's steps draw one plain line first (one transaction of its own).
         let head = h.head() + u64::from(convert);
         steps(&mut h);
+        end_wire_tool(&mut h);
         assert!(h.s.running.is_none(), "{what}");
         assert_eq!(h.head(), head + 1, "{what}: one transaction");
         let done = h.doc();
@@ -405,9 +419,9 @@ fn preview_and_click_agree_inside_and_outside_the_aperture() {
                 click(&mut h, Vec2::new(19.0, 30.0));
             }
             let px = h.s.pixel_size();
-            // Diagonal approach to the coil's A2 at 110,0 (free terminal).
+            // Diagonal approach to the coil's A2 at 105,0 (free terminal).
             let off = pixels * px / std::f64::consts::SQRT_2;
-            let at = Vec2::new(110.0 + off, -off);
+            let at = Vec2::new(105.0 + off, -off);
             h.s.cursor = at;
             let preview = h.s.preview(at);
             let shows = preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.contains("A2")));
@@ -418,7 +432,7 @@ fn preview_and_click_agree_inside_and_outside_the_aperture() {
             }
             let pg = h.first_page();
             let d = h.doc();
-            let a2 = connection_point_at(&d, pg, 110.0, 0.0);
+            let a2 = connection_point_at(&d, pg, 105.0, 0.0);
             let attached = d.routes_at(a2).next().is_some();
             assert_eq!(attached, inside, "{tool} at {pixels} px: click");
             h.check();
@@ -547,7 +561,7 @@ fn a_busy_project_refuses_to_start_any_tool_and_previews_nothing() {
     start(&mut h, "wire");
     typed(&mut h, "40,10");
     let guard = owner.lock().unwrap();
-    let _ = h.s.preview(Vec2::new(90.0, 0.0));
+    let _ = h.s.preview(Vec2::new(95.0, 0.0));
     assert!(h.s.owner_overlay().is_empty(), "a busy owner draws no marks");
     drop(guard);
     h.s.cancel();
@@ -634,8 +648,9 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     click(&mut h, Vec2::new(0.0 - 3.0 * px, 10.0));
     typed(&mut h, "-20,10");
     typed(&mut h, "-20,-20");
-    typed(&mut h, "110,-20");
-    click(&mut h, Vec2::new(110.0, 2.0 * px));
+    typed(&mut h, "105,-20");
+    click(&mut h, Vec2::new(105.0, 2.0 * px));
+    end_wire_tool(&mut h);
     assert!(h.s.running.is_none());
     h.run("saveas", json!({ "path": path })).unwrap();
     let live = h.doc();
@@ -660,6 +675,7 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     h2.s.cursor = near;
     assert!(h2.s.preview(near).iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-> 1")));
     click(&mut h2, near);
+    end_wire_tool(&mut h2);
     assert!(h2.s.running.is_none());
     let d = h2.doc();
     assert_eq!(d.routes().len(), ends + 1);
@@ -715,9 +731,10 @@ fn json_calls_during_a_running_form_do_not_prompt_or_corrupt_it() {
     assert_eq!(h.head(), head, "no JSON call committed while the form was running");
     let still = h.s.running.as_ref().map(|r| r.id.clone());
     if still.as_deref() == Some("wire") {
-        assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:");
+        assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:");
         typed(&mut h, "50,300");
         typed(&mut h, "");
+        end_wire_tool(&mut h);
     }
     assert!(h.s.running.is_none());
     h.check();
@@ -767,9 +784,9 @@ fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     let head = h.head();
     start(&mut h, "wire");
     typed(&mut h, "200,200");
-    assert_eq!(prompt(&h), "Specify next point or [Undo/Join]:", "one point: nothing to keep yet");
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "one point: nothing to keep yet");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (Enter: end the line here; Esc: drop it) or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point (double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
     h.s.cancel();
     assert!(h.s.running.is_none());
     assert_eq!(h.head(), head, "Esc drops the line not finished yet");
@@ -777,8 +794,9 @@ fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     typed(&mut h, "J");
     typed(&mut h, "200,200");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (join off; Enter: end the line here; Esc: drop it) or [Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
     typed(&mut h, "");
+    end_wire_tool(&mut h);
     assert!(h.s.running.is_none());
     assert_eq!(h.head(), head + 1, "Enter keeps the line");
     let r = route_from(&h.doc(), page, 200.0, 200.0);

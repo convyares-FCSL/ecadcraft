@@ -988,10 +988,16 @@ pub struct PropsShared {
     pub writable: bool,
     /// Edits: target, key, value (`None`: clear).
     pub edits: Vec<(Target, String, Option<String>)>,
+    /// Text typed into a field and not committed yet: its target, key and text. When the selection moves to
+    /// another object before the field commits, it is committed to the object it was typed for.
+    pub typing: Option<(Target, String, String)>,
     /// Buttons pressed.
     pub buttons: Vec<ecad_electrical::properties::Button>,
     /// A refusal per row key, shown under the field.
     pub errors: BTreeMap<String, crate::AppError>,
+    /// A note per row key, shown under the field: what an edit that went through did beyond what was typed (a
+    /// short tag written with the project's digits).
+    pub notes: BTreeMap<String, String>,
     /// How many frames drew the section (tests).
     pub frames: u64,
 }

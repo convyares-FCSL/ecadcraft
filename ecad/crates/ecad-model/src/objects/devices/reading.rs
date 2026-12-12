@@ -373,6 +373,7 @@ fn asked(t: &DeviceType, out: &DeviceType, fields: &[RatingField], span: &str) -
 fn missing(t: &DeviceType) -> Option<&'static str> {
     const CURVE: &str = "the curve (B, C, D, K or Z), for example C16";
     const AMPS: &str = "the rated current, for example 16 A";
+    const RANGE: &str = "the current setting range, for example 2.5–4 A";
     match t {
         DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Mcb(b)) if b.curve.is_none() => Some(CURVE),
@@ -380,6 +381,8 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
         DeviceType::Protection(Protection::Rcbo(b)) if b.curve.is_none() => Some(CURVE),
         DeviceType::Protection(Protection::Rcbo(b)) => b.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Rcd(r)) => r.residual.is_none().then_some("the residual current, for example 30 mA"),
+        DeviceType::Protection(Protection::MotorBreaker(m)) => m.current_range.is_none().then_some(RANGE),
+        DeviceType::Protection(Protection::Overload(o)) => o.current_range.is_none().then_some(RANGE),
         DeviceType::Protection(Protection::FuseBank(_))
         | DeviceType::PowerSupply(_)
         | DeviceType::Switching(_)
@@ -437,6 +440,8 @@ mod tests {
             "mcb" => DeviceType::Protection(K::Mcb.empty()),
             "rcd" => DeviceType::Protection(K::Rcd.empty()),
             "rcbo" => DeviceType::Protection(K::Rcbo.empty()),
+            "mpcb" => DeviceType::Protection(K::MotorBreaker.empty()),
+            "overload" => DeviceType::Protection(K::Overload.empty()),
             "fuse" => DeviceType::Protection(K::Fuse.empty()),
             "fuse terminal" => DeviceType::Protection(K::FuseTerminalBlock.empty()),
             "psu" => DeviceType::PowerSupply(PowerSupply::default()),
@@ -457,6 +462,10 @@ mod tests {
         for (k, text, want) in [
             ("motor", "7,5kW 15.2A DOL", "7.5 kW, 15.2 A, DOL"),
             ("motor", "370 W", "0.37 kW"),
+            ("mpcb", "2.5-4 A 50 kA", "2.5–4 A, 50 kA"),
+            ("mpcb", "2,5–4A", "2.5–4 A"),
+            ("overload", "2.5 A - 4 A class 10", "2.5–4 A, class 10"),
+            ("overload", "0.4..0.63 A, class 20", "0.4–0.63 A, class 20"),
             ("motor", "cos phi 0,85", "cos φ 0.85"),
             ("motor", "PF 0.85", "cos φ 0.85"),
             ("motor", "η 91%", "eff 91 %"),

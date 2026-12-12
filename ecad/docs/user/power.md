@@ -17,12 +17,14 @@ greyed: not built yet. The table's head has the filter and the counts.
   kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
-  a device whose group has no current of its own), peak current (A), peak limit (A, a power supply's
+  a device that draws from a supply and has no current in its rating: a PLC module, a general device; a
+  breaker's, fuse's or power supply's current is its rating's Rated, Output or Input current),
+  peak current (A), peak limit (A, a power supply's
   boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
   heater's power (W), and its diversity group. Each is left empty until typed. Allowed: dissipation
   0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
   airflow 0.1–10 000 m³/h; heater 0.1–10 000 W. Select one device: the Device tab's **Datasheet values**
-  fold shows the rows that apply to its group (supply current only where it has no current of its own,
+  fold shows the rows that apply to its group (supply current only where it has no current in its rating,
   peak current on loads, motors and power supplies, peak limit and derating on sources, the diversity
   group on loads) and its summary adds the dissipation (`45 × 90 × 75 · 12 W`). Each row is typed as
   `setprop` takes it: `fan 100`, `heater 150`, `40C 2.5%/K`.
@@ -41,10 +43,11 @@ A PLC card's heat loss is its dissipation, like every other device's.
 
 ## Current
 
-Each **source** (a fuse, MCB or RCBO, each output of a fuse bank, a fuse position of a terminal strip, a
-power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
+terminal strip, a power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
 
-- From its outputs, through terminal blocks, connector pins, contacts and RCDs, to every **load** it
+- From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
+  relays and switches worked by hand (a main isolator), to every **load** it
   reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.

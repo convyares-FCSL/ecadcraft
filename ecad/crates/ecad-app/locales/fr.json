@@ -2051,6 +2051,7 @@
   "settings.text_styles.table_header": "En-tête de tableau",
   "settings.text_styles.table_heading": "Titre de tableau",
   "settings.text_styles.table_text": "Texte de tableau",
+  "settings.text_styles.terminal_text": "Texte de borne",
   "settings.text_styles.title_block_caption": "Légende du cartouche",
   "settings.text_styles.title_block_value": "Valeur du cartouche",
   "settings.text_styles.wire_label": "Étiquette de fil",

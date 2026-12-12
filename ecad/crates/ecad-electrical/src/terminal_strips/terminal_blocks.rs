@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::jumper_bars::{level_of_key, natural_key};
-use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, LevelIo, PointKey, Primitive, Pt, Subject};
+use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, LevelIo, PointKey, Primitive, Pt, RepresentationId, Subject};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
@@ -545,16 +545,34 @@ pub(crate) fn position_groups(doc: &Document, c: DeviceId) -> Vec<Vec<Connection
         let mut main: Vec<ConnectionPointId> = Vec::new();
         let ty = p.ty;
         for ts in p.levels.values() {
-            let per = if ty.breaks { 2 } else { 1 };
-            let (first, rest) = ts.split_at(per.min(ts.len()));
-            main.extend(first);
-            for chunk in rest.chunks(per) {
-                out.push(chunk.to_vec());
+            let mut drawn = side_groups(doc, ts);
+            if drawn.is_empty() {
+                let per = if ty.breaks { 2 } else { 1 };
+                drawn = ts.chunks(per).map(<[ConnectionPointId]>::to_vec).collect();
             }
+            let mut drawn = drawn.into_iter();
+            main.extend(drawn.next().unwrap_or_default());
+            out.extend(drawn);
         }
         out.push(main);
     }
     out
+}
+
+/// A level's terminals with a point on each side of their circle, one group per symbol that shows them (its four
+/// sides); empty when the level has none.
+pub(crate) fn side_groups(doc: &Document, ts: &[ConnectionPointId]) -> Vec<Vec<ConnectionPointId>> {
+    let mut by_symbol: BTreeMap<RepresentationId, Vec<ConnectionPointId>> = BTreeMap::new();
+    for t in ts {
+        if !doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some()) {
+            return Vec::new();
+        }
+        let Some((rid, _)) = doc.representations_showing(*t).next() else { return Vec::new() };
+        by_symbol.entry(rid).or_default().push(*t);
+    }
+    let mut groups: Vec<Vec<ConnectionPointId>> = by_symbol.into_values().collect();
+    groups.sort_by_key(|g| g.iter().min().copied());
+    groups
 }
 
 /// The highest whole-number position label of strip `c`.

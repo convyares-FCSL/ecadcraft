@@ -314,8 +314,6 @@ pub enum App {
     Renumber,
     RenumberWires,
     Finalise,
-    /// Project settings (the wire settings are a section of it).
-    WireSettings,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
     /// Library ▸ the symbol builder, empty.
@@ -836,7 +834,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     slot("wire.potential", "potential", Params::Choose(Choices::Potentials), "Set potential", Icon::Wire, &[(K::Wire, S::BottomLeft)], write),
     slot("wire.join", "joinwires", Params::At, "Join", Icon::Junction, &[(K::Wire, S::Left)], write),
-    slot("wire.settings", "wiresettings", Params::App(App::WireSettings), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
+    // The wire's own settings: its section in Properties.
+    slot("wire.settings", "", Params::App(App::Properties), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
     slot("wireend.connect", "connect", Params::StartAt, "Connect", Icon::Connect, &[(K::WireEnd, S::Top)], write),
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
@@ -1150,6 +1149,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("merge", "the History tab's merge view"),
     ("undomerge", "the History tab"),
     ("numbering", "Settings ▸ Pages and sheets"),
+    ("wiresettings", "Settings ▸ Pages and sheets ▸ Wires and Wiring ▸ Potentials"),
     ("bom", "Publish and Lists ▸ Reports"),
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),

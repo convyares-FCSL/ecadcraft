@@ -156,7 +156,7 @@ fn table_boxes(h: &mut H, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)>
 fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     let mut h = H::new(9104);
     let page = h.first_page();
-    let coils: Vec<DeviceId> = [100.0, 115.0, 130.0, 145.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 70.0]}))).collect();
+    let coils: Vec<DeviceId> = [100.0, 115.0, 130.0, 145.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 100.0]}))).collect();
     h.run("newpage", json!({"title": "Contacts"})).unwrap();
     for (i, k) in coils.iter().enumerate() {
         let x = 60.0 + 30.0 * i as f64;
@@ -179,7 +179,7 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     // A table on its own keeps its place under its coil.
     let mut solo = H::new(9105);
     let p = solo.first_page();
-    let k = placed(&mut solo, json!({"symbol": "coil", "at": [100.0, 70.0]}));
+    let k = placed(&mut solo, json!({"symbol": "coil", "at": [100.0, 100.0]}));
     solo.run("newpage", json!({"title": "Contacts"})).unwrap();
     solo.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": k.hex()})).unwrap();
     let one = table_boxes(&mut solo, p);

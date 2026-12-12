@@ -170,17 +170,18 @@ fn scene(h: &mut H, by_prompts: bool) {
         assert_eq!(prompt(h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
         let p = px(h);
         click(h, Vec2::new(40.0 + 3.0 * p, 10.0 - 2.0 * p));
-        assert_eq!(prompt(h), "Specify next point or [Undo/Join]:");
+        assert_eq!(prompt(h), "Specify next point or [Potential/Undo/Join]:");
         typed(h, "70,10");
         typed(h, "70,0");
-        click(h, Vec2::new(90.0, 3.0 * p));
-        assert!(h.s.running.is_none(), "a click on a terminal finishes the wire");
+        click(h, Vec2::new(95.0, 3.0 * p));
+        assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+        h.s.cancel();
     } else {
-        // The coil's A1 is where its rotated placement puts it (90, 0 up to rounding).
+        // The coil's A1 is where its rotated placement puts it (95, 0 up to rounding).
         let d = h.doc();
         let a1 = ecad_model::connectivity::derive::connection_point_positions(&d, pg)
             .into_iter()
-            .find(|(_, _, p)| p.near(ecad_model::Pt::new(90.0, 0.0), 1e-9))
+            .find(|(_, _, p)| p.near(ecad_model::Pt::new(95.0, 0.0), 1e-9))
             .map(|(_, _, p)| p)
             .unwrap();
         h.run("wire", json!({"points": [[40.0, 10.0], [70.0, 10.0], [70.0, 0.0], [a1.x, a1.y]]})).unwrap();
@@ -252,7 +253,7 @@ fn json_forms_never_prompt() {
         ("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})),
         ("addconnectionpoint", json!({"handle": lines[1].hex(), "at": [40, 10]})),
         ("place", json!({"at": [100, 0], "rotation": 90})),
-        ("wire", json!({"points": [[40, 10], [90, 0]]})),
+        ("wire", json!({"points": [[40, 10], [95, 0]]})),
     ];
     for (cmd, params) in calls {
         h.run(cmd, params.clone()).unwrap();
@@ -378,7 +379,7 @@ fn only_component_drawn(d: &Document) -> DeviceId {
         .expect("a drawn component")
 }
 
-/// Quick-start objects: a component with a terminal at 40,10 and a coil whose A1 is at 90,0.
+/// Quick-start objects: a component with a terminal at 40,10 and a coil whose A1 is at 95,0.
 fn quick(h: &mut H) {
     let lines = rectangle(h);
     let hs: Vec<String> = lines.iter().map(|x| x.hex()).collect();
@@ -408,7 +409,7 @@ fn capture_is_within_the_aperture_only_and_the_preview_says_so_first() {
         let p = px(&h);
         start(&mut h, "wire");
         typed(&mut h, "60,-20");
-        let near = Vec2::new(90.0 + pixels * p, 0.0);
+        let near = Vec2::new(95.0 - pixels * p, 0.0);
         let preview = h.s.preview(near);
         let ring = rings(&preview, 3) > 0;
         assert_eq!(ring, attaches, "{pixels} px: the attach ring shows only when the click will attach");
@@ -443,10 +444,10 @@ fn typed_points_are_literal() {
     quick(&mut h);
     let p = px(&h);
     // The cursor is on A1, but a typed point near (not on) it does not attach.
-    h.s.cursor = Vec2::new(90.0, 0.0);
+    h.s.cursor = Vec2::new(95.0, 0.0);
     start(&mut h, "wire");
     typed(&mut h, "60,-20");
-    let near = format!("{},0", 90.0 + 2.0 * p);
+    let near = format!("{},0", 95.0 - 2.0 * p);
     typed(&mut h, &near);
     typed(&mut h, "");
     let d = h.doc();
@@ -466,7 +467,7 @@ fn errors_are_shown_and_the_prompt_repeats() {
     let cases: &[(&str, Vec2, &str)] = &[
         ("addconnectionpoint", Vec2::new(200.0, 200.0), "No component outline there. Click on a component's outline."),
         ("addconnectionpoint", Vec2::new(15.0, 60.0), "That object is not part of a component. Convert it to a component first."),
-        ("addconnectionpoint", Vec2::new(105.0, 5.0), "connection points of placed symbols come from their definition"),
+        ("addconnectionpoint", Vec2::new(100.0, 2.5), "connection points of placed symbols come from their definition"),
         ("addconnectionpoint", Vec2::new(15.0, 80.0), "That is not a component outline."),
         ("connect", Vec2::new(15.0, 60.0), "That is not a wire."),
         ("disconnect", Vec2::new(200.0, 200.0), "That is not a wire."),
@@ -494,7 +495,8 @@ fn errors_are_shown_and_the_prompt_repeats() {
     typed(&mut h, "0,90");
     typed(&mut h, "");
     assert_eq!(h.s.log.last().unwrap(), "A wire needs at least two points; nothing was drawn.");
-    assert!(h.s.running.is_none());
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool stays on");
+    h.s.cancel();
     start(&mut h, "convertcomponent");
     typed(&mut h, "");
     assert_eq!(h.s.log.last().unwrap(), "Nothing selected; nothing converted.");
@@ -552,7 +554,7 @@ fn hostile_input_is_refused_without_a_commit() {
 fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let mut h = new_h();
     quick(&mut h);
-    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [90, 0]]})).unwrap();
+    h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [95, 0]]})).unwrap();
     h.run("wire", json!({"points": [[0, 30], [20, 30]]})).unwrap();
     let uid = h.s.state().unwrap().uid;
     let marks = h.p(|p| ecad_engine::pointer::marks::overlay_marks(p, uid));

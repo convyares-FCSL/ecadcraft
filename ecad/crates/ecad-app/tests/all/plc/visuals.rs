@@ -49,7 +49,7 @@ fn fixture(h: &mut H) {
     for i in 0..8 {
         let x = 60 + 20 * i;
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
-        ok(h, &format!(r#"wire {{"points":[[{x},150],[{x},60]]}}"#));
+        ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
     ok(h, r#"plcchannels {"card":"-A02","from":[55,100],"to":[205,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {

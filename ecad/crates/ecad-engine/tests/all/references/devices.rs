@@ -63,7 +63,7 @@ fn fixture() -> X {
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
     let k1: DeviceId = id(&coil, "device");
     // A2 straight down to the 0V rail.
-    h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(75.0, 175.0), (75.0, 150.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(40.0, 150.0), (200.0, 150.0)])})).unwrap();
     let power = h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
     let p105: PageId = id(&h.run("newpage", json!({"title": "Motor control", "number": "105"})).unwrap(), "page");
@@ -501,7 +501,7 @@ fn fixture_probe(seed: u64) -> XProbe {
     let k1: DeviceId = id(&coil, "device");
     // The bus first, point to point; A2's wire tees onto it.
     h.wire_pp(&[(40.0, 150.0), (200.0, 150.0)]).unwrap();
-    let a2: WireId = id(&h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap(), "wire");
+    let a2: WireId = id(&h.run("wire", json!({"points": pts(&[(75.0, 175.0), (75.0, 150.0)])})).unwrap(), "wire");
     h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
     let p105: PageId = id(&h.run("newpage", json!({"title": "Motor control", "number": "105"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1.hex()})).unwrap();
