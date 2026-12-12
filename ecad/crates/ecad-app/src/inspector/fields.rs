@@ -58,11 +58,21 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         }
         if let Some(c) = chevron {
             let c = c.on_hover_text(tr!("inspector.fields.choose"));
-            egui::Popup::menu(&c).show(|ui| {
-                for v in &row.choices {
-                    if ui.button(v).clicked() {
-                        commit = Some(v.clone());
+            let aspect = ecad_electrical::locations::designations::Aspect::of_property(&row.key);
+            egui::Popup::menu(&c).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| match aspect {
+                // A function or location: the project's tree, searched.
+                Some(a) => {
+                    if let Some(v) = tree_pick(ui, a, &row.choices, &row.choice_notes, &row.value, &name) {
+                        commit = Some(v);
                         ui.close();
+                    }
+                }
+                None => {
+                    for v in &row.choices {
+                        if ui.button(v).clicked() {
+                            commit = Some(v.clone());
+                            ui.close();
+                        }
                     }
                 }
             });
@@ -137,4 +147,22 @@ pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) 
             }
         }
     });
+}
+
+/// A function's or location's drop-down: the project's entries (`codes` with their `notes`) as a
+/// tree, searched, `current` ticked. The code picked this frame, if any.
+pub(crate) fn tree_pick(
+    ui: &mut egui::Ui, a: ecad_electrical::locations::designations::Aspect, codes: &[String], notes: &[String], current: &str, name: &str,
+) -> Option<String> {
+    use ecad_electrical::locations::designations::Aspect;
+    let items: Vec<ecad_widgets::control::TreeItem> = codes
+        .iter()
+        .enumerate()
+        .map(|(i, code)| ecad_widgets::control::TreeItem { depth: 0, code: code.clone(), note: notes.get(i).cloned().unwrap_or_default() })
+        .collect();
+    let find = match a {
+        Aspect::Location => tr!("devices.structure.find_a_location"),
+        Aspect::Function => tr!("devices.structure.find_a_function"),
+    };
+    ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).show(ui)
 }

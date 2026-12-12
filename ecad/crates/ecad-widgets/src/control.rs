@@ -16,6 +16,7 @@
 //!   with a go-to.
 //! - [`link`]: a go-to that names its target (`→ 2/C1`).
 //! - [`InPlace`]: a field typed over a row's own text (renaming a page in a list).
+//! - [`TreePick`]: a code from a tree (locations, functions), searched and picked in a drop-down.
 //! - [`code_view`]: text to read and copy, in the code font (a reply, a snapshot).
 //! - [`crate::panel::status_pill`], [`crate::panel::section_header`], and [`crate::prim::Button`]
 //!   (primary, secondary, quiet, danger) complete the set.
@@ -795,4 +796,99 @@ pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// The text a [`Decor`]'d value is announced with (value and unit).
 pub fn announced(text: &str, d: &Decor<'_>) -> String {
     with_unit(text, d.unit)
+}
+
+/// One row of a [`TreePick`]: how deep it sits (0 at the top), its code and its description.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TreeItem {
+    pub depth: u16,
+    pub code: String,
+    pub note: String,
+}
+
+/// A tree of codes to pick from, drawn inside a drop-down: a search field on top, then the rows,
+/// indented by depth, each code with its description in grey and the current one ticked. The
+/// search keeps the rows whose code or description holds it, and the rows they sit under. The
+/// search text stays while the drop-down is open.
+#[derive(Debug)]
+pub struct TreePick<'a> {
+    items: &'a [TreeItem],
+    current: &'a str,
+    name: &'a str,
+    placeholder: &'a str,
+}
+
+impl<'a> TreePick<'a> {
+    /// The tree `items` in order (each row after the one it sits under), `current` ticked.
+    pub fn new(items: &'a [TreeItem], current: &'a str, name: &'a str) -> Self {
+        Self { items, current, name, placeholder: "" }
+    }
+    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
+        self.placeholder = placeholder;
+        self
+    }
+    /// Draw it; the code picked this frame, if any.
+    pub fn show(self, ui: &mut Ui) -> Option<String> {
+        let id = ui.make_persistent_id((self.name, "tree_pick"));
+        let mut query: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        let label = format!("{} {}", self.name, self.placeholder);
+        let r = crate::prim::Field::new(&mut query, crate::prim::FieldKind::Search, &label).placeholder(self.placeholder).width(220.0).show(ui);
+        if !r.has_focus() && query.is_empty() && ui.data_mut(|d| d.get_temp::<bool>(id.with("opened")).is_none()) {
+            r.request_focus();
+            ui.data_mut(|d| d.insert_temp(id.with("opened"), true));
+        }
+        ui.data_mut(|d| d.insert_temp(id, query.clone()));
+        let kept = kept_rows(self.items, &query);
+        let mut picked = None;
+        let s = crate::SHELL;
+        for (item, keep) in self.items.iter().zip(kept) {
+            if !keep {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                ui.add_space(f32::from(item.depth) * space::L);
+                let on = item.code == self.current;
+                if ui.selectable_label(on, RichText::new(&item.code).font(fonts::font(ui.ctx(), ui_type::BODY))).clicked() {
+                    picked = Some(item.code.clone());
+                }
+                if !item.note.is_empty() {
+                    ui.label(RichText::new(&item.note).font(fonts::font(ui.ctx(), ui_type::SMALL)).color(color(s.text_3)));
+                }
+            });
+        }
+        if picked.is_some() {
+            ui.data_mut(|d| {
+                d.remove::<String>(id);
+                d.remove::<bool>(id.with("opened"));
+            });
+        }
+        picked
+    }
+}
+
+/// Which rows a search keeps: those whose code or description holds `query` (any case), and every
+/// row above one of them in the tree.
+pub fn kept_rows(items: &[TreeItem], query: &str) -> Vec<bool> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return vec![true; items.len()];
+    }
+    let mut kept: Vec<bool> = items.iter().map(|i| i.code.to_lowercase().contains(&q) || i.note.to_lowercase().contains(&q)).collect();
+    for at in (0..items.len()).rev() {
+        if !kept[at] {
+            continue;
+        }
+        // The rows it sits under: the nearest earlier row of each smaller depth.
+        let mut depth = items[at].depth;
+        for up in (0..at).rev() {
+            if depth == 0 {
+                break;
+            }
+            if items[up].depth < depth {
+                kept[up] = true;
+                depth = items[up].depth;
+            }
+        }
+    }
+    kept
 }

@@ -117,3 +117,46 @@ fn the_structure_answers_the_keyboard_and_announces_a_refusal() {
     let refusal = h.state().shell.structure.refusal().map(str::to_string).expect("+CP1 is there already: refused");
     assert_eq!(ecad_widgets::live::last(&h.ctx).as_deref(), Some(refusal.as_str()), "the refusal is announced");
 }
+
+/// A right-click on an entry opens its menu: Make default sets the project's default, Remove is
+/// greyed while the entry is used, Show devices opens Devices searched for it. Each list has its
+/// own search.
+#[test]
+fn an_entry_has_a_row_menu_and_each_list_a_search() {
+    use eframe::egui::accesskit::Role;
+    let mut h = window();
+    ok(&mut h, r#"place {"symbol": "coil", "at": [60, 150]}"#);
+    let c = doc(&mut h).devices().iter().find(|(_, x)| !x.tag.is_none()).map(|(id, _)| *id).unwrap();
+    ok(&mut h, &format!(r#"setlocation {{"device": "{}", "value": "+CP1"}}"#, c.hex()));
+    ok(&mut h, r#"designationadd {"aspect": "location", "code": "+SPARE"}"#);
+    h.state_mut().open_structure(None);
+    h.run_steps(4);
+    let has =
+        |h: &H, code: &str| h.query_all_by_role(Role::Row).any(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(code)));
+    let right_click = |h: &mut H, code: &str| {
+        let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.split(", ").next() == Some(code)));
+        row.unwrap_or_else(|| panic!("the row {code}")).click_secondary();
+        h.run_steps(3);
+    };
+    right_click(&mut h, "+SPARE");
+    h.get_by_label("Make default").click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    assert_eq!(designations::default_key(d.project(), Aspect::Location), designations::find(&d, Aspect::Location, "+SPARE").map(|e| e.key));
+    right_click(&mut h, "+CP1");
+    let remove = h.query_all_by_label("Remove").find(|n| n.accesskit_node().role() == Role::Button).expect("Remove");
+    assert!(remove.accesskit_node().is_disabled(), "used by a device");
+    h.get_by_label("Show devices").click();
+    h.run_steps(4);
+    assert!(!h.state().structure_shown(), "on Devices");
+    assert_eq!(h.state().panel.devices.table.query, "+CP1");
+    assert_eq!(h.state().panel.devices.table.view.visible_keys(), vec![c], "the device with +CP1");
+    h.state_mut().open_structure(None);
+    h.run_steps(3);
+    h.get_by_label("Filter locations").focus();
+    h.run_steps(1);
+    h.get_by_label("Filter locations").type_text("spare");
+    h.run_steps(3);
+    let rows: Vec<String> = h.query_all_by_role(Role::Row).filter_map(|n| n.accesskit_node().label()).collect();
+    assert!(!has(&h, "+CP1") && has(&h, "+SPARE"), "the search keeps +SPARE only: {rows:?}");
+}

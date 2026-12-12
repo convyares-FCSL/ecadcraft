@@ -381,4 +381,21 @@ pub trait TableSource {
     fn matches(&self, _key: Self::Key, _query: &str) -> Option<bool> {
         None
     }
+
+    /// Whether a right-click on a row opens a menu ([`TableSource::row_menu`]).
+    fn has_row_menu(&self) -> bool {
+        false
+    }
+
+    /// Row `key`'s menu, in order; a picked item is read with [`crate::table::Table::take_menu`].
+    fn row_menu(&self, _key: Self::Key) -> Vec<MenuItem> {
+        Vec::new()
+    }
+}
+
+/// An item of a row's menu: its words, and why it cannot be picked now (`None`: it can).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuItem {
+    pub label: String,
+    pub greyed: Option<String>,
 }

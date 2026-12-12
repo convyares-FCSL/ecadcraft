@@ -132,6 +132,8 @@ pub struct Row {
     pub varies: bool,
     /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
     pub choices: Vec<String>,
+    /// Beside each choice, in its order: a function's or location's description (empty: none).
+    pub choice_notes: Vec<String>,
     /// An unset function or location's proposal from the selected
     /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
@@ -192,6 +194,7 @@ impl Row {
             inherited: false,
             varies: false,
             choices: Vec::new(),
+            choice_notes: Vec::new(),
             proposal: None,
             tag_state: None,
             kind: RowKind::Value,
@@ -234,7 +237,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        r.choices = codes(doc, key);
+        (r.choices, r.choice_notes) = codes(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -259,10 +262,10 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The codes of `key`'s aspect in the project's list, offered as completions.
-fn codes(doc: &Document, key: &str) -> Vec<String> {
+/// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
+fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
     crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| e.code).collect())
+        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
         .unwrap_or_default()
 }
 
@@ -282,7 +285,7 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        r.choices = codes(doc, key);
+        (r.choices, r.choice_notes) = codes(doc, key);
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
@@ -510,7 +513,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Nothing is inherited.
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            r.choices = codes(doc, key);
+            (r.choices, r.choice_notes) = codes(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -651,7 +654,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(v) => Row::rw(key, label, crate::locations::designations::display(doc, key, v)),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        r.choices = codes(doc, LOCATION_KEY);
+        (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };

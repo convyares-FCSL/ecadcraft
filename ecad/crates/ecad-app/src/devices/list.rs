@@ -1,7 +1,7 @@
 //! Devices as a column set: tag and description set here (inline edits run
 //! `setprop`, the same command, transaction and refusal as on the page); function, location
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
-//! chips: Provisional, Not on a page yet.
+//! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`).
 //!
 //! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
 //! each device's resolved location. On each sync the project's device feed
@@ -301,7 +301,14 @@ impl TableSource for DevicesSource {
         if !self.search {
             return None;
         }
-        Some(self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query)))
+        // A whole location or function code (`+CP1`, `=PUMP`) finds the devices that have it.
+        let q = query.trim();
+        let code = |e: &Option<(String, String)>| e.as_ref().is_some_and(|(_, c)| c.eq_ignore_ascii_case(q));
+        Some(
+            self.rows.get(&key).is_some_and(|r| {
+                ecad_electrical::devices::device_list::matches(&r.entry, query) || code(&r.location_entry) || code(&r.function_entry)
+            }),
+        )
     }
 }
 
