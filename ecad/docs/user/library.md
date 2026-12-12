@@ -31,16 +31,29 @@ A device with no part number is not listed; the panel's head counts them.
 ## Built-in symbols
 
 The built-in set covers a control panel without hand-drawn boxes: coils and contacts (NO, NC,
-change-over, 3- and 4-pole power contacts), MCBs, RCBOs and RCDs, fuses, a fuse terminal and fuse
+change-over, 3- and 4-pole power contacts), a main isolator (switch-disconnector, 3-pole), MCBs (1-, 2- and
+3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC card bodies and channels, and
 the continuation arrow. The **Built-in** filter shows how many there are.
 
+Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
+push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
+circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal Ø 2 mm. Every connection point
+sits on the 5 mm grid. PLC cards and channels and connectors keep their 20 mm and 5 mm pitches.
+
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
 Pages and sheets ▸ Tags** or with `tagsettings` ([Devices](devices.md#tag-settings)).
 
-`symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds.
+`symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds. Search knows the
+everyday words too: "isolator" or "main switch" finds the switch-disconnector, "motor breaker" or "MPCB" the motor
+circuit breaker, "overload" the overload relay.
+
+A motor circuit breaker's or overload relay's auxiliary contacts are NO and NC contacts placed with the same tag
+(`-Q12`): each shows where the breaker is drawn, and the breaker's contact table lists them. The breaker is rated by
+its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overload relay by its range and trip class
+(`2.5–4 A, class 10`).
 
 ## Place a symbol
 

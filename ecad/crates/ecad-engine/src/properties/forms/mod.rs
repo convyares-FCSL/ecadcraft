@@ -82,6 +82,9 @@ impl<M: Interactive> Interactive for Safe<M> {
     fn begin(&mut self, s: &mut Session) -> R<Step> {
         self.0.begin(s)
     }
+    fn cancelled(&mut self, s: &mut Session) {
+        self.0.cancelled(s);
+    }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         catch_unwind(AssertUnwindSafe(|| {
             injected_fault(s);

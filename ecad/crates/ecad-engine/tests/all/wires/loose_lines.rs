@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use ecad_model::{ConnectionPointId, DeviceId, RouteEnd, RouteId};
 use serde_json::{Value, json};
 
-use crate::common::{H, id};
+use crate::common::{H, ends_by_terminal, id, terminal_of};
 
 const SEED: u64 = 0x72_d7;
 
@@ -20,9 +20,10 @@ fn no_wire_yet(h: &mut H) -> Vec<Value> {
     v["checks"].as_array().cloned().unwrap_or_default()
 }
 
-/// Each wire's two ends, as unordered pairs.
+/// Each wire's two ends, as unordered pairs, a terminal's side named by its terminal.
 fn wire_ends(h: &mut H) -> BTreeSet<BTreeSet<ConnectionPointId>> {
-    h.doc().wires().values().map(|w| w.ends.iter().copied().collect()).collect()
+    let doc = h.doc();
+    doc.wires().values().map(|w| w.ends.iter().map(|t| terminal_of(&doc, *t)).collect()).collect()
 }
 
 #[test]
@@ -52,7 +53,7 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     assert_eq!(doc.connection_points()[&t].device().unwrap(), strip);
     // The route is split at the terminal: one piece from -A's point to the terminal, one from the
     // terminal to the free end.
-    let pieces: Vec<(RouteId, [RouteEnd; 2])> = doc.routes().iter().map(|(r, x)| (*r, x.ends)).collect();
+    let pieces: Vec<(RouteId, [RouteEnd; 2])> = doc.routes().iter().map(|(r, x)| (*r, ends_by_terminal(&doc, x.ends))).collect();
     assert_eq!(pieces.len(), 2, "split in two: {pieces:?}");
     let landed = pieces.iter().find(|(_, e)| e.contains(&RouteEnd::Point(a)) && e.contains(&RouteEnd::Point(t)));
     assert!(landed.is_some(), "a piece from -A to the connection_point: {pieces:?}");
@@ -75,8 +76,10 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     assert_eq!(wire_ends(&mut h), BTreeSet::from([BTreeSet::from([a, t]), BTreeSet::from([t, b])]), "-A to the terminal, the terminal to -B");
     assert!(no_wire_yet(&mut h).is_empty(), "every line lands at both ends");
     let doc = h.doc();
-    let nets: BTreeSet<_> = doc.wires().values().map(|w| w.net).collect();
-    assert_eq!(nets.len(), 1, "one net through the terminal");
+    // The terminal's sides are one net (its own bridge), so the wires either side are one net.
+    let c = doc.connectivity();
+    let nets: BTreeSet<_> = doc.wires().keys().map(|w| c.net_of_conductor(*w)).collect();
+    assert!(nets.len() == 1 && !nets.contains(&None), "one net through the terminal: {nets:?}");
     h.check();
 }
 
@@ -90,8 +93,8 @@ fn a_symbol_placed_on_a_free_line_end_connects_it() {
     let line: RouteId = id(&h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap(), "route");
     assert!(h.doc().wires().is_empty());
     let head = h.head();
-    // A coil's A1 sits 10 above its insertion point.
-    let v = h.run("place", json!({"symbol": "coil", "at": [60, -10]})).unwrap();
+    // A coil's A1 sits 5 above its insertion point.
+    let v = h.run("place", json!({"symbol": "coil", "at": [60, -5]})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     let coil: DeviceId = id(&v, "device");
     let doc = h.doc();

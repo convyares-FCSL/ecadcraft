@@ -65,7 +65,7 @@ fn the_data_holds_the_values_the_code_held() {
     }
     let text = &ecad_drawing_style::catalogues::text::CATALOGUE;
     let tag = text.builtins.iter().find(|b| b.id == "tag").map(|b| (b.value("height"), b.value("weight")));
-    assert_eq!(tag, Some((Some(Value::Length(2.5)), Some(Value::Choice("bold")))));
+    assert_eq!(tag, Some((Some(Value::Length(2.0)), Some(Value::Choice("bold")))));
     // The wire label style's height is the entry, one value in one place.
     let wl = text.builtins.iter().find(|b| b.id == "wire_label").and_then(|b| b.value("height"));
     assert_eq!(wl, Some(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin()));
@@ -246,24 +246,24 @@ fn save_and_reopen(mut h: H, tag: &str, seed: u64) -> H {
     h
 }
 
-/// The wire label height is data: a project that chose no height draws 2.5 mm labels.
+/// The wire label height is data: a project that chose no height draws 1.5 mm labels.
 #[test]
 fn a_project_that_chose_no_height_follows_the_built_in() {
-    assert_eq!(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin(), Value::Length(2.5));
+    assert_eq!(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin(), Value::Length(1.5));
     let mut h = project(0x66_b1, None);
     let doc = h.doc();
     assert_eq!(doc.settings().wiring.label_height, None);
-    assert_eq!(wire_label_height(&doc), Value::Length(2.5));
+    assert_eq!(wire_label_height(&doc), Value::Length(1.5));
     let page = h.first_page();
     let labels = ecad_engine::wires::draw::labels_on_page(&doc, page);
-    assert!(!labels.is_empty() && labels.iter().all(|l| (l.height - 2.5).abs() < 1e-9), "{:?}", labels.iter().map(|l| l.height).collect::<Vec<_>>());
+    assert!(!labels.is_empty() && labels.iter().all(|l| (l.height - 1.5).abs() < 1e-9), "{:?}", labels.iter().map(|l| l.height).collect::<Vec<_>>());
 }
 
 /// A chosen value is kept, even one equal to the built-in; an unset one stays unset, through a save
 /// and an open.
 #[test]
 fn chosen_and_unset_heights_survive_save_and_open() {
-    for (i, chosen) in [Some(1.6), Some(2.5), None].into_iter().enumerate() {
+    for (i, chosen) in [Some(1.6), Some(1.5), None].into_iter().enumerate() {
         let seed = 0x66_b2 + i as u64;
         let mut h = project(seed, chosen);
         let before = h.doc();
@@ -274,7 +274,7 @@ fn chosen_and_unset_heights_survive_save_and_open() {
         assert_eq!(after.settings().wiring.label_height, chosen, "{chosen:?}: kept as chosen or not chosen");
         assert_eq!(resolved_all(&after), want, "{chosen:?}: every entry resolves the same");
         let page = h.first_page();
-        let height = chosen.unwrap_or(2.5);
+        let height = chosen.unwrap_or(1.5);
         let labels = ecad_engine::wires::draw::labels_on_page(&after, page);
         assert!(labels.iter().all(|l| (l.height - height).abs() < 1e-9), "{chosen:?}");
     }
@@ -424,7 +424,7 @@ fn drawn_heights(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<f64> {
         .collect()
 }
 
-/// A contact's cross-reference is reference text: the `Reference` style's height (2.5 built in),
+/// A contact's cross-reference is reference text: the `Reference` style's height (1.5 built in),
 /// and editing that style moves it.
 #[test]
 fn contact_cross_references_follow_the_reference_style() {
@@ -444,7 +444,7 @@ fn contact_cross_references_follow_the_reference_style() {
             .collect()
     };
     let before = heights(&mut h);
-    assert!(!before.is_empty() && before.iter().all(|x| (x - 2.5).abs() < 1e-9), "{before:?}");
+    assert!(!before.is_empty() && before.iter().all(|x| (x - 1.5).abs() < 1e-9), "{before:?}");
     h.run("setstyle", json!({"catalogue": "text", "id": "reference", "fields": {"height": 3.0}})).unwrap();
     let after = heights(&mut h);
     assert!(!after.is_empty() && after.iter().all(|x| (x - 3.0).abs() < 1e-9), "{after:?}");
@@ -455,7 +455,7 @@ fn contact_cross_references_follow_the_reference_style() {
 fn the_cable_draw_follows_the_cable_text_style() {
     let mut h = H::new(0x66_d2);
     let before = ecad_electrical::cables::words::label_height(&h.doc(), &ecad_engine::styles::draw::LOOK);
-    assert!((before - 1.6).abs() < 1e-9, "{before}");
+    assert!((before - 1.5).abs() < 1e-9, "{before}");
     h.run("setstyle", json!({"catalogue": "text", "id": "cable_text", "fields": {"height": 3.0}})).unwrap();
     let doc = h.doc();
     assert!((ecad_electrical::cables::words::label_height(&doc, &ecad_engine::styles::draw::LOOK) - 3.0).abs() < 1e-9);

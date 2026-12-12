@@ -289,6 +289,7 @@ pub(crate) fn continuation_texts(
         valign: ecad_model::TextVAlign::Bottom,
         aci: None,
         own: None,
+        kind: crate::devices::texts::kind_of(TextOf::Name),
     });
     Some(out)
 }

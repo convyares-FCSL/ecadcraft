@@ -136,8 +136,9 @@ fn record_and_definition_hashes_are_pinned() {
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
-        // drawing map; a cable whose cabinet end is its wires' end B.
-        ("head", "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05"),
+        // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
+        // point on one side of its circle.
+        ("head", "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -156,6 +157,8 @@ fn record_and_definition_hashes_are_pinned() {
 // fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
 // format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
+// Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
+// terminal's points on the sides of its circle.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -173,6 +176,17 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 6,
         records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
         snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
+    },
+    // A route's potential, left out when none: the fixture has none, so only the number moves.
+    Pin {
+        version: 7,
+        records: "7ac689b8164fe291451b3fb49c163fd9a1fee7a17087becce70a88771fe07a05",
+        snapshot: Some("e4c34a140f472b37d10c447252c3deecd8a6bea63199cd64035bc422aa8940cb"),
+    },
+    Pin {
+        version: 8,
+        records: "f293808323a1fa194e62db289547523cdf1dfe55c193f0ec5d07637c180eb6d1",
+        snapshot: Some("b217afec854132c4454006b1e624addc8264fd390710a92d074807fb382849c8"),
     },
 ];
 

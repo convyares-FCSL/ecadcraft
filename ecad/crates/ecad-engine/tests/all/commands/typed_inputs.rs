@@ -172,7 +172,8 @@ fn the_wire_commands_refuse_input_uniformly() {
             json!({"wire": "00000000000000000000000000000001", "value": "7", "conflict": "x"}),
             "`conflict` must be one of \"swap\", \"another\", \"merge\", or null",
         ),
-        ("potential", json!({}), "`wire` (hex id) is required"),
+        ("potential", json!({}), "`value` (text, or null) is required"),
+        ("potential", json!({"value": "24V"}), "Give one of `wire` or `line`."),
         ("potential", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
         ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of hex ids, or null"),
         ("wiresettings", json!({"scheme": 1}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
@@ -405,7 +406,7 @@ fn the_text_commands_refuse_input_uniformly() {
         (
             "showtext",
             json!({"show": "on"}),
-            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address") is required"#,
+            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "terminal_text") is required"#,
         ),
         ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", or null) is required"#),
         ("movetext", json!({"to": [1, 2]}), "`representation` (hex id) is required"),

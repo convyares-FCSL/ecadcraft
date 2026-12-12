@@ -24,8 +24,8 @@
 use crate::geometry::units::{Amps, Current, Hertz, KiloAmps, MilliAmps, Mm2, Percent, RatedVoltage, Rpm, VoltAmps, Volts, Watts};
 use crate::naming::words::Word;
 use crate::objects::devices::{
-    DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Phases, Poles, ResidualType, SignalType, Starting,
-    TripCurve, WindingConnection,
+    CurrentRange, DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Phases, Poles, ResidualType, SignalType,
+    Starting, TripClass, TripCurve, WindingConnection,
 };
 
 /// What a rating field's value is, for whoever describes the field.
@@ -57,6 +57,8 @@ pub enum FieldType {
     Control,
     /// A fuse bank's fuses by output (`1: 4 A; 2: 6.3 A, T`).
     FuseOutputs,
+    /// A current setting range (`2.5–4 A`).
+    CurrentRange,
 }
 
 impl FieldType {
@@ -78,13 +80,14 @@ impl FieldType {
             FieldType::SupplyVoltages => "supply_voltages",
             FieldType::Control => "control",
             FieldType::FuseOutputs => "fuse_outputs",
+            FieldType::CurrentRange => "current_range",
         }
     }
 
     /// The unit a bare number is in (empty for a ratio, an IP code, a choice or a list).
     pub fn unit(self) -> &'static str {
         match self {
-            FieldType::Current => Amps::SYMBOL,
+            FieldType::Current | FieldType::CurrentRange => Amps::SYMBOL,
             FieldType::SmallCurrent => MilliAmps::SYMBOL,
             FieldType::BreakingCurrent => KiloAmps::SYMBOL,
             FieldType::Voltage | FieldType::RatedVoltage => Volts::SYMBOL,
@@ -120,6 +123,7 @@ impl FieldType {
             FieldType::SupplyVoltages => "230 V AC / 24 V AC",
             FieldType::Control => "coil 24 V DC, 3 W",
             FieldType::FuseOutputs => "1: 4 A; 2: 6.3 A, T",
+            FieldType::CurrentRange => "2.5–4 A",
         }
     }
 
@@ -147,7 +151,8 @@ impl FieldType {
             | FieldType::IpCode
             | FieldType::SupplyVoltages
             | FieldType::Control
-            | FieldType::FuseOutputs => &[],
+            | FieldType::FuseOutputs
+            | FieldType::CurrentRange => &[],
         }
     }
 }
@@ -382,6 +387,34 @@ choice_value!(SignalType, SignalType::word);
 choice_value!(FuseClass, FuseClass::label);
 choice_value!(Poles, Poles::label);
 choice_value!(TripCurve, TripCurve::letter);
+choice_value!(TripClass, TripClass::number);
+
+/// A current setting range: two currents joined by `-`, `–` or `..`, the unit once at the end or on both (`2.5-4 A`,
+/// `2.5 A – 4 A`, `2.5–4`), the low end below the high.
+impl FieldValue for CurrentRange {
+    const TYPE: FieldType = FieldType::CurrentRange;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        let bad = || FieldError::Bad("a current setting range, such as 2.5–4 A".into());
+        let lower = text.trim().to_lowercase();
+        let (low, high) = ["–", "..", "-"].iter().find_map(|sep| lower.split_once(sep)).ok_or_else(bad)?;
+        let high = Amps::parse(high.trim()).map_err(|_| bad())?;
+        // The low end takes the high end's unit when it has none of its own.
+        let low_text = low.trim();
+        let low = Amps::parse(low_text).map_err(|_| bad())?;
+        let unit_of_high = number_unit(text.rsplit(['–', '-']).next().unwrap_or_default()).map(|(_, u)| u).unwrap_or_default();
+        let low = match (number_unit(low_text).map(|(_, u)| u).unwrap_or_default().as_str(), unit_of_high.as_str()) {
+            ("", "ma") => Amps(low.0 * 0.001),
+            ("", "ka") => Amps(low.0 * 1000.0),
+            _ => low,
+        };
+        if low.0 < high.0 { Ok(CurrentRange { low, high }) } else { Err(bad()) }
+    }
+
+    fn show(self) -> String {
+        self.to_string()
+    }
+}
 choice_value!(FuseSize, FuseSize::label);
 choice_value!(ResidualType, ResidualType::label);
 choice_value!(WindingConnection, WindingConnection::label, [

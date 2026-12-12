@@ -8,7 +8,8 @@
 //!   ([`load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
 //!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
-//!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …) and RCDs by pole. Any other device stops.
+//!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), and RCDs, overload relays and hand-worked switches (a main
+//!   isolator) by pole. Any other device stops.
 //! - Bounded: at most [`MAX_TRACE_NETS`] nets per subject; each net once (cycles end).
 //! - Devices found at the same depth are all returned; the caller uses the largest In.
 //!
@@ -52,16 +53,17 @@ pub struct Found {
 }
 
 /// The load-side pins of an overcurrent protective device, by its stored kind
-/// and the pin label: the even-numbered pins of a fuse, a fuse terminal, an MCB
-/// and an RCBO (and an RCBO's `N2`); a fuse bank's numbered outputs. An RCD has none: it is crossed.
+/// and the pin label: the even-numbered pins of a fuse, a fuse terminal, an MCB, a motor circuit breaker
+/// and an RCBO (and an RCBO's `N2`); a fuse bank's numbered outputs. An RCD and an overload relay have none: they
+/// are crossed.
 pub(crate) fn load_side(kind: ProtectionKind, label: &str) -> bool {
     let n = label.parse::<u32>().ok();
     let even = n.is_some_and(|n| n % 2 == 0 && n > 0);
     match kind {
         ProtectionKind::FuseBank => n.is_some_and(|n| n >= 1),
-        ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb => even,
+        ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb | ProtectionKind::MotorBreaker => even,
         ProtectionKind::Rcbo => label == "N2" || even,
-        ProtectionKind::Rcd => false,
+        ProtectionKind::Rcd | ProtectionKind::Overload => false,
     }
 }
 
@@ -107,13 +109,14 @@ pub fn pair(label: &str) -> Option<String> {
 
 /// Whether device `c` is crossed by pin pairs (its stored parts and its type,
 /// never its starters): a device with a contact (contacts, change-overs, power contacts), a
-/// solid-state relay with its output, and an RCD.
-fn crossed(doc: &Document, c: DeviceId) -> bool {
+/// solid-state relay with its output, an RCD, an overload relay and a switch worked by hand (a switch-disconnector).
+pub(crate) fn crossed(doc: &Document, c: DeviceId) -> bool {
     use ecad_model::objects::devices::Operator;
     use ecad_model::{DeviceType, PartRole, Role};
     let has = |p: PartRole| doc.representations_of(Subject::Device(c)).any(|(_, r)| r.role == Role::Part(p));
     match doc.devices().get(&c).map(|d| &d.device_type) {
-        Some(DeviceType::Protection(p)) if p.kind() == ProtectionKind::Rcd => true,
+        Some(DeviceType::Protection(p)) if matches!(p.kind(), ProtectionKind::Rcd | ProtectionKind::Overload) => true,
+        Some(DeviceType::Switching(s)) if s.operator == Operator::Manual => true,
         Some(DeviceType::Switching(s)) if matches!(s.operator, Operator::SolidState(_)) && has(PartRole::Pole) => true,
         _ => has(PartRole::Contact),
     }

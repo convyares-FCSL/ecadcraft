@@ -403,13 +403,7 @@ impl H {
     pub(crate) fn wire_pp(&mut self, points: &[(f64, f64)]) -> Result<Value, String> {
         let doc = self.doc();
         let page = self.p(|p| p.active_page()).unwrap_or(doc.page_order()[0]);
-        let shown: Vec<Pt> = ecad_model::connectivity::derive::connection_point_positions(&doc, page).into_iter().map(|(_, _, at)| at).collect();
-        let ends: Vec<(f64, f64)> = [points.first(), points.last()]
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|(x, y)| !shown.iter().any(|q| q.near(Pt::new(*x, *y), 1e-6)))
-            .collect();
+        let ends = unlanded_ends(&doc, page, points);
         if !ends.is_empty() {
             self.points_at(&ends);
         }
@@ -598,6 +592,55 @@ pub(crate) fn wire_line(doc: &Document, w: WireId, page: PageId) -> Option<(ecad
         ItemKind::Primitive(p) => Some((item, p.clone())),
         ItemKind::Symbol(_) => None,
     }
+}
+
+/// The ends of a line through `points` on `page` that land on no connection point shown there: a terminal takes an end
+/// at its centre or on any side of its circle, as the `wire` command lands it.
+pub(crate) fn unlanded_ends(doc: &Document, page: PageId, points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let pt = |(x, y): (f64, f64)| Pt::new(x, y);
+    let n = points.len();
+    let mut ends = Vec::new();
+    for (end, toward) in [(points.first(), points.get(1)), (points.last(), n.checked_sub(2).and_then(|i| points.get(i)))] {
+        let Some(end) = end.copied() else { continue };
+        let toward = toward.copied().unwrap_or(end);
+        let mut shown = ecad_electrical::wires::label_rule::ShownOnce::new(doc, page);
+        if shown.landing(pt(end), pt(toward), 1e-6).is_none() {
+            ends.push(end);
+        }
+    }
+    ends
+}
+
+/// The terminal `t` is a side of, named by its first point: for a point on a side of a terminal's circle
+/// (`PointKey::Edge`), the north point of the same owner with the same label (what a reply's `connection_point`
+/// gives); any other point is itself.
+pub(crate) fn terminal_of(doc: &Document, t: ConnectionPointId) -> ConnectionPointId {
+    let Some(x) = doc.connection_points().get(&t).filter(|x| x.key.as_ref().is_some_and(|k| k.edge().is_some())) else { return t };
+    doc.connection_points()
+        .iter()
+        .find(|(_, y)| y.owner == x.owner && y.label == x.label && y.key == Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)))
+        .map_or(t, |(id, _)| *id)
+}
+
+/// The points of the terminal `t` is a side of, in id order: its four sides for a terminal drawn with a point on each
+/// side of its circle, else `t` alone.
+pub(crate) fn sides_of(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    let first = terminal_of(doc, t);
+    let sides: Vec<ConnectionPointId> = doc.connection_points().keys().copied().filter(|x| terminal_of(doc, *x) == first).collect();
+    if sides.is_empty() { vec![t] } else { sides }
+}
+
+/// A route's two ends, each on a side of a terminal's circle named by its terminal ([`terminal_of`]).
+pub(crate) fn ends_by_terminal(doc: &Document, ends: [ecad_model::RouteEnd; 2]) -> [ecad_model::RouteEnd; 2] {
+    ends.map(|e| match e {
+        ecad_model::RouteEnd::Point(t) => ecad_model::RouteEnd::Point(terminal_of(doc, t)),
+        other => other,
+    })
+}
+
+/// Whether `a` and `b` are the same terminal: the same point, or two sides of one terminal's circle.
+pub(crate) fn same_terminal(doc: &Document, a: ConnectionPointId, b: ConnectionPointId) -> bool {
+    terminal_of(doc, a) == terminal_of(doc, b)
 }
 
 /// A device's values as the `setprop` keys name them: its property bag, with a PLC module's and

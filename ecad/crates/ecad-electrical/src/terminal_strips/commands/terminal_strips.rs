@@ -178,7 +178,20 @@ pub(crate) fn plan_fence_typed(
     let on_wire = |e: CmdError, c: ecad_model::CorePosition| CmdError::refused(format!("{e} ({})", crate::cables::slash::position_name(doc, c)));
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
-        if legacy {
+        let edged =
+            starter.definition().is_ok_and(|d| !d.connection_points.is_empty() && d.connection_points.iter().all(|td| td.key.edge().is_some()));
+        if legacy && edged {
+            let position = next.to_string();
+            let placement = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+            let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, &mut ops)?;
+            let land = land_level(doc, ids, on, &shown, placement).map_err(|e| on_wire(e, m.position))?;
+            ops.extend(land.ops);
+            let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
+            placed.push((t, position, land.route, land.new));
+            first_main = false;
+            next += 1;
+            continue;
+        } else if legacy {
             let label = crate::devices::point_label(&next.to_string())?;
             let t = terminal_block_symbol(
                 ids,
@@ -259,7 +272,9 @@ pub fn level_symbol(
 
 /// Land a level symbol on its route: a one-point level as a one-level terminal block does; a two-point level
 /// splits the route into two nets: the part towards the in point ends on `.1i`, the other
-/// on `.1o`, each drawn to its point. The commit's rewrite makes the wires of both nets.
+/// on `.1o`, each drawn to its point. The commit's rewrite makes the wires of both nets. A terminal with a point on
+/// each side of its circle splits the route there too, one net: the part before ends on the point facing it, the
+/// part after on the point facing the other way, so neither runs inside the circle.
 ///
 /// # Errors
 /// [`plan_land`]'s.
@@ -267,6 +282,21 @@ pub fn land_level(
     doc: &Document, ids: &mut IdAllocator, on: OnRoute, shown: &[(PointKey, ConnectionPointId, Pt)], placement: Placement,
 ) -> Result<Land, CmdError> {
     let first = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
+    let edges: Vec<(ConnectionPointId, Pt)> =
+        shown.iter().filter(|(k, _, _)| k.edge().is_some()).map(|(_, t, p)| (*t, placement.apply(*p))).collect();
+    if !edges.is_empty() {
+        let route = doc.routes().get(&on.route);
+        let (before, after) = (route.and_then(|r| r.points.get(on.segment)).copied(), route.and_then(|r| r.points.get(on.segment + 1)).copied());
+        let c = placement.origin;
+        let facing = |toward: Option<Pt>| {
+            let q = toward?;
+            let dot = |p: Pt| (p.x - c.x) * (q.x - c.x) + (p.y - c.y) * (q.y - c.y);
+            edges.iter().copied().max_by(|a, b| dot(a.1).total_cmp(&dot(b.1)))
+        };
+        if let (Some(a), Some(b)) = (facing(before), facing(after)) {
+            return plan_land_ends(doc, ids, on, (RouteEnd::Point(a.0), a.1), (RouteEnd::Point(b.0), b.1));
+        }
+    }
     let io = |want: LevelIo| shown.iter().find(|(k, _, _)| matches!(k.level(), Some((_, Some(io))) if io == want));
     let (Some(tin), Some(tout)) = (io(LevelIo::In), io(LevelIo::Out)) else {
         return plan_land(doc, ids, on, first);

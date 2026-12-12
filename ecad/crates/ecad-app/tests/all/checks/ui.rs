@@ -149,7 +149,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // The hover lens on the wire under the coil names its net.
     show(&mut h, p2);
     view(&mut h, 10.0, 35.0, 160.0, 195.0);
-    let at = screen(&h, 57.5, 52.5);
+    let at = screen(&h, 45.0, 105.0);
     pointer_to(&mut h, at);
     h.run_steps(3);
     let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
@@ -318,12 +318,12 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     save(&h, &deltas, "022-labels.png");
 
-    // Project settings popout, Wires: colours code3, label height 2.5;
+    // Project settings popout, Wires: colours code3, label height 1.5 to 3;
     // one transaction, labels follow, `u` takes both back.
     crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "2.5"));
+        assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "1.5"));
         d.label_height = "3".into();
     }
     h.run_steps(2);

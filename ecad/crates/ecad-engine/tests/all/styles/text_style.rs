@@ -63,14 +63,14 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     let bold_lw = fonts.bold_lineweight.map_or(Lineweight::ByLayer, Lineweight::Mm100);
-    assert_eq!(drawn(&mut h, page, &tag), vec![(2.5, STYLE_BOLD.to_string(), bold_lw)]);
+    assert_eq!(drawn(&mut h, page, &tag), vec![(2.0, STYLE_BOLD.to_string(), bold_lw)]);
     // A coil's connection point labels: 1.5 mm, regular.
     for l in ["A1", "A2"] {
         assert_eq!(drawn(&mut h, page, l), vec![(1.5, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
     }
-    // A location box label: 1.6 mm.
+    // A location box label: 1.5 mm.
     h.run("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [160, 130]]})).unwrap();
-    assert_eq!(drawn(&mut h, page, "+JB1"), vec![(1.6, STYLE_REGULAR.to_string(), Lineweight::ByLayer)]);
+    assert_eq!(drawn(&mut h, page, "+JB1"), vec![(1.5, STYLE_REGULAR.to_string(), Lineweight::ByLayer)]);
     // Both styles are in the page's drawing, naming the resolved fonts.
     let d = h.pv(|p, pg| pg.drawing_of(p, page)).unwrap();
     assert_eq!(d.text_style(STYLE_REGULAR).map(|s| s.font.clone()), Some(fonts.regular.clone()));
@@ -120,8 +120,8 @@ fn textstyle_redraws_the_open_page_in_one_transaction() {
     h.cmdline("u");
     h.cmdline("u");
     let doc = h.doc();
-    assert_eq!(ecad_drawing_style::text::text_style(&doc, TextKind::Tag).height, 2.5);
-    assert_eq!(drawn(&mut h, page, &tag)[0].0, 2.5);
+    assert_eq!(ecad_drawing_style::text::text_style(&doc, TextKind::Tag).height, 2.0);
+    assert_eq!(drawn(&mut h, page, &tag)[0].0, 2.0);
     assert_eq!(drawn(&mut h, page, &tag)[0].1, STYLE_BOLD);
 }
 
@@ -462,8 +462,8 @@ fn fixtures_build_and_store_no_text_keys() {
 // ---------------------------------------------------------------------------------------------
 // Text styles
 
-/// A project with no `text.*` keys: tags 2.5 mm bold, connection point labels 1.5 mm,
-/// location labels 1.6 mm, in `ECAD-BOLD` / `Standard`; the stroke-font fallback draws bold with
+/// A project with no `text.*` keys: tags 2.0 mm bold, connection point labels 1.5 mm,
+/// location labels 1.5 mm, in `ECAD-BOLD` / `Standard`; the stroke-font fallback draws bold with
 /// lineweight 0.35 mm; ten adjacent strip terminals show their tag once, on the leftmost.
 #[test]
 fn defaults_sizes_weights_and_one_tag_per_strip_run() {
@@ -480,12 +480,17 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 
     for rep in [rc, rn] {
         let t = row_of(&rows, rep, "tag");
-        assert_eq!(num(&t["height"]), 2.5, "{t}");
+        assert_eq!(num(&t["height"]), 2.0, "{t}");
         assert_eq!(t["weight"], "bold", "{t}");
         assert!(shown(t), "{t}");
     }
-    for l in of_kind(&rows, "point_label") {
-        assert_eq!(num(&l["height"]), 1.5, "{l}");
+    // A device's connection point labels are 1.5 mm; a terminal block's label is terminal text, 1.0 mm, and reads
+    // as that kind.
+    let labels = of_kind(&rows, "point_label");
+    let terminal = of_kind(&rows, "terminal_text");
+    assert!(!labels.is_empty() && !terminal.is_empty(), "{labels:?} {terminal:?}");
+    for (l, h) in labels.iter().map(|l| (l, 1.5)).chain(terminal.iter().map(|l| (l, 1.0))) {
+        assert_eq!(num(&l["height"]), h, "{l}");
         assert_eq!(l["weight"], "regular", "{l}");
     }
     // Ten -X01 tag rows, one shown: the leftmost terminal's.
@@ -496,13 +501,13 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     let first = rep_of_connection_point(&mut h, page, terms[0]);
     assert_eq!(shown_x01[0]["representation"], first.hex(), "the leftmost carries the tag");
 
-    // The drawing: tags in ECAD-BOLD at 2.5, labels in Standard at 1.5, location 1.6.
+    // The drawing: tags in ECAD-BOLD at 2.0, labels in Standard at 1.5, location 1.5.
     let ts = h.run("textstyle", json!({})).unwrap();
     let stroke = ts["drawn_with"] == "stroke";
     // `install` registers the sheet font, so the page draws in it.
     assert_eq!(ts["drawn_with"], "Barlow Semi Condensed", "{ts}");
     for (t, common) in drawn_value(&mut h, page, "-K01") {
-        assert_eq!(t.height, 2.5);
+        assert_eq!(t.height, 2.0);
         assert!(t.style.eq_ignore_ascii_case("ECAD-BOLD"), "{t:?}");
         if stroke {
             assert_eq!(common.lineweight, Lineweight::Mm100(35), "bold in the stroke font: lineweight 0.35");
@@ -518,7 +523,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     }
     let loc = drawn_value(&mut h, page, "+CP1");
     assert!(!loc.is_empty(), "location label drawn");
-    assert!(loc.iter().all(|(t, _)| t.height == 1.6), "{loc:?}");
+    assert!(loc.iter().all(|(t, _)| t.height == 1.5), "{loc:?}");
     // The drawing has both styles; Standard names the project family (or the stroke font).
     assert!(style_font(&mut h, page, "Standard").is_some());
     assert!(style_font(&mut h, page, "ECAD-BOLD").is_some());
@@ -527,25 +532,25 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 
 /// The defaults table: (kind, height, weight, shown).
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
-    ("tag", 2.5, "bold", "yes"),
+    ("tag", 2.0, "bold", "yes"),
     ("point_label", 1.5, "regular", "yes"),
-    ("description", 1.6, "regular", "no"),
-    ("part_number", 1.6, "regular", "no"),
-    ("continuation_name", 2.0, "regular", "no"),
-    ("reference", 2.5, "regular", "yes"),
-    ("wire_label", 2.5, "regular", "yes"),
-    ("cable_text", 1.6, "regular", "yes"),
-    ("location", 1.6, "regular", "yes"),
+    ("description", 2.0, "regular", "no"),
+    ("part_number", 1.5, "regular", "no"),
+    ("continuation_name", 1.5, "regular", "no"),
+    ("reference", 1.5, "regular", "yes"),
+    ("wire_label", 1.5, "regular", "yes"),
+    ("cable_text", 1.5, "regular", "yes"),
+    ("location", 1.5, "regular", "yes"),
     ("title_value", 2.5, "regular", "yes"),
-    ("title_caption", 1.8, "regular", "yes"),
-    ("title_main", 3.5, "bold", "yes"),
-    ("grid", 3.0, "regular", "yes"),
-    ("table", 2.5, "regular", "yes"),
-    ("table_header", 2.5, "bold", "yes"),
+    ("title_caption", 1.5, "regular", "yes"),
+    ("title_main", 2.5, "bold", "yes"),
+    ("grid", 2.5, "regular", "yes"),
+    ("table", 2.0, "regular", "yes"),
+    ("table_header", 2.0, "bold", "yes"),
 ];
 
 /// `textstyle {}` reads with no write and gives the defaults for every kind; the wire label
-/// default is 2.5.
+/// default is 1.5.
 #[test]
 fn textstyle_reads_the_defaults_of_every_kind() {
     let mut h = H::new(0x7031_0201);
@@ -564,9 +569,9 @@ fn textstyle_reads_the_defaults_of_every_kind() {
         assert!(ok, "{kind}: {k}");
         assert_eq!(k["default"], json!(true), "{kind}: {k}");
     }
-    // The wire label built-in is data: 2.5.
+    // The wire label built-in is data: 1.5.
     let builtin = ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin();
-    assert_eq!(builtin, ecad_model::registry::Value::Length(2.5), "066: wire label built-in 2.5");
+    assert_eq!(builtin, ecad_model::registry::Value::Length(1.5), "066: wire label built-in 1.5");
     let s = serde_json::to_value(h.doc().settings()).unwrap();
     assert!(s.pointer("/wiring/label_height").is_none(), "a new project chooses no height (066, F2): {s}");
 }
@@ -606,7 +611,7 @@ fn hostile_stored_values_give_the_default() {
         inject(&mut f.h, vec![set_project_prop(key, &value, before)], f.page, f.other);
         let v = f.h.run("textstyle", json!({})).unwrap();
         let tag = textstyle_kind(&v, "tag");
-        assert_eq!(num(&tag["height"]), 2.5, "{key}={value:.40}: {tag}");
+        assert_eq!(num(&tag["height"]), 2.0, "{key}={value:.40}: {tag}");
         assert_eq!(tag["weight"], "bold", "{key}={value:.40}: {tag}");
         assert_eq!(v["drawn_with"], clean["drawn_with"], "{key}={value:.40}: a hostile font falls back");
         let rows = texts_json(&mut f.h, f.page);
@@ -692,7 +697,7 @@ fn one_transaction_per_change_and_the_page_redraws() {
     f.h.cmdline("u");
     assert_eq!(model_parts(&f.h.doc()), model_parts(&before));
     for (t, _) in drawn_value(&mut f.h, f.page, "-K01") {
-        assert_eq!(t.height, 2.5);
+        assert_eq!(t.height, 2.0);
         assert!(t.style.eq_ignore_ascii_case("ECAD-BOLD"));
     }
     f.h.run("redo", Value::Null).unwrap();
@@ -837,13 +842,13 @@ fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     assert!(shown(desc) && shown(part), "{desc} {part}");
     assert_eq!(desc["value"], "Pump contactor");
     assert_eq!(part["value"], "LC1D09");
-    assert_eq!(num(&desc["height"]), 1.6);
+    assert_eq!(num(&desc["height"]), 2.0);
     // Stacked under the tag: each line lower than the one before, the same justification.
     assert!(at(desc).1 < at(tag).1 && at(part).1 < at(desc).1, "{tag} {desc} {part}");
     assert_eq!(desc["justify"], tag["justify"]);
     assert_eq!(part["justify"], tag["justify"]);
     assert_eq!(drawn_value(&mut f.h, f.page, "Pump contactor").len(), 3, "under each of -K01's three symbols");
-    assert!(drawn_value(&mut f.h, f.page, "LC1D09").iter().all(|(t, _)| t.height == 1.6));
+    assert!(drawn_value(&mut f.h, f.page, "LC1D09").iter().all(|(t, _)| t.height == 1.5));
     // No overlap between the lines of one block.
     assert!(!overlap(bx(tag), bx(desc)) && !overlap(bx(desc), bx(part)), "{tag} {desc} {part}");
     f.h.check();

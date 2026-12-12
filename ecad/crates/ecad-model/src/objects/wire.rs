@@ -153,7 +153,7 @@ impl Wire {
 
     /// Whether its wire number is fixed by hand.
     pub fn number_fixed(&self) -> bool {
-        self.number.as_ref().is_some_and(|n| n.fixed)
+        self.number.as_ref().is_some_and(WireNumber::fixed)
     }
 
     /// Its potential's name, if it has one.
@@ -170,7 +170,7 @@ impl Wire {
         }
         if let Some(n) = &self.number {
             out.push(("wire number", n.text.to_string()));
-            if n.fixed {
+            if n.fixed() {
                 out.push(("wire number fixed", "yes".into()));
             }
         }
@@ -184,13 +184,42 @@ impl Wire {
     }
 }
 
-/// A wire number and whether a person fixed it.
+/// A wire number and how it came to be.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireNumber {
     pub text: Text<MAX_VALUE_CHARS>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fixed: bool,
+    /// Typed by a person, or written by the numbering pass (from the plain sequence or a potential's); left out
+    /// when automatic from the plain sequence.
+    #[serde(default, skip_serializing_if = "NumberKind::is_auto")]
+    pub kind: NumberKind,
+}
+
+impl WireNumber {
+    /// Whether a person fixed it.
+    pub fn fixed(&self) -> bool {
+        self.kind == NumberKind::Fixed
+    }
+}
+
+/// How a wire number came to be: what a label reads to know whether the number already says its potential.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum NumberKind {
+    /// Written by the numbering pass from the plain sequence (`01`).
+    #[default]
+    Auto,
+    /// Written by the numbering pass from this potential's sequence (`24V-01`): the number says the potential.
+    AutoFrom(Text<MAX_VALUE_CHARS>),
+    /// Typed by a person and kept by renumbering.
+    Fixed,
+}
+
+impl NumberKind {
+    /// Whether it is [`NumberKind::Auto`] (left out of the record).
+    pub fn is_auto(&self) -> bool {
+        *self == NumberKind::Auto
+    }
 }
 
 /// A conductor size: a cross-section in mm², or an American wire gauge.
