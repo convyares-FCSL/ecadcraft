@@ -101,6 +101,11 @@ pub struct ProjectProps {
     others_orig: Vec<(String, String)>,
     pub others: Vec<(String, String)>,
     pub revision: String,
+    scheme_orig: ecad_model::RevScheme,
+    /// The revision scheme as typed (Project info).
+    pub(crate) scheme: crate::settings::rev_scheme::SchemeEdit,
+    /// The issued rev that fixes the scheme, if one is issued.
+    pub(crate) scheme_fixed: Option<String>,
     style_orig: ReferenceStyleWord,
     /// How cross-references are written.
     pub style: ReferenceStyleWord,
@@ -228,6 +233,9 @@ impl ProjectProps {
             others_orig: others.clone(),
             others,
             revision,
+            scheme_orig: v.rev_scheme.clone(),
+            scheme: crate::settings::rev_scheme::SchemeEdit::of(&v.rev_scheme),
+            scheme_fixed: v.revisions.iter().find(|r| r.issued).map(|r| r.rev.to_string()),
             text: None,
             labels: None,
             read_only,
@@ -256,7 +264,7 @@ impl ProjectProps {
     pub fn line(&self) -> Result<Option<String>, AppError> {
         let mut p = ProjectpropsParams::default();
         if self.popout == Popout::Info {
-            self.info_fields(&mut p);
+            self.info_fields(&mut p)?;
         } else {
             self.settings_fields(&mut p)?;
         }
@@ -336,7 +344,13 @@ impl ProjectProps {
         Ok(())
     }
 
-    fn info_fields(&self, p: &mut ProjectpropsParams) {
+    fn info_fields(&self, p: &mut ProjectpropsParams) -> Result<(), AppError> {
+        if self.scheme_fixed.is_none() {
+            let scheme = self.scheme.scheme()?;
+            if scheme != self.scheme_orig {
+                p.rev_scheme = Some(scheme);
+            }
+        }
         for (k, v) in &self.fields {
             if self.orig.get(k) != Some(v) {
                 p.set_field(k, (!v.trim().is_empty()).then(|| v.clone()));
@@ -356,6 +370,7 @@ impl ProjectProps {
         if !props.is_empty() {
             p.props = Some(props);
         }
+        Ok(())
     }
 
     /// The popout's contents drawn in place, as a Settings section (the popouts became

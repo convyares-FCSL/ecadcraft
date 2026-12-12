@@ -7231,10 +7231,6 @@
     "en": "Pages and sheets",
     "status": "draft"
   },
-  "settings.project.a_b_c_01_02_03": {
-    "en": "A, B, C · 01, 02, 03 · P1, P2 then A",
-    "status": "draft"
-  },
   "settings.project.approved_by": {
     "en": "Approved by",
     "status": "draft"
@@ -7337,10 +7333,6 @@
   },
   "settings.project.release_needs": {
     "en": "Release needs",
-    "status": "draft"
-  },
-  "settings.project.revision_letters": {
-    "en": "Revision letters",
     "status": "draft"
   },
   "settings.project.set_in_pages_and_sheets": {

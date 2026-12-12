@@ -212,6 +212,29 @@ impl ReleaseDialog {
                 let w = g.row(tr!("history.release_dialog.writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true));
                 prim::author_id(&w, "ecad.release.writes");
             });
+            // The next stage of the revision scheme, started at this issue (`P03` → `A`).
+            if editable && let Some((next, same)) = v.next_stage.clone() {
+                let mut on = self.fields.first().is_some_and(|r| r.trim() == next);
+                let words = tr!("history.release_dialog.start_next_stage", next = next.to_string(), same = same.to_string());
+                let r = ecad_widgets::control::switch_row(ui, &mut on, &words, true);
+                prim::author_id(&r, "ecad.release.next_stage");
+                if r.changed() {
+                    let p = if on { RevisionParams { next_stage: Some(true), ..Default::default() } } else { RevisionParams::one("rev", Some(same)) };
+                    out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
+                }
+            }
+            // A quick fix to the newest issue (a text error): re-issued under its own number.
+            if editable && let Some(last) = v.reissue.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    prim::note(ui, &tr!("history.release_dialog.reissue_note", rev = last.to_string()), Tone::Neutral);
+                    let b = ui.add(Button::new(&tr!("history.release_dialog.reissue", rev = last.to_string())).small());
+                    prim::author_id(&b, "ecad.release.reissue");
+                    if b.clicked() {
+                        let p = ecad_engine::pages::commands::sheets::IssuerevisionParams { reissue: Some(true), ..Default::default() };
+                        out = ecad_engine::commands::line::<ecad_engine::pages::commands::sheets::Issuerevision>(&p).ok().map(Out::Run);
+                    }
+                });
+            }
             // A list the project gives none of, and why (`No terminal strips in this project.`).
             for (slot, why) in &v.not_included {
                 prim::note(ui, &format!("{slot}: {why}"), Tone::Neutral);

@@ -227,7 +227,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
                 |ui| {
                     row(ui, tr!("settings.project.current"), |ui| ui.label(grey(revision.trim_start_matches(tr!("settings.project.current_2")))));
-                    later_row(ui, tr!("settings.project.revision_letters"), tr!("settings.project.a_b_c_01_02_03"));
+                    crate::settings::rev_scheme::show(ui, &mut d.scheme, d.scheme_fixed.as_deref(), ro);
                     ui.label(
                         egui::RichText::new(tr!("settings.project.the_pending_mark_is_set_in"))
                             .small()

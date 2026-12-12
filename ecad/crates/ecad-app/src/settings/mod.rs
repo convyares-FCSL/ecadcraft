@@ -18,6 +18,7 @@ pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
+pub mod rev_scheme;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
