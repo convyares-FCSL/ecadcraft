@@ -621,9 +621,14 @@ impl Check {
         }
     }
 
-    /// The row's text: the kind's words, or for the unnumbered row its count. A
-    /// connector row's text names its connector (`-X10's halves differ: …`).
+    /// The row's text: its own sentence, or its kind's words.
     pub fn what(&self) -> String {
+        self.own_sentence().map_or_else(|| self.kind.words().to_string(), str::to_string)
+    }
+
+    /// The row's own sentence (`which`), for a kind whose row says one: a connector row names its connector
+    /// (`-X10's halves differ: …`), a rating row says its values. `None` for a row whose text is its kind's words.
+    pub fn own_sentence(&self) -> Option<&str> {
         match self.kind {
             Kind::ConnectorPinTwice
             | Kind::ConnectorFamily
@@ -684,11 +689,11 @@ impl Check {
             | Kind::UnderlayUnknownDevice
                 if !self.which.is_empty() =>
             {
-                self.which.clone()
+                Some(&self.which)
             }
             // Every rating row says its own sentence.
-            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => self.which.clone(),
-            _ => self.kind.words().to_string(),
+            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => Some(&self.which),
+            _ => None,
         }
     }
 

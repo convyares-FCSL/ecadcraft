@@ -387,9 +387,9 @@ impl HistoryPanel {
                 seq: t.seq,
                 // An undo or redo says so: its step keeps the label of the change it takes back or makes again.
                 label: match t.kind {
-                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = t.label.to_string()).to_string(),
-                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = t.label.to_string()).to_string(),
-                    _ => t.label.to_string(),
+                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = crate::text::label(&t.label).to_string()).to_string(),
+                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = crate::text::label(&t.label).to_string()).to_string(),
+                    _ => crate::text::label(&t.label).to_string(),
                 },
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
@@ -456,8 +456,10 @@ impl HistoryPanel {
     /// while it is a placeholder, why it is off.
     pub fn compare_words(&self) -> (String, &'static str) {
         let last = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Revision);
-        let words =
-            last.map_or_else(|| tr!("history.panel.compare").to_string(), |l| tr!("history.panel.compare_with_label", label = l.label.to_string()));
+        let words = last.map_or_else(
+            || tr!("history.panel.compare").to_string(),
+            |l| tr!("history.panel.compare_with_label", label = crate::text::label(&l.label).to_string()),
+        );
         (words, crate::text::label(COMPARE_LATER))
     }
 
@@ -490,8 +492,11 @@ impl HistoryPanel {
                 });
             });
             if let Some(l) = &last {
-                let after =
-                    tr!("history.panel.after_label_today", label = l.label.to_string(), today = (history::short_time(l.time_ms, today)).to_string());
+                let after = tr!(
+                    "history.panel.after_label_today",
+                    label = crate::text::label(&l.label).to_string(),
+                    today = (history::short_time(l.time_ms, today)).to_string()
+                );
                 ui.label(RichText::new(after).small().color(c(s.text_3)));
             }
             let verdict = match checks {

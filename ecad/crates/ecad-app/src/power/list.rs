@@ -522,7 +522,7 @@ impl PowerView {
                     Severity::Warning => Tone::Warning,
                     Severity::Info => Tone::Neutral,
                 };
-                (c.what(), tone)
+                (crate::checks::what(c), tone)
             })
             .collect()
     }

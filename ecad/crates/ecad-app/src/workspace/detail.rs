@@ -884,7 +884,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                             ecad_electrical::checks::Severity::Warning => Tone::Warning,
                             ecad_electrical::checks::Severity::Info => Tone::Neutral,
                         };
-                        let words = c.what();
+                        let words = crate::checks::what(c);
                         panel::status_pill(ui, tone, &words, &words);
                         if c.page.is_some()
                             && ecad_widgets::control::link(

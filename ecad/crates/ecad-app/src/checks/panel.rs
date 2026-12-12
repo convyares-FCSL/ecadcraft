@@ -107,7 +107,7 @@ pub fn row_label(r: &Row) -> String {
         Severity::Info => tr!("checks.list.info"),
     };
     // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
-    let what = r.check.what();
+    let what = crate::checks::what(&r.check);
     let what = what.trim_end_matches('.');
     let which = r.check.which.trim_end_matches('.');
     let mut parts = vec![what];
@@ -335,7 +335,7 @@ impl ChecksPanel {
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);
-                    if ui.checkbox(&mut on, k.words()).changed() {
+                    if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
                         if on {
                             self.hidden.remove(&k);
                         } else {
@@ -345,8 +345,7 @@ impl ChecksPanel {
                 }
             });
             let (e, w) = self.counts;
-            let words = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-            ui.label(RichText::new(format!("{} \u{b7} {}", words(e, "error", "errors"), words(w, "warning", "warnings"))).small().color(dim));
+            ui.label(RichText::new(crate::inspector::checks_tab::count_words(e, w)).small().color(dim));
         });
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {

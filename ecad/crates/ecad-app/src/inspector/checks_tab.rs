@@ -33,29 +33,32 @@ const MAX_ELSEWHERE: usize = 50;
 pub(crate) const FOOTER: &str =
     "Checks run as you draw. Selecting a check marks it on the page; the counter in the bottom bar opens this tab from anywhere.";
 
-fn words(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+/// `1 error`, `2 warnings`, `4 notes`: how many checks of severity `s` there are.
+fn severity_count(s: Severity, n: usize) -> String {
+    let n = n as u64;
+    match s {
+        Severity::Error => tr!("checks.count.errors", n = n),
+        Severity::Warning => tr!("checks.count.warnings", n = n),
+        Severity::Info => tr!("checks.count.notes", n = n),
+    }
 }
 
 /// `1 error · 1 warning`.
 pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
-    format!("{} \u{b7} {}", words(errors, "error", "errors"), words(warnings, "warning", "warnings"))
+    format!("{} \u{b7} {}", severity_count(Severity::Error, errors), severity_count(Severity::Warning, warnings))
 }
 
 /// `1 error · 1 warning`, `4 notes`: the kinds there are, or `No problems`.
 fn counts_of(rows: &[&Row]) -> String {
     let n = |s: Severity| rows.iter().filter(|r| r.check.severity() == s).count();
-    let parts: Vec<String> = [(Severity::Error, "error", "errors"), (Severity::Warning, "warning", "warnings"), (Severity::Info, "note", "notes")]
-        .iter()
-        .filter(|(s, _, _)| n(*s) > 0)
-        .map(|(s, one, many)| words(n(*s), one, many))
-        .collect();
+    let parts: Vec<String> =
+        [Severity::Error, Severity::Warning, Severity::Info].into_iter().filter(|s| n(*s) > 0).map(|s| severity_count(s, n(s))).collect();
     if parts.is_empty() { tr!("inspector.checks_tab.no_problems").to_string() } else { parts.join(" \u{b7} ") }
 }
 
 /// The card's sentence: what, which and where.
 fn sentence(r: &Row) -> String {
-    let what = r.check.what();
+    let what = crate::checks::what(&r.check);
     let mut s = what.clone();
     // A `which` may be a sentence of its own: its full stop goes, so the card ends with one.
     let which = r.check.which.trim_end_matches('.');
@@ -144,7 +147,7 @@ fn elsewhere_line(ui: &mut egui::Ui, r: &Row) -> bool {
         Severity::Info => s.text_3,
     };
     p.circle_filled(pos2(rect.left() + 6.0, rect.center().y), 4.0, ecad_widgets::color(colour));
-    let mut words = r.check.what();
+    let mut words = crate::checks::what(&r.check);
     if !r.check.which.is_empty() && !words.contains(&r.check.which) {
         words = format!("{} \u{b7} {words}", r.check.which);
     }
@@ -246,7 +249,7 @@ pub(crate) fn show(
             ui.menu_button(w::rich(ui, format!("{label} \u{25be}"), ui_type::SMALL, w::text_2()), |ui| {
                 for k in ecad_electrical::checks::Kind::ALL {
                     let mut on = !panel.hidden.contains(&k);
-                    if ui.checkbox(&mut on, k.words()).changed() {
+                    if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
                         if on {
                             panel.hidden.remove(&k);
                         } else {

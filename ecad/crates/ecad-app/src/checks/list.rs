@@ -194,7 +194,7 @@ impl TableSource for ChecksSource {
                 Severity::Warning => Cell::Badge(tr!("checks.list.warning").into(), Tone::Warning),
                 Severity::Info => Cell::Badge(tr!("checks.list.info").into(), Tone::Neutral),
             },
-            MESSAGE => Cell::Text(if count { r.check.which.clone() } else { r.check.what() }),
+            MESSAGE => Cell::Text(if count { r.check.which.clone() } else { crate::checks::what(&r.check) }),
             OBJECT if count => Cell::Empty,
             OBJECT => Cell::read(r.check.which.clone()),
             PAGE => Cell::Read { text: r.locator.clone(), go: r.check.page.is_some() },
