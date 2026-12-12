@@ -862,6 +862,13 @@ impl Document {
         if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));
         }
+        // A symbol's own text places: only on a symbol, and at finite points.
+        if !r.texts.is_empty() && r.form != Form::Symbol {
+            return bad(format!("representation {id} places texts but is not a symbol"));
+        }
+        if !r.texts.is_finite() {
+            return bad(format!("representation {id} places a text at a non-finite point"));
+        }
         for (t, p) in &r.connection_points {
             // A cable reference places the named points of its cable's cores.
             if let Subject::Cable(k) = r.subject {

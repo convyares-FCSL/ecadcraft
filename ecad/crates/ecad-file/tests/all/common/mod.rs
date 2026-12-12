@@ -112,6 +112,7 @@ impl Fixture {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
@@ -211,6 +212,7 @@ pub(crate) fn fixture() -> Fixture {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
@@ -256,6 +258,21 @@ pub(crate) fn fixture() -> Fixture {
             },
         }],
     );
+    // A symbol's text places: an anchored tag and a hidden label at a point.
+    let (rid, before) = f
+        .ledger
+        .document()
+        .representations_of(Subject::Device(c1))
+        .find(|(_, r)| r.form == Form::Symbol)
+        .map(|(id, r)| (id, r.clone()))
+        .expect("c1's symbol");
+    let mut after = before.clone();
+    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
+    after
+        .texts
+        .labels
+        .insert(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false });
+    f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -783,6 +800,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::LinkRepresentation {
             id: fp,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Device(placed),
                 page,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),

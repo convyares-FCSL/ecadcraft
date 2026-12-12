@@ -9,6 +9,7 @@
 pub(crate) mod args;
 pub mod folder;
 pub mod host;
+pub mod samples;
 pub mod startup;
 pub mod window;
 

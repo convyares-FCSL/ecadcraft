@@ -105,7 +105,11 @@ fn a_report_meeting_the_next_page_warns_naming_both() {
     h.state_mut().panel.tab = ecad_app::pages::project_panel::Tab::Checks;
     h.run_steps(6);
     let rows = h.state().panel.checks.rows().to_vec();
-    let clash = rows.iter().find(|r| r.check.kind == ecad_electrical::checks::Kind::ContinuationClash).expect("a clash row");
+    // The demo's own terminal plan grows with -X02 too and may meet its next page: the row about page 400.
+    let clash = rows
+        .iter()
+        .find(|r| r.check.kind == ecad_electrical::checks::Kind::ContinuationClash && r.check.which.contains("400"))
+        .expect("a clash row for page 400");
     let words = clash.check.which.clone();
     assert!(words.contains("Terminal") && words.contains("400") && words.contains("Field wiring") && words.contains("403"), "{words}");
     assert_eq!(clash.check.fix, Some(ecad_electrical::checks::Fix::RenumberPage(field)), "Renumber pages is the fix");
@@ -184,18 +188,20 @@ fn publish_has_a_tile_per_page_of_the_demo_report() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The page bar counts pages of the book: the demo plan's third page is `402`, its place after the demo's 5 pages and
-/// the plan's first two, of every page of the book; Page Down moves the place by one.
+/// The page bar counts pages of the book: the plan's third page is `402`, two pages of the book after its first,
+/// and the plan, last in the book, ends the count; Page Down moves the place by one.
 #[test]
 fn the_page_bar_counts_pages_of_the_book() {
     let (mut h, dir, _) = demo("bar");
     let (page, sheets) = long_plan(&mut h);
-    let before = doc(&mut h).page_order().len() - 1;
+    h.state_mut().show_sheet(page, 0);
+    h.run_steps(4);
+    let first = h.state().book_place().0;
     h.state_mut().show_sheet(page, 2);
     h.run_steps(4);
-    assert_eq!(h.state().book_place(), (before + 3, before + sheets), "402 is the plan's third page of the book");
+    assert_eq!(h.state().book_place(), (first + 2, first - 1 + sheets), "402 is the plan's third page of the book");
     h.state_mut().step_page(true);
     h.run_steps(3);
-    assert_eq!(h.state().book_place().0, before + 4, "Page Down moves on one page of the book");
+    assert_eq!(h.state().book_place().0, first + 3, "Page Down moves on one page of the book");
     let _ = std::fs::remove_dir_all(&dir);
 }

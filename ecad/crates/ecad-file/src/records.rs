@@ -285,6 +285,9 @@ pub struct Representation {
     pub role: m::Role,
     pub items: Vec<ItemId>,
     pub connection_points: BTreeMap<ConnectionPointId, Pt>,
+    /// A symbol's own text places: the model's strict type, left out while empty.
+    #[serde(default, skip_serializing_if = "m::TextPlaces::is_empty")]
+    pub texts: m::TextPlaces,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -1248,6 +1251,7 @@ impl From<&m::Representation> for Representation {
             role: r.role,
             items: r.items.clone(),
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
+            texts: r.texts.clone(),
         }
     }
 }
@@ -1627,6 +1631,7 @@ impl From<Representation> for m::Representation {
             role: r.role,
             items: r.items,
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
+            texts: r.texts,
         }
     }
 }

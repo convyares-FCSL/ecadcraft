@@ -369,6 +369,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
         ops.push(Op::LinkRepresentation {
             id: r,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Device(c),
                 page,
                 form: Form::Symbol,

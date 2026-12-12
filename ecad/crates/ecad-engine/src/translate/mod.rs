@@ -281,6 +281,32 @@ pub(crate) fn merge_route_edits(ops: &mut Vec<Op>) {
     *ops = out;
 }
 
+/// The text a move of `changed` dragged, and by how much: every changed handle is a text of one symbol (its tag
+/// block's lines, or one of its labels) moved by the same step; `None` for anything else.
+fn dragged_text(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, ecad_electrical::devices::texts::TextOf, Pt)> {
+    use ecad_electrical::devices::texts::TextOf;
+    let insert = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        cadcraft_engine::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        _ => None,
+    };
+    let mut found: Option<(RepresentationId, TextOf, Pt)> = None;
+    for h in changed {
+        let (rid, of) = cx.map.tag_text_of(*h)?;
+        let (a, b) = (insert(before, h)?, insert(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        // A tag block's lines move as the tag.
+        let of = if matches!(of, TextOf::ConnectionPoint(_)) { of } else { TextOf::Tag };
+        match found {
+            None => found = Some((rid, of, by)),
+            Some((r0, o0, b0)) if r0 == rid && o0 == of && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
+        }
+    }
+    found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let changed_tables = table_changes(cx.last, cx.now);
     if !changed_tables.is_empty() {
@@ -341,6 +367,23 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::JumperBar(..))))))
         .chain(added_handles.iter().copied().filter(|h| copied_drawn(h)))
         .collect();
+    // One symbol's tag or label moved on its own (dragged, or MOVE on the selected text): it snaps to the nearest
+    // anchor of its symbol when dropped near one, else stays where it was dropped (`textplace`).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some(d) = dragged_text(cx, &changed_handles, &before, &after)
+    {
+        let (rid, of, by) = d;
+        let doc = cx.ledger.document();
+        let found = ecad_electrical::styles::commands::text_places::dragged(doc, rid, of, by, &crate::styles::draw::LOOK)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        if let Some((op, label)) = found {
+            t.ops.push(op);
+            t.summary = label;
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
     // The sheet frame is left out of an edit of other objects too, and drawn again;
     // its copies are dropped. An edit of nothing but the frame is refused.
     let frame = |m: &HandleMap, h: Handle| matches!(m.get(h), Some(Mapped::Frame(_)));
@@ -861,7 +904,15 @@ fn copy_batch(
         }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
-            rep: Representation { subject: Subject::Device(new_comp), page: cx.page, form: r.form, role: r.role, items, connection_points: cps },
+            rep: Representation {
+                texts: r.texts.clone(),
+                subject: Subject::Device(new_comp),
+                page: cx.page,
+                form: r.form,
+                role: r.role,
+                items,
+                connection_points: cps,
+            },
         });
         counts[3] += 1;
     }
@@ -908,6 +959,7 @@ fn copy_batch(
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,

@@ -74,6 +74,7 @@ mod items {
         doc.edit_parts(|p| {
             p.panel_items.insert(RAIL, rail);
             let r = Representation {
+                texts: Default::default(),
                 subject: Subject::Device(DeviceId(0x50)),
                 page: PageId(0x30),
                 form: Form::Footprint(place),

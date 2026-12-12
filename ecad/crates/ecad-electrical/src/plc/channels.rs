@@ -258,6 +258,7 @@ pub fn plan_cell(
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(card),
             page,
             form: Form::Symbol,

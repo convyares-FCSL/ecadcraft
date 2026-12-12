@@ -4,6 +4,8 @@
 //! [`ecad_drawing_style::text`] and `ecad_electrical::devices::text_place`.
 
 use ecad_model::Document;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use ecad_drawing_style::text::fonts;
 use ecad_drawing_style::text::*;
@@ -135,6 +137,30 @@ pub(crate) fn install_draw(d: &mut cadcraft_engine::doc::Drawing, draw: &fonts::
             put_style(d, kind_style_name(*kind, Weight::Bold), &f.bold);
         }
     }
+}
+
+/// Name each regular text style of `d` (`Standard` and every kind's own) after its family's own regular face
+/// instead of its SemiBold: a print or export with regular text ([`TextWeight::Regular`]).
+pub fn plain_text(d: &mut cadcraft_engine::doc::Drawing, doc: &Document) {
+    let draw = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
+    put_style(d, STYLE_REGULAR, &draw.fonts.plain);
+    for (kind, fonts) in TextKind::ALL.iter().zip(draw.kind_fonts.iter()) {
+        if let Some(f) = fonts {
+            put_style(d, kind_style_name(*kind, Weight::Regular), &f.plain);
+        }
+    }
+}
+
+/// The weight of sheet text in a print or export: semi-bold as on screen (the default), or the family's regular
+/// face.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TextWeight {
+    /// As on screen: the family's SemiBold face.
+    #[default]
+    Semibold,
+    /// The family's regular face.
+    Regular,
 }
 
 /// Write `Standard` and `ECAD-BOLD` with `fonts` into `d`.

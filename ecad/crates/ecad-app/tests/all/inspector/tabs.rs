@@ -103,10 +103,10 @@ fn the_device_tab_has_its_header_status_and_folding_sections() {
     h.get_by_label(&inspector::section_name("identity")).click();
     h.run_steps(3);
     assert!(h.query_by_label("ecad.props.device.description").is_some(), "open again");
-    // A row of Where it is drawn goes to that symbol.
-    let contact = d.drawn.iter().position(|r| !r.this && r.rep.is_some()).expect("a drawn contact");
+    // A row of Where it is drawn goes to that symbol (a contact on another page: the page turns first).
+    let contact = d.drawn.iter().position(|r| !r.this && r.rep.is_some() && !r.pins.is_empty()).expect("a drawn contact");
     h.get_by_label(&format!("{}.{contact}", inspector::DRAWN_ROW)).click();
-    h.run_steps(4);
+    h.run_steps(8);
     let now = h.state().settings.inspector.device.clone().expect("still a device");
     assert_eq!(now.rep, d.drawn[contact].rep, "the contact is selected");
     // Row opens the device's row in Project ▸ Devices.

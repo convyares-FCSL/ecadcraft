@@ -50,6 +50,7 @@ pub use crate::document::doc::drawing::{
     Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
+pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces};
 pub use crate::document::invariant::Touched;
 pub use crate::document::ledger::Ledger;
 pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};

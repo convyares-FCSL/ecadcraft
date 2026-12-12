@@ -1,4 +1,4 @@
-//! A device's footprint placed on +CP1's layout page of the demo project is clicked like any drawing: the click
+//! A device's footprint on +CP1's layout page of the demo project is clicked like any drawing: the click
 //! selects the footprint and Properties names its device; its wheel's Move moves it along its rail.
 
 use crate::canvas::mouse::{doc, harness_with, screen};
@@ -31,11 +31,9 @@ fn a_placed_footprint_on_the_demo_is_clicked_selected_and_moved_along_its_rail()
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
+    // The demo lays out +CP1: -K01 sits on its DIN rail. `newpage {location}` opens that layout page.
     let k01 = doc(&mut h).components_tagged("-K01")[0];
-    run(&mut h, "setprop", json!({"device": k01.hex(), "key": "size", "value": "45x90x75"}));
     let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
-    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [100, 300], "length": 300}))["item"].as_str().unwrap().to_string();
-    run(&mut h, "placefootprint", json!({"device": k01.hex(), "page": page, "at": [200, 300], "rail": rail}));
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let rep = doc(&mut h)

@@ -10,22 +10,37 @@ fn the_demo_command_list_builds_the_control_panel() {
     let n = demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
     assert!(n > 60, "{n} commands");
     let (doc, log) = mcp.with_session(|s, p| p.read(s, |p, _| (p.ledger.document().clone(), p.ledger.full_log().unwrap())).unwrap()).unwrap();
-    // Three drawn pages, as named, then the generated revision list and BOM.
+    // Four drawn pages, as named, the panel layout of +CP1, then the generated terminal plan, cable schedule,
+    // revision list and BOM.
     let titles: Vec<&str> = doc.page_order().iter().map(|p| doc.pages()[p].title.as_str()).collect();
     // A new revisions page is titled Revision history.
-    assert_eq!(titles, ["Supply", "Motor control", "Field", "Revision history", "BOM by location"]);
+    assert_eq!(
+        titles,
+        [
+            "Power distribution",
+            "Motor starter",
+            "Control",
+            "Field",
+            "Panel layout +CP1",
+            "Terminal plan",
+            "Cable schedule",
+            "Revision history",
+            "BOM by location"
+        ]
+    );
     // Every transaction after the project's creation is the demo's, as an agent.
     assert!(log.iter().skip(1).all(|t| t.author == Author::Agent(demo::AUTHOR.into())));
     // The devices, by tag.
     let tags: Vec<String> =
         ecad_electrical::devices::json::devices(&doc, None).into_iter().map(|c| ecad_electrical::devices::tags::tag_words(&doc, c)).collect();
-    assert_eq!(tags, ["-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-S01", "-S02", "-X01", "-X02"], "{tags:?}");
-    // -K01 is one device across pages 2 and 3: coil, hold-in NO, power contacts, NC.
+    assert_eq!(tags, ["-F11", "-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-Q03", "-Q11", "-S01", "-S02", "-X01", "-X02"], "{tags:?}");
+    // -K01 is one device across pages 2 to 4: power contacts, coil, hold-in NO, the lamp's NO, and the NC; and its
+    // footprint on the panel layout.
     let k1 = doc.components_tagged("-K01")[0];
-    assert_eq!(doc.representations_of(Subject::Device(k1)).count(), 4);
-    assert_eq!(ecad_electrical::devices::tags::page_numbers(&doc, k1), [2, 3]);
+    assert_eq!(doc.representations_of(Subject::Device(k1)).count(), 6);
+    assert_eq!(ecad_electrical::devices::tags::page_numbers(&doc, k1), [2, 3, 4, 5]);
     assert_eq!(doc.devices()[&k1].get("part_number"), Some("CT-9A-24VDC"));
-    // Cable -W01 leaves page 2 at its reference and continues on page 3:
+    // Cable -W01 leaves page 2 at its reference and continues on page 4:
     // two linked references, and each -X02 terminal has the motor's wire and the cable core's wire, on the sides of
     // its circle.
     assert_eq!(doc.cables().len(), 1);
@@ -71,38 +86,53 @@ fn the_demo_nets_and_wire_numbers() {
         shown.extend(labels);
     }
     let checks: Vec<String> = ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&doc), c.which)).collect();
-    // Recorded from the build. Page 1: L and N on each side of -Q01, PE, and the PSU outputs, which
-    // run through continuations 24V and 0V. Page 2: 24V-01 on to the breaker, the control nets,
-    // 0V-01 through the T. Page 3: the same 24V-01, 0V-01, the NC-to-lamp wire 24V-05.
-    // Continuations are named points: a wire runs device point to device point across pages, and
-    // the lines from the lonely L1-L3 continuations above the contactor carry no wire. -W01
-    // continues on page 3: each core is one wire from -K01 to -X02 (a core shows its number only),
-    // in the net of the motor's wire.
+    // Recorded from the build. Page 1: L1-L3 on each side of the isolator -Q01, N and PE on their buses, L1 and N
+    // through the control supply breaker -Q02, and the PSU outputs, which run through continuations 24V and 0V.
+    // Page 2: L1-L3 through the motor breaker, contactor and overload, to the cable reference. Page 3: 24V-01 on to
+    // the control breaker and the control nets, 0V-01 through the T. Page 4: the same 24V-01 and 0V-01, the
+    // NC-to-lamp wire 24V-07, and -W01's cores: each core is one wire from -F11 to -X02 (a core shows its number
+    // only), in the net of the motor's wire.
     let want = [
         "1: 0V-01 0.5 BU",
         "1: 24V-01 0.5 BU",
-        "1: L-01 2.5 BN",
-        "1: L-02 2.5 BN",
+        "1: L1-01 2.5 BN",
+        "1: L1-02 2.5 BN",
+        "1: L1-03 2.5 BN",
+        "1: L2-01 2.5 BK",
+        "1: L2-02 2.5 BK",
+        "1: L3-01 2.5 GY",
+        "1: L3-02 2.5 GY",
         "1: N-01 2.5 BU",
         "1: N-02 2.5 BU",
         "1: PE 2.5 GN/YE",
-        "2: 0V-01 0.5 BU",
-        "2: 24V-01 0.5 BU",
-        "2: 24V-02 0.5 BU",
-        "2: 24V-03 0.5 BU",
-        "2: 24V-04 0.5 BU",
-        "2: L1-01",
-        "2: L2-01",
-        "2: L3-01",
+        "2: L1-02 2.5 BN",
+        "2: L1-04 2.5 BN",
+        "2: L1-05 2.5 BN",
+        "2: L1-06",
+        "2: L2-02 2.5 BK",
+        "2: L2-03 2.5 BK",
+        "2: L2-04 2.5 BK",
+        "2: L2-05",
+        "2: L3-02 2.5 GY",
+        "2: L3-03 2.5 GY",
+        "2: L3-04 2.5 GY",
+        "2: L3-05",
         "3: 0V-01 0.5 BU",
         "3: 24V-01 0.5 BU",
+        "3: 24V-02 0.5 BU",
+        "3: 24V-03 0.5 BU",
+        "3: 24V-04 0.5 BU",
         "3: 24V-05 0.5 BU",
-        "3: L1-01",
-        "3: L1-01 2.5 BN",
-        "3: L2-01",
-        "3: L2-01 2.5 BK",
-        "3: L3-01",
-        "3: L3-01 2.5 GY",
+        "3: 24V-06 0.5 BU",
+        "4: 0V-01 0.5 BU",
+        "4: 24V-01 0.5 BU",
+        "4: 24V-07 0.5 BU",
+        "4: L1-06",
+        "4: L1-06 2.5 BN",
+        "4: L2-05",
+        "4: L2-05 2.5 BK",
+        "4: L3-05",
+        "4: L3-05 2.5 GY",
     ];
     assert_eq!(shown, want, "{shown:#?}");
     // No two labels touch, on any page (page 2 is the busiest).
@@ -116,63 +146,61 @@ fn the_demo_nets_and_wire_numbers() {
             }
         }
     }
-    // 24V runs over pages 1-3 through continuations; L1-01 from -K01 through -W01's core and -X02
-    // to the motor.
+    // 24V runs over pages 1, 3 and 4 through continuations; the motor's net runs from the overload -F11 through
+    // -W01's core and -X02 to the motor.
     let conn = doc.connectivity();
     let net = |n: &str| conn.nets_numbered(n).map(|(id, _)| id).collect::<Vec<_>>();
     assert_eq!(net("24V-01").len(), 1);
-    assert_eq!(net("L1-01").len(), 1);
-    let l1 = ecad_electrical::wires::words::net_points(&doc, conn.net(net("L1-01")[0]).unwrap());
-    assert_eq!(l1.len(), 3, "{l1:?}");
-    assert!(l1.iter().any(|p| p == "-K01:2") && l1.iter().any(|p| p.starts_with("-X02:")) && l1.iter().any(|p| p.starts_with("-M01:")), "{l1:?}");
     let v24 = conn.net(net("24V-01")[0]).unwrap();
     assert_eq!(v24.names.iter().cloned().collect::<Vec<_>>(), ["24V"]);
-    // The coil, both contacts' 14 side and the lamp share 24V-04.
-    let k04 = conn.net(net("24V-04")[0]).unwrap();
-    let points = ecad_electrical::wires::words::net_points(&doc, k04);
-    assert_eq!(points, ["-H01:X1", "-K01:14", "-K01:A1", "-S02:14"], "{points:?}");
-    // Checks: -M01:PE, and the three L continuations whose partners are not drawn; the count of
-    // devices without a part number (-S01 among them); -W01's open core (its unwired GNYE core is an
-    // error until ticked Not used). -K01's function =PUMP is stored, and no box, page or project
-    // says =PUMP. -W01's cable type gives it glands and makes it rated. -W01 continues on page 3: no orphan
-    // reference and no loose lines.
+    // A net by one of its device points (not by its number, which follows the drawing).
+    let net_with = |point: &str| {
+        conn.nets()
+            .map(|(_, n)| ecad_electrical::wires::words::net_points(&doc, n))
+            .find(|pts| pts.iter().any(|p| p == point))
+            .unwrap_or_else(|| panic!("no net has {point}"))
+    };
+    let motor = net_with("-M01:U1");
+    assert_eq!(motor.len(), 3, "{motor:?}");
+    assert!(motor.iter().any(|p| p == "-F11:2") && motor.iter().any(|p| p.starts_with("-X02:")), "{motor:?}");
+    // The start button and the contactor's hold-in contact are in parallel; the overload's NC feeds the coil.
+    let start = net_with("-S02:14");
+    assert!(start.iter().any(|p| p == "-K01:14") && start.iter().any(|p| p == "-F11:11"), "{start:?}");
+    assert_eq!(net_with("-K01:A1"), ["-F11:12", "-K01:A1"]);
+    // Checks, recorded from the build; each group says why it is there.
     assert_eq!(
         checks,
         [
-            "CoreOpen 2/D2 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
-            // The demo's MCBs have no typed rating.
-            "NoRating 1/D1 -Q01 has no rating",
-            "NoRating 2/C1 -Q02 has no rating",
-            "FunctionUnused 2/D1 -K01 is =PUMP, but none of its symbols is in =PUMP",
-            // The demo's coil has no typed rating either.
-            "NoRating 2/D1 -K01 has no rating",
-            // The demo's lamps have no typed rating either.
-            "NoRating 2/D2 -H01 has no rating",
-            "NoRating 3/E1 -H02 has no rating",
-            // The demo's motor has no typed rating either.
-            "NoRating 3/E3 -M01 has no rating",
-            // A source of the demo has a capacity, so Power's rows show: -Q02 feeds loads with no
-            // rated current of its own.
-            "PowerNoCapacity 2/C1 -Q02 has loads but no rated current",
-            "LonelyContinuation 2/D2 L1",
-            "LonelyContinuation 2/D2 L2",
-            "LonelyContinuation 2/D2 L3",
+            // -W01's unwired GNYE core is an error until ticked Not used.
+            "CoreOpen 2/D1 -W01 core GNYE is not assigned: slash or add a wire, or tick Not used.",
+            // The demo's breakers, coil, lamps and motor have no typed rating (the motor breaker and the overload do).
+            "NoRating 1/C5 -Q02 has no rating",
+            "NoRating 3/A1 -Q03 has no rating",
+            // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
+            "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
+            "NoRating 3/C1 -K01 has no rating",
+            "NoRating 3/C2 -H01 has no rating",
+            "NoRating 4/B3 -H02 has no rating",
+            "NoRating 4/C1 -M01 has no rating",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
-            "RatingNoTable 2/D2 -W01: No rating table chosen",
-            "Unconnected 3/E3 -M01:PE",
-            "NoFunction  10 devices have no function",
-            "NoPartNumber  7 devices have no part number",
-            "RatingNoDevice  1 rated wire or cable has no protective device upstream",
-            "RatingNoData  8 protected wires and cables have no rating data",
-            // Its loads have no current data (a symbol placed on a wire's free end joins it, so four
-            // loads are under a source), `L` and `24V` no supply typed, and the L continuations' nets
-            // on page 3 reach no source.
-            "PowerNoLoadData  4 loads under sources have no current, power or supply current",
-            "PowerNoSupply  L has no supply typed; power on its nets gives no current",
+            "RatingNoTable 2/D1 -W01: No rating table chosen",
+            // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
+            "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
+            // The motor's PE is not drawn on.
+            "Unconnected 4/C2 -M01:PE",
+            // The panel's trunking: the demo's wires have no outer diameter.
+            "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
+            // Counts: no function, no part number (-S01 among them), panel items with no part number, wires and
+            // cables with no rating data, loads with no current data, potentials with no supply typed.
+            "NoFunction  13 devices have no function",
+            "NoPartNumber  8 devices have no part number",
+            "ItemNoPartNumber  3 items have no part number",
+            "RatingNoData  19 protected wires and cables have no rating data",
+            "PowerNoLoadData  5 loads under sources have no current, power or supply current",
+            "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
+            "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
+            "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  24V has no supply typed; power on its nets gives no current",
-            "PowerPotentialUnfed  L1: 2 nets reach no supply; set Fed by",
-            "PowerPotentialUnfed  L2: 2 nets reach no supply; set Fed by",
-            "PowerPotentialUnfed  L3: 2 nets reach no supply; set Fed by"
         ],
         "{checks:#?}"
     );
@@ -216,30 +244,36 @@ fn the_demo_locations_reports_and_generated_pages() {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     let doc = read(&mut mcp);
-    // -K01 (=PUMP, +CP1): its NC contact on page 3 (+FIELD) reads =PUMP+CP1-K01; its coil on page
-    // 2 =PUMP-K01 (no page or project function).
+    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) reads =PUMP+CP1-K01; its coil on page
+    // 3 =PUMP-K01 (no page or project function).
     let texts =
         |i: usize| -> Vec<String> { ecad_engine::devices::draw::texts_on_page(&doc, doc.page_order()[i]).into_iter().map(|t| t.value).collect() };
-    assert!(texts(2).contains(&"=PUMP+CP1-K01".to_string()), "{:?}", texts(2));
-    assert!(texts(1).contains(&"=PUMP-K01".to_string()), "{:?}", texts(1));
+    assert!(texts(3).contains(&"=PUMP+CP1-K01".to_string()), "{:?}", texts(3));
+    assert!(texts(2).contains(&"=PUMP-K01".to_string()), "{:?}", texts(2));
     // Reports: no wire on the BOM; the cable row.
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let bom = o.bom(ecad_electrical::reports::Group::Location);
-    // A strip counts its terminals, so -X01 and -X02 add their other terminals.
+    // A strip counts its terminals, so -X01 and -X02 add their other terminals. The panel layout's enclosure, rail and
+    // trunking are rows of their own, with no device.
     let connection_points: usize = o.strips.strips.values().map(|s| s.drawn).sum();
     assert_eq!(
-        bom.iter().map(|r| usize::try_from(r.qty.0 / 1000).unwrap()).sum::<usize>(),
-        11 - o.strips.len() + connection_points,
-        "the devices and terminals, nothing else"
+        bom.iter().filter(|r| !r.devices.is_empty()).map(|r| usize::try_from(r.qty.0 / 1000).unwrap()).sum::<usize>(),
+        doc.devices().len() - o.strips.len() + connection_points,
+        "the devices and terminals: {bom:#?}"
     );
+    let panel: Vec<&str> = bom.iter().filter(|r| r.devices.is_empty()).filter_map(|r| r.description.as_deref()).collect();
+    assert_eq!(panel.len(), 3, "the enclosure, the rail and the trunking: {panel:?}");
     let cables = o.cable_table();
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
-    // Cores is the offer read from the type (4G). -W01 continues on page 3, so each
-    // core is a wire from -K01 (+CP1) to -X02 (+JB1): 3 used, GNYE spare.
+    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each
+    // core is a wire from -F11 (+CP1) to -X02 (+JB1): 3 used, GNYE spare.
     assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
     let s01 = o.bom_table(ecad_electrical::reports::Group::Location);
     assert!(s01.rows.iter().any(|r| r[2].text == "-S01" && r[4].text == "?" && r[4].flag.is_some()), "-S01 has no maker");
     // The generated pages.
     let kinds: Vec<_> = doc.page_order().iter().filter_map(|p| ecad_electrical::pages::generated::kind_of(&doc, *p)).collect();
-    assert_eq!(kinds, [ecad_model::GenKind::Revisions, ecad_model::GenKind::BomLocation]);
+    assert_eq!(
+        kinds,
+        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Cables, ecad_model::GenKind::Revisions, ecad_model::GenKind::BomLocation]
+    );
 }

@@ -344,6 +344,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     let page = history().document().page_order()[0];
     let definition = Definition { name: "coil".parse().unwrap(), part_role: PartRole::Head, ..Definition::new("d".parse().unwrap()) };
     let rep = Representation {
+        texts: Default::default(),
         subject: Subject::Device(c),
         page,
         form: Form::Drawn,

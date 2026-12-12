@@ -321,11 +321,11 @@ pub const TOOLS: &[Tool] = &[
         kind: Kind::Start("showtext"),
     },
     Tool {
-        id: "ecad.tool.movetext",
+        id: "ecad.tool.textplace",
         group: "Text",
         label: "Move Text",
         tooltip: "Click a tag or label, then where it goes (Justify: its alignment; Reset: back to automatic)",
-        kind: Kind::Start("movetext"),
+        kind: Kind::Start("textplace"),
     },
     Tool {
         id: "ecad.view.hiddentext",

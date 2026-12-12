@@ -350,6 +350,7 @@ pub(crate) fn plan_toposition(
     ops.push(Op::LinkRepresentation {
         id: new_rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(strip),
             page,
             form: rep.form,

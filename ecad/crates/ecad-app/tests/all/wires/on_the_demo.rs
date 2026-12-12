@@ -11,12 +11,12 @@ use crate::common::click;
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
 
-/// Page 1 of the demo with two coils placed clear of its drawing, -K09 at (150, 60) and -K10 at (180, 60) (A1 5
+/// Page 1 of the demo with two coils placed clear of its drawing, -K09 at (150, 140) and -K10 at (180, 140) (A1 5
 /// above, A2 5 below), and the view round them.
 fn coils_on_page_one(h: &mut H) {
-    ok(h, r#"place {"symbol":"coil","at":[150,60],"tag":"K09"}"#);
-    ok(h, r#"place {"symbol":"coil","at":[180,60],"tag":"K10"}"#);
-    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 30], "p2": [200, 110]})).unwrap();
+    ok(h, r#"place {"symbol":"coil","at":[150,140],"tag":"K09"}"#);
+    ok(h, r#"place {"symbol":"coil","at":[180,140],"tag":"K10"}"#);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 110], "p2": [200, 190]})).unwrap();
     h.run_steps(3);
 }
 
@@ -69,7 +69,7 @@ fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
-    clicks(&mut h, &[(150.0, 55.0), (180.0, 55.0)]);
+    clicks(&mut h, &[(150.0, 135.0), (180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "one wire drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
@@ -84,13 +84,13 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
-    clicks(&mut h, &[(120.0, 90.0), (150.0, 65.0)]);
+    clicks(&mut h, &[(120.0, 170.0), (150.0, 145.0)]);
     assert!(new_wires(&mut h, &before).is_empty(), "a line with a free end carries no wire");
     // Back to auto, so only the line can give the wire its potential.
     button(&mut h, "Wire (W)");
     type_enter(&mut h, "P");
     type_enter(&mut h, "auto");
-    clicks(&mut h, &[(120.0, 90.0), (180.0, 65.0)]);
+    clicks(&mut h, &[(120.0, 170.0), (180.0, 145.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
@@ -106,16 +106,16 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let before = doc(&mut h).wires().keys().copied().collect();
     let routes = doc(&mut h).routes().len();
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 55.0), (180.0, 55.0)]);
+    clicks(&mut h, &[(150.0, 135.0), (180.0, 135.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool waits for the next wire: {}", prompt(&h));
-    clicks(&mut h, &[(150.0, 65.0), (165.0, 90.0), (180.0, 65.0)]);
+    clicks(&mut h, &[(150.0, 145.0), (165.0, 170.0), (180.0, 145.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 2, "two wires in one run");
     // A double-click on a free point: the line ends there.
-    clicks(&mut h, &[(105.0, 75.0), (105.0, 45.0), (105.0, 45.0)]);
+    clicks(&mut h, &[(105.0, 155.0), (105.0, 125.0), (105.0, 125.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
     // Esc with a line begun: dropped, and said so.
-    clicks(&mut h, &[(110.0, 40.0), (130.0, 40.0)]);
+    clicks(&mut h, &[(110.0, 120.0), (130.0, 120.0)]);
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none(), "Esc ends the tool");
@@ -134,7 +134,7 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 55.0)]);
+    clicks(&mut h, &[(150.0, 135.0)]);
     // The Potential chip stays where it was when the pointer moves onto it from the page.
     let potential_chip =
         |h: &H| h.query_all_by_label("Potential").rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
@@ -156,7 +156,7 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
     }
     click_chip(&mut h, "24V");
     h.run_steps(3);
-    clicks(&mut h, &[(180.0, 55.0)]);
+    clicks(&mut h, &[(180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
     assert_eq!(doc(&mut h).wires()[&new[0]].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
@@ -240,23 +240,23 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     let (mut h, dir, _) = demo("b1ortho");
     coils_on_page_one(&mut h);
     button(&mut h, "Wire (W)");
-    clicks(&mut h, &[(150.0, 55.0)]);
+    clicks(&mut h, &[(150.0, 135.0)]);
     // The preview before the click: two legs, not one slanted line.
-    let to = screen(&h, 185.0, 40.0);
+    let to = screen(&h, 185.0, 120.0);
     crate::common::pointer_to(&mut h, to);
     let cursor = h.state().cad.canvas.cursor.unwrap();
     let legs = h.state().cad.session.preview(cursor).iter().filter(|e| matches!(e.kind, cadcraft_engine::doc::EntityKind::Line(_))).count();
     assert_eq!(legs, 2, "the preview shows the corner");
-    clicks(&mut h, &[(185.0, 40.0), (185.0, 40.0)]);
+    clicks(&mut h, &[(185.0, 120.0), (185.0, 120.0)]);
     let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
-    assert_eq!(line(&mut h, Pt::new(150.0, 55.0)), Some(vec![Pt::new(150.0, 55.0), Pt::new(185.0, 55.0), Pt::new(185.0, 40.0)]));
+    assert_eq!(line(&mut h, Pt::new(150.0, 135.0)), Some(vec![Pt::new(150.0, 135.0), Pt::new(185.0, 135.0), Pt::new(185.0, 120.0)]));
     // Further up than across: the vertical leg first; Undo takes the click and its corner.
-    clicks(&mut h, &[(150.0, 65.0), (140.0, 90.0)]);
+    clicks(&mut h, &[(150.0, 145.0), (140.0, 170.0)]);
     assert!(prompt(&h).contains("Enter: end the line here"), "two points or more: {}", prompt(&h));
     type_enter(&mut h, "U");
     assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
-    clicks(&mut h, &[(140.0, 90.0), (140.0, 90.0)]);
-    assert_eq!(line(&mut h, Pt::new(150.0, 65.0)), Some(vec![Pt::new(150.0, 65.0), Pt::new(150.0, 90.0), Pt::new(140.0, 90.0)]));
+    clicks(&mut h, &[(140.0, 170.0), (140.0, 170.0)]);
+    assert_eq!(line(&mut h, Pt::new(150.0, 145.0)), Some(vec![Pt::new(150.0, 145.0), Pt::new(150.0, 170.0), Pt::new(140.0, 170.0)]));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -278,7 +278,7 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
         WireId::parse(r["wire"].as_str().unwrap()).unwrap()
     };
     // No potential: the number alone.
-    let a = wire(&mut h, (150.0, 55.0), (180.0, 55.0));
+    let a = wire(&mut h, (150.0, 135.0), (180.0, 135.0));
     let number = doc(&mut h).wires()[&a].number_text().unwrap().to_string();
     assert_eq!(label(&mut h, a), number, "no potential, no size or colour: the number alone");
     // Set to 24V: renumbered in 24V's sequence, said in words; the label does not repeat 24V.
@@ -289,7 +289,7 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     assert_eq!(r["message"].as_str(), Some(format!("Wire {number} is now {}: 24V wires are numbered in 24V's own sequence.", now.text).as_str()));
     assert_eq!(label(&mut h, a), format!("{} 0.5 BU", now.text));
     // A fixed 11 on 24V: the number kept, the potential said.
-    let b = wire(&mut h, (150.0, 65.0), (180.0, 65.0));
+    let b = wire(&mut h, (150.0, 145.0), (180.0, 145.0));
     ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"11"}}"#, b.hex()));
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));

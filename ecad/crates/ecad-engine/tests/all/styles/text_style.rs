@@ -2,7 +2,7 @@
 //! texts, the styles installed in every page drawing, and `textstyle` redrawing the open page.
 //!
 //! Text styles, show and hide, and placement, checked from outside. They drive JSON commands
-//! (`textstyle`, `showtext`, `movetext`, `pagetexts`, `defaults`, and the strip commands), the
+//! (`textstyle`, `showtext`, `textplace`, `pagetexts`, `defaults`, and the strip commands), the
 //! interactive tools by their inputs, and the page drawing.
 //!
 //! A test that needs a stored value no command may
@@ -1144,25 +1144,20 @@ fn placement_does_not_depend_on_op_order() {
     assert_eq!(build(&[0, 1, 2, 3], 0x7031_0903), build(&[3, 2, 1, 0], 0x7031_0904));
 }
 
-/// `movetext` stores the place in the symbol's frame; the tag keeps its place relative
+/// `textplace` stores the place in the symbol's frame; the tag keeps its place relative
 /// to the symbol after moving it 20 mm, rotating it 90° (still upright), renumbering, a style
 /// change, save and reopen; `reset` puts it back.
 #[test]
 fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     let mut f = fixture_c(0x7031_1001);
     let rep = f.r1[1];
-    let v = one_tx(&mut f.h, "movetext", json!({"representation": rep.hex(), "kind": "tag", "to": [165, 215], "justify": "LB"}));
+    let v = one_tx(&mut f.h, "textplace", json!({"representation": rep.hex(), "kind": "tag", "at": [165, 215], "justify": "lb"}));
     assert_eq!(v["changed"], json!(true), "{v}");
-    assert!(last_label(&mut f.h).starts_with("Move tag"), "{}", last_label(&mut f.h));
-    let key = format!("text.{}.tag.at", rep.hex());
-    let stored = comp_props(&mut f.h, f.k1, &key);
-    let s = stored.get(&key).unwrap_or_else(|| panic!("{key} stored: {stored:?}"));
-    assert!(s.ends_with(",LB"), "{s}");
-    let (sx, sy) = {
-        let p: Vec<f64> = s.split(',').take(2).map(|x| x.trim().parse().unwrap()).collect();
-        (p[0], p[1])
-    };
-    assert!(near((sx, sy), (15.0, 15.0)), "stored in the symbol's frame (placed at 150,200): {s}");
+    assert!(last_label(&mut f.h).starts_with("Place tag"), "{}", last_label(&mut f.h));
+    let stored = f.h.doc().representations()[&rep].texts.tag.and_then(|t| t.place);
+    let Some(ecad_model::Place::At { at: s, justify }) = stored else { panic!("a point stored: {stored:?}") };
+    assert_eq!(justify, ecad_model::Justify::LeftBottom);
+    assert!(near((s.x, s.y), (15.0, 15.0)), "stored in the symbol's frame (placed at 150,200): {s:?}");
     // A tag block is drawn as top-justified lines; `LB` puts the block's bottom-left
     // corner at the point, so the place is checked on the box.
     let row = row_of(&texts_json(&mut f.h, f.page), rep, "tag").clone();
@@ -1182,7 +1177,7 @@ fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     let r = row_of(&texts_json(&mut f.h, f.page), rep, "tag").clone();
     assert!(near(bx(&r).0, (155.0, 215.0)), "{r}");
     assert!(drawn_value(&mut f.h, f.page, "-K01").iter().all(|(t, _)| t.rotation == 0.0), "always upright");
-    // Renumber the devices: the key names the representation, not the tag.
+    // Renumber the devices: the place is the symbol's, not the tag's.
     f.h.run("devicedelete", json!({"device": f.k2.hex()})).unwrap();
     place(&mut f.h, "coil", (20.0, 200.0));
     f.h.run("renumber", json!({"kind": "devices", "scope": "all"})).unwrap();
@@ -1201,12 +1196,12 @@ fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     assert!(near(bx(&r3).0, (155.0, 215.0)), "{r3}");
     h2.check();
     // Reset puts it back to an automatic place.
-    let v = one_tx(&mut h2, "movetext", json!({"representation": rep.hex(), "kind": "tag", "reset": true}));
-    assert_eq!(v["at"], Value::Null, "{v}");
+    let v = one_tx(&mut h2, "textplace", json!({"representation": rep.hex(), "kind": "tag", "reset": true}));
+    assert_eq!(v["stored"], json!(false), "{v}");
     let r4 = row_of(&texts_json(&mut h2, page), rep, "tag").clone();
     assert_eq!(r4["moved"], json!(false));
     assert!(!near(bx(&r4).0, (155.0, 215.0)));
-    assert!(h2.doc().devices().values().all(|c| !c.properties.contains_key(&key)));
+    assert!(h2.doc().representations()[&rep].texts.is_empty());
     h2.check();
     h2.close_all();
     drop(h2);
@@ -1223,22 +1218,21 @@ fn sym_handles(h: &mut H, page: PageId, rep: RepresentationId) -> Vec<String> {
     out
 }
 
-/// `movetext` of a connection point label, undo and redo exact; refusals.
+/// `textplace` of a connection point label, undo and redo exact; refusals.
 #[test]
-fn movetext_label_undo_redo_and_refusals() {
+fn textplace_label_undo_redo_and_refusals() {
     let mut f = fixture_c(0x7031_1003);
     let rep = f.r1[0];
     let before = f.h.doc();
-    // `connection_point` is the connection point as `pagetexts` reports it; the stored key uses its label.
+    // `connection_point` is the connection point as `pagetexts` reports it; the place is stored under its key.
     let a1 = texts_json(&mut f.h, f.page)
         .into_iter()
         .find(|r| r["kind"] == "point_label" && r["representation"] == rep.hex() && r["value"] == "A1")
         .unwrap();
     let a1 = a1["connection_point"].as_str().unwrap().to_string();
-    one_tx(&mut f.h, "movetext", json!({"representation": rep.hex(), "kind": "point_label", "connection_point": a1, "to": [90, 215]}));
+    one_tx(&mut f.h, "textplace", json!({"representation": rep.hex(), "kind": "point_label", "connection_point": a1, "at": [90, 215]}));
     let after = f.h.doc();
-    let key = format!("text.{}.point_label.A1.at", rep.hex());
-    assert!(comp_props(&mut f.h, f.k1, "text.").contains_key(&key), "{:?}", comp_props(&mut f.h, f.k1, "text."));
+    assert!(after.representations()[&rep].texts.label(&ecad_model::PointKey::def("A1")).is_some(), "{:?}", after.representations()[&rep].texts);
     let l = texts_json(&mut f.h, f.page)
         .into_iter()
         .find(|r| r["kind"] == "point_label" && r["representation"] == rep.hex() && r["value"] == "A1")
@@ -1250,32 +1244,27 @@ fn movetext_label_undo_redo_and_refusals() {
     assert_eq!(model_parts(&f.h.doc()), model_parts(&after));
     // Refusals.
     let r = rep.hex();
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "tag", "to": ["a", 0]}), "`to` must be a point [x, y], or null");
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "tag", "to": [1]}), "`to` must be a point [x, y], or null");
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "tag"}), "A text position must be a finite point.");
-    refused(
-        &mut f.h,
-        "movetext",
-        json!({"representation": r, "kind": "tag", "to": [1, 2], "justify": "ZZ"}),
-        "Justify is two letters: L, C or R, then T, M or B.",
-    );
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "tag", "to": [1, 2], "justify": "TL"}), "Justify is two letters");
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "point_label", "to": [1, 2]}), "point_label needs the connection point's key.");
-    refused(&mut f.h, "movetext", json!({"representation": "0123456789abcdef0123456789abcdef", "kind": "tag", "to": [1, 2]}), "No representation");
-    refused(&mut f.h, "movetext", json!({"representation": r, "kind": "description", "to": [1, 2]}), "");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": ["a", 0]}), "`at` must be a point [x, y], or null");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag"}), "Give an anchor, a point (at), shown or reset.");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "ZZ"}), "`justify` must be one of");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "TL"}), "`justify` must be one of");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "point_label", "at": [1, 2]}), "point_label needs the connection point.");
+    refused(&mut f.h, "textplace", json!({"representation": "0123456789abcdef0123456789abcdef", "kind": "tag", "at": [1, 2]}), "No representation");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "description", "at": [1, 2]}), "");
     f.h.check();
 }
 
-/// `text.<rep>.*` keys follow their symbol: erased with the symbol and with the device in the same
-/// transaction, moved to the survivor of a device merge.
+/// A symbol's own `text.<rep>.*` keys follow their symbol: erased with the symbol and with the device in the same
+/// transaction, moved to the survivor of a device merge. Its text places go with the representation itself.
 #[test]
 fn symbol_keys_follow_delete_erase_and_merge() {
     let mut f = fixture_c(0x7031_1004);
     for r in f.r1 {
-        f.h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "to": [10, 10]})).unwrap();
+        f.h.run("textplace", json!({"representation": r.hex(), "kind": "tag", "at": [10, 10]})).unwrap();
         f.h.run("showtext", json!({"kind": "point_label", "show": "off", "representation": r.hex()})).unwrap();
     }
-    f.h.run("movetext", json!({"representation": f.r2.hex(), "kind": "tag", "to": [20, 20]})).unwrap();
+    f.h.run("textplace", json!({"representation": f.r2.hex(), "kind": "tag", "at": [20, 20]})).unwrap();
     // Erase one contact: its keys go in the same transaction.
     let gone = f.r1[2].hex();
     let handles = sym_handles(&mut f.h, f.page, f.r1[2]);
@@ -1286,10 +1275,10 @@ fn symbol_keys_follow_delete_erase_and_merge() {
     let k3 = place(&mut f.h, "no", (200.0, 150.0));
     let k3_id: DeviceId = id(&k3, "device");
     let r3 = rep_of(&mut f.h, &k3);
-    f.h.run("movetext", json!({"representation": r3.hex(), "kind": "tag", "to": [30, 30]})).unwrap();
-    let k3_at = comp_props(&mut f.h, k3_id, &format!("text.{}.tag.at", r3.hex()));
-    assert_eq!(k3_at.len(), 1, "{k3_at:?}");
-    let moved_before = comp_props(&mut f.h, f.k1, "text.").keys().filter(|k| k.ends_with(".tag.at")).count();
+    f.h.run("textplace", json!({"representation": r3.hex(), "kind": "tag", "at": [30, 30]})).unwrap();
+    f.h.run("showtext", json!({"kind": "point_label", "show": "off", "representation": r3.hex()})).unwrap();
+    let placed = |doc: &ecad_model::Document, c: DeviceId| doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.texts.tag.is_some()).count();
+    let moved_before = placed(&f.h.doc(), f.k1);
     f.h.run("setprop", json!({"device": k3_id.hex(), "key": "tag", "value": "-K01", "conflict": "merge"})).unwrap();
     let doc = f.h.doc();
     assert!(!doc.devices().contains_key(&k3_id), "merged away");
@@ -1302,8 +1291,7 @@ fn symbol_keys_follow_delete_erase_and_merge() {
             assert_eq!(owner, Some(Subject::Device(*cid)), "{k} on {}", cid.hex());
         }
     }
-    let moved_after = comp_props(&mut f.h, f.k1, "text.").keys().filter(|k| k.ends_with(".tag.at")).count();
-    assert_eq!(moved_after, moved_before + 1, "{:?}", comp_props(&mut f.h, f.k1, "text."));
+    assert_eq!(placed(&doc, f.k1), moved_before + 1, "-K01 gained the placed tag");
     let owner = Subject::Device(f.k1);
     // Delete the device: every text.<rep>.* key goes.
     let Subject::Device(c) = owner else { panic!("a symbol of a component") };
@@ -1318,11 +1306,11 @@ fn symbol_keys_follow_delete_erase_and_merge() {
             assert_eq!(owner, Some(Subject::Device(*cid)), "{k} on {}", cid.hex());
         }
     }
-    assert!(doc.devices()[&f.k2].properties.contains_key(&format!("text.{}.tag.at", f.r2.hex())), "-K02's moved tag stays");
+    assert!(doc.representations()[&f.r2].texts.tag.is_some(), "-K02's placed tag stays");
     f.h.check();
 }
 
-/// The Move Text tool: pick, place (one transaction), Reset, Esc writes nothing; MOVE on a tag is
+/// The Move Text tool (`textplace`): pick, place (one transaction), Reset, Esc writes nothing; MOVE on a tag is
 /// refused with the new sentence.
 #[test]
 fn move_text_tool_and_tag_derived_sentence() {
@@ -1330,13 +1318,13 @@ fn move_text_tool_and_tag_derived_sentence() {
     let rows = texts_json(&mut f.h, f.page);
     let t = row_of(&rows, f.r1[0], "tag").clone();
     let head = f.h.head();
-    f.h.s.start("movetext").unwrap();
+    f.h.s.start("textplace").unwrap();
     assert!(prompt(&f.h).starts_with("Pick a tag or label to move"), "{}", prompt(&f.h));
     click(&mut f.h, centre(bx(&t))).unwrap();
     assert!(prompt(&f.h).starts_with("Place the text"), "{}", prompt(&f.h));
     f.h.s.input(Input::Cancel).unwrap();
     assert_eq!(f.h.head(), head, "Esc writes nothing");
-    f.h.s.start("movetext").unwrap();
+    f.h.s.start("textplace").unwrap();
     click(&mut f.h, centre(bx(&t))).unwrap();
     click(&mut f.h, (60.0, 230.0)).unwrap();
     assert_eq!(f.h.head(), head + 1, "{}", echo(&f.h));
@@ -1347,7 +1335,7 @@ fn move_text_tool_and_tag_derived_sentence() {
     let moved = row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag").clone();
     assert_eq!(moved["moved"], json!(true));
     // Reset by the tool.
-    f.h.s.start("movetext").unwrap();
+    f.h.s.start("textplace").unwrap();
     f.h.s.input(Input::Keyword("Reset".into())).unwrap();
     click(&mut f.h, centre(bx(&moved))).unwrap();
     assert_eq!(f.h.head(), head + 2, "{}", echo(&f.h));
@@ -1355,13 +1343,13 @@ fn move_text_tool_and_tag_derived_sentence() {
         f.h.s.input(Input::Cancel).unwrap();
     }
     assert_eq!(row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag")["moved"], json!(false));
-    // CADCraft's MOVE on the tag entity: refused with the new sentence.
+    // CADCraft's MOVE on the tag entity drags it: dropped away from every anchor, it stays where it was dropped.
     let tag_handle = f.h.pv(|p, pg| {
         let d = pg.drawing_of(p, f.page).unwrap();
         d.model.iter().find(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-K01")).map(|e| e.handle.hex())
     });
-    let e = f.h.run("move", json!({"handles": [tag_handle.unwrap()], "delta": [5, 0]})).unwrap_err();
-    assert!(e.contains("The tag text is derived: change the tag with Device Properties, or move it with Move Text."), "{e}");
+    f.h.run("move", json!({"handles": [tag_handle.unwrap()], "delta": [25, 0]})).unwrap();
+    assert_eq!(row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag")["moved"], json!(true));
     f.h.check();
 }
 
@@ -1496,34 +1484,19 @@ fn update_maps_name_only_the_pages_that_change() {
 // ---------------------------------------------------------------------------------------------
 // Hostile input and the defaults registry
 
-/// Hostile moved-text values and hostile keys draw the automatic place and never panic.
+/// Hostile keys draw the automatic place and never panic.
 #[test]
 fn hostile_text_keys_draw_the_automatic_place() {
     let mut f = fixture_c(0x7031_1501);
     let rep = f.r1[0].hex();
     let auto = row_of(&texts_json(&mut f.h, f.page), f.r1[0], "tag").clone();
-    let key = format!("text.{rep}.tag.at");
-    let long = "7".repeat(10_000);
-    for value in ["a,b,ZZ", "1e999,0,LT", "NaN,NaN,LT", "1,2", "1,2,3,4", "", ",,", "1,2,QQ", long.as_str()] {
-        let before = f.h.doc().devices()[&f.k1].properties.get(&key).cloned();
-        inject(
-            &mut f.h,
-            vec![Op::SetProperty { object: ObjectRef::Device(f.k1), key: key.clone(), before, after: Some(value.to_string()) }],
-            f.page,
-            f.other,
-        );
-        let r = row_of(&texts_raw(&mut f.h, f.page), f.r1[0], "tag").clone();
-        assert!(near(at(&r), at(&auto)), "{value:.40}: automatic place: {r}");
-        assert_eq!(r["moved"], json!(false), "{value:.40}");
-    }
     // Hostile keys: an orphan representation, a show value, unknown kinds, a key of 10,000 chars.
     let orphan = "fedcba9876543210fedcba9876543210";
     let odd = [
-        (format!("text.{orphan}.tag.at"), "1,1,LT".to_string()),
         (format!("text.{orphan}.tag.show"), "off".to_string()),
         (format!("text.{rep}.tag.show"), "sometimes".to_string()),
         (format!("text.{rep}.nonsense.show"), "on".to_string()),
-        (format!("text.{rep}.point_label.ZZZ.at"), "1,1,LT".to_string()),
+        (format!("text.{rep}.point_label.ZZZ.show"), "on".to_string()),
         (format!("text.{}", "x".repeat(10_000)), "on".to_string()),
         ("text.".to_string(), "on".to_string()),
         ("text.tag.show".to_string(), "\u{0}".to_string()),
@@ -1533,12 +1506,13 @@ fn hostile_text_keys_draw_the_automatic_place() {
     inject(&mut f.h, ops, f.page, f.other);
     let rows = texts_raw(&mut f.h, f.page);
     assert!(shown(row_of(&rows, f.r1[0], "tag")), "hostile values are absent: {rows:?}");
+    assert!(near(at(row_of(&rows, f.r1[0], "tag")), at(&auto)), "the automatic place");
     // Hostile command input.
     assert!(f.h.run("pagetexts", json!({"page": "zz"})).is_err());
     let _ = f.h.run("pagetexts", json!({}));
     assert!(f.h.run("defaults", json!({"key": "nope"})).unwrap_err().contains("No default \"nope\"."));
     assert!(f.h.run("defaults", json!({"key": "x".repeat(10_000)})).is_err());
-    let _ = f.h.run("movetext", json!({"representation": rep, "kind": "tag", "to": [1e308, 1e308]}));
+    let _ = f.h.run("textplace", json!({"representation": rep, "kind": "tag", "at": [1e308, 1e308]}));
     f.h.check();
 }
 
@@ -1656,12 +1630,12 @@ fn run_gap_from_the_project_joins_two_groups() {
 #[test]
 fn text_keys_are_refused_by_the_property_commands() {
     let mut f = fixture_c(0x7031_1701);
-    let s = "is set with Text styles (textstyle, showtext, movetext).";
+    let s = "is set with Text styles (textstyle, showtext, textplace).";
     refused(&mut f.h, "projectprops", json!({"props": {"text.font": "Arial"}}), s);
     refused(&mut f.h, "projectprops", json!({"props": {"text.run.gap": "50"}}), s);
     refused(&mut f.h, "pageprops", json!({"page": f.page.hex(), "props": {"text.tag.show": "off"}}), s);
     refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": "text.tag.show", "value": "off"}), s);
-    refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": format!("text.{}.tag.at", f.r1[0].hex()), "value": "1,1,LT"}), s);
+    refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": format!("text.{}.tag.show", f.r1[0].hex()), "value": "no"}), s);
     refused(&mut f.h, "setprop", json!({"devices": [f.k1.hex(), f.k2.hex()], "key": "text.tag.show", "value": "off"}), s);
     // Keys that only start alike are not reserved by this rule.
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "textile", "value": "cotton"})).unwrap();
