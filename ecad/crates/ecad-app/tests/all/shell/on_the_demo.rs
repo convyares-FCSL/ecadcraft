@@ -219,9 +219,10 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// -X02:1 numbered `new_number`: the wire on its inside side (top, from -W01) keeps its number, the wire on its outside
-/// side (bottom, to the motor) takes a new one from the same potential's sequence, in the same step; `inside` second
-/// swaps which side keeps it; `pass_through` joins them again.
+/// -X02:1 numbered `new_number`: -X02 faces its motor (`inside` second), so the wire on its inside side (bottom, to
+/// the motor) keeps its number and the cable's wire on its outside side (top) takes a new one from the same
+/// potential's sequence, in the same step; the terminal plan's outside Wire column shows it; `pass_through` joins
+/// them again.
 #[test]
 fn a_new_number_terminal_splits_the_wire_number_at_x02() {
     use ecad_model::connectivity::wiring::wire_number;
@@ -247,14 +248,23 @@ fn a_new_number_terminal_splits_the_wire_number_at_x02() {
     assert_eq!(head(&mut h), n + 1, "one step");
     let d = doc(&mut h);
     let (t, b) = (wire_number(&d, top).unwrap_or_default(), wire_number(&d, bottom).unwrap_or_default());
-    assert_eq!(t, before, "the inside side keeps it");
-    assert_ne!(b, before, "the outside side has its own");
+    assert_eq!(b, before, "the inside side keeps it");
+    assert_ne!(t, before, "the outside side has its own");
     let prefix = before.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
-    assert!(b.starts_with(prefix), "{b} from the {prefix} sequence");
-    ok(&mut h, &set("second", "inside"));
-    let d = doc(&mut h);
-    assert_eq!(wire_number(&d, bottom).as_deref(), Some(b.as_str()), "the bottom side now keeps its number");
-    assert_ne!(wire_number(&d, top).as_deref(), Some(b.as_str()));
+    assert!(t.starts_with(prefix), "{t} from the {prefix} sequence");
+    // The terminal plan: -X02:1's outside Wire column shows the new number, its inside the kept one.
+    let plan = h.state_mut().cad.run("stripplan", serde_json::json!({})).unwrap();
+    let row = plan["strips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["tag"] == "-X02")
+        .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
+        .find(|r| r["position"] == "1")
+        .expect("-X02:1 in the plan");
+    let wires = |k: &str| row[k].as_array().unwrap().iter().filter_map(|x| x["wire_number"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    assert_eq!(wires("outside"), [t], "{row}");
+    assert_eq!(wires("inside"), [before], "{row}");
     ok(&mut h, &set("pass_through", "numbering.1"));
     let d = doc(&mut h);
     assert_eq!(wire_number(&d, top), wire_number(&d, bottom), "joined again: one number");

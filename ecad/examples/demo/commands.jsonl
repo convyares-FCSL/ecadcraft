@@ -14,6 +14,8 @@
 {"command":"place","params":{"symbol":"terminal_block","at":[30,150],"tag":"X01"},"as":"x1"}
 {"command":"place","params":{"symbol":"terminal_block","at":[40,150],"tag":"X01"}}
 {"command":"place","params":{"symbol":"terminal_block","at":[50,150],"tag":"X01"}}
+// The panel strip faces its devices below it.
+{"command":"setprop","params":{"device":"$x1.device","key":"inside","value":"second"}}
 {"command":"place","params":{"symbol":"mcb2","at":[30,125],"tag":"Q01"},"as":"q1"}
 {"command":"place","params":{"symbol":"psu","at":[35,105],"tag":"G01"},"as":"g1"}
 {"command":"wire","params":{"points":[[30,150],[30,135]],"potential":"L"}}
@@ -89,6 +91,8 @@
 {"command":"place","params":{"symbol":"terminal_block","at":[100,110],"tag":"X02"},"as":"x2a"}
 {"command":"place","params":{"symbol":"terminal_block","at":[110,110],"tag":"X02"},"as":"x2b"}
 {"command":"place","params":{"symbol":"terminal_block","at":[120,110],"tag":"X02"},"as":"x2c"}
+// The field box's strip faces its motor: the cable from the panel lands on its outside (top) side.
+{"command":"setprop","params":{"device":"$x2a.device","key":"inside","value":"second"}}
 {"command":"cablecontinue","params":{"cable":"$w1.cable","at":[110,150],"toward":[110,130]}}
 {"command":"wire","params":{"points":[[105,130],[100,130],[100,110]]},"as":"c1"}
 {"command":"wire","params":{"points":[[110,130],[110,110]]},"as":"c2"}

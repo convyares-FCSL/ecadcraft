@@ -61,7 +61,8 @@ Select a terminal block or its strip:
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both sides,
   the default) or **new_number** (the wires on the outside side take a number of their own, from the potential's
   sequence: `L1-01` inside, `L1-02` outside). **Inside side** says which side faces into the panel and keeps the
-  number: **first** (the top and left points of each block, the default) or **second** (bottom and right). One
+  number: **first** (the top and left points of each block, the default) or **second** (bottom and right); the
+  terminal plan's inside and outside columns follow it, so its outside Wire column shows the new number. One
   position can differ from the strip: `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}`
   (empty goes back to the strip's). Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.

@@ -651,6 +651,15 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let shown_at: BTreeMap<ConnectionPointId, (RepresentationId, bool, Option<Pt>)> =
         drawn.iter().map(|(t, rid, pe, at)| (*t, (*rid, *pe, *at))).collect();
     let mine: BTreeSet<ConnectionPointId> = doc.connection_points_of(c).map(|(t, _)| t).collect();
+    // A block drawn with a point on each side of its circle: its sides are the strip's data, the one facing into the
+    // panel ([`ecad_model::objects::devices::TerminalStrip::inside`]) inside.
+    let inside_side = match &strip.device_type {
+        ecad_model::DeviceType::TerminalStrip(s) => s.inside,
+        _ => ecad_model::objects::devices::TerminalSide::First,
+    };
+    let edge_side = |t: ConnectionPointId| {
+        doc.connection_points().get(&t).and_then(|p| p.key.as_ref()?.edge()).map(|c| ecad_model::objects::devices::TerminalSide::of(c) == inside_side)
+    };
     let mut grids: BTreeMap<PageId, ecad_model::document::sheet::Grid> = BTreeMap::new();
     let mut rows: Vec<BlockRow> = Vec::new();
     // A row's other sides (a terminal with a point on each side of its circle), by its row point.
@@ -835,9 +844,9 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                         cells(x, Some(false), page, &mut row, &mut d);
                     }
                 } else {
-                    cells(t, None, page, &mut row, &mut d);
+                    cells(t, edge_side(t), page, &mut row, &mut d);
                     for x in sides.get(&t).into_iter().flatten() {
-                        cells(*x, None, page, &mut row, &mut d);
+                        cells(*x, edge_side(*x), page, &mut row, &mut d);
                     }
                     if let Some(v) = sides.get(&t) {
                         row_sides.insert(t, v.clone());
