@@ -105,16 +105,13 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
     pushes to `main` and by hand (`workflow_dispatch`), with the large bench; CI splits it into
     `cargo xtask lint` and sharded cargo-nextest jobs (`.config/nextest.toml`), and Windows leaves
     out the in-memory slow tests named there.
-- **Builds (owner decision, 2026-11-08, replaces the shared folder of 2026-11-01):** each checkout
-  builds into **its own** folder, so builds running at the same time never mix: leave
-  `CARGO_TARGET_DIR` unset, and cargo uses that checkout's own `ecad/target` (git-ignored). The
-  CADCraft root workspace likewise uses its own `target`. Always set
-  `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0` (incremental builds stay on: each
-  checkout's own folder makes them safe, and they are faster). A worker and the owner trying the same feature
-  share that feature folder's build, so they never build it at the same time: the worker says when
-  it is done building. A tester's worktree under `_tmp` builds into its own `target` and is deleted
-  with it. The old shared target folder mixed a stale `ecad-model` into builds from two
-  worktrees (2026-11-08); it is no longer used.
+- **Builds (owner decision, 2026-12-12; `HOW-WE-WORK.md`, "Builds, disk and memory"):** each lane builds into
+  **one fixed folder of its own**, `CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane>`, so builds running at the
+  same time never mix, and deletes it when its PR merges. Every cargo command also sets `CARGO_BUILD_JOBS=4
+  CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`: the incremental
+  cache and debug info are what filled the disk, and sccache shares compiled dependencies between lanes. Never make a
+  second build folder. Release builds for the owner's hand tests come only from the clean release checkout. The
+  CADCraft root workspace uses its own `target`.
   **Cleaning (owner, 2026-11-12):** `cargo xtask clean-builds --root <features folder>` deletes
   `ecad/target` and `target` in every feature folder and in `_tmp`, skipping any folder a cargo or
   rustc is using, removes worktrees whose branch is merged into `origin/dev` (never one with
@@ -131,7 +128,8 @@ This folder holds all ECAD code as a Cargo workspace of its own. CADCraft (the p
   - The owner's projects folder (`ecad-projects`) stays.
 
 ```sh
-# worker (from ecad/ in its feature folder), CARGO_TARGET_DIR unset
+# worker (from ecad/ in its feature folder)
+export CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane> CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 cargo fmt --all -- --check        # before each commit
 cargo xtask test-changed          # before each commit: fast tests of the crates not pushed yet
