@@ -139,8 +139,8 @@ fn record_and_definition_hashes_are_pinned() {
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
-        // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs.
-        ("head", "aa914f3e91cc5a4d6592b8e52e3f6331ea5fb98907df87fd726bd98129d3cf57"),
+        // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core.
+        ("head", "f4ca91bc8d4b3d6504e62a35b1a788970e399189635e7590ab10999e4591576a"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -163,7 +163,7 @@ fn record_and_definition_hashes_are_pinned() {
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
-// `supplier` and an item's `pack`.
+// `supplier`, an item's `pack` and a core's `drain` purpose.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -212,8 +212,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "aa914f3e91cc5a4d6592b8e52e3f6331ea5fb98907df87fd726bd98129d3cf57",
-        snapshot: Some("3f034d5d07da18585feacf3cf89cf4991fb268ca4c0628a59d8ef388206f1ae7"),
+        records: "f4ca91bc8d4b3d6504e62a35b1a788970e399189635e7590ab10999e4591576a",
+        snapshot: Some("263894b940b1c56da99baddd2418b373d4fc4e9c7ba5b5b48e93ce797fe41682"),
     },
 ];
 

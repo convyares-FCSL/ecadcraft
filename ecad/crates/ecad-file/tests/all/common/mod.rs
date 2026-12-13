@@ -225,16 +225,25 @@ pub(crate) fn fixture() -> Fixture {
         ],
     );
     let cable: CableId = f.ids.fresh();
+    // With it, a screened cable with a drain core.
+    let screened: CableId = f.ids.fresh();
+    let drain = Core { purpose: ecad_model::Purpose::Drain, ..Core::unplaced(ecad_model::CoreLabel::new("SLD").ok()) };
     f.commit(
         "Cable",
-        vec![Op::CreateCable {
-            id: cable,
-            cable: Cable {
-                cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
-                cabinet_end: ecad_model::CableEnd::B,
-                ..Cable::default()
+        vec![
+            Op::CreateCable {
+                id: cable,
+                cable: Cable {
+                    cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
+                    cabinet_end: ecad_model::CableEnd::B,
+                    ..Cable::default()
+                },
             },
-        }],
+            Op::CreateCable {
+                id: screened,
+                cable: Cable { cores: vec![drain], shield: Some(ecad_model::objects::styles::cable::Shield::Overall), ..Cable::default() },
+            },
+        ],
     );
     let ops = device_types(&mut f);
     f.commit("Device types", ops);

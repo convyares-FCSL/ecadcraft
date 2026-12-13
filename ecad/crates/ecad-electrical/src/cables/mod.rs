@@ -7,6 +7,7 @@ pub mod commands;
 pub mod cores;
 pub mod hover;
 pub mod layout;
+pub mod marks;
 pub mod slash;
 pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
@@ -460,7 +461,7 @@ pub fn off_plan(doc: &Document, k: CableId) -> Vec<OffPlan> {
     out
 }
 
-/// The value rows of cable `k`: `cable-bad-value` always; `cable-end-off-plan` and
+/// The value rows of cable `k`: `cable-bad-value` and `cable-drain-unshielded` always; `cable-end-off-plan` and
 /// `no-gland` once drawn.
 pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check> {
     let mut out = Vec::new();
@@ -480,6 +481,24 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             object: Object::Cable(k),
             which: what,
             fix: Some(Fix::ShowCableField(k, field)),
+        });
+    }
+    let drains: Vec<String> = doc.cables().get(&k).map_or_else(Vec::new, |c| {
+        c.cores
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.is_drain())
+            .map(|(i, m)| m.label_str().map_or_else(|| (i + 1).to_string(), str::to_string))
+            .collect()
+    });
+    if !drains.is_empty() && shield(doc, k).is_none_or(|(s, _)| s == Shield::None) {
+        out.push(Check {
+            kind: Kind::CableDrainUnshielded,
+            page: None,
+            at: None,
+            object: Object::Cable(k),
+            which: format!("{name}'s core {} is its drain, but the cable has no screen.", drains.join(", ")),
+            fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
     }
     if !drawn {

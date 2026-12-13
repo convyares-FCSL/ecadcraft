@@ -1197,42 +1197,34 @@ fn continue_by_cable_id() {
     assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), 3, "F5: no new member");
 }
 
-/// The refusals of continuing a cable, each tested; nothing written.
+/// Continuing a cable by its tag: a second slash on a page, and free wires crossed, are taken; a
+/// wire in another cable is refused and nothing is written.
 #[test]
 fn continue_refusals() {
-    // A second slash on the same page.
+    // A second slash on the same page shows the same cores, adding none.
     let mut f = w04(0x7032_0132);
     f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"})).unwrap();
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("-W04 already has a slash on this page."), "{m}");
-    assert_eq!(f.h.head(), head);
-    // On page 1 itself (its wires are the cable's own members): also already slashed there.
-    f.h.activate(f.p1);
-    let m = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("already"), "{m}");
+    let n = f.h.doc().cables()[&f.cable].cores.len();
+    let r = f.h.run("cableslash", json!({"from": [90, 60], "to": [150, 60], "tag": "-W04"})).unwrap();
+    assert_eq!(r["how"], json!("continued"), "{r}");
+    assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), n, "no new core");
 
-    // A crossed wire that is not one of -W04's cores.
+    // A crossed free wire becomes a core of -W04.
     let mut f = w04(0x7032_0133);
     f.h.points_at(&[(170.0, 100.0), (170.0, 40.0)]);
     let stray = cid(&wire_answer(&mut f.h, &[(170.0, 100.0), (170.0, 40.0)], json!({})));
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [180, 70], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("is not a core of -W04"), "{m}");
-    assert_eq!(f.h.head(), head);
-    let _ = stray;
+    f.h.run("cableslash", json!({"from": [90, 70], "to": [180, 70], "tag": "-W04"})).unwrap();
+    assert!(f.h.doc().cables()[&f.cable].cores.iter().any(|m| m.wire() == Some(stray)), "the free wire joined -W04");
 
-    // A wire on from a core's terminal is not the core.
+    // A wire in another cable is refused.
     let mut f = w04(0x7032_0134);
-    let doc = f.h.doc();
-    let x51 = doc.wires()[&f.w[0]].ends.iter().copied().find(|t| {
-        ecad_electrical::devices::tags::tag_of(&doc, doc.connection_points()[t].device().unwrap()).is_some_and(|g| g.to_string().starts_with("-X5"))
-    });
-    let tp = x51.map(|t| f.h.connection_point_pos(f.p2, t)).expect("X51's point");
-    f.h.points_at(&[(tp.x, tp.y + 40.0)]);
-    wire_answer(&mut f.h, &[(tp.x, tp.y), (tp.x, tp.y + 40.0)], json!({}));
-    let m = f.h.run("cableslash", json!({"from": [tp.x - 5.0, tp.y + 20.0], "to": [tp.x + 5.0, tp.y + 20.0], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("is not a core of -W04"), "{m}");
+    f.h.points_at(&[(170.0, 100.0), (170.0, 40.0)]);
+    wire_answer(&mut f.h, &[(170.0, 100.0), (170.0, 40.0)], json!({}));
+    f.h.run("cableslash", json!({"from": [165, 70], "to": [175, 70], "tag": "-W09"})).unwrap();
+    let head = f.h.head();
+    let m = f.h.run("cableslash", json!({"from": [90, 72], "to": [180, 72], "tag": "-W04"})).unwrap_err();
+    assert!(m.contains("is a core of -W09"), "{m}");
+    assert_eq!(f.h.head(), head);
 
     // A new cable over a wire already in -W04 is refused.
     let mut f = w04(0x7032_0136);
@@ -1244,16 +1236,14 @@ fn continue_refusals() {
     let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-X51"})).unwrap_err();
     assert!(!m.is_empty());
 
-    // A page where none of -W04's wires runs gets no empty slash.
+    // On a page where none of -W04's wires ran, the crossed wire becomes its core there.
     let mut f = w04(0x7032_0135);
     let p3: PageId = id(&f.h.run("newpage", json!({"title": "Three"})).unwrap(), "page");
     f.h.activate(p3);
     f.h.points_at(&[(100.0, 100.0), (100.0, 40.0)]);
-    wire_answer(&mut f.h, &[(100.0, 100.0), (100.0, 40.0)], json!({}));
-    let head = f.h.head();
-    let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [110, 70], "tag": "-W04"})).unwrap_err();
-    assert!(m.contains("-W04 has no wire on this page"), "{m}");
-    assert_eq!(f.h.head(), head);
+    let w = cid(&wire_answer(&mut f.h, &[(100.0, 100.0), (100.0, 40.0)], json!({})));
+    f.h.run("cableslash", json!({"from": [90, 70], "to": [110, 70], "tag": "-W04"})).unwrap();
+    assert!(f.h.doc().cables()[&f.cable].cores.iter().any(|m| m.wire() == Some(w)));
 }
 
 /// Lines that run only between continuations make a loop of named points with no device point (L–L

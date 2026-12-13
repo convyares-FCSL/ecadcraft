@@ -310,12 +310,25 @@ pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
 /// [`ecad_model::Purpose`]. An in-use core that is not connected at both ends is
 /// an open end (an error).
 pub(crate) const UNUSED_PREFIX: &str = "unused.";
+/// The `setprop` key word ticking core `<label>` as the cable's **Drain**:
+/// `drain.<label>` = `yes`. Like [`UNUSED_PREFIX`], it sets the core's [`ecad_model::Purpose`].
+pub(crate) const DRAIN_PREFIX: &str = "drain.";
 /// The longest core label read in an `unused.` key.
 pub const MAX_LABEL_CHARS: usize = ecad_model::MAX_CORE_LABEL;
 
 /// The `setprop` key ticking core `label` as spare.
 pub fn unused_key(label: &str) -> String {
     format!("{UNUSED_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The `setprop` key ticking core `label` as the cable's drain.
+pub fn drain_key(label: &str) -> String {
+    format!("{DRAIN_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// Whether `key` ticks a core's purpose (`unused.<core>` or `drain.<core>`).
+pub(crate) fn is_purpose_key(key: &str) -> bool {
+    key.starts_with(UNUSED_PREFIX) || key.starts_with(DRAIN_PREFIX)
 }
 
 /// Whether core `label` of cable `k` is ticked **Spare**: a stored core of that label is
@@ -338,32 +351,37 @@ pub fn core_labels(doc: &Document, k: CableId) -> Vec<String> {
     out
 }
 
-/// The ops of `setprop unused.<core>` on cable `k`: the core is one
+/// The ops of `setprop unused.<core>` or `drain.<core>` on cable `k`: the core is one
 /// of the cable's ([`core_labels`]), named by 1 to [`MAX_LABEL_CHARS`] characters with no control
 /// characters; the value is `yes` (ticked) or `no` / null (not ticked). Ticking sets the purpose
-/// of the stored core of that label to Spare, storing the core unplaced when no line carries it
-/// yet; unticking sets it back to InUse, and an unplaced core stored only for that goes. Empty
-/// when nothing changes.
+/// of the stored core of that label to Spare (or Drain), storing the core unplaced when no line
+/// carries it yet; unticking sets it back to InUse, and an unplaced core stored only for that goes.
+/// Empty when nothing changes; unticking a core that has the other purpose changes nothing. A drain may name a core
+/// the cable does not have yet: it is stored, unplaced, after the others, so the next wire slashed takes it.
 ///
 /// # Errors
 /// In plain words, bounded: the core is not the cable's, or the value is not yes or no.
-pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&str>) -> Result<Vec<ecad_model::Op>, CmdError> {
+pub(crate) fn purpose_ops(doc: &Document, k: CableId, key: &str, value: Option<&str>) -> Result<Vec<ecad_model::Op>, CmdError> {
     use ecad_model::{Core, CoreLabel, CorePosition, Op, Purpose};
-    let label = key.strip_prefix(UNUSED_PREFIX).unwrap_or_default();
+    let (label, ticked, word, prefix) = match key.strip_prefix(DRAIN_PREFIX) {
+        Some(l) => (l, Purpose::Drain, "Drain", DRAIN_PREFIX),
+        None => (key.strip_prefix(UNUSED_PREFIX).unwrap_or_default(), Purpose::Spare, "Spare", UNUSED_PREFIX),
+    };
     let tick = match value.map(str::trim) {
         None | Some("") => false,
-        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused("Spare is yes or no (or null to clear it)."))?,
+        Some(v) => ecad_model::naming::words::flag(v).ok_or_else(|| CmdError::refused(format!("{word} is yes or no (or null to clear it).")))?,
     };
     let Ok(text) = CoreLabel::new(label).map_err(|_| ()).and_then(|t| if t.as_str() == label { Ok(t) } else { Err(()) }) else {
         return Err(CmdError::refused(format!(
-            "Spare names a core of the cable: unused.<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
+            "{word} names a core of the cable: {prefix}<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
         )));
     };
     let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
     // A core with no label is named by its place (`core_labels`): ticking it labels it so.
     let by_place = label.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
     let stored = cab.cores.iter().position(|m| m.label.as_ref() == Some(&text)).or(by_place.filter(|_| tick));
-    if stored.is_none() && tick {
+    // A drain is beyond the offer (a screened pair cable's drain is not one of its pairs): it may name a new core.
+    if stored.is_none() && tick && ticked != Purpose::Drain {
         let cores = core_labels(doc, k);
         if !cores.iter().any(|c| c == label) {
             let shown: Vec<&str> = cores.iter().take(12).map(String::as_str).collect();
@@ -372,11 +390,13 @@ pub(crate) fn unused_ops(doc: &Document, k: CableId, key: &str, value: Option<&s
             return Err(CmdError::refused(format!("This cable has no core {label}; its cores are {list}.")));
         }
     }
-    let purpose = if tick { Purpose::Spare } else { Purpose::InUse };
+    let purpose = if tick { ticked } else { Purpose::InUse };
     let offered = offer(doc, k).is_some_and(|(o, _, _)| o.iter().any(|x| x.eq_ignore_ascii_case(label)));
     let mut after = cab.clone();
     match stored {
         Some(i) if after.cores.get(i).is_some_and(|m| m.purpose == purpose) => return Ok(Vec::new()),
+        // Unticking one purpose leaves the other as it is.
+        Some(i) if !tick && after.cores.get(i).is_some_and(|m| m.purpose != ticked) => return Ok(Vec::new()),
         // An unplaced core stored only for its tick goes; an offered one stays, in use again.
         Some(i) if !tick && !offered && after.cores.get(i).is_some_and(|m| m.position == CorePosition::Unplaced) => {
             after.cores.remove(i);

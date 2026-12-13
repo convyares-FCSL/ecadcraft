@@ -558,7 +558,7 @@ fn refusals_say_why_and_change_nothing() {
             third,
             "cablecontinue",
             json!({"cable": c2.hex(), "at": [0, 0], "toward": [10, 0]}),
-            "Cable -C02 has no reference to continue from; place one with Cable Reference on its page first.",
+            "Cable -C02 has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, place a Cable Reference on its page first.",
         ),
     ];
     for (page, cmd, params, want) in cases {

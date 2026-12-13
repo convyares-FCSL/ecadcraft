@@ -370,7 +370,7 @@ impl CoreCount {
 
 /// Count a cable's stored cores against `offer` (read as stored, never
 /// matched by order). A placed core counts as the offered core of its label; a placed core with
-/// no label, a label the offer lacks, or a label an earlier core has is over. The spare cores are
+/// no label, a label the offer lacks, or a label an earlier core has is over; a drain core is neither. The spare cores are
 /// the stored cores on no line, in core order.
 pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &[Core]) -> CoreCount {
     let placed = |m: &Core| m.position != ecad_model::CorePosition::Unplaced;
@@ -390,7 +390,8 @@ pub fn count_cores(offer: Option<(Vec<String>, OfferSource, String)>, members: &
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut matched: Vec<Option<String>> = vec![None; members.len()];
     let mut over = Vec::new();
-    for (i, m) in members.iter().enumerate().filter(|(_, m)| placed(m)) {
+    // A drain core is beyond the offer: never counted against it.
+    for (i, m) in members.iter().enumerate().filter(|(_, m)| placed(m) && !m.is_drain()) {
         let hit = label(m).and_then(|l| offer.iter().find(|o| o.eq_ignore_ascii_case(&l))).filter(|o| seen.insert(o.to_ascii_uppercase()));
         match (hit, matched.get_mut(i)) {
             (Some(o), Some(x)) => *x = Some(o.clone()),

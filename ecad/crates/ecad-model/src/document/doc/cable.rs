@@ -50,12 +50,16 @@ impl CorePosition {
 /// - `InUse`: the core is meant to carry a conductor. One left [`CorePosition::Unplaced`] is an
 ///   open core (a check).
 /// - `Spare`: the core is ticked **Not used**; it may stay unplaced.
+/// - `Drain`: the core is the cable's drain, the bare conductor in contact with its screen; it
+///   carries a conductor like an in-use core (one left unplaced is an open core) and is drawn
+///   from the screen with the drain label (`wiring.cable_drain_label`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Purpose {
     #[default]
     InUse,
     Spare,
+    Drain,
 }
 
 crate::word_enum! {
@@ -152,6 +156,11 @@ impl Core {
     /// Whether the core is ticked Not used.
     pub fn is_spare(&self) -> bool {
         self.purpose == Purpose::Spare
+    }
+
+    /// Whether the core is the cable's drain.
+    pub fn is_drain(&self) -> bool {
+        self.purpose == Purpose::Drain
     }
 
     /// The core once its line is gone (a write rule, never a read): a labelled or spare core is one

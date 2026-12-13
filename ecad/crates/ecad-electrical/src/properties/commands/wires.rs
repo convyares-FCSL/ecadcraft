@@ -45,17 +45,17 @@ pub(crate) static RULES: &[PropRule] = &[
 ];
 
 /// A cable's value by `setprop`: one `ModifyCable`. `cores` stores the cores it
-/// offers, `unused.<label>` a core's purpose, `shield` and `cable_type` the typed fields; any other
+/// offers, `unused.<label>` and `drain.<label>` a core's purpose, `shield` and `cable_type` the typed fields; any other
 /// key is stored as typed.
 ///
 /// # Errors
 /// A cable that is not there; a bad offer; a shield that is not a word of [`ecad_model::objects::styles::cable::Shield`];
-/// an `unused.` key naming no core.
+/// an `unused.` or `drain.` key naming no core.
 pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let ObjectRef::Cable(k) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Object)) };
     let cab = doc.cables().get(&k).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
-    if key.starts_with(crate::styles::cable::UNUSED_PREFIX) {
-        return Ok(crate::styles::cable::unused_ops(doc, k, key, value)?.into_iter().next());
+    if crate::styles::cable::is_purpose_key(key) {
+        return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
     }
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let mut after = cab.clone();

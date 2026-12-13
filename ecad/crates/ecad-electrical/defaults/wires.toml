@@ -1,4 +1,4 @@
-# Wire joins and wire labels.
+# Wire joins, wire labels and cable marks.
 # Built-in defaults. Values only: each key's kind, range, levels and
 # label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
 # Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
@@ -9,3 +9,5 @@
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
 "wiring.label_form" = "above"
+"wiring.cable_drain_label" = "SLD"
+"wiring.cable_length" = "show"

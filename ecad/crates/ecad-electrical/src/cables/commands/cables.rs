@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
-use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef, Subject};
+use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
 use crate::cables::{
     CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned, read, type_notation,
@@ -651,7 +651,7 @@ pub struct PickItem {
 
 /// The picker's cables on `page`: not drawn first (those whose planned end location matches
 /// the page's location, or one of its location boxes', before the rest, marked), then drawn cables
-/// not slashed on this page. Each group by tag. O(cables), built once when a picker opens.
+/// (a drawn cable may be slashed again, here too). Each group by tag. O(cables), built once when a picker opens.
 pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
     let mut here: BTreeSet<String> = crate::locations::boxes_on(doc, page).into_iter().filter_map(|b| b.location).collect();
     let page_loc = doc.pages().get(&page).and_then(|x| designations::page_key(x, Aspect::Location));
@@ -661,9 +661,6 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
     let mut out: Vec<PickItem> = Vec::new();
     for k in doc.cables().keys() {
         let drawn = is_drawn(doc, *k);
-        if drawn && doc.representations_of(Subject::Cable(*k)).any(|(_, r)| r.page == page && r.role == ecad_model::Role::Slash) {
-            continue;
-        }
         let tag = crate::cables::cable_title(doc, *k);
         let matches = !drawn
             && Side::BOTH.into_iter().any(|s| planned(doc, *k, s, Aspect::Location).is_some_and(|c| here.iter().any(|h| h.eq_ignore_ascii_case(&c))));
