@@ -46,8 +46,8 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
-memory card, fuse inserts. Each is a **part line** with a part number, maker, description, article
-number, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+memory card, fuse inserts. Each is a **part line** with a part number, maker, description, supplier, article
+number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
@@ -82,6 +82,18 @@ An article number can be set on a device, a part line or an item.
 `article {"part_number":"AB-1NO","article_number":"A-0110"}` sets it on every entry of that part
 at once. Terminal strip parts (terminal types, accessories, jumper bars) take article numbers the
 same way, read from the level their part number comes from.
+
+### Suppliers and packs
+
+A device, a part line or an item can name its **supplier** (who it is ordered from; the article number is the
+supplier's part number), and a part line or an item can come in **packs**: `pack` is the pieces per pack, and its
+quantity then counts packs (`2`, `pack of 10`). A pack is whole pieces, 1 to 10000, and never of metres. With
+**Article number** among the BOM's columns, a **Supplier** column shows beside it (and in the CSV); the CSV's Unit
+reads `pcs`, `m` or `pack of 10`.
+
+Typed: `setprop {"device":"<id>","key":"supplier","value":"Example Supplies"}`,
+`partline {"device":"<id>","add":{"part_number":"MS-10","qty":2,"supplier":"Example Supplies","pack":10}}`,
+`bomitem {"description":"Cable ties","qty":2,"supplier":"Example Supplies","pack":100}`.
 
 ### Wire by the metre
 
@@ -138,6 +150,23 @@ history** (see [pages.md](pages.md)).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
+
+### BOM page form
+
+The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
+**BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
+list has one) and its own ruled table with a header row, and has the columns **Tag**, **Description**,
+**Manufacturer**, **Manufacturer Part No**, **Supplier**, **Supplier Part No** (the article number), **Qty** and
+**Unit** (`m`, `each`, `pack of 10`). A row lists one part with every tag that uses it; a long list of tags wraps onto more lines in
+its cell. A sub-part follows its device.
+
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
+- **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
+- **BOM page Location column** and **BOM page Function column** add those columns (off by default).
+
+The BOM table and its CSV keep their own columns, with Supplier beside the article number ([Suppliers and packs](#suppliers-and-packs)). Typed:
+`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.group`, `bom.page.tags`,
+`bom.page.column.location`, `bom.page.column.function`).
 
 ## Limits
 

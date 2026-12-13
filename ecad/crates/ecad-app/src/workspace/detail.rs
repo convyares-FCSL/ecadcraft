@@ -662,7 +662,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                 description: Some(Some(ecad_electrical::commands::input::TextOrNumber::Text(tr!("workspace.detail.new_part").to_string()))),
                 ..Default::default()
             };
-            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
+            let p = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() };
             ecad_engine::commands::line::<bom::Partline>(&p).ok().map(Out::Line)
         };
         ui.add_space(space::S);

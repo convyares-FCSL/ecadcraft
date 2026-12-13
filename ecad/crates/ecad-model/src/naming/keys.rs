@@ -219,6 +219,8 @@ pub const PART_NUMBER: PropKey = PropKey(crate::objects::devices::PART_NUMBER_KE
 pub const MAKER: PropKey = PropKey(crate::objects::devices::MAKER_KEY);
 /// A device's article number.
 pub(crate) const ARTICLE_NUMBER: PropKey = PropKey(crate::objects::devices::ARTICLE_KEY);
+/// A device's supplier.
+pub(crate) const SUPPLIER: PropKey = PropKey(crate::objects::devices::SUPPLIER_KEY);
 /// A device's type text.
 pub(crate) const TYPE_TEXT: PropKey = PropKey(crate::objects::devices::TYPE_KEY);
 /// A device's or cable's tag.
@@ -366,7 +368,8 @@ pub const RATING: PropKey = PropKey(crate::objects::devices::RATING_KEY);
 /// Keys that became fields of [`crate::Device`] while other holders still keep
 /// them in their bags (a cable's `tag`): a device's bag holding one is a read error,
 /// and `SetProperty` refuses them on a device.
-pub const DEVICE_FIELDS: &[PropKey] = &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, TYPE_TEXT, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
+pub const DEVICE_FIELDS: &[PropKey] =
+    &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, SUPPLIER, TYPE_TEXT, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
 
 /// The area `key` belongs to.
 ///

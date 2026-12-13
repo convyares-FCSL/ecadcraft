@@ -9,3 +9,8 @@
 "bom.column.rating" = "none"
 "bom.lines" = "flat"
 "bom.item.unit" = "pcs"
+"bom.page.form" = "list"
+"bom.page.group" = "location"
+"bom.page.tags" = "each"
+"bom.page.column.location" = "no"
+"bom.page.column.function" = "no"

@@ -47,6 +47,7 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
         ..LoosePart::new(Description::new("DIN rail").unwrap(), Qty(1500))
     };
     let ties = LoosePart::new(Description::new("Cable ties").unwrap(), Qty(100_000));
+    let before = f.ledger.document().loose_parts().len();
     f.ledger
         .commit(
             Author::User,
@@ -62,7 +63,7 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
     f.ledger
         .commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail, after: longer }, Op::DeleteLoosePart { id: gone, part: ties }])
         .unwrap();
-    assert_eq!(f.ledger.document().loose_parts().len(), 2);
+    assert_eq!(f.ledger.document().loose_parts().len(), before + 2);
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
         let p = dir.path(name);

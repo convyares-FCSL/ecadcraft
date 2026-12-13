@@ -70,6 +70,10 @@ pub enum Field {
     Maker,
     Description,
     ArticleNumber,
+    /// Who the line is ordered from.
+    Supplier,
+    /// Pieces per pack: the line's quantity then counts packs.
+    Pack,
     Qty,
     Unit,
     Kit,
@@ -79,8 +83,19 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 9] =
-        [Field::PartNumber, Field::Maker, Field::Description, Field::ArticleNumber, Field::Qty, Field::Unit, Field::Kit, Field::For, Field::Half];
+    pub const ALL: [Field; 11] = [
+        Field::PartNumber,
+        Field::Maker,
+        Field::Description,
+        Field::ArticleNumber,
+        Field::Supplier,
+        Field::Pack,
+        Field::Qty,
+        Field::Unit,
+        Field::Kit,
+        Field::For,
+        Field::Half,
+    ];
 
     /// The key's last part (`part_number`).
     pub fn word(self) -> &'static str {
@@ -89,6 +104,8 @@ impl Field {
             Field::Maker => "maker",
             Field::Description => "description",
             Field::ArticleNumber => ARTICLE_KEY,
+            Field::Supplier => "supplier",
+            Field::Pack => "pack",
             Field::Qty => QTY_KEY,
             Field::Unit => UNIT_KEY,
             Field::Kit => "kit",
@@ -128,6 +145,17 @@ pub(crate) fn field_words() -> String {
 }
 
 // ---------------------------------------------------------------- quantities
+
+/// A pack size as typed: a whole number of pieces, 1 to [`ecad_model::objects::loose_part::MAX_PACK`].
+///
+/// # Errors
+/// Anything else, in words.
+pub fn parse_pack(text: &str) -> Result<ecad_model::objects::loose_part::Pack, CmdError> {
+    use ecad_model::objects::loose_part::MAX_PACK;
+    ecad_model::naming::words::uint_canonical(text.trim(), MAX_PACK)
+        .and_then(ecad_model::objects::loose_part::Pack::new)
+        .ok_or_else(|| CmdError::refused(format!("A pack is a whole number of pieces, 1 to {MAX_PACK}.")))
+}
 
 /// A quantity in thousandths: a count of pieces, or metres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -410,6 +438,9 @@ pub struct Line {
     pub maker: Option<String>,
     pub description: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` counts packs.
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     pub qty: Qty,
     pub metres: bool,
     pub kit: Option<String>,
@@ -447,6 +478,11 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     Field::Maker => line.maker = clean(Some(v)),
                     Field::Description => line.description = clean(Some(v)),
                     Field::ArticleNumber => line.article_number = clean(Some(v)),
+                    Field::Supplier => line.supplier = clean(Some(v)),
+                    Field::Pack => match parse_pack(v) {
+                        Ok(p) => line.pack = Some(p),
+                        Err(_) => note(k, &mut bad),
+                    },
                     Field::Kit => line.kit = clean(Some(v)),
                     Field::For => line.for_text = clean(Some(v)),
                     Field::Half => match v.trim() {
@@ -601,7 +637,12 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
     let key = f.word();
     match f {
         Field::PartNumber | Field::Maker | Field::Description => crate::devices::json::property_value(doc, key, value),
-        Field::ArticleNumber => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::ArticleNumber | Field::Supplier => plain(key, value, MAX_ARTICLE_CHARS),
+        Field::Pack => match value.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(_) if metres => Err(CmdError::refused("A line counted in metres comes in no pack.")),
+            Some(v) => parse_pack(v).map(|p| Some(p.to_string())),
+        },
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),
@@ -682,6 +723,72 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
         }
     }
     best.unwrap_or("Rating")
+}
+
+/// How the ruled BOM page is set up (`bom.page.*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageView {
+    pub form: defaults::bom::PageForm,
+    pub group: defaults::bom::PageGroup,
+    pub tags: defaults::bom::PageTags,
+    /// The optional Location and Function columns.
+    pub location: bool,
+    pub function: bool,
+}
+
+impl PageView {
+    /// The project's settings.
+    pub fn of(doc: &Document) -> PageView {
+        let at = Scope::project();
+        let flag = |e: &ecad_model::registry::Entry| ecad_model::registry::resolve(doc, e, at).flag();
+        PageView {
+            form: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_FORM, at).choice().unwrap_or_default(),
+            group: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_GROUP, at).choice().unwrap_or_default(),
+            tags: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_TAGS, at).choice().unwrap_or_default(),
+            location: flag(&defaults::bom::PAGE_COLUMN_LOCATION),
+            function: flag(&defaults::bom::PAGE_COLUMN_FUNCTION),
+        }
+    }
+}
+
+/// `tags` written as the ruled BOM page writes them: each one, or with runs of three or more tags of one prefix and
+/// consecutive numbers consolidated (`-X01…-X05`). A tag not in the usual form (a sub-part, a half) stays as it is.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::reports::bom::tag_runs;
+/// let t = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+/// assert_eq!(tag_runs(&t(&["-X01", "-X02", "-X03", "-X05", "-K01"]), true), "-X01…-X03, -X05, -K01");
+/// assert_eq!(tag_runs(&t(&["-X01", "-X02"]), true), "-X01, -X02");
+/// ```
+pub fn tag_runs(tags: &[String], runs: bool) -> String {
+    if !runs {
+        return tags.join(", ");
+    }
+    // A tag's shape: its prefix, number and printed width (so `-X9` and `-X10` of one padding run together).
+    let shape = |t: &str| {
+        let (p, n) = ecad_model::naming::tag::parse(t)?;
+        Some((t.starts_with('-'), p, n))
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < tags.len() {
+        let mut j = i;
+        if let Some((dash, p, n)) = tags.get(i).and_then(|t| shape(t)) {
+            while let Some((d2, p2, n2)) = tags.get(j + 1).and_then(|t| shape(t)) {
+                if d2 != dash || p2 != p || n2 != n + (j + 1 - i) as u64 {
+                    break;
+                }
+                j += 1;
+            }
+        }
+        match (tags.get(i), tags.get(j)) {
+            (Some(a), Some(b)) if j >= i + 2 => out.push(format!("{a}\u{2026}{b}")),
+            _ => out.extend(tags.get(i..=j).unwrap_or_default().iter().cloned()),
+        }
+        i = j + 1;
+    }
+    out.join(", ")
 }
 
 /// Whether part lines are listed under their device (`bom.lines = nested`).

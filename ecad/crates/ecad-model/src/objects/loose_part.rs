@@ -129,6 +129,12 @@ impl<'de> Deserialize<'de> for Qty {
     }
 }
 
+/// Pieces per pack, 1 to [`MAX_PACK`]: an item bought in packs counts packs.
+pub type Pack = std::num::NonZeroU32;
+
+/// Most pieces in a pack.
+pub const MAX_PACK: u32 = 10_000;
+
 /// A part on the BOM that is no device (stored intent).
 ///
 /// # Example
@@ -152,6 +158,12 @@ pub struct LoosePart {
     /// Its article number (the supplier's order number).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article_number: Option<PartText>,
+    /// Who it is ordered from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<PartText>,
+    /// Pieces per pack, when it is bought in packs: its quantity then counts packs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Pack>,
     /// How many, in [`LoosePart::unit`].
     pub qty: Qty,
     /// What [`LoosePart::qty`] counts.
@@ -173,6 +185,8 @@ impl LoosePart {
             part_number: None,
             manufacturer: None,
             article_number: None,
+            supplier: None,
+            pack: None,
             qty,
             unit: ItemUnit::Pcs,
             location: None,
@@ -189,6 +203,11 @@ impl LoosePart {
         if self.unit == ItemUnit::Pcs && !self.qty.whole() {
             return Some(format!("quantity {} pieces is not whole", self.qty));
         }
+        if let Some(p) = self.pack
+            && (p.get() > MAX_PACK || self.unit != ItemUnit::Pcs)
+        {
+            return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
+        }
         None
     }
 }
@@ -204,6 +223,10 @@ pub struct BomLine {
     pub manufacturer: Option<String>,
     /// The supplier's order number.
     pub article_number: Option<String>,
+    /// Who it is ordered from.
+    pub supplier: Option<String>,
+    /// Pieces per pack, when `qty` counts packs.
+    pub pack: Option<Pack>,
     /// How many, in `unit`.
     pub qty: Qty,
     /// What `qty` counts.
@@ -241,6 +264,8 @@ impl Bom for LoosePart {
             part_number: text(&self.part_number),
             manufacturer: text(&self.manufacturer),
             article_number: text(&self.article_number),
+            supplier: text(&self.supplier),
+            pack: self.pack,
             qty: self.qty,
             unit: self.unit,
         }]
@@ -257,6 +282,8 @@ impl Bom for Device {
             part_number: text(&self.part_number),
             manufacturer: text(&self.manufacturer),
             article_number: text(&self.article_number),
+            supplier: self.supplier.as_ref().map(|t| t.as_str().to_string()),
+            pack: None,
             qty: Qty::ONE,
             unit: ItemUnit::Pcs,
         }]

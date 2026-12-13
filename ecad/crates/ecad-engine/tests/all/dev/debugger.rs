@@ -397,3 +397,24 @@ fn a_wire_type_label_form_reads_raw() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("label_form"), "the record holds it");
 }
+
+/// An item's supplier and pack in the debugger: its saved record carries both (Raw).
+#[test]
+fn an_item_supplier_and_pack_read_raw() {
+    let d = TempDir::new("pack");
+    let (mut h, _c1, _c2, _w) = small_project(45);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("pack.ecad")})).unwrap();
+    h.run("bomitem", json!({"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack": 100})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateLoosePart { .. }))).expect("the item").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "CreateLoosePart").unwrap();
+    let after = v.after.expect("after").to_string();
+    assert!(after.contains("\"supplier\":\"Example Supplies\"") && after.contains("\"pack\":100"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("\"pack\""), "the record holds it");
+}

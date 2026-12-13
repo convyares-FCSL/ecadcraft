@@ -378,7 +378,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(r["article_number"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("article_number")));
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
-    let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[6].clone();
+    let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[7].clone();
     assert_eq!(cell.text, "?", "a value only when all agree");
     assert_eq!(cell.flag.as_deref(), Some("Article numbers differ: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
@@ -410,7 +410,7 @@ fn article_numbers_column_command_and_conflict() {
     let path = dir.join("bom.csv");
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number,Article number\r\n"), "{text}");
+    assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number,Supplier,Article number\r\n"), "{text}");
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "off"})).unwrap();
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
