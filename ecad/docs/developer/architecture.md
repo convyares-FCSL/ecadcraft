@@ -289,9 +289,11 @@ the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Sa
 
 Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`](../user/panels.md).
 
-- **Left finds, right describes.** The left side is navigation: the pages (Book), the devices, the history. It
-  says where things are and takes you there. The right side is what is selected, and only that: it never lists
-  the project.
+- **Left finds, right describes, by default.** The panels are Book (the pages), Devices, History and
+  Properties (what is selected). Book, Devices and History find things and take you there; they start in the
+  left dock. Properties describes what is selected and only that, never the project; it starts in the right
+  dock. That is the default layout, not a rule: any panel drags to either dock or floats over the page, and the
+  code never decides behaviour by which side a panel belongs to.
 - **Three levels, top to bottom.** The right side is **Page**, then **Device**, then **Symbol**. Each level
   describes one thing and holds only what belongs to that thing. Anything true of every symbol of a device is
   Device; anything true of this one drawing is Symbol; anything true of the sheet is Page.
@@ -302,10 +304,12 @@ Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`]
   to look.
 - **Checks sit with what they are about.** Each level shows the checks about its own thing, inline, at the end
   of the level. The project's checks are a screen of their own (below).
-- **Open one, fold the others.** With **Auto-collapse** on (the default, a setting), opening a section on the
-  left folds the other left sections, and opening one on the right folds the other right ones. Every section
-  and panel has a **pin**: a pinned one never folds by itself. With Auto-collapse off, sections stay as the
-  person left them.
+- **Open one, fold its neighbours.** With **Auto-collapse** on (the default, a setting), opening a panel folds
+  the other unpinned panels in the dock it sits in now, whichever panels those are; a panel moved to the other
+  dock folds with its new neighbours. A floating panel has no neighbours. Inside a panel, opening a section
+  folds the other unpinned sections of that panel. Every panel and section has a **pin**: a pinned one never
+  folds by itself. With Auto-collapse off, everything stays as the person left it. Which dock a panel is in,
+  and its pin, are the person's (with the window's layout), never in the `.ecad` file.
 - **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
   language change (below).
 
@@ -376,6 +380,8 @@ The selected symbol: this one drawing of the device.
 | Today | New home |
 | --- | --- |
 | Rail buttons Device, Layout, Checks | Removed: one panel of three levels; the rail keeps Agent. |
+| The Page, Layout and Checks cards | One Properties card; Layout's content goes to its levels, Checks to the Checks screen |
+| One card open at a time, left cards and right cards apart | Auto-collapse by the dock a card is in, with pins |
 | Header (tag, description, which symbol, Row) | Device (which symbol and where: Symbol) |
 | Device ▸ own-checks pill | Removed: repeat of the checks cards; the level's heading carries the count. |
 | Device ▸ Identity | Device ▸ Identity |

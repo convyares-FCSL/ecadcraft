@@ -5,8 +5,9 @@ Draft: this describes the panels as planned for 0.2.7. Today's panel is describe
 
 ## Left finds, right describes
 
-The **left** side takes you places: the pages (Book), the devices and the history. The **right** side tells
-you about what you have selected, and only that.
+**Book**, **Devices** and **History** take you places; they start on the left. **Properties** tells you about
+what you have selected, and only that; it starts on the right. Drag any panel by its grip to the other side or
+over the page; double-click the grip to send it home.
 
 ## The right side: Page, Device, Symbol
 
@@ -27,8 +28,10 @@ in one place only. While a device is selected, Page folds to one line.
 
 ## Open one, fold the others
 
-With **Auto-collapse** on (the default), opening a section folds the other sections on the same side. Pin a
-section to keep it open whatever else you open. Turn Auto-collapse off to leave sections as you set them.
+With **Auto-collapse** on (the default), opening a panel folds the other panels on the same side, whichever
+panels you have put there, and opening a section folds the other sections in that panel. A panel floating
+over the page folds nothing. Pin a panel or a section to keep it open whatever else you open. Turn
+Auto-collapse off to leave everything as you set it.
 
 ## Checks
 
