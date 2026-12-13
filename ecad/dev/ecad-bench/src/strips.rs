@@ -458,10 +458,24 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         // Placing the lamp on the line's free end connects it there. Its location then flips to
         // +CP1 and back.
         run(&mut s, "setprop", json!({"device": strip.hex(), "key": "location", "value": "+CP1"}))?;
-        let lamp = run(&mut s, "place", json!({"symbol": "lamp", "at": [X0, 210.0]}))?;
+        // Where X2 sits from the lamp's insertion point, read from a first placement in free space (undone), so the
+        // lamp lands with X2 on the wire's end whatever the symbol's size.
+        let x2_of = |v: &serde_json::Value| -> Result<ecad_model::ConnectionPointId, String> {
+            let x2 = v["connection_points"].as_array().and_then(|a| a.iter().find(|t| t["key"] == "X2")).cloned().ok_or("no lamp X2")?;
+            hex(&x2, "connection_point")
+        };
+        let probe_at = Pt::new(X0 + 400.0, 400.0);
+        let probe = run(&mut s, "place", json!({"symbol": "lamp", "at": [probe_at.x, probe_at.y]}))?;
+        let probe_x2 = x2_of(&probe)?;
+        let offset = project
+            .read(&mut s, |p, _| ecad_model::connectivity::derive::connection_point_position(p.ledger.document(), page1, probe_x2))
+            .map_err(|e| e.to_string())?
+            .map(|at| Pt::new(at.x - probe_at.x, at.y - probe_at.y))
+            .ok_or("the trial lamp's X2 is not on the page")?;
+        run(&mut s, "undo", json!({}))?;
+        let lamp = run(&mut s, "place", json!({"symbol": "lamp", "at": [X0 - offset.x, 200.0 - offset.y]}))?;
         let lamp_c: DeviceId = hex(&lamp, "device")?;
-        let x2 = lamp["connection_points"].as_array().and_then(|a| a.iter().find(|t| t["key"] == "X2")).cloned().ok_or("no lamp X2")?;
-        let x2: ecad_model::ConnectionPointId = hex(&x2, "connection_point")?;
+        let x2 = x2_of(&lamp)?;
         let landed = project
             .read(&mut s, |p, _| {
                 let doc = p.ledger.document();
