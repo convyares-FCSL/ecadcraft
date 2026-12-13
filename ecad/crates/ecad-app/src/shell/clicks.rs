@@ -93,14 +93,31 @@ impl App {
         }
     }
 
-    /// The grip of a selected text on the tags layer under screen point `at`.
-    fn text_grip_at(&self, xf: &cadcraft_ui_egui::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
-        let d = self.cad.session.doc().ok()?;
-        self.cad.session.selection().into_iter().find_map(|h| {
-            let e = d.entity(h)?;
-            let text = matches!(e.kind, ecad_engine::cad::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER;
-            let grips = self.cad.session.grips_of(h).ok().filter(|_| text)?;
-            grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (h, i))
+    /// The grip under screen point `at` of a text on the tags layer that is selected, or whose symbol is.
+    fn text_grip_at(&mut self, xf: &cadcraft_ui_egui::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
+        let selection = self.cad.session.selection();
+        let under: Vec<(Handle, usize)> = {
+            let d = self.cad.session.doc().ok()?;
+            d.model
+                .iter()
+                .filter(|e| matches!(e.kind, ecad_engine::cad::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER)
+                .filter_map(|e| {
+                    let grips = self.cad.session.grips_of(e.handle).ok()?;
+                    grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))
+                })
+                .collect()
+        };
+        under.into_iter().find(|(h, _)| {
+            selection.contains(h)
+                || self.symbol_of_tag(*h).is_some_and(|rep| {
+                    let p = self.project.clone();
+                    let symbol = p.and_then(|p| {
+                        p.read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, h)| h))
+                            .ok()
+                            .flatten()
+                    });
+                    symbol.is_some_and(|hs| hs.iter().any(|x| selection.contains(x)))
+                })
         })
     }
 

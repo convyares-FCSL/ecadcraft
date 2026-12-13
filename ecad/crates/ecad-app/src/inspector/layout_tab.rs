@@ -16,16 +16,19 @@ use crate::inspector::{Cx, InspectorAction, fields};
 
 /// A text size row's height.
 const SIZE_ROW_H: f32 = 18.0;
-/// The style column's width, and the Shown column's (its check box).
+/// The slot column's least width, and the most of the panel it takes (a longer name wraps), and the Shown
+/// column's (its check box).
 const STYLE_WIDTH: f32 = 86.0;
+const SLOT_SHARE: f32 = 0.4;
 const SHOWN_WIDTH: f32 = 30.0;
 /// The Shown check: its tick and stroke, and an empty box's stroke, px.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.0, -3.0)];
 const TICK_PX: f32 = 1.6;
 const BOX_PX: f32 = 1.2;
 
-/// The text size box: a size such as 3.5 and its chevron.
+/// The text size box: a size such as 3.5 and its chevron; the Size column round it.
 const SIZE_WIDTH: f32 = 52.0;
+const SIZE_COLUMN: f32 = 70.0;
 
 /// The segmented controls' stable ids (each segment's author id is `<id>.<its text in lower case>`).
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
@@ -106,7 +109,8 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 .read_only(true)
                 .show(ui)
                 .on_hover_text(crate::text::label(crate::inspector::device::NOT_YET));
-            ui.label(w::rich(ui, tr!("inspector.layout_tab.can_be_moved_and_joined"), ui_type::SMALL, w::text_2()));
+            // Wrapped in the room left, so a longer sentence never widens the panel.
+            ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.can_be_moved_and_joined"), ui_type::SMALL, w::text_2())).wrap());
         });
     });
     // Text on the sheet.
@@ -126,7 +130,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         tr!("inspector.layout_tab.here_set_here", here = here.to_string())
     };
     w::section(ui, &mut folded, full, "texts", tr!("inspector.layout_tab.text_on_the_sheet"), &summary, false, |ui| {
-        let cols = [86.0, 30.0, 0.0, 70.0];
+        // The slot column fits the longest slot name in the language shown, up to its share of the panel.
+        let widest = text_rows
+            .iter()
+            .map(|(k, _, _)| crate::shell::bar::text_width(ui, slot_words(*k), ui_type::BODY))
+            .chain([crate::shell::bar::text_width(ui, tr!("inspector.layout_tab.slot"), ui_type::SMALL)])
+            .fold(0.0_f32, f32::max);
+        let slot_w = (widest + ecad_widgets::tokens::space::S).clamp(STYLE_WIDTH, (ui.available_width() * SLOT_SHARE).max(STYLE_WIDTH));
+        let cols = [slot_w, SHOWN_WIDTH, 0.0, SIZE_COLUMN];
         ui.horizontal(|ui| {
             for (i, h) in
                 [tr!("inspector.layout_tab.slot"), tr!("inspector.layout_tab.on"), tr!("inspector.layout_tab.where"), tr!("cables.list.size")]
@@ -140,7 +151,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         });
         for (kind, style, show) in &text_rows {
             let size = d.sizes.iter().find(|(k, _)| k == kind).map(|(_, s)| s.clone()).unwrap_or_default();
-            insp.text_slot(ui, *kind, slot_words(*kind), *style, *show, &size, cx.writable, out);
+            insp.text_slot(ui, *kind, (slot_words(*kind), slot_w), *style, *show, &size, cx.writable, out);
         }
         // The device-wide shown setting of each text, for all its symbols.
         if let Some(s) = section {
@@ -268,16 +279,18 @@ impl crate::inspector::Inspector {
     /// shows, where (from the symbol), its size (a list of the styles), and Reset when set here.
     #[allow(clippy::too_many_arguments)]
     fn text_slot(
-        &mut self, ui: &mut egui::Ui, kind: TextKind, words: &str, style: Option<usize>, show: Option<usize>, size: &str, writable: bool,
-        out: &mut Vec<InspectorAction>,
+        &mut self, ui: &mut egui::Ui, kind: TextKind, (words, slot_w): (&str, f32), style: Option<usize>, show: Option<usize>, size: &str,
+        writable: bool, out: &mut Vec<InspectorAction>,
     ) {
         let style_row = style.and_then(|i| self.rows.get(i)).cloned();
         let show_row = show.and_then(|i| self.rows.get(i)).cloned();
         ui.horizontal(|ui| {
             ui.set_min_height(w::FIELD_H + 2.0);
             // Slot: its name; a click opens Standards where its style is set.
-            let (r, resp) = ui.allocate_exact_size(vec2(STYLE_WIDTH, w::FIELD_H), Sense::click());
-            ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::BODY), w::text());
+            // A name longer than its column wraps onto another line and the row grows, so it never runs into the check box.
+            let name = ui.painter().layout(words.to_string(), w::font(ui, ui_type::BODY), w::text(), slot_w);
+            let (r, resp) = ui.allocate_exact_size(vec2(slot_w, name.size().y.max(w::FIELD_H)), Sense::click());
+            ui.painter().galley(pos2(r.left(), r.center().y - name.size().y / 2.0), name, w::text());
             if let Some(s) = &style_row {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
                 ecad_widgets::prim::author_id(&resp, &format!("ecad.origin.{}", s.key));
@@ -324,7 +337,7 @@ impl crate::inspector::Inspector {
                 }
             }
             // Where: as the symbol places it (grey: read from the drawing).
-            let where_w = (ui.available_width() - 70.0 - 4.0).max(40.0);
+            let where_w = (ui.available_width() - SIZE_COLUMN - 4.0).max(40.0);
             let (r, _) = ui.allocate_exact_size(vec2(where_w, w::FIELD_H), Sense::hover());
             let words = if !on {
                 tr!("inspector.layout_tab.hidden")
@@ -379,7 +392,7 @@ impl crate::inspector::Inspector {
                 && let Some((level, target)) = r.here
             {
                 ui.horizontal(|ui| {
-                    ui.add_space(STYLE_WIDTH);
+                    ui.add_space(slot_w);
                     let words =
                         if r.key.ends_with(".show") { tr!("inspector.layout_tab.reset_shown") } else { tr!("inspector.layout_tab.reset_size") };
                     let b = ui.small_button(words);

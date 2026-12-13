@@ -61,8 +61,13 @@ impl App {
             Some(p) => p.read(&mut self.cad.session, |p, _| Listing::read(Some(p.ledger.document()), &drafts)).unwrap_or_default(),
             None => Listing::read(None, &drafts),
         };
+        let was = self.library.browser.selected;
         let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| browser::show(ui, main, &mut self.library.browser, &listing, sheet));
         self.library.listing = listing;
+        // A symbol picked opens Properties on it.
+        if self.library.browser.selected.is_some() && self.library.browser.selected != was {
+            self.open_inspector(crate::shell::RightTab::Device);
+        }
         self.browser_acts(acts);
     }
 

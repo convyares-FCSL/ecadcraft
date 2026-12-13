@@ -322,3 +322,82 @@ fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
     assert!(inside || outside, "-X02's tag {tag:?} is on +JB1's edge {boxed:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// On the demo, as a hand does it: -K01's coil selected by a click on its body, then its tag's grip pressed and dragged to
+/// the right of the symbol in one go. The tag lands on the east side, the Texts position reads it, and it keeps it
+/// after Show Tag off and on.
+#[test]
+fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
+    let dir = std::env::temp_dir().join(format!("ecad-select-demo-grip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut h = egui_kittest::Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(egui::vec2(1920.0, 1080.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, t: &mut ecad_app::shell::app::App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            crate::pages::project_panel::new_app(),
+        );
+    h.run_steps(5);
+    h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let k01 = d.components_tagged("-K01")[0];
+    let (coil, r) = d
+        .representations_of(ecad_model::Subject::Device(k01))
+        .find(|(_, r)| r.role.part() == Some(ecad_model::PartRole::Head))
+        .map(|(id, r)| (id, r.clone()))
+        .unwrap();
+    h.state_mut().show_page(r.page).unwrap();
+    h.run_steps(5);
+    h.state_mut().fit_sheet();
+    h.run_steps(5);
+    // A click on the coil's body selects it.
+    let pts: Vec<ecad_model::Pt> = ecad_model::connectivity::derive::connection_point_positions(&d, r.page)
+        .into_iter()
+        .filter(|(_, rep, _)| *rep == coil)
+        .map(|(_, _, at)| at)
+        .collect();
+    let body = ecad_model::Pt::new((pts[0].x + pts[1].x) / 2.0, (pts[0].y + pts[1].y) / 2.0);
+    let at = screen(&h, body.x, body.y);
+    crate::common::click(&mut h, at);
+    h.run_steps(3);
+    assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01), "the click selects -K01");
+    let on_coil = ecad_model::connectivity::derive::connection_point_positions(&d, r.page).into_iter().find(|(_, rep, _)| *rep == coil).unwrap().0;
+    let (lo, hi) = ecad_electrical::wires::placing::body_of(&d, r.page, on_coil).unwrap();
+    let _ = lo;
+    // Press the tag's grip and drag it to the right of the symbol.
+    let (grip, _, centre) = tag_of(&mut h, coil);
+    let before = crate::canvas::mouse::head(&mut h);
+    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, grip.x + (hi.x + 4.0 - centre.x), grip.y + ((lo.y + hi.y) / 2.0 - centre.y)));
+    crate::common::drag(&mut h, from, to);
+    h.run_steps(5);
+    let stored = doc(&mut h).representations()[&coil].texts.tag.as_ref().and_then(|t| t.place);
+    let (_, _, now) = tag_of(&mut h, coil);
+    let row = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| {
+        h.state().settings.inspector.texts.as_ref().and_then(|t| t.rows.first().cloned())
+    };
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "the first press-and-drag moves the tag");
+    assert_eq!(stored, Some(ecad_model::Place::Anchor(ecad_model::Compass8::E)), "it lands on the east side");
+    assert!(now.x > hi.x, "it is drawn right of the symbol: {now:?}");
+    assert_eq!(row(&h).map(|r| r.anchor), Some(Some(ecad_model::Compass8::E)), "its position reads E");
+    // Show Tag off and on again keeps the side it is on.
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Layout);
+    h.run_steps(5);
+    for _ in 0..2 {
+        h.get_by_id("ecad.inspector.text.tag.show").click();
+        h.run_steps(5);
+    }
+    let stored = doc(&mut h).representations()[&coil].texts.tag.as_ref().map(|t| (t.place, t.shown));
+    assert_eq!(stored, Some((Some(ecad_model::Place::Anchor(ecad_model::Compass8::E)), true)), "shown again, still at E");
+    assert_eq!(row(&h).map(|r| r.anchor), Some(Some(ecad_model::Compass8::E)), "and its position still reads E");
+    let _ = std::fs::remove_dir_all(&dir);
+}

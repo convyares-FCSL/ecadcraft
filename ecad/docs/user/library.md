@@ -19,9 +19,10 @@ placed, so a project never depends on a library file.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
   tile for its connection points and text slots.
-- **Properties** on the right shows the picked symbol: its picture, its name, what it is and where it comes
+- **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
-  project**. A draft shows **Resume** and **Discard** there.
+  project**. A draft shows **Resume** and **Discard** there. The Place panel's **Browse the library** opens
+  the Library on its symbols.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
 number, description, how many use it, its size and which tags use it. It is not a catalogue yet and says

@@ -11,6 +11,7 @@ use ecad_electrical::symbols;
 use ecad_model::Subject;
 use eframe::egui::vec2;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::{doc, rev3_app};
@@ -359,4 +360,26 @@ fn place_from_the_library_goes_to_a_schematic_page() {
     assert_eq!(h.state().shell.state.workspace, Workspace::Draw);
     assert_eq!(h.state().panel.active, Some(page1), "on the schematic page");
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.as_str()), Some("place"), "placing the coil");
+}
+
+/// The Place panel's Browse the library opens the Library on its symbols, and a symbol picked there shows its details
+/// in Properties.
+#[test]
+fn browse_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
+    let mut h = window(None);
+    let _ = h.state_mut().submit_command("place");
+    h.run_steps(4);
+    h.get_by_label("Browse the library").click();
+    h.run_steps(4);
+    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Library);
+    assert_eq!(h.state().library.browser.tab, browser::LibraryTab::Symbols, "the symbols, not the parts");
+    let name = "Contactor / relay coil";
+    let tile = h.query_all_by_label(name).map(|n| n.rect().center()).next().expect("the coil's tile");
+    crate::common::click(&mut h, tile);
+    h.run_steps(4);
+    assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil)));
+    assert!(!h.state().shell.state.right_collapsed, "Properties opens on the picked symbol");
+    assert_eq!(h.state().shell.state.right_tab, ecad_app::shell::RightTab::Device);
+    let details = h.state().shell.slots.expect("the window's slots").right;
+    assert!(h.query_all_by_label(name).any(|n| details.contains(n.rect().center())), "Properties names the coil");
 }

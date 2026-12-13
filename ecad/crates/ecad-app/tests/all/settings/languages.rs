@@ -387,10 +387,17 @@ fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
         h.run_steps(2);
         let d = crate::canvas::mouse::doc(&mut h);
         let pages = d.pages().values().map(|p| p.title.to_string());
-        // The generated pages' titles, and the demo's maker.
+        // The generated pages' titles and the demo's maker.
         let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
+        // The wires' categories, by name: styles the project names.
+        let categories: Vec<String> = d
+            .wires()
+            .keys()
+            .filter_map(|w| ecad_electrical::styles::wire::wire_draw(&d, *w).category)
+            .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
+            .collect();
         let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
-        pages.chain(reports).chain(descriptions).filter(|w| !w.is_empty()).collect()
+        pages.chain(reports).chain(descriptions).chain(categories).filter(|w| !w.is_empty()).collect()
     };
     let _ = std::fs::remove_dir_all(&dir);
     for (language, same) in SAME_IN {
@@ -410,5 +417,51 @@ fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
             }
         }
         assert!(left.is_empty(), "English left in {language}: {left:#?}");
+    }
+}
+
+/// -K01's Layout tab in English, German and French: each text slot's name fits its column, on one line or wrapped onto more (it never runs into its check box),
+/// and nothing reaches past the panel's right edge.
+#[test]
+fn the_layout_tab_fits_its_longer_german_and_french_words() {
+    for language in ["en", "de", "fr"] {
+        let dir = std::env::temp_dir().join(format!("ecad-layout-fit-{language}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::checks::ui::demo_file(&dir);
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let k01 = d.components_tagged("-K01")[0];
+        let rep = d.representations_of(ecad_model::Subject::Device(k01)).map(|(r, _)| r).next().unwrap();
+        h.state_mut().goto_symbols(&[rep]).unwrap();
+        h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+        h.run_steps(5);
+        let panel = h.state().shell.slots.unwrap().right;
+        let slots: Vec<&str> = ["inspector.layout_tab.pin_labels", "cables.editor.tag"]
+            .iter()
+            .map(|id| ecad_app::text::scope(language, || ecad_app::text::by_id(id)))
+            .collect();
+        let font = egui::FontId::proportional(ecad_widgets::tokens::ui_type::BODY.size);
+        for name in slots {
+            let Some(node) = h.query_all_by_label(name).find(|n| panel.contains(n.rect().center())) else { continue };
+            let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(name.to_string(), font.clone(), egui::Color32::WHITE).size().x);
+            // On one line, or wrapped onto two in a taller row.
+            let r = node.rect();
+            assert!(r.width() + 0.5 >= need || r.height() * r.width() >= need * 18.0, "{language}: {name} needs {need} px, its column is {r:?}");
+        }
+        let past: Vec<String> = h
+            .query_all_by_label_contains("")
+            .filter(|n| panel.contains(n.rect().left_center()) && n.rect().right() > panel.right() + 1.0)
+            .filter_map(|n| n.accesskit_node().label())
+            .collect();
+        assert!(past.is_empty(), "{language}: past the panel\x27s edge: {past:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

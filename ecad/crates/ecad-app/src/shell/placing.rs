@@ -327,7 +327,10 @@ impl App {
             return;
         }
         if browse {
+            // The library's symbols, the panel's own kind.
+            self.library.browser.tab = crate::library::browser::LibraryTab::Symbols;
             self.set_workspace(crate::shell::Workspace::Library);
+            self.shell.state.set_tab(crate::shell::Tab::Symbols);
             return;
         }
         if let Some(k) = pick {
