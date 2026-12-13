@@ -279,8 +279,7 @@ pub(crate) fn printed_page(
         // A style's colour (text, location box, frame; set as a true colour by
         // the projection) prints like a wire colour: in a colour print only.
         // A PE position's green and yellow are conductor colours too.
-        let wire_colour =
-            second || e.common.layer == PE_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
+        let wire_colour = second || e.common.layer == PE_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
         if !(colour && wire_colour) {
             e.common.color = Color::Index(7);
         }
