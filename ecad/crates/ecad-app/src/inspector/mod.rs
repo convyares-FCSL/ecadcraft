@@ -1114,16 +1114,22 @@ impl Inspector {
             });
             // Line two: the value, set here (a field or a list) or read (grey, goes to Standards).
             let id = format!("ecad.inspector.{}", row.key);
-            let words = crate::text::label(&row.label);
+            let words = default_label(&row.label);
+            let words = words.as_str();
             let width = ui.available_width();
             match row.here.filter(|_| writable) {
                 // A style choice's value list of the catalogue's
                 // styles, by name; choosing runs `setdefault … level object` with the ID.
                 Some((level, target)) if !row.styles.is_empty() => {
                     let id = format!("ecad.inspector.style.{}", row.key);
-                    let names: Vec<&str> = row.styles.iter().map(|(_, n)| n.as_str()).collect();
-                    let mut at = names.iter().position(|n| *n == row.value).unwrap_or(usize::MAX);
-                    let r = Select::new(&mut at, &names, words).author_id(&id).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    // Built-in names in the language shown; the choice runs with the style's ID.
+                    let mut at = row.styles.iter().position(|(_, n)| *n == row.value).unwrap_or(usize::MAX);
+                    let names: Vec<&str> = row.styles.iter().map(|(_, n)| crate::text::label(n)).collect();
+                    let r = Select::new(&mut at, &names, words)
+                        .author_id(&id)
+                        .placeholder(crate::text::label(&row.value))
+                        .width(width.min(VALUE_WIDTH))
+                        .show(ui);
                     let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
                         // A wire's category runs `category` (it may set the potential).
@@ -1142,8 +1148,14 @@ impl Inspector {
                     }
                 }
                 Some((level, target)) if !row.choices.is_empty() => {
+                    // The choices' words in the language shown; the choice runs with its own word.
                     let mut at = row.choices.iter().position(|w| *w == row.value).unwrap_or(usize::MAX);
-                    let r = Select::new(&mut at, row.choices, words).author_id(&id).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let shown: Vec<&str> = row.choices.iter().map(|w| crate::text::label(w)).collect();
+                    let r = Select::new(&mut at, &shown, words)
+                        .author_id(&id)
+                        .placeholder(crate::text::label(&row.value))
+                        .width(width.min(VALUE_WIDTH))
+                        .show(ui);
                     let pick = r.changed().then(|| row.choices.get(at).copied()).flatten();
                     if let Some(w) = pick {
                         out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(w))));
@@ -1157,7 +1169,7 @@ impl Inspector {
                     }
                 }
                 None => {
-                    let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
+                    let r = ui.add(egui::Label::new(RichText::new(crate::text::label(&row.value)).color(weak)).sense(egui::Sense::click()));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, words));
                     ecad_widgets::prim::author_id(&r, &id);
                     if r.on_hover_text(tr!("inspector.set_in_settings_standards")).clicked() {

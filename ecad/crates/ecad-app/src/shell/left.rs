@@ -310,13 +310,18 @@ pub(crate) fn two_digits(n: &str) -> String {
 }
 
 /// What a left panel's header says beside its name: the page shown, the devices' count, the revision.
-fn summary(t: &App, tab: LeftTab) -> String {
+pub fn summary(t: &App, tab: LeftTab) -> String {
     match tab {
         LeftTab::Pages => t
             .panel
             .active
             .and_then(|a| t.panel.rows().iter().find(|r| r.id == a))
-            .map(|r| format!("{} {}", two_digits(&r.number), r.title))
+            .map(|r| {
+                // A report of several sheets is named by the sheet shown.
+                let sheets = t.panel.sheets();
+                let number = if sheets.page == Some(r.id) { sheets.numbers.get(sheets.shown).unwrap_or(&r.number) } else { &r.number };
+                format!("{} {}", two_digits(number), r.title)
+            })
             .unwrap_or_default(),
         // The project's devices, counted while the card is closed too.
         LeftTab::Devices => t.shell.well.devices.map(|n| n.to_string()).unwrap_or_default(),

@@ -145,3 +145,31 @@ fn whats_new_reads_areas_and_changes() {
     }
     assert!(!ecad_app::shell::whats_new::areas().is_empty(), "this build lists its changes");
 }
+
+/// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
+#[test]
+fn about_and_the_help_menu_show_the_build_commit() {
+    let line = ecad_app::shell::title_bar::build_line();
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "--short=9", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    if let Some(commit) = commit.filter(|_| std::env::var("ECAD_BUILD_COMMIT").is_err()) {
+        assert!(line.ends_with(&format!("build {commit}")), "the build line names the commit: {line}");
+    }
+    assert!(line.starts_with(&format!("v{}", env!("CARGO_PKG_VERSION"))), "{line}");
+    let mut h = home();
+    h.state_mut().shell.home.view = ecad_app::shell::home::View::About;
+    h.run_steps(3);
+    assert!(h.query_by_label(&line).is_some(), "About ECAD shows {line}");
+    // The title bar's ? (Home has a Help of its own, lower down).
+    let at = h.query_all_by_label(ecad_app::shell::title_bar::HELP).map(|n| n.rect().center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    h.event(eframe::egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(eframe::egui::Event::PointerButton { pos: at, button: eframe::egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+    }
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label(&line).count(), 2, "the ? menu shows {line} too, beside About");
+}

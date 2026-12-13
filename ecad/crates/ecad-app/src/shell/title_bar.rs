@@ -172,8 +172,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         }
         ui.separator();
         // The build this is, read only.
-        let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string());
-        ui.label(quiet_line(ui, &version));
+        ui.label(quiet_line(ui, &build_line()));
     });
     let gear = square(help.left() - space::XXS - BUTTON, BUTTON);
     if bar::icon_button(ui, gear, Icon::Gear, crate::text::label(PREFERENCES), size::ICON, true)
@@ -250,6 +249,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     for a in actions {
         t.panel_action(a);
+    }
+}
+
+/// The version and the commit it is built at (`v0.2.6 · build 1a2b3c4d5`), or the version alone when the build
+/// does not know its commit.
+pub fn build_line() -> String {
+    let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string());
+    match env!("ECAD_BUILD") {
+        "" => version.to_string(),
+        commit => tr!("shell.title_bar.version_build", version = version.to_string(), commit = commit.to_string()).to_string(),
     }
 }
 

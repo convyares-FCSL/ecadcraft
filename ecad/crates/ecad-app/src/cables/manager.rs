@@ -33,7 +33,7 @@ pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
 pub(crate) fn single(f: Fix) -> &'static str {
     match f {
         Fix::ShowCableField(_, cables::CableField::Gland(_)) => crate::text::label(SET_GLAND),
-        _ => crate::checks::panel::SHOW,
+        _ => tr!("checks.panel.show_2"),
     }
 }
 

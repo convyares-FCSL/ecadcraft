@@ -117,6 +117,40 @@ fn k01_tag(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> (ec
         .expect("-K01's tag is drawn")
 }
 
+/// The tag of symbol `rep` on the page shown: its grip (where the text is anchored), its height and its centre.
+fn tag_of(
+    h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, rep: ecad_model::RepresentationId,
+) -> (ecad_model::Pt, f64, ecad_model::Pt) {
+    let t = h.state_mut();
+    let uid = t.cad.session.state().unwrap().uid;
+    let p = t.project().unwrap().clone();
+    let mine: Vec<ecad_engine::cad::Handle> = p
+        .read(&mut t.cad.session, |p, _| {
+            p.page_of(uid)
+                .and_then(|pg| p.pages.get(&pg))
+                .map(|v| {
+                    v.map
+                        .tag_text_handles()
+                        .filter(|h| v.map.tag_text_of(*h).is_some_and(|(r, of)| r == rep && of == ecad_electrical::devices::texts::TextOf::Tag))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .unwrap();
+    let d = t.cad.session.doc().unwrap();
+    d.model
+        .iter()
+        .find_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(x) if mine.contains(&e.handle) => {
+                let at = x.align_pt.unwrap_or(x.insert);
+                let b = cadcraft_engine::doc::entity_bounds(d, e, 4);
+                Some((ecad_model::Pt::new(at.x, at.y), x.height, ecad_model::Pt::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0)))
+            }
+            _ => None,
+        })
+        .expect("the symbol's tag is drawn")
+}
+
 /// Hiding -K01's tag in the Layout tab keeps -K01 selected: Properties still shows it.
 #[test]
 fn hiding_a_tag_keeps_its_device_selected() {
@@ -139,20 +173,69 @@ fn hiding_a_tag_keeps_its_device_selected() {
 /// change, and the tag is drawn where it was dropped.
 #[test]
 fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
-    let (mut h, _rep, dir) = on_k01_contacts("drag");
+    let (mut h, _, dir) = on_k01_contacts("drag");
+    let k01 = doc(&mut h).components_tagged("-K01")[0];
+    let tag_row = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| {
+        h.state().settings.inspector.texts.as_ref().and_then(|t| t.rows.first().cloned()).expect("the Texts section")
+    };
+    let stored = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, rep: ecad_model::RepresentationId| {
+        doc(h).representations()[&rep].texts.tag.as_ref().and_then(|t| t.place)
+    };
     let (grip, height) = k01_tag(&h);
     let before = crate::canvas::mouse::head(&mut h);
-    // Pick the tag (a click on its text), then drag its grip well to the left.
+    // Pick the tag (a click on its text), then drag its grip well to the left: it is placed there, freely.
     let on_text = screen(&h, grip.x - height, grip.y + height / 2.0);
     crate::common::click(&mut h, on_text);
     assert!(!h.state().cad.session.selection().is_empty(), "the click picks the tag");
-    let to = ecad_model::Pt::new(grip.x - 40.0, grip.y);
-    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, to.x, to.y));
+    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, grip.x - 40.0, grip.y));
     crate::common::drag(&mut h, from, to);
     h.run_steps(5);
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one change: the tag's place");
-    let (moved, _) = k01_tag(&h);
+    let label = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| x.label.to_string())).unwrap().unwrap_or_default()
+    };
+    assert_eq!(label, "Move text", "History names the step for what it did");
+    let (moved, height) = k01_tag(&h);
     assert!(moved.x < grip.x - 10.0, "the tag is drawn on the left now: {moved:?} from {grip:?}");
+    let rep = h.state().settings.inspector.texts.as_ref().map(|t| t.rep).expect("the dragged tag's symbol");
+    assert!(matches!(stored(&mut h, rep), Some(ecad_model::Place::At { .. })), "{:?}", stored(&mut h, rep));
+    assert!(tag_row(&h).free && tag_row(&h).anchor.is_none(), "a tag placed freely reads no anchor: {:?}", tag_row(&h));
+    // The symbol is selected after the drag, not the tag alone: Show Tag goes off and on again in the Layout tab.
+    let symbol = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, h)| h)).unwrap().unwrap()
+    };
+    assert_eq!(h.state().cad.session.selection(), symbol, "-K01's symbol is selected after the drag");
+    assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01));
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Layout);
+    h.run_steps(5);
+    for shown in [false, true] {
+        h.get_by_id("ecad.inspector.text.tag.show").click();
+        h.run_steps(5);
+        assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01), "-K01 stays selected");
+        let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.show").cloned().expect("Show Tag");
+        assert_eq!(row.value != "Hidden", shown, "Show Tag is {shown}: {}", row.value);
+    }
+    // At N, dragged to where NE puts it: it lands on NE, and its position reads NE.
+    let place = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, a: &str| {
+        crate::canvas::mouse::ok(h, &format!(r#"textplace {{"representation":"{}","anchor":"{a}"}}"#, rep.hex()));
+        h.run_steps(5);
+        tag_of(h, rep)
+    };
+    let (_, _, ne) = place(&mut h, "ne");
+    let (grip, height_n, n) = place(&mut h, "n");
+    assert_eq!(tag_row(&h).anchor, Some(ecad_model::Compass8::N));
+    let _ = height;
+    let on_text = screen(&h, grip.x, grip.y - height_n / 2.0);
+    crate::common::click(&mut h, on_text);
+    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, grip.x + (ne.x - n.x), grip.y + (ne.y - n.y)));
+    crate::common::drag(&mut h, from, to);
+    h.run_steps(5);
+    assert_eq!(stored(&mut h, rep), Some(ecad_model::Place::Anchor(ecad_model::Compass8::Ne)), "dropped by NE");
+    assert_eq!(tag_row(&h).anchor, Some(ecad_model::Compass8::Ne), "its position reads NE");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

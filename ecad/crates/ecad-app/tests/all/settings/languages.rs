@@ -277,3 +277,138 @@ fn a_table_shown_before_a_language_change_follows_it() {
     assert_eq!(german, want, "the headings in German, from {english:?}");
     assert_ne!(german, english, "some heading is translated");
 }
+
+/// Every accessible name and painted text on screen.
+fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> std::collections::BTreeSet<String> {
+    fn painted(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, out)),
+            _ => {}
+        }
+    }
+    let mut words: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
+    h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut words));
+    words.into_iter().map(|w| w.trim().to_string()).filter(|w| !w.is_empty()).collect()
+}
+
+/// The demo's surfaces a review reads in `language`: the Checks tab (the project's rows), a wire's Properties,
+/// -K01's Properties and Layout tab, and placing a coil; each with every word on it.
+fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSet<String>)> {
+    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-{language}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().set_cad_chrome(false);
+    h.state_mut().language_command(&format!("ui.language {language}"));
+    h.run_steps(2);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let d = crate::canvas::mouse::doc(&mut h);
+    let mut out = Vec::new();
+    // Checks: the whole project's rows.
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Checks);
+    h.run_steps(3);
+    h.state_mut().settings.inspector.checks_project = true;
+    h.run_steps(4);
+    out.push(("checks", all_words(&mut h)));
+    // A wire with a potential: its Properties.
+    // A wire carrying a potential (a 0V line ending at a continuation, on the demo).
+    let wire = d
+        .routes()
+        .keys()
+        .copied()
+        .find(|r| ecad_electrical::wires::routes::wire_of_route(&d, *r).and_then(|w| d.wires().get(&w)).is_some_and(|w| w.potential.is_some()));
+    if let Some(route) = wire {
+        let page = d.routes()[&route].page;
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(3);
+        let handle = {
+            let t = h.state_mut();
+            let p = t.project().unwrap().clone();
+            p.read(&mut t.cad.session, |p, _| {
+                let (_, item, _) = ecad_electrical::wires::routes::route_item(p.ledger.document(), route)?;
+                p.pages.get(&page)?.map.item(item)
+            })
+            .unwrap()
+        };
+        h.state_mut().cad.session.set_selection(handle.into_iter().collect());
+        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+        h.run_steps(4);
+        out.push(("wire", all_words(&mut h)));
+    }
+    // -K01: Properties and Layout.
+    let k01 = d.components_tagged("-K01")[0];
+    let rep = d.representations_of(ecad_model::Subject::Device(k01)).map(|(r, _)| r).next().unwrap();
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.run_steps(4);
+    out.push(("device", all_words(&mut h)));
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.run_steps(4);
+    out.push(("layout", all_words(&mut h)));
+    // The page's own Layout tab, nothing selected.
+    h.state_mut().cad.session.set_selection(Vec::new());
+    h.run_steps(4);
+    out.push(("page layout", all_words(&mut h)));
+    // Placing a coil: the intent line and the placing panel.
+    h.state_mut().cad.session.cancel();
+    let _ = h.state_mut().submit_command("place");
+    h.run_steps(4);
+    out.push(("placing", all_words(&mut h)));
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// Words that read the same in English and in `language`: names and words the language shares.
+const SAME_IN: [(&str, &[&str]); 2] = [
+    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K"]),
+    ("fr", &["Ortho", "Position", "Ctrl K", "Layout", "Text (T)", "Page", "Pages", "Points", "Contact", "Placement", "Rotation", "auto"]),
+];
+
+/// The demo's surfaces read in German and in French show no English: every word identical to the English run is
+/// the project's own data (page titles, tags, locations, descriptions), a number, or a word the language shares.
+#[test]
+fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
+    let en = demo_surfaces("en");
+    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-data-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    // The project's own words: page titles and devices' descriptions.
+    let data: Vec<String> = {
+        let mut h = harness_with(None);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(2);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let pages = d.pages().values().map(|p| p.title.to_string());
+        // The generated pages' titles, and the demo's maker.
+        let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
+        let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
+        pages.chain(reports).chain(descriptions).filter(|w| !w.is_empty()).collect()
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    for (language, same) in SAME_IN {
+        let shown = demo_surfaces(language);
+        let mut left = Vec::new();
+        for ((name, e), (_, g)) in en.iter().zip(&shown) {
+            for w in e.intersection(g) {
+                let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3;
+                let named = w.starts_with('-')
+                    || w.starts_with('+')
+                    || w.starts_with("Zoom")
+                    || w.contains(" \u{203a} ")
+                    || w.strip_prefix("Page ").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
+                if english && !named && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+                    left.push(format!("{name}: {w}"));
+                }
+            }
+        }
+        assert!(left.is_empty(), "English left in {language}: {left:#?}");
+    }
+}

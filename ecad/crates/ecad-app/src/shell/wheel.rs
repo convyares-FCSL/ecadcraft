@@ -257,7 +257,11 @@ impl crate::shell::app::App {
 
     /// The symbol whose tag or label is `t`'s first object, if it is one.
     fn symbol_of_text(&mut self, t: &Target) -> Option<ecad_model::RepresentationId> {
-        let h = *t.handles.first()?;
+        self.symbol_of_tag(*t.handles.first()?)
+    }
+
+    /// The symbol whose tag is drawn as `h` on the page shown.
+    pub(crate) fn symbol_of_tag(&mut self, h: ecad_engine::cad::Handle) -> Option<ecad_model::RepresentationId> {
         let uid = self.cad.session.state().ok()?.uid;
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| p.page_of(uid).and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)).map(|(r, _)| r))
@@ -266,7 +270,7 @@ impl crate::shell::app::App {
     }
 
     /// Select symbol `rep` on the page shown, the view as it is.
-    fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
+    pub(crate) fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
         let Some(p) = self.project.clone() else { return };
         let handles = p.read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, h)| h));
         if let Ok(Some(h)) = handles {

@@ -117,23 +117,57 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
     .map(|(d, _)| d)
 }
 
-/// [`preview_drawing`] as the page is published: a missing value's mark in the ink it prints in, never the
-/// yellow that flags it on screen (checks mark the screen, not the output).
+/// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left
+/// out (no check highlight is ever output); anything else as it is.
+pub(crate) fn as_output(e: &cadcraft_engine::doc::Entity) -> Option<cadcraft_engine::doc::Entity> {
+    use ecad_electrical::pages::generated::{FLAGGED_ACI, FLAGGED_PRINT_ACI, LAYER};
+    let mut e = e.clone();
+    if e.common.layer == LAYER && e.common.color == Color::Index(FLAGGED_ACI) {
+        if !matches!(e.kind, cadcraft_engine::doc::EntityKind::Text(_)) {
+            return None;
+        }
+        e.common.color = Color::Index(FLAGGED_PRINT_ACI);
+    }
+    Some(e)
+}
+
+/// [`preview_drawing`] as the page is published ([`as_output`]): a missing value's `?` in ink and no box, never
+/// the yellow that flags it on screen (checks mark the screen, not the output). `black`: every entity in ink, as
+/// Publish's Colour = Black prints it.
 ///
 /// # Errors
 /// As [`preview_drawing`].
-pub fn published_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
-    use ecad_electrical::pages::generated::{FLAGGED_ACI, FLAGGED_PRINT_ACI, LAYER};
+pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawing, ProjectError> {
     let mut d = preview_drawing(p, page)?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
-        let mut e = (**e).clone();
-        if e.common.layer == LAYER && e.common.color == Color::Index(FLAGGED_ACI) {
-            e.common.color = Color::Index(FLAGGED_PRINT_ACI);
+        if let Some(mut e) = as_output(e) {
+            if black {
+                e.common.color = Color::Index(7);
+            }
+            store.push(e);
         }
-        store.push(e);
     }
     d.model = store;
+    if black {
+        // Layers and a block's parts of their own colour go to ink too; ByBlock and ByLayer follow them.
+        for l in &mut d.layers {
+            l.color = Color::Index(7);
+        }
+        for b in d.blocks.values_mut() {
+            let mut block = (**b).clone();
+            let mut parts = EntityStore::new();
+            for e in block.entities.iter() {
+                let mut e = (**e).clone();
+                if matches!(e.common.color, Color::Index(_) | Color::True(_)) {
+                    e.common.color = Color::Index(7);
+                }
+                parts.push(e);
+            }
+            block.entities = parts;
+            *b = std::sync::Arc::new(block);
+        }
+    }
     Ok(d)
 }
 

@@ -53,14 +53,14 @@ pub fn fix_names(f: Fix) -> Vec<String> {
     }
     vec![
         match f {
-            Fix::Join(_) => cp::JOIN,
+            Fix::Join(_) => tr!("checks.panel.join"),
             Fix::NumberThem => crate::text::label(cp::NUMBER_THEM),
             Fix::Finalise => crate::text::label(cp::FINALISE),
             Fix::UseContext(..) => crate::text::label(cp::USE_CONTEXT),
             Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => crate::text::label(cp::SET_LOCATION),
             Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => crate::text::label(cp::SET_FUNCTION),
             Fix::ShowDesignations => crate::text::label(cp::SHOW_IN_SETTINGS),
-            Fix::ShowReports | Fix::ShowCables => cp::SHOW,
+            Fix::ShowReports | Fix::ShowCables => tr!("checks.panel.show_2"),
             Fix::OpenStandards(_) => crate::text::label(cp::GO_TO_STANDARDS),
             Fix::OfferDrawn(_) => crate::text::label(cp::OFFER),
             Fix::RenumberStrip(_) => crate::text::label(cp::RENUMBER_STRIP),
@@ -93,7 +93,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::SetBasis(..) => tr!("checks.list.use_datasheet"),
             Fix::ClearProtectedBy(_) => tr!("checks.list.clear_protected_by"),
             Fix::ChooseRatingTable => tr!("checks.list.go_to_rating_defaults"),
-            Fix::ShowRatedWires => cp::SHOW,
+            Fix::ShowRatedWires => tr!("checks.panel.show_2"),
             // Two buttons, named by `cp::pair`.
             Fix::CoreOpen(..) => crate::text::label(cp::MARK_SPARE),
             Fix::EditTitleBlock(..) => crate::text::label(cp::EDIT_BLOCK),
@@ -194,9 +194,9 @@ impl TableSource for ChecksSource {
                 Severity::Warning => Cell::Badge(tr!("checks.list.warning").into(), Tone::Warning),
                 Severity::Info => Cell::Badge(tr!("checks.list.info").into(), Tone::Neutral),
             },
-            MESSAGE => Cell::Text(if count { r.check.which.clone() } else { crate::checks::what(&r.check) }),
+            MESSAGE => Cell::Text(if count { crate::checks::which(&r.check) } else { crate::checks::what(&r.check) }),
             OBJECT if count => Cell::Empty,
-            OBJECT => Cell::read(r.check.which.clone()),
+            OBJECT => Cell::read(crate::checks::which(&r.check)),
             PAGE => Cell::Read { text: r.locator.clone(), go: r.check.page.is_some() },
             FIX => match r.check.fix.filter(|_| self.fixes) {
                 Some(f) => Cell::Buttons(fix_names(f)),

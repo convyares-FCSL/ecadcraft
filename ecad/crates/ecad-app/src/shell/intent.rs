@@ -196,7 +196,7 @@ impl App {
                         }
                         // The chips before the sentence, which comes and goes with the cursor: they stay put.
                         for k in &keywords {
-                            if prim::Chip::new(k).show(ui).response.clicked() {
+                            if prim::Chip::new(crate::text::label(k)).show(ui).response.clicked() {
                                 keyword = Some(k.clone());
                             }
                         }
@@ -208,8 +208,9 @@ impl App {
                             );
                         }
                         prim::keycap(ui, tr!("commands.actions.esc"));
-                        prim::read_value(ui, "finish");
-                        text = [parts.join(" "), keywords.join(" "), sentence.clone().unwrap_or_default()].join(" ");
+                        prim::read_value(ui, tr!("shell.intent.finish"));
+                        let shown: Vec<&str> = keywords.iter().map(|k| crate::text::label(k)).collect();
+                        text = [parts.join(" "), shown.join(" "), sentence.clone().unwrap_or_default()].join(" ");
                     });
                 });
             },
@@ -243,7 +244,7 @@ impl App {
         if tool == "place"
             && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
         {
-            return (ecad_widgets::tokens::Icon::Pin, sym.name.to_string());
+            return (ecad_widgets::tokens::Icon::Pin, crate::text::label(sym.name).to_string());
         }
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
@@ -280,7 +281,9 @@ impl App {
             return (Vec::new(), Vec::new(), None);
         };
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), prompt.message.trim().trim_end_matches(':').to_string()];
+        // The prompt in the language shown when a message carries it; its keywords are answered in English.
+        let message = prompt.message.trim().trim_end_matches(':');
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::text::label(message).to_string()];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));

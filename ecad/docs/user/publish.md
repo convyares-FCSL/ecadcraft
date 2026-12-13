@@ -39,9 +39,10 @@ generated pages), where, and the file's size.
 
 - Every sheet of every page in scope, in book order, with its frame and title block. A report page
   that runs onto several sheets prints all of them.
-- **Black** prints everything in ink (a wire label still names the colour code); **Colour** prints
-  wire colours and the colours of text styles. The default is the project's print setting.
-- A missing value in a generated table prints as `?` in a thin box, black in either mode.
+- **Black** prints everything in ink (a wire label still names the colour code), and the page previews show it so;
+  **Colour** prints wire colours and the colours of text styles. The default is the project's print setting.
+- A missing value in a generated table prints as a black `?`, without the box that flags it on screen: no check
+  highlight is ever printed or exported.
 - **Text weight**: **SemiBold** prints sheet text as the screen draws it; **Regular** prints it in the font's
   regular face. It changes the PDF and DXF output only, and the app remembers the choice.
 - What is drawn only on screen never prints: the marks of connection points, the agent's last-write

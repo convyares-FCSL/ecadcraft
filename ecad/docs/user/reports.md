@@ -28,7 +28,7 @@ greyed.
 ## Missing values
 
 A value that is missing is shown as a yellow `?` and counted; nothing is refused for it. On a
-report page and in print the `?` sits in a thin box and prints black. The Checks list counts the
+report page on screen the `?` sits in a thin yellow box; in print and in Publish it is a black `?` with no box. The Checks list counts the
 same gaps (for example **Devices without a part number**); see [checks.md](checks.md).
 
 ## The BOM

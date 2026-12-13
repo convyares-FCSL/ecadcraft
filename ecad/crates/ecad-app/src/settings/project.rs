@@ -60,7 +60,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     }
     let name = t.header().name.unwrap_or_default();
     let page = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| (r.number.clone(), r.title.clone()));
-    let pages = t.panel.rows().len();
+    // Pages of the Book, as the title block counts them: a report's every sheet is one.
+    let pages = t.status().map_or_else(|| t.panel.rows().len(), |s| s.pages);
     // The project's list, read again only after a commit that could change it.
     let designation_rows = crate::settings::designations::rows(t, ui.ctx());
     // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
@@ -290,11 +291,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The title block preview: two rows of cells, label above value, on paper. A cell
-/// with no value yet shows a dashed box.
+/// with no value yet shows a dashed box. Its accessible name lists the cells that have a value.
 fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)]) {
     let sheet = crate::canvas::Sheet::Paper.tokens();
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr!("inspector.page.title_block")));
+    // Read out as its cells, label and value, after its name.
+    let cells: Vec<String> = top.iter().chain(bottom).filter(|(_, v)| !v.is_empty()).map(|(l, v)| format!("{l}: {v}")).collect();
+    let name = format!("{}: {}", tr!("inspector.page.title_block"), cells.join("; "));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     ecad_widgets::prim::author_id(&resp, TITLE_BLOCK);
     let p = ui.painter();
     p.rect_filled(r, 0.0, ecad_widgets::color(sheet.sheet));

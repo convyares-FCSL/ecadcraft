@@ -61,7 +61,8 @@ fn sentence(r: &Row) -> String {
     let what = crate::checks::what(&r.check);
     // A sentence of its own (`what` or `which`) loses its full stop, so the card ends with one.
     let mut s = what.trim_end_matches('.').to_string();
-    let which = r.check.which.trim_end_matches('.');
+    let which = crate::checks::which(&r.check);
+    let which = which.trim_end_matches('.');
     if !which.is_empty() && !what.contains(which) {
         s.push_str(": ");
         s.push_str(which);

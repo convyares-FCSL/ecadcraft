@@ -204,8 +204,8 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         let summary = match selected {
             Some(0) => tr!("inspector.layout_tab.under_the_coil").to_string(),
             Some(1) => tr!("inspector.layout_tab.right_of_the_coil").to_string(),
-            Some(2) => "hidden".to_string(),
-            _ => row.value.to_lowercase(),
+            Some(2) => tr!("inspector.layout_tab.hidden").to_string(),
+            _ => crate::text::sentence(&row.value, "properties.value.").unwrap_or_else(|| row.value.clone()),
         };
         let writable = cx.sh.writable && row.editable;
         w::section(ui, &mut folded, full, "contacts", tr!("inspector.layout_tab.contact_table"), &summary, false, |ui| {
@@ -226,7 +226,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 cx.sh.edits.push((t.clone(), row.key.clone(), Some(word)));
             }
             if selected.is_none() {
-                w::row(ui, "", |ui| ui.label(w::rich(ui, &row.value, ui_type::SMALL, w::text_3())));
+                w::row(ui, "", |ui| ui.label(w::rich(ui, &summary, ui_type::SMALL, w::text_3())));
             } else if writable
                 && let Some(t) = &s.target
                 && w::row(ui, "", |ui| {

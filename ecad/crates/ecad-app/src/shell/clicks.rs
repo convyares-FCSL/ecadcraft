@@ -8,7 +8,8 @@
 //! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
 //!   Moving a symbol is the wheel's Move.
 //! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
-//!   near one); CADCraft itself moves a grip by click and click only.
+//!   near one); the symbol is selected after it, so its device stays
+//!   in reach. CADCraft itself moves a grip by click and click only.
 //!
 //! CADCraft opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
@@ -80,11 +81,16 @@ impl App {
             self.cad.session.cancel();
         }
         self.cad.canvas.hot_grips.clear();
+        let rep = self.symbol_of_tag(h);
         let mode = ecad_engine::cad::GripMode::Stretch;
         if let Err(e) = self.cad.session.grip_edit(h, i, xf.to_world(to), mode) {
             self.cad.session.echo(e.to_string());
         }
         self.after_logic();
+        // The tag's symbol is selected after the move, so its device (and the tag's Show) stay in reach.
+        if let Some(rep) = rep {
+            self.select_symbol(rep);
+        }
     }
 
     /// The grip of a selected text on the tags layer under screen point `at`.

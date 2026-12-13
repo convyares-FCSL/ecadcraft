@@ -80,6 +80,13 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
         p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), first, p.kept_reports()).1).unwrap()
     };
     assert_eq!(total, book, "the title block's total counts every sheet");
+    // So does Project info's title block preview.
+    h.state_mut().open_settings(ecad_app::settings::Section::Project);
+    h.run_steps(4);
+    let of = format!("of {book}");
+    assert!(h.query_all_by_label_contains(&of).next().is_some(), "Project info's preview says {of}");
+    h.state_mut().close_settings();
+    h.run_steps(2);
     // The first sheet shown: the second has its own button on the page bar.
     h.state_mut().show_page(plan).unwrap();
     h.run_steps(3);
@@ -92,6 +99,9 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
     assert_eq!(card.number, numbers[1], "the Page card is numbered by the sheet shown");
     assert!(h.query_by_label(&button(&numbers[0])).is_some(), "the first sheet's button stays");
     assert!(h.query_by_label(&button(&numbers[1])).is_none(), "the sheet shown sits at the centre");
+    // The Book's heading names the sheet shown.
+    let heading = ecad_app::shell::left::summary(h.state(), ecad_app::shell::state::LeftTab::Pages);
+    assert!(heading.starts_with(&format!("{:0>2} ", numbers[1])), "the Book's heading names the sheet shown: {heading}");
     // -W01 comes into -X02 from -F11, on clamp 1: the printed plan shows it on clamp 1's side, not clamp 2's.
     let rows = {
         let t = h.state_mut();

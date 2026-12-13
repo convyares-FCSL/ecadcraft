@@ -109,7 +109,8 @@ pub fn row_label(r: &Row) -> String {
     // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
     let what = crate::checks::what(&r.check);
     let what = what.trim_end_matches('.');
-    let which = r.check.which.trim_end_matches('.');
+    let which = crate::checks::which(&r.check);
+    let which = which.trim_end_matches('.');
     let mut parts = vec![what];
     if !r.locator.is_empty() {
         parts.push(&r.locator);

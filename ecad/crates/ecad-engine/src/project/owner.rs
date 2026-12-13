@@ -114,7 +114,8 @@ impl DocumentOwner for Project {
             self.events.record(EventKind::NoChange, Some(c.command), head, Some(page), "");
             return Verdict::Accept;
         }
-        let label = c.command.to_ascii_uppercase();
+        // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
+        let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
         // A past state shown read-only takes no drawing either: the drawing goes back as it was.
         if let Some(m) = self.view_refusal() {
             self.restore(pg, c.uid, page);

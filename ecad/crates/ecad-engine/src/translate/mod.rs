@@ -50,6 +50,9 @@ pub(crate) struct Ctx<'a> {
     pub tags: &'a mut ecad_electrical::devices::tags::TagHigh,
 }
 
+/// The History label of a symbol's tag or label moved on its own.
+pub(crate) const MOVE_TEXT: &str = "Move text";
+
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
 pub(crate) struct Translation {
@@ -59,6 +62,8 @@ pub(crate) struct Translation {
     /// Handles whose geometry the owner changed beyond what the engine committed (M2, M3).
     pub amended: BTreeSet<Handle>,
     pub summary: String,
+    /// The step's History label when the edit has one of its own (a text moved on its own); else the command's.
+    pub label: Option<&'static str>,
     /// Lines to echo after the commit (for example why a wire end was not connected).
     pub notes: Vec<String>,
 }
@@ -328,6 +333,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if let Some((op, label)) = found {
             t.ops.push(op);
             t.summary = label;
+            t.label = Some(MOVE_TEXT);
         }
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
