@@ -127,16 +127,29 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
 
 - **Terminal plan**: the plan as a table, every strip or one.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
-  conductors up to their targets, clamp 2's down, each with its wire number and core label; the
-  terminal block's own place beside its label. PE levels are hatched, spare positions dashed, a fuse
-  shows its break mark and rating. Jumper bars run in lanes with a dot on each level they join; accessories
-  are columns of their own; markers are small boxes on top. Each cable has a bar under its cores and a
-  box with its tag, type and maker. Long strips run onto further sheets, never splitting a position;
+  conductors up to their targets, clamp 2's down, each with its wire number; the terminal block's own place
+  beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
+  rating. Jumper bars run in lanes with a dot on each level they join; accessories (end plates, end stops,
+  partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
+  A cable is drawn on the side its cores land on, clamp 1's or clamp 2's: each core's lead names its colour
+  (`BN`, from the core itself, a colour-code label, or its cable type in core order) and runs on to the
+  cable's bar, and a box past the bar holds the cable's tag, type and part number, with an arrow on to the
+  devices at its far end and their descriptions. Long strips run onto further sheets, never splitting a position;
   each sheet is a page of the book with its own number, titled `Terminal strips: -X01 <description>`.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
-follow the text styles. Everything prints in ink; a missing value prints as a `?` box.
+follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
+a PE level's green and yellow; a missing value prints as a `?` box.
+
+Three display options sit in the same group, set for the project and changeable on one strip page as the plan style
+is (typed: `setdefault {"key": "strippage.end_devices", "level": "page", "page": …, "value": "yes"}`):
+
+- **Cable bar and box** (`strippage.cable_box`, on): each cable's bar and box.
+- **Core colour names** (`strippage.core_colours`, on): each core lead's colour.
+- **End devices beyond the targets** (`strippage.end_devices`, off): past each clamp's targets, a box with the far
+  device's tag and the place where that end is drawn (`1/B1`), so you see where each wire goes; neighbouring
+  positions whose wires go to the same device share one box that spans them. Nothing is stored for it.
 
 ## Checks
 

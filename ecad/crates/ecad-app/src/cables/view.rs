@@ -61,16 +61,6 @@ pub struct Drawing {
     pub glands: [String; 2],
 }
 
-/// The core colour of row `i` labelled `label`: the label itself when it is a colour code, else the
-/// cable type's colour at that place.
-pub(crate) fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
-    let l = label.trim();
-    if l.chars().any(|c| c.is_ascii_alphabetic()) && ecad_electrical::cables::words::colour_code(l).is_some() {
-        return Some(l.to_ascii_uppercase());
-    }
-    colours.get(i).cloned()
-}
-
 /// The point part of `-X01:1` (`1`), or the whole text.
 fn pin(of: &str) -> &str {
     of.rsplit_once(':').map_or(of, |(_, p)| p)

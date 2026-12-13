@@ -64,9 +64,9 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     let bold_lw = fonts.bold_lineweight.map_or(Lineweight::ByLayer, Lineweight::Mm100);
     assert_eq!(drawn(&mut h, page, &tag), vec![(2.0, STYLE_BOLD.to_string(), bold_lw)]);
-    // A coil's connection point labels: 1.5 mm, regular.
+    // A coil's connection point labels: 1.8 mm, regular.
     for l in ["A1", "A2"] {
-        assert_eq!(drawn(&mut h, page, l), vec![(1.5, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
+        assert_eq!(drawn(&mut h, page, l), vec![(1.8, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
     }
     // A location box label: 1.5 mm.
     h.run("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [160, 130]]})).unwrap();
@@ -484,12 +484,12 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
         assert_eq!(t["weight"], "bold", "{t}");
         assert!(shown(t), "{t}");
     }
-    // A device's connection point labels are 1.5 mm; a terminal block's label is terminal text, 1.0 mm, and reads
+    // A device's connection point labels are 1.8 mm; a terminal block's label is terminal text, 1.0 mm, and reads
     // as that kind.
     let labels = of_kind(&rows, "point_label");
     let terminal = of_kind(&rows, "terminal_text");
     assert!(!labels.is_empty() && !terminal.is_empty(), "{labels:?} {terminal:?}");
-    for (l, h) in labels.iter().map(|l| (l, 1.5)).chain(terminal.iter().map(|l| (l, 1.0))) {
+    for (l, h) in labels.iter().map(|l| (l, 1.8)).chain(terminal.iter().map(|l| (l, 1.0))) {
         assert_eq!(num(&l["height"]), h, "{l}");
         assert_eq!(l["weight"], "regular", "{l}");
     }
@@ -517,7 +517,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     let a1 = drawn_value(&mut h, page, "A1");
     assert!(!a1.is_empty());
     for (t, common) in a1 {
-        assert_eq!(t.height, 1.5);
+        assert_eq!(t.height, 1.8);
         assert!(t.style.eq_ignore_ascii_case("Standard"), "{t:?}");
         assert_ne!(common.lineweight, Lineweight::Mm100(35), "regular text is not drawn heavy");
     }
@@ -533,7 +533,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 /// The defaults table: (kind, height, weight, shown).
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("tag", 2.0, "bold", "yes"),
-    ("point_label", 1.5, "regular", "yes"),
+    ("point_label", 1.8, "regular", "yes"),
     ("description", 2.0, "regular", "no"),
     ("part_number", 1.5, "regular", "no"),
     ("continuation_name", 1.5, "regular", "no"),

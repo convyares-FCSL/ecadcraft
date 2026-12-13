@@ -1,11 +1,12 @@
 //! Graphical terminal-strip pages: the `graphic` style of a `connection_points`
 //! generated page. Each strip is drawn as it is wired on the rail: one column per plan row of
 //! [`ecad_electrical::terminal_strips::strip_model::StripData::plan`], clamp 1's conductors up to their targets, clamp 2's
-//! down, cable bars and boxes under them, jumper bars, bridges, levels and accessories in the band.
+//! down, each cable's bar and box on the side its cores land on, jumper bars, bridges, levels and accessories in the band.
 //!
 //! It reads only the kept report models ([`ReportModels`]: the strips, the cable and device rows). It
 //! stores nothing in the document and is never a second model: the table style and this one draw
-//! the same rows. It does not draw panels, click-through or colour per text role.
+//! the same rows. Text is in ink; only a PE position is in colour (green and yellow). It does not draw panels or
+//! click-through.
 //!
 //! The kept layout data, the style and the sheets are [`ecad_electrical::terminal_strips::pages`]'s; this module
 //! draws.
@@ -16,7 +17,7 @@ use std::f64::consts::FRAC_PI_2;
 use cadcraft_engine::doc::{EntityKind, HAlign, Text, VAlign};
 use cadcraft_engine::geom::Vec3;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt};
+use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
@@ -45,12 +46,20 @@ const LEAD_OFFSET_MM: f64 = 1.5;
 /// Cable box: width and height.
 const BOX_W_MM: f64 = 8.0;
 const BOX_H_MM: f64 = 24.0;
+/// An end device's box: its height beyond the targets.
+const END_BOX_H_MM: f64 = 8.0;
 /// Room for a clamp 2 target's text below its lead.
 const OUT_TARGET_MM: f64 = 26.0;
 /// The most room a clamp 1 target's text gets above its lead.
 const IN_TARGET_MM: f64 = 45.0;
 /// `ecad.dot-size`: a connection dot's radius.
 const DOT_MM: f64 = 0.5;
+/// A PE body's stripes (`ecad.strip.pe`): green and yellow by the colour index (ACI), each stroke this wide and
+/// as far apart.
+const ACI_GREEN: u8 = 3;
+const ACI_YELLOW: u8 = 2;
+const PE_STROKE_MM: f64 = 0.35;
+const PE_WEIGHT: u16 = 35;
 /// The area height (mm) at which the vertical layout is drawn at full size.
 const FULL_AREA_MM: f64 = 260.0;
 /// Below this area height the band and leads scale down.
@@ -110,19 +119,27 @@ impl Pen {
             x += 0.2;
         }
     }
-    /// A 45° hatch at 1 mm across the rectangle `a`–`b` (`ecad.strip.pe-hatch`).
-    fn hatch(&mut self, a: (f64, f64), b: (f64, f64)) {
+    /// A PE position's body in green and yellow (`ecad.strip.pe`): 45° stripes across the rectangle `a`–`b`, green
+    /// and yellow by turns, leaving the channel `clear` (its left and right x) free for the number and reference.
+    fn pe_stripes(&mut self, a: (f64, f64), b: (f64, f64), clear: (f64, f64)) {
         let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
         let (w, h) = (x1 - x0, y1 - y0);
-        // Lines y − y0 = (x − x0) − c for c from −h to w.
-        let mut c = -h + 1.0;
-        while c < w && c < 100.0 {
+        // Lines y − y0 = (x − x0) − c for c from −h to w, one stroke wide apart; each stripe is four strokes.
+        let mut c = -h + PE_STROKE_MM / 2.0;
+        let mut n = 0usize;
+        while c < w && n < 2000 {
             let (sx, sy) = if c >= 0.0 { (x0 + c, y0) } else { (x0, y0 - c) };
             let run = (x1 - sx).min(y1 - sy);
-            if run > 0.0 {
-                self.line((sx, sy), (sx + run, sy + run));
+            let aci = if (n / 4).is_multiple_of(2) { ACI_GREEN } else { ACI_YELLOW };
+            // The parts of the stroke left and right of the clear channel.
+            for (t0, t1) in [(0.0, run.min(clear.0 - sx)), ((clear.1 - sx).max(0.0), run)] {
+                if t1 > t0 {
+                    let kind = kind_for_primitive(&Primitive::Line { a: self.p(sx + t0, sy + t0), b: self.p(sx + t1, sy + t1) });
+                    self.out.push(Part { kind, weight: Some(PE_WEIGHT), aci: Some(aci), layer: LAYER });
+                }
             }
-            c += 1.0;
+            c += PE_STROKE_MM;
+            n += 1;
         }
     }
     fn dot(&mut self, at: (f64, f64), radius: f64) {
@@ -221,7 +238,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
         Ok(None) => pen.text((l, yc), lk.table, NO_STRIPS, HAlign::Left, false, Some(r - l)),
         Ok(Some((s, j, _))) => {
             let avail = page_avail(doc, page, o);
-            let frame = Frame { l, b, t, yc, lead, x_first: l + g.tagbox + TAG_GAP_MM };
+            let frame = Frame { l, b, t, yc, lead, x_first: l + g.tagbox + TAG_GAP_MM, shows: shows_of(doc, page) };
             draw_strip(doc, &mut pen, s, j, avail, &g, &frame, &lk, o);
         }
     }
@@ -238,6 +255,8 @@ struct Frame {
     lead: f64,
     /// The left edge of the first column.
     x_first: f64,
+    /// What the page shows besides the strip (its options, the page's own else the project's).
+    shows: Shows,
 }
 
 /// A drawn column on this sheet.
@@ -283,6 +302,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     // The strip tag box.
     tag_box(pen, s, g, fr, lk);
     // Bodies, labels, leads.
+    let mut in_leads: Vec<(f64, &SideCell)> = Vec::new();
     let mut out_leads: Vec<(f64, &SideCell)> = Vec::new();
     for p in &placed {
         match p.col {
@@ -297,7 +317,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                     pen.rect((p.x, bot), (p.x + p.w, top));
                 }
                 if r.pe {
-                    pen.hatch((p.x, bot), (p.x + p.w, top));
+                    pen.pe_stripes((p.x, bot), (p.x + p.w, top), (cx - 2.4, cx + 3.0));
                 }
                 // Label (with a fuse's rating) and the terminal's own place, rotated.
                 let label = match (&r.rating, r.breaks()) {
@@ -334,10 +354,12 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                 }
                 side(doc, pen, r.clamp(1), cx, top, fr.yc + half + fr.lead, true, fr, lk);
                 side(doc, pen, r.clamp(2), cx, bot, fr.yc - half - fr.lead, false, fr, lk);
-                let n = r.clamp(2).len().min(MAX_LEADS_PER_SIDE);
-                for (k, c) in r.clamp(2).iter().take(MAX_LEADS_PER_SIDE).enumerate() {
-                    if c.cable.is_some() {
-                        out_leads.push((lead_x(cx, k, n), c));
+                for (clamp, leads) in [(1, &mut in_leads), (2, &mut out_leads)] {
+                    let n = r.clamp(clamp).len().min(MAX_LEADS_PER_SIDE);
+                    for (k, c) in r.clamp(clamp).iter().take(MAX_LEADS_PER_SIDE).enumerate() {
+                        if c.cable.is_some() {
+                            leads.push((lead_x(cx, k, n), c));
+                        }
                     }
                 }
             }
@@ -346,7 +368,25 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     level_boxes(pen, &placed, g, yc);
     jumper_bars(pen, &placed, s, yc);
     bridges(pen, &placed, g, yc, lk);
-    cables(doc, pen, &cols, c0, &out_leads, g, fr, lk, o);
+    if fr.shows.end_devices {
+        let cx = ecad_electrical::reports::PageCx::of(doc);
+        for (clamp, up) in [(1, true), (2, false)] {
+            // Each column's far device on this clamp, in drawing order (its first lead that reaches one); a column
+            // with none, or a gap, breaks a run.
+            let ends: Vec<(f64, Option<(DeviceId, WireId)>)> = placed
+                .iter()
+                .map(|p| match p.col {
+                    Col::Block(_, r) => (p.cx(), r.clamp(clamp).iter().find_map(|c| c.far.map(|f| (f, c.conductor)))),
+                    Col::Gap(_) => (p.cx(), None),
+                })
+                .collect();
+            end_devices(doc, pen, &ends, up, g, fr, lk, o, &cx);
+        }
+    }
+    if fr.shows.cable_box {
+        cables(doc, pen, &cols, c0, &in_leads, true, g, fr, lk, o);
+        cables(doc, pen, &cols, c0, &out_leads, false, g, fr, lk, o);
+    }
 }
 
 /// The tag box left of the first column.
@@ -386,7 +426,8 @@ fn gap(pen: &mut Pen, acc: Acc, p: &Placed<'_>, g: &Geometry, yc: f64, s: &Strip
     }
 }
 
-/// One clamp's leads of a column (`up`: clamp 1, drawn above the strip): lead, dot, wire number, core label, target.
+/// One clamp's leads of a column (`up`: clamp 1, drawn above the strip): lead, dot, wire number, a cable core's colour
+/// (else its label), target. A cabled lead's target keeps clear of its cable's bar.
 #[allow(clippy::too_many_arguments)]
 fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, to: f64, up: bool, fr: &Frame, lk: &Draws) {
     let n = cells.len().min(MAX_LEADS_PER_SIDE);
@@ -395,16 +436,26 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
         let x = lead_x(cx, k, n);
         pen.line((x, from), (x, to));
         pen.dot((x, from), DOT_MM);
+        let core = c.colour.as_deref().or(c.core.as_deref());
+        // A lead drawn on to its cable's bar: its target sits beside it; past the targets is the bar, or an end device.
+        let cabled = c.cable.is_some() && fr.shows.cable_box;
+        let named = c.cable.is_some() && fr.shows.core_colours;
+        let short = cabled || fr.shows.end_devices;
         if up {
-            pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.6));
-            let room = (fr.t - to - 2.0).clamp(5.0, IN_TARGET_MM);
-            pen.value(doc, (x, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
+            pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.45));
+            if named {
+                pen.value(doc, (x + 1.0, from + lead * 0.55), lk.cable, core, HAlign::Left, Some(lead * 0.4));
+            }
+            let room = (fr.t - to - 2.0).clamp(5.0, if short { OUT_TARGET_MM } else { IN_TARGET_MM });
+            let tx = if cabled { x - 1.0 } else { x };
+            pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
         } else {
             pen.value(doc, (x - 1.0, from - 1.5), lk.wire, c.wire.as_deref(), HAlign::Right, Some(lead * 0.45));
-            if c.cable.is_some() {
-                pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, c.core.as_deref(), HAlign::Right, Some(lead * 0.4));
+            if named {
+                pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, core, HAlign::Right, Some(lead * 0.4));
             }
-            pen.value(doc, (x, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
+            let tx = if cabled { x - 1.0 } else { x };
+            pen.value(doc, (tx, to - 1.0), lk.reference, c.target.as_deref(), HAlign::Right, Some(OUT_TARGET_MM));
         }
     }
     if cells.len() > MAX_LEADS_PER_SIDE {
@@ -526,14 +577,50 @@ fn bridges(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64, lk: &Dra
     }
 }
 
-/// Cable bars in lanes below the clamp 2 targets, one box per bar with its tag, type and
-/// maker, and an arrow to the far devices.
+/// End devices beyond one clamp's targets (`up`: clamp 1's, above the strip): one box per run of neighbouring columns
+/// whose leads go to the same device, spanning them, with the device's tag and the place where that end is drawn.
+#[allow(clippy::too_many_arguments)]
+fn end_devices(
+    doc: &Document, pen: &mut Pen, ends: &[(f64, Option<(DeviceId, WireId)>)], up: bool, g: &Geometry, fr: &Frame, lk: &Draws, o: &ReportModels,
+    cx: &ecad_electrical::reports::PageCx,
+) {
+    let d = if up { 1.0 } else { -1.0 };
+    let near = fr.yc + d * (g.body / 2.0 + fr.lead + 1.0 + OUT_TARGET_MM);
+    let far = near + d * END_BOX_H_MM;
+    let (lo, hi) = (near.min(far), near.max(far));
+    let mut i = 0;
+    while let Some((x_first, end)) = ends.get(i) {
+        let Some((dev, w)) = end else {
+            i += 1;
+            continue;
+        };
+        let mut e = i + 1;
+        while ends.get(e).is_some_and(|(_, n)| n.is_some_and(|(nd, _)| nd == *dev)) {
+            e += 1;
+        }
+        let x_last = ends.get(e - 1).map_or(*x_first, |(x, _)| *x);
+        let (x0, x1) = (x_first - g.pitch * 0.45, x_last + g.pitch * 0.45);
+        pen.rect((x0, lo), (x1, hi));
+        let room = Some((x1 - x0 - 1.0).max(1.0));
+        let mid = (x0 + x1) / 2.0;
+        let tag = o.device(*dev).map(|r| r.tag.clone());
+        pen.value(doc, (mid, lo + (hi - lo) * 0.68), lk.cable, tag.as_deref(), HAlign::Center, room);
+        if let Some(place) = ecad_electrical::terminal_strips::pages::far_place(doc, *w, *dev, cx) {
+            pen.text((mid, lo + (hi - lo) * 0.3), lk.reference, &place, HAlign::Center, false, room);
+        }
+        i = e;
+    }
+}
+
+/// One clamp's cable bars (`up`: clamp 1's, above the strip; else clamp 2's, below it), in lanes past that side's
+/// targets, one box per bar with the cable's tag, type and part number, and an arrow away from the strip to the far
+/// devices with their descriptions. A cable is drawn on the side its cores land on.
 #[allow(clippy::too_many_arguments)]
 fn cables(
-    doc: &Document, pen: &mut Pen, cols: &[(Col<'_>, f64)], c0: usize, leads: &[(f64, &SideCell)], g: &Geometry, fr: &Frame, lk: &Draws,
+    doc: &Document, pen: &mut Pen, cols: &[(Col<'_>, f64)], c0: usize, leads: &[(f64, &SideCell)], up: bool, g: &Geometry, fr: &Frame, lk: &Draws,
     o: &ReportModels,
 ) {
-    // Per cable on this sheet: first and last lead x, its far devices.
+    // Per cable on this sheet and side: first and last lead x, its far devices.
     let mut bars: BTreeMap<CableId, (f64, f64, Option<String>, BTreeSet<DeviceId>)> = BTreeMap::new();
     for (x, c) in leads {
         let Some((k, tag)) = &c.cable else { continue };
@@ -564,28 +651,41 @@ fn cables(
         }
         lanes.push(lane);
     }
-    let bar0 = fr.yc - g.body / 2.0 - fr.lead - 1.0 - OUT_TARGET_MM - g.bar;
+    // Away from the strip: up for clamp 1, down for clamp 2.
+    let d = if up { 1.0 } else { -1.0 };
+    let half = g.body / 2.0;
+    let leads_end = fr.yc + d * (half + fr.lead);
+    // Past the targets, and past the end devices' boxes when they are shown.
+    let devices = if fr.shows.end_devices { END_BOX_H_MM + 1.0 } else { 0.0 };
+    let bar0 = leads_end + d * (1.0 + OUT_TARGET_MM + devices + g.bar);
     let used = lane_end.len().max(1);
-    // Kept above the area's bottom with the largest registry values.
-    let box_top = (bar0 - (used - 1) as f64 * CABLE_LANE_MM - 3.0).max(fr.b + 8.0);
-    let box_bot = (box_top - BOX_H_MM).max(fr.b + 4.0);
-    // A cable already on an earlier sheet of this strip says `(cont.)`.
+    // The box past the last lane, kept inside the area with the largest registry values.
+    let keep = |y: f64, margin: f64| if up { y.min(fr.t - margin) } else { y.max(fr.b + margin) };
+    let near = keep(bar0 + d * ((used - 1) as f64 * CABLE_LANE_MM + 3.0), 8.0);
+    let far_edge = keep(near + d * BOX_H_MM, 4.0);
+    let (box_lo, box_hi) = (near.min(far_edge), near.max(far_edge));
+    // A cable already on an earlier sheet of this strip, on this side, says `(cont.)`.
+    let clamp = if up { 1 } else { 2 };
     let earlier: BTreeSet<CableId> = cols
         .get(..c0)
         .unwrap_or_default()
         .iter()
         .filter_map(|(c, _)| if let Col::Block(_, r) = c { Some(r) } else { None })
-        .flat_map(|r| r.clamp(2).iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
+        .flat_map(|r| r.clamp(clamp).iter().filter_map(|c| c.cable.as_ref().map(|(k, _)| *k)))
         .collect();
     for ((k, a, b, tag, far), lane) in order.iter().zip(&lanes) {
-        let y = bar0 - *lane as f64 * CABLE_LANE_MM;
+        let y = bar0 + d * *lane as f64 * CABLE_LANE_MM;
+        // Each core's lead runs on past its target to the bar.
+        for (x, _) in leads.iter().filter(|(_, c)| c.cable.as_ref().is_some_and(|(ck, _)| ck == k)) {
+            pen.line((*x, leads_end), (*x, y));
+        }
         pen.line_w((*a - 1.0, y), (*b + 1.0, y), ecad_electrical::cables::layout::CABLE_WEIGHT.saturating_mul(2));
-        // The box under the bar's first lead, joined to the bar.
+        // The box past the bar's first lead, joined to the bar.
         let (bx0, bx1) = (a - BOX_W_MM / 2.0, a + BOX_W_MM / 2.0);
-        pen.line((*a, y), (*a, box_top));
-        pen.rect((bx0, box_bot), (bx1, box_top));
-        let room = Some(box_top - box_bot - 2.0);
-        let mid = (box_top + box_bot) / 2.0;
+        pen.line((*a, y), (*a, near));
+        pen.rect((bx0, box_lo), (bx1, box_hi));
+        let room = Some(box_hi - box_lo - 2.0);
+        let mid = (box_hi + box_lo) / 2.0;
         let row = o.cable_row(*k);
         let tag_text = match tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             Some(t) if earlier.contains(k) => Some(format!("{t} (cont.)")),
@@ -596,30 +696,30 @@ fn cables(
         if let Some(kind) = row.and_then(|r| r.kind.as_deref()) {
             pen.text((*a, mid), lk.cable, kind, HAlign::Center, true, room);
         }
-        if let Some(m) = row.and_then(|r| r.maker.as_deref()) {
-            pen.text((a + 2.5, mid), lk.cable, m, HAlign::Center, true, room);
-        }
+        pen.value(doc, (a + 2.5, mid), lk.cable, row.and_then(|r| r.part_number.as_deref()), HAlign::Center, room);
         // The arrow to the far devices, and their tags and descriptions.
-        let ay = box_bot - 3.0;
-        if ay - 2.0 > fr.b {
-            pen.line((*a, box_bot), (*a, ay));
-            pen.line((a - 0.8, ay + 1.2), (*a, ay));
-            pen.line((a + 0.8, ay + 1.2), (*a, ay));
+        let ay = far_edge + d * 3.0;
+        let fits = if up { ay + 2.0 < fr.t } else { ay - 2.0 > fr.b };
+        if fits {
+            pen.line((*a, far_edge), (*a, ay));
+            pen.line((a - 0.8, ay - d * 1.2), (*a, ay));
+            pen.line((a + 0.8, ay - d * 1.2), (*a, ay));
             let mut names: Vec<(String, Option<String>)> =
                 far.iter().filter_map(|f| o.device(*f)).map(|d| (d.tag.clone(), d.description.clone().filter(|x| !x.trim().is_empty()))).collect();
             names.sort_by_key(|x| ecad_electrical::locations::natural_key(&x.0));
-            let room = Some((ay - 1.0 - fr.b).max(2.0));
+            let room = Some((if up { fr.t - ay } else { ay - fr.b } - 1.0).max(2.0));
             let shown = names.len().min(MAX_FAR_DEVICES);
-            for (n, (t, d)) in names.iter().take(MAX_FAR_DEVICES).enumerate() {
+            let align = if up { HAlign::Left } else { HAlign::Right };
+            for (n, (t, desc)) in names.iter().take(MAX_FAR_DEVICES).enumerate() {
                 let x = a + (n as f64 - (shown as f64 - 1.0) / 2.0) * 2.4;
-                let text = match d {
-                    Some(d) => format!("{t} {d}"),
+                let text = match desc {
+                    Some(desc) => format!("{t} {desc}"),
                     None => t.clone(),
                 };
-                pen.text((x, ay - 1.0), lk.cable, &text, HAlign::Right, true, room);
+                pen.text((x, ay + d * 1.0), lk.cable, &text, align, true, room);
             }
             if names.len() > MAX_FAR_DEVICES {
-                pen.text((a + 4.5, ay - 1.0), lk.description, &format!("+{}", names.len() - MAX_FAR_DEVICES), HAlign::Left, false, None);
+                pen.text((a + 4.5, ay + d * 1.0), lk.description, &format!("+{}", names.len() - MAX_FAR_DEVICES), HAlign::Left, false, None);
             }
         }
     }

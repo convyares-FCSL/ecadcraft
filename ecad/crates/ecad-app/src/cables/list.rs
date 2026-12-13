@@ -294,7 +294,7 @@ impl CoresSource {
 
     /// Row `k`'s core colour (its label when that is a colour code, else the cable type's).
     pub fn colour(&self, k: usize) -> Option<String> {
-        crate::cables::view::core_colour(&self.rows.text(k, CoreColumn::Core.header()), k, &self.colours)
+        ecad_electrical::cables::words::core_colour(&self.rows.text(k, CoreColumn::Core.header()), k, &self.colours)
     }
 
     /// The rows of the page shown.

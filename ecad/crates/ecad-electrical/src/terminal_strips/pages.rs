@@ -226,7 +226,7 @@ impl Kept {
 /// What a transaction's effects name for the strip pages' redraw.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Named {
-    /// A layout setting (`strippage.*`) or the project's sheet changed.
+    /// A layout setting or display option (`strippage.*`) or the project's sheet changed.
     pub layout: bool,
     /// The project's `terminal_block.plan.style` changed.
     pub style: bool,
@@ -352,7 +352,8 @@ impl StripPages {
     /// out which strips' drawing changed from what the effects named (`named`, see the module).
     pub fn update(&mut self, doc: &Document, named: Named, strips: &Strips) {
         let rebuilt = StripPages::build(doc, strips);
-        let layout_changed = rebuilt.geometry != self.geometry || (rebuilt.avail - self.avail).abs() > 1e-9;
+        // A display option draws differently with the same geometry: what the effects named counts too.
+        let layout_changed = named.layout || rebuilt.geometry != self.geometry || (rebuilt.avail - self.avail).abs() > 1e-9;
         let mut last_changed: BTreeSet<DeviceId> = if layout_changed { strips.strips.keys().copied().collect() } else { strips.last_changed.clone() };
         for k in &named.cables {
             for idx in [&self.by_cable, &rebuilt.by_cable] {
@@ -436,4 +437,35 @@ pub fn sheet_title(doc: &Document, page: PageId, o: &ReportModels, i: usize) -> 
         t.push_str(d);
     }
     Some(t)
+}
+
+/// What a graphic strip page shows besides the strip: each set for the project and changeable on one page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shows {
+    /// Each cable's bar and box (`strippage.cable_box`, on by default).
+    pub cable_box: bool,
+    /// Each core lead's colour name (`strippage.core_colours`, on by default).
+    pub core_colours: bool,
+    /// The far device beyond each target: a box with its tag and place, one for neighbours going to the same device
+    /// (`strippage.end_devices`, off by default).
+    pub end_devices: bool,
+}
+
+/// What graphic strip page `page` shows: its own values, else the project's.
+pub fn shows_of(doc: &Document, page: PageId) -> Shows {
+    let on = |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::page(page)).flag();
+    Shows { cable_box: on(&entries::CABLE_BOX), core_colours: on(&entries::CORE_COLOURS), end_devices: on(&entries::END_DEVICES) }
+}
+
+/// Where wire `w`'s end at device `far` is drawn, as its place (`3/C1`): the first page in book order that draws
+/// that end. `None` when it is not drawn, or the page has no grid there. Worked out as a sheet is drawn, for the leads
+/// on it, so building the strips never pays for it.
+pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crate::reports::PageCx) -> Option<String> {
+    let wire = doc.wires().get(&w)?;
+    let ends = crate::reports::end_points(doc, w, cx);
+    let (_, at) = wire.ends.iter().zip(ends).find(|(t, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(far))?;
+    let (page, at) = at?;
+    let grid = ecad_model::document::sheet::Grid::of(doc, page);
+    let place = ecad_model::connectivity::derive::place_on(&grid, cx.number(page)?, at)?;
+    Some(place.text(doc.settings().reference_style()))
 }

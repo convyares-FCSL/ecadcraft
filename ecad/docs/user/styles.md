@@ -77,7 +77,7 @@ style of its kind. Change a style and every text of that kind follows.
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
 | Tag | 2 mm | bold |
-| Connection point label | 1.5 mm | regular |
+| Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1 mm | regular |
 | Description, rating | 2 mm | regular |
 | Part number | 1.5 mm | regular |

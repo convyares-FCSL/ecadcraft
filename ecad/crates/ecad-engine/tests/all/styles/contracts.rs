@@ -708,7 +708,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 /// them exactly.
 pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     ("tag", 2.0, "bold"),
-    ("point_label", 1.5, "regular"),
+    ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
     ("part_number", 1.5, "regular"),
     ("continuation_name", 1.5, "regular"),

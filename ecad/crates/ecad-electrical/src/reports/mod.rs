@@ -318,6 +318,8 @@ pub struct CableRow {
     /// Why From/To is `?`, if it is.
     pub location_reason: Option<String>,
     pub maker: Option<String>,
+    /// Its part number (the cable's own `part_number`).
+    pub part_number: Option<String>,
     pub length: Option<String>,
     pub designation: Option<String>,
     pub go: Option<(PageId, Pt)>,

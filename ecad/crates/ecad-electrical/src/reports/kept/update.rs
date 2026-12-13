@@ -726,6 +726,7 @@ impl ReportModels {
                 to_location: to,
                 location_reason: reason,
                 maker: p("maker"),
+                part_number: p("part_number"),
                 length: p("length"),
                 designation: p("designation"),
                 go,
