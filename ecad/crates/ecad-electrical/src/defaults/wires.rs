@@ -3,7 +3,8 @@
 //!
 //! Read them through `crate::wires::commands::wires::join_by_default`, `wires::label_rule::label_rule`, `wires::label_rule::label_rule_word` and
 //! `wires::label_rule::label_min_length`, not by key. Their built-ins are data (`defaults/wires.toml`, brief;
-//! a project's chosen value is its `settings.wiring` field, absent when it chose none.
+//! a project's chosen value is its `settings.wiring` field, absent when it chose none; `wiring.label_form` is a project
+//! property, read through [`label_form`].
 
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Value};
@@ -30,8 +31,8 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 3] {
-    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key]
+pub fn wire_label_keys() -> [&'static str; 4] {
+    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key, WIRING_LABEL_FORM.key]
 }
 
 /// The label rule the project chose in `settings.wiring`, as a registered word; `None` when it
@@ -52,6 +53,24 @@ pub static WIRING_LABEL_RULE: Entry = Entry {
     levels: SP,
     project: ProjectSource::Settings(label_rule_setting),
 };
+
+/// `wiring.label_form`: how conductor labels are drawn, `above` (one run, the default) or `inline` (the number in a
+/// box across the wire); a wire type may say otherwise.
+pub static WIRING_LABEL_FORM: Entry = Entry {
+    key: "wiring.label_form",
+    label: "Wire label form",
+    group: "Wire labels",
+
+    kind: Kind::Choice(<ecad_model::connectivity::wiring::LabelForm as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's label form ([`WIRING_LABEL_FORM`]).
+pub fn label_form(doc: &ecad_model::Document) -> ecad_model::connectivity::wiring::LabelForm {
+    ecad_model::registry::resolve(doc, &WIRING_LABEL_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
 
 /// The shortest labelled wire the project chose, `None` when it chose none.
 fn label_min_length_setting(s: &ecad_model::ProjectSettings) -> Option<Value<'_>> {
@@ -74,4 +93,4 @@ pub static WIRING_LABEL_MIN_LENGTH: Entry = Entry {
 };
 
 /// Every entry of this file, in the order `defaults` lists them.
-pub static ENTRIES: &[&Entry] = &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH];
+pub static ENTRIES: &[&Entry] = &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM];

@@ -285,14 +285,48 @@ pub struct Column {
 /// field, `revisions.custom_width` for a custom one).
 pub fn columns(doc: &Document) -> Vec<Column> {
     use crate::defaults::print;
-    use ecad_model::registry::{Scope, Value, resolve};
-    let builtin: Vec<ColumnSpec> = match print::REVISION_COLUMNS.builtin() {
-        Value::Text(t) => parse_columns(t).unwrap_or_default(),
-        _ => Vec::new(),
-    };
+    use ecad_model::registry::{Scope, resolve};
     let stored = resolve(doc, &print::REVISION_COLUMNS, Scope::project()).text();
-    let specs = parse_columns(&stored).ok().filter(|c| !c.is_empty()).unwrap_or_else(|| builtin.clone());
-    let custom = resolve(doc, &print::REVISION_CUSTOM_WIDTH, Scope::project()).number();
+    let specs = parse_columns(&stored).ok().filter(|c| !c.is_empty()).unwrap_or_else(builtin_specs);
+    columns_of(doc, specs)
+}
+
+/// The word of [`PAGE_COLUMNS_KEY`] that uses the title block's columns.
+pub const SAME: &str = "same";
+
+/// The project property of the revisions page's own columns ([`SAME`]: the title block's).
+pub const PAGE_COLUMNS_KEY: &str = "revisions.page.columns";
+
+/// Whether `text` is [`SAME`] or a column list [`parse_columns`] accepts (the registry's parser).
+pub(crate) fn page_columns_ok(text: &str) -> bool {
+    text.trim() == SAME || columns_ok(text)
+}
+
+/// The revisions page's columns: its own list (registry `revisions.page.columns`), or the title
+/// block's ([`columns`]) when it says `same`, is empty or does not read.
+pub fn page_columns(doc: &Document) -> Vec<Column> {
+    use ecad_model::registry::{Scope, resolve};
+    let stored = resolve(doc, &crate::defaults::print::REVISION_PAGE_COLUMNS, Scope::project()).text();
+    match parse_columns(&stored).ok().filter(|c| !c.is_empty()) {
+        Some(specs) => columns_of(doc, specs),
+        None => columns(doc),
+    }
+}
+
+/// The built-in column list.
+fn builtin_specs() -> Vec<ColumnSpec> {
+    match crate::defaults::print::REVISION_COLUMNS.builtin() {
+        ecad_model::registry::Value::Text(t) => parse_columns(t).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// `specs` as drawn columns: each with its header and width (the built-in list's for a built-in
+/// field, `revisions.custom_width` for a custom one).
+fn columns_of(doc: &Document, specs: Vec<ColumnSpec>) -> Vec<Column> {
+    use ecad_model::registry::{Scope, resolve};
+    let builtin = builtin_specs();
+    let custom = resolve(doc, &crate::defaults::print::REVISION_CUSTOM_WIDTH, Scope::project()).number();
     specs
         .into_iter()
         .map(|c| {
@@ -354,7 +388,7 @@ pub(crate) const MAX_PENDING_WALK: usize = 10_000;
 fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
     let at = usize::try_from(pending).ok().and_then(|n| n.checked_sub(1));
     ops.iter().all(|op| match op {
-        Op::SetProperty { object: ObjectRef::Project, key, .. } => key == COLUMNS_KEY || key == PENDING_KEY,
+        Op::SetProperty { object: ObjectRef::Project, key, .. } => key == COLUMNS_KEY || key == PAGE_COLUMNS_KEY || key == PENDING_KEY,
         Op::ModifyProject { before, after } => {
             let rows = |p: &Project| -> Vec<ecad_model::Revision> {
                 p.revisions.iter().enumerate().filter(|(i, _)| Some(*i) != at).map(|(_, r)| r.clone()).collect()

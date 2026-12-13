@@ -63,8 +63,9 @@ pub struct HandleMap {
     reference_texts: BTreeMap<RepresentationId, Handle>,
     /// Tag texts and terminal labels: (symbol representation, which text) → handle.
     tags: BTreeMap<(RepresentationId, ecad_electrical::devices::texts::TextOf), Handle>,
-    /// Wire labels: route representation → (conductor, handle).
-    labels: BTreeMap<RepresentationId, (WireId, Handle)>,
+    /// Wire labels: (route representation, part: 0 the text or box, then an inline label's number, size, colour) →
+    /// (conductor, handle).
+    labels: BTreeMap<(RepresentationId, u8), (WireId, Handle)>,
     /// The sheet frame's parts: index → handle.
     frame: BTreeMap<u32, Handle>,
     /// Device cross-references: (contact or head representation, part index) → handle.
@@ -170,12 +171,12 @@ impl HandleMap {
     pub fn tag_text_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.tags.values().copied()
     }
-    /// The handle of a conductor label, by its route representation.
-    pub fn label(&self, rep: RepresentationId) -> Option<Handle> {
-        self.labels.get(&rep).map(|(_, h)| *h)
+    /// The handle of part `part` of a conductor label, by its route representation.
+    pub fn label(&self, rep: RepresentationId, part: u8) -> Option<Handle> {
+        self.labels.get(&(rep, part)).map(|(_, h)| *h)
     }
-    pub fn insert_label(&mut self, rep: RepresentationId, conductor: WireId, h: Handle) {
-        self.labels.insert(rep, (conductor, h));
+    pub fn insert_label(&mut self, rep: RepresentationId, part: u8, conductor: WireId, h: Handle) {
+        self.labels.insert((rep, part), (conductor, h));
         self.by_handle.insert(h, Mapped::Label(conductor));
     }
     /// Every handle of a conductor label.

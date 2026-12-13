@@ -357,12 +357,12 @@ fn table(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -> (Vec<
     (cols.into_iter().map(|(n, w)| (n.to_string(), w)).collect(), rows)
 }
 
-/// The revision list: the project's revision columns, then Version, across
+/// The revision list: the revisions page's columns ([`crate::releases::revisions::page_columns`]), then Version, across
 /// the A3 area (Version keeps 60 mm).
 fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
     const VERSION_MM: f64 = 60.0;
     let row = |cells: Vec<String>| TRow { cells, ..TRow::default() };
-    let columns = crate::releases::revisions::columns(doc);
+    let columns = crate::releases::revisions::page_columns(doc);
     let (widths, _) = crate::releases::revisions::widths(&columns, A3_AREA - VERSION_MM);
     let mut cols: Vec<(String, f64)> = columns.iter().zip(&widths).map(|(c, w)| (c.header.clone(), *w)).collect();
     cols.push(("Version".into(), VERSION_MM));

@@ -25,6 +25,68 @@ pub struct WireLabel {
     /// The conductor's own wire label style (its `text.wire_label.style`), else the
     /// project's.
     pub own: Option<ecad_model::look::OwnStyle>,
+    /// How it is drawn: one run (`at` is its baseline centre), or inline (`at` is the centre of the number's box, on
+    /// the wire).
+    pub shape: LabelShape,
+}
+
+impl WireLabel {
+    /// How many entities it is drawn as: one run, or an inline label's box, number, size and colour (the size and
+    /// colour only when it has them).
+    pub fn parts(&self) -> u8 {
+        match &self.shape {
+            LabelShape::Above => 1,
+            LabelShape::Inline(_) => 4,
+        }
+    }
+}
+
+/// How a conductor label is drawn ([`ecad_model::connectivity::wiring::LabelForm`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LabelShape {
+    /// `text` in one run above (or beside) the wire.
+    Above,
+    /// The number in a box across the wire, the size and colour beside the box.
+    Inline(Inline),
+}
+
+/// An inline label's parts and sizes, millimetres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Inline {
+    /// The number (with its potential when shown), in the box.
+    pub number: String,
+    /// The cross-section, below the box towards its start.
+    pub size: Option<String>,
+    /// The colour, below the box towards its end.
+    pub colour: Option<String>,
+    /// The box along the wire.
+    pub length: f64,
+    /// The box across the wire.
+    pub across: f64,
+    /// The size and colour's text height.
+    pub side_height: f64,
+}
+
+/// An inline box's length along the wire at least, millimetres: the reference pack's box.
+pub const INLINE_LENGTH: f64 = 10.0;
+/// Room between an inline number and its box's long sides, millimetres (the pack's box is about 2.2 mm across a
+/// 1.5 mm number).
+pub const INLINE_PAD: f64 = 0.35;
+/// The size and colour's text height as a share of the number's: the pack prints them at 1.72 mm beside a 2.08 mm
+/// number.
+pub const INLINE_SIDE_SCALE: f64 = 0.83;
+/// The gap between an inline box and the size and colour beside it, millimetres.
+pub const INLINE_SIDE_GAP: f64 = 0.4;
+
+impl Inline {
+    /// The box round the box and its side texts, as placement keeps clear: centre `at` on the wire, angle `theta`.
+    fn footprint(&self, at: Pt, theta: f64) -> Bbox {
+        let n = Pt::new(-theta.sin(), theta.cos());
+        // The side texts lie below the box (right of an upward-reading wire), as the reference pack has them.
+        let below = self.across / 2.0 + INLINE_SIDE_GAP + self.side_height;
+        let base = Pt::new(at.x - n.x * below, at.y - n.y * below);
+        text_box(base, theta, self.length, self.across + INLINE_SIDE_GAP + self.side_height)
+    }
 }
 
 /// The area two boxes share.
@@ -96,8 +158,20 @@ fn text_box(at: Pt, theta: f64, w: f64, h: f64) -> Bbox {
 
 /// The box round label `l`'s text, as placement sees it (tests check that labels never touch).
 pub fn label_box(l: &WireLabel) -> (Pt, Pt) {
+    if let LabelShape::Inline(i) = &l.shape {
+        return i.footprint(l.at, l.rotation);
+    }
     let w = if l.width.is_finite() && l.width > 0.0 { l.width } else { l.text.chars().count() as f64 * l.height * 0.8 };
     text_box(l.at, l.rotation, w, l.height)
+}
+
+/// The places tried for an inline label on segment `a`-`b`: on the wire at its middle, then moved along it.
+fn inline_candidates(a: Pt, b: Pt) -> Vec<Pt> {
+    let theta = reading_angle(a, b);
+    let d = Pt::new(theta.cos(), theta.sin());
+    let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let len = a.dist(b);
+    [0.0, 0.25 * len, -0.25 * len, 0.4 * len, -0.4 * len].into_iter().map(|s| Pt::new(mid.x + d.x * s, mid.y + d.y * s)).collect()
 }
 
 fn boxes_meet(a: &Bbox, b: &Bbox, clearance: f64) -> bool {
@@ -180,6 +254,7 @@ pub fn labels_measured(
     // Each wire's category gives its label's cross-section and
     // colour and its label rule.
     let mut rules: Vec<String> = Vec::new();
+    let mut forms: Vec<ecad_model::connectivity::wiring::LabelForm> = Vec::new();
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
         let draw = draws.draw(doc, *c);
@@ -198,6 +273,7 @@ pub fn labels_measured(
         routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: conn.net_of_conductor(*c), text: label.text.clone(), longest: a.dist(b) });
         texts.push((i, label));
         rules.push(draw.label_rule);
+        forms.push(draw.label_form);
     }
     // One pass per rule over the candidates that follow it (the project's rule for most).
     let mut chosen_ix: Vec<usize> = Vec::new();
@@ -213,7 +289,8 @@ pub fn labels_measured(
         chosen_ix.extend(labelled(&subset, r).into_iter().filter_map(|j| keep.get(j).copied()));
     }
     chosen_ix.sort_unstable();
-    let chosen: Vec<(usize, ecad_model::connectivity::wiring::Label)> = chosen_ix.into_iter().filter_map(|k| texts.get(k).cloned()).collect();
+    let chosen: Vec<(usize, ecad_model::connectivity::wiring::Label, ecad_model::connectivity::wiring::LabelForm)> =
+        chosen_ix.into_iter().filter_map(|k| Some((texts.get(k)?.0, texts.get(k)?.1.clone(), *forms.get(k)?))).collect();
     // The page's line segments and the labels placed so far, by cell: a place tried for a label
     // is checked against what lies near it only.
     let mut segments: Grid<(usize, Pt, Pt)> = Grid::default();
@@ -249,7 +326,7 @@ pub fn labels_measured(
         .collect();
     let mut placed: Grid<Bbox> = Grid::default();
     let mut out = Vec::new();
-    for (i, label) in chosen {
+    for (i, label, form) in chosen {
         let Some((rid, c, v)) = routes.get(i) else { continue };
         // A conductor's own wire label style (height, weight, colour, font).
         let own = doc.wires().get(c).and_then(|x| {
@@ -267,7 +344,29 @@ pub fn labels_measured(
             None => m.family_width(doc, None, style, &label.text),
         };
         let w = if w.is_finite() && w > 0.0 { w } else { label.text.chars().count() as f64 * h * 0.8 };
-        let tried: Vec<(Pt, Bbox)> = candidates(a, b, w, h).into_iter().filter(|p| p.is_finite()).map(|p| (p, text_box(p, theta, w, h))).collect();
+        // Inline: the number's box straddles the wire, as long as the reference box or the number needs.
+        let shape = match form {
+            ecad_model::connectivity::wiring::LabelForm::Above => LabelShape::Above,
+            ecad_model::connectivity::wiring::LabelForm::Inline => {
+                let wn = match &own {
+                    Some(o) => m.family_width(doc, o.family.as_deref(), o.style, &label.number),
+                    None => m.family_width(doc, None, style, &label.number),
+                };
+                let wn = if wn.is_finite() && wn > 0.0 { wn } else { label.number.chars().count() as f64 * h * 0.8 };
+                LabelShape::Inline(Inline {
+                    number: label.number.clone(),
+                    size: label.size.clone(),
+                    colour: label.colour.clone(),
+                    length: INLINE_LENGTH.max(wn + 2.0 * h),
+                    across: h + 2.0 * INLINE_PAD,
+                    side_height: h * INLINE_SIDE_SCALE,
+                })
+            }
+        };
+        let tried: Vec<(Pt, Bbox)> = match &shape {
+            LabelShape::Above => candidates(a, b, w, h).into_iter().filter(|p| p.is_finite()).map(|p| (p, text_box(p, theta, w, h))).collect(),
+            LabelShape::Inline(i) => inline_candidates(a, b).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect(),
+        };
         // Both tests need the boxes to meet within the clearance, so looking only at what is filed
         // near the box grown by it finds every label and line that could touch.
         let clear_of_labels = |bx: &Bbox| {
@@ -303,8 +402,12 @@ pub fn labels_measured(
             text: label.text,
             error: label.error,
             provisional: label.provisional,
-            width: w,
+            width: match &shape {
+                LabelShape::Above => w,
+                LabelShape::Inline(i) => i.length,
+            },
             own,
+            shape,
         });
     }
     out

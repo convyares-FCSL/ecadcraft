@@ -213,6 +213,19 @@ crate::word_enum! {
         Each,
     }
 }
+crate::word_enum! {
+    /// How a conductor label is drawn: all of it in one run above the wire, or inline, its number in a box across the
+    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire type may override.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum LabelForm {
+        /// One run above (or beside) the wire: `L1-04 2.5 BN`.
+        #[default]
+        Above,
+        /// The number in a box across the wire, size and colour beside it.
+        Inline,
+    }
+}
+
 /// The shortest labelled wire lengths a project may set, millimetres.
 pub const LABEL_MIN_LENGTHS: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 
@@ -949,8 +962,14 @@ pub enum ValueTextError {
 /// A conductor's label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
-    /// `<number> <cross-section> <colour>`, missing parts left out; `?` for no number yet.
+    /// `<number> <cross-section> <colour>`, missing parts left out; `?` for no number yet: the parts below in one run.
     pub text: String,
+    /// The number, with the potential when it shows (`11 24V`, `24V-01`); `?` for no number yet.
+    pub number: String,
+    /// The cross-section, when it shows.
+    pub size: Option<String>,
+    /// The colour as the project writes it, when it shows.
+    pub colour: Option<String>,
     /// The net is in a number error (two nets share it, or two fixed numbers): drawn in
     /// `ecad.orphan`.
     pub error: bool,
@@ -994,9 +1013,13 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
     {
         words.push(p);
     }
+    let number_part = words.join(" ");
+    let (mut size, mut colour_part) = (None, None);
     if doc.cables_of(c).is_empty() {
-        words.extend(cross_section.filter(|v| !v.trim().is_empty()));
-        words.extend(colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c)));
+        size = cross_section.filter(|v| !v.trim().is_empty());
+        colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c));
+        words.extend(size.clone());
+        words.extend(colour_part.clone());
     }
     let error = match (net, number.as_deref()) {
         (Some((id, n)), Some(num)) => match doc.settings.wiring.number_by {
@@ -1005,7 +1028,7 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         },
         _ => false,
     };
-    Some(Label { text: words.join(" "), error, provisional })
+    Some(Label { text: words.join(" "), number: number_part, size, colour: colour_part, error, provisional })
 }
 
 /// Whether net `id` (showing `number`) is in a number error: two different fixed numbers, or

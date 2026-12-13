@@ -103,6 +103,34 @@ pub static SUB_SEPARATOR: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+ecad_model::word_enum! {
+    /// How a symbol's tag prints on the drawing: with the function and location prefixed where the symbol's box or
+    /// page says otherwise (`=PUMP+CP1-K01`), or bare (`-K01`), the boxes and the title block showing where it is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum TagDesignation {
+        #[default]
+        Prefixed,
+        Bare,
+    }
+}
+
+/// How a symbol's tag prints on the drawing ([`TagDesignation`]).
+pub static TAG_DESIGNATION: Entry = Entry {
+    key: "tags.designation",
+    label: "Tag on the drawing",
+    group: "Tags",
+
+    kind: Kind::Choice(<TagDesignation as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`TAG_DESIGNATION`].
+pub fn tag_designation(doc: &ecad_model::Document) -> TagDesignation {
+    ecad_model::registry::resolve(doc, &TAG_DESIGNATION, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// The key of [`SUB_SEPARATOR`].
 pub const SUB_SEPARATOR_KEY: &str = "tags.sub.separator";
 /// The stored word for a space separator.
@@ -128,6 +156,19 @@ pub static REVISION_COLUMNS: Entry = Entry {
     group: "Revisions",
 
     kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::columns_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The revisions page's own columns, written as [`REVISION_COLUMNS`]; `same` (the built-in) uses the
+/// title block's.
+pub static REVISION_PAGE_COLUMNS: Entry = Entry {
+    key: crate::releases::revisions::PAGE_COLUMNS_KEY,
+    label: "Revisions page columns",
+    group: "Revisions",
+
+    kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::page_columns_ok },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -232,7 +273,9 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
     &SUB_SEPARATOR,
+    &TAG_DESIGNATION,
     &REVISION_COLUMNS,
+    &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
     &CONTINUATION_NUMBERS,

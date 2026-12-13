@@ -137,6 +137,13 @@ Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`. `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
+**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
+in a small box across the wire, the wire hidden inside the box, and the cross-section and colour in smaller text
+just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
+The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
+wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
+which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
+
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
 the Checks row **Colour code not defined**. Prints are black by default, with the colour in the

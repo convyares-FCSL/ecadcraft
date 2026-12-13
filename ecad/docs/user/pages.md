@@ -99,6 +99,12 @@ properties; nothing is drawn by hand.
   rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
   vector drawings from a DXF, fitted to their box.
 
+A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
+([Releases](releases.md): drawn, checked and approved, and custom fields for their dates), the **Status** field in
+red (a text's colour in Properties), **Page number**, **Next page** and **Total pages** for this/next/total, the
+company and project fields, and a **Logo**. Its **Frame** sheet sets the grid too (`A3 letters numbers` for
+lettered columns: see [References](references.md#how-a-reference-reads)).
+
 Checks: **A value is cut in the title block**, **Title block fields this build cannot fill**, **Page
 sheet differs from its frame's; the frame wins** (with **Clear the page's sheet**).
 

@@ -616,13 +616,26 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
+    // An inline label's parts, by the route item they sit on: drawn just above their own wire, which the box hides.
+    let mut above_route: Vec<(ecad_model::ItemId, Vec<Handle>)> = Vec::new();
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }
-        let h = prev.label(l.rep).unwrap_or_else(|| d.new_handle());
-        ents.push(crate::wires::draw::label_entity(&draw, &l, h));
-        map.insert_label(l.rep, l.conductor, h);
+        let mut parts = Vec::new();
+        for part in 0..l.parts() {
+            let h = prev.label(l.rep, part).unwrap_or_else(|| d.new_handle());
+            if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
+                ents.push(e);
+                map.insert_label(l.rep, part, l.conductor, h);
+                parts.push(h);
+            }
+        }
+        if matches!(l.shape, ecad_electrical::wires::labels::LabelShape::Inline(_))
+            && let Some(item) = doc.representations().get(&l.rep).and_then(|r| r.items.first())
+        {
+            above_route.push((*item, parts));
+        }
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
@@ -638,6 +651,16 @@ pub(crate) fn project_page_kept(
     }
     for e in ents {
         store.push(e);
+    }
+    // An inline label just above its own wire (the order of what is drawn, not of what was made): its box hides the
+    // wire under it, and the model's last entity stays the last one made.
+    for (item, parts) in above_route {
+        let Some(mut under) = map.item(item) else { continue };
+        for h in parts {
+            if store.move_next_to(h, under, true) {
+                under = h;
+            }
+        }
     }
     d.model = store;
     d.groups.retain(|g| !g.name.starts_with(ECAD_PREFIX));

@@ -139,8 +139,8 @@ fn record_and_definition_hashes_are_pinned() {
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
-        // a point); a sub-part named by its parent.
-        ("head", "16dbe49427e74a72a1a1ce98a6f7128118bfa6ca6f92904e843a4276e1c3e54a"),
+        // a point); a sub-part named by its parent; a wire type drawing its labels inline.
+        ("head", "2df09f00bec42be12e784a5898c31220a91f9b537928510806459cd9cb9ad1f8"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -162,7 +162,7 @@ fn record_and_definition_hashes_are_pinned() {
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
-// Version 12: a device's sub-part relation (`part_of`).
+// Version 12: a device's sub-part relation (`part_of`) and a wire type's label form (`label_form`).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -211,8 +211,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "16dbe49427e74a72a1a1ce98a6f7128118bfa6ca6f92904e843a4276e1c3e54a",
-        snapshot: Some("48319ad4d284c7ca433b3763d99a954dccfc3c02101e1550e01e9cb15eeab00c"),
+        records: "2df09f00bec42be12e784a5898c31220a91f9b537928510806459cd9cb9ad1f8",
+        snapshot: Some("b10b61e3a3b006d5975184f245adc2f134c74430598dc95bff98d3fb1dd664c7"),
     },
 ];
 

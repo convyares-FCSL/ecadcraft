@@ -26,6 +26,18 @@ column style). Changing the sheet's grid changes reference texts on every page; 
 The same setting from the command window: `projectprops {"reference_style": "page-column-row"}`
 (`page-zone`, `page-column-row` or `page-column`).
 
+**Lettered columns and numbered rows.** A sheet's grid can letter its columns and number its rows instead: the
+sheet `A3 letters numbers` (columns `A`–`H` across, rows `1`–`6` down). With the dashed style a reference then reads
+`110-B-5` (page 110, column B, row 5) on every symbol, contact table, continuation, cable reference, report page and
+command answer:
+
+```
+projectprops {"sheet": "A3 letters numbers", "reference_style": "page-column-row"}
+```
+
+A frame drawn for a sheet of its own (its **Frame** setting in the title block editor) gives that sheet's grid
+instead of the project's, so give it the same labels (`A3 letters numbers`).
+
 ## Contacts and coils
 
 A contact shows where its device's head is (its coil, actuator or breaker): the place sits under the

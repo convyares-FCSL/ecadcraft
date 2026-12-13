@@ -138,6 +138,9 @@ pub struct ProjectProps {
     rev_columns_orig: String,
     /// The revision columns as written.
     pub rev_columns: String,
+    page_columns_orig: String,
+    /// The revisions page's own columns as written (`same`: the title block's).
+    pub page_columns: String,
     /// The Text section (Project settings only), filled from `textstyle {}`.
     pub text: Option<crate::settings::text_styles::TextSection>,
     /// The wire label rows (Project settings only), filled from `wiresettings {}`.
@@ -187,6 +190,7 @@ impl ProjectProps {
         // The stored column list, else the columns as the project draws them.
         let rev_columns =
             v.revision_columns_stored.clone().unwrap_or_else(|| v.revision_columns.iter().map(|c| c.field.as_str()).collect::<Vec<_>>().join(", "));
+        let page_columns = v.revision_page_columns_stored.clone().unwrap_or_else(|| ecad_electrical::releases::revisions::SAME.to_string());
         let mirror = v.contact_mirror;
         let padding = v.tag_padding.to_string();
         let tag_case = v.tag_case;
@@ -216,6 +220,8 @@ impl ProjectProps {
             pending,
             rev_columns_orig: rev_columns.clone(),
             rev_columns,
+            page_columns_orig: page_columns.clone(),
+            page_columns,
             provisional_orig: v.provisional,
             provisional: v.provisional,
             orig: fields.clone(),
@@ -329,6 +335,13 @@ impl ProjectProps {
                 ecad_electrical::releases::revisions::parse_columns(t)?;
             }
             p.revision_columns = Some((!t.is_empty()).then(|| t.to_string()));
+        }
+        if self.page_columns.trim() != self.page_columns_orig.trim() {
+            let t = self.page_columns.trim();
+            if !t.is_empty() && t != ecad_electrical::releases::revisions::SAME {
+                ecad_electrical::releases::revisions::parse_columns(t)?;
+            }
+            p.revision_page_columns = Some(Some(t.to_string()));
         }
         if self.label_height.trim() != self.label_height_orig {
             p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(AppError::from)?));
@@ -666,9 +679,23 @@ impl ProjectProps {
                         .show(ui)
                         .on_hover_text(tr!("settings.sheets.field_header_width_e_g_rev"));
                 });
+                g.row(tr!("settings.sheets.page_columns"), |ui| {
+                    TextEntry::new(&mut self.page_columns, tr!("settings.sheets.page_columns"))
+                        .author_id("ecad.project.props.revision_page_columns")
+                        .width(FIELD_W)
+                        .show(ui)
+                        .on_hover_text(tr!("settings.sheets.page_columns_hint"));
+                });
             });
             let t = self.rev_columns.trim();
             if !t.is_empty()
+                && let Err(e) = ecad_electrical::releases::revisions::parse_columns(t)
+            {
+                prim::note(ui, &e.to_string(), Tone::Error);
+            }
+            let t = self.page_columns.trim();
+            if !t.is_empty()
+                && t != ecad_electrical::releases::revisions::SAME
                 && let Err(e) = ecad_electrical::releases::revisions::parse_columns(t)
             {
                 prim::note(ui, &e.to_string(), Tone::Error);
