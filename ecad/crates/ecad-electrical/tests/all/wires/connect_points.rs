@@ -106,7 +106,7 @@ fn a_dry_run_records_nothing_and_the_commit_records_the_same_ops() {
 }
 
 #[test]
-fn the_route_is_straight_when_the_points_line_up_and_has_one_bend_otherwise() {
+fn the_route_leaves_each_point_straight_out_and_has_as_few_bends_as_it_can() {
     let mut f = fixture(&[(0.0, 0.0), (60.0, 0.0), (90.0, 40.0)]);
     let doc = f.ledger.document().clone();
     let route_points = |f: &mut Fx, from, to| {
@@ -118,10 +118,12 @@ fn the_route_is_straight_when_the_points_line_up_and_has_one_bend_otherwise() {
             })
             .expect("a new route")
     };
-    // The coils' first points sit at the same height when the coils do.
+    // The coils' first points sit at the same height when the coils do, each on top of its coil: the run leaves each
+    // straight up, goes across and comes down into the other (two bends), never sideways out of a point.
     let (k1, k2, k3) = (f.coils[0].1[0], f.coils[1].1[0], f.coils[2].1[0]);
-    assert_eq!(route_points(&mut f, k1, k2), 2, "straight");
-    assert_eq!(route_points(&mut f, k1, k3), 3, "one bend");
+    assert_eq!(route_points(&mut f, k1, k2), 4, "up, across, down");
+    // A first point higher up and to the right: up out of k1, across, and down into k3.
+    assert_eq!(route_points(&mut f, k1, k3), 4, "up, across, down into the higher one");
 }
 
 #[test]

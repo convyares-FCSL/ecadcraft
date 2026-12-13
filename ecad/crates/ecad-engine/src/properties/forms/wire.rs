@@ -133,17 +133,25 @@ impl Wire {
         self.chained = false;
     }
 
-    /// The corners of the run from `last` to `to` (on connection point `target`, if any), the mouse at `mouse`: off the
-    /// bodies of the symbols its ends are on ([`ecad_electrical::wires::placing::corners`]).
-    fn corners(&self, s: &Session, last: Pt, to: Pt, mouse: Pt, target: Option<ecad_model::ConnectionPointId>) -> Vec<Pt> {
+    /// The corners of the run from `last` to `to` (on connection point `target`, if any), the mouse at `mouse`: clear of
+    /// the page's symbols and wires ([`ecad_electrical::wires::router::corners`]).
+    /// With Join on, an end whose pin already has its wire leaving straight out moves onto that wire (a junction).
+    fn corners(
+        &self, s: &Session, last: Pt, to: Pt, mouse: Pt, target: Option<ecad_model::ConnectionPointId>,
+    ) -> ecad_electrical::wires::router::Run {
         let start = self.first_point.filter(|_| self.points.len() == 1);
         let bodies = read(s, |p, page| {
             let doc = p.ledger.document();
             let body = |t: Option<ecad_model::ConnectionPointId>| t.and_then(|t| ecad_electrical::wires::placing::body_of(doc, page, t));
-            Ok((body(start), body(target)))
+            Ok((body(start), body(target), ecad_electrical::wires::router::Obstacles::of_page(doc, page)))
         });
-        let (start, end) = bodies.unwrap_or((None, None));
-        ecad_electrical::wires::placing::corners(last, to, mouse, start, end)
+        let (start, end, o) = bodies.unwrap_or((None, None, ecad_electrical::wires::router::Obstacles::default()));
+        // A leg drawn straight is kept as drawn unless it lies along a wire already there.
+        let lined_up = (last.x - to.x).abs() < 1e-9 || (last.y - to.y).abs() < 1e-9;
+        if lined_up && ecad_electrical::wires::router::straight_clear(last, to, &o) {
+            return ecad_electrical::wires::router::Run { start: last, corners: Vec::new(), end: to };
+        }
+        ecad_electrical::wires::router::run(last, to, mouse, start, end, &o, self.join)
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -245,16 +253,27 @@ impl Wire {
                     return Ok(Step::Continue);
                 }
                 // The run from the last point is orthogonal, off the symbols' bodies: its corners.
+                let mut q = q;
                 if let Some(last) = self.points.last().copied() {
-                    let corners = self.corners(s, last, q, pt(p), target);
-                    if self.points.len() + corners.len() >= MAX_WIRE_POINTS {
+                    let run = self.corners(s, last, q, pt(p), target);
+                    if self.points.len() + run.corners.len() >= MAX_WIRE_POINTS {
                         s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
                         return Ok(Step::Continue);
                     }
-                    for c in corners {
+                    // A first point on a pin whose wire already leaves it straight out: the wire starts on that wire.
+                    if self.points.len() == 1
+                        && !run.start.near(last, 1e-12)
+                        && let Some(first) = self.points.first_mut()
+                    {
+                        *first = run.start;
+                        self.first_on_connection_point = false;
+                    }
+                    for c in run.corners {
                         self.points.push(c);
                         self.corner.push(true);
                     }
+                    // An end on such a pin ends on its wire.
+                    q = run.end;
                 }
                 self.points.push(q);
                 self.corner.push(false);
@@ -374,8 +393,8 @@ impl Interactive for Wire {
         {
             let captured = capture_at(s, cursor);
             let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
-            let corners = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
-            let path: Vec<Pt> = std::iter::once(*last).chain(corners).chain(std::iter::once(to)).collect();
+            let run = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
+            let path: Vec<Pt> = std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect();
             out.extend(path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))));
         }
         out

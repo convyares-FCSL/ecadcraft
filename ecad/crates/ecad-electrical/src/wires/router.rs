@@ -1,0 +1,317 @@
+//! The run of a new wire between two points on a page, clear of what is already drawn there: every symbol's body, and
+//! every wire already on the page. A new run never lies along an existing one (no stacked runs), never passes through
+//! another run's corner or end, and never goes through a symbol; it may cross a run at right angles. A wire leaves a
+//! pin straight out of its symbol; when a wire already leaves the pin that way, the new one joins it a step out (a
+//! junction) and goes on from there ([`run`]). Of the runs that are clear it takes the one with the fewest corners,
+//! then the shortest, then the way the mouse points.
+//!
+//! The runs tried are orthogonal with at most three corners (two more than the plain one-corner run), each also
+//! stepped straight out of the body an end is on ([`super::placing::CLEAR_OF_BODY`]); the corners sit on the
+//! coordinates of the ends, of the bodies' sides (one step out), of the existing runs (one step beside them) and of
+//! a 2.5 mm grid round the ends, the nearest to the middle first, so a run goes round what is in its way and not
+//! further. With nothing clear, the plain run the mouse points at
+//! ([`super::placing::elbow`]) is kept: the router never refuses a wire. Cost: O(runs tried × obstacles near the
+//! ends), with the obstacles read once per page ([`Obstacles::of_page`]).
+//!
+//! Excludes: cables, buses and runs across pages; what the run lands on (that is [`super::joining`]'s).
+
+use ecad_model::{Document, PageId, Pt};
+
+use super::placing::{CLEAR_OF_BODY, elbow};
+
+/// A corner costs this much more than a millimetre of run: one corner fewer is worth a run this much longer.
+const CORNER_MM: f64 = 20.0;
+/// The most coordinates tried for a middle corner on each axis (the nearest to the ends first).
+const MAX_COORDS: usize = 96;
+/// The grid a middle corner may also sit on, in millimetres (half the usual 5 mm wire pitch), between and round the ends.
+const GRID_MM: f64 = 2.5;
+/// Within this distance two coordinates, or a point and a run, are one.
+const EPS: f64 = 1e-6;
+/// A body is grown by this much when a run is tested against it: a run onto a point on its edge is inside it for this
+/// much only.
+const BODY_MARGIN: f64 = 0.5;
+
+/// What a new run must keep clear of on one page.
+#[derive(Debug, Clone, Default)]
+pub struct Obstacles {
+    /// Each symbol's body (its placed box).
+    pub bodies: Vec<(Pt, Pt)>,
+    /// Each existing run's straight pieces.
+    pub runs: Vec<(Pt, Pt)>,
+    /// Each existing run's ends and corners.
+    pub vertices: Vec<Pt>,
+}
+
+impl Obstacles {
+    /// The symbols and wires drawn on `page`. O(symbols and routes on the page).
+    pub fn of_page(doc: &Document, page: PageId) -> Obstacles {
+        let mut o = Obstacles::default();
+        for (_, r) in doc.representations_on(page) {
+            if let Some((def, placement)) = crate::devices::tags::rep_definition(doc, r)
+                && let Some(b) = crate::devices::texts::placed_box(def, &placement)
+            {
+                o.bodies.push(b);
+            }
+        }
+        for id in doc.routes_on(page) {
+            let Some(r) = doc.routes().get(&id) else { continue };
+            o.vertices.extend(r.points.iter().copied());
+            o.runs.extend(r.points.windows(2).filter_map(|w| if let [a, b] = w { Some((*a, *b)) } else { None }));
+        }
+        o
+    }
+}
+
+/// A planned run: where it starts and ends (a pin, or a junction on the wire already leaving it) and its corners.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    pub start: Pt,
+    pub corners: Vec<Pt>,
+    pub end: Pt,
+}
+
+/// The run of a new wire from `last` to `to`, the mouse at `mouse`, clear of `o` (`start`: the body `last` is on,
+/// `end`: the body `to` is on, both also in `o`). See the module for the rules. A wire leaves a pin straight out of
+/// its body; when an existing wire already leaves the pin that way and `junctions` is on, the run starts (or ends) on
+/// that wire [`CLEAR_OF_BODY`] out from the pin instead (a junction) and goes on from there.
+pub fn run(last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles, junctions: bool) -> Run {
+    let joined = |p: Pt, body: Option<(Pt, Pt)>| -> Option<Pt> { if junctions { body.and_then(|b| junction(p, b, o)) } else { None } };
+    let (s, e) = (joined(last, start), joined(to, end));
+    let (a, b) = (s.unwrap_or(last), e.unwrap_or(to));
+    // A run from a junction has no body of its own to leave.
+    let (sb, eb) = (if s.is_some() { None } else { start }, if e.is_some() { None } else { end });
+    Run { start: a, corners: corners(a, b, mouse, sb, eb, o), end: b }
+}
+
+/// Where a new wire joins the wire already leaving pin `p` straight out of body `b`: on that wire, [`CLEAR_OF_BODY`] out
+/// (or at its first corner when it turns sooner). `None` when no wire leaves the pin that way.
+fn junction(p: Pt, b: (Pt, Pt), o: &Obstacles) -> Option<Pt> {
+    let out = step_out(p, b);
+    let (dx, dy) = ((out.x - p.x) / CLEAR_OF_BODY, (out.y - p.y) / CLEAR_OF_BODY);
+    o.runs.iter().find_map(|(a, c)| {
+        let (from, other) = if a.near(p, EPS) {
+            (*a, *c)
+        } else if c.near(p, EPS) {
+            (*c, *a)
+        } else {
+            return None;
+        };
+        let (ux, uy) = (other.x - from.x, other.y - from.y);
+        let len = ux.hypot(uy);
+        // The piece leaves the pin straight out: along the way out, not back into the body.
+        let straight_out = len > EPS && (ux / len - dx).abs() < 1e-6 && (uy / len - dy).abs() < 1e-6;
+        straight_out.then(|| {
+            let d = len.min(CLEAR_OF_BODY);
+            Pt::new(p.x + dx * d, p.y + dy * d)
+        })
+    })
+}
+
+/// The corners of a new run from `last` to `to`, the mouse at `mouse`, clear of `o` (`start`: the body `last` is on,
+/// `end`: the body `to` is on, both also in `o`). Each end leaves its body straight out. A straight run between points
+/// on one line that is clear is kept as it is.
+pub fn corners(last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles) -> Vec<Pt> {
+    let plain: Vec<Pt> = elbow(last, to, mouse).into_iter().collect();
+    // Only what lies near the two ends can be in the way.
+    let reach = (last.x - to.x).abs().max((last.y - to.y).abs()) + 4.0 * CLEAR_OF_BODY;
+    let near = |p: Pt| {
+        p.x >= last.x.min(to.x) - reach && p.x <= last.x.max(to.x) + reach && p.y >= last.y.min(to.y) - reach && p.y <= last.y.max(to.y) + reach
+    };
+    let bodies: Vec<(Pt, Pt)> =
+        o.bodies.iter().copied().filter(|(a, b)| near(*a) || near(*b) || near(Pt::new(a.x, b.y)) || near(Pt::new(b.x, a.y))).collect();
+    let runs: Vec<(Pt, Pt)> = o.runs.iter().copied().filter(|(a, b)| near(*a) || near(*b)).collect();
+    let vertices: Vec<Pt> = o.vertices.iter().copied().filter(|v| near(*v)).collect();
+    // A path's pieces, from `last` through `c` to `to`, are clear.
+    let clear = |c: &[Pt]| -> bool {
+        let path: Vec<Pt> = std::iter::once(last).chain(c.iter().copied()).chain(std::iter::once(to)).collect();
+        path.windows(2).all(|w| {
+            let (a, b) = (w[0], w[1]);
+            bodies.iter().all(|body| !through(a, b, *body, BODY_MARGIN))
+                && runs.iter().all(|r| !along(a, b, *r))
+                && vertices.iter().all(|v| !inside(a, b, *v))
+        })
+    };
+    // The coordinates a middle corner may sit on: the ends', the bodies' sides one step out, the runs' one step beside.
+    let mut xs = vec![last.x, to.x];
+    let mut ys = vec![last.y, to.y];
+    // The grid between the ends and a few steps round them.
+    let grid = |a: f64, b: f64| -> Vec<f64> {
+        let (lo, hi) = (a.min(b) - 4.0 * CLEAR_OF_BODY, a.max(b) + 4.0 * CLEAR_OF_BODY);
+        let first = (lo / GRID_MM).ceil();
+        (0..400).map(|k| (first + f64::from(k)) * GRID_MM).take_while(|v| *v <= hi).collect()
+    };
+    xs.extend(grid(last.x, to.x));
+    ys.extend(grid(last.y, to.y));
+    for (a, b) in &bodies {
+        xs.extend([a.x - CLEAR_OF_BODY, b.x + CLEAR_OF_BODY]);
+        ys.extend([a.y - CLEAR_OF_BODY, b.y + CLEAR_OF_BODY]);
+    }
+    for (a, b) in &runs {
+        if (a.x - b.x).abs() < EPS {
+            xs.extend([a.x - CLEAR_OF_BODY, a.x + CLEAR_OF_BODY]);
+        }
+        if (a.y - b.y).abs() < EPS {
+            ys.extend([a.y - CLEAR_OF_BODY, a.y + CLEAR_OF_BODY]);
+        }
+    }
+    let nearest = |v: &mut Vec<f64>, a: f64, b: f64| {
+        v.sort_by(|p, q| p.total_cmp(q));
+        v.dedup_by(|p, q| (*p - *q).abs() < EPS);
+        let mid = (a + b) / 2.0;
+        v.sort_by(|p, q| (p - mid).abs().total_cmp(&(q - mid).abs()));
+        v.truncate(MAX_COORDS);
+    };
+    nearest(&mut xs, last.x, to.x);
+    nearest(&mut ys, last.y, to.y);
+    // Runs between `a` and `b`: straight, both one-corner runs, and two-corner runs over each coordinate.
+    let between = |a: Pt, b: Pt| -> Vec<Vec<Pt>> {
+        let mut out: Vec<Vec<Pt>> = Vec::new();
+        if (a.x - b.x).abs() < EPS || (a.y - b.y).abs() < EPS {
+            out.push(Vec::new());
+        }
+        out.push(vec![Pt::new(b.x, a.y)]);
+        out.push(vec![Pt::new(a.x, b.y)]);
+        for x in &xs {
+            out.push(vec![Pt::new(*x, a.y), Pt::new(*x, b.y)]);
+        }
+        for y in &ys {
+            out.push(vec![Pt::new(a.x, *y), Pt::new(b.x, *y)]);
+        }
+        out
+    };
+    let out_start = start.map(|b| step_out(last, b));
+    let out_end = end.map(|b| step_out(to, b));
+    let mut tries: Vec<Vec<Pt>> = between(last, to);
+    if let Some(e) = out_end {
+        tries.extend(between(last, e).into_iter().map(|mut c| {
+            c.push(e);
+            c
+        }));
+    }
+    if let Some(s) = out_start {
+        tries.extend(between(s, to).into_iter().map(|c| std::iter::once(s).chain(c).collect()));
+        if let Some(e) = out_end {
+            tries.extend(between(s, e).into_iter().map(|c| std::iter::once(s).chain(c).chain(std::iter::once(e)).collect()));
+        }
+    }
+    // The mouse's way first among equals: across first when it is further across.
+    let across_first = (mouse.x - last.x).abs() >= (mouse.y - last.y).abs();
+    let cost = |c: &[Pt]| -> f64 {
+        let path: Vec<Pt> = std::iter::once(last).chain(c.iter().copied()).chain(std::iter::once(to)).collect();
+        let length: f64 = path.windows(2).map(|w| (w[1].x - w[0].x).abs() + (w[1].y - w[0].y).abs()).sum();
+        let first_across = path.get(1).is_some_and(|p| (p.y - last.y).abs() < EPS);
+        length + CORNER_MM * c.len() as f64 + if first_across == across_first { 0.0 } else { 0.5 }
+    };
+    let mut best: Option<(f64, Vec<Pt>)> = None;
+    for mut c in tries {
+        c.dedup_by(|a, b| a.near(*b, EPS));
+        c.retain(|p| !p.near(last, EPS) && !p.near(to, EPS));
+        if !orthogonal(last, &c, to) || doubles_back(last, &c, to) || !clear(&c) {
+            continue;
+        }
+        let k = cost(&c);
+        if best.as_ref().is_none_or(|(b, _)| k < *b - EPS) {
+            best = Some((k, c));
+        }
+    }
+    best.map_or(plain, |(_, c)| c)
+}
+
+/// Whether straight piece `a`-`b` lies along none of `o`'s runs and passes through none of their corners or ends: a
+/// straight leg a person drew is kept when this holds.
+pub fn straight_clear(a: Pt, b: Pt, o: &Obstacles) -> bool {
+    o.runs.iter().all(|r| !along(a, b, *r)) && o.vertices.iter().all(|v| !inside(a, b, *v))
+}
+
+/// Whether the path from `a` through `c` to `b` turns back on itself (a piece running back over the one before).
+fn doubles_back(a: Pt, c: &[Pt], b: Pt) -> bool {
+    let path: Vec<Pt> = std::iter::once(a).chain(c.iter().copied()).chain(std::iter::once(b)).collect();
+    path.windows(3).any(|w| {
+        let (u, v) = ((w[1].x - w[0].x, w[1].y - w[0].y), (w[2].x - w[1].x, w[2].y - w[1].y));
+        // Collinear and opposite.
+        (u.0 * v.1 - u.1 * v.0).abs() < EPS && u.0 * v.0 + u.1 * v.1 < 0.0
+    })
+}
+
+/// Whether the path from `a` through `c` to `b` has only straight pieces across or up.
+fn orthogonal(a: Pt, c: &[Pt], b: Pt) -> bool {
+    let path: Vec<Pt> = std::iter::once(a).chain(c.iter().copied()).chain(std::iter::once(b)).collect();
+    path.windows(2).all(|w| (w[0].x - w[1].x).abs() < EPS || (w[0].y - w[1].y).abs() < EPS)
+}
+
+/// The point [`CLEAR_OF_BODY`] straight out of the side of body `b` that `p` is on: its nearest side; on a corner (two
+/// sides as near), the body's short side, the way a symbol's lead points (a contact 2 mm wide and 10 mm tall is left
+/// by its top or bottom).
+fn step_out(p: Pt, b: (Pt, Pt)) -> Pt {
+    let (lo, hi) = b;
+    let tall = hi.y - lo.y >= hi.x - lo.x;
+    // (distance, not a short side, dx, dy): the nearest first, then a short side.
+    let sides = [(p.x - lo.x, tall, -1.0, 0.0), (hi.x - p.x, tall, 1.0, 0.0), (p.y - lo.y, !tall, 0.0, -1.0), (hi.y - p.y, !tall, 0.0, 1.0)];
+    let near = |d: f64| (d.abs() * 1000.0).round();
+    let (_, _, dx, dy) = sides.into_iter().min_by(|a, b| near(a.0).total_cmp(&near(b.0)).then(a.1.cmp(&b.1))).unwrap_or((0.0, false, 0.0, 1.0));
+    Pt::new(p.x + dx * CLEAR_OF_BODY, p.y + dy * CLEAR_OF_BODY)
+}
+
+/// Whether piece `a`-`b` runs through box `body` grown by `margin` (shrunk when negative) for longer than the margin:
+/// it may only come straight onto the edge.
+fn through(a: Pt, b: Pt, body: (Pt, Pt), margin: f64) -> bool {
+    let (lo, hi) = (Pt::new(body.0.x - margin, body.0.y - margin), Pt::new(body.1.x + margin, body.1.y + margin));
+    if lo.x >= hi.x || lo.y >= hi.y {
+        return false;
+    }
+    // The part of the piece inside the box (Liang–Barsky).
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
+        if p.abs() < 1e-12 {
+            if q <= 0.0 {
+                return false;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+        }
+    }
+    (t1 - t0) * dx.hypot(dy) > margin.abs() + 1e-6
+}
+
+/// Whether piece `a`-`b` lies along run `r` (both on one line, overlapping for more than a point).
+fn along(a: Pt, b: Pt, r: (Pt, Pt)) -> bool {
+    let (c, d) = r;
+    let overlap = |p0: f64, p1: f64, q0: f64, q1: f64| p0.max(p1).min(q0.max(q1)) - p0.min(p1).max(q0.min(q1)) > EPS;
+    if (a.x - b.x).abs() < EPS && (c.x - d.x).abs() < EPS && (a.x - c.x).abs() < EPS {
+        return overlap(a.y, b.y, c.y, d.y);
+    }
+    if (a.y - b.y).abs() < EPS && (c.y - d.y).abs() < EPS && (a.y - c.y).abs() < EPS {
+        return overlap(a.x, b.x, c.x, d.x);
+    }
+    false
+}
+
+/// Whether point `v` lies on piece `a`-`b` strictly between its ends.
+fn inside(a: Pt, b: Pt, v: Pt) -> bool {
+    if v.near(a, EPS) || v.near(b, EPS) {
+        return false;
+    }
+    let on_line = if (a.x - b.x).abs() < EPS { (v.x - a.x).abs() < EPS } else { (v.y - a.y).abs() < EPS };
+    on_line && v.x >= a.x.min(b.x) - EPS && v.x <= a.x.max(b.x) + EPS && v.y >= a.y.min(b.y) - EPS && v.y <= a.y.max(b.y) + EPS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_never_lies_along_an_existing_one() {
+        // An existing run straight down from (10, 0) to (10, -40); a new one from (0, 0) to (10, -40) going across first
+        // would run down along it.
+        let o = Obstacles { bodies: Vec::new(), runs: vec![(Pt::new(10.0, 0.0), Pt::new(10.0, -40.0))], vertices: vec![Pt::new(10.0, 0.0)] };
+        let c = corners(Pt::new(0.0, 0.0), Pt::new(10.0, -40.0), Pt::new(10.0, -40.0), None, None, &o);
+        let path: Vec<Pt> = std::iter::once(Pt::new(0.0, 0.0)).chain(c).chain(std::iter::once(Pt::new(10.0, -40.0))).collect();
+        assert!(path.windows(2).all(|w| !along(w[0], w[1], o.runs[0])), "{path:?}");
+    }
+}
