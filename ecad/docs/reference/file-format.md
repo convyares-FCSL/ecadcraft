@@ -207,7 +207,7 @@ DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the
 with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
 loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
 opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
-them; compressing large assets (a DXF of many megabytes) is planned for 0.2.7.
+them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
 
 ### Compression
 

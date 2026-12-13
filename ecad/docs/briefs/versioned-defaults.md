@@ -1,6 +1,6 @@
 # Versioned built-in defaults
 
-Status: Draft, not started; in [the format release](release-0.2.7.md) (B6), an entry criterion of the format
+Status: Draft, not started; in [the format release](release-0.2.8.md) (B6), an entry criterion of the format
 freeze at 0.3.0
 
 ## Today

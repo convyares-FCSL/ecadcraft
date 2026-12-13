@@ -282,7 +282,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 
 How the code does it today: the `.ecad` file is written on Save. Until then new transactions are held in memory and
 in the recovery journal beside the file, written in batches off the commit path. A crash loses at most one batch, and
-the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned
+the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned for 0.2.8
 ([`../roadmap.md`](../roadmap.md)).
 
 ## Transactions

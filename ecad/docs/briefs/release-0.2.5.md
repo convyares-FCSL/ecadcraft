@@ -2,7 +2,7 @@
 
 Status: Approved 2026-12-01, in progress
 Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → 0.2.5 features → [0.2.6 UI](release-0.2.6.md) →
-[0.2.7 format release](release-0.2.7.md) → 0.3.0 ([roadmap](../roadmap.md)).
+[0.2.8 format release](release-0.2.8.md) → 0.3.0 ([roadmap](../roadmap.md)).
 
 ## Goal
 

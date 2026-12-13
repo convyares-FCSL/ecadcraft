@@ -15,7 +15,7 @@ release and a draft brief for each piece of deferred work. When the work is done
 docs below and the brief moves to the archive.
 
 - Releases: [0.2.5 features](briefs/release-0.2.5.md),
-  [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.7 the format release](briefs/release-0.2.7.md).
+  [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.8 the format release](briefs/release-0.2.8.md).
 - Briefs and drafts: paged reports (with its design), [upstream sync policy](briefs/upstream-sync-policy.md),
   [compact binary encoding](briefs/eep-0003-binary-encoding.md),
   [versioned built-in defaults](briefs/versioned-defaults.md),
