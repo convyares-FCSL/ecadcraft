@@ -352,9 +352,14 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
         h.run_steps(4);
         out.push(("wire", all_words(&mut h)));
     }
-    // -K01: Properties and Layout.
+    // -K01's coil: Properties and Layout. The coil by its role, not the first of -K01's symbols by id: ids differ from
+    // run to run, and the first could be -K01's footprint on the panel layout page.
     let k01 = d.components_tagged("-K01")[0];
-    let rep = d.representations_of(ecad_model::Subject::Device(k01)).map(|(r, _)| r).next().unwrap();
+    let rep = d
+        .representations_of(ecad_model::Subject::Device(k01))
+        .find(|(_, r)| r.role.part() == Some(ecad_model::PartRole::Head))
+        .map(|(r, _)| r)
+        .expect("-K01's coil");
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(4);
