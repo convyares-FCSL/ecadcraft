@@ -174,7 +174,7 @@ fn scene(h: &mut H, by_prompts: bool) {
         typed(h, "70,10");
         typed(h, "70,0");
         click(h, Vec2::new(95.0, 3.0 * p));
-        assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+        assert!(prompt(h).starts_with("Specify next point"), "a click on a connection point finishes the wire; the next starts there");
         h.s.cancel();
     } else {
         // The coil's A1 is where its rotated placement puts it (95, 0 up to rounding).

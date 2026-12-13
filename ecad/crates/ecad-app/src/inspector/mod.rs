@@ -139,7 +139,11 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
         return (title, tr!("inspector.nothing_selected").to_string(), None);
     }
     match sh.view.sections.first() {
-        Some(s) => (s.title.trim_start_matches(tr!("inspector.ecad")).to_string(), String::new(), None),
+        Some(s) => {
+            let name = device::section_name(s);
+            let title = if name.is_empty() { device::kind_title(s.kind).to_string() } else { name };
+            (title, String::new(), None)
+        }
         None => (crate::text::label(TITLE).to_string(), String::new(), None),
     }
 }
@@ -414,7 +418,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         }
     }
     drop(sh);
-    if let Some(h) = content_h {
+    // Properties (the Page card) takes the room there is; Layout and Checks ask for their content's height.
+    if let Some(h) = content_h.filter(|_| card != crate::shell::cards::Card::Page.index()) {
         t.shell.state.card_want[card] = head_h + h;
     }
     if let Some(i) = slash_pick {
@@ -1085,7 +1090,7 @@ impl Inspector {
             // Line one: the label, then on the right the origin badge and Reset (two lines fit
             // the panel's width; one line did not).
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&row.label).small().color(weak));
+                ui.label(RichText::new(default_label(&row.label)).small().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if writable
                         && row.overridden_here()
@@ -1291,5 +1296,14 @@ impl App {
                 }
             }
         }
+    }
+}
+
+/// A default's label in the language shown: a tag prefix names its symbol (`Tag prefix: NO contact`), each part
+/// looked up by its English.
+pub(crate) fn default_label(english: &str) -> String {
+    match english.strip_prefix("Tag prefix: ") {
+        Some(symbol) => tr!("inspector.tag_prefix_of", symbol = crate::text::label(symbol).to_string()),
+        None => crate::text::label(english).to_string(),
     }
 }

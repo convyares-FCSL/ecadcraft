@@ -14,7 +14,8 @@
 //!   numbering. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
-//! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
+//! Thumbnails are the page as it is published ([`ecad_engine::pages::preview::published_drawing`]: no yellow
+//! missing-value marks), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
 pub mod revisions;
@@ -23,7 +24,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_engine::pages::preview::{PreviewView, preview_drawing, rasterise};
+use ecad_engine::pages::preview::{PreviewView, published_drawing, rasterise};
 use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
@@ -319,7 +320,7 @@ impl App {
             // The page's drawing, and for a report of several sheets the window of this sheet in it.
             let read = p.read(&mut self.cad.session, |p, _| {
                 let windows = ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.kept_reports());
-                (preview_drawing(p, *page), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
+                (published_drawing(p, *page), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
             });
             let (d, window) = match read {
                 Ok((Ok(d), w)) => (d, w),

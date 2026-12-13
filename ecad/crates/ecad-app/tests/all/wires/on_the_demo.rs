@@ -98,8 +98,9 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Wire tool: -K09:A2 to -K10:A2, then -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a
-/// double-click on a free point ends a line there with an open end, and Esc with a line begun says it was dropped.
+/// Wire tool: -K09:A2 to -K10:A2 (the next wire starts at -K10:A2; a double-click there drops that start), then
+/// -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a double-click on a free point ends a
+/// line there with an open end, and Esc with a line begun says it was dropped.
 #[test]
 fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let (mut h, dir, _) = demo("b1");
@@ -108,8 +109,10 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let routes = doc(&mut h).routes().len();
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(150.0, 135.0), (180.0, 135.0)]);
-    assert!(prompt(&h).starts_with("Specify first point of wire"), "the tool waits for the next wire: {}", prompt(&h));
-    clicks(&mut h, &[(150.0, 145.0), (165.0, 170.0), (180.0, 145.0)]);
+    assert!(prompt(&h).starts_with("Specify next point"), "the next wire starts on -K10:A2: {}", prompt(&h));
+    clicks(&mut h, &[(180.0, 135.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "a double-click there drops that start: {}", prompt(&h));
+    clicks(&mut h, &[(150.0, 145.0), (165.0, 170.0), (180.0, 145.0), (180.0, 145.0)]);
     assert_eq!(new_wires(&mut h, &before).len(), 2, "two wires in one run");
     // A double-click on a free point: the line ends there.
     clicks(&mut h, &[(105.0, 155.0), (105.0, 125.0), (105.0, 125.0)]);
@@ -231,9 +234,9 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The Wire tool draws square: from -K09:A2 to a point further across than up the preview and the line run
-/// horizontally first; to a point further up than across the vertical leg comes first; Undo takes back a click and
-/// the corner it put in.
+/// The Wire tool draws square: from -K09:A2 (under the coil) to a point further across than up, the line leaves A2
+/// straight down first, as across first would run along the coil's edge; to a point further up than across the
+/// vertical leg comes first; Undo takes back a click and the corner it put in.
 #[test]
 fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     use ecad_model::Pt;
@@ -249,7 +252,7 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     assert_eq!(legs, 2, "the preview shows the corner");
     clicks(&mut h, &[(185.0, 120.0), (185.0, 120.0)]);
     let line = |h: &mut H, from: Pt| doc(h).routes().values().find(|r| r.points.first() == Some(&from)).map(|r| r.points.clone());
-    assert_eq!(line(&mut h, Pt::new(150.0, 135.0)), Some(vec![Pt::new(150.0, 135.0), Pt::new(185.0, 135.0), Pt::new(185.0, 120.0)]));
+    assert_eq!(line(&mut h, Pt::new(150.0, 135.0)), Some(vec![Pt::new(150.0, 135.0), Pt::new(150.0, 120.0), Pt::new(185.0, 120.0)]));
     // Further up than across: the vertical leg first; Undo takes the click and its corner.
     clicks(&mut h, &[(150.0, 145.0), (140.0, 170.0)]);
     assert!(prompt(&h).contains("Enter: end the line here"), "two points or more: {}", prompt(&h));
@@ -294,5 +297,46 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
     assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Wire tool on the demo's page 1: a free point below and left of the power supply -G01, then its L point on top of its
+/// body. The wire goes round -G01, never through it, and the next wire starts at L; Enter ends the tool.
+#[test]
+fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts_there() {
+    let (mut h, dir, _) = demo("round");
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let g01 = d.components_tagged("-G01")[0];
+    let (l, at) = d
+        .connection_points_of(g01)
+        .find(|(_, x)| x.label.as_ref().is_some_and(|n| n == "L"))
+        .and_then(|(t, _)| {
+            let at = ecad_model::connectivity::derive::connection_point_positions(&d, page).into_iter().find(|(x, _, _)| *x == t)?.2;
+            Some((t, at))
+        })
+        .expect("-G01:L on page 1");
+    let (lo, hi) = ecad_electrical::wires::placing::body_of(&d, page, l).expect("-G01's body");
+    assert!((at.y - hi.y).abs() < 1e-6, "L is on top of the body");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [lo.x - 60.0, lo.y - 60.0], "p2": [hi.x + 30.0, hi.y + 30.0]})).unwrap();
+    h.run_steps(3);
+    let before = doc(&mut h).routes().keys().copied().collect::<std::collections::BTreeSet<_>>();
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(lo.x - 40.0, lo.y - 40.0), (at.x, at.y)]);
+    let d = doc(&mut h);
+    let new: Vec<_> = d.routes().iter().filter(|(r, _)| !before.contains(r)).map(|(_, r)| r.points.clone()).collect();
+    assert_eq!(new.len(), 1, "one line drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
+    // No run passes through the body: every point of every run strictly inside it would be.
+    let inside = |p: ecad_model::Pt| p.x > lo.x + 0.1 && p.x < hi.x - 0.1 && p.y > lo.y + 0.1 && p.y < hi.y - 0.1;
+    for w in new[0].windows(2) {
+        for k in 1..20 {
+            let t = f64::from(k) / 20.0;
+            let p = ecad_model::Pt::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
+            assert!(!inside(p), "the run {:?}–{:?} passes through -G01: {:?}", w[0], w[1], new[0]);
+        }
+    }
+    assert!(prompt(&h).starts_with("Specify next point"), "the next wire starts at -G01:L: {}", prompt(&h));
+    type_enter(&mut h, "");
+    assert!(h.state().cad.session.running.is_none(), "Enter there ends the tool");
     let _ = std::fs::remove_dir_all(&dir);
 }

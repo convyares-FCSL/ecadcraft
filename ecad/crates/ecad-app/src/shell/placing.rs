@@ -178,7 +178,7 @@ impl App {
         let s = ecad_widgets::SHELL;
         let sym = self.shell.tools.placing.symbol.map(symbols::catalogue::starter);
         let tag = self.cad.session.current_prompt().and_then(|p| tag_in(&p.message));
-        let name = sym.map_or(tr!("commands.actions.symbol"), |x| x.name);
+        let name = sym.map_or(tr!("commands.actions.symbol"), |x| crate::text::label(x.name));
         let as_words = match &tag {
             Some(t) => tr!("shell.placing.as_t_iec_built_in", t = t.to_string()),
             None => tr!("library.browser.iec_built_in").to_string(),
@@ -231,6 +231,7 @@ impl App {
         let mut choice = None;
         let mut connector = false;
         let mut browse = false;
+        let mut close = false;
         let max_h = (canvas.height() - 2.0 * space::M).max(200.0);
         let focus = std::mem::take(&mut self.shell.tools.placing.focus);
         let query = &mut self.shell.tools.placing.query;
@@ -241,7 +242,7 @@ impl App {
                 ui.set_max_height(max_h);
                 let r = ui.label("");
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, crate::text::label(PICKER)));
-                connector = tabs(ui, true);
+                (connector, close) = tabs(ui, true);
                 ui.add_space(space::S);
                 // The search.
                 ui.horizontal(|ui| {
@@ -290,7 +291,7 @@ impl App {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(sym.name)
+                            egui::RichText::new(crate::text::label(sym.name))
                                 .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS))
                                 .color(ecad_widgets::color(s.text)),
                         );
@@ -314,6 +315,12 @@ impl App {
             });
         });
         self.shell.tools.panel_right = Some(area.response.rect.right());
+        // The × ends placing, as Esc does.
+        if close {
+            self.cad.session.cancel();
+            self.shell.tools.placing = State::default();
+            return;
+        }
         if connector && let Some(a) = crate::commands::actions::find("place.connector") {
             self.shell.tools.placing = State::default();
             self.start_tool(a);
@@ -362,12 +369,13 @@ pub(crate) fn popover_frame() -> egui::Frame {
         .inner_margin(egui::Margin::same(space::L as i8))
 }
 
-/// The Symbol | Connector switch with P beside it (Symbol is shown while placing a symbol, and
-/// Connector while the connector maker runs). True when the other side was clicked.
-pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> bool {
+/// The Symbol | Connector switch with P beside it and the panel's close × (Symbol is shown while placing a
+/// symbol, and Connector while the connector maker runs). What was clicked: the other side, the ×.
+pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> (bool, bool) {
     let mut other = false;
+    let mut close = false;
     ui.horizontal(|ui| {
-        let w = (ui.available_width() - 32.0) / 2.0;
+        let w = (ui.available_width() - 32.0 - CLOSE_ROOM) / 2.0;
         for (label, on) in [(crate::text::label(SYMBOL_TAB), symbol), (crate::text::label(CONNECTOR_TAB), !symbol)] {
             let (r, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_LIST), egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
@@ -384,9 +392,14 @@ pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> bool {
             other |= resp.clicked() && !on;
         }
         prim::keycap(ui, "P");
+        let words = tr!("shell.placing.close_the_panel");
+        close = prim::icon_button(ui, Icon::Close, words).on_hover_text(words).clicked();
     });
-    other
+    (other, close)
 }
+
+/// The room the close × takes at the end of the tabs.
+const CLOSE_ROOM: f32 = 28.0;
 
 /// A symbol drawn in `r` on a light tile (the sheet's paper), or a plain tile.
 fn thumb(ui: &egui::Ui, r: Rect, sym: Option<&symbols::Starter>) {
@@ -402,7 +415,7 @@ fn thumb(ui: &egui::Ui, r: Rect, sym: Option<&symbols::Starter>) {
 fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(vec2(w, TILE_H), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, sym.name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, crate::text::label(sym.name)));
     let fill = if on {
         s.accent_soft
     } else if resp.hovered() {
@@ -420,7 +433,7 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
     );
     thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), Some(sym));
     let mut job = egui::text::LayoutJob::single_section(
-        sym.name.to_string(),
+        crate::text::label(sym.name).to_string(),
         egui::TextFormat { font_id: bar::font(ui, ui_type::SMALL), color: ecad_widgets::color(s.text), ..Default::default() },
     );
     job.wrap = egui::text::TextWrapping { max_width: w - 2.0 * space::XS, max_rows: 1, break_anywhere: false, overflow_character: Some('\u{2026}') };
@@ -434,7 +447,7 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
         bar::font(ui, ui_type::CAPTION),
         ecad_widgets::color(s.text_3),
     );
-    if text.elided { resp.on_hover_text(sym.name) } else { resp }
+    if text.elided { resp.on_hover_text(crate::text::label(sym.name)) } else { resp }
 }
 
 #[cfg(test)]

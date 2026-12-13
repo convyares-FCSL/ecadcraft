@@ -349,7 +349,7 @@ check_kinds! {
     RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not marked spare: a warning, as a spare core is normal until marked.
-    CoreOpen = "core-open", Warning, "Cable core open at an end (mark it spare if it is one)";
+    CoreOpen = "core-open", Warning, "Cable core not assigned (slash or add a wire, or mark it spare)";
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Info, "A value is cut in the title block";
     /// A frame has fields this build cannot fill, or items past the bounds.
@@ -643,11 +643,9 @@ impl Check {
             | Kind::FolderStartUnknown
             | Kind::FolderRunsOverlap
             | Kind::CoverLegendCut
-            | Kind::CoreOpen
             | Kind::TitleValueCut
             | Kind::TitleBindingUnknown
             | Kind::FrameSheetDiffers
-            | Kind::CableNotDrawn
             | Kind::CableEndOffPlan
             | Kind::NoGland
             | Kind::CableBadValue

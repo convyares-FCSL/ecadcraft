@@ -59,8 +59,8 @@ fn counts_of(rows: &[&Row]) -> String {
 /// The card's sentence: what, which and where.
 fn sentence(r: &Row) -> String {
     let what = crate::checks::what(&r.check);
-    let mut s = what.clone();
-    // A `which` may be a sentence of its own: its full stop goes, so the card ends with one.
+    // A sentence of its own (`what` or `which`) loses its full stop, so the card ends with one.
+    let mut s = what.trim_end_matches('.').to_string();
     let which = r.check.which.trim_end_matches('.');
     if !which.is_empty() && !what.contains(which) {
         s.push_str(": ");
@@ -178,17 +178,15 @@ pub(crate) fn show(
     let counts = counts_of(&here);
     ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
         ui.add_space(space::M);
-        ui.horizontal(|ui| {
-            ui.allocate_ui(vec2(FILTER_WIDTH, w::FIELD_H), |ui| {
-                let sel = Some(usize::from(*project_scope));
-                if let Some(i) = w::segmented(ui, &[tr!("history.panel.this_page"), tr!("inspector.checks_tab.project")], sel, true, SCOPE, "") {
-                    *project_scope = i == 1;
-                }
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(w::rich(ui, &counts, ui_type::SMALL, w::text_3()));
-            });
+        // The counts go on a line of their own: beside the switch, a longer language ran them over it.
+        ui.allocate_ui(vec2(FILTER_WIDTH, w::FIELD_H), |ui| {
+            let sel = Some(usize::from(*project_scope));
+            if let Some(i) = w::segmented(ui, &[tr!("history.panel.this_page"), tr!("inspector.checks_tab.project")], sel, true, SCOPE, "") {
+                *project_scope = i == 1;
+            }
         });
+        ui.add_space(space::XS);
+        ui.label(w::rich(ui, &counts, ui_type::SMALL, w::text_3()));
         ui.add_space(space::M);
         w::rule(ui, full);
         egui::ScrollArea::vertical().id_salt("ecad.inspector.checks.scroll").auto_shrink([false, false]).show(ui, |ui| {

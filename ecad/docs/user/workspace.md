@@ -49,6 +49,9 @@ Book starts pinned, Devices and History unpinned; the pin is remembered.
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
 
+Each panel opens at full height, as does the inspector's Device card; Layout and Checks take the height their content
+needs. The **?** at the top right opens Help (F1) and says which build this is.
+
 ## The inspector
 
 The rail at the right edge has one button each for **Device**, **Layout** and **Checks**; Checks

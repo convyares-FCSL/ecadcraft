@@ -166,8 +166,10 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
             // language at least, as "Page" and "Type" are French words too).
             let english = |h: &str| ["fr", "de"].into_iter().all(|l| ecad_app::text::scope(l, || ecad_app::text::label(h) == h));
             let mut left: Vec<String> = table.headers.iter().filter(|h| english(h)).map(|h| h.to_string()).collect();
-            // The demo's own words (a device's function text) are project data.
-            left.extend(english_left(&mut h, language).into_iter().filter(|w| !DEMO.contains(&format!("\"{w}\""))));
+            // The demo's own words (a device's function text) are project data, and so is a description the project
+            // takes from its defaults (a PE terminal's is its symbol's name).
+            let default_words = |w: &str| ecad_electrical::symbols::catalogue::STARTERS.iter().any(|s| s.name == w);
+            left.extend(english_left(&mut h, language).into_iter().filter(|w| !DEMO.contains(&format!("\"{w}\"")) && !default_words(w)));
             seen.push((tab, left));
         }
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();

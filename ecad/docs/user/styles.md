@@ -141,7 +141,7 @@ show the label once.
 
 Three ways move a tag or label, and each takes one step to undo:
 
-- **Drag it.** Select the text and move it (grip or MOVE). Dropped near one of the eight anchors around its
+- **Drag it.** Select the text and drag its grip (or click the grip and click where it goes, or MOVE). Dropped near one of the eight anchors around its
   symbol (below), it snaps there; dropped anywhere else, it stays where you dropped it.
 - **Move text** (search, or the text wheel's **Move text**): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give

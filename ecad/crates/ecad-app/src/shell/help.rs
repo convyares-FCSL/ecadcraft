@@ -64,6 +64,7 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Publish", "Releases", "releases"),
     guide!("Project", "Library", "library"),
     guide!("Project", "History", "history"),
+    guide!("Project", "Saving", "saving"),
     guide!("Project", "Recovery", "recovery"),
     guide!("Project", "Agent access", "agent-access"),
 ];

@@ -30,14 +30,7 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     let drawn = crate::cables::is_drawn(doc, k);
     if !drawn && doc.cables().contains_key(&k) {
         let name = crate::cables::cable_title(doc, k);
-        out.push(Check {
-            kind: Kind::CableNotDrawn,
-            page: None,
-            at: None,
-            object: Object::Cable(k),
-            which: format!("{name} is not in the drawing yet."),
-            fix: Some(Fix::AssignCable(k)),
-        });
+        out.push(Check { kind: Kind::CableNotDrawn, page: None, at: None, object: Object::Cable(k), which: name, fix: Some(Fix::AssignCable(k)) });
     }
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
@@ -47,8 +40,8 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
         let (page, at) = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
         let name = crate::cables::cable_title(doc, k);
         for (i, o) in open.into_iter().enumerate() {
-            // An unwired core is "not assigned".
-            let which = format!("{name} core {} is not assigned: slash or add a wire, or mark it spare.", o.label);
+            // An unwired core is "not assigned": the row names the cable and the core.
+            let which = format!("{name} {}", o.label);
             out.push(Check {
                 kind: Kind::CoreOpen,
                 page,

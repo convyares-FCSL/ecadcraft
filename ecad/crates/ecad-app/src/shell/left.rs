@@ -94,11 +94,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         Tab::History => LeftTab::History,
         Tab::Pages | Tab::Checks => t.shell.state.left.tab,
     };
+    let in_step = matches!((t.panel.tab, shown), (Tab::Pages, LeftTab::Pages) | (Tab::Devices, LeftTab::Devices) | (Tab::History, LeftTab::History));
     if shown != t.shell.state.left.tab {
         // Asked for elsewhere (the Agent panel's Older changes link): it opens.
         t.set_left_tab(shown);
-    } else if t.panel.tab == Tab::Checks {
-        // Checks live in the inspector now: the panel's own tab goes back, nothing opens.
+    } else if !in_step {
+        // The shell's card came back from the saved layout (or Checks, which live in the inspector now): the panel
+        // shows that card's body, and nothing opens.
         let closed = t.shell.state.left.collapsed;
         t.set_left_tab(shown);
         t.shell.state.left.collapsed = closed;
@@ -534,9 +536,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     for a in actions {
         t.panel_action(a);
     }
-    // History asks for its content's height; Browser and Devices take the room there is.
-    t.shell.state.card_want[card.index()] =
-        if tab == LeftTab::History { t.panel.history.wanted_h + (top - rect.top()) + space::S + space::M } else { 0.0 };
+    // Browser, Devices and History take the room there is.
+    t.shell.state.card_want[card.index()] = 0.0;
 }
 
 /// A header button at `rect` drawing a [`crate::shell::glyphs`] glyph; `on` shows it set (in the accent

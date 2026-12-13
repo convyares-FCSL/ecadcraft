@@ -244,8 +244,6 @@ pub struct HistoryPanel {
     /// How many times the graph was read (tests: only when the update map says so).
     pub builds: u64,
     pub rows_drawn: usize,
-    /// The height the panel's content asks for, read when it was last drawn.
-    pub wanted_h: f32,
 }
 
 impl HistoryPanel {
@@ -429,9 +427,8 @@ impl HistoryPanel {
             });
         }
         let body_h = ui.available_height().max(ROW_H * 4.0);
-        let above = ui.cursor().top() - r.top();
         let mut drawn = 0;
-        let shown = egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
             // Rows are as wide as the panel (the content never widens it).
             ui.set_max_width(r.width());
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -441,7 +438,6 @@ impl HistoryPanel {
             drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
-        self.wanted_h = above + shown.content_size.y;
         self.dialogs(ui, unsaved, &cur_name, &mut out);
         out
     }

@@ -174,7 +174,7 @@ fn the_demo_nets_and_wire_numbers() {
             // The demo's breakers, coil, lamps and motor have no typed rating (the motor breaker and the overload do).
             "NoRating 1/C5 -Q02 has no rating",
             // -W01's unwired GNYE core is an error until marked spare.
-            "CoreOpen 2/D1 -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
+            "CoreOpen 2/D1 -W01 GNYE",
             "NoRating 3/A1 -Q03 has no rating",
             // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
             "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",

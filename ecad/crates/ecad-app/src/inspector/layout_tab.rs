@@ -220,11 +220,10 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 )
             });
             if let (Some(i), Some(t)) = (pick, &s.target) {
-                let word = [tr!("inspector.layout_tab.below"), tr!("inspector.layout_tab.right"), tr!("agent.off")]
-                    .get(i)
-                    .copied()
-                    .unwrap_or(tr!("inspector.layout_tab.below"));
-                cx.sh.edits.push((t.clone(), row.key.clone(), Some(word.to_string())));
+                // The command's own words, whatever language is shown.
+                use ecad_electrical::references::devices::parse::Placement;
+                let word = [Placement::Below, Placement::Right, Placement::Off].get(i).copied().unwrap_or(Placement::Below).word();
+                cx.sh.edits.push((t.clone(), row.key.clone(), Some(word)));
             }
             if selected.is_none() {
                 w::row(ui, "", |ui| ui.label(w::rich(ui, &row.value, ui_type::SMALL, w::text_3())));

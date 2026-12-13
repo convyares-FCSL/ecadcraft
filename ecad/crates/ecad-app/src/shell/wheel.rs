@@ -255,6 +255,25 @@ impl crate::shell::app::App {
         Some(t)
     }
 
+    /// The symbol whose tag or label is `t`'s first object, if it is one.
+    fn symbol_of_text(&mut self, t: &Target) -> Option<ecad_model::RepresentationId> {
+        let h = *t.handles.first()?;
+        let uid = self.cad.session.state().ok()?.uid;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| p.page_of(uid).and_then(|pg| p.pages.get(&pg)).and_then(|v| v.map.tag_text_of(h)).map(|(r, _)| r))
+            .ok()
+            .flatten()
+    }
+
+    /// Select symbol `rep` on the page shown, the view as it is.
+    fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
+        let Some(p) = self.project.clone() else { return };
+        let handles = p.read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, h)| h));
+        if let Ok(Some(h)) = handles {
+            self.cad.session.set_selection(h);
+        }
+    }
+
     /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
     /// key or Ctrl+K). `choice` is a short list's value.
     ///
@@ -278,8 +297,15 @@ impl crate::shell::app::App {
             }
             Params::StartAt => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                // Show or hide on a tag or label: the symbol it belongs to stays selected after it (the text may go).
+                let symbol = if a.command == "showtext" { self.symbol_of_text(t) } else { None };
                 self.start_command(a.command)?;
-                self.give_object(t).ok_or_else(need).map_err(AppError::refused)?
+                let r = self.give_object(t).ok_or_else(need).map_err(AppError::refused)?;
+                if let Some(rep) = symbol.filter(|_| r.is_ok()) {
+                    self.cad.session.cancel();
+                    self.select_symbol(rep);
+                }
+                r
             }
             Params::Selected => {
                 if let Some(t) = target.filter(|t| !t.handles.is_empty()) {

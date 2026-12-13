@@ -12,7 +12,7 @@
 use crate::ProjectError;
 use std::collections::BTreeSet;
 
-use cadcraft_engine::doc::{Drawing, Space};
+use cadcraft_engine::doc::{Drawing, EntityStore, Space, color::Color};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
@@ -115,6 +115,26 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
         p.display.sheet,
     )
     .map(|(d, _)| d)
+}
+
+/// [`preview_drawing`] as the page is published: a missing value's mark in the ink it prints in, never the
+/// yellow that flags it on screen (checks mark the screen, not the output).
+///
+/// # Errors
+/// As [`preview_drawing`].
+pub fn published_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
+    use ecad_electrical::pages::generated::{FLAGGED_ACI, FLAGGED_PRINT_ACI, LAYER};
+    let mut d = preview_drawing(p, page)?;
+    let mut store = EntityStore::new();
+    for e in d.model.iter() {
+        let mut e = (**e).clone();
+        if e.common.layer == LAYER && e.common.color == Color::Index(FLAGGED_ACI) {
+            e.common.color = Color::Index(FLAGGED_PRINT_ACI);
+        }
+        store.push(e);
+    }
+    d.model = store;
+    Ok(d)
 }
 
 /// Project `page` of `doc` (another state of a project, such as an issued revision)

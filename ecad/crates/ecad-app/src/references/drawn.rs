@@ -63,7 +63,8 @@ pub(crate) fn rows(
         let what = if id == rep {
             tr!("references.drawn.this_symbol").to_string()
         } else {
-            ecad_electrical::devices::tags::rep_definition(doc, r).map_or_else(|| "drawn".to_string(), |(d, _)| d.name.to_lowercase())
+            ecad_electrical::devices::tags::rep_definition(doc, r)
+                .map_or_else(|| tr!("references.drawn.drawn_form").to_string(), |(d, _)| crate::text::label(&d.name).to_lowercase())
         };
         let labels = rep_labels(doc, c, r);
         let first = if dev.head == Some(id) { tr!("references.drawn.coil_labels", labels = pins(&labels).to_string()) } else { pins(&labels) };
@@ -75,7 +76,7 @@ pub(crate) fn rows(
             .into_iter()
             .take(crate::inspector::details::MAX_ROWS)
         {
-            let kind = if row.power { format!("main, {}", row.kind.upper()) } else { row.kind.upper().to_string() };
+            let kind = if row.power { tr!("references.drawn.main_kind", kind = row.kind.upper().to_string()) } else { row.kind.upper().to_string() };
             let (what, place) = match row.state {
                 ecad_electrical::references::devices::table::State::Drawn => (kind, row.place.clone()),
                 ecad_electrical::references::devices::table::State::Spare => {

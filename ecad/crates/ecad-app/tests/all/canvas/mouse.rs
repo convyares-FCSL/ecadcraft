@@ -88,7 +88,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
         "the capture shows before the click"
     );
     click(&mut h, near);
-    assert!(prompt(&h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    assert!(prompt(&h).starts_with("Specify next point"), "a click on a connection point finishes the wire; the next starts there");
     h.state_mut().cad.session.cancel();
     h.run_steps(1);
     // The result: that example's structure (IDs aside), drawn by clicks.
@@ -371,7 +371,7 @@ fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
     }
     let last = screen(h, 95.0, 0.0) + egui::vec2(-3.0, -3.0);
     click(h, last);
-    assert!(prompt(h).starts_with("Specify first point of wire"), "a click on a connection point finishes the wire; the tool waits for the next");
+    assert!(prompt(h).starts_with("Specify next point"), "a click on a connection point finishes the wire; the next starts there");
     h.state_mut().cad.session.cancel();
     h.run_steps(1);
 }

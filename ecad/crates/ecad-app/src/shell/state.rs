@@ -334,7 +334,7 @@ impl RightTab {
     pub fn label(self) -> &'static str {
         match self {
             RightTab::Device => tr!("commands.actions.device"),
-            RightTab::Layout => tr!("reports.detail.layout"),
+            RightTab::Layout => tr!("shell.state.layout_panel"),
             RightTab::Checks => tr!("cables.list.checks"),
             RightTab::Agent => tr!("widgets.tokens.icon.agent"),
         }

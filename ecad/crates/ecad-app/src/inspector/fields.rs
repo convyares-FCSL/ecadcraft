@@ -20,8 +20,9 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let writable = sh.writable && row.editable && target.is_some();
     if !writable {
         // The fixed English Core gives for a page at the top level is shown in the language shown.
-        let value = if row.value == ecad_electrical::properties::TOP_LEVEL { crate::text::label(&row.value) } else { &row.value };
-        let r = w::read(ui, label, value, &name);
+        let value =
+            if row.value == ecad_electrical::properties::TOP_LEVEL { crate::text::label(&row.value).to_string() } else { shown_value(&row.value) };
+        let r = w::read(ui, label, &value, &name);
         r.on_hover_text(if sh.writable {
             tr!("inspector.fields.read_from_the_drawing")
         } else {
@@ -34,9 +35,10 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     w::row(ui, label, |ui| {
         // Keyed to the object it edits: a field of another object is another field, never this one's typing.
         let id = ui.make_persistent_id((&name, format!("{target:?}")));
-        let shown = if row.varies || row.inherited { String::new() } else { row.value.clone() };
+        let shown = if row.varies || row.inherited { String::new() } else { shown_value(&row.value) };
         let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
-        let placeholder = if row.varies || row.inherited { row.value.as_str() } else { "" };
+        let inherited = shown_value(&row.value);
+        let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
         let menu = !row.choices.is_empty();
         // One of a list as well as typed: the chevron sits inside the box, at its right.
         let (r, chevron) = if menu {
@@ -78,7 +80,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
                 }
                 None => {
                     for v in &row.choices {
-                        if ui.button(v).clicked() {
+                        if ui.button(shown_value(v)).clicked() {
                             commit = Some(v.clone());
                             ui.close();
                         }
@@ -104,6 +106,8 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     } else if ended && sh.typing.as_ref().is_some_and(|(t, k, _)| Some(t) == target.as_ref() && *k == row.key) {
         sh.typing = None;
     }
+    // The project's own sheet, shown in the language shown, is written as Core words it.
+    let commit = commit.map(|v| row.choices.iter().find(|c| shown_value(c) == v && **c != v).cloned().unwrap_or(v));
     if let (Some(v), Some(tg)) = (commit, target) {
         let value = if v.trim().is_empty() { None } else { Some(v) };
         sh.edits.push((tg.clone(), row.key.clone(), value));
@@ -120,6 +124,18 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
             ui.add_space(w::LABEL_W);
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_2()));
         });
+    }
+}
+
+/// A value Core words in English, in the language shown: the project's sheet (`Project (A3, 8×6)`) and a value
+/// the page takes from the project (`+CP1 (project)`). Any other value is shown as it is.
+fn shown_value(v: &str) -> String {
+    if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
+        return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
+    }
+    match v.strip_suffix(" (project)") {
+        Some(code) => tr!("inspector.fields.from_project", value = code.to_string()),
+        None => v.to_string(),
     }
 }
 

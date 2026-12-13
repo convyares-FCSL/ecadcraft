@@ -90,12 +90,14 @@ impl ReportModels {
             headers: vec![
                 "Strip",
                 "Clamp 1 target",
+                "Clamp 1 cable",
+                "Clamp 1 core",
                 "Clamp 1 wire",
                 "Terminal",
                 "Bridge",
                 "Clamp 2 wire",
-                "Cable",
-                "Core",
+                "Clamp 2 cable",
+                "Clamp 2 core",
                 "Clamp 2 target",
                 "Place",
             ],
@@ -117,7 +119,9 @@ impl ReportModels {
                         } else {
                             acc.words().to_string()
                         };
-                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(words), Cell::default(), Cell::ok(acc.mark())];
+                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(words)];
+                        row.extend(std::iter::repeat_n(Cell::default(), 3));
+                        row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
                         row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || "No part number for this accessory.".into()));
                         t.rows.push(row);
@@ -129,7 +133,8 @@ impl ReportModels {
                 // A PE mark only on a one-level PE terminal (an L/N/PE level shows `1.PE`).
                 let pe_mark = r.pe && !r.ty.multi();
                 if r.connection_point.is_none() {
-                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state()), Cell::default()];
+                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state())];
+                    row.extend(std::iter::repeat_n(Cell::default(), 3));
                     row.push(Cell::ok(if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) }));
                     row.push(Cell::ok(s.bridge_cell(ri)));
                     row.extend(std::iter::repeat_n(Cell::default(), 5));
@@ -147,20 +152,26 @@ impl ReportModels {
                         Some(c) => Cell::opt(&f(c), || why.to_string()),
                     };
                     let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
-                    let carrier = c2.filter(|c| c.cable.is_some()).or(c1.filter(|c| c.cable.is_some()));
-                    let cable = carrier.and_then(|c| c.cable.as_ref());
+                    // A side's cable and core, where the cable lands.
+                    let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                        let k = c.and_then(|c| c.cable.as_ref());
+                        Cell::ok(k.map_or_else(String::new, |(_, t)| t.clone().unwrap_or_else(|| "?".into())))
+                    };
+                    let core = |c: Option<&crate::terminal_strips::strip_model::SideCell>| match c.filter(|c| c.cable.is_some()) {
+                        Some(c) => Cell::opt(&c.core, || "The core has no label.".into()),
+                        None => Cell::default(),
+                    };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
                         side(c1, |c| c.target.clone(), "A loose far end."),
+                        cable(c1),
+                        core(c1),
                         side(c1, |c| c.wire.clone(), "The wire has no number."),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
                         Cell::ok(if i == 0 { s.bridge_cell(ri) } else { String::new() }),
                         side(c2, |c| c.wire.clone(), "The wire has no number."),
-                        Cell::ok(cable.map_or_else(String::new, |(_, t)| t.clone().unwrap_or_else(|| "?".into()))),
-                        match (cable, carrier) {
-                            (Some(_), Some(c)) => Cell::opt(&c.core, || "The core has no label.".into()),
-                            _ => Cell::default(),
-                        },
+                        cable(c2),
+                        core(c2),
                         side(c2, |c| c.target.clone(), "A loose far end."),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                     ]);

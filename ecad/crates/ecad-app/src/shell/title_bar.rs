@@ -150,25 +150,31 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     bar::vline(ui, x, rect.top(), rect.bottom());
     x += space::L;
 
-    // Right, from the window's edge: the window buttons, the version, Report a bug, Help, Settings,
-    // the agent icon.
+    // Right, from the window's edge: the window buttons, Report a bug, Help (its menu says the version),
+    // Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
         right = window_buttons(ui, rect);
     }
     right -= space::M;
-    let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string());
-    let version_w = bar::text_width(ui, &version, ui_type::SMALL);
-    bar::text_at(ui, right - version_w, y, &version, ui_type::SMALL, ecad_widgets::color(s.text_3));
-    right -= version_w + space::M;
     let bug_text = crate::text::label(REPORT_BUG);
     let bug_w = bar::text_width(ui, bug_text, ui_type::SMALL) + size::ICON + 3.0 * space::S;
     let bug = Rect::from_min_size(pos2(right - bug_w, y - CHIP_H / 2.0), vec2(bug_w, CHIP_H));
     report_bug(ui, bug, bug_text);
     right = bug.left() - space::S;
     let help = square(right - BUTTON, BUTTON);
-    let help_clicked =
-        bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.title_bar.help_f1")).clicked();
+    let help_menu = bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.title_bar.help_f1"));
+    let mut help_clicked = false;
+    egui::Popup::menu(&help_menu).show(|ui| {
+        if ui.button(tr!("shell.title_bar.help_f1")).clicked() {
+            help_clicked = true;
+            ui.close();
+        }
+        ui.separator();
+        // The build this is, read only.
+        let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string());
+        ui.label(quiet_line(ui, &version));
+    });
     let gear = square(help.left() - space::XXS - BUTTON, BUTTON);
     if bar::icon_button(ui, gear, Icon::Gear, crate::text::label(PREFERENCES), size::ICON, true)
         .on_hover_text(crate::text::label(PREFERENCES))
@@ -209,7 +215,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // The project and the page shown, between the left buttons and the search.
     let room = (search_left - space::L - x).max(0.0);
     let name = header.name.clone().unwrap_or_else(|| tr!("shell.status_bar.no_project").into());
-    let page = t.panel.active.filter(|_| open).and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| format!("{} {}", r.number, r.title));
+    // A report of several sheets is named by the sheet shown.
+    let sheets = t.panel.sheets();
+    let page = t.panel.active.filter(|_| open).and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| {
+        let number = if sheets.page == Some(r.id) { sheets.numbers.get(sheets.shown).unwrap_or(&r.number) } else { &r.number };
+        format!("{number} {}", r.title)
+    });
     project_and_page(ui, x, y, room, &name, page.as_deref());
 
     if undo_clicked {
@@ -240,6 +251,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     for a in actions {
         t.panel_action(a);
     }
+}
+
+/// A quiet small line for a menu (the build's version under Help).
+fn quiet_line(ui: &egui::Ui, text: &str) -> egui::RichText {
+    egui::RichText::new(text).font(bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(ecad_widgets::SHELL.text_3))
 }
 
 /// The hover of a control drawn in place but not built: "Not in this release" and why.

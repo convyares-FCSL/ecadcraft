@@ -99,7 +99,9 @@ const ZOOM_STEP: f64 = 1.25;
 pub struct WellGroup {
     pub folder: Option<FolderId>,
     pub name: String,
-    pub pages: Vec<(PageId, String)>,
+    /// Each page of the Book in the group: the page, which of its sheets (0-based; a report's every sheet is a page of
+    /// the Book) and its number.
+    pub pages: Vec<(PageId, usize, String)>,
 }
 
 /// The well's kept state: its groups (with the Pages copy they were built from) and the groups
@@ -134,12 +136,15 @@ impl App {
             let mut groups: Vec<WellGroup> = Vec::new();
             for r in self.panel.rows() {
                 let folder = r.folder;
+                // A report of several sheets: its first sheet is its row, each later sheet a page after it.
+                let later = self.panel.report_sheets(r.id).unwrap_or_default().iter().enumerate().skip(1);
+                let pages = std::iter::once((r.id, 0, r.number.clone())).chain(later.map(|(k, n)| (r.id, k, n.clone())));
                 match groups.last_mut() {
-                    Some(g) if g.folder == folder => g.pages.push((r.id, r.number.clone())),
+                    Some(g) if g.folder == folder => g.pages.extend(pages),
                     _ => groups.push(WellGroup {
                         folder,
                         name: folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| tr!("developer.debugger.pages").into()),
-                        pages: vec![(r.id, r.number.clone())],
+                        pages: pages.collect(),
                     }),
                 }
             }
@@ -177,17 +182,25 @@ impl App {
     }
 
     /// Show `page` as a plain page switch (its stored view comes back).
-    fn well_show(&mut self, page: PageId) {
+    fn well_show(&mut self, page: PageId, sheet: usize) {
+        let shown = if self.panel.sheets().page == Some(page) { self.panel.sheets().shown } else { 0 };
+        if self.panel.active == Some(page) && shown == sheet {
+            return;
+        }
         if self.panel.active != Some(page) {
             self.shell.restore_view = true;
             let _ = self.show_page(page);
+        }
+        // A report's later sheet (or its first, from a later one): that sheet.
+        if sheet > 0 || shown > 0 {
+            let _ = self.show_sheet(page, sheet);
         }
     }
 
     /// The group index of the page shown.
     fn well_group_of_active(&self) -> Option<usize> {
         let a = self.panel.active?;
-        self.shell.well.groups.iter().position(|g| g.pages.iter().any(|(p, _)| *p == a))
+        self.shell.well.groups.iter().position(|g| g.pages.iter().any(|(p, _, _)| *p == a))
     }
 
     /// The first page of the group before (or after) the shown page's.
@@ -198,8 +211,8 @@ impl App {
             Some(i) => i.checked_sub(1).and_then(|j| self.shell.well.groups.get(j)),
             None => self.shell.well.groups.first(),
         };
-        if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _)| *p) {
-            self.well_show(pg);
+        if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _, _)| *p) {
+            self.well_show(pg, 0);
         }
     }
 
@@ -585,7 +598,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
 /// One item of the well's page strip.
 enum Item {
-    Page(PageId, String),
+    /// A page of the Book: the page, which of its sheets, its number.
+    Page(PageId, usize, String),
     /// A folded group: its index, name and page count.
     Folded(usize, String, usize),
     /// The open group's folder mark.
@@ -614,7 +628,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     let y = well.center().y;
     let btn = |x: f32| Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN));
     let has_pages = !t.shell.well.groups.is_empty();
-    let mut go: Option<PageId> = None;
+    let mut go: Option<(PageId, usize)> = None;
     let mut wheel: Option<(PageId, egui::Pos2)> = None;
     // (group, next)
     let mut step: Option<(bool, bool)> = None;
@@ -670,7 +684,8 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         }
     }
 
-    let (left, right) = well_sides(&t.shell.well, t.well_group_of_active(), t.panel.active);
+    let shown_sheet = t.panel.active.filter(|a| t.panel.sheets().page == Some(*a)).map_or(0, |_| t.panel.sheets().shown);
+    let (left, right) = well_sides(&t.shell.well, t.well_group_of_active(), t.panel.active.map(|a| (a, shown_sheet)));
     // Left: what fits nearest the page shown, packed towards the divider.
     let room_l = (left_div - space::S) - (well.left() + space::S);
     let (lo, hi, used) = window(&left, left.len(), room_l);
@@ -693,8 +708,8 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         add = Some(btn(x + space::XS));
     }
 
-    if let Some(p) = go {
-        t.well_show(p);
+    if let Some((p, k)) = go {
+        t.well_show(p, k);
     }
     if let Some((p, at)) = wheel {
         // The same wheel a page row in Book gets (the page row's slots).
@@ -722,7 +737,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
 /// The items either side of the page shown, in book order: the pages before it (and the groups
 /// before its group) on the left, the pages after it (and the groups after) on the right. The page
 /// shown is at the centre, so it is on neither side; with no page shown everything is on the left.
-fn well_sides(well: &Well, at: Option<usize>, active: Option<PageId>) -> (Vec<Item>, Vec<Item>) {
+fn well_sides(well: &Well, at: Option<usize>, active: Option<(PageId, usize)>) -> (Vec<Item>, Vec<Item>) {
     let several = well.groups.len() > 1;
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for (gi, g) in well.groups.iter().enumerate() {
@@ -735,12 +750,12 @@ fn well_sides(well: &Well, at: Option<usize>, active: Option<PageId>) -> (Vec<It
         if g.folder.is_some() || several {
             side.push(Item::Folder(g.name.clone()));
         }
-        let shown = g.pages.iter().position(|(p, _)| Some(*p) == active);
-        for (i, (p, n)) in g.pages.iter().enumerate() {
+        let shown = g.pages.iter().position(|(p, k, _)| Some((*p, *k)) == active);
+        for (i, (p, k, n)) in g.pages.iter().enumerate() {
             match shown {
                 Some(s) if i == s => {}
-                Some(s) if i > s => right.push(Item::Page(*p, n.clone())),
-                _ => left.push(Item::Page(*p, n.clone())),
+                Some(s) if i > s => right.push(Item::Page(*p, *k, n.clone())),
+                _ => left.push(Item::Page(*p, *k, n.clone())),
             }
         }
     }
@@ -788,7 +803,7 @@ fn window(items: &[Item], around: usize, room: f32) -> (usize, usize, f32) {
 /// a folded group opens it.
 #[allow(clippy::too_many_arguments)]
 fn draw_item(
-    t: &App, ui: &mut egui::Ui, i: &Item, x: f32, y: f32, go: &mut Option<PageId>, wheel: &mut Option<(PageId, egui::Pos2)>,
+    t: &App, ui: &mut egui::Ui, i: &Item, x: f32, y: f32, go: &mut Option<(PageId, usize)>, wheel: &mut Option<(PageId, egui::Pos2)>,
     open_group: &mut Option<usize>,
 ) {
     let s = ecad_widgets::SHELL;
@@ -798,15 +813,15 @@ fn draw_item(
             ecad_widgets::icons::paint(ui.painter(), r, Icon::Folder, ecad_widgets::color(s.text_3));
             ui.interact(r, egui::Id::unique(("ecad.well.folder", name)), egui::Sense::hover()).on_hover_text(name);
         }
-        Item::Page(p, n) => {
+        Item::Page(p, k, n) => {
             let r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(PAGE_BTN, BTN));
-            let on = Some(*p) == t.panel.active;
-            let resp = bar::text_button_small(ui, r, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), on);
+            // The page shown sits at the centre, so no button here is the shown one.
+            let resp = bar::text_button_small(ui, r, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), false);
             if resp.hovered() {
                 hover_preview(t, ui, r, *p, n);
             }
             if resp.clicked() {
-                *go = Some(*p);
+                *go = Some((*p, *k));
             }
             if resp.secondary_clicked() {
                 *wheel = Some((*p, resp.interact_pointer_pos().unwrap_or(r.center())));
@@ -843,7 +858,7 @@ fn draw_item(
 fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &str) {
     let s = ecad_widgets::SHELL;
     let title = t.panel.rows().iter().find(|r| r.id == page).map(|r| r.title.clone()).unwrap_or_default();
-    let group = t.shell.well.groups.iter().find(|g| g.pages.iter().any(|(p, _)| *p == page)).map(|g| g.name.clone()).unwrap_or_default();
+    let group = t.shell.well.groups.iter().find(|g| g.pages.iter().any(|(p, _, _)| *p == page)).map(|g| g.name.clone()).unwrap_or_default();
     let size = vec2(PREVIEW_W, PREVIEW_H);
     let at = pos2(button.center().x - size.x / 2.0, button.top() - space::S - size.y);
     egui::Area::new(egui::Id::unique("ecad.well.preview")).order(egui::Order::Tooltip).fixed_pos(at).interactable(false).show(ui.ctx(), |ui| {

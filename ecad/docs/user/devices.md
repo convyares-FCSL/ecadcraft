@@ -16,7 +16,7 @@ points are in [Wires](wires.md).
    protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp).
 3. The picker folds to a chip ("as -K02"), and the intent line says what a click makes. Click on
    the page; each further click places another. Press **P**, or **Change** on the chip, to open
-   the picker again. Esc ends the tool.
+   the picker again. Esc, or the picker's **×**, ends the tool.
 
 Ctrl+K finds symbols too. **Place on page N** in the Library places the selected symbol. A new
 device takes the next free number of its prefix. Tags and connection point labels are drawn

@@ -164,7 +164,15 @@ pub fn current(t: &mut App) -> Option<PageView> {
             t.settings.page_tab.notes_edit = None;
         }
     }
-    t.settings.page_tab.view.clone()
+    // A report of several sheets is numbered by the sheet shown: each sheet is a page of the Book.
+    let mut v = t.settings.page_tab.view.clone()?;
+    let sheets = t.panel.sheets();
+    if sheets.page == Some(page)
+        && let Some(n) = sheets.numbers.get(sheets.shown)
+    {
+        v.number.clone_from(n);
+    }
+    Some(v)
 }
 
 /// The header's words: `Cover sheet · generated · page 01`.

@@ -266,6 +266,25 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
   cannot promise durability, the code says so instead of reporting success. `cargo xtask layers` checks
   Core, the engine and the app.
 
+## Saving
+
+- **Saving never depends on the person.** Every committed transaction is kept without anyone pressing a button.
+  Data integrity comes before speed.
+- **A buffer, then the ledger.** Each commit goes into a short-lived buffer, the recovery journal. An autosave writes
+  the buffer into the `.ecad` ledger on an interval or when the project is idle; the ledger is not written on every
+  commit. The buffer, the interval and the idle rule are where write speed and responsiveness are tuned.
+- **Undo stays atomic and lasting.** Undo and redo are whole transactions. Snapshots store the undo and redo stacks
+  (at most 1,024 entries each, `ecad_file::STACK_CAP`), so undo survives closing and reopening.
+- **Closing never throws work away, and is never the way back.** An unwanted change is taken back by undo (across
+  sessions); by Restore in History, one new step that Undo takes back; by reverting a whole session from its History
+  row, a Restore to the point before it; on a branch, for experiments; or by opening read-only to look.
+- **Save As** writes a copy with the full history.
+
+How the code does it today: the `.ecad` file is written on Save. Until then new transactions are held in memory and
+in the recovery journal beside the file, written in batches off the commit path. A crash loses at most one batch, and
+the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned
+([`../roadmap.md`](../roadmap.md)).
+
 ## Transactions
 
 ### What a transaction is

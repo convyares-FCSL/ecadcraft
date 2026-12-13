@@ -165,6 +165,9 @@ then older files need not open. The freeze is entered only when every item of
 
 Features planned before the tidy-up releases, waiting for their place in the feature list:
 
+- **Saving without Save:** an autosave writes the recovery journal into the `.ecad` ledger on an interval or when
+  idle, so nothing depends on pressing Save; Save As stays.
+
 - **Tests and FAT:** tests generated from the PLC list, retest when something changes after a pass, and a
   printable FAT sheet.
 - **Network:** ports, cables, VLANs and zones, with a generated topology drawing.

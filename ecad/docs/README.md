@@ -33,6 +33,7 @@ docs below and the brief moves to the archive.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): open, save, locks, read-only files and project settings.
 - [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
+- [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
 - [Recovering unsaved work](user/recovery.md): the recovery journal, and what the next open offers after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.

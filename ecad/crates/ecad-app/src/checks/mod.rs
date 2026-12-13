@@ -21,3 +21,12 @@ pub fn kind_words(k: Kind) -> String {
 pub fn what(c: &Check) -> String {
     c.own_sentence().map_or_else(|| kind_words(c.kind), str::to_string)
 }
+
+/// A check in one line: [`what`] and the object it names (`Cable core not assigned (…): -W01 GNYE`), without a
+/// full stop.
+pub fn line(c: &Check) -> String {
+    let what = what(c);
+    let what = what.trim_end_matches('.');
+    let which = c.which.trim_end_matches('.');
+    if which.is_empty() || what.contains(which) { what.to_string() } else { format!("{what}: {which}") }
+}
