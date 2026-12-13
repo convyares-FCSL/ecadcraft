@@ -421,10 +421,16 @@ pub(crate) fn project_page_kept(
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
     }
-    if d.layer(ecad_electrical::pages::generated::LAYER).is_none() {
-        let mut l = CLayer::new(ecad_electrical::pages::generated::LAYER);
-        l.locked = true;
-        d.layers.push(l);
+    for name in [
+        ecad_electrical::pages::generated::LAYER,
+        ecad_electrical::terminal_strips::pages::PE_LAYER,
+        ecad_electrical::terminal_strips::pages::PE_SECOND_LAYER,
+    ] {
+        if d.layer(name).is_none() {
+            let mut l = CLayer::new(name);
+            l.locked = true;
+            d.layers.push(l);
+        }
     }
     if d.layer(crate::panel::draw::LAYER).is_none() {
         d.layers.push(crate::panel::draw::layer());

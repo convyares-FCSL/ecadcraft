@@ -140,7 +140,8 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
 follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
-a PE level's green and yellow; a missing value prints as a `?` box.
+a PE level's green and yellow; printed black, a PE level's green stripes are an ink hatch and the yellow ones are
+left out. A missing value prints as a `?` box.
 
 Three display options sit in the same group, set for the project and changeable on one strip page as the plan style
 is (typed: `setdefault {"key": "strippage.end_devices", "level": "page", "page": …, "value": "yes"}`):

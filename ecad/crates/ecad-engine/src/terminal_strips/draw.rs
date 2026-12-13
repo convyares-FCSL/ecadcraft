@@ -120,7 +120,8 @@ impl Pen {
         }
     }
     /// A PE position's body in green and yellow (`ecad.strip.pe`): 45° stripes across the rectangle `a`–`b`, green
-    /// and yellow by turns, leaving the channel `clear` (its left and right x) free for the number and reference.
+    /// and yellow by turns, leaving the channel `clear` (its left and right x) free for the number and reference. The
+    /// green strokes are on [`PE_LAYER`], the yellow on [`PE_SECOND_LAYER`], so outputs know them from their layer.
     fn pe_stripes(&mut self, a: (f64, f64), b: (f64, f64), clear: (f64, f64)) {
         let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
         let (w, h) = (x1 - x0, y1 - y0);
@@ -130,12 +131,12 @@ impl Pen {
         while c < w && n < 2000 {
             let (sx, sy) = if c >= 0.0 { (x0 + c, y0) } else { (x0, y0 - c) };
             let run = (x1 - sx).min(y1 - sy);
-            let aci = if (n / 4).is_multiple_of(2) { ACI_GREEN } else { ACI_YELLOW };
+            let (aci, layer) = if (n / 4).is_multiple_of(2) { (ACI_GREEN, PE_LAYER) } else { (ACI_YELLOW, PE_SECOND_LAYER) };
             // The parts of the stroke left and right of the clear channel.
             for (t0, t1) in [(0.0, run.min(clear.0 - sx)), ((clear.1 - sx).max(0.0), run)] {
                 if t1 > t0 {
                     let kind = kind_for_primitive(&Primitive::Line { a: self.p(sx + t0, sy + t0), b: self.p(sx + t1, sy + t1) });
-                    self.out.push(Part { kind, weight: Some(PE_WEIGHT), aci: Some(aci), layer: LAYER });
+                    self.out.push(Part { kind, weight: Some(PE_WEIGHT), aci: Some(aci), layer });
                 }
             }
             c += PE_STROKE_MM;

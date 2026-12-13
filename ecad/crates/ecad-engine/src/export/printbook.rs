@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 
 use crate::project::{HandleMap, base_drawing, project_page_framed};
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
 
 /// Most sheets in one PDF (CADCraft's `MAX_PAGES`).
 pub(crate) const MAX_SHEETS: usize = 256;
@@ -255,7 +256,7 @@ pub fn build_in(
 /// `page` projected on its own drawing as it prints, with the sheet frame's `parts`: wire colours
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
-/// wire's dashes are left out. A missing value of a generated table prints as a black `?` without its box either way.
+/// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
 /// Print Book places these side by side; the DXF export writes each on its own.
 ///
 /// # Errors
@@ -267,8 +268,9 @@ pub(crate) fn printed_page(
     let (mut d, map) = project_page_framed(doc, page, &base_drawing(), &HandleMap::default(), fan, tol, parts, &ecad_model::palette::sheet::PAPER)?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
-        // Mono leaves a two-colour wire's dashes out (ink on ink).
-        if !colour && e.common.layer == ecad_electrical::wires::DASH_LAYER {
+        // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
+        let second = e.common.layer == ecad_electrical::wires::DASH_LAYER || e.common.layer == PE_SECOND_LAYER;
+        if !colour && second {
             continue;
         }
         // A missing value prints as a black `?`, without its on-screen box, in either colour mode.
@@ -276,8 +278,9 @@ pub(crate) fn printed_page(
         // Colour: everything but the wire colours prints in ink. Mono: the wires print in ink.
         // A style's colour (text, location box, frame; set as a true colour by
         // the projection) prints like a wire colour: in a colour print only.
+        // A PE position's green and yellow are conductor colours too.
         let wire_colour =
-            e.common.layer == ecad_electrical::wires::DASH_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
+            second || e.common.layer == PE_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
         if !(colour && wire_colour) {
             e.common.color = Color::Index(7);
         }
