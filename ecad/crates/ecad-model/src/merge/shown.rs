@@ -203,6 +203,11 @@ impl Shown for HeaterNeed {
     }
 }
 
+/// A sub-part's parent and name (`-B07 X01`), or `(none)`.
+pub(crate) fn part_of_text(v: &Option<Box<crate::objects::sub_part::PartOf>>, docs: &[&Document]) -> String {
+    v.as_ref().map_or_else(|| "(none)".to_string(), |p| format!("{} {}", name_of(docs, Obj::Device(p.device)), p.name))
+}
+
 /// A value in quotes, or `(none)`: a page's number, type and title block, a folder's start number.
 pub(crate) fn quoted<T: std::fmt::Display>(v: &Option<T>, _: &[&Document]) -> String {
     shown_value(v.as_ref())

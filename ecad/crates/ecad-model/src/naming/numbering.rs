@@ -544,7 +544,8 @@ fn plan_tags(
     for (id, c) in &doc.devices {
         let tag = c.tag().map(str::to_string);
         let has_reps = doc.representations_of(Subject::Device(*id)).next().is_some();
-        if tag.is_none() && !has_reps {
+        // A sub-part is named by its parent, never numbered.
+        if (tag.is_none() && !has_reps) || c.part_of.is_some() {
             continue;
         }
         items.push(Tagged {

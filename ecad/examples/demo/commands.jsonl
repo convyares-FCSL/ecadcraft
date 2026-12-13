@@ -148,6 +148,12 @@
 {"command":"setprop","params":{"device":"$m1.device","key":"maker","value":"Generic"}}
 {"command":"setprop","params":{"device":"$m1.device","key":"part_number","value":"MOT-075-4P"}}
 {"command":"setprop","params":{"device":"$h2.device","key":"description","value":"Pump stopped"}}
+// The sump level sensor -B01 has its own M12 plug: the connector is the sensor's sub-part X01, so it prints -B01 X01.
+{"command":"place","params":{"symbol":"prox3","at":[220,230],"tag":"B01"},"as":"b1"}
+{"command":"setprop","params":{"device":"$b1.device","key":"description","value":"Sump level"}}
+{"command":"connector","params":{"halves":"plug","family":"m12","pins":4,"names":"numbers","layout":"row","at":[220,195]},"as":"xb1"}
+{"command":"subpart","params":{"device":"$xb1.device","of":"-B01","name":"X01"}}
+{"command":"setlocation","params":{"device":"$xb1.device","value":"+FIELD"}}
 
 // The project's cable types (Settings ▸ Standards ▸ Cable types): three common ones; -W01 is the 4G1.5 one, so its
 // cores, size and colours come from its type.

@@ -90,6 +90,36 @@ pub static TAG_CASE: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// What prints between a sub-part's parent tag and its own name (`-B07 X01`): the word `space`, or 1 to 3
+/// characters that are not letters, digits, spaces, dots, colons or commas (`/`, `-`).
+pub static SUB_SEPARATOR: Entry = Entry {
+    key: SUB_SEPARATOR_KEY,
+    label: "Separator between a device and its sub-part",
+    group: "Tags",
+
+    kind: Kind::Parsed { max_chars: 5, parse: sub_separator_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The key of [`SUB_SEPARATOR`].
+pub const SUB_SEPARATOR_KEY: &str = "tags.sub.separator";
+/// The stored word for a space separator.
+pub const SPACE: &str = "space";
+
+fn sub_separator_ok(t: &str) -> bool {
+    let n = t.chars().count();
+    t == SPACE
+        || ((1..=3).contains(&n) && !t.chars().any(|c| c.is_alphanumeric() || c.is_whitespace() || c.is_control() || matches!(c, '.' | ':' | ',')))
+}
+
+/// The separator a sub-part prints with in `doc`: [`SUB_SEPARATOR`] with `space` read as one space.
+pub fn sub_separator(doc: &ecad_model::Document) -> String {
+    let t = ecad_model::registry::resolve(doc, &SUB_SEPARATOR, ecad_model::registry::Scope::project()).text();
+    if t == SPACE || !sub_separator_ok(&t) { " ".to_string() } else { t }
+}
+
 /// The revision table's columns: `field[:Header][@width], …`, widths in
 /// millimetres on A3; Description takes the rest.
 pub static REVISION_COLUMNS: Entry = Entry {
@@ -201,6 +231,7 @@ pub fn mono_of(doc: &ecad_model::Document, colour: Option<PrintColour>) -> bool 
 pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
+    &SUB_SEPARATOR,
     &REVISION_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,

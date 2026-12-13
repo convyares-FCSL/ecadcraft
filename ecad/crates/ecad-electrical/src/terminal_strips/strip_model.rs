@@ -614,7 +614,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     };
     let mut d = StripData {
         component: c,
-        tag: doc.devices().get(&c).and_then(|d| d.tag_shown()).unwrap_or_else(|| "?".into()),
+        tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "?".into()),
         location: location.clone(),
         offer: props.get(OFFER_KEY).and_then(|v| parse_offer(v).ok()),
         part_number: clean(strip.part_number.as_ref()),

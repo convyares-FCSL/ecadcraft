@@ -114,6 +114,37 @@ fn remove_representations(doc: &Document, subject: Subject) -> Vec<Op> {
     ops
 }
 
+/// The ops deleting devices `cs` with their symbols (but those in `gone`, which the edit already
+/// unlinks) and connection points; their links go and a rack's cards leave it. Their routes are
+/// the caller's: it frees every doomed point in one pass, so no route is edited twice. Also how many
+/// cards were released.
+pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &std::collections::BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
+    let (mut ops, mut released) = (Vec::new(), 0);
+    for c in cs {
+        let Some(component) = doc.devices().get(c) else { continue };
+        for (rid, r) in doc.representations_of(Subject::Device(*c)).filter(|(rid, _)| !gone.contains(rid)) {
+            ops.push(Op::UnlinkRepresentation { id: rid, rep: r.clone() });
+            ops.extend(r.items.iter().filter_map(|i| doc.items().get(i).map(|item| Op::RemoveItem { id: *i, item: item.clone() })));
+        }
+        for (t, term) in doc.connection_points_of(*c) {
+            ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+        }
+        if crate::plc::edit::station_of(doc, *c).is_some() {
+            let (r, n) = crate::plc::rack::release_cards(doc, *c);
+            ops.extend(r);
+            released += n;
+        }
+        // A link between two doomed devices goes once.
+        for op in crate::devices::commands::device_links::unlink_ops(doc, *c) {
+            if !ops.contains(&op) {
+                ops.push(op);
+            }
+        }
+        ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
+    }
+    (ops, released)
+}
+
 fn kept_words(n: usize) -> String {
     match n {
         0 => "0 wires are".into(),
@@ -177,20 +208,25 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
             Ok(Deleted { ops: remove_routes(doc, &[r]), released: 0, kept: None, message: None })
         }
         Doomed::Device(c) => {
-            let component = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-            ops.extend(crate::wires::routes::free_points_ops(doc, doc.connection_points_of(c).map(|(t, _)| t)));
-            ops.extend(remove_representations(doc, Subject::Device(c)));
-            for (t, term) in doc.connection_points_of(c) {
-                ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+            if !doc.devices().contains_key(&c) {
+                return Err(CmdError::NotFound(ecad_model::Noun::Device));
             }
-            // A rack's cards leave it in the same transaction.
-            let (released_ops, released) =
-                if crate::plc::edit::station_of(doc, c).is_some() { crate::plc::rack::release_cards(doc, c) } else { (Vec::new(), 0) };
-            ops.extend(released_ops);
-            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, c));
-            ops.push(Op::DeleteDevice { id: c, device: component.clone() });
+            // Its sub-parts go with it, in the same transaction.
+            let subs: Vec<DeviceId> = doc.sub_parts_of(c).collect();
+            let all: Vec<DeviceId> = std::iter::once(c).chain(subs.iter().copied()).collect();
+            let points: Vec<ConnectionPointId> = all.iter().flat_map(|d| doc.connection_points_of(*d).map(|(t, _)| t)).collect();
+            ops.extend(crate::wires::routes::free_points_ops(doc, points));
+            let (deleted, released) = delete_devices_ops(doc, &all, &std::collections::BTreeSet::new());
+            ops.extend(deleted);
             let mut message =
                 (released > 0).then(|| format!("Deleted {}; {}", devices::tags::tag_words(doc, c), crate::plc::rack::released_words(released)));
+            if !subs.is_empty() {
+                message = Some(format!(
+                    "{} with its sub-parts {}",
+                    message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c))),
+                    subs.iter().map(|s| devices::tags::tag_words(doc, *s)).collect::<Vec<_>>().join(", ")
+                ));
+            }
             if let Some(cleared) = crate::circuits::trace::cleared_words(doc, c) {
                 message = Some(format!("{}; {cleared}", message.unwrap_or_else(|| format!("Deleted {}", devices::tags::tag_words(doc, c)))));
             }
@@ -464,10 +500,12 @@ impl Generic for Devicedelete {
 
     fn run(p: DevicedeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<DevicedeleteReply>, CmdError> {
         let tag = devices::tags::tag_words(cx.doc, p.device);
+        let subs: Vec<String> = cx.doc.sub_parts_of(p.device).map(|s| devices::tags::tag_words(cx.doc, s)).collect();
         let done = plan_delete(cx.doc, Doomed::Device(p.device))?;
         // A rack's release is also echoed.
         let echo = done.message.filter(|_| done.kept.is_none());
-        Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message: format!("Deleted {tag}.") }).echo(echo))
+        let message = if subs.is_empty() { format!("Deleted {tag}.") } else { format!("Deleted {tag} with its sub-parts {}.", subs.join(", ")) };
+        Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message }).echo(echo))
     }
 }
 

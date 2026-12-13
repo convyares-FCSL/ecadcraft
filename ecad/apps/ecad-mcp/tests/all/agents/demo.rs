@@ -33,7 +33,9 @@ fn the_demo_command_list_builds_the_control_panel() {
     // The devices, by tag.
     let tags: Vec<String> =
         ecad_electrical::devices::json::devices(&doc, None).into_iter().map(|c| ecad_electrical::devices::tags::tag_words(&doc, c)).collect();
-    assert_eq!(tags, ["-F11", "-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-Q03", "-Q11", "-S01", "-S02", "-X01", "-X02"], "{tags:?}");
+    // The sump sensor's plug is its sub-part, listed after the tagged devices.
+    let want = ["-B01", "-F11", "-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-Q03", "-Q11", "-S01", "-S02", "-X01", "-X02", "-B01 X01"];
+    assert_eq!(tags, want, "{tags:?}");
     // -K01 is one device across pages 2 to 4: power contacts, coil, hold-in NO, the lamp's NO, and the NC; and its
     // footprint on the panel layout.
     let k1 = doc.components_tagged("-K01")[0];
@@ -180,20 +182,24 @@ fn the_demo_nets_and_wire_numbers() {
             "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
             "NoRating 3/C1 -K01 has no rating",
             "NoRating 3/C2 -H01 has no rating",
+            "NoRating 4/B5 -B01 has no rating",
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
             // -W01's cable type gives its glands; a typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
             // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
             "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
-            // The motor's PE is not drawn on.
+            // The motor's PE and the sump sensor's pins are not drawn on.
+            "Unconnected 4/B5 -B01:1",
+            "Unconnected 4/B5 -B01:3",
+            "Unconnected 4/B5 -B01:4",
             "Unconnected 4/C2 -M01:PE",
             // The panel's trunking: the demo's wires have no outer diameter.
             "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
             // Counts: no function, no part number (-S01 among them), panel items with no part number, wires and
             // cables with no rating data, loads with no current data, potentials with no supply typed.
-            "NoFunction  13 devices have no function",
-            "NoPartNumber  8 devices have no part number",
+            "NoFunction  15 devices have no function",
+            "NoPartNumber  10 devices have no part number",
             "ItemNoPartNumber  3 items have no part number",
             "RatingNoData  19 protected wires and cables have no rating data",
             "PowerNoLoadData  5 loads under sources have no current, power or supply current",

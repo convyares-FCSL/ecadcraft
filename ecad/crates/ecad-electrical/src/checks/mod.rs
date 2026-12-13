@@ -242,6 +242,10 @@ check_kinds! {
     TableOverTitle = "table-over-title", Warning, "Contact table over the title block";
     /// A generated page grew onto another page's number.
     ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
+    /// A sub-part whose device no longer exists, or is itself a sub-part.
+    SubpartOrphan = "subpart-orphan", Error, "Sub-part without its device";
+    /// Two sub-parts of one device with one name.
+    SubpartTwice = "subpart-twice", Error, "Sub-part name used twice on one device";
     /// A level of a multi-level position drawn twice.
     LevelTwice = "level-twice", Error, "Terminal level drawn twice";
     /// A terminal level drawn with fewer than two clamps: where its conductors land cannot be told apart.
@@ -975,6 +979,15 @@ impl Scope {
             Effect::Device { id, before, after } => {
                 for device in before.iter().chain(after.iter()) {
                     self.tag_holders(doc, device.tag_key());
+                }
+                // A sub-part's rows read its device and its siblings' names; a device gone or made a
+                // sub-part, its own sub-parts' rows.
+                for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {
+                    self.devices.insert(p.device);
+                    self.devices.extend(doc.sub_parts_of(p.device));
+                }
+                if after.is_none() || before.map(|b| &b.part_of) != after.map(|a| &a.part_of) {
+                    self.devices.extend(doc.sub_parts_of(*id));
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {

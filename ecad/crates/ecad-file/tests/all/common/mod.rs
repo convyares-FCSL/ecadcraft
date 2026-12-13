@@ -273,6 +273,10 @@ pub(crate) fn fixture() -> Fixture {
         .labels
         .insert(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false });
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
+    // A sub-part: a device named by its parent, with no tag of its own.
+    let sub: DeviceId = f.ids.fresh();
+    let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
+    f.commit("Sub-part", vec![Op::CreateDevice { id: sub, device: Device { part_of: Some(Box::new(part_of)), ..Device::default() } }]);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

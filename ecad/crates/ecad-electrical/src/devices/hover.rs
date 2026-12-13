@@ -27,7 +27,7 @@ pub(crate) const MAX_ALSO: usize = 4;
 pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId, m: &dyn Look) -> Vec<HoverLine> {
     let device = doc.devices().get(&c).cloned().unwrap_or_default();
     let get = |k: &str| device.value(k).unwrap_or_else(|| "?".into());
-    let head = match device.tag_shown() {
+    let head = match crate::devices::tags::tag_shown_of(doc, c) {
         // `(fixed)` or `(provisional)` after the tag.
         Some(t) if device.is_provisional() => format!("Device {t} (provisional)   {}", description(doc, c)),
         Some(t) if device.is_fixed() => format!("Device {t} (fixed)   {}", description(doc, c)),
@@ -129,7 +129,10 @@ pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind
 pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     let component = doc.devices().get(&c);
     let mut lines = vec![
-        HoverLine::from(format!("Device {}", component.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
+        HoverLine::from(format!(
+            "Device {}",
+            component.and_then(|_| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into())
+        )),
         HoverLine::quiet(format!("id {}", c.hex())),
     ];
     let connection_points: Vec<(ConnectionPointId, String)> =
@@ -146,10 +149,7 @@ pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
 pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<HoverLine> {
     let term = doc.connection_points().get(&t);
     let of = term
-        .map(|x| {
-            let c = x.device().and_then(|c| doc.devices().get(&c));
-            c.and_then(|c| c.tag_shown()).unwrap_or_else(|| x.owner.subject_hex())
-        })
+        .map(|x| x.device().and_then(|c| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| x.owner.subject_hex()))
         .unwrap_or_default();
     let mut lines: Vec<HoverLine> = vec![
         // A connector pin by its half (`-X10.S:3`).

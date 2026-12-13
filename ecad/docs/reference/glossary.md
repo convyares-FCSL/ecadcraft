@@ -45,6 +45,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
+| **sub-part** | A device that belongs to another device and is named by it, with no tag of its own: a sensor's connector `X01` prints as `-B07 X01`. In code `PartOf` on the device. |
 | **card body** | The outline of a PLC card or CPU, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 
 ## Connections

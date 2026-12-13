@@ -81,10 +81,10 @@ pub struct LocBox {
     pub area: f64,
 }
 
-/// A device in the sense of locations and the BOM: a device with a tag (a BOM
-/// item is a loose part).
+/// A device in the sense of locations and the BOM: a device with a tag, or a sub-part named by
+/// its parent (a BOM item is a loose part).
 pub fn is_device(doc: &Document, c: DeviceId) -> bool {
-    doc.devices().get(&c).is_some_and(|x| !x.tag.is_none())
+    doc.devices().get(&c).is_some_and(|x| !x.tag.is_none() || x.part_of.is_some())
 }
 
 /// Location box `a`'s values, when `a` is one.

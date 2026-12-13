@@ -139,8 +139,8 @@ fn record_and_definition_hashes_are_pinned() {
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
-        // a point).
-        ("head", "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2"),
+        // a point); a sub-part named by its parent.
+        ("head", "16dbe49427e74a72a1a1ce98a6f7128118bfa6ca6f92904e843a4276e1c3e54a"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -162,6 +162,7 @@ fn record_and_definition_hashes_are_pinned() {
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
+// Version 12: a device's sub-part relation (`part_of`).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -207,6 +208,11 @@ const SCHEMA_PINS: &[Pin] = &[
         version: 11,
         records: "368b96a7127503be83e9225a04e3b0779af9e40d07318b90f6e074045c1a35c2",
         snapshot: Some("4862dc59025932cd4ce213967124b2054460b59ff00a2c0dadb9ac7add97596a"),
+    },
+    Pin {
+        version: 12,
+        records: "16dbe49427e74a72a1a1ce98a6f7128118bfa6ca6f92904e843a4276e1c3e54a",
+        snapshot: Some("48319ad4d284c7ca433b3763d99a954dccfc3c02101e1550e01e9cb15eeab00c"),
     },
 ];
 

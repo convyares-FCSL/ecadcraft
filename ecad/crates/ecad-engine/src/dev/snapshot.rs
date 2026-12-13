@@ -47,7 +47,7 @@ pub struct LiveFacts {
 
 fn label_of(doc: &Document, s: Subject) -> String {
     match s {
-        Subject::Device(c) => doc.devices().get(&c).and_then(|x| x.tag_shown()).unwrap_or_else(|| "untagged device".into()),
+        Subject::Device(c) => ecad_electrical::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| "untagged device".into()),
         Subject::Wire(c) => {
             doc.wires().get(&c).and_then(|x| x.number_text().map(|n| format!("wire {n}"))).unwrap_or_else(|| "unnumbered wire".into())
         }

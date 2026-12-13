@@ -112,10 +112,11 @@ const WIRE_LIST: &[&str] = &[
 ];
 const CHECKS: &[&str] = &[
     "core-open -W01 GNYE",
-    "function-none 13 devices have no function",
+    "function-none 15 devices have no function",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "item-no-part-number 3 items have no part number",
-    "no-part-number 8 devices have no part number",
+    "no-part-number 10 devices have no part number",
+    "no-rating -B01 has no rating",
     "no-rating -H01 has no rating",
     "no-rating -H02 has no rating",
     "no-rating -K01 has no rating",
@@ -131,6 +132,9 @@ const CHECKS: &[&str] = &[
     "rating-no-data 19 protected wires and cables have no rating data",
     "rating-no-table -W01: No rating table chosen",
     "trunking-fill-no-data Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
+    "unconnected -B01:1",
+    "unconnected -B01:3",
+    "unconnected -B01:4",
     "unconnected -M01:PE",
 ];
 

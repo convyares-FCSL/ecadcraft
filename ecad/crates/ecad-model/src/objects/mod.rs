@@ -10,6 +10,7 @@ pub mod power;
 pub(crate) mod role;
 pub mod route;
 pub mod styles;
+pub mod sub_part;
 pub mod title_block;
 pub mod underlay;
 pub mod user;

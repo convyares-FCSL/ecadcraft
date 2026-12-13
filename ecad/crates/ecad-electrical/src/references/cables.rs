@@ -852,7 +852,7 @@ fn connection_point_on(doc: &Document, shown: &BTreeSet<ecad_model::ConnectionPo
     }
     let term = doc.connection_points().get(&t)?;
     let c = term.device()?;
-    let comp = doc.devices().get(&c).and_then(|x| x.tag_shown()).unwrap_or_else(|| format!("{}…", c.hex().get(..8).unwrap_or_default()));
+    let comp = crate::devices::tags::tag_shown_of(doc, c).unwrap_or_else(|| format!("{}…", c.hex().get(..8).unwrap_or_default()));
     Some(format!("{comp}:{}", crate::terminal_strips::terminal_blocks::connection_point_name(doc, t)))
 }
 

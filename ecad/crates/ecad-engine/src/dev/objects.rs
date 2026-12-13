@@ -452,7 +452,7 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
 
 fn subject_label(doc: &Document, s: Subject) -> String {
     let t = match s {
-        Subject::Device(c) => doc.devices().get(&c).and_then(|x| x.tag_shown()),
+        Subject::Device(c) => ecad_electrical::devices::tags::tag_shown_of(doc, c),
         Subject::Wire(c) => doc.wires().get(&c).and_then(|x| x.number_text()).map(str::to_string),
         Subject::Cable(c) => doc.cables().get(&c).and_then(|x| x.tag_shown()),
         Subject::Route(r) => doc.routes().get(&r).map(|x| format!("line on {}", x.page.short())),
