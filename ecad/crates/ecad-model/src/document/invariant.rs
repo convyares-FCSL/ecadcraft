@@ -346,8 +346,14 @@ impl Document {
             if !self.enclosures.contains_key(&e) {
                 return bad(format!("panel layout page {id} shows a missing enclosure {e}"));
             }
-            if !shown.insert(e) {
-                return bad(format!("enclosure {e} has more than one panel layout page"));
+            let crate::PageKind::PanelLayout { view, .. } = p.kind else { continue };
+            if let Some(why) = view.problem() {
+                return bad(format!("panel layout page {id}: {why}"));
+            }
+            // One overview per enclosure (it holds the footprints); detail views as many as wanted. A rail
+            // crop naming a rail that is gone is no breach: the view shows the face whole.
+            if view.is_overview() && !shown.insert(e) {
+                return bad(format!("enclosure {e} has more than one panel layout overview page"));
             }
         }
         for (id, it) in &self.panel_items {
