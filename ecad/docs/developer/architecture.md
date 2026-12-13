@@ -285,6 +285,137 @@ in the recovery journal beside the file, written in batches off the commit path.
 the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned for 0.2.8
 ([`../roadmap.md`](../roadmap.md)).
 
+## Panels
+
+Draft for the owner's yes; nothing below is built yet. The user's summary is [`../user/panels.md`](../user/panels.md).
+
+- **Left finds, right describes.** The left side is navigation: the pages (Book), the devices, the history. It
+  says where things are and takes you there. The right side is what is selected, and only that: it never lists
+  the project.
+- **Three levels, top to bottom.** The right side is **Page**, then **Device**, then **Symbol**. Each level
+  describes one thing and holds only what belongs to that thing. Anything true of every symbol of a device is
+  Device; anything true of this one drawing is Symbol; anything true of the sheet is Page.
+- **Say it once, where it belongs.** A value, a control or a check appears at one level only. A level may link
+  to another (Device lists its symbols; a click goes there), never copy it.
+- **Every level is always there.** A level with nothing selected shows one line: `No device selected`,
+  `No symbol selected`. The levels never move up or down when the selection changes, so the eye knows where
+  to look.
+- **Checks sit with what they are about.** Each level shows the checks about its own thing, inline, at the end
+  of the level. The project's checks are a screen of their own (below).
+- **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
+  language change (below).
+
+### Page
+
+The open page: the page on screen, whatever is selected on it.
+
+- **In it:** the page's number, title, folder (read), function, location and sheet, with `(project)` where
+  the project's value applies; the defaults that apply to the page (today's Layout tab with nothing selected).
+  A generated page adds its blocks with **Edit…**, its generated pages' toggles and the sheet read from its
+  type; a panel layout page its enclosure, rails, trunking and cut-outs; a page drawn from 3D its source.
+  Then the checks about the page (a duplicate page number, a sheet that does not fit, a block left empty).
+- **Not in it:** anything about a device or a symbol on the page; the project's values (Settings ▸ Project
+  info); checks on other pages.
+- **Folded to one line** while a device is selected (`03 · Motor starters`), so Device and Symbol get the room.
+
+### Device
+
+The device the selected symbol belongs to: true of every symbol of it.
+
+- **In it:** the header (tag, description, the **Row** button to Project ▸ Devices); **Identity** (tag,
+  function, location with its overrides, description, the symbol type and tag prefix); **Parts** (maker, part
+  number, the part lines, read); **Rating and datasheet** (size, mounting, cut-out, pitch, the power values);
+  **Notes and attributes** (user fields and the rest); **Symbols**: one line per symbol of the device with
+  its page and place (`2-A-5`) and the contacts it offers, the selected one marked, a click goes there; which
+  texts every symbol shows (the device-wide Show, today's "Every symbol of -K1"). Then the checks about the
+  device and its connection points.
+- **Not in it:** where this symbol's texts sit, their size, the symbol's rotation or mirror (Symbol); every
+  connection (see open question 1); checks about other devices.
+- **Other objects.** A wire, cable, location box, continuation, reference or jumper bar fills this level with
+  its own fields, in the same sections where they apply (a cable: Identity, Parts, Cores, Ends). Several
+  objects: a summary of the selection.
+- **Empty:** `No device selected`.
+
+### Symbol
+
+The selected symbol: this one drawing of the device.
+
+- **In it:** **Placement** (position, rotation, mirror, read from the drawing); **Texts**: one row per text
+  (tag, each label, the point labels): shown or hidden here, its position as **one control** that shows the
+  current anchor (`Above right`, `Auto`, `Moved by hand`) and opens a pop-up of the eight anchors and Auto,
+  its size as a text style, and Reset when it is set here; the **contact table** under a coil (Below, Right,
+  Hidden); **Line and colour** (from the symbol, folded); the symbol's library update. Then the checks about
+  this symbol (a point label that overlaps, a symbol that is out of date).
+- **Not in it:** tag, part, rating or anything else that is the device's (Device); the device-wide Show.
+- **The position reads the text, never a default.** The control shows where this text is now, read from the
+  stored anchor of this text on this symbol. One reading, used by the control and the drawing alike, so a
+  drag and the control can never disagree.
+- **Empty:** `No symbol selected` (a wire or a cable has no Symbol level; the line says so).
+
+### Checks
+
+- **Project checks are a screen, not a panel.** A **Checks** tab in the output workspace, beside Revisions and
+  Output: every check in the project, grouped (by page, by kind or by severity), filtered (severity, kind, page,
+  text), each with its fix and a go-to that opens the page with the place ringed. The bottom bar's counter
+  opens it from anywhere. It replaces the right side's Checks tab and the Project ▸ Check list; the Release
+  dialog keeps its own grouped view of the same checks.
+- **The right side shows only checks about the selection,** each at its level: page checks under Page, device
+  checks under Device, symbol checks under Symbol. A finding appears once, where it belongs: never as a pill at
+  the top and again as cards at the end, never again in a tab beside it.
+- A check card is the same everywhere: its mark, what was found and where, its fix buttons, a go-to.
+
+### Where today's content goes
+
+| Today | New home |
+| --- | --- |
+| Rail buttons Device, Layout, Checks | Removed: one panel of three levels; the rail keeps Agent. |
+| Header (tag, description, which symbol, Row) | Device (which symbol and where: Symbol) |
+| Device ▸ own-checks pill | Removed: repeat of the checks cards; the level's heading carries the count. |
+| Device ▸ Identity | Device ▸ Identity |
+| Device ▸ Identity ▸ Symbol, its update | Symbol |
+| Device ▸ Parts (BOM) | Device ▸ Parts |
+| Device ▸ Datasheet values | Device ▸ Rating and datasheet |
+| Device ▸ Where it is drawn | Device ▸ Symbols |
+| Device ▸ Where it is drawn ▸ Contacts offered | Device ▸ Symbols, on each symbol's line |
+| Device ▸ Texts (a compass and a Show switch per text) | Symbol ▸ Texts: one position control and one Show per text |
+| Device ▸ Connections | Open question 1 |
+| Device ▸ Notes and attributes | Device ▸ Notes and attributes (ratings move to Rating and datasheet) |
+| Device ▸ Checks on -K1 (cards) | Device's checks, inline |
+| Device with nothing selected: the page's properties | Page |
+| Generic "Texts shown" section (wire, cable…) | The object's own level, once |
+| Layout ▸ How it is drawn (defaults, nothing selected) | Page |
+| Layout ▸ Placement | Symbol ▸ Placement |
+| Layout ▸ Text on the sheet (Show, Where read only, Size) | Symbol ▸ Texts; Where becomes the position control |
+| Layout ▸ Every symbol of -K1 | Device ▸ Symbols, which texts every symbol shows |
+| Layout ▸ Reset texts to the standard | Symbol ▸ Texts |
+| Layout ▸ Contact table | Symbol ▸ Contact table |
+| Layout ▸ Line and colour | Symbol ▸ Line and colour |
+| Checks tab ▸ This page / Project | The Checks screen; This page becomes its page filter |
+| Checks tab ▸ Elsewhere in the project | Removed: repeat of the Checks screen |
+| Checks tab ▸ Show (kinds) | The Checks screen's kind filter |
+| Project ▸ Check list | The Checks screen |
+| A Project list's row detail and its own checks | Unchanged: the same three levels for the row's thing |
+| Place Symbol's preview | Device and Symbol describe the device about to be placed |
+| Cable slash's picker | Unchanged, in place of the levels while it runs |
+
+### The refresh rule
+
+A panel rebuilds after any committed change that touches what it shows, and after a language change. What it
+shows is everything it reads: the page, the device and its symbols, this symbol's drawing and its text places,
+the nets and the checks about them. A drag on the sheet is a change like any other. Today the inspector keeps
+its rows while the project, page, selection and change count match and no changed object is one it recorded
+reading; the language is not in that key, and a tag drag can leave the position reading old. The rebuild keeps
+the folded sections and the scroll.
+
+### Open questions
+
+1. **Connections.** Each connection point with its wire and what else is on that wire: a device's (every
+   symbol's) or this symbol's? Proposed: Symbol, since a technician reads them off one drawing; Device keeps a
+   count with a link.
+2. **Folding.** Should Page fold itself while a device is selected, or stay as the person left it?
+3. **The workspace's name.** The Checks screen goes beside Revisions and Output; if E4 renames Publish to
+   Release and Output to Publish, it follows them.
+
 ## Transactions
 
 ### What a transaction is
