@@ -386,6 +386,8 @@ pub struct WireDraw {
     pub line_weight: f64,
     /// `net`, `each` or `none` (the project's rule resolved).
     pub label_rule: String,
+    /// How its label is drawn: its type's form, else the project's.
+    pub label_form: ecad_model::connectivity::wiring::LabelForm,
 }
 
 impl WireDraw {
@@ -514,7 +516,8 @@ impl WireDraws {
             "project" | "" => crate::wires::label_rule::label_rule_word(doc).to_string(),
             other => other.to_string(),
         };
-        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule }
+        let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
+        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
     }
 }
 

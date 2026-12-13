@@ -116,7 +116,52 @@ pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<WireLabel> {
 /// Its style (the wire-label kind's font, weight, and bold lineweight in the stroke font) comes
 /// from the page's resolved `draw` of the page ([`crate::styles::draw::DrawStyles::apply`]).
 pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handle: Handle) -> Entity {
-    let p = Vec3::new(l.at.x, l.at.y, 0.0);
+    text_entity(draw, l, &l.text, l.at, l.height, HAlign::Center, VAlign::Bottom, handle)
+}
+
+/// How many entities label `l` is drawn as: one run, or an inline label's box, number, size and colour (the parts
+/// it has).
+pub fn label_parts(l: &WireLabel) -> u8 {
+    match &l.shape {
+        ecad_electrical::wires::labels::LabelShape::Above => 1,
+        ecad_electrical::wires::labels::LabelShape::Inline(_) => 4,
+    }
+}
+
+/// Part `part` of label `l` as an entity on [`LABEL_LAYER`] (`None` for a part it does not have): a run's text; an
+/// inline label's box (0), number (1), size (2) and colour (3). Each part keeps its handle from draw to draw.
+pub fn label_part_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, part: u8, handle: Handle) -> Option<Entity> {
+    use ecad_electrical::wires::labels::{INLINE_SIDE_GAP, LabelShape};
+    let LabelShape::Inline(i) = &l.shape else { return (part == 0).then(|| label_entity(draw, l, handle)) };
+    let (d, n) = (ecad_model::Pt::new(l.rotation.cos(), l.rotation.sin()), ecad_model::Pt::new(-l.rotation.sin(), l.rotation.cos()));
+    let at = |u: f64, v: f64| ecad_model::Pt::new(l.at.x + d.x * u + n.x * v, l.at.y + d.y * u + n.y * v);
+    let (hl, ha) = (i.length / 2.0, i.across / 2.0);
+    // The side texts: below the box (right of an upward-reading wire), their tops a gap from it.
+    let side = -(ha + INLINE_SIDE_GAP);
+    match part {
+        0 => {
+            let corners = [at(-hl, -ha), at(hl, -ha), at(hl, ha), at(-hl, ha)];
+            let mut e = label_entity(draw, l, handle);
+            // A wipeout: it hides the wire under the box (labels are drawn last), and its frame is the box.
+            e.kind = EntityKind::Wipeout(cadcraft_engine::doc::Wipeout {
+                boundary: corners.iter().map(|c| cadcraft_engine::geom::Vec2::new(c.x, c.y)).collect(),
+            });
+            Some(e)
+        }
+        1 => Some(text_entity(draw, l, &i.number, at(0.0, 0.0), l.height, HAlign::Center, VAlign::Middle, handle)),
+        2 => i.size.as_deref().map(|t| text_entity(draw, l, t, at(-hl, side), i.side_height, HAlign::Left, VAlign::Top, handle)),
+        3 => i.colour.as_deref().map(|t| text_entity(draw, l, t, at(hl, side), i.side_height, HAlign::Right, VAlign::Top, handle)),
+        _ => None,
+    }
+}
+
+/// A text of label `l` (its value, place, height and alignment), in the wire-label style.
+#[allow(clippy::too_many_arguments)]
+fn text_entity(
+    draw: &crate::styles::draw::DrawStyles, l: &WireLabel, value: &str, at: ecad_model::Pt, height: f64, halign: HAlign, valign: VAlign,
+    handle: Handle,
+) -> Entity {
+    let p = Vec3::new(at.x, at.y, 0.0);
     let color = if l.error {
         cadcraft_engine::doc::color::Color::Index(ecad_electrical::references::cables::ORPHAN_ACI)
     } else if l.provisional {
@@ -130,14 +175,14 @@ pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handl
         kind: EntityKind::Text(Text {
             insert: p,
             align_pt: Some(p),
-            height: l.height,
-            value: l.text.clone(),
+            height,
+            value: value.to_string(),
             rotation: l.rotation,
             width_factor: 1.0,
             oblique: 0.0,
             style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
-            halign: HAlign::Center,
-            valign: VAlign::Bottom,
+            halign,
+            valign,
             backwards: false,
             upside_down: false,
         }),
@@ -145,6 +190,13 @@ pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handl
     match &l.own {
         Some(o) => draw.apply_own(&mut e, ecad_model::look::TextKind::WireLabel, o),
         None => draw.apply(&mut e, ecad_model::look::TextKind::WireLabel),
+    }
+    // The style sets the label's height; an inline label's size and colour keep their share of it.
+    if let EntityKind::Text(t) = &mut e.kind
+        && l.height > 0.0
+        && (height - l.height).abs() > 1e-9
+    {
+        t.height *= height / l.height;
     }
     // An error or provisional label keeps its own colour over the style's.
     if l.error || l.provisional {

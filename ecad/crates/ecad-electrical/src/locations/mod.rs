@@ -530,6 +530,10 @@ pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) ->
 /// the tag after the device's function and its representation's location, each where the
 /// symbol's context for that aspect differs (`=F1+CP1-K01`). Reads `r`'s page only.
 pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &str, cache: &mut BoxCache) -> String {
+    // Bare: the boxes and the title block say where it is.
+    if crate::defaults::print::tag_designation(doc) == crate::defaults::print::TagDesignation::Bare {
+        return tag.to_string();
+    }
     let mut prefix = String::new();
     for a in Aspect::ALL {
         let own = match a {

@@ -616,13 +616,18 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
+    let mut label_ents: Vec<Entity> = Vec::new();
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }
-        let h = prev.label(l.rep).unwrap_or_else(|| d.new_handle());
-        ents.push(crate::wires::draw::label_entity(&draw, &l, h));
-        map.insert_label(l.rep, l.conductor, h);
+        for part in 0..crate::wires::draw::label_parts(&l) {
+            let h = prev.label(l.rep, part).unwrap_or_else(|| d.new_handle());
+            if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, h) {
+                label_ents.push(e);
+                map.insert_label(l.rep, part, l.conductor, h);
+            }
+        }
     }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
@@ -637,6 +642,11 @@ pub(crate) fn project_page_kept(
         map.insert_frame(index, h);
     }
     for e in ents {
+        store.push(e);
+    }
+    // Wire labels last: an inline label's box hides the wire under it.
+    label_ents.sort_by_key(|e| e.handle);
+    for e in label_ents {
         store.push(e);
     }
     d.model = store;

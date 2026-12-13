@@ -16,3 +16,4 @@
 "print.contact_table_clearance" = 2.0
 "print.colour" = "mono"
 "tags.sub.separator" = "space"
+"tags.designation" = "prefixed"

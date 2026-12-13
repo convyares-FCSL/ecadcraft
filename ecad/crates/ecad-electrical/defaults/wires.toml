@@ -8,3 +8,4 @@
 "wire.join" = "yes"
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
+"wiring.label_form" = "above"

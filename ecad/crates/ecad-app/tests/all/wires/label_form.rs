@@ -1,0 +1,97 @@
+//! Wire label forms and bare tags on the demo (docs/user/wires.md, "Wire labels"; docs/user/devices.md, "Tags"):
+//! `above` (one run, the default) or `inline` (the number in a box across the wire, size and colour beside it); a
+//! symbol's tag prefixed with its function and location where its box says otherwise, or bare.
+
+use ecad_electrical::wires::labels::{LabelShape, WireLabel, label_box};
+use ecad_model::{Document, PageId, Pt};
+use serde_json::{Value, json};
+
+use crate::pages::project_panel::doc;
+use crate::shell::on_the_demo::{H, demo};
+
+fn run(h: &mut H, id: &str, params: Value) -> Value {
+    let r = h.state_mut().cad.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
+    h.run_steps(2);
+    r
+}
+
+/// Page `n` (1-based) of the demo.
+fn page(d: &Document, n: usize) -> PageId {
+    d.page_order()[n - 1]
+}
+
+fn labels(d: &Document, p: PageId) -> Vec<WireLabel> {
+    ecad_engine::wires::draw::labels_on_page(d, p)
+}
+
+/// Whether box `b` holds point `p`.
+fn holds(b: (Pt, Pt), p: Pt) -> bool {
+    p.x >= b.0.x - 1e-6 && p.x <= b.1.x + 1e-6 && p.y >= b.0.y - 1e-6 && p.y <= b.1.y + 1e-6
+}
+
+/// Whether two boxes overlap.
+fn meet(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
+    a.0.x < b.1.x && b.0.x < a.1.x && a.0.y < b.1.y && b.0.y < a.1.y
+}
+
+#[test]
+fn inline_labels_sit_on_their_wires_clear_of_each_other() {
+    let (mut h, dir, _) = demo("label-inline");
+    let d = doc(&mut h);
+    let p2 = page(&d, 2);
+    assert!(labels(&d, p2).iter().all(|l| l.shape == LabelShape::Above), "above is the default");
+    run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": "inline"}));
+    let d = doc(&mut h);
+    let ls = labels(&d, p2);
+    assert!(!ls.is_empty());
+    for l in &ls {
+        let LabelShape::Inline(i) = &l.shape else { panic!("inline: {l:?}") };
+        // The box is on its own wire: its centre lies on the route it labels.
+        let route = d.representations().get(&l.rep).and_then(|r| match r.subject {
+            ecad_model::Subject::Route(x) => d.routes().get(&x),
+            _ => None,
+        });
+        let on_wire = route.is_some_and(|r| {
+            r.points
+                .windows(2)
+                .any(|s| holds((Pt::new(s[0].x.min(s[1].x), s[0].y.min(s[1].y)), Pt::new(s[0].x.max(s[1].x), s[0].y.max(s[1].y))), l.at))
+        });
+        assert!(on_wire, "{} sits on its wire", i.number);
+        // The number alone in the box; size and colour beside it, smaller.
+        assert!(i.size.as_deref().is_none_or(|s| !i.number.contains(s)), "{i:?}");
+        assert!(i.side_height < l.height && i.across > l.height && i.length > i.across, "{i:?}");
+        assert!(i.size.is_some() || i.colour.is_some() || !l.text.contains(' '), "{l:?}");
+    }
+    for (k, a) in ls.iter().enumerate() {
+        for b in ls.iter().skip(k + 1) {
+            assert!(!meet(label_box(a), label_box(b)), "{} and {} touch", a.text, b.text);
+        }
+    }
+    // Printed: a wipeout box hides the wire under each number.
+    let out = dir.join("dxf");
+    let _ = std::fs::remove_dir_all(&out);
+    run(&mut h, "exportdxf", json!({"folder": out.to_string_lossy(), "scope": {"pages": "2"}}));
+    let dxf: String = std::fs::read_dir(&out).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap_or_default()).collect();
+    assert!(dxf.lines().any(|l| l.trim() == "WIPEOUT"), "the boxes print");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn bare_tags_leave_the_function_and_location_to_the_boxes() {
+    let (mut h, _, _) = demo("tags-bare");
+    let tags = |h: &mut H| -> Vec<String> {
+        let d = doc(h);
+        d.page_order()
+            .iter()
+            .flat_map(|p| ecad_engine::devices::draw::texts_on_page(&d, *p))
+            .filter(|t| t.of == ecad_electrical::devices::texts::TextOf::Tag)
+            .map(|t| t.value)
+            .collect()
+    };
+    let before = tags(&mut h);
+    assert!(before.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "prefixed by default: {before:?}");
+    run(&mut h, "setdefault", json!({"key": "tags.designation", "value": "bare"}));
+    let after = tags(&mut h);
+    assert!(after.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "{after:?}");
+    assert!(after.iter().any(|t| t == "-K01"), "{after:?}");
+}
