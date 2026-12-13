@@ -139,6 +139,23 @@ history** (see [pages.md](pages.md)).
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
 
+### BOM page form
+
+The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
+**BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
+list has one) and its own ruled table with a header row, and has the columns **Tag**, **Description**,
+**Manufacturer**, **Manufacturer Part No**, **Supplier**, **Supplier Part No** (the article number), **Qty** and
+**Unit** (`m`, `each`). A row lists one part with every tag that uses it; a long list of tags wraps onto more lines in
+its cell. A sub-part follows its device.
+
+- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table).
+- **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
+- **BOM page Location column** and **BOM page Function column** add those columns (off by default).
+
+Only the page changes; the BOM table and its CSV keep their own columns. Typed:
+`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.group`, `bom.page.tags`,
+`bom.page.column.location`, `bom.page.column.function`).
+
 ## Limits
 
 - The report generator is not built: each report has one built-in table layout; its layout, place

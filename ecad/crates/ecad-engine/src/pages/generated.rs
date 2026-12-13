@@ -136,10 +136,15 @@ fn content(
     // The BOM's Qty column is right aligned, and each location heading is
     // ruled off with the frame's weight.
     let bom = kind == GenKind::BomLocation;
-    let right = |c: usize| bom && c == BOM_QTY_COLUMN;
+    // A ruled table (the ruled BOM page) carries its header rows itself, one per group.
+    let ruled = rows.iter().any(|row| row.marks.ruled);
+    let right = |c: usize| bom && !ruled && c == BOM_QTY_COLUMN;
     // Header.
     let mut x = l;
     for (c, ((name, _), w)) in cols.iter().zip(&widths).enumerate() {
+        if ruled {
+            break;
+        }
         if right(c) {
             d.text((x + w - 1.0, y - header_mm() / 2.0), header, name, HAlign::Right, Some(LABEL_ACI), Some(w - 2.0));
         } else {
@@ -147,8 +152,10 @@ fn content(
         }
         x += w;
     }
-    y -= header_mm();
-    d.line((l, y), (r, y));
+    if !ruled {
+        y -= header_mm();
+        d.line((l, y), (r, y));
+    }
     // The sheets as the sheet count makes them; a sheet starting inside a location block repeats it
     // as `(continued)`, which takes one of its rows.
     let (start, end, prev_heading) = sheets.get(i).cloned().unwrap_or((0, 0, None));
@@ -156,7 +163,19 @@ fn content(
     if let Some(h) = prev_heading {
         d.text((l + 1.0, y - row_mm() / 2.0), heading, &format!("{h} (continued)"), HAlign::Left, None, Some(r - l - 2.0));
         y -= row_mm();
-        d.line((l, y), (r, y));
+        if !ruled {
+            d.line((l, y), (r, y));
+        }
+    }
+    // A ruled table carried onto this sheet repeats its header row (taking the place the list's rule had).
+    if ruled && page_rows.first().is_some_and(|row| row.marks.ruled && !row.marks.header) {
+        let head = TRow {
+            cells: cols.iter().map(|(n, _)| n.to_string()).collect(),
+            heading: false,
+            marks: Marks { ruled: true, header: true, ..Marks::default() },
+        };
+        ruled_row(doc, &mut d, l, y, &widths, &head, cell_draw, header);
+        y -= row_mm();
     }
     let left_of = |c: usize| l + widths.iter().take(c).sum::<f64>();
     let mut last_dot: Option<(usize, f64)> = None;
@@ -172,6 +191,8 @@ fn content(
                 d.text((l + 1.0, y - row_mm() / 2.0), heading, text, HAlign::Left, None, Some(r - l - 2.0));
             }
             last_dot = None;
+        } else if row.marks.ruled {
+            ruled_row(doc, &mut d, l, y, &widths, row, cell_draw, header);
         } else {
             let mut x = l;
             let mid = y - row_mm() / 2.0;
@@ -213,15 +234,48 @@ fn content(
         if y < b {
             break;
         }
-        if bom && row.heading {
-            d.rule((l, y), (r, y), input.draw.border);
-        } else {
-            d.line((l, y), (r, y));
+        // A ruled table draws its own rules; a list rules off each row (a BOM location heading with the frame's weight).
+        if !ruled {
+            if bom && row.heading {
+                d.rule((l, y), (r, y), input.draw.border);
+            } else {
+                d.line((l, y), (r, y));
+            }
         }
     }
     d.out
 }
 
+/// One row of a ruled table at `y` (its top), `l` its left edge: its cells (the first two left aligned, the others
+/// centred; a `?` flagged), a rule left of each column and at its right edge, a rule over it when it is a header and
+/// under it unless the next row carries it on.
+#[allow(clippy::too_many_arguments)]
+fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: &TRow, draw: TextDraw, header: TextDraw) {
+    let (bottom, mid) = (y - row_mm(), y - row_mm() / 2.0);
+    let right = l + widths.iter().sum::<f64>();
+    let style = if row.marks.header { header } else { draw };
+    let mut x = l;
+    for (c, w) in widths.iter().enumerate() {
+        d.line((x, y), (x, bottom));
+        if let Some(cell) = row.cells.get(c) {
+            if cell == MISSING && !row.marks.header {
+                d.out.extend(missing_mark(doc, d.p(x, bottom), d.p(x + w, y), d.k, draw));
+            } else if c < 2 {
+                d.text((x + 1.0, mid), style, cell, HAlign::Left, row.marks.header.then_some(LABEL_ACI), Some(w - 2.0));
+            } else {
+                d.text((x + w / 2.0, mid), style, cell, HAlign::Center, row.marks.header.then_some(LABEL_ACI), Some(w - 2.0));
+            }
+        }
+        x += w;
+    }
+    d.line((right, y), (right, bottom));
+    if row.marks.header {
+        d.line((l, y), (right, y));
+    }
+    if !row.marks.continues {
+        d.line((l, bottom), (right, bottom));
+    }
+}
 /// Every frame and content part of `page`: one sheet for an ordinary page, every sheet of a
 /// generated one side by side (what Print Book and PDF cut into sheets). `input` is the page's
 /// frame input with Total already counting sheets.

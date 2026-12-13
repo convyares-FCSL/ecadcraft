@@ -356,6 +356,66 @@ impl ReportModels {
     pub fn wire(&self, w: WireId) -> Option<&WireRow> {
         self.wires.get(&w)
     }
+
+    /// The ruled BOM page's rows, each with its group's heading (`None`: no heading, or the `?` group of rows whose
+    /// key is unknown), in group order then by first tag: one row per part with every tag that uses it.
+    /// By location the rows are the BOM by location's; by nothing, the BOM by part's; by function or device type,
+    /// each part's entries (a strip, a connector's halves) are split by their device's function or type.
+    pub fn bom_page(&self, doc: &Document, by: crate::defaults::bom::PageGroup) -> Vec<(Option<String>, BomRow)> {
+        use crate::defaults::bom::PageGroup;
+        let wires = self.wire_bom();
+        let key_of = |c: DeviceId| -> Option<String> {
+            match by {
+                PageGroup::Function => crate::locations::resolve_function(doc, c).value,
+                PageGroup::Type => doc.devices().get(&c).map(|d| d.device_type.group().label().to_string()),
+                PageGroup::None | PageGroup::Location => None,
+            }
+        };
+        match by {
+            PageGroup::Location => {
+                let rows = self.bom_rows_with(Group::Location, false);
+                rows.into_iter().map(|r| (r.location.clone(), r)).chain(wires.into_iter().map(|r| (None, r))).collect()
+            }
+            PageGroup::None => self.bom_rows_with(Group::Part, false).into_iter().chain(wires).map(|r| (None, r)).collect(),
+            PageGroup::Function | PageGroup::Type => {
+                let mut out: Vec<(Option<String>, EntrySort, BomRow)> = Vec::new();
+                for set in self.by_part.values() {
+                    let mut parts: BTreeMap<Option<String>, BTreeSet<EntrySort>> = BTreeMap::new();
+                    for e in set {
+                        let key = match e.2 {
+                            Owner::Device(c) => key_of(c),
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
+                        };
+                        parts.entry(key).or_default().insert(e.clone());
+                    }
+                    for (key, subset) in parts {
+                        let Some(first) = subset.iter().next().cloned() else { continue };
+                        out.push((key, first, self.entry_row(&subset, None)));
+                    }
+                }
+                for s in self.strips.strips.values() {
+                    let key = key_of(s.component);
+                    for r in self.strip_bom(s, s.location.clone()) {
+                        out.push((key.clone(), (false, tag_key(&s.tag), Owner::Device(s.component), 0), r));
+                    }
+                }
+                let mut halves: BTreeMap<Option<String>, Vec<&BomRow>> = BTreeMap::new();
+                for (c, rows) in &self.connectors {
+                    halves.entry(key_of(*c)).or_default().extend(rows);
+                }
+                for (key, rows) in halves {
+                    for r in group_halves(rows.into_iter(), Group::Part) {
+                        let first = r.tags.first().map_or_else(|| tag_key(""), |t| tag_key(t));
+                        let c = r.devices.first().copied().unwrap_or(DeviceId(0));
+                        out.push((key.clone(), (false, first, Owner::Device(c), 0), r));
+                    }
+                }
+                // Keyed groups first in key order, then the unknown key's.
+                out.sort_by(|a, b| (a.0.is_none(), &a.0, &a.1).cmp(&(b.0.is_none(), &b.0, &b.1)));
+                out.into_iter().map(|(k, _, r)| (k, r)).chain(wires.into_iter().map(|r| (None, r))).collect()
+            }
+        }
+    }
 }
 
 /// Per rating field word any of the entries `es` has: the value all of them share, or which differ.

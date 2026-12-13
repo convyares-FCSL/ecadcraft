@@ -43,5 +43,52 @@ pub(crate) static LINES: Entry = entry("bom.lines", "Part lines", Kind::Choice(<
 pub(crate) static ITEM_UNIT: Entry =
     entry("bom.item.unit", "Unit of a new item", Kind::Choice(<ecad_model::objects::loose_part::ItemUnit as ecad_model::Word>::WORDS));
 
+ecad_model::word_enum! {
+    /// How the generated BOM page draws: today's list, or a ruled table per group with the parts' columns.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum PageForm {
+        #[default]
+        List,
+        Ruled,
+    }
+}
+
+ecad_model::word_enum! {
+    /// What the ruled BOM page groups its rows by: nothing (one table), location, function or device type.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum PageGroup {
+        None,
+        #[default]
+        Location,
+        Function,
+        Type,
+    }
+}
+
+ecad_model::word_enum! {
+    /// How the ruled BOM page writes a row's tags: each one, or runs of three or more consolidated (`-X1…-X5`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum PageTags {
+        #[default]
+        Each,
+        Runs,
+    }
+}
+
+/// `bom.page.form`: the generated BOM page's form, `list` (built in) or `ruled`.
+pub(crate) static PAGE_FORM: Entry = entry("bom.page.form", "BOM page form", Kind::Choice(<PageForm as ecad_model::Word>::WORDS));
+
+/// `bom.page.group`: what the ruled BOM page groups by.
+pub(crate) static PAGE_GROUP: Entry = entry("bom.page.group", "BOM page grouped by", Kind::Choice(<PageGroup as ecad_model::Word>::WORDS));
+
+/// `bom.page.tags`: how the ruled BOM page writes a row's tags.
+pub(crate) static PAGE_TAGS: Entry = entry("bom.page.tags", "BOM page tags", Kind::Choice(<PageTags as ecad_model::Word>::WORDS));
+
+/// `bom.page.column.location`: the ruled BOM page's Location column (off until the user adds it).
+pub(crate) static PAGE_COLUMN_LOCATION: Entry = entry("bom.page.column.location", "BOM page Location column", Kind::Flag);
+
+/// `bom.page.column.function`: the ruled BOM page's Function column (off until the user adds it).
+pub(crate) static PAGE_COLUMN_FUNCTION: Entry = entry("bom.page.column.function", "BOM page Function column", Kind::Flag);
 /// The BOM entries, in Standards order.
-pub(crate) static ENTRIES: &[&Entry] = &[&COLUMN_ARTICLE, &COLUMN_RATING, &LINES, &ITEM_UNIT];
+pub(crate) static ENTRIES: &[&Entry] =
+    &[&COLUMN_ARTICLE, &COLUMN_RATING, &LINES, &ITEM_UNIT, &PAGE_FORM, &PAGE_GROUP, &PAGE_TAGS, &PAGE_COLUMN_LOCATION, &PAGE_COLUMN_FUNCTION];

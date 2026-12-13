@@ -10,7 +10,7 @@
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Kind, Level, Scope, resolve, wire_value};
 
-pub(crate) mod bom;
+pub mod bom;
 pub mod connectors;
 pub(crate) mod continuations;
 pub mod data;
