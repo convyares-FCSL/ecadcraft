@@ -1,6 +1,6 @@
 # Release 0.2.7: full parity
 
-Status: Draft, for the owner's approval
+Status: Approved 2026-12-13, not started
 Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
 [0.2.6 drawing and UI](release-0.2.6.md) → 0.2.7 full parity → [0.2.8 format release](release-0.2.8.md) →
 (more 0.2.x releases, up to 0.2.15, if parity needs them) → 0.3.0 ([roadmap](../roadmap.md)).
