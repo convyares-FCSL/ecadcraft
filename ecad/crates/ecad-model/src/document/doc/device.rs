@@ -46,6 +46,11 @@ pub struct Device {
     pub location: crate::document::book::Place<crate::naming::id::LocationId>,
     /// Its function (an entry of the project's list), as [`Device::location`].
     pub function: crate::document::book::Place<crate::naming::id::FunctionId>,
+    /// The device it belongs to and its name there, for a sub-part (a connector on a sensor): it
+    /// then has no tag of its own and is named by its parent ([`crate::objects::sub_part`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::part_of_text)]
+    pub part_of: Option<crate::objects::sub_part::PartOf>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,

@@ -768,6 +768,18 @@ impl Document {
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
         }
+        // A sub-part is named by its parent: no tag of its own, never its own parent.
+        if let Some(p) = &c.part_of {
+            if !c.tag.is_none() {
+                return bad(format!("device {id} is a sub-part and has a tag of its own"));
+            }
+            if p.device == id {
+                return bad(format!("device {id} is a sub-part of itself"));
+            }
+            if let Some(why) = p.problem() {
+                return bad(format!("device {id}: {why}"));
+            }
+        }
         // A protective device's ratings (a fuse bank's per output) and a
         // strip's fuse position ratings are fields.
         if let crate::objects::devices::DeviceType::Protection(_) | crate::objects::devices::DeviceType::TerminalStrip(_) = &c.device_type

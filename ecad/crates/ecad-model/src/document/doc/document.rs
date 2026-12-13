@@ -741,6 +741,12 @@ impl Document {
         referrers(&self.index.tags, key).collect()
     }
 
+    /// The sub-parts of device `parent` ([`crate::objects::sub_part`]), in ID order. A scan of the
+    /// devices: for commands, Checks and reports, never per drawn symbol.
+    pub fn sub_parts_of(&self, parent: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
+        self.devices.iter().filter(move |(_, d)| d.part_of.as_ref().is_some_and(|p| p.device == parent)).map(|(id, _)| *id)
+    }
+
     /// Every tagged device through the tag index, by tag key, then ID: no scan of the
     /// devices.
     pub fn tagged(&self) -> impl Iterator<Item = (&crate::naming::tag::Key, DeviceId)> {
