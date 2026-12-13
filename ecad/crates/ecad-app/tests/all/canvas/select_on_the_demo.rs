@@ -118,7 +118,7 @@ fn k01_tag(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> (ec
 }
 
 /// The tag of symbol `rep` on the page shown: its grip (where the text is anchored), its height and its centre.
-fn tag_of(
+pub(crate) fn tag_of(
     h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, rep: ecad_model::RepresentationId,
 ) -> (ecad_model::Pt, f64, ecad_model::Pt) {
     let t = h.state_mut();

@@ -26,7 +26,7 @@
 //! copy ([`crate::settings::sheets::PropsShared`]; edits go through its commands as before)
 //! and from this inspector's own copy. The Text panel opens over it ([`crate::shell::text_panel`]).
 //!
-//! **Update map** (the inspector's rows): rebuilt on a new selection or page, or after a change
+//! **Update map** (the inspector's rows): rebuilt on a new selection, page or language, or after a change
 //! that touched the selected object, its pages, its nets, the page or the project
 //! (`props_changes_since`); every other commit leaves them.
 
@@ -714,8 +714,9 @@ pub struct Inspector {
     pub rows: Vec<Row>,
     what: Option<What>,
     deps: BTreeSet<ObjectRef>,
-    /// (project serial, change count, page, selection).
-    seen: Option<(u64, u64, Option<PageId>, Vec<ecad_engine::cad::Handle>)>,
+    /// (project serial, change count, page, selection, the language shown): the rows are built in words of that
+    /// language, so a new one rebuilds them.
+    seen: Option<(u64, u64, Option<PageId>, Vec<ecad_engine::cad::Handle>, &'static str)>,
     /// The device's placements (its symbols), for "Select all placements".
     placements: Vec<RepresentationId>,
     /// A connector's Halves group and the selected pin's rows.
@@ -995,13 +996,14 @@ fn sync(t: &mut App) {
     let owned = t.cad.session.state().is_ok_and(|st| t.cad.session.ext.owner_of(st.uid).is_some());
     let selection = if owned { t.cad.session.selection() } else { Vec::new() };
     let serial = t.seen.project_serial;
+    let language = crate::text::current();
     let i = &mut t.settings.inspector;
     let seen = i.seen.clone();
     let deps = i.deps.clone();
     let built = p.read(&mut t.cad.session, |p, _| {
         let page = p.active_page();
         let count = p.change_count();
-        let same = seen.as_ref().is_some_and(|(s, _, pg, sel)| *s == serial && *pg == page && *sel == selection);
+        let same = seen.as_ref().is_some_and(|(s, _, pg, sel, lang)| *s == serial && *pg == page && *sel == selection && *lang == language);
         let stale = !same
             || match seen.as_ref().map(|s| s.1) {
                 Some(n) if n == count => false,
@@ -1034,7 +1036,7 @@ fn sync(t: &mut App) {
             (i.device, i.page_words) = (b.device, b.page_words);
             i.connector_edits.clear();
             i.rebuilds += 1;
-            i.seen = Some((serial, count, page, selection));
+            i.seen = Some((serial, count, page, selection, language));
         }
     }
 }
