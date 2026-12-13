@@ -41,7 +41,8 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**. The Book header's number button renumbers every folder from its start number
   and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**.
+- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**. Delete takes the pages with
+  everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 
 Each of these is one step of undo.
 
@@ -116,15 +117,17 @@ schedule in Cables, BOM by location in Devices and Reports, the contents in Wire
 - **Page number**: the number the page will get there, which you may change. A new folder's first
   page takes its start number.
 
-**Add page** runs `newfolder` and `folderprops` for a new folder, then `newpage`, so an agent adds a page
-the same way: `newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`.
+**Add page** runs one `newpage`, so an agent adds a page the same way:
+`newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`, or with a new folder
+`newpage {"generated": "plcrack", "new_folder": {"name": "PLC", "start": "800"}}`. A new folder and its page
+are one step: one undo removes both.
 
 The kinds:
 
 | Kind | Shows |
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
-| Contents | Every page in book order |
+| Contents | Every page in book order, a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
@@ -132,9 +135,12 @@ The kinds:
 | PLC racks, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused. A generated page that does not fit on one sheet continues on
-more sheets of the same page; the Book lists them under the page while it is open
-(`Sheet 2 of 3 · 401`) and shows one sheet at a time. Go-to from a list or Checks opens the right sheet.
-Print Book prints every sheet. Page numbers and the book's total count every sheet.
+more sheets of the same page. Each sheet is a page of the book: its own row in the Book (`401  Terminal plan`), its own
+number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
+it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
+before or after. Go-to from a list or Checks opens the right sheet.
+Print Book prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
+Page numbers and the book's total count every sheet.
 
 **The cover**: with nothing selected on it, the inspector's page tab shows **On this page** (a row per
 cover block with its summary, **Edit…** and an on/off switch), **Generated pages** (Revision history and
@@ -144,7 +150,7 @@ are generated rows you can hide, reorder or relabel; Revisions are read only her
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
 
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
-400 characters**, **Continuation sheet has another page's number**, **Page type not found**, **Folder start
+400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start
 number not read**, **A folder's page numbers run into another folder's**.
 
 ## Command window
@@ -167,15 +173,18 @@ deletepage {"pages": ["<page id>", ...]}
 titleblocks {}
 ```
 
-`openpage` records nothing and works with writes off. `deletepage` takes generated pages, and a page holding only a drawing from 3D (the drawing goes with it).
+`openpage` records nothing and works with writes off. `deletepage` takes any page with everything drawn on it, as
+erasing all of it would: a device whose only symbols
+were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
+One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead
+(`deleteenclosure {"location": "+CP1"}`).
 
 ## Limits
 
-- A drawn page cannot be deleted yet (`Deleting a drawn page comes later; move its content first.`).
 - **Duplicate** in the Book footer is not available yet.
 - The thumbnails and the page well's preview are sketches of a page, not renders of it.
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a
   little early.
 - Logos from PNG or JPEG files cannot be used; DXF only.
-- The editor's DXF prompts take a typed path.
+- The editor's DXF prompts take the file from the system's Open dialog (**Choose…**).

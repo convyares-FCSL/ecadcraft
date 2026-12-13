@@ -681,28 +681,6 @@ impl App {
                 }
                 self.open_inspector(crate::shell::RightTab::Checks);
             }
-            ListAction::AddRack => {
-                if self.cad.session.running.is_some() {
-                    self.cad.session.cancel();
-                }
-                match self.cad.session.start("place") {
-                    Ok(()) => self.cad.session.echo(tr!("workspace.frame.search_rack_and_pick_a_cpu").to_string()),
-                    Err(e) => self.cad.session.echo(e.to_string()),
-                }
-                self.command.focus_drawing = true;
-                self.after_logic();
-            }
-            ListAction::PlaceCard(slot) => {
-                if self.cad.session.running.is_some() {
-                    self.cad.session.cancel();
-                }
-                match self.cad.session.start("place") {
-                    Ok(()) => self.cad.session.echo(tr!("workspace.frame.search_card_and_pick_a_card", slot = slot.to_string())),
-                    Err(e) => self.cad.session.echo(e.to_string()),
-                }
-                self.command.focus_drawing = true;
-                self.after_logic();
-            }
             _ => {}
         }
     }

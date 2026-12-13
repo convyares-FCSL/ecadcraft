@@ -230,7 +230,7 @@ pub(crate) fn measure_print(path: &Path, runs: usize, scratch: &Path) -> Result<
             let files = v["files"].as_array().cloned().unwrap_or_default();
             out.files = files.len();
             out.sheets = files.iter().filter_map(|f| f["sheets"].as_u64()).sum::<u64>() as usize;
-            let rev = v["rev"].as_str().unwrap_or("A").to_string();
+            let rev = v["rev"].as_str().unwrap_or("1").to_string();
             let t = Instant::now();
             run(&mut s, "release", json!({"rev": rev, "existing": "keep-both"}))?;
             again.push(t.elapsed().as_secs_f64());

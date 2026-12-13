@@ -52,8 +52,8 @@ fn multi_level_terminal_block_commands_through_execute() {
     assert_eq!(label, "Place terminal level");
     assert!(
         ops.iter()
-            .any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.key.as_ref().map(ToString::to_string).as_deref() == Some(".2"))),
-        "level keys .n"
+            .any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.key.as_ref().map(ToString::to_string).as_deref() == Some(".2.1"))),
+        "level clamp keys .n.c"
     );
     // A level starter placed on its own joins the strip at the next free position.
     let p = c.exec("place", json!({"symbol": "terminal_block_lnpe.3", "at": [200, 200], "device": strip}));

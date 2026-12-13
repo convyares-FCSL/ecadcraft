@@ -62,6 +62,8 @@ pub struct Slots {
     pub drop: Option<(Drop, Option<Rect>)>,
     /// The right column's left edge while a card open in it covers the page.
     pub right_cover: Option<f32>,
+    /// The left column's right edge while a card open in it covers the page.
+    pub left_cover: Option<f32>,
     /// The ribbon under the title bar, the workspace tile at its left.
     pub ribbon: Rect,
     /// The ribbon shows one row.
@@ -96,14 +98,16 @@ pub struct Slots {
 }
 
 impl Slots {
-    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar and Properties leave clear.
+    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar, Properties and an open left card leave
+    /// clear.
     pub fn clear_of_ribbon(&self, rect: Rect) -> Rect {
+        let left = self.left_cover.map_or(rect.left(), |r| rect.left().max(r + size::FLOAT_INSET));
         let right = self.right_cover.map_or(rect.right(), |l| rect.right().min(l - size::FLOAT_INSET));
         // The bar takes the foot when docked there, the head under the ribbon when docked there; left
         // anywhere else it floats over the page like a card.
         let bottom = if self.bar_place == BarPlace::Bottom { rect.bottom().min(self.status.top() - size::FLOAT_INSET) } else { rect.bottom() };
         let top = if self.bar_place == BarPlace::Top { self.status.bottom() + size::FLOAT_INSET } else { self.ribbon.bottom() };
-        Rect::from_min_max(pos2(rect.left(), rect.top().max(top)), pos2(right.max(rect.left()), bottom.max(rect.top())))
+        Rect::from_min_max(pos2(left.min(right), rect.top().max(top)), pos2(right.max(left), bottom.max(rect.top())))
     }
 
     /// The part of the main view no bar covers: where Fit puts the sheet.
@@ -306,6 +310,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let mut bodies: [Option<Rect>; 6] = [None; 6];
     let mut gap = None;
     let mut right_cover = None;
+    let mut left_cover = None;
     for col in [Column::Left, Column::Right] {
         let mut list = entries(col);
         if let Some(Drop::Column(c, i)) = drop
@@ -320,6 +325,9 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
                     bodies[c.index()] = b;
                     if col == Column::Right && b.is_some() {
                         right_cover = Some(h.left());
+                    }
+                    if col == Column::Left && b.is_some() {
+                        left_cover = Some(h.right());
                     }
                 }
                 None => gap = Some(h),
@@ -414,6 +422,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         card_heads,
         drop,
         right_cover,
+        left_cover,
         title_bar,
         ribbon,
         one_row,

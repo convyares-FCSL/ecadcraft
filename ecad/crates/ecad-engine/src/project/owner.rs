@@ -114,7 +114,8 @@ impl DocumentOwner for Project {
             self.events.record(EventKind::NoChange, Some(c.command), head, Some(page), "");
             return Verdict::Accept;
         }
-        let label = c.command.to_ascii_uppercase();
+        // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
+        let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
         // A past state shown read-only takes no drawing either: the drawing goes back as it was.
         if let Some(m) = self.view_refusal() {
             self.restore(pg, c.uid, page);
@@ -335,10 +336,10 @@ impl Project {
         let order_before = self.ledger.document().page_order().to_vec();
         // Undoing an issued revision stops and asks first.
         if undo
-            && let Some((rev, n)) = ecad_electrical::releases::revisions::issue_in(&ecad_electrical::releases::revisions::inverse(&ops))
+            && let Some((rev, _)) = ecad_electrical::releases::revisions::issue_in(&ecad_electrical::releases::revisions::inverse(&ops))
             && !std::mem::take(&mut self.asks.confirm_issue_undo)
         {
-            let row = ecad_electrical::releases::revisions::list(self.ledger.document()).into_iter().find(|r| r.n == n);
+            let row = ecad_electrical::releases::revisions::list(self.ledger.document()).into_iter().find(|r| r.rev_value == Some(rev));
             let date = row.as_ref().map(|r| r.get("date").to_string()).filter(|d| !d.is_empty());
             let rev = self.ledger.document().project().rev_scheme.show(rev);
             let mut q = crate::pages::commands::sheets::issue_undo_question(&rev, date.as_deref().unwrap_or_default());

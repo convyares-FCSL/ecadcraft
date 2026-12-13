@@ -399,9 +399,9 @@ impl Named {
         matches!(self.point, ecad_model::PointName::Revision(_))
     }
 
-    /// The title of its [`Point`]: `Version "Before change"` or `Rev B`.
+    /// The title of its [`Point`]: `Checkpoint "Before change"` or `Rev B`.
     pub fn title(&self) -> String {
-        if self.is_revision() { self.name.clone() } else { format!("Version \"{}\"", self.name) }
+        if self.is_revision() { self.name.clone() } else { format!("Checkpoint \"{}\"", self.name) }
     }
 }
 

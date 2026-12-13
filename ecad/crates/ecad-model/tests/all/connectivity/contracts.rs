@@ -646,15 +646,15 @@ fn a_999_terminal_strip_with_long_links_builds_quickly() {
 /// `wire_number_fixed`, `potential`.
 fn put(w: &mut Wire, key: &str, value: Option<&str>) {
     use ecad_model::naming::text::Text;
-    use ecad_model::objects::wire::WireNumber;
+    use ecad_model::objects::wire::{NumberKind, WireNumber};
     match key {
         "wire_number" => {
-            let fixed = w.number_fixed();
-            w.number = value.and_then(|v| Text::new(v).ok()).map(|text| WireNumber { text, fixed });
+            let kind = w.number.as_ref().map(|n| n.kind.clone()).unwrap_or_default();
+            w.number = value.and_then(|v| Text::new(v).ok()).map(|text| WireNumber { text, kind });
         }
         "wire_number_fixed" => {
             if let Some(n) = &mut w.number {
-                n.fixed = value.is_some();
+                n.kind = if value.is_some() { NumberKind::Fixed } else { NumberKind::Auto };
             }
         }
         "potential" => w.potential = value.and_then(|v| Text::new(v).ok()),

@@ -204,6 +204,18 @@ impl ProjectHandle {
     ) -> Result<(Self, String), crate::file::ProjectFileError> {
         Project::open_file_with(s, path, seed, settings, true)
     }
+
+    /// Read a project file without a session, to be shown later ([`crate::project::Opening::attach`]); see
+    /// [`Project::read_file`]. The app reads on its background pool, so opening a large project never holds
+    /// the window.
+    ///
+    /// # Errors
+    /// As [`ProjectHandle::open_file`].
+    pub fn read_file(
+        path: &str, seed: u64, settings: crate::cables::views::Settings,
+    ) -> Result<crate::project::Opening, crate::file::ProjectFileError> {
+        Project::read_file(path, seed, settings, false)
+    }
 }
 
 /// The project that owns the active document, for ECAD commands.

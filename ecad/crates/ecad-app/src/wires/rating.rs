@@ -20,7 +20,7 @@ use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{line, space, ui_type};
 use eframe::egui::{self, Stroke, pos2, vec2};
 
-/// Element names.
+/// The stable id (author id) its rows' and fields' ids start with.
 pub(crate) const SECTION: &str = "ecad.project.detail.rating";
 
 /// What the section shows.
@@ -267,7 +267,8 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         let options: Vec<&str> = words.iter().map(String::as_str).collect();
         let mut chosen = p.methods.iter().position(|m| *m == current).unwrap_or(usize::MAX);
         ecad_widgets::control::row(ui, tr!("wires.rating.method"), |ui| {
-            if ecad_widgets::control::Select::new(&mut chosen, &options, "ecad.project.detail.rating.method")
+            if ecad_widgets::control::Select::new(&mut chosen, &options, tr!("wires.rating.method"))
+                .author_id("ecad.project.detail.rating.method")
                 .read_only(!p.writable)
                 .show(ui)
                 .changed()
@@ -495,7 +496,9 @@ pub(crate) fn catalogue_ui(
         }
     };
     if let Ok(mut g) = buf.lock() {
-        ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextArea::new(&mut g, "ecad.standards.ratingtable.rows").rows(12).show(ui));
+        ui.add_enabled_ui(writable, |ui| {
+            ecad_widgets::control::TextArea::new(&mut g, &table.name).author_id("ecad.standards.ratingtable.rows").rows(12).show(ui)
+        });
     }
     let path_id = egui::Id::unique(("ecad.standards.ratingtable.path", id.text()));
     let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
@@ -513,10 +516,7 @@ pub(crate) fn catalogue_ui(
         }
     });
     ui.horizontal(|ui| {
-        ecad_widgets::control::TextEntry::new(&mut path, tr!("wires.rating.csv_file_path"))
-            .placeholder(tr!("wires.rating.csv_file_path"))
-            .width(200.0)
-            .show(ui);
+        crate::shell::pick::path_field(ui, &mut path, tr!("wires.rating.csv_file_path"), crate::shell::pick::CSV_FILE, Some(200.0));
         let has = !path.trim().is_empty();
         let import = if writable && has {
             prim::Button::new(tr!("wires.rating.import_csv")).small()
@@ -615,7 +615,7 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
     let name = format!("{SECTION}.{}", x.label.to_ascii_lowercase().replace(' ', "_"));
     let info = format!("{}: {} {}", x.label, x.value, x.note);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &info));
-    let _ = name;
+    ecad_widgets::prim::author_id(&resp, &name);
     let mut call = None;
     match x.edit.filter(|_| writable) {
         Some(key) => {
@@ -626,7 +626,11 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
             let edit_name = format!("{SECTION}.{key}");
             let edit = ui
                 .scope_builder(egui::UiBuilder::new().max_rect(note_rect), |ui| {
-                    ecad_widgets::control::TextEntry::new(&mut text, &edit_name).id(buf_id.with("entry")).width(note_rect.width()).show(ui)
+                    ecad_widgets::control::TextEntry::new(&mut text, x.label)
+                        .author_id(&edit_name)
+                        .id(buf_id.with("entry"))
+                        .width(note_rect.width())
+                        .show(ui)
                 })
                 .inner;
             if edit.changed() {

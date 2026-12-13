@@ -202,7 +202,6 @@ const DEVICES: &[(&str, Params)] = &[
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"device": f.coil, "at": [75, 45]})
     }),
-    ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
@@ -224,6 +223,7 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"lineage": v2["lineage"]})
     }),
     ("tagsettings", |_, _| json!({"padding": 3})),
+    ("textplace", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "anchor": "ne"})),
     ("unlinkdevices", |c, f| {
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         let link = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [f.coil, other]}));
@@ -236,6 +236,8 @@ const DEVICES: &[(&str, Params)] = &[
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
     ("jumper", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
+    ("plcadd", |_, f| json!({"symbol": "plcdq", "rack": f.rack, "slot": 4})),
+    ("plcadd", |_, _| json!({"symbol": "plccpu"})),
     ("plcaddress", |_, f| json!({"rack": f.rack, "style": "iec"})),
     ("plccardtype", |_, f| json!({"card": f.card, "type": "DQ"})),
     ("plcchannel", |_, f| json!({"card": f.card, "channel": 1, "text": "Door closed"})),

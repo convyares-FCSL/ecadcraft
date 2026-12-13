@@ -18,6 +18,7 @@
 //! | Split, automatic | the part with more conductors keeps it (tie: the lowest conductor ID); the other gets the next free |
 //! | Split, fixed | both keep it (a Checks error) |
 //! | Its potential changed and the automatic number has another prefix | the next free of the new potential |
+//! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
 //! | Settings changed | nothing until Renumber Wires, except `wiring.number_by` (below) |
 //!
 //! `wiring.number_by` says what one number counts: per net (the rules above), or
@@ -30,6 +31,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::Document;
@@ -38,7 +40,7 @@ use crate::document::op::{ObjectRef, Op};
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
-use crate::objects::wire::{Colours, WireNumber};
+use crate::objects::wire::{Colours, NumberKind, WireNumber};
 
 pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NUMBER_KEY};
 
@@ -91,9 +93,10 @@ impl Scheme {
 }
 
 /// One row of the potentials table.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
+    #[merge(target)]
     pub name: PotentialName,
     /// The number prefix; `None` numbers this potential's nets with no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,6 +114,7 @@ pub struct PotentialDef {
     /// The device that feeds it, when typed: nets of this potential that reach no source on their own
     /// wires are fed by it. A device since deleted feeds nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
 }
 
@@ -387,16 +391,118 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 }
 
 /// The groups of wires that each carry one number under the project's `wiring.number_by`:
-/// the whole net, or each of its wires alone, in net order. A wire's
-/// group keeps the net's potentials and continuation names, so its prefix is the net's.
+/// the whole net, or each of its wires alone, in net order. Per net, a terminal block numbered
+/// [`TerminalNumbering::NewNumber`](crate::objects::devices::TerminalNumbering) splits it: the wires on
+/// its clamp 2 are a group of their own ([`split_at_terminals`]). A wire's group keeps the net's
+/// potentials and continuation names, so its prefix is the net's.
 pub fn units<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     if doc.settings.wiring.number_by == NumberBy::Net || net.wires.len() < 2 {
-        return vec![Cow::Borrowed(net)];
+        return split_at_terminals(doc, net);
     }
     let mut wires: Vec<(u16, WireId, &crate::objects::wire::Wire)> =
         net.wires.iter().filter_map(|id| doc.wires.get(id).map(|w| (w.net_order, *id, w))).collect();
     wires.sort_by_key(|x| (x.0, x.1));
     wires.into_iter().map(|(_, id, w)| Cow::Owned(unit_of(net, id, w))).collect()
+}
+
+/// Where a wire end lands for numbering: one clamp of a new-number terminal block (the block's strip, position and
+/// level, and whether the clamp is clamp 2 or later, which takes the new number), else the connection point itself.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Landing {
+    Clamp { strip: crate::naming::id::DeviceId, position: String, level: u32, renumbered: bool },
+    Point(crate::naming::id::ConnectionPointId),
+}
+
+fn landing(doc: &Document, p: crate::naming::id::ConnectionPointId) -> Landing {
+    use crate::objects::devices::{DeviceType, TerminalNumbering};
+    let Some(cp) = doc.connection_points.get(&p) else { return Landing::Point(p) };
+    let (Some(key), crate::ConnectionPointOwner::Device(d)) = (&cp.key, cp.owner) else { return Landing::Point(p) };
+    let (Some(clamp), Some((level, _))) = (key.clamp_number(), crate::connectivity::jumper_bars::level_of_key(Some(key))) else {
+        return Landing::Point(p);
+    };
+    let Some(DeviceType::TerminalStrip(s)) = doc.devices.get(&d).map(|x| &x.device_type) else { return Landing::Point(p) };
+    let Some(position) = cp.label.as_ref().map(|l| l.as_str().to_string()) else { return Landing::Point(p) };
+    if s.numbering_of(&position) != TerminalNumbering::NewNumber {
+        return Landing::Point(p);
+    }
+    Landing::Clamp { strip: d, position, level, renumbered: clamp >= 2 }
+}
+
+/// `net` as its numbering groups when numbering per net: the whole net, or, where a new-number terminal block
+/// splits it, the wires joined without passing through such a block. The group holding the net's first wire
+/// with no end on a clamp 2 keeps the net's number; every other group gives that number up, so it is
+/// numbered anew (from the potential's sequence when the net carries one). A fixed number stays where it is.
+fn split_at_terminals<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
+    let wires: Vec<(u16, WireId, &crate::objects::wire::Wire)> =
+        net.wires.iter().filter_map(|id| doc.wires.get(id).map(|w| (w.net_order, *id, w))).collect();
+    let lands: Vec<[Landing; 2]> = wires.iter().map(|(_, _, w)| w.ends.map(|e| landing(doc, e))).collect();
+    if !lands.iter().flatten().any(|l| matches!(l, Landing::Clamp { .. })) {
+        return vec![Cow::Borrowed(net)];
+    }
+    // Groups: wires sharing a landing are one group.
+    let mut order: Vec<usize> = (0..wires.len()).collect();
+    order.sort_by_key(|i| wires.get(*i).map(|x| (x.0, x.1)));
+    let mut group: Vec<usize> = (0..wires.len()).collect();
+    fn root(g: &[usize], mut i: usize) -> usize {
+        while let Some(&p) = g.get(i) {
+            if p == i {
+                break;
+            }
+            i = p;
+        }
+        i
+    }
+    let mut seen: BTreeMap<&Landing, usize> = BTreeMap::new();
+    for (i, ends) in lands.iter().enumerate() {
+        for l in ends {
+            match seen.get(l) {
+                Some(&j) => {
+                    let (a, b) = (root(&group, i), root(&group, j));
+                    if let Some(x) = group.get_mut(a.max(b)) {
+                        *x = a.min(b);
+                    }
+                }
+                None => {
+                    seen.insert(l, i);
+                }
+            }
+        }
+    }
+    let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for &i in &order {
+        members.entry(root(&group, i)).or_default().push(i);
+    }
+    let renumbered = |i: &usize| lands.get(*i).is_some_and(|ends| ends.iter().any(|l| matches!(l, Landing::Clamp { renumbered: true, .. })));
+    let keeper = order.iter().map(|i| root(&group, *i)).find(|r| members.get(r).is_some_and(|m| !m.iter().any(renumbered)));
+    let mut groups: Vec<(usize, NetData)> = members
+        .into_iter()
+        .map(|(r, idx)| {
+            let mut u = NetData { names: net.names.clone(), potentials: net.potentials.clone(), ..NetData::default() };
+            for i in idx {
+                let Some((_, id, w)) = wires.get(i) else { continue };
+                u.connection_points.extend(w.ends.iter().copied());
+                u.wires.insert(*id);
+                if let Some(n) = w.number_text() {
+                    *u.numbers.entry(n.to_string()).or_default() += 1;
+                    if w.number_fixed() {
+                        *u.fixed.entry(n.to_string()).or_default() += 1;
+                    }
+                }
+            }
+            (r, u)
+        })
+        .collect();
+    // The keeping group's number is its own; no other group keeps it unless fixed there.
+    let kept = groups.iter().find(|(r, _)| Some(*r) == keeper).and_then(|(_, u)| best_number(&u.numbers));
+    for (r, u) in &mut groups {
+        if Some(*r) != keeper
+            && let Some(k) = &kept
+            && !u.fixed.contains_key(k)
+        {
+            u.numbers.remove(k);
+        }
+    }
+    groups.into_iter().map(|(_, u)| Cow::Owned(u)).collect()
 }
 
 /// Wire `id` alone as a numbering group of `net`.
@@ -417,13 +523,16 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
     u
 }
 
-/// The number wire `c` shows: its net's ([`net_number`]) when numbering per net, its own when
-/// numbering per conductor.
+/// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
+/// net ([`units`]), when numbering per net; its own when numbering per conductor.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
     match doc.settings.wiring.number_by {
         NumberBy::Net => {
             let conn = doc.connectivity();
-            conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| net_number(doc, n))
+            // A new-number terminal block splits a net: the wire shows its own group's number.
+            conn.net_of_conductor(c)
+                .and_then(|n| conn.net(n))
+                .and_then(|n| units(doc, n).into_iter().find(|u| u.wires.contains(&c)).and_then(|u| net_number(doc, &u)))
         }
         NumberBy::Conductor => doc.wires.get(&c).and_then(|w| w.number_text()).map(str::to_string),
     }
@@ -495,11 +604,12 @@ impl Allocator {
     }
 }
 
-/// `ModifyWire` ops writing `number` (and the fixed flag) on every wire of `net` that does not
-/// already carry it. A number that is not a valid wire number writes nothing.
+/// `ModifyWire` ops writing `number` and its kind on every wire of `net` that does not already carry it: fixed, or
+/// written by the numbering pass ([`auto_kind`]). A number that is not a valid wire number writes nothing.
 pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Vec<Op> {
     let Ok(text) = Text::new(number) else { return Vec::new() };
-    let want = WireNumber { text, fixed };
+    let kind = if fixed { NumberKind::Fixed } else { auto_kind(doc, net) };
+    let want = WireNumber { text, kind };
     let mut ops = Vec::new();
     for c in &net.wires {
         let Some(cond) = doc.wires.get(c) else { continue };
@@ -512,6 +622,12 @@ pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Ve
     ops
 }
 
+/// The kind of number the numbering pass writes on `net`: from its potential's sequence when it carries one
+/// (`24V-01`), else from the plain sequence.
+pub fn auto_kind(doc: &Document, net: &NetData) -> NumberKind {
+    net_potential(doc, net).name.and_then(|n| Text::new(&n).ok()).map_or(NumberKind::Auto, NumberKind::AutoFrom)
+}
+
 /// Whether every conductor of `net` already carries `number` (fixed or not as `fixed` says), read
 /// from the net's counts without visiting its conductors.
 fn carries(net: &NetData, number: &str, fixed: bool) -> bool {
@@ -519,6 +635,15 @@ fn carries(net: &NetData, number: &str, fixed: bool) -> bool {
     let all = net.numbers.len() == 1 && net.numbers.get(number) == Some(&n);
     let flags = if fixed { net.fixed.len() == 1 && net.fixed.get(number) == Some(&n) } else { net.fixed.is_empty() };
     all && flags
+}
+
+/// Whether a strip's terminal numbering differs between `before` and `after`.
+fn numbering_changed(before: &crate::Device, after: &crate::Device) -> bool {
+    use crate::objects::devices::DeviceType;
+    match (&before.device_type, &after.device_type) {
+        (DeviceType::TerminalStrip(a), DeviceType::TerminalStrip(b)) => a.numbering != b.numbering || a.numbering_at != b.numbering_at,
+        _ => false,
+    }
 }
 
 /// The nets a transaction's ops touched, in the state after them.
@@ -545,6 +670,12 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 }
                 if before.potential != after.potential || before.number != after.number {
                     add(Node::Wire(*id), &mut nets);
+                }
+            }
+            // A strip's numbering changed: the nets through its terminal blocks split or join.
+            Op::ModifyDevice { id, before, after } if numbering_changed(before, after) => {
+                for (t, _) in doc.connection_points_of(*id) {
+                    add(Node::ConnectionPoint(t), &mut nets);
                 }
             }
             // Another definition may bridge other points.
@@ -828,8 +959,10 @@ pub struct Label {
     pub provisional: bool,
 }
 
-/// The label of conductor `c`: its net's number, then its own cross-section and colour. A cable
-/// core shows its number only. The app labels with [`label_with`] and the wire's
+/// The label of conductor `c`, the same everywhere it is shown: its net's number (never dropped; `?` when it has
+/// none), its net's potential unless the number came from that potential's sequence ([`NumberKind::AutoFrom`]),
+/// then its own cross-section and colour (`11 24V 0.5 BU`, `24V-01 0.5 BU`). A cable core shows its number and
+/// potential only. The app labels with [`label_with`] and the wire's
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
@@ -852,9 +985,16 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         }
         _ => "?".into(),
     };
+    // Number, potential, size, colour: the potential once, left out when the number came from its sequence (its
+    // kind says so: never read from the number's text).
     let mut words = vec![number.clone().unwrap_or(unnumbered)];
+    let said = cond.number.as_ref().map(|n| &n.kind);
+    if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+        && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
+    {
+        words.push(p);
+    }
     if doc.cables_of(c).is_empty() {
-        let _ = cond;
         words.extend(cross_section.filter(|v| !v.trim().is_empty()));
         words.extend(colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c)));
     }

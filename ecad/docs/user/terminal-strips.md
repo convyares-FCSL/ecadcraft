@@ -21,18 +21,31 @@ The **Terminal** group in the tool strip holds the tools:
 Place Terminals asks, in order: the strip (Enter for the last strip, or a new one), the **Type**, the
 **Level** and the **Position** (Enter for the next free one); then click on a wire or draw a line across
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
-number. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo.
+number.
+
+A feed-through or PE terminal block has a connection point on each side of its circle: top, right, bottom and
+left. A wire stops at the circle on the side it comes from, never inside it, whether it is drawn by clicking,
+typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
+number pass through as before, and the terminal plan shows the block as one row. Its top and left points are its
+**clamp 1**, its bottom and right points its **clamp 2**. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
+click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
+there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse.
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the
 L wires, then `N`, then `PE`. One strip results, with labels `1.L`, `1.N`, `1.PE` and so on. The
 separator between position and level is a project default (`terminal_block.level.separator`, `.`).
 
-Hovering a terminal block shows its label, its type and level, and what it reaches on the inside (the
-panel's devices) and the outside (the field, or a cable core).
+Every level has two **clamps**, the places a conductor lands: clamp 1 on the top or left of its symbol, clamp 2 on
+the bottom or right. A level placed on a wire splits it there: the part from the top or left lands on clamp 1, the
+rest on clamp 2. A terminal block has no inside or outside: the terminal plan lists each conductor, with its cable and core, under the
+clamp it lands on (the printed plan has a Cable and a Core column each side of the terminal). A level drawn with a symbol that has only one clamp is a Checks error (**Terminal level with one
+clamp**): draw it with a symbol that has two.
 
-- **Fuse and disconnect** positions break the net: each side has its own wire number. Give a fuse
+Hovering a terminal block shows its label, its type and level, and what each clamp reaches (`clamp 1  -K01:A1
+24V-07`, `clamp 2  -W01 core 3 → -M01:U1`).
+
+- **Fuse and disconnect** positions break the net: clamp 1 and clamp 2 each have their own wire number. Give a fuse
   position its rating in the **Rating** cell of Project ▸ Terminals (`6,3A T` reads as **6.3 A, T**).
   Checks lists **Fuse positions without a rating** until each one has one.
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
@@ -52,6 +65,12 @@ Select a terminal block or its strip:
 - **PE part number**, **PE maker**, **Accessories placed**, and a part number and maker for each kind of
   accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value
   shows faint.
+- **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
+  the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
+  their own from the potential's sequence; clamp 1 keeps the net's: `L1-01` on top, `L1-02` below). The
+  terminal plan shows each wire under the clamp it lands on. One position can differ from the strip:
+  `setprop {"device":"<strip>","key":"numbering.3","value":"new_number"}` (empty goes back to the strip's).
+  Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens the strip's terminal plan.
 
 A terminal block's wheel (right-click) has **Edit label**, **Jumper**, **Go to strip plan**, **Show row**
@@ -60,9 +79,9 @@ and **Accessory**.
 ## Project ▸ Terminals (the terminal manager)
 
 The Project workspace's **Terminals** tab lists every position, drawn and spare, laid out as a terminal
-plan: inside columns (**From**, **Wire**) towards the strip, the strip in the middle (**Terminal**,
-**Label**, **Level**, **Type and part**, **Rating**, **Jumper bar**), outside columns (**Wire**,
-**Cable**, **Core**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
+plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the strip, the strip in the middle
+(**Terminal**, **Label**, **Level**, **Type and part**, **Rating**, **Jumper bar**), clamp 2's columns (**Wire**,
+**Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
@@ -85,7 +104,8 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 ## Jumper bars
 
 A jumper bar joins positions of one strip into one net. It is a part owned by the strip, not a wire,
-and is drawn as a dashed line through its terminal blocks on every page.
+and is drawn as a dashed line between its terminal blocks on every page, from circle to circle, edge to edge:
+like a wire, it never crosses a terminal's circle.
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
@@ -93,7 +113,8 @@ and is drawn as a dashed line through its terminal blocks on every page.
    inspector; type `1-5` to extend it. Erase the line to delete the jumper bar.
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
-for example) or the levels of one position. The BOM counts jumper bars as bought: span divided by the
+for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its
+positions say clamp 2: `1.1/2-4.1/2`. The BOM counts jumper bars as bought: span divided by the
 bar size (10 unless the strip or project says otherwise), rounded up.
 
 Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Remove partition**),
@@ -105,13 +126,13 @@ Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Re
 Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#generated-pages)):
 
 - **Terminal plan**: the plan as a table, every strip or one.
-- **Terminal strips**: a picture of each strip as wired on the rail. One column per level, inside
-  conductors up to their targets, outside conductors down, each with its wire number and core label; the
+- **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
+  conductors up to their targets, clamp 2's down, each with its wire number and core label; the
   terminal block's own place beside its label. PE levels are hatched, spare positions dashed, a fuse
   shows its break mark and rating. Jumper bars run in lanes with a dot on each level they join; accessories
   are columns of their own; markers are small boxes on top. Each cable has a bar under its cores and a
   box with its tag, type and maker. Long strips run onto further sheets, never splitting a position;
-  each sheet is titled `Terminal strips: -X01 <description> (2/3)`.
+  each sheet is a page of the book with its own number, titled `Terminal strips: -X01 <description>`.
 
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
@@ -119,7 +140,7 @@ follow the text styles. Everything prints in ink; a missing value prints as a `?
 
 ## Checks
 
-Besides those above: **Terminal drawn twice**, **Terminal level drawn twice**, **Position mixes terminal
+Besides those above: **Terminal drawn twice**, **Terminal level drawn twice**, **Terminal level with one clamp**, **Position mixes terminal
 types**, **Accessory at a position the strip lacks**.
 
 ## Command window
@@ -155,3 +176,5 @@ with accessories, the default). Each edit is one transaction.
 - Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
 - **Swap top and bottom** and **Reorder the strip…** are greyed in the Terminal group: not available yet.
 - A fuse position cannot be turned back into a device.
+- Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
+  and PE blocks have a point on each side.

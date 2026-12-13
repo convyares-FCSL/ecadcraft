@@ -38,6 +38,7 @@ fn item(face: Face, kind: PanelItemKind) -> PanelItem {
 
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
     Representation {
+        texts: Default::default(),
         subject: Subject::Device(d),
         page: PAGE,
         form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
@@ -88,7 +89,12 @@ fn project() -> Document {
         p.panel_items.insert(DIM, item(Face::Door, dim));
         let dev = |size: Option<Size3>, mounting, cut_out| Device {
             location: ecad_model::document::book::Place::manual(Some(LOC)),
-            datasheet: Box::new(Datasheet { size, mounting: Some(mounting), cut_out, ..Datasheet::default() }),
+            datasheet: Box::new(Datasheet {
+                size: size.map(|s: Size3| ecad_model::objects::panel::DeviceSize::new(s.width.0, s.height.0, Some(s.depth.0))),
+                mounting: Some(mounting),
+                cut_out,
+                ..Datasheet::default()
+            }),
             ..Device::default()
         };
         let k1 = dev(Some(Size3::new(45.0, 90.0, 75.0)), Mounting::Rail, None);
@@ -173,7 +179,7 @@ fn a_typed_size_and_a_new_scale_redraw_and_a_lost_anchor_shows_a_question_mark()
     let mut doc = project();
     doc.edit_parts(|p| {
         if let Some(d) = p.devices.get_mut(&K1) {
-            d.datasheet.size = Some(Size3::new(90.0, 90.0, 75.0));
+            d.datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(90.0, 90.0, Some(75.0)));
         }
     });
     assert!((width_of(&parts(&doc), PanelObject::Footprint(F1)) - 90.0 / 4.0).abs() < 1e-9);
@@ -229,8 +235,13 @@ fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
     assert!(!enc.is_empty());
     // A typed size: one ModifyDevice, and the outline redraws.
     let before = h.doc().devices()[&K1].clone();
-    let after =
-        Device { datasheet: Box::new(Datasheet { size: Some(Size3::new(90.0, 90.0, 75.0)), ..(*before.datasheet).clone() }), ..before.clone() };
+    let after = Device {
+        datasheet: Box::new(Datasheet {
+            size: Some(ecad_model::objects::panel::DeviceSize::new(90.0, 90.0, Some(75.0))),
+            ..(*before.datasheet).clone()
+        }),
+        ..before.clone()
+    };
     let head = h.head();
     h.project.apply_ops(&mut h.s, "Size", vec![Op::ModifyDevice { id: K1, before, after }]).unwrap();
     assert_eq!(h.head(), head + 1);
@@ -283,4 +294,21 @@ fn a_full_height_plate_keeps_its_caption_out_of_the_title_block() {
     for (v, low) in &face_texts {
         assert!(*low >= bottom - 1e-6, "`{v}` reaches {low:.1}, below the drawing area's bottom {bottom:.1}");
     }
+}
+
+/// A device with no size is drawn dashed at the placeholder size and marked `size?`; while the page has one, a line
+/// under the plate's caption says what that means. Once every placed device has its size the line goes.
+#[test]
+fn a_legend_explains_the_boxes_with_no_size_while_there_are_any() {
+    let legend = |t: &[String]| t.iter().any(|x| x.starts_with("Dashed, size?: no size yet, drawn 45 \u{d7} 90."));
+    let mut doc = project();
+    assert!(legend(&texts(&parts(&doc))), "a box with no size: the legend says what it is");
+    doc.edit_parts(|p| {
+        for d in p.devices.values_mut() {
+            if d.datasheet.size.is_none() {
+                d.datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(22.0, 45.0, Some(60.0)));
+            }
+        }
+    });
+    assert!(!legend(&texts(&parts(&doc))), "every box has its size: no legend");
 }

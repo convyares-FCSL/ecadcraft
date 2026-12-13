@@ -16,6 +16,7 @@
 
 use std::fmt;
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Properties;
@@ -50,16 +51,19 @@ impl End {
 
 /// A wire (stored intent): one conductor between two connection points of one net.
 /// A loose end is a route's, never a wire's.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Wire {
     /// The net it belongs to: stable through edits.
     pub net: NetId,
     /// This conductor's own identity in the project: given when the wire is made, never reused.
+    #[merge(target)]
     pub conductor: ConductorId,
     /// Its place in its net's order, 1-based.
+    #[merge(label = "place in its net")]
     pub net_order: u16,
     /// Its two connection points.
+    #[merge(label = "connection points")]
     pub ends: [ConnectionPointId; 2],
     /// The person reordered this net by hand: the rewrite keeps its order.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -76,12 +80,14 @@ pub struct Wire {
     pub colours: Option<Colours>,
     /// The wire number it shows, written by the numbering pass or fixed by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "wire number")]
     pub number: Option<WireNumber>,
     /// The potential its net carries (`24V`), as the person chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<Text<MAX_VALUE_CHARS>>,
     /// Its rating inputs.
     #[serde(default, skip_serializing_if = "CircuitInputs::is_empty")]
+    #[merge(label = "rating inputs")]
     pub rating: CircuitInputs,
     /// The current it carries, as typed (Ib).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +97,7 @@ pub struct Wire {
     pub protected_by: Option<ProtectedBy>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
+    #[merge(with = crate::merge::fields::props)]
     pub display: Properties,
 }
 
@@ -153,7 +160,7 @@ impl Wire {
 
     /// Whether its wire number is fixed by hand.
     pub fn number_fixed(&self) -> bool {
-        self.number.as_ref().is_some_and(|n| n.fixed)
+        self.number.as_ref().is_some_and(WireNumber::fixed)
     }
 
     /// Its potential's name, if it has one.
@@ -170,7 +177,7 @@ impl Wire {
         }
         if let Some(n) = &self.number {
             out.push(("wire number", n.text.to_string()));
-            if n.fixed {
+            if n.fixed() {
                 out.push(("wire number fixed", "yes".into()));
             }
         }
@@ -184,13 +191,42 @@ impl Wire {
     }
 }
 
-/// A wire number and whether a person fixed it.
+/// A wire number and how it came to be.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireNumber {
     pub text: Text<MAX_VALUE_CHARS>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fixed: bool,
+    /// Typed by a person, or written by the numbering pass (from the plain sequence or a potential's); left out
+    /// when automatic from the plain sequence.
+    #[serde(default, skip_serializing_if = "NumberKind::is_auto")]
+    pub kind: NumberKind,
+}
+
+impl WireNumber {
+    /// Whether a person fixed it.
+    pub fn fixed(&self) -> bool {
+        self.kind == NumberKind::Fixed
+    }
+}
+
+/// How a wire number came to be: what a label reads to know whether the number already says its potential.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum NumberKind {
+    /// Written by the numbering pass from the plain sequence (`01`).
+    #[default]
+    Auto,
+    /// Written by the numbering pass from this potential's sequence (`24V-01`): the number says the potential.
+    AutoFrom(Text<MAX_VALUE_CHARS>),
+    /// Typed by a person and kept by renumbering.
+    Fixed,
+}
+
+impl NumberKind {
+    /// Whether it is [`NumberKind::Auto`] (left out of the record).
+    pub fn is_auto(&self) -> bool {
+        *self == NumberKind::Auto
+    }
 }
 
 /// A conductor size: a cross-section in mm², or an American wire gauge.

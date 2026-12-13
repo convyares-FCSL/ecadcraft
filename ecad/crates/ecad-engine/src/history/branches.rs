@@ -68,7 +68,7 @@ fn fork_of(p: &Project, from: Option<&PointQuery>) -> Result<Point, CmdError> {
         None => Ok(Point { branch: current(p), seq: p.ledger.head(), title: "Now".into(), kind: NodeKind::Now }),
         Some(q) => {
             let mut pt = point_at(p, q)?;
-            if q.version.is_none() && q.revision.is_none() && q.seq.is_none() {
+            if q.checkpoint.is_none() && q.revision.is_none() && q.seq.is_none() {
                 let head =
                     if pt.branch == current(p) { p.ledger.head() } else { find_branch(p, &pt.branch.hex()).map_err(CmdError::from)?.1.head.seq };
                 pt.seq = head;
@@ -82,7 +82,7 @@ fn fork_of(p: &Project, from: Option<&PointQuery>) -> Result<Point, CmdError> {
 fn from_text(p: &Project, pt: &Point) -> String {
     let bname = find_branch(p, &pt.branch.hex()).map(|b| b.1.name).unwrap_or_else(|_| "main".into());
     match pt.kind {
-        NodeKind::Version => pt.title.trim_start_matches("Version ").to_string(),
+        NodeKind::Version => pt.title.trim_start_matches("Checkpoint ").to_string(),
         NodeKind::Revision => pt.title.clone(),
         _ => format!("{bname}, step {}", pt.seq),
     }

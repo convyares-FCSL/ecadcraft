@@ -176,8 +176,8 @@ fn terminal_blocks_table_types_a_terminal_in_one_transaction() {
     ok(&mut h, r#"place {"symbol":"coil","at":[150,220]}"#);
     // The far ends land on connection points: each line carries a wire.
     crate::common::points_at(h.state_mut(), &[(100.0, 65.0), (150.0, 65.0)]);
-    ok(&mut h, r#"wire {"points":[[100,210],[100,65]]}"#);
-    ok(&mut h, r#"wire {"points":[[150,210],[150,65]]}"#);
+    ok(&mut h, r#"wire {"points":[[100,215],[100,65]]}"#);
+    ok(&mut h, r#"wire {"points":[[150,215],[150,65]]}"#);
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[160,170]}"#);
     let x1 = doc(&mut h).components_tagged("-X01")[0];
     h.state_mut().show_plan(Some(x1));

@@ -2,7 +2,7 @@
 
 Status: Approved 2026-12-04. The owner answered all eleven questions as recommended (section 9); the overseer
 approved FP1–FP3 and took FP4's recommendation (section 3).
-Releases: UI groundwork in [0.2.6](release-0.2.6.md), the tree itself in [0.2.7](release-0.2.7.md) (section 6).
+Releases: UI groundwork in [0.2.6](release-0.2.6.md), the tree itself in [0.2.8](release-0.2.8.md) (section 6).
 Asked for: the owner, trying the panel layout page: the project's locations and functions are a flat list, which
 is clunky, will not scale, and cannot say "this location is inside that one".
 
@@ -153,10 +153,10 @@ table are updated in the same commit as each.
 
 | # | Change | Old projects | Record version |
 | --- | --- | --- | --- |
-| **FP1** | `ListEntry` gains `parent: Option<I>`, left out of records while `None` | every entry reads as a top-level node; nothing else changes | joins **5** (unreleased until 0.2.7) |
+| **FP1** | `ListEntry` gains `parent: Option<I>`, left out of records while `None` | every entry reads as a top-level node; nothing else changes | joins **5** (unreleased until 0.2.8) |
 | **FP2** | `Project::problem`: sibling-unique replaces list-unique; parent exists, no cycle, depth ≤ 8, ≤ 10,000 nodes | an old list is sibling-unique already (its codes were list-unique) | joins 5 |
 | **FP3** | New ops per entry, `AddDesignation(DesignationEntry)`, `RemoveDesignation(DesignationEntry)`, `ModifyDesignation { before, after }`, with `enum DesignationEntry { Location(Location), Function(Function) }`; precondition: `before` and `after` the same variant and id. A rename, a re-describe and a re-parent are one `ModifyDesignation`. | old transactions still hold `ModifyProject` with lists and replay as before | joins 5 |
-| **FP4** | `ModifyProject` stops carrying the two lists: `Project.locations` and `.functions` move into `Document.designations: Designations { locations: BTreeMap<LocationId, Location>, functions: BTreeMap<FunctionId, Function> }`, changed only by FP3's ops | **this one strands old transactions**: a `ModifyProject` with lists no longer reads. With no upcasts before 0.2.7's migration (B3), either FP4 waits for B3 or the lists stay in `Project` (recommended, below) | joins 5, or with B3 |
+| **FP4** | `ModifyProject` stops carrying the two lists: `Project.locations` and `.functions` move into `Document.designations: Designations { locations: BTreeMap<LocationId, Location>, functions: BTreeMap<FunctionId, Function> }`, changed only by FP3's ops | **this one strands old transactions**: a `ModifyProject` with lists no longer reads. With no upcasts before 0.2.8's migration (B3), either FP4 waits for B3 or the lists stay in `Project` (recommended, below) | joins 5, or with B3 |
 
 **Overseer's calls (2026-12-04):** FP1, FP2 and FP3 are approved. FP4: the lists stay in `Project`, as
 recommended below, with per-entry ops and an invariant test that no command writes a list change through
@@ -170,8 +170,8 @@ and clean branch merges (two edits of different entries never conflict), without
 lists out of `Project` is then a tidy-up for B3/B4, if wanted.
 
 Why per-entry ops at all: Carl's projects will have hundreds of nodes; the whole-project op makes every rename
-cost the whole project twice, and makes branch merge conflict on any two list edits. 0.2.7's A1 (field-level
-ops) is the place for it, which is why the tree lands in 0.2.7.
+cost the whole project twice, and makes branch merge conflict on any two list edits. 0.2.8's A1 (field-level
+ops) is the place for it, which is why the tree lands in 0.2.8.
 
 Other things that follow, none of them a format change:
 
@@ -350,8 +350,8 @@ an ancestor of its symbol's box (`+R1`, inside box `+R1+CP1`) is a conflict like
 | Release | What | Why there |
 | --- | --- | --- |
 | 0.2.5 | Nothing. The panel lane keeps "devices of an enclosure" in one function (5.2), which it nearly has (`panel::unplaced`). | #127 is not blocked: an enclosure keyed by `LocationId` works for a node at any level later, with no format change. |
-| 0.2.6 (UI) | The editor on the shared table with tree rows, search, keyboard walk, counts (own and subtree), **Show devices**; the searchable tree picker; Devices panel grouping by id. On today's flat list every node is top level, so the tree is one level deep until 0.2.7. | All UI, no format change; it fixes most of the clunkiness Carl saw and is reused unchanged by 0.2.7. |
-| 0.2.7 (format) | FP1–FP3 (and FP4 if wanted), the full-designation reading and writing, the new and changed commands, drag and keyboard re-parent, merge with children, Split into levels, and section 5's reach (boxes, panel subtree rule, BOM roll-up, title block, tags, Checks). | Format and ops, alongside A1's field-level ops and the golden corpus. |
+| 0.2.6 (UI) | The editor on the shared table with tree rows, search, keyboard walk, counts (own and subtree), **Show devices**; the searchable tree picker; Devices panel grouping by id. On today's flat list every node is top level, so the tree is one level deep until 0.2.8. | All UI, no format change; it fixes most of the clunkiness Carl saw and is reused unchanged by 0.2.8. |
+| 0.2.8 (format) | FP1–FP3 (and FP4 if wanted), the full-designation reading and writing, the new and changed commands, drag and keyboard re-parent, merge with children, Split into levels, and section 5's reach (boxes, panel subtree rule, BOM roll-up, title block, tags, Checks). | Format and ops, alongside A1's field-level ops and the golden corpus. |
 
 The alternative (owner question 1) is the whole tree in 0.2.6 with FP1 and FP3 joining version 5 early: sooner
 for Carl, but a format change in the UI release and before migration exists.
@@ -366,13 +366,13 @@ Days are one worker's working days, docs and tests included (docs are part of do
 | S2 | 0.2.6 | `control::TreePick` (searchable picker) and its gallery entry; the inspector, box, page and **+ ▸ Panel layout** rows use it | 1.5 | — |
 | S3 | 0.2.6 | Settings card on the table: columns, search, row menu, **Show devices**, counts from `Uses` | 2 | — |
 | S4 | 0.2.6 | Devices panel grouping by id (and nested, ready for depth) | 1 | — |
-| S5 | 0.2.7 | Model: FP1, FP2, `DesignationPath`, `TypedDesignation`, `Resolved`, full-designation read and write; golden file | 2 | yes (format) |
-| S6 | 0.2.7 | Ops: FP3 (and FP4), `Uses`, `rows_changed_since`, branch merge per entry, inspector Raw and Readable | 3 | yes (ops) |
-| S7 | 0.2.7 | Commands: path making in `Pending::store`, `designationadd {parent}`, `designationmove`, merge with children, remove `children` and bottom-up unused, `designationsplit`; MCP contract rows | 2.5 | yes |
-| S8 | 0.2.7 | Editor: add child and sibling, drag and keyboard re-parent, cut and paste, Split into levels | 2 | — |
-| S9 | 0.2.7 | Reach: box labels and the new box check, tag prefix, title block, BOM roll-up, `panel::devices_of`, Devices panel depth, Checks | 3 | — |
+| S5 | 0.2.8 | Model: FP1, FP2, `DesignationPath`, `TypedDesignation`, `Resolved`, full-designation read and write; golden file | 2 | yes (format) |
+| S6 | 0.2.8 | Ops: FP3 (and FP4), `Uses`, `rows_changed_since`, branch merge per entry, inspector Raw and Readable | 3 | yes (ops) |
+| S7 | 0.2.8 | Commands: path making in `Pending::store`, `designationadd {parent}`, `designationmove`, merge with children, remove `children` and bottom-up unused, `designationsplit`; MCP contract rows | 2.5 | yes |
+| S8 | 0.2.8 | Editor: add child and sibling, drag and keyboard re-parent, cut and paste, Split into levels | 2 | — |
+| S9 | 0.2.8 | Reach: box labels and the new box check, tag prefix, title block, BOM roll-up, `panel::devices_of`, Devices panel depth, Checks | 3 | — |
 
-0.2.6: about 6.5 days. 0.2.7: about 12.5 days. S5 → S6 → S7 in order; S8 and S9 after S7, side by side
+0.2.6: about 6.5 days. 0.2.8: about 12.5 days. S5 → S6 → S7 in order; S8 and S9 after S7, side by side
 (different files).
 
 ## 8. Tests that earn their place

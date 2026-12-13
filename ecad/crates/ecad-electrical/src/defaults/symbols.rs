@@ -96,6 +96,10 @@ prefixes! {
     FUSEBANK8 = Fusebank8 "fusebank8", "Fuse bank, 8-way";
     FUSEBANK10 = Fusebank10 "fusebank10", "Fuse bank, 10-way";
     FUSEBANK12 = Fusebank12 "fusebank12", "Fuse bank, 12-way";
+    ISOLATOR3 = Isolator3 "isolator3", "Switch-disconnector, 3-pole";
+    MCB3 = Mcb3 "mcb3", "MCB 3-pole";
+    MPCB3 = Mpcb3 "mpcb3", "Motor circuit breaker, 3-pole";
+    OVERLOAD3 = Overload3 "overload3", "Overload relay, 3-pole";
     PROX3 = Prox3 "prox3", "Proximity switch, 3-wire PNP";
     FLOATNO = Floatno "floatno", "Float switch, NO";
     FLOATNC = Floatnc "floatnc", "Float switch, NC";

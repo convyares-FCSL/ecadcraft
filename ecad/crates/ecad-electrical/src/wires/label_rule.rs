@@ -125,4 +125,33 @@ impl<'a> ShownOnce<'a> {
         let (doc, page) = (self.doc, self.page);
         first_near(self.shown.get_or_insert_with(|| ecad_model::connectivity::derive::connection_point_positions(doc, page)), at, tol)
     }
+
+    /// Where a wire end at `at`, whose line comes from `toward`, lands: the connection point there and its position.
+    ///
+    /// # Semantics
+    /// A terminal drawn with a point on each side of its circle (keys `PointKey::Edge`) takes the end when `at` is
+    /// within `tol` of its centre or of any of its points, on the point facing `toward`, so the wire stops at the circle
+    /// and never runs inside it. Any other end lands on the first point within `tol` ([`first_near`]).
+    pub fn landing(&mut self, at: Pt, toward: Pt, tol: f64) -> Option<(ConnectionPointId, Pt)> {
+        let (doc, page) = (self.doc, self.page);
+        let shown = self.shown.get_or_insert_with(|| ecad_model::connectivity::derive::connection_point_positions(doc, page));
+        let is_edge = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
+        let mut terminals: BTreeMap<RepresentationId, Vec<(ConnectionPointId, Pt)>> = BTreeMap::new();
+        for (t, rep, p) in shown.iter().filter(|(t, _, _)| is_edge(t)) {
+            terminals.entry(*rep).or_default().push((*t, *p));
+        }
+        for edges in terminals.values() {
+            let n = edges.len() as f64;
+            let centre = Pt::new(edges.iter().map(|(_, p)| p.x).sum::<f64>() / n, edges.iter().map(|(_, p)| p.y).sum::<f64>() / n);
+            if !(centre.near(at, tol) || edges.iter().any(|(_, p)| p.near(at, tol))) {
+                continue;
+            }
+            let (dx, dy) = (toward.x - centre.x, toward.y - centre.y);
+            let facing = |p: &Pt| (p.x - centre.x) * dx + (p.y - centre.y) * dy;
+            let near = |p: &Pt| -((p.x - at.x).powi(2) + (p.y - at.y).powi(2));
+            let score = |p: &Pt| if dx == 0.0 && dy == 0.0 { near(p) } else { facing(p) };
+            return edges.iter().copied().max_by(|a, b| score(&a.1).total_cmp(&score(&b.1)));
+        }
+        shown.iter().find(|(_, _, p)| p.near(at, tol)).map(|(t, _, p)| (*t, *p))
+    }
 }

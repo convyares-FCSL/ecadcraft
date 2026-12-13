@@ -314,8 +314,6 @@ pub enum App {
     Renumber,
     RenumberWires,
     Finalise,
-    /// Project settings (the wire settings are a section of it).
-    WireSettings,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
     /// Library ▸ the symbol builder, empty.
@@ -367,6 +365,8 @@ pub enum Params {
 pub enum Choices {
     /// The project's potentials (`potential {wire, value}`), and "None".
     Potentials,
+    /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
+    Anchors,
 }
 
 /// Most choices a slot's list shows.
@@ -836,7 +836,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     slot("wire.potential", "potential", Params::Choose(Choices::Potentials), "Set potential", Icon::Wire, &[(K::Wire, S::BottomLeft)], write),
     slot("wire.join", "joinwires", Params::At, "Join", Icon::Junction, &[(K::Wire, S::Left)], write),
-    slot("wire.settings", "wiresettings", Params::App(App::WireSettings), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
+    // The wire's own settings: its section in Properties.
+    slot("wire.settings", "", Params::App(App::Properties), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
     slot("wireend.connect", "connect", Params::StartAt, "Connect", Icon::Connect, &[(K::WireEnd, S::Top)], write),
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
@@ -856,7 +857,8 @@ pub const ACTIONS: &[Action] = &[
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
-    slot("text.move", "movetext", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
+    slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left)], write),
+    slot("text.position", "textplace", Params::Choose(Choices::Anchors), "Position", Icon::Move, &[(K::Text, S::TopLeft)], write),
     // ---- Reference.
     slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Top), (K::Reference, S::Right)], ok),
     slot(
@@ -975,7 +977,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
     search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
-    search_only("text.movetool", "movetext", Params::Start, "Move text", Icon::Move, &["tag position"]),
+    search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only("device.propertiestool", "deviceprops", Params::Start, "Device properties", Icon::Properties, &["maker", "part number"]),
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),
@@ -1137,7 +1139,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("history", "the History tab"),
     ("steps", "the History tab"),
     ("pointinfo", "the History tab"),
-    ("version", "the History tab"),
+    ("checkpoint", "the History tab"),
     ("showpoint", "the History tab"),
     ("closepoint", "the History tab"),
     ("restore", "the History tab"),
@@ -1150,6 +1152,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("merge", "the History tab's merge view"),
     ("undomerge", "the History tab"),
     ("numbering", "Settings ▸ Pages and sheets"),
+    ("wiresettings", "Settings ▸ Pages and sheets ▸ Wires and Wiring ▸ Potentials"),
     ("bom", "Publish and Lists ▸ Reports"),
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),
@@ -1179,6 +1182,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcexport", "Project ▸ PLC ▸ Export tags"),
     ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
     ("plccardtype", "Project ▸ PLC ▸ the card's Type in the right panel"),
+    ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a card"),
     // No part-set panel until 2.3's catalogue.
     ("partline", "the command line until 2.3's part-set editor; the inspector's Parts section shows them"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),

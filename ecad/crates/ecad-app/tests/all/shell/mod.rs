@@ -1,4 +1,7 @@
 pub(crate) mod app;
+pub(crate) mod bar_keys;
+pub(crate) mod dismiss_on_the_demo;
+pub(crate) mod fit_key;
 pub(crate) mod frame;
 pub(crate) mod home;
 pub(crate) mod host;
@@ -10,7 +13,9 @@ pub(crate) mod paths;
 pub(crate) mod recovery;
 pub(crate) mod runtime_input;
 pub(crate) mod small_window;
+pub(crate) mod toggles;
 pub(crate) mod ui;
 pub(crate) mod ui_primitives;
 pub(crate) mod wheel;
 pub(crate) mod windows_app;
+pub(crate) mod zoom;

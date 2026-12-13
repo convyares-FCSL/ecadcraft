@@ -45,6 +45,9 @@ pub struct Display {
     /// Show Hidden Text: pages also draw their hidden derived texts, dimmed. Not undoable, never
     /// printed. Off when a project is opened.
     pub show_hidden_text: bool,
+    /// The connection points' rings over the page (View ▸ Points). Display only, never printed. On when a
+    /// project is opened.
+    pub show_points: bool,
     /// Where this user's cable views are remembered ([`crate::cables::views::Settings`]).
     pub view_settings: crate::cables::views::Settings,
     /// Whether [`crate::cables::views::NOT_REMEMBERED`] was said in this session.

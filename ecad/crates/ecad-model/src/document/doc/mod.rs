@@ -9,6 +9,7 @@ pub(crate) mod device;
 pub(crate) mod document;
 pub(crate) mod drawing;
 pub(crate) mod settings;
+pub(crate) mod text_places;
 
 use std::collections::BTreeMap;
 

@@ -276,7 +276,7 @@ fn jumper_bar_labels(p: &Positions, order: &[String]) -> Vec<String> {
 }
 
 /// Canonical jumper bar text on `level` (`1.2-8.2`; on level 1 the plain labels, `1-8`).
-fn canonical_of(labels: &[String], order: &[String], level: u32, point: Option<char>) -> String {
+fn canonical_of(labels: &[String], order: &[String], level: u32, point: Option<u8>) -> String {
     let mut sorted: Vec<&String> = labels.iter().collect();
     sorted.sort_by_key(|l| (order.iter().position(|o| o == *l).unwrap_or(usize::MAX), jumper_bars::natural_key(l)));
     sorted.dedup();
@@ -380,7 +380,7 @@ pub struct JumperPlan {
 pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPlan, CmdError> {
     // The level the jumper bar runs on, or a cross-level jumper bar's text.
     let mut level: u32 = 1;
-    let mut point: Option<char> = None;
+    let mut point: Option<u8> = None;
     let mut cross: Option<String> = None;
     let (c, n, before_text, labels, label, extra) = if let Some(l) = &input.jumper_bar {
         let c = l.strip.ok_or(CmdError::input("`strip` (hex id) is required"))?;

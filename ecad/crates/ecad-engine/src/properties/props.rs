@@ -23,6 +23,8 @@ struct Picked {
     /// Location boxes.
     boxes: BTreeSet<ecad_model::AidId>,
     wires: BTreeSet<WireId>,
+    /// Drawn lines with a free end, which carry no wire yet.
+    lines: BTreeSet<ecad_model::RouteId>,
     cables: BTreeSet<CableId>,
     references: BTreeSet<ecad_model::RepresentationId>,
     /// Jumper bar lines picked: (strip, jumper bar).
@@ -98,12 +100,14 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 out.boxes.insert(a);
             }
             Subject::Aid(_) => {}
-            // A drawn line stands for the wire it carries.
+            // A drawn line stands for the wire it carries; a line with a free end is a line.
             Subject::Route(x) => match ecad_electrical::wires::routes::wire_of_route(doc, x) {
                 Some(w) => {
                     out.wires.insert(w);
                 }
-                None => out.plain += 1,
+                None => {
+                    out.lines.insert(x);
+                }
             },
         }
     }
@@ -150,7 +154,15 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         ));
         return v;
     }
-    let kinds = [!k.devices.is_empty(), !k.aids.is_empty(), !k.boxes.is_empty(), !k.wires.is_empty(), !k.cables.is_empty(), !k.references.is_empty()];
+    let kinds = [
+        !k.devices.is_empty(),
+        !k.aids.is_empty(),
+        !k.boxes.is_empty(),
+        !k.wires.is_empty(),
+        !k.lines.is_empty(),
+        !k.cables.is_empty(),
+        !k.references.is_empty(),
+    ];
     let n_kinds = kinds.iter().filter(|x| **x).count();
     if n_kinds == 0 {
         return v;
@@ -162,6 +174,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
             (k.aids.len(), "continuation", "continuations"),
             (k.boxes.len(), "location box", "location boxes"),
             (k.wires.len(), "wire", "wires"),
+            (k.lines.len(), "line", "lines"),
             (k.cables.len(), "cable", "cables"),
             (k.references.len(), "reference", "references"),
         ] {
@@ -169,7 +182,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
                 words.push(format!("{n} {}", if n == 1 { one } else { many }));
             }
         }
-        let total = k.devices.len() + k.aids.len() + k.boxes.len() + k.wires.len() + k.cables.len() + k.references.len();
+        let total = k.devices.len() + k.aids.len() + k.boxes.len() + k.wires.len() + k.lines.len() + k.cables.len() + k.references.len();
         v.sections.push(Section {
             title: format!("ECAD · {total} OBJECTS"),
             kind: ecad_electrical::properties::SectionKind::Objects,
@@ -251,6 +264,10 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
             );
         }
         v.sections.push(wire_section(doc, *w));
+    } else if let [r] = k.lines.iter().copied().collect::<Vec<_>>().as_slice() {
+        // Its potential is kept on the route, which has no object of its own: its page stands for it.
+        v.deps.extend(doc.routes().get(r).map(|x| ObjectRef::Page(x.page)));
+        v.sections.push(ecad_electrical::properties::line_section(doc, *r));
     } else if let [c] = k.cables.iter().copied().collect::<Vec<_>>().as_slice() {
         v.deps.insert(ObjectRef::Cable(*c));
         v.sections.push(cable_section(doc, *c));
@@ -264,13 +281,13 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         v.deps.insert(ObjectRef::Page(page));
         v.sections.push(reference_section(doc, *r));
     } else {
-        let n = k.wires.len() + k.cables.len() + k.references.len();
+        let n = k.wires.len() + k.lines.len() + k.cables.len() + k.references.len();
         v.sections.push(Section {
             title: format!("ECAD · {n} OBJECTS"),
             kind: ecad_electrical::properties::SectionKind::Objects,
             target: None,
             rows: Vec::new(),
-            note: Some("Select one wire, cable or reference to see its properties.".into()),
+            note: Some("Select one wire, line, cable or reference to see its properties.".into()),
             buttons: Vec::new(),
         });
     }

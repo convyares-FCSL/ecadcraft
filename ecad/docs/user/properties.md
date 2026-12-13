@@ -19,7 +19,9 @@ section folds to a one-line summary; click its title.
 
 Select a symbol of a device. The **Device** tab shows:
 
-- a status line with the device's own checks (`No checks on -K01` when there are none);
+- a one-line status of the device's own checks (`No checks on -K01`, or `1 error on -K01 (below)`): its cards
+  are at the end of the tab, under **Checks on -K01**, so a check added or cleared never moves a field; click the
+  status line to go to them;
 - **Identity**: Tag, Function, Location, Description, the symbol type and the symbol;
 - **Parts**: Maker, Part number, and the device's part lines read only (see
   [reports.md](reports.md));
@@ -101,8 +103,8 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 
 - `setprop {"device":"<id>","key":"description","value":"Pump contactor"}`; several devices at
   once with `"devices":[…]` (each value is checked as it would be on one device).
-- A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in
-  mm), `mounting` (`rail`, `plate`, `door` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
+- A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in mm, or `45x90` when the depth is not known; it shows as `—`,
+  never invented), `mounting` (`rail`, `plate`, `door` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
   rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
   [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
   fold edits them.

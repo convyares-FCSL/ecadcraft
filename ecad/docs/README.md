@@ -15,7 +15,7 @@ release and a draft brief for each piece of deferred work. When the work is done
 docs below and the brief moves to the archive.
 
 - Releases: [0.2.5 features](briefs/release-0.2.5.md),
-  [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.7 the format release](briefs/release-0.2.7.md).
+  [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.8 the format release](briefs/release-0.2.8.md).
 - Briefs and drafts: paged reports (with its design), [upstream sync policy](briefs/upstream-sync-policy.md),
   [compact binary encoding](briefs/eep-0003-binary-encoding.md),
   [versioned built-in defaults](briefs/versioned-defaults.md),
@@ -32,6 +32,8 @@ docs below and the brief moves to the archive.
 - [Workspace](user/workspace.md): the bars, panels and workspaces of the window.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): open, save, locks, read-only files and project settings.
+- [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
+- [Saving](user/saving.md): how work is kept, and the ways back to an earlier state.
 - [Recovering unsaved work](user/recovery.md): the recovery journal, and what the next open offers after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
@@ -51,7 +53,7 @@ docs below and the brief moves to the archive.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
-- [History](user/history.md): history, versions, branches and merge.
+- [History](user/history.md): history, checkpoints, branches and merge.
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book, PDF and DXF.
 - [Agent access](user/agent-access.md): what an agent may do, the agent icon and the Agent panel, undoing an agent's session.

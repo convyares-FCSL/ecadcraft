@@ -102,7 +102,7 @@ fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
 }
 
 fn exists(h: &H, label: &str) -> bool {
-    h.query_by_label(label).is_some()
+    crate::common::has_key(h, label)
 }
 
 fn log_len(h: &mut H) -> usize {
@@ -273,9 +273,9 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     h.get_by_label("Branch Option B").click_secondary();
     h.run_steps(3);
     for item in ["Merge into main…", "Update from main…", "Rename branch…", "Archive branch…"] {
-        assert!(exists(&h, item), "{item} in the Now row menu");
+        assert!(menu_item(&h, item).is_some(), "{item} in the Now row menu");
     }
-    h.get_by_label("Merge into main…").click();
+    menu_item(&h, "Merge into main…").expect("the menu's Merge into main…").click();
     h.run_steps(3);
     assert!(h.state().dialogs.merge.is_some(), "the menu's Merge into main… opens the dialog");
     click(&mut h, "ecad.merge.cancel");
@@ -284,7 +284,7 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     for i in 0..230 {
         let y = 200 + i;
         ok(&mut h, &format!(r#"wire {{"points":[[0,{y}],[10,{y}]]}}"#));
-        ok(&mut h, &format!(r#"version {{"name":"v{i}"}}"#));
+        ok(&mut h, &format!(r#"checkpoint {{"name":"v{i}"}}"#));
     }
     h.run_steps(3);
     let g = h.state().panel.history.graph().clone();
@@ -318,16 +318,22 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
 #[test]
 fn a_versions_details_name_the_devices_it_added() {
     let (mut h, dir, _) = opened("names");
-    ok(&mut h, r#"version {"name":"Before"}"#);
+    ok(&mut h, r#"checkpoint {"name":"Before"}"#);
     h.state_mut().save().unwrap();
     let placed = run(&mut h, "place", json!({"symbol": "coil", "at": [60, 150]}));
     let c = ecad_model::DeviceId::parse(placed["device"].as_str().unwrap()).unwrap();
     let tag = doc(&mut h).devices().get(&c).and_then(|x| x.tag_shown()).unwrap();
-    ok(&mut h, r#"version {"name":"After"}"#);
+    ok(&mut h, r#"checkpoint {"name":"After"}"#);
     h.state_mut().save().unwrap();
-    let info = run(&mut h, "pointinfo", json!({"version": "After"}));
+    let info = run(&mut h, "pointinfo", json!({"checkpoint": "After"}));
     eprintln!("pointinfo After: {info}");
     let s = info.to_string();
     assert!(s.contains(&format!("{tag} added")), "the summary names {tag}: {s}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The open menu's entry `label`: the branch bar's buttons say the same words.
+fn menu_item<'h>(h: &'h H, label: &'h str) -> Option<egui_kittest::Node<'h>> {
+    use egui_kittest::kittest::NodeT;
+    h.query_all_by_label(label).find(|n| !n.accesskit_node().author_id().is_some_and(|a| a.starts_with("ecad.project.branch")))
 }

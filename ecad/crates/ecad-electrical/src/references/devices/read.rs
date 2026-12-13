@@ -432,9 +432,13 @@ fn head_noun(t: &ecad_model::DeviceType) -> &'static str {
         },
         T::Protection(p) => match p.kind() {
             ProtectionKind::Mcb => "MCB",
-            ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Rcd | ProtectionKind::Rcbo | ProtectionKind::FuseBank => {
-                "Head"
-            }
+            ProtectionKind::Fuse
+            | ProtectionKind::FuseTerminalBlock
+            | ProtectionKind::Rcd
+            | ProtectionKind::Rcbo
+            | ProtectionKind::FuseBank
+            | ProtectionKind::MotorBreaker
+            | ProtectionKind::Overload => "Head",
         },
         T::PowerSupply(_)
         | T::Sensor(_)

@@ -128,6 +128,17 @@ impl ReportModels {
                     fix: Some(if multi { Fix::MoveToNextFree(*t) } else { Fix::RenumberStrip(s.component) }),
                 });
             }
+            for (label, t) in &s.one_clamp {
+                let go = s.row_of(*t).and_then(|r| r.go);
+                out.push(Check {
+                    kind: Kind::LevelOneClamp,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::ConnectionPoint(*t),
+                    which: format!("{}:{label} is drawn with one clamp; draw it with a symbol that has two", s.tag),
+                    fix: None,
+                });
+            }
             for (pos, t) in &s.mixed {
                 let row = s.row_of(*t);
                 let go = row.and_then(|r| r.go);

@@ -95,6 +95,10 @@ pub struct GpuTarget {
     /// The stencil buffer format of the render pass, when it has one (the native window asks
     /// for one): clipped viewports are clipped with it.
     pub stencil: Option<wgpu::TextureFormat>,
+    // ECAD-SEAM(owner): the render pass's sample count (eframe `NativeOptions::multisampling`); 1 unless the embedder
+    // installs with [`install_with_samples`].
+    /// Samples per pixel of the render pass the canvas draws in: 1, or the embedder's multisampling.
+    pub samples: u32,
 }
 
 /// CPU-side vertex data for one display list, waiting to be uploaded.
@@ -667,7 +671,7 @@ impl Resources {
                 },
                 primitive: wgpu::PrimitiveState { topology, ..Default::default() },
                 depth_stencil: stencil_state(s),
-                multisample: wgpu::MultisampleState { count: 1, mask: !0, alpha_to_coverage_enabled: false },
+                multisample: wgpu::MultisampleState { count: target.samples.max(1), mask: !0, alpha_to_coverage_enabled: false },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: Some("fs_main"),
@@ -780,15 +784,31 @@ impl GpuFaults {
 /// `CreationContext::wgpu_render_state`) and the format of its render pass's stencil buffer,
 /// if it has one (eframe `NativeOptions::stencil_buffer`).
 pub fn install(rs: &egui_wgpu::RenderState, faults: &Arc<GpuFaults>, stencil: Option<wgpu::TextureFormat>) -> GpuTarget {
+    install_with_samples(rs, faults, stencil, 1)
+}
+
+// ECAD-SEAM(owner): an embedder that turns on multisampling (eframe `NativeOptions::multisampling`) installs the canvas
+// with the same sample count, so lines and filled text are drawn with smooth edges.
+/// [`install`] for a render pass with `samples` samples per pixel: the count the embedder gave eframe
+/// (`NativeOptions::multisampling`), which [`supported_samples`] chose.
+pub fn install_with_samples(rs: &egui_wgpu::RenderState, faults: &Arc<GpuFaults>, stencil: Option<wgpu::TextureFormat>, samples: u32) -> GpuTarget {
     let f = Arc::clone(faults);
     rs.device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| f.error(e.to_string())));
     let f = Arc::clone(faults);
     rs.device.set_device_lost_callback(move |reason, message| f.device_lost(reason, message));
-    let target = GpuTarget { format: rs.target_format, stencil: stencil.filter(|s| s.has_stencil_aspect()) };
+    let target = GpuTarget { format: rs.target_format, stencil: stencil.filter(|s| s.has_stencil_aspect()), samples: samples.max(1) };
     let res = Resources::new(&rs.device, target);
     rs.renderer.write().callback_resources.insert(res);
-    log::info!("gpu canvas: target {:?}, stencil {:?}", rs.target_format, target.stencil);
+    log::info!("gpu canvas: target {:?}, stencil {:?}, samples {}", rs.target_format, target.stencil, target.samples);
     target
+}
+
+// ECAD-SEAM(owner): the sample count an adapter offers for every format a render pass may use.
+/// `wanted` samples per pixel when `adapter` offers that count for every one of `formats` (the window's possible
+/// colour formats and its depth-stencil format), else 1.
+pub fn supported_samples(adapter: &wgpu::Adapter, formats: &[wgpu::TextureFormat], wanted: u32) -> u32 {
+    let offered = formats.iter().all(|f| adapter.get_texture_format_features(*f).flags.sample_count_supported(wanted));
+    if offered { wanted } else { 1 }
 }
 
 /// Number of GPU mesh uploads completed on `layer` since [`install`].

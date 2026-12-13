@@ -61,6 +61,7 @@ fn is_error(v: &Value) -> bool {
 /// A project with two provisional coils and a filled revision row.
 fn provisional_project() -> (Client, String, String) {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     c.exec("numbering", json!({"provisional": true}));
     let a = place(&mut c, "coil", [100.0, 100.0], None);
     let b = place(&mut c, "coil", [200.0, 100.0], None);
@@ -95,6 +96,7 @@ fn an_edit_before_issue_finalise_in_one_line_is_refused_and_taken_back() {
 #[test]
 fn an_edit_before_a_plain_issue_in_one_line_is_refused_and_taken_back() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     revision(&mut c, "A");
     let replies = batch(&mut c, vec![exec_call(1, "wire", json!({"points": [[0, 0], [60, 0]]})), exec_call(2, "issuerevision", json!({}))]);
     assert!(!is_error(&replies[0]), "{}", replies[0]);
@@ -140,6 +142,7 @@ fn issuerevision_and_release_with_finalise_each_record_one_transaction() {
 #[test]
 fn issue_finalise_that_is_refused_records_nothing_and_without_provisional_records_one() {
     let mut c = writer(WRITER_SEED);
+    crate::mcp_contracts::letters(&mut c);
     c.exec("numbering", json!({"provisional": true}));
     let a = place(&mut c, "coil", [100.0, 100.0], None);
     let n = c.log().len();
@@ -166,6 +169,7 @@ fn issue_finalise_that_is_refused_records_nothing_and_without_provisional_record
 fn merge_project(dir: &TempDir, name: &str) -> (Client, String) {
     let path = dir.file(name);
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    crate::mcp_contracts::letters(&mut c);
     let x = place(&mut c, "coil", [0.0, 0.0], Some("-K01"));
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));
     c.ok("save", json!({}));

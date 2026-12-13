@@ -332,6 +332,7 @@ pub fn caption_text(
             valign: ecad_model::TextVAlign::Top,
             aci: None,
             own: None,
+            kind: crate::devices::texts::kind_of(crate::devices::texts::TextOf::Caption),
         },
         shown,
         moved: false,
@@ -357,6 +358,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         inherited,
         varies: false,
         choices,
+        choice_notes: Vec::new(),
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
@@ -536,7 +538,18 @@ pub(crate) fn channel_texts(
             (h, v)
         };
         out.push(PageText {
-            text: DerivedText { rep: rid, of, value, at: p, height, halign: h, valign: v, aci: None, own: None },
+            text: DerivedText {
+                rep: rid,
+                of,
+                value,
+                at: p,
+                height,
+                halign: h,
+                valign: v,
+                aci: None,
+                own: None,
+                kind: crate::devices::texts::kind_of(of),
+            },
             shown,
             moved: false,
             overlaps: false,
@@ -589,6 +602,7 @@ pub(crate) fn channel_rows(
         inherited,
         varies: false,
         choices: Vec::new(),
+        choice_notes: Vec::new(),
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,

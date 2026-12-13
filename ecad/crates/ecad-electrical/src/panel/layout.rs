@@ -13,13 +13,14 @@ use ecad_model::{Document, Enclosure, PageId, PageKind, Word};
 
 /// Paper millimetres between the plate and the door.
 pub const FACE_GAP: f64 = 20.0;
-/// How far below a face its overall width dimension is, and left of it its height's, paper millimetres.
+/// How far below a face its overall width dimension is, and beside it its height's (left of the plate, right of
+/// the door, so neither sits in the gap between them), paper millimetres.
 pub const OVERALL_OFFSET: f64 = 8.0;
 /// How far below a face its caption is, paper millimetres.
 pub const CAPTION_OFFSET: f64 = 16.0;
 /// The room kept under the faces, paper millimetres: the caption's offset and one line of caption text.
 pub const BELOW_FACES: f64 = CAPTION_OFFSET + 8.0;
-/// The room kept left of the faces, paper millimetres: the height dimension and its figures.
+/// The room kept left of the plate, and right of the door, paper millimetres: the height dimension and its figures.
 pub const LEFT_OF_FACES: f64 = OVERALL_OFFSET + 6.0;
 
 /// The faces of one enclosure on its page.
@@ -48,7 +49,7 @@ fn extent(enc: &Enclosure, scale: Scale) -> (f64, f64) {
     let n = scale.n();
     let plate = enc.plate;
     let (w, h) = match enc.door {
-        Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP, plate.height.0.max(door.height.0) / n),
+        Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP + LEFT_OF_FACES, plate.height.0.max(door.height.0) / n),
         None => (plate.width.0 / n, plate.height.0 / n),
     };
     (w + LEFT_OF_FACES, h + BELOW_FACES)
@@ -71,6 +72,11 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     let door = enc.door.map(|d| (x0 + enc.plate.width.0 / n + FACE_GAP, mid_y - d.height.0 / n / 2.0));
     let unit = unit_scale(doc.settings().length_unit);
     Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit })
+}
+
+/// Whether both faces of `enc` fit `page`'s drawing area at `scale`.
+pub fn fits_at(doc: &Document, page: PageId, enc: &Enclosure, scale: Scale) -> bool {
+    fits_in(area(doc, page), extent(enc, scale))
 }
 
 /// The first scale of the list, from 1:1, at which both faces fit `page`'s drawing area.

@@ -3,7 +3,7 @@
 //! sheet counts are [`ecad_electrical::plc::sheets`].
 
 use cadcraft_engine::doc::HAlign;
-use ecad_model::{Document, LengthUnit};
+use ecad_model::{Document, LengthUnit, PageId};
 
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
@@ -14,7 +14,7 @@ use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 use {ecad_electrical::plc::iolist, ecad_electrical::plc::kept::Plc};
 
 /// Sheet `i` of the I/O list page.
-pub(crate) fn io_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
+pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
     let cards = plc.map(iolist::cards_in_order).unwrap_or_default();
@@ -22,7 +22,7 @@ pub(crate) fn io_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws: &
         d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, iolist::NO_CARDS, HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
-    let sheets = io_pack(plc);
+    let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
     let Some(segs) = sheets.get(i) else { return };
     let spare = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text();
     let widths: Vec<f64> = IO_COLUMNS.iter().map(|(_, w)| w * a.scale).collect();

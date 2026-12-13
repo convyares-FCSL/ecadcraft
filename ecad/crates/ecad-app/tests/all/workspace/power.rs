@@ -2,6 +2,7 @@
 //! Heat's empty state, the Checks' Show in Power fix, and Standards ▸ Heat transfer; the ribbon's Power and Heat
 //! tabs choosing the view, Heat's table empty under a card, and the Heat panel's values each with their room.
 
+use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_widgets::table::{Cell, TableSource};
 use egui_kittest::kittest::Queryable;
@@ -30,20 +31,20 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Power);
-    let (keys, q02) = {
+    let (keys, q03) = {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
         let keys = p.current.keys().to_vec();
-        let q02 =
-            keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q02");
-        (keys, q02)
+        let q03 =
+            keys.iter().copied().find(|k| p.current.cell(*k, ecad_app::power::list::SOURCE).text(&ecad_widgets::table::Words::default()) == "-Q03");
+        (keys, q03)
     };
     assert!(!keys.is_empty(), "the demo has sources");
-    let q02 = q02.expect("-Q02 is a source");
+    let q03 = q03.expect("-Q03 is a source");
     {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
-        // -Q02 has loads and no rated current.
-        assert_eq!(p.current.cell(q02, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
-        assert!(matches!(p.current.cell(q02, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
+        // -Q03 (the control circuit breaker) has loads and no rated current.
+        assert_eq!(p.current.cell(q03, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
+        assert!(matches!(p.current.cell(q03, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
         assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK), "Peak is on by default");
     }
     ribbon(&h, "Peak", egui::accesskit::Role::Button);
@@ -53,7 +54,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.run_steps(4);
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.copies, copies);
     // Selecting the row opens the right panel on it, with its sections.
-    h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q02]);
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
     assert!(!h.state().shell.state.right_collapsed, "the panel opened");
     for title in ["Load", "Feeds"] {
@@ -64,22 +65,22 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;
     h.run_steps(4);
     assert!(!h.state().dialogs.reports.as_ref().unwrap().power.current.columns().iter().any(|c| c.id == ecad_app::power::list::PEAK));
-    // Heat: the demo has no enclosure.
+    // Heat: one card per enclosure (the demo's +CP1).
     tab(&mut h, "Heat");
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.mode, 1, "the Heat tab shows Heat");
-    assert!(h.state().dialogs.reports.as_ref().unwrap().power.cards.is_empty());
-    // Show in Power (the Checks fix) selects -Q02's row in Current.
-    let device = h.state().dialogs.reports.as_ref().unwrap().power.current.lines[q02].key.device;
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().power.cards.len(), crate::canvas::mouse::doc(&mut h).enclosures().len());
+    // Show in Power (the Checks fix) selects -Q03's row in Current.
+    let device = h.state().dialogs.reports.as_ref().unwrap().power.current.lines[q03].key.device;
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::ShowPower(device));
     h.run_steps(4);
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;
     assert_eq!(p.mode, 0);
-    assert_eq!(p.selected().map(|l| l.row.source.as_str()), Some("-Q02"));
+    assert_eq!(p.selected().map(|l| l.row.source.as_str()), Some("-Q03"));
     assert_eq!(h.state().shell.lists, ListsView::Power);
     // Open Standards ▸ Power (the fix when the heat-transfer table is empty): its catalogue, empty, offers a new entry.
     h.state_mut().open_standards_at(ecad_model::StyleCatalogue::HeatTransfer);
     h.run_steps(4);
-    assert!(h.query_by_label("ecad.standards.catalogue.heattransfer").is_some(), "the Heat transfer catalogue");
+    assert!(h.query_by_id("ecad.standards.catalogue.heattransfer").is_some(), "the Heat transfer catalogue");
     assert!(h.query_all_by_label_contains("New heat-transfer entry").next().is_some(), "a new entry is offered");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -241,7 +242,7 @@ fn a_heat_card_shows_each_line_whole() {
     show(&mut h, ListsView::Power);
     tab(&mut h, "Heat");
     // +CP1 has no heat transfer chosen: its second line is the longest words a card shows.
-    let card = h.get_by_label(&format!("{}.+CP1", ecad_app::power::list::CARD)).rect();
+    let card = h.get_by_id(&format!("{}.+CP1", ecad_app::power::list::CARD)).rect();
     let cut = cut_text(&h, card);
     assert!(cut.is_empty(), "cut on the card: {cut:?}");
     // Each line is one whole sentence with its values in it, not words joined around a value.
@@ -278,8 +279,15 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     let fresh_potentials = ecad_app::text::scope("de", Potentials::default);
     let potentials = titles(h.state().settings.potentials.source.columns());
     assert_eq!(potentials, titles(fresh_potentials.source.columns()), "the potentials' headings in German");
+    // The titles are English data in every build; the table draws them in the language shown.
     let french = ecad_app::text::scope("fr", Potentials::default);
-    assert_ne!(potentials, titles(french.source.columns()), "none kept from the French build: {potentials:?}");
+    assert_eq!(potentials, titles(french.source.columns()), "the same English titles in every build");
+    let drawn: Vec<String> = h
+        .query_all(egui_kittest::kittest::By::new().role(eframe::egui::accesskit::Role::ColumnHeader))
+        .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
+        .collect();
+    let voltage = ecad_app::text::scope("de", || ecad_app::text::label("Voltage").to_string());
+    assert!(voltage != "Voltage" && drawn.contains(&voltage), "the potentials' headings drawn in German: {drawn:?}");
     h.state_mut().close_settings();
     show(&mut h, ListsView::Power);
     h.run_steps(4);
@@ -290,6 +298,10 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     let p = &h.state().dialogs.reports.as_ref().unwrap().power;
     let current = titles(p.current.columns());
     assert_eq!(current, titles(fresh.current.columns()), "the sources' headings in German");
-    assert!(current.contains(&"Typ") && !current.contains(&"Type"), "{current:?}");
+    let drawn: Vec<String> = h
+        .query_all(egui_kittest::kittest::By::new().role(eframe::egui::accesskit::Role::ColumnHeader))
+        .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
+        .collect();
+    assert!(drawn.iter().any(|t| t == "Typ") && !drawn.iter().any(|t| t == "Type"), "the sources' headings drawn in German: {drawn:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

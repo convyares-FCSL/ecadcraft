@@ -84,11 +84,11 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     if let Some(r) = doc.representations().get(&rep) {
         deps.insert(ObjectRef::Page(r.page));
         d.symbol_name = ecad_electrical::devices::tags::rep_definition(doc, r)
-            .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| d.name.to_string());
+            .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| crate::text::label(&d.name).to_string());
         let role = if dev.head == Some(rep) {
-            "coil".to_string()
+            tr!("inspector.details.coil").to_string()
         } else if dev.children.contains(&rep) {
-            "contact".to_string()
+            tr!("inspector.details.contact").to_string()
         } else {
             d.symbol_name.to_lowercase()
         };

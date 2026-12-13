@@ -2,7 +2,7 @@
 //!
 //! A point's key says what kind of point it is as data: a definition key (`A1`), a connector side,
 //! a strip level, a PLC channel point or a channel cell's role. The file stores its text form
-//! (`A1`, `.s`, `.1i`, `.3.in`, `.in`), read strictly: a key that starts with `.` must be one of
+//! (`A1`, `.s`, `.1.2`, `.3.in`, `.in`), read strictly: a key that starts with `.` must be one of
 //! the structured forms, and a definition key never starts with `.`.
 //!
 //! Excludes: what a point means electrically (ecad-electrical) and where it sits (the symbol).
@@ -54,20 +54,26 @@ impl ChannelRole {
 }
 
 crate::word_enum! {
-    /// Which side of a breaking strip level a point is: in or out.
+    /// Which side of a terminal's circle a connection point is on: north (top), east (right), south (bottom) or west
+    /// (left), in the symbol's own frame.
+    ///
+    /// # Semantics
+    /// A terminal's four points are one net, on two clamps: N and W are its clamp 1, S and E its clamp 2
+    /// ([`Compass::clamp_number`]). A wire in from the top or the left lands on clamp 1, one out at the bottom or the right on
+    /// clamp 2.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum LevelIo {
-        In,
-        Out,
+    pub enum Compass {
+        N,
+        E,
+        S,
+        W,
     }
 }
 
-impl LevelIo {
-    fn letter(self) -> char {
-        match self {
-            LevelIo::In => 'i',
-            LevelIo::Out => 'o',
-        }
+impl Compass {
+    /// The clamp this point is on: 1 for N and W, 2 for S and E.
+    pub fn clamp_number(self) -> u8 {
+        if matches!(self, Compass::N | Compass::W) { 1 } else { 2 }
     }
 }
 
@@ -76,9 +82,11 @@ impl LevelIo {
 /// # Semantics
 /// - `Def`: a symbol's own key (`A1`, `13`, `1U1`); never empty, never starts with `.`.
 /// - `Side`: one half of a connector pin (`.s` socket, `.p` plug).
-/// - `Level`: a strip level (`.1`), or one side of a breaking level (`.1i`, `.1o`); level ≥ 1.
+/// - `Level`: clamp `clamp` of terminal level `level` (`.1.2`: level 1, clamp 2); both from 1. A level's clamps are
+///   numbered 1… in its symbol's order, and a level normally has two.
 /// - `Channel`: a point of PLC channel `index` (`.3.in`).
 /// - `Role`: a channel cell's point before it joins a card (`.in`).
+/// - `Edge`: a terminal's point on one side of its circle (`.edge.n`, `.edge.e`, `.edge.s`, `.edge.w`).
 ///
 /// # Example
 /// ```
@@ -91,9 +99,10 @@ impl LevelIo {
 pub enum PointKey {
     Def(String),
     Side(Side),
-    Level { level: u8, io: Option<LevelIo> },
+    Level { level: u8, clamp: u8 },
     Channel { index: u16, role: ChannelRole },
     Role(ChannelRole),
+    Edge(Compass),
 }
 
 /// A text that is not a point key, with the reason in words.
@@ -146,20 +155,17 @@ impl PointKey {
         if let Some(role) = ChannelRole::exact(rest) {
             return Ok(PointKey::Role(role));
         }
-        if let Some((i, role)) = rest.split_once('.') {
+        if let Some(side) = rest.strip_prefix("edge.") {
+            let c = <Compass as crate::naming::words::Word>::ALL.iter().copied().find(|c| crate::naming::words::Word::word(*c) == side);
+            return c.map(PointKey::Edge).ok_or_else(bad);
+        }
+        let (i, tail) = rest.split_once('.').ok_or_else(bad)?;
+        if let Some(role) = ChannelRole::exact(tail) {
             let index = digits(i).filter(|n| *n <= u32::from(MAX_CHANNEL_INDEX)).ok_or_else(bad)?;
-            let role = ChannelRole::exact(role).ok_or_else(bad)?;
             return Ok(PointKey::Channel { index: u16::try_from(index).map_err(|_| bad())?, role });
         }
-        let (n, io) = match rest.strip_suffix('i') {
-            Some(n) => (n, Some(LevelIo::In)),
-            None => match rest.strip_suffix('o') {
-                Some(n) => (n, Some(LevelIo::Out)),
-                None => (rest, None),
-            },
-        };
-        let level = digits(n).and_then(|n| u8::try_from(n).ok()).filter(|n| *n >= 1).ok_or_else(bad)?;
-        Ok(PointKey::Level { level, io })
+        let number = |s: &str| digits(s).and_then(|n| u8::try_from(n).ok()).filter(|n| *n >= 1).ok_or_else(bad);
+        Ok(PointKey::Level { level: number(i)?, clamp: number(tail)? })
     }
 
     /// The definition key, for a `Def` key.
@@ -194,10 +200,28 @@ impl PointKey {
         }
     }
 
-    /// The level and its side, for a `Level` key.
-    pub fn level(&self) -> Option<(u8, Option<LevelIo>)> {
+    /// The side of the circle, for an `Edge` key.
+    pub fn edge(&self) -> Option<Compass> {
         match self {
-            PointKey::Level { level, io } => Some((*level, *io)),
+            PointKey::Edge(c) => Some(*c),
+            _ => None,
+        }
+    }
+
+    /// The level and the clamp, for a `Level` key.
+    pub fn level(&self) -> Option<(u8, u8)> {
+        match self {
+            PointKey::Level { level, clamp } => Some((*level, *clamp)),
+            _ => None,
+        }
+    }
+
+    /// The terminal clamp this point is: a `Level` key's own, or an `Edge` key's ([`Compass::clamp_number`]); `None` for any
+    /// other key.
+    pub fn clamp_number(&self) -> Option<u8> {
+        match self {
+            PointKey::Level { clamp, .. } => Some(*clamp),
+            PointKey::Edge(c) => Some(c.clamp_number()),
             _ => None,
         }
     }
@@ -216,10 +240,10 @@ impl fmt::Display for PointKey {
         match self {
             PointKey::Def(k) => f.write_str(k),
             PointKey::Side(s) => write!(f, ".{}", side_letter(*s)),
-            PointKey::Level { level, io: None } => write!(f, ".{level}"),
-            PointKey::Level { level, io: Some(io) } => write!(f, ".{level}{}", io.letter()),
+            PointKey::Level { level, clamp } => write!(f, ".{level}.{clamp}"),
             PointKey::Channel { index, role } => write!(f, ".{index}.{}", role.word()),
             PointKey::Role(role) => write!(f, ".{}", role.word()),
+            PointKey::Edge(c) => write!(f, ".edge.{}", crate::naming::words::Word::word(*c)),
         }
     }
 }
@@ -285,13 +309,16 @@ mod tests {
             ("I0.0", PointKey::def("I0.0")),
             (".s", PointKey::Side(Side::Socket)),
             (".p", PointKey::Side(Side::Plug)),
-            (".1", PointKey::Level { level: 1, io: None }),
-            (".2i", PointKey::Level { level: 2, io: Some(LevelIo::In) }),
-            (".2o", PointKey::Level { level: 2, io: Some(LevelIo::Out) }),
+            (".1.1", PointKey::Level { level: 1, clamp: 1 }),
+            (".2.2", PointKey::Level { level: 2, clamp: 2 }),
             (".3.in", PointKey::Channel { index: 3, role: ChannelRole::In }),
             (".0.C/Q", PointKey::Channel { index: 0, role: ChannelRole::Cq }),
             (".L+", PointKey::Role(ChannelRole::SupplyPlus)),
             (".-", PointKey::Role(ChannelRole::Minus)),
+            (".edge.n", PointKey::Edge(Compass::N)),
+            (".edge.e", PointKey::Edge(Compass::E)),
+            (".edge.s", PointKey::Edge(Compass::S)),
+            (".edge.w", PointKey::Edge(Compass::W)),
         ];
         for (text, key) in rows {
             assert_eq!(PointKey::parse(text).as_ref(), Ok(key), "{text}");
@@ -300,8 +327,34 @@ mod tests {
     }
 
     #[test]
+    fn a_terminals_clamp_1_is_north_and_west() {
+        assert_eq!([Compass::N, Compass::W].map(Compass::clamp_number), [1, 1]);
+        assert_eq!([Compass::S, Compass::E].map(Compass::clamp_number), [2, 2]);
+    }
+
+    #[test]
     fn malformed_keys_are_refused() {
-        for text in ["", ".", ".x", ".0", ".256", ".3.nope", ".99999.in", ".-1.in", ".S", ".IN", "a\u{200b}"] {
+        for text in [
+            "",
+            ".",
+            ".x",
+            ".0",
+            ".1",
+            ".1i",
+            ".0.1",
+            ".1.0",
+            ".256.1",
+            ".3.nope",
+            ".99999.in",
+            ".-1.in",
+            ".S",
+            ".IN",
+            "a\u{200b}",
+            ".edge",
+            ".edge.",
+            ".edge.x",
+            ".edge.N",
+        ] {
             assert!(PointKey::parse(text).is_err(), "{text:?}");
         }
         assert!(PointKey::parse(&"x".repeat(MAX_DEF_KEY + 1)).is_err());

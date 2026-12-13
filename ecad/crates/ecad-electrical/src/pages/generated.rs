@@ -6,13 +6,13 @@
 //!
 //! # Semantics
 //! - A generated page has one or more **sheets**: a table that does not fit continues on the next
-//!   sheet of the same page, header repeated ([`rows_per_sheet`] rows per A3 sheet). The sheets
+//!   sheet of the same page, header repeated ([`rows_per_sheet`]: as many rows as the page's frame leaves room for). The sheets
 //!   are views of the one stored page, never stored themselves. The page window shows one sheet
 //!   at a time, at the origin, and draws only that one; Print Book and PDF lay every sheet side
 //!   by side, sheet *i* at x = *i* × (paper width + [`SHEET_GAP`]), and cut them apart. A point in
 //!   that side-by-side layout (a go-to into a later sheet) is on sheet [`sheet_at`].
-//! - Each sheet has the page's frame and title block: the page title gets ` (2/3)`, Next shows the
-//!   same number on all but the last sheet, and Total counts sheets in the whole book.
+//! - Each sheet is a page of the book: the page's frame and title block, the page's title (no sheet count), its own
+//!   number, Next the following sheet's on all but the last sheet, and Total counting the pages of the whole book.
 //! - Content lies on the reserved, locked layer [`LAYER`]; it is mapped like the frame, so
 //!   selecting it selects nothing and editing it is refused.
 //!
@@ -39,9 +39,6 @@ pub const LAYER: &str = "ECAD-GENERATED";
 pub const SHEET_GAP: f64 = 50.0;
 /// The column widths are for an A3 drawing area this wide.
 pub const A3_AREA: f64 = 390.0;
-/// The height of that A3 drawing area ([`area`] of an A3 sheet in the house frame): what the rows
-/// per sheet are computed from.
-pub(crate) const A3_TABLE_MM: f64 = 230.0;
 
 /// `ecad.table-row`: a report table's row height, millimetres (the `[layout]` value
 /// `page.report.row_height` in `pages.toml`).
@@ -54,15 +51,20 @@ pub fn header_mm() -> f64 {
     crate::defaults::data::DATA.layout("page.report.header_height")
 }
 
-/// Rows per A3 sheet of a generated table: as many rows as fit under the header
-/// in [`A3_TABLE_MM`] (44 at 5 mm rows and a 7 mm header), at least 2.
-pub fn rows_per_sheet() -> usize {
-    static ROWS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *ROWS.get_or_init(|| {
-        let n = ((A3_TABLE_MM - header_mm()) / row_mm()).floor();
-        if n.is_finite() && n >= 2.0 { n as usize } else { 2 }
-    })
+/// Rows a sheet of `page` holds under a report table's header: as many as fit in its drawing area ([`area`]),
+/// between its frame's top and its title block, so a taller block moves rows to the next sheet. At least 2.
+pub fn rows_per_sheet(doc: &Document, page: PageId) -> usize {
+    use ecad_model::document::sheet;
+    let m = sheet::margins_of(doc, page);
+    let top = f64::from(sheet::sheet_of(doc, page).height) - m.top - 5.0;
+    let bottom = m.bottom + sheet::keep_out(doc, page) + 5.0;
+    let n = ((top - bottom - header_mm()) / row_mm()).floor();
+    // A sheet holds a few hundred rows at most: the cap keeps a hostile sheet size from a huge count.
+    if n.is_finite() && n >= 2.0 { (n as usize).min(MAX_ROWS) } else { 2 }
 }
+
+/// Most rows one sheet holds.
+const MAX_ROWS: usize = 2000;
 /// `ecad.flagged` (`ecad.check-warning`, ACI 2): `?` values on screen.
 pub const FLAGGED_ACI: u8 = 2;
 /// `ecad.flagged-print` (ACI 7): a missing value's `?` and box when printed.
@@ -103,33 +105,33 @@ fn strips_shown<'o>(doc: &Document, page: PageId, o: &'o ReportModels) -> Vec<&'
 fn terminal_block_sheets(doc: &Document, page: PageId, o: &ReportModels) -> usize {
     // Kept per strip and in total: no walk of the rows.
     match strip_of(doc, page) {
-        Some(c) => o.strips.get(c).map_or(1, |s| s.sheets),
-        None => o.strips.sheets_total.max(1),
+        Some(c) => o.strips.get(c).map_or(1, |s| s.sheets(rows_per_sheet(doc, page))),
+        None => o.strips.sheets(rows_per_sheet(doc, page)),
     }
 }
 
-/// How many sheets the BOM-by-location table needs.
-pub fn bom_sheets(o: &ReportModels) -> usize {
-    o.bom_sheets()
+/// How many sheets the BOM-by-location table needs at `per` rows a sheet.
+pub fn bom_sheets(o: &ReportModels, per: usize) -> usize {
+    o.bom_sheets(per)
 }
 
 /// The sheets of a table whose row `i` is a heading when `heads[i]` is `Some`: (first row, end,
 /// the heading repeated as `(continued)` at the top). A continued heading takes a row of the
 /// sheet, so every sheet holds at most [`rows_per_sheet`] lines.
-pub fn paginate(heads: &[Option<String>]) -> Vec<(usize, usize, Option<String>)> {
-    paginate_with(heads, false)
+pub fn paginate(heads: &[Option<String>], per: usize) -> Vec<(usize, usize, Option<String>)> {
+    paginate_with(heads, false, per)
 }
 
 /// [`paginate`], with every heading after a sheet's first row starting a new sheet when
 /// `break_on_heading` (the terminal plan: each strip from a new sheet).
-pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool) -> Vec<(usize, usize, Option<String>)> {
+pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool, per: usize) -> Vec<(usize, usize, Option<String>)> {
     let n = heads.len();
     let mut out = Vec::new();
     let mut start = 0;
     let mut current: Option<String> = None;
     loop {
         let cont = if start > 0 && start < n && heads.get(start).is_some_and(Option::is_none) { current.clone() } else { None };
-        let cap = rows_per_sheet() - usize::from(cont.is_some());
+        let cap = per.max(2) - usize::from(cont.is_some());
         let mut end = (start + cap).min(n);
         if break_on_heading && let Some(k) = heads.get(start + 1..end).and_then(|h| h.iter().position(Option::is_some)) {
             end = start + 1 + k;
@@ -148,11 +150,12 @@ pub(crate) fn paginate_with(heads: &[Option<String>], break_on_heading: bool) ->
 
 /// How many sheets `page` prints on.
 pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> usize {
+    let per = rows_per_sheet(doc, page);
     let rows = match kind_of(doc, page) {
         None | Some(GenKind::Cover) => return 1,
-        Some(GenKind::Contents) => doc.page_order().len(),
+        Some(GenKind::Contents) => return contents_sheets(doc, page, reports, per),
         Some(GenKind::Revisions) => crate::releases::revisions::issued(doc).len(),
-        Some(GenKind::BomLocation) => return reports.map_or(1, bom_sheets),
+        Some(GenKind::BomLocation) => return reports.map_or(1, |o| bom_sheets(o, per)),
         // A graphic page counts its strips' kept graphic sheets.
         Some(GenKind::TerminalBlocks) if crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Graphic => {
             return reports.map_or(1, |o| crate::terminal_strips::pages::sheets(doc, page, o));
@@ -160,11 +163,11 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         Some(GenKind::Cables) => reports.map_or(0, ReportModels::cable_count),
         // Cards packed on sheets, from the kept row counts.
-        Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(rows_per_sheet())),
+        Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
         // Racks packed on sheets, from the kept slot counts.
         Some(GenKind::PlcRack) => return reports.map_or(1, |o| crate::plc::sheets::rack_sheets(doc, page, &o.plc)),
     };
-    rows.div_ceil(rows_per_sheet()).max(1)
+    rows.div_ceil(per).max(1)
 }
 
 /// The number of sheet `i` (0-based) of a generated page numbered `number`:
@@ -190,16 +193,6 @@ pub fn sheet_number(number: &str, i: usize) -> String {
 pub fn sheet_numbers(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> Vec<String> {
     let n = book.number(doc, page);
     (0..sheets_of(doc, page, reports)).map(|i| sheet_number(&n, i)).collect()
-}
-
-/// The number column of `page` where pages are listed (contents): `400`, or `400–402` for a
-/// generated page of several sheets.
-pub(crate) fn number_range(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> String {
-    let n = book.number(doc, page);
-    match sheets_of(doc, page, reports) {
-        0 | 1 => n,
-        k => format!("{n}\u{2013}{}", sheet_number(&n, k - 1)),
-    }
 }
 
 /// The page whose continuation sheet (2nd or later) is numbered `number`, and that sheet's index:
@@ -245,7 +238,10 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
                     page: Some(*other),
                     at: None,
                     object: Object::None,
-                    which: format!("Page {number} ({title}) now runs to {last}, and page {taken} has that number."),
+                    which: {
+                        let theirs = doc.pages().get(other).map(|x| x.title.as_str()).unwrap_or_default();
+                        format!("{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.")
+                    },
                     fix: Some(Fix::RenumberPage(*other)),
                 });
             }
@@ -403,13 +399,15 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Cover => (Vec::new(), Vec::new()),
         GenKind::Contents => {
             let b = Book::of(doc);
+            // One line per page of the book: a report's every sheet, each by its own number.
             let rows = b
                 .order
                 .iter()
-                .map(|p| {
+                .flat_map(|p| {
                     let folder = book::folder_of(doc, *p).filter(|f| doc.folders().contains_key(f));
                     let title = doc.pages().get(p).map(|x| x.title.to_string()).unwrap_or_default();
-                    row(vec![number_range(doc, &b, *p, reports), title, crate::releases::revisions::folder_path(doc, folder)])
+                    let path = crate::releases::revisions::folder_path(doc, folder);
+                    sheet_numbers(doc, &b, *p, reports).into_iter().map(move |n| row(vec![n, title.clone(), path.clone()]))
                 })
                 .collect();
             (vec![("Page", 25.0), ("Title", 220.0), ("Folder", 145.0)], rows)
@@ -530,18 +528,24 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
 /// The BOM page's Qty column, drawn right aligned.
 pub const BOM_QTY_COLUMN: usize = 2;
 
-/// The terminal plan's columns with their A3 widths.
-const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 9] = [
-    ("Inside target", 70.0),
-    ("Inside wire", 30.0),
+/// The terminal plan's columns with their A3 widths: each clamp's target, cable, core and wire, mirrored about the
+/// terminal, so a cable shows on the side it lands on.
+const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
+    ("Clamp 1 target", 58.0),
+    ("Cable", 20.0),
+    ("Core", 14.0),
+    ("Clamp 1 wire", 28.0),
     ("Terminal", 16.0),
     ("Bridge", 10.0),
-    ("Outside wire", 30.0),
-    ("Cable", 24.0),
-    ("Core", 16.0),
-    ("Outside target", 70.0),
+    ("Clamp 2 wire", 28.0),
+    ("Cable", 20.0),
+    ("Core", 14.0),
+    ("Clamp 2 target", 58.0),
     ("Place", 24.0),
 ];
+
+/// The terminal plan's Terminal column.
+const TERMINAL_COLUMN: usize = 4;
 
 /// The terminal plan's rows of `page`: per strip a heading, then one line per position and
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
@@ -559,11 +563,12 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
             head.push_str(&format!(" \u{b7} {acc}"));
         }
         rows.push(TRow { cells: vec![head], heading: true, ..TRow::default() });
-        let mut last_cable: Option<ecad_model::CableId> = None;
+        // The cable each side's last line carried: a cable's name shows on its first line only.
+        let mut last_cable: [Option<ecad_model::CableId>; 2] = [None, None];
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
-                // A gap row is a full row, the word in Inside target,
+                // A gap row is a full row, the word in Clamp 1 target,
                 // a mark across Terminal, the part in Place.
                 crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
@@ -579,13 +584,13 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                         _ => "[ ]",
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
-                    for (i, v) in [(0, words), (2, mark.to_string()), (8, part)] {
+                    for (i, v) in [(0, words), (TERMINAL_COLUMN, mark.to_string()), (TERMINAL_BLOCK_COLUMNS.len() - 1, part)] {
                         if let Some(c) = cells.get_mut(i) {
                             *c = v;
                         }
                     }
                     rows.push(TRow { cells, heading: false, marks: Marks::default() });
-                    last_cable = None;
+                    last_cable = [None, None];
                     continue;
                 }
             };
@@ -608,47 +613,54 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 if let Some(c) = cells.get_mut(0) {
                     *c = r.state().into();
                 }
-                if let Some(c) = cells.get_mut(2) {
+                if let Some(c) = cells.get_mut(TERMINAL_COLUMN) {
                     *c = if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) };
                 }
-                if let Some(c) = cells.get_mut(3) {
+                if let Some(c) = cells.get_mut(TERMINAL_COLUMN + 1) {
                     *c = links.clone();
                 }
-                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(2), ..Marks::default() } });
-                last_cable = None;
+                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), ..Marks::default() } });
+                last_cable = [None, None];
                 continue;
             }
-            let lines = r.inside.len().max(r.outside.len()).max(1);
+            let lines = r.lines();
             for i in 0..lines {
-                let inside = r.inside.get(i);
-                let outside = r.outside.get(i);
+                let c1 = r.clamp(1).get(i);
+                let c2 = r.clamp(2).get(i);
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                 let label = if pe_mark { format!("{label} PE") } else { label };
-                let cable = outside.and_then(|c| c.cable.as_ref());
-                let starts = cable.is_some_and(|(k, _)| last_cable != Some(*k));
-                last_cable = cable.map(|(k, _)| *k);
-                let cells = vec![
-                    inside.map_or_else(String::new, |c| q(c.target.as_ref())),
-                    inside.map_or_else(String::new, |c| q(c.wire.as_ref())),
-                    label,
-                    if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
-                    outside.map_or_else(String::new, |c| q(c.wire.as_ref())),
-                    match cable {
+                // Each side's cable and core, where the cable lands; a cable's name on its first line.
+                let mut side = |k: usize, c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    let cable = c.and_then(|c| c.cable.as_ref());
+                    let starts = cable.is_some_and(|(id, _)| last_cable[k] != Some(*id));
+                    last_cable[k] = cable.map(|(id, _)| *id);
+                    let name = match cable {
                         Some((_, t)) if starts => t.clone().unwrap_or_else(|| "?".into()),
                         _ => String::new(),
-                    },
-                    match (cable, outside) {
-                        (Some(_), Some(c)) => q(c.core.as_ref()),
-                        _ => String::new(),
-                    },
-                    outside.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    };
+                    let core = if cable.is_some() { c.map_or_else(String::new, |c| q(c.core.as_ref())) } else { String::new() };
+                    (name, core, cable.map(|_| starts))
+                };
+                let (cable1, core1, mark1) = side(0, c1);
+                let (cable2, core2, mark2) = side(1, c2);
+                let cells = vec![
+                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    cable1,
+                    core1,
+                    c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    label,
+                    if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
+                    c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    cable2,
+                    core2,
+                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {
-                    terminal_block_box: (i == 0).then_some(2),
-                    bridge: r.bridge_group.filter(|_| i == 0).map(|g| (3, g)),
-                    cable: cable.map(|_| (5, starts)),
+                    terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
+                    bridge: r.bridge_group.filter(|_| i == 0).map(|g| (TERMINAL_COLUMN + 1, g)),
+                    cable: mark2.map(|st| (7, st)).or(mark1.map(|st| (1, st))),
                 };
                 rows.push(TRow { cells, heading: false, marks });
             }
@@ -677,7 +689,7 @@ impl Laid {
             rows = terminal_block_rows(doc, page, o);
         }
         let heads: Vec<Option<String>> = rows.iter().map(|r| r.heading.then(|| r.cells.first().cloned().unwrap_or_default())).collect();
-        let sheets = paginate_with(&heads, kind == GenKind::TerminalBlocks);
+        let sheets = paginate_with(&heads, kind == GenKind::TerminalBlocks, rows_per_sheet(doc, page));
         Laid { cols, rows, sheets }
     }
 }
@@ -727,4 +739,24 @@ pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&Report
             _ => 0,
         })
         .sum()
+}
+
+/// How many sheets contents page `page` prints on at `per` rows a sheet: a line for every page of the book, its own
+/// lines included (worked out in a few passes, as its own sheets add lines); another contents page counts as one.
+fn contents_sheets(doc: &Document, page: PageId, reports: Option<&ReportModels>, per: usize) -> usize {
+    let others: usize = doc
+        .page_order()
+        .iter()
+        .filter(|p| **p != page)
+        .map(|p| if kind_of(doc, *p) == Some(GenKind::Contents) { 1 } else { sheets_of(doc, *p, reports) })
+        .sum();
+    let mut own = 1;
+    for _ in 0..8 {
+        let next = (others + own).div_ceil(per.max(1)).max(1);
+        if next == own {
+            break;
+        }
+        own = next;
+    }
+    own
 }

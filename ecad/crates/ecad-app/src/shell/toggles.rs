@@ -1,11 +1,13 @@
-//! The popouts of the Snap, Grid and Ortho toggles at the foot of the tool strip ("Tool
-//! strip (Draw)"). Hovering a toggle opens its popout beside it; a click on the toggle still flips
-//! the mode. Everything here runs CADCraft's own drafting commands (`snap`, `grid`, `ortho`,
-//! `polar`, `dsettings`); an option with no setting behind it yet is shown greyed in place.
+//! The Snap, Grid, Ortho and Points toggles (the tool strip's foot, View ▸ Display and the bottom bar) and the
+//! popouts of the first three. Hovering a toggle opens its popout beside it; a click on the toggle still flips
+//! the mode. Snap and Ortho run CADCraft's own drafting commands (`snap`, `ortho`, `polar`, `dsettings`), as do
+//! the grid's spacing and major lines; the grid itself (shown, dots or lines) and the connection points' rings are
+//! ECAD's view, kept with the shell ([`View`]). An option with no setting behind it is shown greyed in place.
 //!
 //! - Snap: spacing; snapping to connection points (greyed: ECAD always snaps to them).
-//! - Grid: shown or hidden, spacing, style (greyed: one style today), major lines.
+//! - Grid: shown or hidden, spacing, dots or lines, major lines.
 //! - Ortho: 90° only (ortho), 45° steps (polar tracking at 45°), or free.
+//! - Points: the green rings on the connection points shown or hidden.
 
 use ecad_engine::cad::Settings;
 use ecad_text_macros::tr;
@@ -25,9 +27,29 @@ pub(crate) const SNAP_STEPS: [f64; 4] = [0.5, 1.0, 2.5, 5.0];
 pub(crate) const GRID_STEPS: [f64; 4] = [2.5, 5.0, 10.0, 20.0];
 pub(crate) const MAJOR_STEPS: [u32; 3] = [4, 5, 10];
 
-/// Why the greyed options are greyed.
+/// Why the greyed option is greyed.
 pub(crate) const ALWAYS_POINTS: &str = "Always on: ECAD's tools snap to connection points.";
-pub(crate) const ONE_STYLE: &str = "One grid style for now: dots.";
+
+/// ECAD's own view switches: the grid, its style and the connection points' rings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct View {
+    pub grid: bool,
+    pub grid_lines: bool,
+    pub points: bool,
+}
+
+/// What a toggle or a popout control changes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// A CADCraft drafting command and its parameters.
+    Cad(&'static str, Value),
+    /// The grid shown or hidden.
+    Grid(bool),
+    /// The grid drawn as lines (else dots).
+    GridLines(bool),
+    /// The connection points' rings shown or hidden.
+    Points(bool),
+}
 
 /// Ortho's three ways.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,31 +70,62 @@ pub fn ortho(s: &Settings) -> Ortho {
     }
 }
 
-/// Whether toggle `command` (`snap`, `grid`, `ortho`) is on.
-pub fn is_on(s: &Settings, command: &str) -> bool {
+/// Whether toggle `command` (`snap`, `grid`, `ortho`, `points`) is on.
+pub fn is_on(s: &Settings, v: View, command: &str) -> bool {
     match command {
         "snap" => s.snapmode,
-        "grid" => s.gridmode,
+        "grid" => v.grid,
+        "points" => v.points,
         _ => ortho(s) != Ortho::Free,
     }
 }
 
 /// The commands for Ortho set to `o`.
-pub(crate) fn set_ortho(o: Ortho) -> Vec<(&'static str, Value)> {
-    match o {
+pub(crate) fn set_ortho(o: Ortho) -> Vec<Change> {
+    let cmds = match o {
         Ortho::Right => vec![("polar", json!({"on": false})), ("ortho", json!({"on": true}))],
         Ortho::Steps45 => vec![("ortho", json!({"on": false})), ("dsettings", json!({"polarang": 45.0})), ("polar", json!({"on": true}))],
         Ortho::Free => vec![("ortho", json!({"on": false})), ("polar", json!({"on": false}))],
+    };
+    cmds.into_iter().map(|(c, p)| Change::Cad(c, p)).collect()
+}
+
+/// What a click on toggle `command` changes: Snap, Grid and Points flip; Ortho goes to 90° from
+/// free, and back to free from either constrained way.
+pub fn click(s: &Settings, v: View, command: &str) -> Vec<Change> {
+    match command {
+        "snap" => vec![Change::Cad("snap", json!({}))],
+        "grid" => vec![Change::Grid(!v.grid)],
+        "points" => vec![Change::Points(!v.points)],
+        _ if ortho(s) == Ortho::Free => set_ortho(Ortho::Right),
+        _ => set_ortho(Ortho::Free),
     }
 }
 
-/// The commands a click on toggle `command` runs: Snap and Grid flip; Ortho goes to 90° from
-/// free, and back to free from either constrained way.
-pub fn click(s: &Settings, command: &str) -> Vec<(&'static str, Value)> {
-    match command {
-        "snap" | "grid" => vec![(if command == "snap" { "snap" } else { "grid" }, json!({}))],
-        _ if ortho(s) == Ortho::Free => set_ortho(Ortho::Right),
-        _ => set_ortho(Ortho::Free),
+/// Whether toggle `command` has a popout (Points has none).
+pub fn has_popout(command: &str) -> bool {
+    command != "points"
+}
+
+impl crate::shell::app::App {
+    /// ECAD's own view switches as the shell keeps them.
+    pub fn toggle_view(&self) -> View {
+        let st = &self.shell.state;
+        View { grid: st.grid, grid_lines: st.grid_lines, points: st.points }
+    }
+
+    /// Make the `changes` of a toggle or popout.
+    pub fn apply_toggles(&mut self, changes: Vec<Change>) {
+        for c in changes {
+            match c {
+                Change::Cad(cmd, params) => {
+                    let _ = self.cad.run(cmd, params);
+                }
+                Change::Grid(on) => self.shell.state.grid = on,
+                Change::GridLines(on) => self.shell.state.grid_lines = on,
+                Change::Points(on) => self.shell.state.points = on,
+            }
+        }
     }
 }
 
@@ -82,7 +135,7 @@ const WIDTH: f32 = 300.0;
 
 /// Draw toggle `command`'s popout beside `button`. Returns the commands its controls ran this
 /// frame, and whether the pointer is over it or its button.
-pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (Vec<(&'static str, Value)>, bool) {
+pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, v: View, button: Rect) -> (Vec<Change>, bool) {
     let (title, rows) = match command {
         "snap" => (crate::text::label(SNAP), 3),
         "grid" => (crate::text::label(GRID), 5),
@@ -109,25 +162,27 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
                 add(ui);
             });
         };
-        let head = |ui: &mut egui::Ui, text: &str, on: bool, out: &mut Vec<(&'static str, Value)>, cmd: &'static str| {
+        let head = |ui: &mut egui::Ui, text: &str, on: bool, out: &mut Vec<Change>, flip: Change| {
             if ecad_widgets::prim::Chip::new(if on { tr!("inspector.layout_tab.on") } else { tr!("agent.off") })
                 .selected(on)
                 .show(ui)
                 .response
                 .clicked()
             {
-                out.push((cmd, json!({"on": !on})));
+                out.push(flip);
             }
             ecad_widgets::prim::read_value(ui, text);
         };
         match command {
             "snap" => {
-                row(ui, tr!("library.builder.snap"), &mut |ui| head(ui, tr!("shell.toggles.to_the_spacing_below"), s.snapmode, &mut out, "snap"));
+                row(ui, tr!("library.builder.snap"), &mut |ui| {
+                    head(ui, tr!("shell.toggles.to_the_spacing_below"), s.snapmode, &mut out, Change::Cad("snap", json!({"on": !s.snapmode})))
+                });
                 row(ui, tr!("shell.toggles.spacing"), &mut |ui| {
-                    for v in SNAP_STEPS {
-                        let on = (s.snapunit.x - v).abs() < 1e-9;
-                        if ecad_widgets::prim::Chip::new(&mm(v)).selected(on).show(ui).response.clicked() {
-                            out.push(("dsettings", json!({"snapunit": [v, v]})));
+                    for step in SNAP_STEPS {
+                        let on = (s.snapunit.x - step).abs() < 1e-9;
+                        if ecad_widgets::prim::Chip::new(&mm(step)).selected(on).show(ui).response.clicked() {
+                            out.push(Change::Cad("dsettings", json!({"snapunit": [step, step]})));
                         }
                     }
                 });
@@ -138,19 +193,24 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
                 });
             }
             "grid" => {
-                row(ui, tr!("library.builder.grid"), &mut |ui| head(ui, tr!("shell.toggles.shown_apart_from_snap"), s.gridmode, &mut out, "grid"));
+                row(ui, tr!("library.builder.grid"), &mut |ui| {
+                    head(ui, tr!("shell.toggles.shown_apart_from_snap"), v.grid, &mut out, Change::Grid(!v.grid))
+                });
                 let unit = if s.gridunit.x > 0.0 { s.gridunit.x } else { s.snapunit.x };
                 row(ui, tr!("shell.toggles.spacing"), &mut |ui| {
-                    for v in GRID_STEPS {
-                        let on = (unit - v).abs() < 1e-9;
-                        if ecad_widgets::prim::Chip::new(&mm(v)).selected(on).show(ui).response.clicked() {
-                            out.push(("dsettings", json!({"gridunit": [v, v]})));
+                    for g in GRID_STEPS {
+                        let on = (unit - g).abs() < 1e-9;
+                        if ecad_widgets::prim::Chip::new(&mm(g)).selected(on).show(ui).response.clicked() {
+                            out.push(Change::Cad("dsettings", json!({"gridunit": [g, g]})));
                         }
                     }
                 });
                 row(ui, tr!("settings.sheets.style"), &mut |ui| {
-                    ecad_widgets::prim::Chip::new(tr!("shell.toggles.dots")).selected(true).show(ui);
-                    ui.add(ecad_widgets::prim::Button::new(tr!("shell.toggles.lines")).small().disabled(crate::text::label(ONE_STYLE)));
+                    for (lines, text) in [(false, tr!("shell.toggles.dots")), (true, tr!("shell.toggles.lines"))] {
+                        if ecad_widgets::prim::Chip::new(text).selected(v.grid_lines == lines).show(ui).response.clicked() && v.grid_lines != lines {
+                            out.push(Change::GridLines(lines));
+                        }
+                    }
                 });
                 row(ui, tr!("shell.toggles.major_lines"), &mut |ui| {
                     for m in MAJOR_STEPS {
@@ -160,7 +220,7 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
                             .response
                             .clicked()
                         {
-                            out.push(("dsettings", json!({"gridmajor": m})));
+                            out.push(Change::Cad("dsettings", json!({"gridmajor": m})));
                         }
                     }
                 });
@@ -210,8 +270,9 @@ mod tests {
         s.polarmode = true;
         s.polarang = 45f64.to_radians();
         assert_eq!(ortho(&s), Ortho::Steps45);
-        assert!(is_on(&s, "ortho"));
-        let cmds: Vec<&str> = click(&s, "ortho").iter().map(|c| c.0).collect();
+        let v = View { grid: true, grid_lines: false, points: true };
+        assert!(is_on(&s, v, "ortho"));
+        let cmds: Vec<&str> = click(&s, v, "ortho").iter().filter_map(|c| if let Change::Cad(c, _) = c { Some(*c) } else { None }).collect();
         assert_eq!(cmds, ["ortho", "polar"], "a click from 45° frees the angle");
     }
 

@@ -4,12 +4,14 @@
 //! (nothing permanent sits over the sheet). Output only: typing still goes to the running prompt,
 //! as before.
 //!
-//! - While a tool runs: its prompt, its keywords as chips that answer it, what is being typed,
+//! - While a tool runs: its prompt, what is being typed, its keywords as chips that answer it,
 //!   and the electrical intent at the cursor where it is known (`interact::intent`: "joins A1 of
-//!   -K01").
+//!   -K01"). The chips come before the intent, which comes and goes with the cursor, and the line keeps
+//!   its place while the pointer is on it, so a chip never moves away under the mouse.
 //! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way.
-//! - How long a line stays: a refusal until **Dismiss**, the next line or another tool; a result
+//! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool, as Esc does), the next
+//!   line or another tool; a result
 //!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
 //!   replaces it or it is dismissed.
 //! - At rest: nothing.
@@ -151,8 +153,12 @@ impl App {
         // Beside the picker, its chip or the connector maker when one shows.
         let left = self.shell.tools.panel_right.map_or(rect.left() + space::XXL, |r| r + space::XL);
         let max_w = (rect.right() - space::XXL - left).max(200.0);
-        let last_w = ui.ctx().memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent"))).map_or(max_w, |r| r.width());
-        let x = (rect.center().x - last_w / 2.0).max(left);
+        let last = ui.ctx().memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
+        let last_w = last.map_or(max_w, |r| r.width());
+        // With the pointer on the line it keeps its place, so a chip does not move away under the mouse
+        // when what the line says changes width.
+        let held = last.filter(|r| ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p)));
+        let x = held.map_or_else(|| (rect.center().x - last_w / 2.0).max(left), |r| r.left());
         egui::Area::new(egui::Id::unique("ecad.shell.intent")).order(egui::Order::Foreground).fixed_pos(egui::pos2(x, rect.top() + space::L)).show(
             ui.ctx(),
             |ui| {
@@ -188,6 +194,12 @@ impl App {
                         for p in parts.iter().skip(1) {
                             prim::read_value(ui, p);
                         }
+                        // The chips before the sentence, which comes and goes with the cursor: they stay put.
+                        for k in &keywords {
+                            if prim::Chip::new(crate::text::label(k)).show(ui).response.clicked() {
+                                keyword = Some(k.clone());
+                            }
+                        }
                         if let Some(sn) = &sentence {
                             ui.label(
                                 egui::RichText::new(sn)
@@ -195,14 +207,10 @@ impl App {
                                     .color(ecad_widgets::color(s.accent_text)),
                             );
                         }
-                        for k in &keywords {
-                            if prim::Chip::new(k).show(ui).response.clicked() {
-                                keyword = Some(k.clone());
-                            }
-                        }
                         prim::keycap(ui, tr!("commands.actions.esc"));
-                        prim::read_value(ui, "finish");
-                        text = [parts.join(" "), keywords.join(" "), sentence.clone().unwrap_or_default()].join(" ");
+                        prim::read_value(ui, tr!("shell.intent.finish"));
+                        let shown: Vec<&str> = keywords.iter().map(|k| crate::text::label(k)).collect();
+                        text = [parts.join(" "), shown.join(" "), sentence.clone().unwrap_or_default()].join(" ");
                     });
                 });
             },
@@ -218,6 +226,11 @@ impl App {
         if dismiss {
             self.shell.tools.intent.refusal = None;
             self.shell.tools.intent.note = None;
+            // Dismiss ends the running tool too, as Esc does: nothing stays armed to place on the next click.
+            if self.cad.session.running.is_some() {
+                self.cad.session.cancel();
+                self.after_logic();
+            }
         }
         if show_it && let Some(rf) = refusal {
             self.show_refusal(&rf);
@@ -231,7 +244,7 @@ impl App {
         if tool == "place"
             && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
         {
-            return (ecad_widgets::tokens::Icon::Pin, sym.name.to_string());
+            return (ecad_widgets::tokens::Icon::Pin, crate::text::label(sym.name).to_string());
         }
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
@@ -268,7 +281,9 @@ impl App {
             return (Vec::new(), Vec::new(), None);
         };
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), prompt.message.trim().trim_end_matches(':').to_string()];
+        // The prompt in the language shown when a message carries it; its keywords are answered in English.
+        let message = prompt.message.trim().trim_end_matches(':');
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::text::label(message).to_string()];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));

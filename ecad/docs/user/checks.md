@@ -13,7 +13,7 @@ stored.
   when there are problems). Choose **This page** or **Project**. Each check is a card with what was
   found, where, its fix button when there is one, and an arrow that goes to it. On This page, the
   checks on other pages follow under **Elsewhere in the project**.
-- **A device's own checks**: the status line at the top of its Device tab.
+- **A device's own checks**: the status line at the top of its Device tab, and its cards at the end of the tab.
 - **Show:** at the foot of the Checks tab chooses which kinds are listed (**All kinds** or **Some
   kinds**).
 
@@ -49,7 +49,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Net joins two potentials | `joins-potentials` | Error | One net carries two potential names. |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
-| Open end | `open-end` | Warning | A wire ends on nothing. |
+| Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
 | Loose wire | `loose-wire` | Warning | A wire is connected at neither end. |
 | Line not connected at both ends: no wire yet | `no-wire-yet` | Note | A drawn line carries no wire until both ends land on connection points. |
 | Looks connected | `looks-connected` | Warning | Two ends meet on the page but are not joined (fix: **Join**). |
@@ -135,6 +135,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
 | Terminal drawn twice | `terminal-block-twice` | Error |
 | Terminal level drawn twice | `level-twice` | Error |
+| Terminal level with one clamp | `level-one-clamp` | Error |
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |
@@ -153,7 +154,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Core used by two wires | `core-twice` | Warning |
 | Cables without a core count | `no-core-count` | Note, count |
 | Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core open at an end (tick Not used for a spare) | `core-open` | Error |
+| Cable core open at an end (mark it spare if it is one) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
@@ -195,7 +196,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Continuation sheet has another page's number | `continuation-clash` | Warning |
+| Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |
 | A folder's page numbers run into another folder's | `folder-runs-overlap` | Warning |

@@ -122,7 +122,7 @@ fn content(
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
         if kind == GenKind::IoList {
-            crate::plc::draw::sheets::io_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
+            crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i);
         } else {
             crate::plc::draw::sheets::rack_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
         }
@@ -253,12 +253,12 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
     };
     for i in which {
         let mut inp = input.clone();
-        if let Some(o) = graphic {
-            if let Some(t) = ecad_electrical::terminal_strips::pages::sheet_title(doc, page, o, i) {
-                inp.page_title = format!("{}: {t}", input.page_title);
-            }
-        } else if n > 1 {
-            inp.page_title = format!("{} ({}/{n})", input.page_title, i + 1);
+        // Each sheet is a page of the book with its own number: its title is the report's (a graphic plan's names
+        // its strip), with no sheet count.
+        if let Some(o) = graphic
+            && let Some(t) = ecad_electrical::terminal_strips::pages::sheet_title(doc, page, o, i)
+        {
+            inp.page_title = format!("{}: {t}", input.page_title);
         }
         if n > 1 {
             // Each sheet its own number; Next is the next sheet's.

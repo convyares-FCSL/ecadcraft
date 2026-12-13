@@ -31,9 +31,11 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
 the group's next tool.
 
-**Snap, Grid and Ortho.** A click flips the mode. Hover for its popout: Snap spacing (0.5, 1,
-2.5 or 5 mm), Grid shown or hidden with its spacing and major lines, Ortho 90° only, 45° steps or
-free. ECAD's own tools always snap to connection points.
+**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle on the tool strip, or in **View ▸ Display**,
+for its popout: Snap spacing (0.5, 1, 2.5 or 5 mm), Grid shown or hidden with its spacing, **Dots** or **Lines**
+and major lines, Ortho 90° only, 45° steps or free. ECAD's own tools always snap to connection points. The
+bottom bar has the same toggles with **Points**, which shows or hides the green rings on the connection points
+(they never print); there a click only switches, and hovering names the toggle. **View ▸ Points** does the same.
 
 ## Tools and prompts
 
@@ -55,8 +57,8 @@ beside the cursor.
 
 With no tool running, right-click an object on the page: its wheel opens round the cursor with a
 chip naming it. Click a slot, or press, move and release over one. Esc, or a click or release
-outside, closes it. The slot under the cursor names itself in a tooltip; a greyed slot says why
-and may offer the next step.
+outside, closes it. Every slot shows its name beside it, outside the ring (brighter under the cursor,
+dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
 bottom right shows its row in the Project workspace, and the three on the left copy, turn or
@@ -117,20 +119,21 @@ connection point follows it.
 | Ctrl+1 … Ctrl+4 | Draw, Project, Library, Publish |
 | Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
 | Ctrl+/ | Open or close the command window (the Text panel) |
-| PgUp, PgDn | The previous or next page |
+| PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
-| F | Fit the drawing |
+| F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
-Single-letter keys count only while the pointer is over the page and no text field has the
-keyboard. **Settings ▸ Shortcuts** lists them.
+Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
+page. **Settings ▸ Shortcuts** lists them.
 
 ## The canvas
 
 - **The sheet.** A page opens fitted, frame and title block in view. After that it keeps the zoom
-  you leave it at. The bottom bar has **Fit**, zoom out, the zoom % and zoom in.
+  you leave it at. The bottom bar has **Fit**, zoom out, the zoom % and zoom in. − and + go to the next
+  zoom step (… 50, 67, 75, 100, 125, 150, 200 … %); click the % to type a zoom and press Enter.
 - **Zones.** The frame numbers its columns across the top and letters its rows down the sides.
   References read page, then zone (`2/B5`); see [Pages](pages.md) for other styles.
 - **Sheet colour.** The bottom bar's sheet colour menu: **Paper** (always light), **Follow**

@@ -5,7 +5,7 @@
 //! **Update map.** Rebuilt from the kept report models' strips when their revision or the model build
 //! changed; any other commit: nothing.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::reports::kept::ReportModels;
@@ -30,16 +30,16 @@ pub const REST: ColumnId = ColumnId(10);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(TAG.0, tr!("terminal_strips.detail.strip"), Width::Initial(90.0)),
-        Column::read(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(240.0)),
-        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(110.0)).groupable(),
-        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(110.0)).groupable(),
-        Column::read(POSITIONS.0, tr!("properties.positions"), Width::Initial(90.0)).align(Align::Right),
-        Column::read(LEVELS.0, tr!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
-        Column::read(LINKS.0, tr!("terminal_strips.strips.links"), Width::Initial(70.0)).align(Align::Right),
-        Column::read(ACCESSORIES.0, tr!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
-        Column::read(SPARE.0, tr!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
-        Column::read(PLAN.0, tr!("terminal_strips.strips.plan_page"), Width::Initial(110.0)),
+        Column::read(TAG.0, en!("terminal_strips.detail.strip"), Width::Initial(90.0)),
+        Column::read(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(240.0)),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(110.0)).groupable(),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(110.0)).groupable(),
+        Column::read(POSITIONS.0, en!("properties.positions"), Width::Initial(90.0)).align(Align::Right),
+        Column::read(LEVELS.0, en!("terminal_strips.strips.levels"), Width::Initial(70.0)).align(Align::Right),
+        Column::read(LINKS.0, en!("terminal_strips.strips.links"), Width::Initial(70.0)).align(Align::Right),
+        Column::read(ACCESSORIES.0, en!("reports.panel.accessories"), Width::Initial(110.0)).align(Align::Right),
+        Column::read(SPARE.0, en!("reports.headers.spare"), Width::Initial(90.0)).align(Align::Right),
+        Column::read(PLAN.0, en!("terminal_strips.strips.plan_page"), Width::Initial(110.0)),
         Column::read(REST.0, "", Width::Remainder),
     ]
 }

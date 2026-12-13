@@ -3,4 +3,5 @@
 
 mod args;
 mod folder;
+mod pickers;
 mod startup;

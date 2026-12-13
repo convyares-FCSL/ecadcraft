@@ -375,12 +375,12 @@ fn registry_defaults_apply() {
     f.h.run("setdefault", json!({"key": "continuation.places.max", "value": "1"})).unwrap();
     let t = text_of(&mut f.h, f.pages[0], f.arrows[0].1).unwrap();
     assert!(t.ends_with(" +1") && t.split(' ').count() == 2, "{t}");
-    // The caption is a built-in text style, 2.5 mm regular.
+    // The caption is a built-in text style, 1.5 mm regular.
     let entry = ecad_drawing_style::REGISTRY.find("text.continuation_caption.style").unwrap();
     assert_eq!(entry.builtin(), ecad_model::registry::Value::Text("continuation_caption"));
     let s = f.h.run("styles", json!({"catalogue": "text"})).unwrap();
     let row = s["styles"].as_array().unwrap().iter().find(|r| r["id"] == "continuation_caption").cloned();
-    assert!(row.is_some_and(|r| r["fields"]["height"]["value"] == 2.5 && r["fields"]["weight"]["value"] == "regular"), "{s}");
+    assert!(row.is_some_and(|r| r["fields"]["height"]["value"] == 1.5 && r["fields"]["weight"]["value"] == "regular"), "{s}");
     assert!(<ecad_model::look::TextKind as ecad_model::Word>::parse("continuation_caption").is_some());
 }
 

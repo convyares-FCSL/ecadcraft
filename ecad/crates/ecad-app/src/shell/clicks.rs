@@ -7,6 +7,9 @@
 //!   drag draws a selection window; a click never leaves one following the pointer.
 //! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
 //!   Moving a symbol is the wheel's Move.
+//! - A selected tag or label dragged by its grip moves there (and lands on its symbol's nearest anchor when dropped
+//!   near one); the symbol is selected after it, so its device stays
+//!   in reach. CADCraft itself moves a grip by click and click only.
 //!
 //! CADCraft opens a window on a press over nothing and closes it on a slow drag's release. Here an
 //! idle window still open after the button came up is closed where the pointer is when it was
@@ -34,6 +37,7 @@ impl App {
             });
             (i.pointer.primary_down(), i.pointer.latest_pos(), released.unwrap_or(i.modifiers.shift))
         });
+        self.text_drag(ctx);
         if down {
             return;
         }
@@ -57,6 +61,64 @@ impl App {
             None if !shift => self.cad.session.set_selection(Vec::new()),
             None => {}
         }
+    }
+
+    /// A tag or label dragged by its grip: held when the button goes down on the grip of a selected text on the tags
+    /// layer (no command running), moved to where the button comes up once that is a drag away.
+    fn text_drag(&mut self, ctx: &egui::Context) {
+        let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
+        let Some(xf) = self.cad.canvas.xf else { return };
+        if pressed && self.cad.session.running.is_none() {
+            self.shell.text_drag = at.and_then(|at| self.text_grip_at(&xf, at)).map(|(h, i)| (h, i, at.unwrap_or_default()));
+        }
+        if !released {
+            return;
+        }
+        let Some((h, i, from)) = self.shell.text_drag.take() else { return };
+        let Some(to) = at.filter(|to| to.distance(from) >= DRAG_POINTS) else { return };
+        // A click on the grip CADCraft read as its own (it waits for the second click): that edit gives way.
+        if self.cad.session.running.as_ref().is_some_and(|r| r.id == "grip") {
+            self.cad.session.cancel();
+        }
+        self.cad.canvas.hot_grips.clear();
+        let rep = self.symbol_of_tag(h);
+        let mode = ecad_engine::cad::GripMode::Stretch;
+        if let Err(e) = self.cad.session.grip_edit(h, i, xf.to_world(to), mode) {
+            self.cad.session.echo(e.to_string());
+        }
+        self.after_logic();
+        // The tag's symbol is selected after the move, so its device (and the tag's Show) stay in reach.
+        if let Some(rep) = rep {
+            self.select_symbol(rep);
+        }
+    }
+
+    /// The grip under screen point `at` of a text on the tags layer that is selected, or whose symbol is.
+    fn text_grip_at(&mut self, xf: &cadcraft_ui_egui::canvas::Xf, at: egui::Pos2) -> Option<(Handle, usize)> {
+        let selection = self.cad.session.selection();
+        let under: Vec<(Handle, usize)> = {
+            let d = self.cad.session.doc().ok()?;
+            d.model
+                .iter()
+                .filter(|e| matches!(e.kind, ecad_engine::cad::EntityKind::Text(_)) && e.common.layer == ecad_electrical::devices::TAG_LAYER)
+                .filter_map(|e| {
+                    let grips = self.cad.session.grips_of(e.handle).ok()?;
+                    grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))
+                })
+                .collect()
+        };
+        under.into_iter().find(|(h, _)| {
+            selection.contains(h)
+                || self.symbol_of_tag(*h).is_some_and(|rep| {
+                    let p = self.project.clone();
+                    let symbol = p.and_then(|p| {
+                        p.read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, h)| h))
+                            .ok()
+                            .flatten()
+                    });
+                    symbol.is_some_and(|hs| hs.iter().any(|x| selection.contains(x)))
+                })
+        })
     }
 
     /// A grip edit a plain click just started on symbols only is taken back: the click picks the

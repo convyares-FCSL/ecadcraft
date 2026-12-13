@@ -24,7 +24,7 @@ fn fixture(seed: u64) -> F {
     for i in 0..8 {
         let x = 100.0 + 20.0 * f64::from(i);
         lamps.push(placed(&mut h, "lamp", x, 260.0));
-        h.wire_pp(&[(x, 250.0), (x, 150.0)]).unwrap();
+        h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
     }
     h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
     F { h, di, lamps }

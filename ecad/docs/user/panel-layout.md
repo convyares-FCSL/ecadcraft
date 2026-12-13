@@ -26,11 +26,14 @@ The ribbon acts on the picked row: **Enclosure** gives a location with none an e
 ## What a panel layout page shows
 
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
-right, each with its overall dimensions and a caption (`Mounting plate 530 × 730`), all inside the frame's
-drawing area, clear of the title block. Rails show their centre
+right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
+between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
+of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
-standard's placeholder size with `size?`. A door device with a cut-out draws its cut-out under it.
+standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
+("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
+cut-out draws its cut-out under it.
 
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
@@ -38,7 +41,7 @@ change to an enclosure, an item or a device's size redraws it at once.
 ## Datasheet values
 
 A device's footprint comes from its datasheet values, set with `setprop` (see
-[Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
+[Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door` or
 `elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it).
 
@@ -51,7 +54,8 @@ adds its code to the list too. `newpage {"location":"+CP1"}` opens the location'
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing. The page type alone does not make one: `newpage {"type":"panel"}` is refused
-(`A panel layout page is made by location: …`).
+(`A panel layout page is made for a location: …`, which says how). The Book's ▾ menu has **Panel layout…** too: it opens
+the new page list on Panel layout's locations.
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
 dimensions and page, in one transaction; the devices and their locations stay. A page with drawing on it
@@ -152,7 +156,9 @@ warning colour when the device has none. Click a row to start placing that devic
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.
 - `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
-  position is in face millimetres, so the page redraws at the new scale.
+  position is in face millimetres, so the page redraws at the new scale. A scale at which the faces would run past
+  the drawing area is refused, naming the first that fits (`At 1:5 the plate does not fit the page's drawing area;
+  1:10 is the first scale at which it does.`).
 - Making the enclosure larger than its page holds at its scale steps the page down to the first scale at
   which the faces, their dimensions and captions fit above the title block, in the same step, and says so
   (`Changed +CP1's enclosure. Its layout page is now at 1:10 so it fits.`). Making it smaller keeps the scale.
@@ -182,8 +188,9 @@ Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunk
 value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
 and writes nothing. An empty Fill limit takes the standard's.
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
-and, on a terminal strip, Pitch: each the `setprop` key of the same name.
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
+and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
+(**Rated current (A)**, **Rated power (W)**).
 
 ## In 3D
 

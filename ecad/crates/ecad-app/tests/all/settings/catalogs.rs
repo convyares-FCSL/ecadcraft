@@ -194,3 +194,18 @@ fn english_two_ids_share_is_still_translated_through_the_rekey_map() {
     let untranslated: Vec<&str> = shared.iter().copied().filter(|t| !t.contains('|') && text::scope("fr", || text::label(t)) == *t).collect();
     assert!(untranslated.is_empty(), "{untranslated:?}");
 }
+
+/// Every check kind's words (the Show list's, and a row's text when it says no sentence of its own) are the English
+/// of message `checks.kind.<its name>`, so the checks read in the language shown.
+#[test]
+fn every_check_kind_has_its_words_as_an_english_message() {
+    let english: BTreeMap<&str, &str> = text::messages("en").into_iter().collect();
+    let mut lines = Vec::new();
+    for k in ecad_electrical::checks::Kind::ALL {
+        let id = ecad_app::checks::kind_id(k);
+        if english.get(id.as_str()) != Some(&k.words()) {
+            lines.push(format!("{id:?}: {:?},", k.words()));
+        }
+    }
+    assert!(lines.is_empty(), "add these to a pending file in locales/pending:\n{}", lines.join("\n"));
+}

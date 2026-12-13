@@ -17,7 +17,7 @@ fn fixture() -> (H, DeviceId, DeviceId, WireId) {
     let lines = h.lines_on(first);
     let c1: DeviceId = id(&h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap(), "device");
     h.run("addconnectionpoint", json!({"handle": lines[1].hex(), "at": [40, 10]})).unwrap();
-    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 0]})).unwrap(), "device");
+    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 5]})).unwrap(), "device");
     let w: WireId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (100.0, 10.0)])})).unwrap(), "wire");
     (h, c1, c2, w)
 }

@@ -50,7 +50,8 @@ fn the_wire_commands_answer_as_their_types() {
     .unwrap();
     let conductor = w.wire.expect("a wire between two points");
     assert_eq!(w.attached.len(), 2, "{w:?}");
-    let set = call::<Potential>(&mut h.s, PotentialParams { wire: conductor, value: Some(Some("L1".into())) }).unwrap();
+    let set =
+        call::<Potential>(&mut h.s, PotentialParams { wire: Some(conductor), value: Some(Some("L1".into())), ..PotentialParams::default() }).unwrap();
     assert_eq!(set.potential.as_deref(), Some("L1"));
     let net = call::<Net>(&mut h.s, NetParams { wire: Some(conductor), ..NetParams::default() }).unwrap();
     assert_eq!((net.potential.as_deref(), net.wires.clone()), (Some("L1"), vec![conductor]));

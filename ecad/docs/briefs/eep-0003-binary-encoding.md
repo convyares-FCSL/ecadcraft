@@ -1,6 +1,6 @@
 # EEP-0003: The `.ecad` format, version 2: compact binary encoding
 
-Status: Draft, not approved; the seed of the codec decision in [the format release](release-0.2.7.md). Written
+Status: Draft, not approved; the seed of the codec decision in [the format release](release-0.2.8.md). Written
 against the format before 0.2.3: re-check every name and number against [reference/file-format.md](../reference/file-format.md).
 
 | Field | Value |

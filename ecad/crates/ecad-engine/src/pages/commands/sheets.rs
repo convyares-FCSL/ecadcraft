@@ -89,14 +89,22 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The ops of `newpage {title, number?, folder?}`, the new page's ID and number.
 /// The page is placed right after page `after` in its folder when given (the page well's +),
 /// else last in `folder`. The first page of a folder with a start
-/// number takes it.
+/// number takes it. The page is planned as if `before` (a new folder, in the same transaction) were applied.
 pub(crate) fn new_page_ops_at(
-    p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>,
+    p: &mut Project, title: String, number: Option<String>, folder: Option<FolderId>, after: Option<PageId>, before: &[Op],
 ) -> Result<(PageId, String, Vec<Op>), CmdError> {
     if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
         p.reports();
     }
-    let doc = p.ledger.document();
+    let mut ahead = None;
+    if !before.is_empty() {
+        let mut d = p.ledger.document().clone();
+        for op in before {
+            op.apply(&mut d).map_err(|e| CmdError::refused(e.to_string()))?;
+        }
+        ahead = Some(d);
+    }
+    let doc = ahead.as_ref().unwrap_or_else(|| p.ledger.document());
     let reports = p.kept_reports();
     rules::check_folder(doc, folder)?;
     let book = Book::of(doc);
@@ -171,6 +179,10 @@ pub struct IssuerevisionParams {
     /// are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provisional: Option<ecad_electrical::releases::release::Provisional>,
+    /// Re-issue the newest issued revision instead (a quick fix, such as a text error): it names the drawing as it is
+    /// now, keeps its number and is dated today. Takes no other field; refused when nothing changed since its issue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reissue: Option<bool>,
 }
 
 impl IssuerevisionParams {
@@ -216,6 +228,21 @@ impl Request for Issuerevision {
 
 impl Command for Issuerevision {
     fn run(params: IssuerevisionParams, s: &mut Session) -> Result<IssuerevisionReply, CmdError> {
+        if params.reissue == Some(true) {
+            let fields = [&params.rev, &params.date, &params.description, &params.drawn, &params.checked, &params.approved];
+            if fields.iter().any(|f| f.is_some()) || params.provisional.is_some() {
+                return Err(CmdError::refused("A re-issue takes no fields: it keeps the revision's own."));
+            }
+            return in_project(s, |p, pg, _| {
+                let IssuePlan { ops, rev, date, head, .. } = rules::plan_reissue(&p.ledger, release_line_refusal(p, true), today)?;
+                let label = format!("Re-issue Rev {rev}");
+                p.apply_edit(pg, Issuerevision::ID, &label, ops)?;
+                let transaction = p.ledger.head();
+                let message = format!("Rev {rev} re-issued (transaction {transaction}). Save to keep it.");
+                pg.echo(message.clone());
+                Ok(IssuerevisionReply { rev, date, at: head, transaction, message })
+            });
+        }
         let f = revision_fields([params.rev, params.date, params.description, params.drawn, params.checked, params.approved], None, None);
         in_project(s, |p, pg, _| {
             // Provisional tags and wire numbers are finalised first, or

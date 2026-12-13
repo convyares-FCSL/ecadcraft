@@ -31,13 +31,12 @@ fn a_bridge_names_only_keys_a_placement_can_write() {
     assert!(embed(&[]).is_ok());
     assert!(embed(&[&["1", ".s"]]).is_ok(), "own key and a side key");
     assert!(embed(&[&[".s", ".p"]]).is_ok(), "the connector halves' bridge");
-    assert!(embed(&[&[".1", ".2"]]).is_ok(), "036's level keys");
-    assert!(embed(&[&[".1i", ".1o"]]).is_ok(), "036's in and out points");
+    assert!(embed(&[&[".1.1", ".2.1"]]).is_ok(), "level clamp keys");
     let e = embed(&[&[".s", ".in"]]).unwrap_err();
     assert!(e.contains(".in"), "{e}");
     assert!(".x".parse::<ecad_model::PointKey>().is_err(), "not a key at all");
     assert!(embed(&[&["1", "2"]]).is_err(), "a plain key the definition lacks");
-    assert!(embed(&[&[".100"]]).is_err(), "a level beyond the range");
+    assert!(embed(&[&[".100.1"]]).is_err(), "a level beyond the range");
     let key = |k: &str| k.parse::<ecad_model::PointKey>().unwrap();
     assert!(ecad_model::document::invariant::is_placement_key(&key(".p")) && !ecad_model::document::invariant::is_placement_key(&key(".in")));
 }

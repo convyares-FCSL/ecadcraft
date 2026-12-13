@@ -15,12 +15,12 @@ fn new_app(snapshots: Option<PathBuf>) -> App {
     t
 }
 
-/// The window title and the Project panel's note name the product once, as ECADCraft.
+/// The window title and the Project panel's note name the product once, as ECAD.
 #[test]
-fn the_title_and_note_say_ecadcraft() {
-    assert_eq!(ecad_app::shell::app::TITLE, "ECADCraft");
+fn the_title_and_note_say_ecad() {
+    assert_eq!(ecad_app::shell::app::TITLE, "ECAD");
     let note = ecad_app::shell::app::NOTE;
-    assert!(note.starts_with("ECADCraft") && !note.to_lowercase().contains("experiment"), "{note}");
+    assert!(note.starts_with("ECAD") && !note.to_lowercase().contains("experiment"), "{note}");
 }
 
 /// A fresh folder under the system temp folder, removed when dropped.
@@ -113,7 +113,7 @@ fn save_asks_for_a_file_name_once_then_saves_to_it() {
     let s = t.status().unwrap();
     assert_eq!((s.name.as_str(), s.unsaved, s.file.path.as_deref()), ("demo", 0, Some(path.as_str())));
     assert!(!t.cad.session.doc_unsaved(0));
-    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved:")));
+    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
     // Later saves go to the same file, with no dialog.
     edit(&mut t);
     assert_eq!(t.status().unwrap().unsaved, 1);
@@ -442,10 +442,10 @@ fn the_quick_start_runs_headless() {
         .map(|e| e.handle)
         .unwrap();
     ok(&mut t, &format!("addconnectionpoint {{\"handle\":\"{}\",\"at\":[40,10]}}", right.hex()));
-    // 2. Place a second component (a coil symbol), rotated: its terminals land at 90,0 and 110,0.
+    // 2. Place a second component (a coil symbol), rotated: its terminals land at 95,0 and 105,0.
     ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
     // 3. Connect the two terminals with a wire.
-    ok(&mut t, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
+    ok(&mut t, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
     let dc = doc(&mut t);
     let cid = dc.wires().keys().next().unwrap();
     let cid = *cid; // a wire: both ends landed on connection points
@@ -517,7 +517,7 @@ fn the_quick_start_runs_headless() {
         t.cad.session.docs.iter().any(|d| d.title == "demo - page 1: 1"),
         "the page's tab (CADCraft's tab strip, shown by the developer switch) names the project and page"
     );
-    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved:")));
+    assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
     let saved = doc(&mut t);
     let history = p.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap();
     t.close_project();

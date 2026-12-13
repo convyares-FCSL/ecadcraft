@@ -154,15 +154,20 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     }
     let sheet = t.shell.state.sheet.tokens();
     let painter = ui.painter_at(rect.intersect(page_rect));
-    sheet::paint(&painter, &xf, sheet, &st.page.frames, rect);
+    let grid = t.shell.state.grid.then(|| {
+        let d = t.cad.session.drafting_settings();
+        let pitch = if d.gridunit.x > 0.0 { d.gridunit.x } else { sheet::GRID_MM };
+        sheet::Grid { pitch, lines: t.shell.state.grid_lines, major: d.gridmajor }
+    });
+    sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid);
     markers::paint(&painter, &xf, sheet, t, &st.page);
     if leader::paint(&painter, sheet, &mut st.leader, now) {
         ctx.request_repaint();
     }
 }
 
-/// The sheet's colours, the selection colour and CADCraft's view switches, every frame (cheap
-/// assignments). The ViewCube and grid return with the developer switch; a page keeps its UCS icon
+/// The sheet's colours, the selection colour, the connection points' rings and CADCraft's view switches, every
+/// frame (cheap assignments). The ViewCube and grid return with the developer switch; a page keeps its UCS icon
 /// off (UCSICON 0 in its drawing).
 fn apply_preferences(t: &mut App) {
     let sheet = t.shell.state.sheet;
@@ -181,6 +186,13 @@ fn apply_preferences(t: &mut App) {
         .is_err()
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.sheet = tokens);
+    }
+    // The connection points' rings follow View ▸ Points (the overlay is drawn each frame).
+    let points = t.shell.state.points;
+    if let Some(p) = t.project.clone()
+        && p.read(&mut t.cad.session, |p, _| p.display.show_points != points).unwrap_or(false)
+    {
+        let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
     }
     let chrome = t.shell.state.cad_chrome;
     t.cad.ui.show_viewcube = chrome;

@@ -196,6 +196,9 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Shield {
         return c.shield.map(|s| ecad_model::naming::words::Word::word(s).to_string());
     }
+    if field == CableField::Cores {
+        return c.offer.as_ref().map(ToString::to_string);
+    }
     if field == CableField::CableType {
         return c
             .cable_type
@@ -214,7 +217,7 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
         CableField::Gland(_) => cable::is_gland(v),
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Maker | CableField::PartNumber | CableField::Description | CableField::Type => text_ok(v, MAX_TEXT),
-        CableField::Cores => crate::cables::cores::parse_cores(v).is_ok(),
+        CableField::Cores => crate::cables::cores::parse_core_offer(v).is_ok(),
         CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
         CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
         CableField::CableType => {
@@ -329,8 +332,7 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
 /// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
     let (_, src, text) = cable::offer(doc, k)?;
-    let props = &doc.cables().get(&k)?.properties;
-    let own = props.get(CableField::Cores.key()).is_some_and(|v| crate::cables::cores::parse_cores(v).is_ok());
+    let own = doc.cables().get(&k)?.offer.is_some();
     Some((
         text,
         match src {
@@ -517,10 +519,13 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
 /// notation, else its cores and cross-section (`4G1.5`).
 pub(crate) fn type_notation(doc: &Document, id: &StyleRef) -> Option<String> {
     let name = ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, id);
-    if crate::cables::cores::offer_from_type(&name).is_some() {
+    if crate::cables::cores::type_offer(&name).is_some() {
         return Some(name);
     }
-    let cores = cable::type_text(doc, id, cable::TYPE_CORES)?;
+    let cores = cable::type_offer(doc, id)?;
+    if cores.size().is_some() {
+        return Some(cores.to_string());
+    }
     let size = cable::type_text(doc, id, "size").unwrap_or_default();
     Some(format!("{cores}{size}"))
 }

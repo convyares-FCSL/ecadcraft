@@ -180,13 +180,13 @@ fn place_on_a_free_line_end_lands_it_by_the_agent_then_refused_with_writes_off()
     c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
     assert!(c.doc().wires().is_empty(), "a line with a free end carries no wire");
     let n = c.log().len();
-    // A coil's A1 sits 10 above its insertion point.
-    c.exec("place", json!({"symbol": "coil", "at": [60, -10]}));
+    // A coil's A1 sits 5 above its insertion point.
+    c.exec("place", json!({"symbol": "coil", "at": [60, -5]}));
     let Transaction { ops, .. } = assert_one_by_agent(&mut c, n, "place on a free end");
     assert!(ops.iter().any(|o| matches!(o, Op::ModifyRoute { .. })), "the end lands: {ops:?}");
     assert_eq!(c.doc().wires().len(), 1, "the line carries a wire");
 
     let mut r = crate::mcp_contracts::reader();
-    let m = r.refused("execute", json!({"command": "place", "params": {"symbol": "coil", "at": [60, -10]}}));
+    let m = r.refused("execute", json!({"command": "place", "params": {"symbol": "coil", "at": [60, -5]}}));
     assert_eq!(m, policy::WRITES_OFF);
 }

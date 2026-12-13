@@ -47,6 +47,7 @@ fn last_is_agents(c: &mut Client) {
 #[test]
 fn renumber_previews_and_applies_one_transaction_by_the_agent() {
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     let (a, cc) = (cell(&mut c, 0, 1), cell(&mut c, 2, 1));
     let k07 = coil(&mut c, a, Some("-K07"));
     let k01 = coil(&mut c, cc, Some("-K01"));
@@ -83,6 +84,7 @@ fn renumber_previews_and_applies_one_transaction_by_the_agent() {
 #[test]
 fn apply_on_a_stale_preview_is_refused_and_records_nothing() {
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     let k = coil_at(&mut c, 0, 1, Some("-K05"));
     let pv = c.exec("renumber", json!({"preview": true}));
     c.exec("setprop", json!({"device": k, "key": "description", "value": "Pump"}));
@@ -95,6 +97,7 @@ fn apply_on_a_stale_preview_is_refused_and_records_nothing() {
 #[test]
 fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     let k4 = coil_at(&mut c, 0, 1, Some("-K04"));
     // A contact, so that it can later join the coil (one coil per device).
     let at = cell(&mut c, 1, 1);
@@ -134,6 +137,7 @@ fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
 #[test]
 fn cable_tags_share_the_namespace_and_swap() {
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     for y in [0.0, 10.0, 20.0, 30.0] {
         c.exec("wire", json!({"points": [[0, y], [60, y]]}));
     }
@@ -153,6 +157,7 @@ fn cable_tags_share_the_namespace_and_swap() {
 #[test]
 fn numbering_finalise_and_issue_with_provisional() {
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     let n0 = c.log().len();
     let r = c.exec("numbering", json!({}));
     assert_eq!(r["provisional"], json!(false));
@@ -205,6 +210,7 @@ fn the_numbering_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let mut c = writer(SEED);
+    crate::mcp_contracts::letters(&mut c);
     for id in ["renumber", "finalise", "numbering"] {
         let d = c.ok("describe_command", json!({"id": id}));
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
@@ -250,6 +256,7 @@ fn merge_choice_one_makes_two_devices_one_in_the_merge_transaction() {
     let dir = TempDir::new("merge-one");
     let path = dir.file("one.ecad");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    crate::mcp_contracts::letters(&mut c);
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option E"}));

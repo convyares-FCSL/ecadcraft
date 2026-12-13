@@ -39,6 +39,9 @@ log = "0.4"
 ecad-text-macros = { path = "../../crates/ecad-text-macros" }
 # The default host's UTC times (house rule: time goes through chrono); no clock of its own.
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# The system's file pickers, as a service the program installs (craft-dialogs on the desktop;
+# none by default); `ScriptedFiles` answers them in tests.
+craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
 [build-dependencies]
 # Folds `locales/pending/*.json` into one file the catalogs read.

@@ -10,19 +10,19 @@
 //!   names (code, not format). ECAD's commands write jumper bar keys only on terminal strips; this
 //!   crate does not know what a strip is and reads them on any device.
 //! - Unreadable values join nothing; they are never an error here.
-//! - **Levels.** An endpoint whose text ends in `.` + digits (+ an optional
-//!   `i` or `o`) names a level of a position: `4.2` is position 4, level 2; `7.1o` the out point of
-//!   a two-point level. Without a level an endpoint means level 1. A range whose two ends have the
+//! - **Levels.** An endpoint whose text ends in `.` + digits (+ an optional `/` and a clamp) names a
+//!   level of a position: `4.2` is position 4, level 2; `7.1/2` clamp 2 of position 7's level 1 (no
+//!   clamp written: clamp 1). Without a level an endpoint means level 1. A range whose two ends have the
 //!   same position is a **level range** (`1.1-1.3`, a cross-level jumper bar); any other range is a
 //!   **position range** whose ends name the same level (`1.2-8.2`). A connection point's level
-//!   comes from its key ([`level_of_key`]): `.n`, `.ni`, `.no`; any other key is level 1.
+//!   comes from its key ([`level_of_key`]): `.n.c` (level n, clamp c); any other key is level 1.
 //!
 //! This module reads text; it holds no I/O and does not depend on any CADCraft crate.
 
 use std::cmp::Ordering;
 
 use crate::error::{ParseError, Parsed};
-use crate::geometry::point::{LevelIo, PointKey};
+use crate::geometry::point::PointKey;
 use crate::naming::id::{ConnectionPointId, DeviceId};
 use crate::{Document, Properties};
 
@@ -40,42 +40,44 @@ pub const MAX_TEXT_CHARS: usize = 20_000;
 /// The highest level number a jumper bar or a level key may name.
 pub(crate) const MAX_LEVEL: u32 = 99;
 
-/// A terminal's level from its key: `.2` → (2, none), `.1i` → (1, `i`). Any key
-/// that does not start with `.` is level 1 of a one-level position; a dotted key that does not
-/// read (`.0`, `.-1`, `.x`) is `None`.
-pub fn level_of_key(key: Option<&PointKey>) -> Option<(u32, Option<char>)> {
+/// A terminal's level and clamp from its key: `.2.1` → (2, 1). A side of a terminal's circle (`.edge.n`) is level 1,
+/// on its clamp ([`crate::Compass::clamp_number`]); any key that does not start with `.` is level 1, clamp 1; a dotted key that
+/// does not read (`.0`, `.-1`, `.x`) is `None`.
+pub fn level_of_key(key: Option<&PointKey>) -> Option<(u32, u8)> {
     match key {
-        None | Some(PointKey::Def(_)) => Some((1, None)),
-        Some(PointKey::Level { level, io }) => {
+        None | Some(PointKey::Def(_)) => Some((1, 1)),
+        Some(PointKey::Edge(c)) => Some((1, c.clamp_number())),
+        Some(PointKey::Level { level, clamp }) => {
             let n = u32::from(*level);
-            (1..=MAX_LEVEL).contains(&n).then_some((n, io.map(|io| if io == LevelIo::In { 'i' } else { 'o' })))
+            (1..=MAX_LEVEL).contains(&n).then_some((n, *clamp))
         }
         Some(_) => None,
     }
 }
 
-/// `2`, `1i`, `1o` → (level, point); `None` when it does not read or is out of range.
-fn level_text(k: &str) -> Option<(u32, Option<char>)> {
-    let (digits, point) = match k.chars().last() {
-        Some(c @ ('i' | 'o')) => (k.get(..k.len() - 1)?, Some(c)),
-        _ => (k, None),
+/// `2`, `1/2` → (level, the clamp it names); `None` when it does not read or is out of range.
+fn level_text(k: &str) -> Option<(u32, Option<u8>)> {
+    let (digits, clamp) = match k.split_once('/') {
+        Some((d, c)) if !c.is_empty() && c.len() <= 2 && crate::naming::words::is_digits(c) => (d, Some(c.parse::<u8>().ok().filter(|c| *c >= 1)?)),
+        Some(_) => return None,
+        None => (k, None),
     };
     if digits.len() > 2 || !crate::naming::words::is_digits(digits) {
         return None;
     }
     let n: u32 = digits.parse().ok()?;
-    (1..=MAX_LEVEL).contains(&n).then_some((n, point))
+    (1..=MAX_LEVEL).contains(&n).then_some((n, clamp))
 }
 
 /// An endpoint whose tail looks like a level but is none (`1.0`, `1.999`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BadLevel;
 
-/// An endpoint split into its position and level: the last `.digits` (+ `i`/`o`)
+/// An endpoint split into its position and level: the last `.digits` (+ `/` and a clamp)
 /// is the level. `Err` when that tail looks like a level but is not one (`1.0`, `1.999`).
-pub fn split_level(end: &str) -> Result<(&str, Option<(u32, Option<char>)>), BadLevel> {
+pub fn split_level(end: &str) -> Result<(&str, Option<(u32, Option<u8>)>), BadLevel> {
     let Some((pos, tail)) = end.rsplit_once('.') else { return Ok((end, None)) };
-    let core = tail.strip_suffix(['i', 'o']).unwrap_or(tail);
+    let core = tail.split_once('/').map_or(tail, |(d, _)| d);
     if pos.is_empty() || !crate::naming::words::is_digits(core) {
         return Ok((end, None));
     }
@@ -210,7 +212,7 @@ pub fn parse(text: &str) -> Result<Positions, ParseError> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Span {
     /// Positions `a` to `b` (natural order; equal for one position) on one level and point.
-    Positions { a: String, b: String, level: u32, point: Option<char> },
+    Positions { a: String, b: String, level: u32, point: Option<u8> },
     /// Levels `lo` to `hi` of one position: a cross-level jumper bar.
     Levels { position: String, lo: u32, hi: u32 },
 }
@@ -268,11 +270,10 @@ impl Positions {
         out
     }
 
-    /// The one point every item names (`Some(None)`: none, as a one-point level or the in point;
-    /// `Some(Some('o'))`: every item on the out points), or `None` when items differ or a
-    /// cross-level item is present.
-    pub fn point(&self) -> Option<Option<char>> {
-        let mut out: Option<Option<char>> = None;
+    /// The one clamp every item names (`Some(None)`: none written, clamp 1; `Some(Some(2))`: every item on
+    /// clamp 2), or `None` when items differ or a cross-level item is present.
+    pub fn point(&self) -> Option<Option<u8>> {
+        let mut out: Option<Option<u8>> = None;
         for sp in self.spans() {
             match sp {
                 Span::Positions { point, .. } if out.is_none_or(|p| p == point) => out = Some(point),
@@ -364,8 +365,8 @@ pub fn of(props: &Properties) -> Vec<(u32, Positions)> {
 /// (2: a lookup costs the jumper bar's ranges, never its whole text).
 pub struct Matcher {
     /// Single positions: position → (level, point) items.
-    ones: std::collections::HashMap<String, Vec<(u32, Option<char>)>>,
-    ranges: Vec<(NaturalKey, NaturalKey, u32, Option<char>)>,
+    ones: std::collections::HashMap<String, Vec<(u32, Option<u8>)>>,
+    ranges: Vec<(NaturalKey, NaturalKey, u32, Option<u8>)>,
     /// Cross-level items: position → level ranges.
     levels: std::collections::HashMap<String, Vec<(u32, u32)>>,
 }
@@ -373,14 +374,9 @@ pub struct Matcher {
 /// A label's natural sort key ([`natural_key`]).
 pub(crate) type NaturalKey = Vec<(u8, u128, String)>;
 
-/// Whether an item's point names a terminal's point: an item without a point names every one-point
-/// level and the in point of a two-point level.
-fn point_ok(item: Option<char>, term: Option<char>) -> bool {
-    match (item, term) {
-        (None, None | Some('i')) => true,
-        (Some(a), Some(b)) => a == b,
-        _ => false,
-    }
+/// Whether an item's clamp names a terminal's clamp: an item without one names clamp 1.
+fn point_ok(item: Option<u8>, term: u8) -> bool {
+    item.unwrap_or(1) == term
 }
 
 impl Matcher {
@@ -412,7 +408,7 @@ impl Matcher {
     }
 
     /// Whether the jumper bar names the connection point at position `l`, level `level`, point `point`.
-    pub fn matches_level(&self, l: &str, level: u32, point: Option<char>) -> bool {
+    pub fn matches_level(&self, l: &str, level: u32, point: u8) -> bool {
         if self.ones.get(l).is_some_and(|v| v.iter().any(|(n, p)| *n == level && point_ok(*p, point))) {
             return true;
         }

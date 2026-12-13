@@ -455,7 +455,10 @@ pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, Contact
 
 pub use power_supply::{PowerSupply, Psu, Transformer};
 
-pub use protection::{Breaker, Fuse, FuseBank, FuseClass, FuseSize, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType, TripCurve};
+pub use protection::{
+    Breaker, CurrentRange, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType,
+    TripClass, TripCurve,
+};
 
 pub use switching::{Control, Operator, OperatorKind, Switching};
 
@@ -469,7 +472,7 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
 
-pub use terminal_strip::{PositionLabel, TerminalStrip};
+pub use terminal_strip::{PositionLabel, TerminalNumbering, TerminalStrip};
 
 /// A connector: its family, pins and the part of each half.
 ///

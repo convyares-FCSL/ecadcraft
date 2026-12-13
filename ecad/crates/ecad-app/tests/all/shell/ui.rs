@@ -3,6 +3,7 @@
 //! the developer switch, keys only over the page), nothing lost from the old panels, and the
 //! update maps (a dot on a page changed elsewhere, no rebuild for it).
 
+use crate::common::ById;
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
@@ -132,7 +133,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     ctrl_workspace(&mut h, Workspace::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
-    assert!(h.query_by_label(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
+    assert!(h.query_by_id(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
     ctrl_workspace(&mut h, Workspace::Publish);
     assert!(h.state().dialogs.print_book.is_some());
     ctrl_workspace(&mut h, Workspace::Draw);
@@ -214,6 +215,21 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     assert_eq!(h.state().search.query, "VDTWC");
 }
 
+/// W always starts Wire: with Bridge the Wire group's last-used tool, and pressed again while Wire runs (it stays
+/// Wire, never steps to Bridge).
+#[test]
+fn the_wire_key_always_starts_wire() {
+    let mut h = shell_harness();
+    over_page(&mut h);
+    let gi = tool_strip::GROUPS.iter().position(|g| g.letter() == Some('W')).unwrap();
+    let bridge = tool_strip::GROUPS[gi].tools().iter().position(|a| a.command == "bridge").unwrap();
+    h.state_mut().shell.tools.last[gi] = bridge;
+    keys(&mut h, Modifiers::NONE, Key::W);
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("wire"), "W: Wire");
+    keys(&mut h, Modifiers::NONE, Key::W);
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("wire"), "W again: still Wire");
+}
+
 #[test]
 fn nothing_from_the_old_panels_is_lost() {
     // Every ECAD Tool Sets button's command is reachable from an action (`wheel_ui`); the developer
@@ -241,7 +257,7 @@ fn nothing_from_the_old_panels_is_lost() {
     // the inspector's tab).
     // Reports and Print Book are the Project and Publish workspaces.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
-        assert!(h.query_by_label(label).is_some(), "Pages: {label}");
+        assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
     // The panels: View ▸ Panels.
     let panels = ["Browser", "Devices", "History", "Properties", "Checks (F8)"];

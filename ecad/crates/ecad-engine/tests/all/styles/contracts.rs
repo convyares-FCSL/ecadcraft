@@ -64,10 +64,10 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "IEC (built in)", "id": null}));
     let text = h.run("styles", json!({"catalogue": "text"})).unwrap();
     // The PLC kinds `channel_text` and `address` are among them.
-    assert_eq!(text["styles"].as_array().unwrap().len(), 23, "one built-in style per 031/049 kind and 051's two");
+    assert_eq!(text["styles"].as_array().unwrap().len(), 24, "one built-in style per 031/049 kind and 051's two");
     let tag = &text["styles"][0];
     assert_eq!((tag["id"].as_str(), tag["layer"].as_str()), (Some("tag"), Some("builtin")));
-    assert_eq!(tag["fields"]["height"]["value"], json!(2.5));
+    assert_eq!(tag["fields"]["height"]["value"], json!(2.0));
     assert_eq!(tag["fields"]["weight"]["value"], json!("bold"));
     assert_eq!(tag["fields"]["colour"]["value"], json!("none"));
     for (cat, id) in [("location", "box"), ("frame", "sheet")] {
@@ -76,7 +76,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     }
     // An empty project's text styles are the built-ins (`text_style`).
     let doc = h.doc();
-    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
+    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.0);
     assert_eq!(text_style(&doc, TextKind::Cover).height, 10.0);
 }
 
@@ -128,7 +128,7 @@ fn a_text_style_change_restyles_every_tag_in_one_transaction() {
     let e = h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "wavy"}})).unwrap_err();
     assert!(e.contains("line_type is one of dashed, continuous, dashdot"), "{e}");
     h.cmdline("u");
-    assert!(tag_texts(&mut h, page, "-K").iter().all(|(ht, c)| (*ht - 2.5).abs() < 1e-9 && !matches!(c, Color::True(_))));
+    assert!(tag_texts(&mut h, page, "-K").iter().all(|(ht, c)| (*ht - 2.0).abs() < 1e-9 && !matches!(c, Color::True(_))));
 }
 
 #[test]
@@ -145,14 +145,14 @@ fn an_own_style_for_one_device_then_deleted_with_a_replacement() {
     let tags = tag_texts(&mut h, page, "-K");
     let height = |t: &str, h: &mut H| tag_texts(h, page, t).first().map(|x| x.0);
     assert_eq!(height(&t1, &mut h), Some(5.0), "{tags:?}");
-    assert_eq!(height(&t2, &mut h), Some(2.5));
+    assert_eq!(height(&t2, &mut h), Some(2.0));
     // Deleting a style in use needs a replacement.
     let e = h.run("deletestyle", json!({"catalogue": "text", "name": "Tag large"})).unwrap_err();
     assert!(e.contains("1 device uses Tag large; give replace_with"), "{e}");
     let before = h.head();
     h.run("deletestyle", json!({"catalogue": "text", "name": "Tag large", "replace_with": "tag"})).unwrap();
     assert_eq!(h.head(), before + 1);
-    assert_eq!(height(&t1, &mut h), Some(2.5));
+    assert_eq!(height(&t1, &mut h), Some(2.0));
     let doc = h.doc();
     assert_eq!(doc.devices()[&k1].properties.get("text.tag.style").map(String::as_str), Some("tag"));
     assert!(!ecad_model::registry::styles::exists(&doc, &ecad_drawing_style::catalogues::text::CATALOGUE, &StyleRef::parse(&large).unwrap()));
@@ -244,7 +244,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
     let doc = h.doc();
     assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).border, 100);
     assert!(!ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).grid_labels);
-    assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, p2).border, 50);
+    assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, p2).border, 35);
     let parts = ecad_engine::pages::frame::parts(&ecad_engine::pages::frame::FrameInput::of(&doc, page, &ecad_model::document::book::Book::of(&doc)));
     assert!(parts.iter().any(|p| p.weight == Some(100)));
 }
@@ -335,7 +335,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     });
     let doc = h.doc();
     let cat = &ecad_drawing_style::catalogues::text::CATALOGUE;
-    assert!(ecad_model::registry::styles::rows(&doc, cat).len() <= 23 + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE);
+    assert!(ecad_model::registry::styles::rows(&doc, cat).len() <= 24 + ecad_model::objects::styles::MAX_STYLES_PER_CATALOGUE);
     let rows = ecad_engine::checks::all(&doc, 0.01);
     assert!(rows.iter().any(|c| c.kind == ecad_electrical::checks::Kind::StyleLimits));
     assert!(rows.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StyleUnknown).count() >= 2);
@@ -345,7 +345,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     let fan = Default::default();
     let (d, _) = ecad_engine::export::printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();
     assert!(!d.model.is_empty());
-    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
+    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.0);
 }
 
 // ------------------------------------------------------------------------- wire categories
@@ -385,7 +385,7 @@ fn a_24v_wire_takes_the_24_v_dc_category() {
     let l = wire(&mut h, 170.0, Some("L1"));
     let doc = h.doc();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&doc, l), None, "power in ink");
-    assert!((styles::wire::wire_draw(&doc, l).line_weight - 0.6).abs() < 1e-9);
+    assert!((styles::wire::wire_draw(&doc, l).line_weight - 0.35).abs() < 1e-9);
 }
 
 #[test]
@@ -478,8 +478,10 @@ fn mono_prints_wires_in_ink_and_colour_prints_their_line_colours() {
     assert!(mono.model.iter().all(|e| !matches!(e.common.color, Color::True(_))));
     let (colour, _) = ecad_engine::export::printbook::build_in(&doc, &[page], &fan, 0.01, None, false, true).unwrap();
     assert_eq!(colour.model.iter().filter(|e| matches!(e.common.color, Color::True(_))).count(), 1, "only the 24V wire (power is ink)");
-    // The heavier power line prints in mono too (weight is not colour).
-    assert!(mono.model.iter().any(|e| e.common.lineweight == cadcraft_engine::doc::Lineweight::Mm100(60)));
+    // The heavier power line prints in mono too (weight is not colour). The frame border has the
+    // same weight, so the line is found by where it runs.
+    assert!(mono.model.iter().any(|e| e.common.lineweight == cadcraft_engine::doc::Lineweight::Mm100(35)
+        && matches!(&e.kind, EntityKind::LwPolyline(l) if l.vertices.iter().all(|v| (v.p.y - 170.0).abs() < 1e-9))));
 }
 
 // ------------------------------------------------------------------------------- helpers
@@ -704,32 +706,33 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 
 /// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
 /// them exactly.
-pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 23] = [
-    ("tag", 2.5, "bold"),
+pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
+    ("tag", 2.0, "bold"),
     ("point_label", 1.5, "regular"),
-    ("description", 1.6, "regular"),
-    ("part_number", 1.6, "regular"),
-    ("continuation_name", 2.0, "regular"),
-    ("reference", 2.5, "regular"),
+    ("description", 2.0, "regular"),
+    ("part_number", 1.5, "regular"),
+    ("continuation_name", 1.5, "regular"),
+    ("reference", 1.5, "regular"),
     // The continuation caption.
-    ("continuation_caption", 2.5, "regular"),
-    ("wire_label", 2.5, "regular"),
-    ("cable_text", 1.6, "regular"),
-    ("location", 1.6, "regular"),
+    ("continuation_caption", 1.5, "regular"),
+    ("wire_label", 1.5, "regular"),
+    ("cable_text", 1.5, "regular"),
+    ("location", 1.5, "regular"),
     ("title_value", 2.5, "regular"),
-    ("title_caption", 1.8, "regular"),
-    ("title_main", 3.5, "bold"),
-    ("title_page", 7.0, "regular"),
-    ("title_rev", 5.0, "regular"),
-    ("grid", 3.0, "regular"),
-    ("table", 2.5, "regular"),
-    ("table_header", 2.5, "bold"),
-    ("table_heading", 3.5, "regular"),
+    ("title_caption", 1.5, "regular"),
+    ("title_main", 2.5, "bold"),
+    ("title_page", 2.5, "regular"),
+    ("title_rev", 2.5, "regular"),
+    ("grid", 2.5, "regular"),
+    ("table", 2.0, "regular"),
+    ("table_header", 2.0, "bold"),
+    ("table_heading", 2.5, "regular"),
     ("cover", 10.0, "regular"),
-    ("free", 2.5, "regular"),
+    ("free", 2.0, "regular"),
     // The PLC channel text and address.
-    ("channel_text", 2.5, "regular"),
-    ("address", 2.0, "regular"),
+    ("channel_text", 1.5, "regular"),
+    ("address", 1.5, "regular"),
+    ("terminal_text", 1.0, "regular"),
 ];
 
 fn near(a: f64, b: f64) -> bool {
@@ -756,7 +759,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let d = h.doc();
     assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
     let rows = styles(&mut h, "text");
-    assert_eq!(rows.len(), 23, "{rows:?}");
+    assert_eq!(rows.len(), 24, "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
         let r = rows.iter().find(|r| s(&r["id"]) == word).unwrap_or_else(|| panic!("built-in text style {word}"));
         assert_eq!(s(&r["layer"]), "builtin", "{word}");
@@ -789,7 +792,7 @@ fn location_and_frame_catalogues_ship_box_and_sheet() {
     let rows = styles(&mut h, "frame");
     assert_eq!(rows.iter().map(|r| s(&r["id"])).collect::<Vec<_>>(), ["sheet"], "{rows:?}");
     let f = &rows[0];
-    assert!(near(field_num(f, "border_weight"), 0.5));
+    assert!(near(field_num(f, "border_weight"), 0.35));
     assert!(near(field_num(f, "inner_weight"), 0.25));
     assert_eq!(field_text(f, "line_colour"), "none");
     assert_eq!(field_text(f, "grid_labels"), "yes");
@@ -819,7 +822,7 @@ fn built_in_styles_draw_todays_page() {
     let frame: Vec<_> = frame_ents.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER).collect();
     assert!(!frame.is_empty(), "the frame is drawn");
     let weights: std::collections::BTreeSet<_> = frame.iter().map(|e| format!("{:?}", e.common.lineweight)).collect();
-    for w in [Lineweight::Mm100(50), Lineweight::Mm100(25)] {
+    for w in [Lineweight::Mm100(35), Lineweight::Mm100(25)] {
         assert!(weights.contains(&format!("{w:?}")), "frame weight {w:?} in {weights:?}");
     }
     let boxes: Vec<_> = ents.iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
@@ -830,7 +833,7 @@ fn built_in_styles_draw_todays_page() {
         h.run("setstyle", json!({"catalogue": "text", "id": word, "fields": {"height": height, "weight": weight}})).unwrap();
     }
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashed", "line_weight": 0.25}})).unwrap();
-    h.run("setstyle", json!({"catalogue": "frame", "id": "sheet", "fields": {"border_weight": 0.5, "inner_weight": 0.25}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "frame", "id": "sheet", "fields": {"border_weight": 0.35, "inner_weight": 0.25}})).unwrap();
     reproject(&mut h);
     let after: Vec<String> = h
         .pv(|p, pg| pg.entities_of(p, page).into_iter().chain(pg.frame_entities_of(p, page)).collect::<Vec<_>>())
@@ -941,7 +944,7 @@ fn res_field_and_choice_resolution_order() {
     let mut h = with_standard(0x50a_0203);
     let tag_h = |h: &mut H| field_num(&style_row(h, "text", "tag"), "height");
     let tag_from = |h: &mut H| field(&style_row(h, "text", "tag"), "height").1;
-    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.5, "builtin".into()));
+    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.0, "builtin".into()));
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 4}})).unwrap();
     assert_eq!((tag_h(&mut h), tag_from(&mut h)), (4.0, "standard".into()));
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": 3}})).unwrap();
@@ -950,7 +953,7 @@ fn res_field_and_choice_resolution_order() {
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": null}})).unwrap();
     assert_eq!((tag_h(&mut h), tag_from(&mut h)), (4.0, "standard".into()), "clearing the project field falls to the standard");
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": null}})).unwrap();
-    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.5, "builtin".into()));
+    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.0, "builtin".into()));
 
     // The choice: standard → project → object; there is no page level for text.
     let page = h.first_page();
@@ -1023,7 +1026,7 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
         let ops = decoded_ops(&tx);
         inject(&mut h, ops.clone());
         let st = ecad_drawing_style::text::text_style(&h.doc(), TextKind::Tag);
-        assert!(near(st.height, 2.5) && st.weight == ecad_model::objects::styles::text::Weight::Bold, "{k}={v:?}: the built-in tag style");
+        assert!(near(st.height, 2.0) && st.weight == ecad_model::objects::styles::text::Weight::Bold, "{k}={v:?}: the built-in tag style");
         let _ = styles(&mut h, "text");
         inject(&mut h, ops.iter().rev().map(Op::inverse).collect());
     }
@@ -1051,7 +1054,7 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
         ],
     );
     let at = Scope { page: Some(page), component: Some(k), ..Scope::project() };
-    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at).height, 2.5), "drawn as tag");
+    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at).height, 2.0), "drawn as tag");
     let t = tag(&mut h, k);
     assert!(!texts_on(&mut h, page, &t).is_empty(), "the tag still draws");
     let rows = checks_of(&mut h, "style-unknown");
@@ -1162,12 +1165,12 @@ fn own_style_object_choice_and_delete_with_a_replacement() {
     );
     let at = |c| Scope { page: Some(page), component: Some(c), ..Scope::project() };
     assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k1)).height, 5.0), "K1's tag is large");
-    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k2)).height, 2.5), "K2's is not");
+    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k2)).height, 2.0), "K2's is not");
     let (t1, t2) = (tag(&mut h, k1), tag(&mut h, k2));
     let hgt =
         |h: &mut H, t: &str| texts_on(h, page, t).first().map(|e| if let EntityKind::Text(x) = &e.kind { x.height } else { 0.0 }).unwrap_or(0.0);
     let (a, b) = (hgt(&mut h, &t1), hgt(&mut h, &t2));
-    assert!(near(a / b, 2.0), "drawn 5 mm against 2.5 mm: {a} {b}");
+    assert!(near(a / b, 2.5), "drawn 5 mm against 2.0 mm: {a} {b}");
     // Users.
     let u = rows_of(h.run("styles", json!({"catalogue": "text", "users": true})).unwrap());
     let ur = u.iter().find(|r| s(&r["id"]) == large).unwrap();
@@ -1185,7 +1188,7 @@ fn own_style_object_choice_and_delete_with_a_replacement() {
     assert!(names.contains(&"SetStyle") && names.contains(&"SetProperty"), "{names:?}");
     let d = h.doc();
     assert_eq!(d.devices()[&k1].properties.get("text.tag.style").map(String::as_str), Some("tag"), "the user moved to the replacement");
-    assert!(near(ecad_drawing_style::text::text_style_at(&d, TextKind::Tag, at(k1)).height, 2.5), "K1 is back to normal");
+    assert!(near(ecad_drawing_style::text::text_style_at(&d, TextKind::Tag, at(k1)).height, 2.0), "K1 is back to normal");
     assert!(styles(&mut h, "text").iter().all(|r| s(&r["id"]) != large));
     undo(&mut h);
     assert!(h.doc() == before, "one undo restores the style and K1's choice");
@@ -1391,8 +1394,8 @@ fn box_style_changes_every_box_and_a_page_frame_style_one_page() {
     };
     let w2 = frame_weights(&mut h, p2);
     let w1 = frame_weights(&mut h, p1);
-    assert!(w2.contains(&Lineweight::Mm100(100)) && !w2.contains(&Lineweight::Mm100(50)), "page 2's border is 1 mm: {w2:?}");
-    assert!(w1.contains(&Lineweight::Mm100(50)) && !w1.contains(&Lineweight::Mm100(100)), "page 1 keeps the sheet style: {w1:?}");
+    assert!(w2.contains(&Lineweight::Mm100(100)) && !w2.contains(&Lineweight::Mm100(35)), "page 2's border is 1 mm: {w2:?}");
+    assert!(w1.contains(&Lineweight::Mm100(35)) && !w1.contains(&Lineweight::Mm100(100)), "page 1 keeps the sheet style: {w1:?}");
     // grid_labels off removes the grid labels on that page only.
     h.run("setstyle", json!({"catalogue": "frame", "id": heavy, "fields": {"grid_labels": "off"}})).unwrap();
     h.check();

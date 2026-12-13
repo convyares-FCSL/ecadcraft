@@ -15,7 +15,8 @@ clicks.
 the other areas are `pub` only for this crate's tests and the agent-bridge tests in ecad-mcp.
 - `shell/`: the frame and the `App` struct (`shell/app.rs`, its state in groups: files, command, hover, branch, seen, dialogs): top bar, panels, status bar, tool strip, keys,
   layout, file dialogs and the close flow. `shell/host.rs` is what the program supplies (default folder,
-  login name, file manager, clock).
+  login name, file manager, clock); `shell/pick.rs` asks the system's file pickers the program installs
+  (`craft_host::Files`) and carries out their answers.
 - `commands/`: the action table, what the app runs, the Tool Sets tab.
 - `inspector/`: the right panel. `canvas/`: the page canvas. `pages/`: the Project panel's page list and previews.
 - `workspace/`, `devices/`, `cables/`, `wires/`, `power/`, `terminal_strips/`, `plc/`, `references/`, `checks/`, `reports/`,
@@ -28,7 +29,7 @@ the other areas are `pub` only for this crate's tests and the agent-bridge tests
   [`docs/developer/localization.md`](../../docs/developer/localization.md).
 
 ## Must not depend on
-App rules: Core, Engine and UI kit crates, `ecad-text-macros`, `cadcraft-ui-egui`, `eframe` and `egui`. Never
+App rules: Core, Engine and UI kit crates, `ecad-text-macros`, `cadcraft-ui-egui`, `eframe`, `egui`, and `craft-host` (the picker service only; the native dialogs are the program's). Never
 `cadcraft-engine` directly (go through `ecad-engine`), and no Programs or Dev crate (except
 through a `dev` feature). Panels and dialogs use only `ecad-widgets` components for values.
 

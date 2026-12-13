@@ -45,6 +45,29 @@ const PART: Kind = Kind::Fixed { exclusive: false };
 
 // Aliases, shared by several entries.
 const FUSE_BANK: &[&str] = &["fuse bank", "fuse block", "distribution", "protection"];
+const ISOLATOR: &[&str] = &[
+    "isolator",
+    "main isolator",
+    "main switch",
+    "switch-disconnector",
+    "switch disconnector",
+    "disconnector",
+    "rotary isolator",
+    "load break switch",
+    "3-pole",
+];
+const MPCB: &[&str] = &[
+    "mpcb",
+    "motor circuit breaker",
+    "motor breaker",
+    "motor protection",
+    "motor protective breaker",
+    "motor starter",
+    "breaker",
+    "3-pole",
+    "protection",
+];
+const OVERLOAD: &[&str] = &["overload", "overload relay", "thermal overload", "olr", "motor protection", "3-pole", "protection"];
 const SOCKET: &[&str] = &["socket", "female", "connector"];
 const PLUG: &[&str] = &["plug", "male", "connector"];
 const DSUB_S: &[&str] = &["d-sub", "dsub", "sub-d", "socket", "fieldbus", "profibus", "connector"];
@@ -134,6 +157,11 @@ pub const STARTERS: &[Starter] = &[
     st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     st(K::Fusebank10, "Fuse bank, 10-way", FUSE_BANK, HEAD, cp(13)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     st(K::Fusebank12, "Fuse bank, 12-way", FUSE_BANK, HEAD, cp(14)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    // ---- Power circuit switchgear: the main isolator, breakers and the motor's protection.
+    st(K::Isolator3, "Switch-disconnector, 3-pole", ISOLATOR, HEAD, cp(15)).of(Family::Protection),
+    st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(Family::Protection),
+    st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(Family::Protection),
+    st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(Family::Protection),
     // ---- Sensors and field devices.
     st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(Family::Sensors),
     st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(Family::Sensors),

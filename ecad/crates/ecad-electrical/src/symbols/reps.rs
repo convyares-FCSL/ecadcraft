@@ -49,6 +49,20 @@ pub fn kind_of(doc: &Document, r: &Representation) -> Option<Kind> {
     crate::devices::tags::rep_definition(doc, r).and_then(|(d, _)| crate::symbols::catalogue::kind_of_definition(d))
 }
 
+/// What a symbol's part in its device is called on screen (Properties' Symbol type).
+pub fn part_words(p: PartRole) -> &'static str {
+    match p {
+        PartRole::Head => "Main symbol",
+        PartRole::Contact => "Contact",
+        PartRole::Pole => "Pole",
+        PartRole::TerminalBlock => "Terminal block",
+        PartRole::Channel => "PLC channel",
+        PartRole::Half => "Connector half",
+        PartRole::Pin => "Connector pin",
+        PartRole::Other => "Other",
+    }
+}
+
 /// The part representation `r` plays in its device: its stored role's part,
 /// set from its definition when it was placed. Anything not a device's
 /// symbol is [`PartRole::Other`].

@@ -349,7 +349,7 @@ fn generated_pages_follow_the_project_and_print() {
             _ => None,
         })
         .collect();
-    assert!(texts.iter().any(|t| t == "BOM by location (2/2)"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "BOM by location") && !texts.iter().any(|t| t.ends_with("/2)")), "each page titled by the report: {texts:?}");
     assert!(texts.iter().any(|t| t == "+CP1 (continued)"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "3"), "Total counts sheets: {texts:?}");
     // Print Book: one PDF, every sheet, in book order.
@@ -1307,7 +1307,7 @@ fn contents_follow_pages_and_overflow() {
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, c, None), 2);
     assert_eq!(ecad_electrical::pages::generated::book_sheets_of(&doc, None), 47);
     let t = texts(&doc, c);
-    assert!(t.iter().any(|x| x == "Contents (2/2)"), "{t:?}");
+    assert!(t.iter().any(|x| x == "Contents") && !t.iter().any(|x| x.ends_with("/2)")), "each page titled by the report: {t:?}");
     assert!(t.iter().any(|x| x == "P42"), "the last page is listed: {t:?}");
     // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     let t = texts(&doc, cover);
@@ -1320,9 +1320,9 @@ fn revision_list_follows_issuerevision_and_undo() {
     let mut h = H::new(0x24_7404);
     let r: PageId = id(&h.run("newpage", json!({"generated": "revisions"})).unwrap(), "page");
     let cover: PageId = id(&h.run("newpage", json!({"generated": "cover"})).unwrap(), "page");
-    h.run("issuerevision", json!({"rev": "A", "date": "2026-11-01", "description": "First, \"issue\"", "drawn": "CV"})).unwrap();
+    h.run("issuerevision", json!({"rev": "1", "date": "2026-11-01", "description": "First, \"issue\"", "drawn": "CV"})).unwrap();
     h.run("projectprops", json!({"title": "x"})).unwrap();
-    h.run("issuerevision", json!({"rev": "B", "date": "2026-11-12", "description": "Second", "drawn": "CV"})).unwrap();
+    h.run("issuerevision", json!({"rev": "2", "date": "2026-11-12", "description": "Second", "drawn": "CV"})).unwrap();
     let doc = h.doc();
     let t = texts(&doc, r);
     let a = t.iter().position(|x| x == "2026-11-01");
@@ -1340,7 +1340,7 @@ fn revision_list_follows_issuerevision_and_undo() {
     for i in 0..45 {
         h.run("projectprops", json!({"title": format!("t{i}")})).unwrap();
         // Letters from CV on: ones the earlier issues in this test did not use.
-        let rev = ecad_model::RevScheme::default().show(ecad_model::Rev::Letter(100 + i));
+        let rev = ecad_model::RevScheme::default().show(ecad_model::Rev { stage: 0, n: 100 + i });
         h.run("issuerevision", json!({"rev": rev, "description": "d", "drawn": "CV"})).unwrap();
     }
     let doc = h.doc();

@@ -19,12 +19,92 @@ const QUANTITY_BOX: egui::Vec2 = egui::vec2(24.0, 22.0);
 /// A row in the drawn-at and connection lists.
 const ROW_H: f32 = 26.0;
 
-/// Accessible names.
+/// Stable ids (author ids): the own-checks pill, and the rows of "Where it is drawn" and Connections
+/// (`<id>.<n>`).
 pub const OWN_CHECKS: &str = "ecad.inspector.own-checks";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
 /// What a button that has nothing behind it yet says.
 pub(crate) const NOT_YET: &str = "Not available yet";
+/// The Texts section's controls: `<name>.<row>.<anchor>` per compass segment, `<name>.<row>.show` per toggle.
+pub(crate) const TEXTS: &str = "ecad.inspector.texts";
+
+/// The compass's three rows: the anchors around the symbol, "auto" (its default place) in the middle.
+const COMPASS: [[Option<ecad_model::Compass8>; 3]; 3] = {
+    use ecad_model::Compass8 as C;
+    [[Some(C::Nw), Some(C::N), Some(C::Ne)], [Some(C::W), None, Some(C::E)], [Some(C::Sw), Some(C::S), Some(C::Se)]]
+};
+
+/// A compass segment's words.
+fn anchor_words(c: Option<ecad_model::Compass8>) -> String {
+    use ecad_model::Compass8 as C;
+    let word = match c {
+        None => return tr!("properties.auto").to_string(),
+        Some(C::N) => "N",
+        Some(C::Ne) => "NE",
+        Some(C::E) => "E",
+        Some(C::Se) => "SE",
+        Some(C::S) => "S",
+        Some(C::Sw) => "SW",
+        Some(C::W) => "W",
+        Some(C::Nw) => "NW",
+    };
+    word.to_string()
+}
+
+/// The selected symbol's Texts: per text (its tag, each label) a compass of eight anchors around "Auto" and Show.
+fn texts(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut std::collections::BTreeSet<String>, out: &mut Vec<InspectorAction>) {
+    use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
+    let Some(st) = cx.insp.texts.clone() else { return };
+    let hidden = st.rows.iter().filter(|r| !r.shown).count();
+    let summary =
+        if hidden == 0 { tr!("inspector.texts.all_shown").to_string() } else { tr!("inspector.texts.hidden_count", count = hidden.to_string()) };
+    let writable = cx.writable;
+    w::section(ui, folded, cx.full, "texts", tr!("inspector.texts.title"), &summary, true, |ui| {
+        for (i, row) in st.rows.iter().enumerate() {
+            let params = |anchor: Option<ecad_model::Compass8>, reset: Option<bool>, shown: Option<bool>| TextplaceParams {
+                representation: st.rep,
+                kind: Some(if row.connection_point.is_some() { PlacedText::PointLabel } else { PlacedText::Tag }),
+                connection_point: row.connection_point,
+                anchor,
+                at: None,
+                justify: None,
+                shown,
+                reset,
+            };
+            let name = format!("{TEXTS}.{i}");
+            w::row(ui, &tr!("inspector.texts.position", name = row.name.clone()), |ui| {
+                ui.vertical(|ui| {
+                    for line in COMPASS {
+                        let owned: Vec<String> = line.iter().map(|c| anchor_words(*c)).collect();
+                        let words: Vec<&str> = owned.iter().map(String::as_str).collect();
+                        let now = if row.free { None } else { line.iter().position(|c| *c == row.anchor) };
+                        let mut sel = now.unwrap_or(usize::MAX);
+                        let r = ui.add_enabled(writable, ecad_widgets::prim::Segmented::new(&mut sel, &words).name(&name));
+                        if r.changed()
+                            && let Some(c) = line.get(sel)
+                        {
+                            let p = match c {
+                                Some(a) => params(Some(*a), None, None),
+                                None => params(None, Some(true), None),
+                            };
+                            out.push(InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from)));
+                        }
+                    }
+                });
+            });
+            w::row(ui, &tr!("inspector.texts.show", name = row.name.clone()), |ui| {
+                let mut on = row.shown;
+                let show = format!("{name}.show");
+                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Toggle::new(&mut on, &show).show(ui));
+                if on != row.shown {
+                    let p = params(None, None, Some(on));
+                    out.push(InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from)));
+                }
+            });
+        }
+    });
+}
 
 /// A row the Layout tab draws.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -70,10 +150,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
 }
 
 /// The section title of a kind of object.
-fn kind_title(kind: SectionKind) -> &'static str {
+pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
     match kind {
         SectionKind::Page => tr!("history.panel.this_page"),
         SectionKind::Wire => tr!("cables.list.wire"),
+        SectionKind::Line => tr!("commands.actions.line"),
         SectionKind::Cable => tr!("cables.list.cable"),
         SectionKind::Reference => tr!("inspector.device.reference"),
         SectionKind::Box => tr!("commands.actions.location_box"),
@@ -82,6 +163,18 @@ fn kind_title(kind: SectionKind) -> &'static str {
         SectionKind::Device => tr!("devices.panel.devices"),
         SectionKind::Objects => tr!("developer.debugger.selection"),
     }
+}
+
+/// What a section is about, by name: the words after its kind in the title (`-W01` of `CABLE -W01`), else a
+/// wire's number; empty when neither says one. The kind itself is the section's heading, so it is never repeated.
+pub(crate) fn section_name(s: &Section) -> String {
+    const KINDS: [&str; 8] = ["LOCATION BOX", "CABLE REFERENCE", "JUMPER BAR", "CONTINUATION", "PAGE", "WIRE", "LINE", "CABLE"];
+    let t = s.shown_title();
+    let rest = KINDS.iter().find_map(|k| t.strip_prefix(k)).unwrap_or(t).trim();
+    if !rest.is_empty() || s.kind != SectionKind::Wire {
+        return rest.to_string();
+    }
+    s.rows.iter().find(|r| r.key == ecad_model::connectivity::wiring::WIRE_NUMBER_KEY && !r.varies).map(|r| r.value.clone()).unwrap_or_default()
 }
 
 /// A text row's name (`Pin labels`, `Tag`…).
@@ -99,7 +192,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     let summary = match (&cx.insp.page_words, s.kind) {
         (Some(p), SectionKind::Page) => format!("{} \u{b7} {}", crate::shell::left::two_digits(&p.0), p.1),
         (None, SectionKind::Page) => String::new(),
-        _ => s.shown_title().to_string(),
+        _ => section_name(s),
     };
     let full = cx.full;
     let sh = &mut *cx.sh;
@@ -125,15 +218,16 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     }
 }
 
-/// The hint beside an Identity row: a tag's state (`fixed`, else `auto`), `device` for an override
+/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `device` for an override
 /// showing the device's own location, `?` for an unset function or location (stored on the
 /// device or nothing; never inherited).
 fn identity_hint(row: &Row) -> &'static str {
     if row.key == ecad_model::naming::tag::TAG_KEY {
-        return if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+        let word = if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+        return crate::text::label(word);
     }
     if row.inherited {
-        return "device";
+        return crate::text::label("device");
     }
     if row.value.is_empty() && ecad_electrical::locations::designations::Aspect::of_property(&row.key).is_some() {
         return "?";
@@ -152,25 +246,24 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     ui.add_space(space::M);
     let own = own_checks(cx);
     if own.is_empty() {
-        w::status_pill(
-            ui,
-            true,
-            &tr!("inspector.device.no_checks_on_tag", tag = d.tag.to_string()),
-            tr!("inspector.device.only_this_device_s_own"),
-            OWN_CHECKS,
-        );
+        // One line whatever it says (the note is its hover), so the fields below never move.
+        w::status_pill(ui, true, &tr!("inspector.device.no_checks_on_tag", tag = d.tag.to_string()), "", OWN_CHECKS)
+            .on_hover_text(tr!("inspector.device.only_this_device_s_own"));
     } else {
+        // The pill only says how many: the cards are at the end of the panel, so a check added or cleared never
+        // moves a field. A click on the pill scrolls to them.
         let e = own.iter().filter(|r| r.check.severity() == Severity::Error).count();
         let words = crate::inspector::checks_tab::count_words(e, own.len().saturating_sub(e));
-        w::status_pill(
+        let pill = w::status_pill(
             ui,
             false,
-            &tr!("inspector.device.words_on_tag", words = words.to_string(), tag = d.tag.to_string()),
-            tr!("inspector.device.only_this_device_s_own"),
+            &tr!("inspector.device.words_on_tag_below", words = words.to_string(), tag = d.tag.to_string()),
+            "",
             OWN_CHECKS,
-        );
-        for r in own {
-            crate::inspector::checks_tab::card(ui, r, cx.fixes, &mut cx.panel_out);
+        )
+        .on_hover_text(tr!("inspector.device.only_this_device_s_own"));
+        if ui.interact(pill.rect, pill.id.with("go"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            cx.insp.scroll_to_checks = true;
         }
     }
     ui.add_space(space::XS);
@@ -187,7 +280,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         // connector's halves, a field device's terminals), description, the symbol's type.
         for row in s.rows.iter().filter(|r| r.place == DevicePlace::Identity) {
             if row.key == ecad_electrical::properties::REP_TYPE_KEY {
-                w::read(ui, &row.label, &row.value, "ecad.inspector.rep_type");
+                w::read(ui, &row.label, crate::text::label(&row.value), "ecad.inspector.rep_type");
             } else {
                 fields::prop(ui, sh, target, "device", row, &row.label, identity_hint(row));
             }
@@ -205,13 +298,15 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = parts_summary(parts.len(), find(s, "maker").map(|r| r.value.as_str()), find(s, "part_number").map(|r| r.value.as_str()));
     w::section(ui, &mut folded, full, "parts", tr!("devices.detail.parts_bom"), &summary, false, |ui| {
         if !parts.is_empty() {
-            ui.scope(|ui| {
-                for p in &parts {
-                    part_card(ui, p);
-                }
-            })
-            .response
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::inspector::PARTS));
+            let group = ui
+                .scope(|ui| {
+                    for p in &parts {
+                        part_card(ui, p);
+                    }
+                })
+                .response;
+            group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("devices.detail.parts_bom")));
+            ecad_widgets::prim::author_id(&group, crate::inspector::PARTS);
         }
         for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
             fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
@@ -248,6 +343,10 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         }
         insp.show_placements(ui, out);
     });
+    // Its own texts: where each goes and whether it is shown.
+    texts(ui, cx, &mut folded, out);
+    let insp = &mut *cx.insp;
+    let sh = &mut *cx.sh;
     // Connections.
     let connected = d.connections.iter().filter(|c| !c.open).count();
     w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {
@@ -274,6 +373,24 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         insp.show_connector(ui, cx.writable, out);
     });
     insp.folded = folded;
+    // This device's own check cards, last: under the fields, which they never move.
+    let own = own_checks(cx);
+    if !own.is_empty() {
+        // The pill's click opens the section and brings it into view.
+        if std::mem::take(&mut cx.insp.scroll_to_checks) {
+            cx.insp.folded.remove("checks");
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
+        let mut folded = std::mem::take(&mut cx.insp.folded);
+        let title = tr!("inspector.device.checks_on_tag", tag = d.tag.to_string());
+        let (fixes, panel_out) = (cx.fixes, &mut cx.panel_out);
+        w::section(ui, &mut folded, full, "checks", &title, &own.len().to_string(), false, |ui| {
+            for r in own {
+                crate::inspector::checks_tab::card(ui, r, fixes, panel_out);
+            }
+        });
+        cx.insp.folded = folded;
+    }
 }
 
 /// The folded Parts section's summary: its part lines, else the main part's maker and number
@@ -292,13 +409,13 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::hover());
-    let name = format!("{}.row.{}", crate::inspector::PARTS, p.n);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &title));
+    ecad_widgets::prim::author_id(&resp, &format!("{}.row.{}", crate::inspector::PARTS, p.n));
     let painter = ui.painter();
     painter.rect_filled(rect, ecad_widgets::style::corner(radius::INSET_CARD), ecad_widgets::color(s.raised));
     let dot = if p.n == 0 { ecad_widgets::color(s.accent_text) } else { w::text_3() };
     painter.circle_filled(pos2(rect.left() + 13.0, rect.top() + 15.0), 3.5, dot);
-    let title = p.description.clone().or_else(|| p.part_number.clone()).unwrap_or_else(|| tr!("cables.editor.part").into());
     painter.text(
         pos2(rect.left() + 26.0, rect.top() + 15.0),
         egui::Align2::LEFT_CENTER,
@@ -342,8 +459,9 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
     let width = ui.available_width();
     let sense = if r.rep.is_some() { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), sense);
-    let name = format!("{DRAWN_ROW}.{i}");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &name));
+    let words = [r.pins.as_str(), r.what.as_str(), r.place.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &words));
+    ecad_widgets::prim::author_id(&resp, &format!("{DRAWN_ROW}.{i}"));
     let p = ui.painter();
     if r.this {
         p.rect_filled(rect, ecad_widgets::style::corner(radius::ROW), ecad_widgets::color(s.accent_soft));
@@ -377,8 +495,9 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
 fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    let name = format!("{CONNECTION_ROW}.{i}");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    let words = [c.pin.as_str(), c.wire.as_str(), c.others.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+    ecad_widgets::prim::author_id(&resp, &format!("{CONNECTION_ROW}.{i}"));
     let p = ui.painter();
     let open = c.open;
     p.text(

@@ -52,7 +52,7 @@ pub(crate) const NEXT_FREE_CORE: &str = "Next free core";
 /// Fix buttons for terminal strip accessory and jumper bar checks, two per row.
 pub(crate) const MOVE_TO_END: &str = "Move to end";
 /// An open core's two fixes.
-pub(crate) const TICK_NOT_USED: &str = "Tick Not used";
+pub(crate) const MARK_SPARE: &str = "Mark spare";
 pub const GO_TO_OPEN_END: &str = "Go to the open end";
 pub const REMOVE: &str = "Remove";
 /// Start Move Mirror Table for a table over the title block.
@@ -83,7 +83,7 @@ pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
         Fix::JumperBarAcrossPartition(..) => Some([crate::text::label(SPLIT_JUMPER_BAR), crate::text::label(REMOVE_PARTITION)]),
         Fix::JumperBarOrphan(..) => Some([crate::text::label(DROP_MISSING), crate::text::label(DELETE_JUMPER_BAR)]),
         Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
-        Fix::CoreOpen(..) => Some([crate::text::label(TICK_NOT_USED), crate::text::label(GO_TO_OPEN_END)]),
+        Fix::CoreOpen(..) => Some([crate::text::label(MARK_SPARE), crate::text::label(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
         Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([crate::text::label(PUT_IN_RACK), crate::text::label(TAKE_OUT_OF_RACK)]),
         Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([crate::text::label(RAISE_SLOTS), crate::text::label(MOVE_TO_FREE_SLOT)]),
@@ -106,7 +106,19 @@ pub fn row_label(r: &Row) -> String {
         Severity::Warning => tr!("checks.list.warning"),
         Severity::Info => tr!("checks.list.info"),
     };
-    format!("{sev}: {}, {}, {}", r.check.what(), r.locator, r.check.which)
+    // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
+    let what = crate::checks::what(&r.check);
+    let what = what.trim_end_matches('.');
+    let which = crate::checks::which(&r.check);
+    let which = which.trim_end_matches('.');
+    let mut parts = vec![what];
+    if !r.locator.is_empty() {
+        parts.push(&r.locator);
+    }
+    if !which.is_empty() && !what.contains(which) {
+        parts.push(which);
+    }
+    format!("{sev}: {}", parts.join(", "))
 }
 
 /// The tab's state.
@@ -236,7 +248,7 @@ impl ChecksPanel {
 
     /// Button `k` of row `r`'s fix `f`, as an action.
     pub(crate) fn fix(r: &Row, f: Fix, k: usize) -> Option<Action> {
-        // An open core's Tick Not used / Go to the open end.
+        // An open core's Mark spare / Go to the open end.
         if let Fix::CoreOpen(..) = f {
             return Some(Action::CoreFix(f, k));
         }
@@ -324,7 +336,7 @@ impl ChecksPanel {
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);
-                    if ui.checkbox(&mut on, k.words()).changed() {
+                    if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
                         if on {
                             self.hidden.remove(&k);
                         } else {
@@ -334,8 +346,7 @@ impl ChecksPanel {
                 }
             });
             let (e, w) = self.counts;
-            let words = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-            ui.label(RichText::new(format!("{} \u{b7} {}", words(e, "error", "errors"), words(w, "warning", "warnings"))).small().color(dim));
+            ui.label(RichText::new(crate::inspector::checks_tab::count_words(e, w)).small().color(dim));
         });
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {

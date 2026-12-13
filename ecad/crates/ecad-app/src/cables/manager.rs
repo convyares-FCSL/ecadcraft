@@ -33,7 +33,7 @@ pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
 pub(crate) fn single(f: Fix) -> &'static str {
     match f {
         Fix::ShowCableField(_, cables::CableField::Gland(_)) => crate::text::label(SET_GLAND),
-        _ => crate::checks::panel::SHOW,
+        _ => tr!("checks.panel.show_2"),
     }
 }
 
@@ -57,7 +57,7 @@ impl crate::shell::app::App {
                 let plan = EndParams { location: text(end.locations.iter().next()), function: text(end.functions.iter().next()), gland: None };
                 let mut set = CablenewParams::default();
                 *set.end_mut(side) = Some(plan);
-                let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set, swap_ends: false });
+                let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false });
             }
             (Fix::UseDrawing(cable, _), _) => {
                 let Some(p) = self.project.clone() else { return };

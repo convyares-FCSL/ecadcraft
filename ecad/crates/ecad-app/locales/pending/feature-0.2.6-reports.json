@@ -1,0 +1,11 @@
+{
+  "en": {
+    "publish.all_n_pages": {
+      "one": "All {n} page",
+      "other": "All {n} pages"
+    },
+    "publish.tick_or_untick_every_page_of_this_report": "Tick or untick every page of this report",
+    "publish.tick_only_these": "Tick only these",
+    "shell.status_bar.place_of_total": "· {place} of {total}"
+  }
+}

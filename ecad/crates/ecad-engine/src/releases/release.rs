@@ -383,7 +383,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
     let pages = printbook::resolve(b.doc, &printbook::Scope::All)?.pages;
-    let done = printbook::print(b.doc, &pages, b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
+    let done = printbook::print(b.doc, &pages, &Default::default(), b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
     st.sheets = done.sheets;
     for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
         let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };
@@ -809,6 +809,11 @@ pub struct View {
     pub since: Option<String>,
     /// The pending revision's fields (`revisions::FIELDS` order).
     pub fields: [String; 6],
+    /// When the scheme has a stage after the newest issue's: (the next stage's first rev, the next rev in the same
+    /// stage), for the switch that starts the next stage at this issue.
+    pub next_stage: Option<(String, String)>,
+    /// The newest issued rev, when something changed since its issue: it can be re-issued.
+    pub reissue: Option<String>,
     /// The shown rows as `checks` answers them, for `prerelease`.
     check_rows: Vec<Vec<ecad_electrical::checks::CheckRow>>,
     /// The pending revision's refusal still to be worked out from the rows ([`View::finish`]).
@@ -881,6 +886,11 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
                 v.fields[0] = v.rev.clone();
             }
             v.folder = default_folder(p, &v.rev);
+            let doc = p.ledger.document();
+            let scheme = &doc.project().rev_scheme;
+            let newest = revisions::issued(doc).first().and_then(|r| r.rev_value);
+            v.next_stage = ecad_electrical::releases::revisions::next_stage_rev(doc).ok().map(|n| (n, scheme.show(scheme.next(newest, false))));
+            v.reissue = ecad_electrical::pages::commands::sheets::plan_reissue(&p.ledger, None, || None).ok().map(|r| r.rev);
         }
     }
     let base = format!("{} Rev {}", stem(p), v.rev);
@@ -1029,7 +1039,7 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectErro
 fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
     let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
-    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false }
+    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
 }
 
 /// The words of a finished release.

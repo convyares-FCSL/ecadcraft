@@ -370,7 +370,7 @@ pub(crate) fn nonempty(s: &str) -> String {
     if s.trim().is_empty() || s == "?" { crate::reports::report::DASH.into() } else { s.to_string() }
 }
 
-fn detail(t: &App) -> Option<Detail> {
+fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     // Wiring ▸ Potentials has its own table: its picked row is the potential shown.
     if t.potentials_shown() {
         return t.potential_detail();
@@ -391,7 +391,7 @@ fn detail(t: &App) -> Option<Detail> {
     if let Some(v) = t.panel_page_enclosure() {
         return Some(crate::panels::enclosure_detail(v.0, &v.1.code, &v.1.enclosure, Some((v.1.page, v.1.scale)), None));
     }
-    match selected_key(t)? {
+    match key? {
         Selected::Device(c) => crate::devices::detail::device(t, c),
         Selected::Strip(c) => crate::terminal_strips::strips::detail(t, c),
         Selected::Node(_) => crate::plc::detail::node(t),
@@ -591,7 +591,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         let w_all = ui.available_width();
         ui.horizontal(|ui| {
             ui.allocate_ui(vec2((w_all - space::XL - space::XS).max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
-                Select::new(&mut store.picked, &options, "ecad.project.detail.part").show(ui);
+                Select::new(&mut store.picked, &options, tr!("cables.editor.part")).author_id("ecad.project.detail.part").show(ui);
             });
             let l = &parts.lines[store.picked.min(parts.lines.len() - 1)];
             let name = tr!("workspace.detail.part_in_library", part = l.part_number.to_string());
@@ -606,8 +606,10 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         let types = [crate::text::label(MAIN), tr!("commands.actions.accessory")];
         let mut ty = usize::from(l.n != 0);
         let name = format!("ecad.project.detail.part.{}.type", l.n);
-        w::row(ui, tr!("cables.editor.type"), |ui| ui.add_enabled_ui(false, |ui| Select::new(&mut ty, &types, &name).show(ui)).inner)
-            .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
+        w::row(ui, tr!("cables.editor.type"), |ui| {
+            ui.add_enabled_ui(false, |ui| Select::new(&mut ty, &types, tr!("cables.editor.type")).author_id(&name).show(ui)).inner
+        })
+        .on_disabled_hover_text(tr!("workspace.detail.part_type_later"));
         let rows: [(&'static str, &str, &str); 4] = [
             ("maker", tr!("workspace.detail.manufacturer"), l.maker.as_str()),
             ("part_number", tr!("cables.editor.part_number"), l.part_number.as_str()),
@@ -624,7 +626,9 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                     let no_field = matches!(parts.owner, PartsOwner::Enclosure(..)) && key == "description";
                     let fixed = (l.n == 0 && key == "qty") || no_field;
                     let e = store.text(o, l.n, key, value);
-                    let r = w::row(ui, label, |ui| ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, &name).show(ui)).inner);
+                    let r = w::row(ui, label, |ui| {
+                        ui.add_enabled_ui(can && !fixed, |ui| TextEntry::new(&mut e.1, label).author_id(&name).show(ui)).inner
+                    });
                     let r = if fixed { r.on_disabled_hover_text(tr!("workspace.detail.main_qty_later")) } else { r };
                     let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     if done && e.1.trim() != e.0.trim() {
@@ -641,7 +645,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
                 // Read here: the same rows, greyed, so the section looks the same on every object.
                 None => {
                     let mut shown = value.to_string();
-                    w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, &name).show(ui)).inner);
+                    w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, label).author_id(&name).show(ui)).inner);
                 }
             }
         }
@@ -727,9 +731,14 @@ enum Out {
 
 /// Draw the right panel for the Project workspace in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
+    let key = selected_key(t);
+    show_with(t, ui, rect, key);
+}
+
+/// [`show`] for the row `key` (Draw's one selected cable shows the Cables detail so).
+pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selected>) {
     // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
     // lines of the device or slot shown.
-    let key = selected_key(t);
     let slot_info = match key {
         Some(Selected::Card(i)) => crate::plc::card_editor::info(t, i),
         _ => None,
@@ -753,7 +762,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         }
     }
     let s = ecad_widgets::SHELL;
-    let Some(d) = detail(t) else {
+    let Some(d) = detail(t, key) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });
@@ -875,7 +884,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                             ecad_electrical::checks::Severity::Warning => Tone::Warning,
                             ecad_electrical::checks::Severity::Info => Tone::Neutral,
                         };
-                        let words = c.what();
+                        let words = crate::checks::line(c);
                         panel::status_pill(ui, tone, &words, &words);
                         if c.page.is_some()
                             && ecad_widgets::control::link(

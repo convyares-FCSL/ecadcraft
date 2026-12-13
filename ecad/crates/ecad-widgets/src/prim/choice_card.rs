@@ -24,7 +24,7 @@ pub const CARD_MIN: f32 = 180.0;
 /// The radio dot's diameter, px.
 const DOT: f32 = 14.0;
 
-/// One card: its title, its line, and its accessible name.
+/// One card: its title and its line (together its accessible name), and its stable id (its author id).
 #[derive(Clone, Copy, Debug)]
 pub struct ChoiceCard<'a> {
     pub title: &'a str,
@@ -114,7 +114,8 @@ fn card(ui: &mut Ui, w: f32, c: &ChoiceCard<'_>, on: bool, disabled: Option<&str
     let (rect, r) = ui.allocate_exact_size(vec2(w, h), sense);
     let enabled = disabled.is_none();
     let words = format!("{}: {}", c.title, c.line);
-    accessible(&r, || WidgetInfo::selected(Role::RadioButton, enabled, on, &words), Some(c.name));
+    accessible(&r, || WidgetInfo::selected(Role::RadioButton, enabled, on, &words), disabled);
+    crate::prim::author_id(&r, c.name);
     let r = match disabled {
         Some(why) => r.on_hover_text(why),
         None => r,

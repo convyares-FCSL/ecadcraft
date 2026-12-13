@@ -50,6 +50,7 @@ pub mod layout;
 pub mod left;
 pub(crate) mod name_box;
 pub mod new_page;
+pub mod pick;
 pub mod placing;
 pub mod ribbon;
 pub mod state;
@@ -59,6 +60,7 @@ pub(crate) mod text_panel;
 pub mod title_bar;
 pub mod toggles;
 pub mod tool_strip;
+pub mod whats_new;
 pub(crate) mod wheel;
 
 use ecad_text_macros::tr;
@@ -228,6 +230,10 @@ pub struct Shell {
     /// A plain page switch (tree click, PgUp/PgDn, Back) asked for the page's stored view; a
     /// go-to keeps the view it set.
     pub restore_view: bool,
+    /// A selected tag or label held by its grip: its text, the grip and where the button went down.
+    pub(crate) text_drag: Option<(ecad_engine::cad::Handle, usize, egui::Pos2)>,
+    /// The zoom % being typed in the bottom bar, while its box is open.
+    pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
     search_from_library: bool,
     /// The project whose views were applied, and the page whose view is shown.
@@ -296,6 +302,8 @@ impl Shell {
             head_rows: crate::workspace::frame::HeadRows::One,
             page_rect: None,
             restore_view: false,
+            text_drag: None,
+            zoom_edit: None,
             search_from_library: false,
             view_of: None,
             frame_ms: 0.0,
@@ -874,8 +882,17 @@ impl App {
         }
     }
 
-    /// Show the page before or after the shown one in page order (PgUp, PgDn).
+    /// Show the sheet or page before or after the shown one (PgUp, PgDn): a report's sheets in turn, then the
+    /// page before or after it in page order; going back into a report shows its last sheet.
     pub fn step_page(&mut self, next: bool) {
+        let s = self.panel.sheets().clone();
+        if let Some(pg) = s.page.filter(|p| self.panel.active == Some(*p)) {
+            let to = if next { s.shown.checked_add(1) } else { s.shown.checked_sub(1) };
+            if let Some(k) = to.filter(|k| *k < s.numbers.len()) {
+                self.show_sheet(pg, k);
+                return;
+            }
+        }
         let rows = self.panel.rows();
         let at = self.panel.active.and_then(|a| rows.iter().position(|r| r.id == a));
         let to = match at {
@@ -886,6 +903,14 @@ impl App {
         if let Some(pg) = to.map(|r| r.id) {
             self.shell.restore_view = true;
             let _ = self.show_page(pg);
+            if !next {
+                let last = self.project.clone().and_then(|p| {
+                    p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.kept_reports())).ok()
+                });
+                if let Some(n) = last.filter(|n| *n > 1) {
+                    self.show_sheet(pg, n - 1);
+                }
+            }
         }
     }
 

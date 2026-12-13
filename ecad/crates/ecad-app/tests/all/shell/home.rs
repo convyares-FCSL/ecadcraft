@@ -1,6 +1,7 @@
 //! Home: a greyed row says why when hovered, and the Recent row of the open project counts its pages as
 //! they are now, not as they were when it was last saved.
 
+use crate::common::ById;
 use crate::pages::project_panel::new_app;
 use ecad_app::shell::app::App;
 use eframe::egui::vec2;
@@ -102,18 +103,18 @@ fn a_help_search_does_not_filter_the_projects() {
     let mut h = home();
     h.state_mut().shell.home.view = View::Learn;
     h.run_steps(3);
-    h.get_by_label(SEARCH).focus();
+    h.get_by_id(SEARCH).focus();
     h.run_steps(1);
-    h.get_by_label(SEARCH).type_text("wire");
+    h.get_by_id(SEARCH).type_text("wire");
     h.run_steps(2);
     assert_eq!(h.state().shell.home.guides, "wire", "typed in Help: the guide search");
     h.state_mut().shell.home.view = View::Recent;
     h.run_steps(3);
     assert_eq!(h.state().shell.home.search, "", "the projects' search is untouched");
-    assert_eq!(h.get_by_label(SEARCH).accesskit_node().value().unwrap_or_default(), "", "the box shows the projects' own search");
+    assert_eq!(h.get_by_id(SEARCH).accesskit_node().value().unwrap_or_default(), "", "the box shows the projects' own search");
     h.state_mut().shell.home.view = View::Learn;
     h.run_steps(3);
-    assert_eq!(h.get_by_label(SEARCH).accesskit_node().value().unwrap_or_default(), "wire");
+    assert_eq!(h.get_by_id(SEARCH).accesskit_node().value().unwrap_or_default(), "wire");
 }
 
 /// Help's search finds a word in a guide's text, not only in its title.
@@ -123,6 +124,52 @@ fn help_search_finds_a_word_in_the_guide_text() {
     h.state_mut().shell.home.view = ecad_app::shell::home::View::Learn;
     h.state_mut().shell.home.guides = "enclosure".into();
     h.run_steps(4);
-    assert!(h.query_by_label("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
-    assert!(h.query_by_label("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
+    assert!(h.query_by_id("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
+    assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
+}
+
+/// What's new reads areas and their changes from the release's files, as plain sentences; every build has at least
+/// one change listed while a release is being built.
+#[test]
+fn whats_new_reads_areas_and_changes() {
+    use ecad_app::shell::whats_new::{Area, parse};
+    let rows: &[(&str, &[(&str, &[&str])])] = &[
+        ("## Files\n\n- **Open** uses the `system` dialog.\n- Save says so.\n", &[("Files", &["Open uses the system dialog.", "Save says so."])]),
+        ("- Before any area.\n## A\n- one\n## Empty\nprose\n", &[("", &["Before any area."]), ("A", &["one"])]),
+        ("", &[]),
+    ];
+    for (text, want) in rows {
+        let want: Vec<Area> =
+            want.iter().map(|(n, c)| Area { name: (*n).to_string(), changes: c.iter().map(|s| (*s).to_string()).collect() }).collect();
+        assert_eq!(parse(text), want, "{text:?}");
+    }
+    assert!(!ecad_app::shell::whats_new::areas().is_empty(), "this build lists its changes");
+}
+
+/// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
+#[test]
+fn about_and_the_help_menu_show_the_build_commit() {
+    let line = ecad_app::shell::title_bar::build_line();
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "--short=9", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    if let Some(commit) = commit.filter(|_| std::env::var("ECAD_BUILD_COMMIT").is_err()) {
+        assert!(line.ends_with(&format!("build {commit}")), "the build line names the commit: {line}");
+    }
+    assert!(line.starts_with(&format!("v{}", env!("CARGO_PKG_VERSION"))), "{line}");
+    let mut h = home();
+    h.state_mut().shell.home.view = ecad_app::shell::home::View::About;
+    h.run_steps(3);
+    assert!(h.query_by_label(&line).is_some(), "About ECAD shows {line}");
+    // The title bar's ? (Home has a Help of its own, lower down).
+    let at = h.query_all_by_label(ecad_app::shell::title_bar::HELP).map(|n| n.rect().center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    h.event(eframe::egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(eframe::egui::Event::PointerButton { pos: at, button: eframe::egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+    }
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label(&line).count(), 2, "the ? menu shows {line} too, beside About");
 }

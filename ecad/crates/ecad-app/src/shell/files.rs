@@ -116,7 +116,7 @@ impl App {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let asked = self.files.pending_new.take();
-        let name = asked.as_ref().map(|(n, _)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
+        let name = asked.as_ref().map(|(n, ..)| n.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
         let p = Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?;
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
@@ -124,8 +124,16 @@ impl App {
         for line in INTRO {
             self.cad.session.echo(*line);
         }
+        // New project's dialog chose another project's standard: it is copied first (one transaction).
+        let (folder, from) = asked.map(|(_, f, s)| (f, s)).unwrap_or_default();
+        if let Some(from) = from {
+            let params = ecad_electrical::styles::commands::styles::StandardParams { from: Some(from), ..Default::default() };
+            if let Some(e) = self.run_typed::<ecad_electrical::styles::commands::styles::Standard>(&params) {
+                self.dialogs.notice = Some(e);
+            }
+        }
         // New project's dialog named a folder: the project is saved there at once.
-        if let Some((_, folder)) = asked.filter(|(_, f)| !f.trim().is_empty()) {
+        if let Some(folder) = Some(folder).filter(|f| !f.trim().is_empty()) {
             let file = format!("{}{}{}.ecad", folder.trim().trim_end_matches(['/', '\\']), std::path::MAIN_SEPARATOR, name);
             if let Err(e) = self.save_as_checked(&file, false) {
                 self.dialogs.notice = Some(e.to_string());
@@ -145,7 +153,63 @@ impl App {
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
         let settings = crate::shell::host::host().settings.clone();
-        let (p, summary) = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        Ok(self.opened(opened))
+    }
+
+    /// Open the project file at `path` on the background pool: the file is read and checked there while the window
+    /// says "Opening…" ([`crate::shell::app::Files::opening`]), and the project is shown on a later frame
+    /// ([`App::take_opened`]). A failure is shown in a dialog. Open, Home's recent list and its sample open this way.
+    pub fn open_project_in_background(&mut self, path: &str) {
+        if self.project_open() || self.files.opening.is_some() {
+            self.dialogs.notice = Some(OpenProjectError::AlreadyOpen.to_string());
+            return;
+        }
+        let path = match self.resolve_ecad(path) {
+            Ok(p) => p,
+            Err(e) => {
+                self.dialogs.notice = Some(OpenProjectError::from(ProjectFileError::from(e)).to_string());
+                return;
+            }
+        };
+        let settings = crate::shell::host::host().settings.clone();
+        let seed = session_seed();
+        self.files.open_serial += 1;
+        self.files.opening = Some(path.clone());
+        let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
+        self.files.open_job.spawn(at, move || ProjectHandle::read_file(&path, seed, settings));
+    }
+
+    /// Show the project read on the background pool once it is ready. Called every frame.
+    pub fn take_opened(&mut self) {
+        if self.files.opening.is_none() {
+            return;
+        }
+        let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
+        let Some(done) = self.files.open_job.take(at).pop() else { return };
+        self.files.opening = None;
+        let opened = match done {
+            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).map_err(OpenProjectError::from),
+            Err(e) => Err(OpenProjectError::from(ProjectFileError::Other(e.to_string()))),
+        };
+        match opened {
+            Ok(o) => {
+                self.opened(o);
+            }
+            Err(e) => self.dialogs.notice = Some(e.to_string()),
+        }
+    }
+
+    /// Wait for a project being read on the background pool, at most `timeout`, and show it (tests and headless
+    /// runs; the window never waits). Whether it is open now.
+    pub fn wait_opened(&mut self, timeout: std::time::Duration) -> bool {
+        self.files.open_job.wait(timeout);
+        self.take_opened();
+        self.project_open()
+    }
+
+    /// Attach a project just opened: echo what opening found and offer its unsaved work. Returns the summary.
+    fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
         self.attach(p);
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
@@ -163,7 +227,7 @@ impl App {
         } else if summary.lines().count() > 1 {
             self.dialogs.notice = Some(summary.clone());
         }
-        Ok(summary)
+        summary
     }
 
     fn attach(&mut self, p: ProjectHandle) {
@@ -173,6 +237,10 @@ impl App {
         self.files.keep_open = None;
         self.panel.clear();
         self.dialogs.preview = None;
+        // Output files and folders belong to the project: Publish starts again from its defaults.
+        self.dialogs.print_book = None;
+        self.publish.dxf_folder.clear();
+        self.publish.note = None;
         self.sync_keep_open();
         self.debugger.reset();
         self.seen.events = self.event_count();
@@ -275,9 +343,31 @@ impl App {
         self.files.dialog.as_ref().map(|d| (d.kind, d.path.as_str(), d.error.as_deref()))
     }
 
-    /// Open the Save As dialog, suggesting a name in the default folder (or the current file).
+    /// Save As: the system's Save dialog where there is one ([`crate::shell::pick`]), else the app's path dialog,
+    /// suggesting the current file or a name in the default folder.
     pub fn request_save_as(&mut self) {
-        self.open_dialog(DialogKind::SaveAs, None);
+        self.save_as_with(None);
+    }
+
+    /// Save As, with the close that waits for it (if any).
+    pub(crate) fn save_as_with(&mut self, closing: Option<Closing>) {
+        if self.can_pick() {
+            self.files.pick_close = closing;
+            self.choose_file(crate::shell::pick::PickFor::SaveAs);
+        } else {
+            self.show_path_dialog(DialogKind::SaveAs, closing);
+        }
+    }
+
+    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's).
+    pub(crate) fn save_as_for_close(&self) -> bool {
+        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) || self.files.pick_close.is_some()
+    }
+
+    /// Open from the menus and Home: the system's Open dialog first, and the current project closes only once a
+    /// file is chosen; without one, the current project closes and the app's path dialog asks.
+    pub fn open_project_dialog(&mut self) {
+        self.choose_file(crate::shell::pick::PickFor::OpenProject);
     }
 
     /// New or Open from the menus: an open project is closed first, as **Close** does (unsaved
@@ -303,10 +393,7 @@ impl App {
             self.after_close(then);
             return;
         }
-        let asking = self.files.held.is_some()
-            || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some())
-            || self.files.confirming_close
-            || self.cad.closing.is_some();
+        let asking = self.files.held.is_some() || self.save_as_for_close() || self.files.confirming_close || self.cad.closing.is_some();
         if !asking {
             self.files.after_close = None;
             self.files.pending_new = None;
@@ -322,12 +409,9 @@ impl App {
                 }
             }
             AfterClose::Open => match self.files.pending_open.take() {
-                // Home's recent list or sample: the file is known, nothing is asked.
-                Some(path) => {
-                    if let Err(e) = self.open_project(&path) {
-                        self.dialogs.notice = Some(e.to_string());
-                    }
-                }
+                // The file is known (the system's Open dialog, Home's recent list or sample): it is read on the
+                // background pool.
+                Some(path) => self.open_project_in_background(&path),
                 None => self.request_open(),
             },
         }
@@ -335,10 +419,11 @@ impl App {
 
     /// Open the Open dialog.
     pub fn request_open(&mut self) {
-        self.open_dialog(DialogKind::Open, None);
+        self.show_path_dialog(DialogKind::Open, None);
     }
 
-    fn open_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
+    /// The app's own path dialog, for Open or Save As where the system's pickers are not available.
+    pub(crate) fn show_path_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
         let suggested = match (kind, self.status()) {
             (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.ecad", s.name.to_lowercase()))),
             _ => self.in_default_folder(""),
@@ -428,7 +513,7 @@ impl App {
     }
 
     pub(crate) fn hold_close(&mut self) {
-        if self.files.held.is_some() || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) {
+        if self.files.held.is_some() || self.save_as_for_close() {
             // One question at a time: a further close request waits until this one is answered.
             self.cad.closing = None;
             return;
@@ -444,19 +529,27 @@ impl App {
         self.files.held = Some(Held { closing, title, changes });
     }
 
-    /// Show a failed save in a dialog and a successful one at the command line.
+    /// Show a failed save in a dialog and a successful one at the command line ("Saved to <file>"), and in the
+    /// status bar as saved now.
     pub(crate) fn report_saves(&mut self) {
         let Some(p) = self.project.as_ref() else { return };
         let seen = self.seen.events;
-        let Ok(new) = p.read(&mut self.cad.session, |p, _| {
-            p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.message.clone())).collect::<Vec<_>>()
+        let Ok((new, path)) = p.read(&mut self.cad.session, |p, _| {
+            (
+                p.events.events().filter(|e| e.n >= seen).map(|e| (e.n, e.kind, e.message.clone())).collect::<Vec<_>>(),
+                p.path.clone().unwrap_or_default(),
+            )
         }) else {
             return;
         };
         for (n, kind, message) in new {
             self.seen.events = n + 1;
             match kind {
-                EventKind::Saved => self.cad.session.echo(tr!("shell.files.saved_message", message = message.to_string())),
+                EventKind::Saved => {
+                    self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                    let h = crate::shell::host::host();
+                    self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));
+                }
                 EventKind::JournalFailed => self.cad.session.echo(tr!("shell.files.unsaved_work_is_not_being_kept", message = message.to_string())),
                 EventKind::SaveFailed => {
                     self.cad.session.echo(tr!("shell.files.not_saved_message", message = message.to_string()));
@@ -488,7 +581,7 @@ impl App {
                     self.cad.answer_close(Choice::Save);
                     self.after_logic();
                 } else {
-                    self.open_dialog(DialogKind::SaveAs, Some(held.closing));
+                    self.save_as_with(Some(held.closing));
                 }
             }
             Answer::Discard => {
@@ -578,10 +671,7 @@ impl App {
 
     /// `keep_open` is on except while a close of the project or a quit is being asked about.
     pub(crate) fn sync_keep_open(&mut self) {
-        let closing = self.files.confirming_close
-            || self.cad.closing.is_some()
-            || self.files.held.is_some()
-            || self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some());
+        let closing = self.files.confirming_close || self.cad.closing.is_some() || self.files.held.is_some() || self.save_as_for_close();
         if !closing {
             self.set_keep_open(true);
         }

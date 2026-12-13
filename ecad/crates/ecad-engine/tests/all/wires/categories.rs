@@ -23,11 +23,11 @@ use crate::styles::contracts::{
 /// The ten built-in categories: id, name, potential, colour, cross-section, line colour, line
 /// weight.
 const BUILTIN: [(&str, &str, &str, &str, &str, &str, f64); 12] = [
-    ("l", "Power L", "L", "BN", "2.5", "ink", 0.6),
-    ("l1", "Power L1", "L1", "BN", "2.5", "ink", 0.6),
-    ("l2", "Power L2", "L2", "BK", "2.5", "ink", 0.6),
-    ("l3", "Power L3", "L3", "GY", "2.5", "ink", 0.6),
-    ("n", "Neutral", "N", "BU", "2.5", "ink", 0.6),
+    ("l", "Power L", "L", "BN", "2.5", "ink", 0.35),
+    ("l1", "Power L1", "L1", "BN", "2.5", "ink", 0.35),
+    ("l2", "Power L2", "L2", "BK", "2.5", "ink", 0.35),
+    ("l3", "Power L3", "L3", "GY", "2.5", "ink", 0.35),
+    ("n", "Neutral", "N", "BU", "2.5", "ink", 0.35),
     ("pe", "Protective earth", "PE", "GN/YE", "2.5", "wire", 0.25),
     ("ac230_l", "230 V AC L", "", "BN", "1.5", "wire", 0.25),
     ("ac230_n", "230 V AC N", "", "BU", "1.5", "wire", 0.25),
@@ -142,15 +142,15 @@ fn thin(w: Lineweight) -> bool {
     matches!(w, Lineweight::ByLayer | Lineweight::Mm100(25))
 }
 
-/// Power categories draw in ink at 0.6 mm; PE keeps its GNYE look.
+/// Power categories draw in ink at 0.35 mm; PE keeps its GNYE look.
 #[test]
-fn power_is_ink_at_0_6_and_pe_is_green_yellow() {
+fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
     let mut h = H::new(0x50b_1102);
     let page = h.first_page();
     let l1 = wire_at(&mut h, 20.0, Some("L1"));
     let pe = wire_at(&mut h, 40.0, Some("PE"));
     assert_eq!(route_colour(&mut h, page, l1), None, "power L1 in ink");
-    assert_eq!(route_entity(&mut h, page, l1).common.lineweight, Lineweight::Mm100(60));
+    assert_eq!(route_entity(&mut h, page, l1).common.lineweight, Lineweight::Mm100(35));
     assert_eq!(label(&mut h, page, l1).map(|t| t.ends_with("2.5 BN")), Some(true), "the label keeps the insulation colour");
     assert_eq!(route_colour(&mut h, page, pe), Some(code_colour("GNYE")));
     assert!(thin(route_entity(&mut h, page, pe).common.lineweight), "PE at 0.25");
@@ -433,7 +433,7 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
     for c in [code_colour("BU"), code_colour("RD"), code_colour("GNYE")] {
         assert!(wired.iter().all(|e| e.common.color != c), "mono: every wire in ink");
     }
-    assert!(wired.iter().any(|e| e.common.lineweight == Lineweight::Mm100(60)), "mono keeps the power weight");
+    assert!(wired.iter().any(|e| e.common.lineweight == Lineweight::Mm100(35)), "mono keeps the power weight");
     assert!(wired.iter().any(|e| e.common.linetype.eq_ignore_ascii_case("DASHED")), "mono keeps the line type");
     let (colour, _) = printbook::build_in(&d, &[page], &fan, 0.01, None, false, true).unwrap();
     let cols: Vec<Color> = lines(&colour).iter().map(|e| e.common.color).collect();

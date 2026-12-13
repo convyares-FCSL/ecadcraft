@@ -14,6 +14,7 @@
 
 pub(crate) mod oops;
 use crate::ProjectError;
+use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -49,6 +50,9 @@ pub(crate) struct Ctx<'a> {
     pub tags: &'a mut ecad_electrical::devices::tags::TagHigh,
 }
 
+/// The History label of a symbol's tag or label moved on its own.
+pub(crate) const MOVE_TEXT: &str = "Move text";
+
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
 pub(crate) struct Translation {
@@ -58,6 +62,8 @@ pub(crate) struct Translation {
     /// Handles whose geometry the owner changed beyond what the engine committed (M2, M3).
     pub amended: BTreeSet<Handle>,
     pub summary: String,
+    /// The step's History label when the edit has one of its own (a text moved on its own); else the command's.
+    pub label: Option<&'static str>,
     /// Lines to echo after the commit (for example why a wire end was not connected).
     pub notes: Vec<String>,
 }
@@ -228,57 +234,30 @@ pub(crate) fn drawn_as(p: &Primitive, points: &[Pt]) -> Primitive {
     }
 }
 
-/// Route `r` becomes `after` in `ops`: folded into the op that already adds or changes it, else a
-/// new `ModifyRoute` from `before` (the route as the ops found it).
-pub(crate) fn set_route(ops: &mut Vec<Op>, r: RouteId, before: Route, after: Route) {
-    for op in ops.iter_mut() {
-        match op {
-            Op::AddRoute { id, route } if *id == r => {
-                *route = after;
-                return;
-            }
-            Op::ModifyRoute { id, after: a, .. } if *id == r => {
-                *a = after;
-                return;
-            }
-            _ => {}
+/// The text a move of `changed` dragged, and by how much: every changed handle is a text of one symbol (its tag
+/// block's lines, or one of its labels) moved by the same step; `None` for anything else.
+fn dragged_text(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, ecad_electrical::devices::texts::TextOf, Pt)> {
+    use ecad_electrical::devices::texts::TextOf;
+    let insert = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        cadcraft_engine::doc::EntityKind::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        _ => None,
+    };
+    let mut found: Option<(RepresentationId, TextOf, Pt)> = None;
+    for h in changed {
+        let (rid, of) = cx.map.tag_text_of(*h)?;
+        let (a, b) = (insert(before, h)?, insert(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        // A tag block's lines move as the tag.
+        let of = if matches!(of, TextOf::ConnectionPoint(_)) { of } else { TextOf::Tag };
+        match found {
+            None => found = Some((rid, of, by)),
+            Some((r0, o0, b0)) if r0 == rid && o0 == of && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
         }
     }
-    if before != after {
-        ops.push(Op::ModifyRoute { id: r, before, after });
-    }
-}
-
-/// Several `ModifyRoute`s of one route, each worked out on the document before the ops (erase
-/// follow-ups beside this translation's own), become one: the later ones' changes (points, each
-/// end) are laid onto the first. A later one that follows on from the first replaces its result.
-pub(crate) fn merge_route_edits(ops: &mut Vec<Op>) {
-    let mut first: BTreeMap<RouteId, usize> = BTreeMap::new();
-    let mut out: Vec<Op> = Vec::with_capacity(ops.len());
-    for op in std::mem::take(ops) {
-        if let Op::ModifyRoute { id, before, after } = &op
-            && let Some(Op::ModifyRoute { after: a0, .. }) = first.get(id).and_then(|i| out.get_mut(*i))
-        {
-            if before == a0 {
-                *a0 = after.clone();
-            } else {
-                if after.points != before.points {
-                    a0.points = after.points.clone();
-                }
-                for (slot, (was, now)) in a0.ends.iter_mut().zip(before.ends.iter().zip(after.ends)) {
-                    if *was != now {
-                        *slot = now;
-                    }
-                }
-            }
-            continue;
-        }
-        if let Op::ModifyRoute { id, .. } = &op {
-            first.insert(*id, out.len());
-        }
-        out.push(op);
-    }
-    *ops = out;
+    found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
@@ -341,6 +320,24 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::JumperBar(..))))))
         .chain(added_handles.iter().copied().filter(|h| copied_drawn(h)))
         .collect();
+    // One symbol's tag or label moved on its own (dragged, or MOVE on the selected text): it snaps to the nearest
+    // anchor of its symbol when dropped near one, else stays where it was dropped (`textplace`).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some(d) = dragged_text(cx, &changed_handles, &before, &after)
+    {
+        let (rid, of, by) = d;
+        let doc = cx.ledger.document();
+        let found = ecad_electrical::styles::commands::text_places::dragged(doc, rid, of, by, &crate::styles::draw::LOOK)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        if let Some((op, label)) = found {
+            t.ops.push(op);
+            t.summary = label;
+            t.label = Some(MOVE_TEXT);
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
     // The sheet frame is left out of an edit of other objects too, and drawn again;
     // its copies are dropped. An edit of nothing but the frame is refused.
     let frame = |m: &HandleMap, h: Handle| matches!(m.get(h), Some(Mapped::Frame(_)));
@@ -631,37 +628,6 @@ pub(crate) fn reference_points_follow(
     Some((rid, rep.connection_points.iter().map(|(t, p)| (*t, Pt::new(p.x + dx, p.y + dy))).collect()))
 }
 
-/// The routes whose drawing `unlinked` removed go too (`RemoveRoute`), after the routes landing
-/// on them end free where they are; a change planned for a removed route is dropped.
-pub(crate) fn erase_routes(doc: &Document, unlinked: &[(RepresentationId, Representation)], ops: &mut Vec<Op>) {
-    let gone: BTreeSet<RouteId> = unlinked.iter().filter_map(|(_, r)| if let Subject::Route(x) = r.subject { Some(x) } else { None }).collect();
-    if gone.is_empty() {
-        return;
-    }
-    ops.retain(|op| !matches!(op, Op::ModifyRoute { id, .. } if gone.contains(id)));
-    for r in &gone {
-        for tee in doc.tees_of(*r).filter(|x| !gone.contains(x)).collect::<Vec<_>>() {
-            let Some(before) = doc.routes().get(&tee) else { continue };
-            let mut after = ops
-                .iter()
-                .find_map(|op| match op {
-                    Op::ModifyRoute { id, after, .. } if *id == tee => Some(after.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| before.clone());
-            for e in after.ends.iter_mut().filter(|e| e.route() == Some(*r)) {
-                *e = RouteEnd::Free;
-            }
-            set_route(ops, tee, before.clone(), after);
-        }
-    }
-    for r in gone {
-        if let Some(route) = doc.routes().get(&r) {
-            ops.push(Op::RemoveRoute { id: r, route: route.clone() });
-        }
-    }
-}
-
 /// What a paste reads of the page objects were copied from, as it was when they were put on the clipboard: the
 /// page's representations, the devices they show with their connection points and definitions, and the routes
 /// they draw. A paste reads nothing else, so the rest of the document is not kept.
@@ -861,7 +827,15 @@ fn copy_batch(
         }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
-            rep: Representation { subject: Subject::Device(new_comp), page: cx.page, form: r.form, role: r.role, items, connection_points: cps },
+            rep: Representation {
+                texts: r.texts.clone(),
+                subject: Subject::Device(new_comp),
+                page: cx.page,
+                form: r.form,
+                role: r.role,
+                items,
+                connection_points: cps,
+            },
         });
         counts[3] += 1;
     }
@@ -908,6 +882,7 @@ fn copy_batch(
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,
@@ -1012,7 +987,7 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
         candidates.extend(proposed.tees_of(*r));
     }
     let mut shown = ShownOnce::new(proposed, page);
-    let mut found = |at: Pt| shown.connection_point_at(at, tol);
+    let mut found = |at: Pt, toward: Pt| shown.landing(at, toward, tol);
     let mut out: Moves = Default::default();
     for r in &candidates {
         let Some(route) = proposed.routes().get(r).filter(|x| x.page == page) else { continue };
@@ -1038,12 +1013,14 @@ fn moved(proposed: &Document, page: PageId, tol: f64, scope: &Scope, earlier: &E
 ///
 /// - M2: an end on a connection point that moved follows it.
 /// - M3: an end that moved (or is fresh) lands on what is there now ([`landing`]): a connection
-///   point, another route's interior, or nothing.
+///   point, another route's interior, or nothing. `found` gives the connection point an end at a place lands on, from
+///   the direction of its line's next point, and where that point is: the end is moved onto it (a terminal's
+///   point on the side its wire comes from, so the wire stops at the circle).
 /// - An end on another route that no longer passes there lands on what is there now the same way.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_moved(
     proposed: &Document, page: PageId, r: RouteId, route: &Route, old_ends: Option<[Pt; 2]>, fresh_ends: &[(RouteId, End)],
-    position: impl Fn(ConnectionPointId) -> (Option<Pt>, Option<Pt>), found: &mut dyn FnMut(Pt) -> Option<ConnectionPointId>,
+    position: impl Fn(ConnectionPointId) -> (Option<Pt>, Option<Pt>), found: &mut dyn FnMut(Pt, Pt) -> Option<(ConnectionPointId, Pt)>,
 ) -> Route {
     let eps = 1e-9;
     let mut after = route.clone();
@@ -1051,6 +1028,21 @@ pub(crate) fn route_moved(
     for (i, end) in End::BOTH.into_iter().enumerate() {
         let (Some(new_end), Some(landed)) = (new_ends.get(i).copied(), route.ends.get(i).copied()) else { continue };
         let fresh = fresh_ends.contains(&(r, end));
+        // The line's next point from this end: what the end faces.
+        let n = route.points.len();
+        let toward = if end == End::A { route.points.get(1) } else { n.checked_sub(2).and_then(|k| route.points.get(k)) }.copied().unwrap_or(new_end);
+        let mut land = |at: Pt, after: &mut Route| {
+            let hit = found(at, toward);
+            if let Some((_, p)) = hit
+                && !p.near(at, eps)
+            {
+                let slot = if end == End::A { after.points.first_mut() } else { after.points.last_mut() };
+                if let Some(q) = slot {
+                    *q = p;
+                }
+            }
+            landing(proposed, page, r, hit.map_or(at, |(_, p)| p), hit.map(|(t, _)| t))
+        };
         let end_moved = fresh || old_ends.and_then(|o| o.get(i).copied()).is_some_and(|o| !o.near(new_end, eps));
         let snapped = match landed {
             RouteEnd::Point(term) => match position(term) {
@@ -1065,13 +1057,11 @@ pub(crate) fn route_moved(
                     None
                 }
                 // M3: a deliberate reconnection, resolved once.
-                _ if end_moved => Some(landing(proposed, page, r, new_end, found(new_end))),
+                _ if end_moved => Some(land(new_end, &mut after)),
                 _ => None,
             },
-            RouteEnd::On { route: x, .. } => {
-                (end_moved || on_route_of(proposed, x, new_end).is_none()).then(|| landing(proposed, page, r, new_end, found(new_end)))
-            }
-            RouteEnd::Free => end_moved.then(|| landing(proposed, page, r, new_end, found(new_end))),
+            RouteEnd::On { route: x, .. } => (end_moved || on_route_of(proposed, x, new_end).is_none()).then(|| land(new_end, &mut after)),
+            RouteEnd::Free => end_moved.then(|| land(new_end, &mut after)),
         };
         if let (Some(e), Some(slot)) = (snapped, after.ends.get_mut(i)) {
             *slot = e;

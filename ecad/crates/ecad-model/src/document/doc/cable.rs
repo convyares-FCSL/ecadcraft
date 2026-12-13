@@ -1,5 +1,6 @@
 //! Cables and their cores.
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::naming::id::{CableId, ConnectionPointId, RouteId, WireId};
@@ -107,6 +108,8 @@ pub type CoreLabel = crate::naming::text::Text<MAX_CORE_LABEL>;
 ///
 /// # Semantics
 /// `colours`, when set, are the core's own; `None` takes them from the cable type by core order.
+/// `size`, when set, is the core's own cross-section, over the cable's offer and its cable type.
+/// `group` is the pair or triple the core belongs to in a grouped offer.
 /// `purpose` and `position` are independent: a spare core may sit on a line, an in-use core may be
 /// unplaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -122,17 +125,23 @@ pub struct Core {
     /// They are aids: never a wire's end.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<ConnectionPointId>,
+    /// The core's own cross-section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<crate::objects::wire::WireSize>,
+    /// Its group (pair or triple) in a grouped offer, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u16>,
 }
 
 impl Core {
     /// An in-use core on wire `w`.
     pub fn on_wire(w: WireId, label: Option<CoreLabel>) -> Self {
-        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Wire(w), through: Vec::new() }
+        Core { position: CorePosition::Wire(w), ..Core::unplaced(label) }
     }
 
     /// An in-use core on no line yet.
     pub fn unplaced(label: Option<CoreLabel>) -> Self {
-        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Unplaced, through: Vec::new() }
+        Core { label, colours: None, purpose: Purpose::InUse, position: CorePosition::Unplaced, through: Vec::new(), size: None, group: None }
     }
 
     /// The label's text, when it has one.
@@ -172,15 +181,21 @@ impl Core {
 pub const CABLE_TYPE_KEY: &str = "cable_type";
 
 /// A cable groups existing conductors.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 pub struct Cable {
     /// Its tag (`-W01`) and what it is (the identity of the cable), as [`Device::tag`](super::device::Device::tag).
     pub tag: crate::naming::tag::TagSlot,
     /// What it is for, in words (`setprop` key `description`).
     pub description: Option<crate::objects::devices::Description>,
+    #[merge(with = crate::merge::fields::props)]
     pub properties: Properties,
     /// The whole core set, in core order.
+    #[merge(with = crate::merge::fields::cores)]
     pub cores: Vec<Core>,
+    /// The cores it offers (`7G1.5`); `None` takes its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "cores")]
+    pub offer: Option<crate::objects::styles::cable::CoreOffer>,
     /// Its cable type (a style of catalogue `cable`): what its size, colours and
     /// shield come from when it has none of its own. A reference to no type is kept (a check row).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -190,6 +205,7 @@ pub struct Cable {
     pub shield: Option<crate::objects::styles::cable::Shield>,
     /// The cable's own rating inputs; each overrides the project's.
     #[serde(default, skip_serializing_if = "crate::objects::wire::CircuitInputs::is_empty")]
+    #[merge(label = "rating inputs")]
     pub rating: crate::objects::wire::CircuitInputs,
     /// The design current typed for the cable (`load`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

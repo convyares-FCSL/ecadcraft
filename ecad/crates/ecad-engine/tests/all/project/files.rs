@@ -196,7 +196,7 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         (B::Disk(D::Replaced("p.ecad".into())), |e| matches!(e, ProjectFileError::Replaced(_))),
         (B::Disk(D::Save(SaveError::ExternalChange("p.ecad".into()))), |e| matches!(e, ProjectFileError::Replaced(_))),
         (B::Disk(D::Unconfirmed("no flush".into())), |e| matches!(e, ProjectFileError::Unconfirmed(_))),
-        (B::Disk(D::BeforeReplacement { step: "rename", error: "busy".into() }), |e| matches!(e, ProjectFileError::Io(_))),
+        (B::Disk(D::BeforeReplacement { error: "busy".into() }), |e| matches!(e, ProjectFileError::Io(_))),
     ];
     for (b, is) in rows {
         let words = b.to_string();
@@ -215,7 +215,7 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         assert_eq!(e.to_string(), words);
     }
     let e = ProjectFileError::from(B::Disk(D::Replaced("p.ecad".into()))).not_saved("demo");
-    assert!(matches!(&e, ProjectFileError::Replaced(m) if m.starts_with("demo was not saved: not saved: the file at p.ecad")), "{e:?}");
+    assert!(matches!(&e, ProjectFileError::Replaced(m) if m.starts_with("demo was not saved: the file at p.ecad")), "{e:?}");
 }
 
 /// The read-only open (an agent with writes off) refuses a file that is not a project in the

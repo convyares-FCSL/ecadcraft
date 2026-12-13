@@ -1,7 +1,7 @@
 //! Devices as a column set: tag and description set here (inline edits run
 //! `setprop`, the same command, transaction and refusal as on the page); function, location
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
-//! chips: Provisional, Not on a page yet.
+//! chips: Provisional, Not on a page yet. The search also finds a whole location or function code (`+CP1`).
 //!
 //! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
 //! each device's resolved location. On each sync the project's device feed
@@ -11,7 +11,7 @@
 //! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
-use ecad_text_macros::tr;
+use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::devices::device_list::DeviceEntry;
@@ -78,19 +78,19 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// the chips still filter by both.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, tr!("cables.editor.description"), Width::Initial(210.0)),
-        Column::read(FUNCTION.0, tr!("cables.editor.function"), Width::Initial(90.0)).groupable(),
-        Column::read(LOCATION.0, tr!("cables.editor.location"), Width::Initial(130.0)).groupable(),
-        Column::read(MAKER.0, tr!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
-        Column::read(PART.0, tr!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
-        Column::read(PARTS.0, tr!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(EXCLUDE.0, tr!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
-        Column::read(CURRENT.0, tr!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(LOSS.0, tr!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(PANEL.0, tr!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
-        Column::read(SYMBOL.0, tr!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
-        Column::read(PAGES.0, tr!("devices.list.on_page"), Width::Remainder),
+        Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(210.0)),
+        Column::read(FUNCTION.0, en!("cables.editor.function"), Width::Initial(90.0)).groupable(),
+        Column::read(LOCATION.0, en!("cables.editor.location"), Width::Initial(130.0)).groupable(),
+        Column::read(MAKER.0, en!("workspace.detail.manufacturer"), Width::Initial(110.0)).groupable(),
+        Column::read(PART.0, en!("cables.editor.part_number"), Width::Initial(150.0)).groupable(),
+        Column::read(PARTS.0, en!("devices.detail.parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(EXCLUDE.0, en!("workspace.detail.exclude_from_bom"), Width::Initial(120.0)),
+        Column::read(CURRENT.0, en!("electrical.current"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
+        Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
+        Column::read(PAGES.0, en!("devices.list.on_page"), Width::Remainder),
     ]
 }
 
@@ -105,6 +105,9 @@ pub struct DeviceRow {
     pub entry: DeviceEntry,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
+    /// Its location and function as (entry key, code); `None` when unset or the key has no entry.
+    pub location_entry: Option<(String, String)>,
+    pub function_entry: Option<(String, String)>,
     /// Its part set's lines (`ecad_electrical::reports::bom::part_set`).
     pub parts: usize,
     /// Its datasheet's dissipation, watts, and the current it draws, amperes.
@@ -133,6 +136,11 @@ fn location(doc: &ecad_model::Document, c: DeviceId, cache: &mut ecad_electrical
     ecad_electrical::locations::resolve_with(doc, c, cache).shown(doc)
 }
 
+/// The entry a resolved location or function names: its key and code.
+fn entry_of(l: ecad_electrical::locations::Located) -> Option<(String, String)> {
+    l.key.zip(l.value)
+}
+
 fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical::locations::BoxCache) -> DeviceRow {
     // A part set lists the main part first; a device with only a main part has that one line.
     let set = ecad_electrical::reports::bom::part_set(doc, e.id).len();
@@ -149,6 +157,8 @@ fn row(doc: &ecad_model::Document, e: &DeviceEntry, cache: &mut ecad_electrical:
     DeviceRow {
         entry: e.clone(),
         location: location(doc, e.id, cache),
+        location_entry: entry_of(ecad_electrical::locations::resolve(doc, e.id)),
+        function_entry: entry_of(ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
         loss: power.dissipation.map(|w| w.0),
         current: power.supply_current.map(|a| a.0),
@@ -291,7 +301,14 @@ impl TableSource for DevicesSource {
         if !self.search {
             return None;
         }
-        Some(self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query)))
+        // A whole location or function code (`+CP1`, `=PUMP`) finds the devices that have it.
+        let q = query.trim();
+        let code = |e: &Option<(String, String)>| e.as_ref().is_some_and(|(_, c)| c.eq_ignore_ascii_case(q));
+        Some(
+            self.rows.get(&key).is_some_and(|r| {
+                ecad_electrical::devices::device_list::matches(&r.entry, query) || code(&r.location_entry) || code(&r.function_entry)
+            }),
+        )
     }
 }
 

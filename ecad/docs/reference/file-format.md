@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `6` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 5, this build 6)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 5, this build 6); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
+| Record version | `meta.schema_version` | `11` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 10, this build 11)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 10, this build 11); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
@@ -33,6 +33,12 @@ far:
 | 3 | A terminal strip level's own label is the property `block_label.<p>.<n>`. |
 | 4 | Device data: a potential's supply, a motor's rated voltage and the new rating fields. |
 | 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a connection point's label, a potential's name and a transaction's label are trimmed, non-empty and within their length (folder 100, layer and linetype 255, definition 128, connection point 64, potential 24, transaction 200 characters), with no hidden character; a potential's `prefix` and the wiring `unclassified_prefix` (24 characters) are left out when empty; `label_rule` is `net` or `each`. Project settings name a symbol by identity, never by its word or key: `tag_prefixes` is a list of `{library, definition, prefix}` rows, one per symbol (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol library), and a symbol named twice is a read error; a project's override of a symbol's description or rating is the project property `symbol.<library>/<definition>.description` (or `.rating`), each ID 32 lower-case hex digits. The terminal-block starters' words are named in full (`terminal_block2`, `terminal_block2_bridged`, `terminal_block3`, `terminal_block_lnpe`, `terminal_block_sensor`, their levels `.1`, `.2`, `.3`, and `terminal_block_disconnect`), and the fuse starters are `terminal_block_fuse` (a strip's fuse level, also its role word) and `fuse_terminal_block` (the fuse terminal device); words are names only and never stored. A terminal type is named by its starter's word in every key: `terminal_block.<word>.levels` and `.description`, a strip's `part_number.<word>`, `maker.<word>` and `article_number.<word>`, and the project's `strip_<word>_<field>`. A value that breaks the rule is a read error. Panel layout: enclosures (`CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`) and panel items (`CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem`), kept in `model:enclosure:` and `model:panel_item:` chunks; the page kind `panel_layout` with its enclosure and scale; the representation form `Footprint` (face, centre, quarter turn, rail) with the role `footprint`; a device's `datasheet` (size, mounting, cut-out, pitch, and `power`: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, diversity group), left out while empty. Power: an enclosure's `heat` (installation, ambient, inside limit, heat transfer as a `heattransfer` style or typed W/K, heater minimums), left out until typed; the project settings' `power.groups` (each a name and `on`: a `count` or a `factor` in percent), left out while empty; a potential's `kind` (`line`, `return`, `earth`) and `fed_by` (a device ID), each left out when not typed. A PLC module has no `power_loss`: its loss is its datasheet's dissipation. A page type's `scale` (`1:4`), the scale its new panel layout pages take. A connection point's `role` (`supply`, `output`), left out when not known; the op `ModifyConnectionPoint` (`id`, `before`, `after`: only the role differs). Underlays (`CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay`), kept in `model:underlay:` chunks: a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm, left out when the map gives none), its DXF kept in `assets`. |
+| 6 | A cable's `cabinet_end` (`a` or `b`, left out when `a`): which end of its core wires is its cabinet end. |
+| 7 | A route's `potential` (24 characters, left out when none): the potential chosen for a line with a free end, kept until the wire it becomes takes it. A wire number's `kind` replaces its `fixed` flag: `fixed` (typed by a person), `{"auto_from": "24V"}` (written from that potential's sequence), or left out (written from the plain sequence). |
+| 8 | Two protection kinds: `motor_breaker` (a current setting range `{low, high}` in amperes, a breaking capacity, auxiliary contacts) and `overload` (a current setting range, a trip class `class10`, `class20` or `class30`, auxiliary contacts). A terminal's connection point on one side of its circle: the point key `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. |
+| 9 | A cable's core offer is typed: the cable's `offer` and a cable type's `cores` are `{"counted": {n, earth, size}}` (`earth` is `with`, `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or `{"listed": [labels]}`; a cable has no `cores` property. A core has its own `size` and its `group` (from 1), each left out when none. A terminal strip's `numbering` (`pass_through`, left out, or `new_number`), `numbering_at` (a position's own, by label, left out when empty). A new-number block gives the new number to the wires on its second clamp. |
+| 10 | A device's datasheet `size` has `depth` only when it is known (`{"width", "height"}` from a front view, or with `"depth"`). The project's `rev_scheme` is `{"stages": [..]}` (one to four stages) and a rev is `{"stage", "n"}`; a revision point's key is `stage:n`. |
+| 11 | A symbol representation's `texts`: where its tag and its connection point labels go and which are hidden, `{"tag": {"place": …, "shown": false}, "labels": {"<point key>": {…}}}`. A `place` is `{"anchor": "n"}` (one of `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`: a side of the symbol, or of the point for a label, before the symbol is turned) or `{"at": {"x": …, "y": …}, "justify": "lt"}` (a point in the symbol's own frame; `lt`, `ct`, `rt`, `lm`, `cm`, `rm`, `lb`, `cb`, `rb`). A label is keyed by its point's key in the symbol definition (`A1`, `.edge.n`). `place` is left out for the default place, `shown` while true, and `texts` while empty; a place on a representation that is not a symbol, or at a point that is not finite, is refused. A terminal level's connection points are its clamps: the key `.n.c` is clamp c of level n (both from 1; a built-in level has two, a disconnect or fuse level's clamp 1 and clamp 2 are not joined). The keys `.n`, `.ni` and `.no` are gone. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head
@@ -137,7 +143,7 @@ snapshot never collide.
 | Kind byte | `kind` in the row | Name (the key) | What it is |
 | --- | --- | --- | --- |
 | 1 | `{"point": "version"}` | the version's text | a version a person named |
-| 2 | `{"point": "revision"}` | `initial`, `letter:<n>` or `number:<n>` | an issued revision |
+| 2 | `{"point": "revision"}` | `<stage>:<n>` (`0:3`) | an issued revision |
 | 3 | `"auto"` | its `seq` as 20 decimal digits | an automatic snapshot: a cache, never shown as a version |
 | 4 | `"merge"` | its step's `seq` as 20 decimal digits | the merge index: one row per live merge into the branch, no chunks |
 
@@ -201,7 +207,7 @@ DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the
 with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
 loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
 opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
-them; compressing large assets (a DXF of many megabytes) is planned for 0.2.7.
+them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
 
 ### Compression
 
@@ -297,10 +303,17 @@ computed from the op alone:
 
 - A **point name** is `{"version": "<text>"}` or `{"revision": <rev>}`. A version and a revision are told apart
   by the variant, never by a spelling such as `Rev `.
-- A **rev** is a position in the project's revision scheme: `"initial"` (the first issue, `–`), `{"letter": n}`
-  (A = 1, Z = 26, AA = 27) or `{"number": n}`. The scheme says how revs are written and what comes next; a rev
-  outside the scheme, or two rows with one rev, make the project not well formed. The scheme cannot change once a
-  revision is issued.
+- The project's **revision scheme** (`rev_scheme`, left out when it is the default: one stage of numbers from 1) is
+  `{"stages": [..]}`, one to four stages in order. A stage is `{"kind": "numbers", "prefix"?, "width", "start"}`
+  (at least `width` digits, from `start`) or `{"kind": "letters", "prefix"?, "dash_first"?, "skip"}` (`A`, `B` …,
+  `–` first when `dash_first`, the capital letters in `skip` never used, written together: `"IO"`). Letters run on
+  past `Z` as `AA`, `AB` …, every letter from the stage's run. Two stages that could spell the same text make the
+  project not well formed.
+- A **rev** is `{"stage": s, "n": n}`: stage `s` of the scheme (from 0) and the place in it, the number itself or
+  the letter's place in the run (1 is the first letter, 0 the `–`). The scheme says how revs are written and what
+  comes next; a rev outside the scheme, or a row whose rev does not come after the row before (by stage, then
+  place), make the project not well formed. A revision moves to the next stage only when its issue asks for it.
+  The scheme cannot change once a revision is issued.
 - A **revision record** has `rev`, `date` (`YYYY-MM-DD`), `description`, `drawn`, `checked`, `approved`, `ecr`,
   `custom` (the project's own columns), `issued` and `released`; every field is left out while unset.
 - `NameVersion` carries the point name, `at` (the `seq` it names, below this transaction's own) and an optional

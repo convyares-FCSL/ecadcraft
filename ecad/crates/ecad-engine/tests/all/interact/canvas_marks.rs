@@ -283,16 +283,16 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     assert_eq!((v["font"].as_str(), v["height_is"].as_str()), (Some("Barlow Semi Condensed"), Some("cap height")));
     assert_eq!(v["drawn_with"], "Barlow Semi Condensed", "{v}");
     let tag = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "tag").unwrap().clone();
-    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.5), Some("bold")));
+    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.0), Some("bold")));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     assert_eq!(fonts.bold, "Barlow Semi Condensed SemiBold", "bold is the SemiBold face");
     // The plotted geometry of `K` at the tag height: its outline, baseline at y = 0.
     let face = ttf::find(&fonts.bold).expect("the SemiBold face");
-    let shaped = ttf::shape(&face, "K", 2.5, 1.0, 0.0).expect("shaped");
+    let shaped = ttf::shape(&face, "K", 2.0, 1.0, 0.0).expect("shaped");
     let ys = shaped.glyphs.iter().flatten().flatten().map(|p| p.y);
     let (lo, hi) = ys.fold((f64::MAX, f64::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
     assert!((lo - 0.0).abs() < 0.02, "baseline at 0: {lo}");
-    assert!((hi - 2.5).abs() < 0.02, "K is 2.5 mm tall: {hi}");
+    assert!((hi - 2.0).abs() < 0.02, "K is 2.0 mm tall: {hi}");
     // A project with its own font keeps it.
     h.run("textstyle", json!({"font": "NoSuchFont 040"})).unwrap();
     let own = h.run("textstyle", json!({})).unwrap();
@@ -345,7 +345,7 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
 }
 
 /// A headless print (no window: the commands installed as `ecad-mcp` does) draws its text in the
-/// sheet font.
+/// sheet font, semi-bold as on screen; a print with regular text names the font's regular face.
 #[test]
 fn a_headless_print_draws_in_the_sheet_font() {
     ecad_engine::install();
@@ -354,11 +354,19 @@ fn a_headless_print_draws_in_the_sheet_font() {
     h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
     let page = h.first_page();
     let doc = h.doc();
-    let printed = printbook::print(&doc, &[page], &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
+    let printed =
+        printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, printbook::Options::default(), None, &mut |_, _| true);
     assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF was made");
     assert!(!cadcraft_engine::fonts::ttf::embedder_faces().is_empty(), "the sheet font is registered");
-    let (scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
-    let font = |name: &str| scratch.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
-    assert_eq!(font("Standard").as_deref(), Some("Barlow Semi Condensed"));
-    assert_eq!(font("ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
+    let (mut scratch, _) = printbook::build_pending(&doc, &[page], &Default::default(), 0.01, None, false).unwrap();
+    let font =
+        |d: &cadcraft_engine::doc::Drawing, name: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.font.clone());
+    assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed SemiBold"), "sheet text is semi-bold");
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"));
+    ecad_engine::styles::draw::plain_text(&mut scratch, &doc);
+    assert_eq!(font(&scratch, "Standard").as_deref(), Some("Barlow Semi Condensed"), "regular text: the regular face");
+    assert_eq!(font(&scratch, "ECAD-BOLD").as_deref(), Some("Barlow Semi Condensed SemiBold"), "bold stays bold");
+    let regular = printbook::Options { text_weight: ecad_engine::styles::draw::TextWeight::Regular, ..printbook::Options::default() };
+    let printed = printbook::print(&doc, &[page], &Default::default(), &Default::default(), 0.01, None, regular, None, &mut |_, _| true);
+    assert!(printed.is_ok_and(|p| p.files.iter().any(|f| f.2 > 0)), "a PDF with regular text was made");
 }

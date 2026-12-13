@@ -1,6 +1,7 @@
 mod commands_contracts;
 mod connect_contracts;
 mod connect_mode_contracts;
+mod line_potential_contracts;
 mod nets_contracts;
 mod point_role_contracts;
 mod potentials_contracts;

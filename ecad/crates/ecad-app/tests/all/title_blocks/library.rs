@@ -5,6 +5,7 @@
 //! draft changed. Screenshots (the editor and a page with the house block) are written
 //! when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists (never committed).
 
+use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -54,13 +55,13 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     }
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    assert!(h.query_by_label(title_blocks::CANVAS).is_some(), "the canvas is named");
+    assert!(h.query_by_id(title_blocks::CANVAS).is_some(), "the canvas is named");
     // The built-in is listed first and read only (I).
     let first = h.state().library.tb.rows.first().map(|r| r.id.clone());
     assert_eq!(first.as_deref(), Some("sheet"));
     assert!(h.state().library.tb.draft.as_ref().is_some_and(|d| d.builtin));
-    assert!(h.query_by_label(inspector::SAVE).is_none(), "a built-in offers no Save");
-    assert!(h.query_by_label(&format!("{}.a3", inspector::DUPLICATE)).is_some(), "but Duplicate for…");
+    assert!(h.query_by_id(inspector::SAVE).is_none(), "a built-in offers no Save");
+    assert!(h.query_by_id(&format!("{}.a3", inspector::DUPLICATE)).is_some(), "but Duplicate for…");
     // Duplicate for A3: a new own frame opens.
     let n = head(&mut h);
     click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
@@ -70,7 +71,7 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     assert!(!d.builtin);
     let items = d.now.layout.items.len();
     // Discard is disabled while nothing changed; no consequence line.
-    assert!(h.query_by_label(inspector::CONSEQUENCE).is_none());
+    assert!(h.query_by_id(inspector::CONSEQUENCE).is_none());
     // Drop "Drawing number" at the next free place (double-click), on whole millimetres.
     h.state_mut().library.tb.canvas.drop_free = list::PALETTE.iter().position(|r| r.label == "Drawing number");
     h.run_steps(4);
@@ -86,7 +87,7 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     }
     // The right panel: Value, Style, Box.
     for name in [inspector::SOURCE, inspector::IFEMPTY, inspector::SIZE, inspector::ALIGN, inspector::COLOUR, inspector::BOX[0], inspector::BOX[3]] {
-        assert!(h.query_by_label(name).is_some(), "{name}");
+        assert!(h.query_by_id(name).is_some(), "{name}");
     }
     // For the board: the block's own Drawing no. field selected.
     if let Some(d) = h.state_mut().library.tb.draft.as_mut()
@@ -104,7 +105,7 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     // Nothing selected: the consequence line, then Save, one transaction.
     h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
     h.run_steps(3);
-    assert!(h.query_by_label(inspector::CONSEQUENCE).is_some(), "the consequence line before Save");
+    assert!(h.query_by_id(inspector::CONSEQUENCE).is_some(), "the consequence line before Save");
     let n = head(&mut h);
     click(&mut h, inspector::SAVE);
     h.run_steps(3);
@@ -127,7 +128,7 @@ fn a_click_with_the_logo_tool_says_to_drag_a_box() {
     h.run_steps(3);
     h.state_mut().library.tb.tool = title_blocks::Tool::Logo;
     h.run_steps(2);
-    let centre = h.get_by_label(title_blocks::CANVAS).rect().center();
+    let centre = h.get_by_id(title_blocks::CANVAS).rect().center();
     crate::common::click(&mut h, centre);
     h.run_steps(3);
     let said = h.state().library.tb.notice.clone().expect("a notice");
@@ -156,7 +157,7 @@ fn the_logo_prompt_closes_on_cancel() {
     click(&mut h, title_blocks::LOGO_CANCEL);
     h.run_steps(3);
     assert!(h.state().library.tb.dxf.is_none(), "the prompt is closed");
-    assert!(h.query_by_label(title_blocks::LOGO_CANCEL).is_none());
+    assert!(h.query_by_id(title_blocks::LOGO_CANCEL).is_none());
     assert_eq!(h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len(), items, "nothing placed");
 }
 
@@ -172,7 +173,7 @@ fn the_line_tool_takes_two_clicks() {
     h.state_mut().library.tb.tool = title_blocks::Tool::Line;
     h.run_steps(2);
     let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
-    let c = h.get_by_label(title_blocks::CANVAS).rect().center();
+    let c = h.get_by_id(title_blocks::CANVAS).rect().center();
     crate::common::click(&mut h, c);
     h.run_steps(2);
     assert!(h.state().library.tb.canvas.line_from.is_some(), "the first click starts the line");

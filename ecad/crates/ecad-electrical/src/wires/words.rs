@@ -48,6 +48,8 @@ pub fn net_points(doc: &Document, net: &ecad_model::NetData) -> Vec<String> {
         .map(|t| point_words(doc, *t))
         .collect();
     v.sort();
+    // A terminal's sides name one point once.
+    v.dedup();
     v
 }
 

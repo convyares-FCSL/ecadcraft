@@ -31,6 +31,8 @@ pub enum Target {
     /// Continuation arrows.
     Aids(Vec<ecad_model::AidId>),
     Wire(WireId),
+    /// A drawn line with a free end, which carries no wire yet.
+    Line(ecad_model::RouteId),
     Cable(CableId),
 }
 
@@ -42,6 +44,8 @@ pub enum SectionKind {
     Device,
     Continuation,
     Wire,
+    /// A drawn line with a free end.
+    Line,
     Cable,
     Reference,
     JumperBar,
@@ -58,6 +62,7 @@ impl SectionKind {
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
+            SectionKind::Line => "line",
             SectionKind::Cable => "cable",
             SectionKind::Reference => "reference",
             SectionKind::JumperBar => "jumper_bar",
@@ -132,6 +137,8 @@ pub struct Row {
     pub varies: bool,
     /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
     pub choices: Vec<String>,
+    /// Beside each choice, in its order: a function's or location's description (empty: none).
+    pub choice_notes: Vec<String>,
     /// An unset function or location's proposal from the selected
     /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
@@ -192,6 +199,7 @@ impl Row {
             inherited: false,
             varies: false,
             choices: Vec::new(),
+            choice_notes: Vec::new(),
             proposal: None,
             tag_state: None,
             kind: RowKind::Value,
@@ -234,7 +242,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        r.choices = codes(doc, key);
+        (r.choices, r.choice_notes) = codes(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -259,10 +267,10 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The codes of `key`'s aspect in the project's list, offered as completions.
-fn codes(doc: &Document, key: &str) -> Vec<String> {
+/// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
+fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
     crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| e.code).collect())
+        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
         .unwrap_or_default()
 }
 
@@ -282,7 +290,7 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        r.choices = codes(doc, key);
+        (r.choices, r.choice_notes) = codes(doc, key);
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
@@ -406,7 +414,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
     };
     let s = &d.datasheet;
-    let size = s.size.map(|z| format!("{}x{}x{}", n(z.width.0), n(z.height.0), n(z.depth.0))).unwrap_or_default();
+    let size = s.size.map(|z| z.typed()).unwrap_or_default();
     let cut = s
         .cut_out
         .map(|c| match c {
@@ -416,16 +424,17 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         .unwrap_or_default();
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
-    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D", size), mounting, Row::rw("cut_out", "Cut-out", cut)];
+    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
-        rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
+        rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
     rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
 }
 
-/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current where
-/// its group has no current of its own; Peak current on loads, motors and power supplies; Peak limit
+/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
+/// device that draws from a supply and has no current field of its own (a PLC module, a general device: a
+/// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
@@ -433,16 +442,18 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     use ecad_model::objects::power::Climate;
     let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
     let p = &d.datasheet.power;
-    let own_current = match &d.device_type {
-        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => true,
-        T::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
-        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::PlcModule(_) | T::General => false,
+    // A supply current of its own: a device that draws from a supply and has no current in its rating.
+    let supply_current = match &d.device_type {
+        T::PlcModule(_) | T::General => true,
+        T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
     let load = crate::circuits::load_tree::is_load(doc, id);
     let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
-    if !own_current {
+    if supply_current {
         rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
     }
     if draws {
@@ -510,7 +521,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Nothing is inherited.
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            r.choices = codes(doc, key);
+            (r.choices, r.choice_notes) = codes(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -546,8 +557,8 @@ pub fn device_section(
                 this.push_str(&labels.join("/"));
             }
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
-            // The symbol's type, from its definition.
-            let rep_type = crate::symbols::reps::rep_type(doc, r).word().to_string();
+            // The symbol's part in its device, from its definition, in words.
+            let rep_type = crate::symbols::reps::part_words(crate::symbols::reps::rep_type(doc, r)).to_string();
             rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);
@@ -617,7 +628,12 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
-        let mut r = Row::rw(&key, f.label, value);
+        // The label says the unit a bare number is in: "Rated current (A)".
+        let label = match f.ty.unit() {
+            "" => f.label.to_string(),
+            unit => format!("{} ({unit})", f.label),
+        };
+        let mut r = Row::rw(&key, &label, value);
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)
@@ -651,7 +667,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(v) => Row::rw(key, label, crate::locations::designations::display(doc, key, v)),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        r.choices = codes(doc, LOCATION_KEY);
+        (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };
@@ -776,7 +792,12 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
     let props = doc.devices().get(&c).map(|x| &x.properties);
     let get = |k: &str| props.and_then(|p| p.get(k)).cloned().unwrap_or_default();
     rows.push(Row::rw(terminal_strips::OFFER_KEY, "Terminals offered", get(terminal_strips::OFFER_KEY)));
-    let drawn = terminal_strips::drawn_connection_points(doc, c).len();
+    // A terminal with a point on each side of its circle counts once.
+    let mut edged: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
+    let drawn = terminal_strips::drawn_connection_points(doc, c)
+        .into_iter()
+        .filter(|(t, rid, _)| !doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some()) || edged.insert(*rid))
+        .count();
     let value = match terminal_strips::offer_of(doc, c) {
         Some(o) => {
             let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
@@ -786,6 +807,20 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
         None => format!("{drawn} drawn"),
     };
     rows.push(Row::ro("terminal_block_counts", "Terminals", value));
+    // How its blocks number the wires through them.
+    if let Some(ecad_model::DeviceType::TerminalStrip(s)) = doc.devices().get(&c).map(|x| &x.device_type) {
+        use ecad_model::naming::words::Word;
+        let choice = |key: &str, label: &str, value: &str, words: &[&str]| Row {
+            choices: words.iter().map(|w| (*w).to_string()).collect(),
+            ..Row::rw(key, label, value.to_string())
+        };
+        rows.push(choice(
+            terminal_strips::numbering::NUMBERING_KEY,
+            "Numbering",
+            s.numbering.word(),
+            <ecad_model::objects::devices::TerminalNumbering as Word>::WORDS,
+        ));
+    }
     rows.push(Row::rw(terminal_strips::PE_PART_KEY, "PE part number", get(terminal_strips::PE_PART_KEY)));
     rows.push(Row::rw(terminal_strips::PE_MAKER_KEY, "PE maker", get(terminal_strips::PE_MAKER_KEY)));
     // What is placed, and the parts (the project's value shown
@@ -858,24 +893,31 @@ fn free_rows(props: Option<&ecad_model::Properties>, skip: &[&str]) -> Vec<Row> 
     props.into_iter().flatten().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| Row::rw(k, k, v.clone())).collect()
 }
 
-/// Rows of the wire section: Wire number, Fixed, Potential,
-/// Cross-section, Colour, and the read-only Net block.
+/// Rows of the wire section: Wire number, Fixed, Potential, Cross-section, Colour, and the read-only Net block.
+/// A wire in no net shows its own values, with no Net block.
 fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     use ecad_model::connectivity::wiring;
     let conn = doc.connectivity();
-    let Some(net) = conn.net_of_conductor(w).and_then(|id| conn.net(id)) else { return (Vec::new(), Vec::new()) };
-    let pot = wiring::net_potential(doc, net);
+    let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
+    let wire = doc.wires().get(&w);
+    let (name, from_continuation, fixed) = match net {
+        Some(net) => {
+            let pot = wiring::net_potential(doc, net);
+            (pot.name, pot.from_continuation, wiring::net_fixed(net))
+        }
+        None => (wire.and_then(|x| x.potential_name().map(str::to_string)), false, wire.is_some_and(|x| x.number_fixed())),
+    };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
         Row {
             choices: vec!["yes".into(), "no".into()],
-            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if wiring::net_fixed(net) { "yes" } else { "no" }.into())
+            ..Row::rw(ecad_model::connectivity::WIRE_NUMBER_FIXED, "Fixed", if fixed { "yes" } else { "no" }.into())
         },
     ];
-    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", pot.name.clone().unwrap_or_default());
+    let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
-    if pot.from_continuation {
-        potential.value = format!("{} (continuation)", pot.name.clone().unwrap_or_default());
+    if from_continuation {
+        potential.value = format!("{} (continuation)", name.unwrap_or_default());
         potential.inherited = true;
     }
     top.push(potential);
@@ -885,7 +927,6 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
     let cat_name = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
-    let wire = doc.wires().get(&w);
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
@@ -909,6 +950,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         }
         top.push(row);
     }
+    let Some(net) = net else { return (top, Vec::new()) };
     let mut pages: Vec<String> = Vec::new();
     let mut seen = BTreeSet::new();
     let drawn: BTreeSet<PageId> = net.wires.iter().flat_map(|c| crate::wires::routes::wire_pages(doc, *c)).collect();
@@ -959,6 +1001,32 @@ pub fn wire_section(doc: &Document, w: WireId) -> Section {
     Section { title: "ECAD · WIRE".into(), kind: SectionKind::Wire, target: Some(Target::Wire(w)), rows, note: None, buttons: Vec::new() }
 }
 
+/// Properties ▸ Line: a drawn line with a free end, which carries no wire yet: the potential chosen for it (kept
+/// until the wire it becomes takes it), what each end lands on, and how it becomes a wire.
+pub fn line_section(doc: &Document, r: ecad_model::RouteId) -> Section {
+    let route = doc.routes().get(&r);
+    let mut potential = Row::rw(
+        ecad_model::connectivity::wiring::POTENTIAL_KEY,
+        "Potential",
+        route.and_then(|x| x.potential.as_ref()).map(ToString::to_string).unwrap_or_default(),
+    );
+    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
+    let end = |i: usize| match route.and_then(|x| x.ends.get(i)) {
+        Some(ecad_model::RouteEnd::Point(t)) => crate::wires::words::point_words(doc, *t),
+        Some(ecad_model::RouteEnd::On { .. }) => "on another line".into(),
+        Some(ecad_model::RouteEnd::Free) | None => "open end".into(),
+    };
+    let rows = vec![potential, Row::ro("from", "From", end(0)), Row::ro("to", "To", end(1))];
+    Section {
+        title: "ECAD · LINE".into(),
+        kind: SectionKind::Line,
+        target: Some(Target::Line(r)),
+        rows,
+        note: Some("A line with an open end carries no wire yet. Draw on from the open end to a connection point, or place a symbol on it, and the wire forms with this potential.".into()),
+        buttons: Vec::new(),
+    }
+}
+
 pub fn cable_section(doc: &Document, k: CableId) -> Section {
     let cable = doc.cables().get(&k);
     let props = cable.map(|c| &c.properties);
@@ -974,7 +1042,7 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
     // Cores (its own, else read from the type, shown faint) and the
     // read-only Used / Spare with Show cores.
     let count = crate::cables::cores::cable_cores(doc, k).unwrap_or_default();
-    let own = props.and_then(|p| p.get(crate::cables::cores::CORES_KEY)).cloned();
+    let own = cable.and_then(|c| c.offer.as_ref()).map(ToString::to_string);
     let mut cores = Row::rw(crate::cables::cores::CORES_KEY, "Cores", own.clone().unwrap_or_default());
     if own.is_none()
         && let Some(t) = &count.offer_text
@@ -1180,6 +1248,11 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
         }
         Target::Wire(w) => ("setprop", serde_json::json!({"wire": w.hex(), "key": key, "value": v})),
+        // A line's only value is its potential.
+        Target::Line(r) => {
+            let v = value.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map_or(serde_json::Value::Null, serde_json::Value::String);
+            ("potential", serde_json::json!({"line": r.hex(), "value": v}))
+        }
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)

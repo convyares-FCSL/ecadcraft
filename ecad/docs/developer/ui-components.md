@@ -28,6 +28,14 @@ Every word the person reads is a message in ECAD's catalogs, so it can be transl
 - **English kept as data:** a `const` or a table field holding a label (which tests name) keeps its English and
   is read where it is shown with `crate::text::label(SAVE)` (`format_label`, `count_label`); its English is a
   message in `en.json`, found by its text.
+- **Table column titles:** `Column::read(ID, en!("history.panel.name"), …)`: the macro checks the id like `tr!` and gives
+  its English, which the table reads in the language shown each time it draws, so a table kept across a change of
+  language follows it.
+- **Accessible names and ids:** a control's accessible name is the translated words the person sees, starting with
+  its visible label. Its stable id (`ecad.props.device.tag`) is AccessKit's author id: `.author_id(ID)` on the kit's
+  controls (`TextEntry`, `Select`, `Toggle`, `ValueBox`, `TextArea`), `prim::Segmented::name(n)` for its segments
+  (`<n>.<text>`), and `ecad_widgets::prim::author_id(&response, ID)` for anything else. Never put an id in the
+  name: a screen reader says it.
 - **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
   translator is held in the egui context: `ecad-app` installs CADCraft's lookup, which reads ECAD's catalogs by
@@ -68,6 +76,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Text entry | Free text typed here: a tag, a description | The value is typed and has no fixed list | `control::TextEntry` (`code(true)`: a command or a path, in the code font; `char_limit(n)`) |
 | Number with unit | A number typed here, with its unit: `2.5 mm²`, `12 m`, `4 A`, `24 V`, `40 °C` | The value is a quantity. The unit is drawn after the number and never typed. Anything that isn't a number shows as invalid | `TextEntry::number(unit)` |
 | Selector | One of a list longer than about five, or of names: a wire type, a cable type | The choices don't fit side by side, or come from a catalogue | `control::Select` (box and chevron, opens the list) |
+| Tree pick | A function or location from the project's list, inside a typed box's drop-down: a search, then the codes indented by depth with their descriptions | The value is a code of a tree (it may also be typed) | `control::TreePick` (in the drop-down of the box's chevron) |
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
 | Toggle | On or off, applied at once: label shown, bold, sample, snap | The setting is a yes or no that takes effect without a Save | `control::Toggle` |
 | Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `ValueBox`, `TextEntry` or `Select` with the `Decor` swatch |

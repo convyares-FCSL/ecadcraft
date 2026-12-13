@@ -1,5 +1,5 @@
-//! `plcslot`, `plcracks` and `plccardtype`: cards in racks. The rules are [`crate::plc::rack`] and [`super`]; each
-//! command is generic ([`crate::commands::run`]), one definition each ([`Plcslot`], [`Plcracks`], [`Plccardtype`]).
+//! `plcslot`, `plcadd`, `plcracks` and `plccardtype`: cards in racks. The rules are [`crate::plc::rack`] and [`super`]; each
+//! command is generic ([`crate::commands::run`]), one definition each ([`Plcslot`], [`Plcadd`], [`Plcracks`], [`Plccardtype`]).
 
 use ecad_model::DeviceId;
 use schemars::JsonSchema;
@@ -91,6 +91,78 @@ impl Generic for Plcslot {
             PlcslotReply { card, rack, slot, changed: true, moved, message }
         })
         .echo_message())
+    }
+}
+
+/// Adds a PLC node (a CPU or a bus coupler) or a card on no page: it is listed under "Not on a page yet", and
+/// Make its page draws it. A card goes in `rack`'s `slot`; absent, the next free slot of the rack of the last card
+/// placed, else of the only rack; `rack: null` puts it in no rack. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlcaddParams {
+    /// The PLC symbol it is made from: a CPU, a bus coupler or a card (see `symbols`).
+    pub symbol: String,
+    /// A card's rack: an ID or a tag; null for no rack. Not for a node.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub rack: Option<Option<String>>,
+    /// A card's slot, 0–999 (absent: the next free slot). Not for a node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<TextOrNumber>,
+}
+
+/// `plcadd`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlcaddReply {
+    /// The new device.
+    pub device: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// A card's rack (none: a node, or in no rack).
+    pub rack: Option<DeviceId>,
+    /// A card's slot.
+    pub slot: Option<u32>,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for PlcaddReply {}
+
+/// `plcadd`: a PLC node or card on no page.
+pub enum Plcadd {}
+impl Request for Plcadd {
+    const ID: &'static str = "plcadd";
+    type Params = PlcaddParams;
+    type Reply = PlcaddReply;
+}
+
+impl Generic for Plcadd {
+    const TITLE: &'static str = "Add PLC Node or Card";
+
+    fn run(p: PlcaddParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcaddReply>, CmdError> {
+        let starter = crate::devices::json::starter(&p.symbol)?;
+        let ty = CardType::of_symbol(starter)
+            .ok_or_else(|| CmdError::refused(format!("{} is not a PLC symbol: give a CPU, a bus coupler or a card (see `symbols`).", p.symbol)))?;
+        if ty.is_rack() && (p.rack.is_some() || p.slot.is_some()) {
+            return Err(CmdError::input("a node goes in no rack: leave out `rack` and `slot`"));
+        }
+        let (device, tag, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
+        let at = if ty.is_rack() {
+            None
+        } else {
+            let slot = p.slot.map(|t| t.text());
+            let at = place_target(cx.doc, p.rack.as_ref().map(Option::as_deref), slot.as_deref(), None)?;
+            if let Some((r, s)) = at {
+                put_new_card(cx.doc, &mut ops, device, r, s);
+            }
+            at
+        };
+        let doc = cx.doc;
+        let message = match at {
+            Some((r, s)) => format!("Added {tag} ({}) in {} slot {s}. It is not on a page yet.", ty.noun(), crate::devices::tags::tag_words(doc, r)),
+            None => format!("Added {tag} ({}). It is not on a page yet.", ty.noun()),
+        };
+        let label = if ty.is_rack() { "Add PLC node" } else { "Add PLC card" };
+        let reply = PlcaddReply { device, tag, rack: at.map(|x| x.0), slot: at.map(|x| x.1), message };
+        Ok(Outcome::edit(label, ops, reply).echo_message())
     }
 }
 

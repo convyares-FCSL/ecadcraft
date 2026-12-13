@@ -39,15 +39,12 @@ pub fn last(ctx: &Context) -> Option<String> {
 }
 
 /// The live region, here: no size, its name the newest announcement, `live: polite`. `name` is
-/// the region's own label (`agent.live`), kept as its description so tests find it.
+/// the region's stable id (`agent.live`, its author id), which tests and the control channel find it by.
 pub fn region(ui: &mut Ui, name: &str) -> Response {
     let words = last(ui.ctx()).unwrap_or_default();
     let (_, resp) = ui.allocate_exact_size(egui::Vec2::ZERO, Sense::hover());
     resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
-    let name = name.to_string();
-    ui.ctx().accesskit_node_builder(resp.id, |node| {
-        node.set_live(egui::accesskit::Live::Polite);
-        node.set_description(name);
-    });
+    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_live(egui::accesskit::Live::Polite));
+    crate::prim::author_id(&resp, name);
     resp
 }

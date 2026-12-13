@@ -134,16 +134,16 @@ fn a_fence_across_eight_wires_makes_channels_0_to_7_and_rest_draws_the_spares() 
 fn a_cell_ends_a_loose_wire_at_its_point() {
     let mut h = H::new(4532);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
-    // A lamp's X2 is 10 mm below its origin, its X1 10 mm above.
+    // A lamp's X2 is 5 mm below its origin, its X1 5 mm above.
     // The pack's 20 mm pitch.
     for x in [100.0, 120.0, 140.0] {
         placed(&mut h, "lamp", x, 260.0);
     }
     placed(&mut h, "lamp", 140.0, 140.0);
     // From the lamp down to a loose end; drawn the other way, loose end first; lamp to lamp.
-    h.run("wire", json!({"points": pts(&[(100.0, 250.0), (100.0, 150.0)])})).unwrap();
-    h.run("wire", json!({"points": pts(&[(120.0, 150.0), (120.0, 250.0)])})).unwrap();
-    h.run("wire", json!({"points": pts(&[(140.0, 250.0), (140.0, 150.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 255.0), (100.0, 150.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(120.0, 150.0), (120.0, 255.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(140.0, 255.0), (140.0, 145.0)])})).unwrap();
     let wires = h.doc().wires().len();
     let v = h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [155.0, 200.0]})).unwrap();
     assert_eq!(v["message"], "Placed -A01 channels 0–2 on 3 wires (pins 1–3).", "{v}");

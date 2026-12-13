@@ -1,5 +1,5 @@
 //! Folder start numbers, Renumber pages, deleting a
-//! generated page, and the Checks rows of page types and folder starts.
+//! page, and the Checks rows of page types and folder starts.
 //!
 //! # Semantics
 //! - A folder's **start number** is the project property `folder.<folder id>.start`: 1 to 6
@@ -38,14 +38,12 @@ pub(crate) const MAX_NUMBER_CHARS: usize = 12;
 pub(crate) const MAX_START_DIGITS: usize = 6;
 /// The refusal for a start number that is not 1–6 digits.
 pub const BAD_START: &str = "A start number is 1 to 6 digits.";
-/// The refusal for deleting a drawn page.
-pub const DRAWN_PAGE: &str = "Deleting a drawn page comes later; move its content first.";
-/// Whether `deletepage` takes `page`: a generated page with nothing placed on it, or a drawn page that holds a
-/// drawing from 3D and nothing else (the drawing goes with it).
+/// The refusal for deleting a panel layout page: it goes with its enclosure.
+pub const LAYOUT_PAGE: &str = "A panel layout page goes with its enclosure: delete the enclosure (deleteenclosure {\"location\": \"+CP1\"}).";
+/// Whether `deletepage` takes `page`: any page but a panel layout page (which goes with its enclosure). What is
+/// drawn on it goes with it, as erasing all of it would take it.
 pub fn deletable(doc: &Document, page: PageId) -> bool {
-    let generated = crate::pages::generated::kind_of(doc, page).is_some();
-    let only_underlay = doc.underlay_on(page).is_some() && doc.items_on(page).next().is_none();
-    (generated || only_underlay) && doc.representations_on(page).next().is_none()
+    doc.pages().get(&page).is_some_and(|p| !matches!(p.kind, ecad_model::PageKind::PanelLayout { .. }))
 }
 
 /// Whether `t` is a start number: 1 to 6 ASCII digits.

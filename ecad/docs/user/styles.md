@@ -76,16 +76,29 @@ style of its kind. Change a style and every text of that kind follows.
 
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
-| Tag | 2.5 mm | bold |
+| Tag | 2 mm | bold |
 | Connection point label | 1.5 mm | regular |
-| Description, part number | 1.6 mm | regular |
-| Continuation name | 2.0 mm | regular |
-| Reference (cross-references, contact tables, continuations, cable reference ends) | 2.5 mm | regular |
-| Wire label | 2.5 mm | regular |
-| Cable text (core labels, the cable's label box) | 1.6 mm | regular |
-| Location label | 1.6 mm | regular |
+| Terminal text (a terminal block's `1`, `1.PE`) | 1 mm | regular |
+| Description, rating | 2 mm | regular |
+| Part number | 1.5 mm | regular |
+| Continuation name | 1.5 mm | regular |
+| Reference (cross-references, contact tables, continuations, cable reference ends) | 1.5 mm | regular |
+| Wire label | 1.5 mm | regular |
+| Cable text (core labels, the cable's label box) | 1.5 mm | regular |
+| Location label | 1.5 mm | regular |
+| Title block caption / value / title / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title bold) |
+| Frame grid label | 2.5 mm | regular |
+| Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
+| Free text | 2 mm | regular |
+| PLC channel text, PLC address | 1.5 mm | regular |
 
-The project font is **Barlow Semi Condensed** unless the project names another. A font the
+The built-in heights match printed A3 reference schematics: sizes are judged on paper, not on screen. Terminal
+text is shown with the connection point labels (one show rule for both).
+
+The project font is **Barlow Semi Condensed** unless the project names another. Sheet text is drawn in the
+font's **SemiBold** face where it has one, on screen and in print, so small text stays readable; bold text uses
+the font's Bold face, else that SemiBold. Publish's **Text weight** can print and export in the regular face
+instead ([Publish](publish.md)). A font the
 computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
 project's stored font name is kept.
 
@@ -123,13 +136,33 @@ derived text on the page, hidden ones too.
 ## Where texts sit, and moving them
 
 Tags (with any shown description and part number) are placed beside their symbol where they cross
-no wire, symbol or other text. **Move text** (search, or the text wheel's **Move text**): pick a tag
-or label, then where it goes (**Justify** first to give its alignment, such as `LT`). The text then
-follows its symbol. Start Move text again and choose **Reset** to put it back to automatic. Free
-text is moved with MOVE; texts ECAD derives cannot be edited on their own.
+no wire, symbol or other text. A terminal block's tag sits above it and its label to its right; its four sides
+show the label once.
 
-Typed: `movetext {"representation":"<id>","kind":"tag","to":[130,170],"justify":"LT"}`;
-`"reset":true` instead of `to` puts it back.
+Three ways move a tag or label, and each takes one step to undo:
+
+- **Drag it.** Select the text and drag its grip (or click the grip and click where it goes, or MOVE). Dropped near one of the eight anchors around its
+  symbol (below), it snaps there and its position in the Texts section reads that anchor; dropped anywhere else, it
+  stays where you dropped it and no anchor is ticked. The symbol stays selected after the drag, so its Texts and
+  Show Tag stay in reach. History lists the step as **Move text**.
+- **Move text** (search, or the text wheel's **Move text**): pick the tag or label, then click where it goes.
+  A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
+  its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
+- **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+  **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
+
+The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.
+
+A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
+point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
+and mirrors with the symbol: a tag on `e` of a contact sits above it once the contact is turned 90° counter-clockwise.
+The text itself always reads upright. A text can also be **hidden** on its own symbol: it is not drawn or printed,
+and reports, the wire list, search and `pagetexts` still list it.
+
+Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
+`{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
+`{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types
 
@@ -144,8 +177,8 @@ Built-in types:
 
 | Type | Potential | Colours | Size | Drawn |
 | --- | --- | --- | --- | --- |
-| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.6 mm |
-| Neutral | N | BU | 2.5 | ink, 0.6 mm |
+| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.35 mm |
+| Neutral | N | BU | 2.5 | ink, 0.35 mm |
 | Protective earth | PE | GN/YE | 2.5 | insulation colour |
 | 230 V AC L, 230 V AC N | none | BN, BU | 1.5 | insulation colour |
 | 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |

@@ -128,7 +128,9 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         let w: WireId = ids.fresh();
         let wire = Wire {
             net_order: order,
-            number: ecad_model::naming::text::Text::new(number).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: false }),
+            number: ecad_model::naming::text::Text::new(number)
+                .ok()
+                .map(|text| ecad_model::objects::wire::WireNumber { text, kind: ecad_model::objects::wire::NumberKind::Auto }),
             size: ecad_model::objects::wire::WireSize::parse("1.5"),
             ..Wire::new(net, ids.fresh(), a, b)
         };
@@ -162,7 +164,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                 before: ecad_model::Project::default(),
                 after: ecad_model::Project {
                     revisions: vec![ecad_model::Revision {
-                        rev: Some(ecad_model::Rev::Letter(1)),
+                        rev: Some(ecad_model::Rev { stage: 0, n: 1 }),
                         description: ecad_model::RevValue::new("First issue").ok(),
                         drawn: ecad_model::RevValue::new("CV").ok(),
                         date: ecad_model::document::project::parse_date("2026-11-22").ok(),
@@ -173,7 +175,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                 },
             },
             Op::SetProperty { object: ecad_model::ObjectRef::Project, key: "note".into(), before: None, after: Some("issued".into()) },
-            Op::NameVersion { name: ecad_model::PointName::Revision(ecad_model::Rev::Letter(1)), at, description: None },
+            Op::NameVersion { name: ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }), at, description: None },
         ],
     )
     .unwrap();

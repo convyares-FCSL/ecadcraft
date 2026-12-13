@@ -103,19 +103,19 @@ pub fn starts_like_project(path: &Path) -> std::io::Result<bool> {
 pub enum DiskError {
     #[error("could not open {path}: {error}")]
     Open { path: String, error: OpenFailure },
-    #[error("not saved: {path} is being edited in another session; nothing was written ({JUST_ENDED})")]
+    #[error("{path} is being edited in another session; nothing was written ({JUST_ENDED})")]
     TargetLocked { path: String },
-    #[error("not saved: {step} failed ({error}); the existing file is unchanged")]
-    BeforeReplacement { step: &'static str, error: String },
+    #[error("the file could not be written ({error}); the existing file is unchanged")]
+    BeforeReplacement { error: String },
     #[error("written, but the system could not confirm the change is durable ({0}); save again")]
     Unconfirmed(String),
-    #[error("not saved: the file at {0} was replaced, moved or removed by something else; nothing was written; use Save As")]
+    #[error("the file at {0} was replaced, moved or removed by something else; nothing was written; use Save As")]
     Replaced(String),
-    #[error("not saved: could not check that {path} is still the file this project opened ({error}); try again")]
+    #[error("could not check that {path} is still the file this project opened ({error}); try again")]
     CannotCheck { path: String, error: String },
-    #[error("not saved: this project was opened read-only because {0}; use Save As to save a copy")]
+    #[error("this project was opened read-only because {0}; use Save As to save a copy")]
     ReadOnly(String),
-    #[error("not saved: {0}")]
+    #[error("{0}")]
     Save(#[from] SaveError),
 }
 
@@ -254,7 +254,8 @@ impl DiskProject {
     pub fn create(
         path: &Path, project: ProjectId, ledger: &mut Ledger, from: Option<&Project>, created_ms: Option<u64>, writer: &str,
     ) -> Result<(Self, Option<String>), DiskError> {
-        let before = |step: &'static str, error: String| DiskError::BeforeReplacement { step, error };
+        // Each failure names its step where it happens; the person is told only that the file was not written.
+        let before = |_step: &'static str, error: String| DiskError::BeforeReplacement { error };
         let lock = match WriterLock::try_acquire(path, &holder_record(writer)) {
             Ok(LockAttempt::Acquired { lock, .. }) => lock,
             Ok(LockAttempt::HeldByOther { holder }) => {

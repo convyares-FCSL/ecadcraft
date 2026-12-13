@@ -31,6 +31,9 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
   is found by its English in `en.json` (`format_label` and `count_label` likewise). Where two ids share
   an English text (a word with two meanings), `rekey-map.json` says which one English-keyed reads take.
+- `en!("area.name")` gives a message's English as a string literal, its id checked as `tr!` checks it: for English
+  kept as data and translated where it is shown, such as a table's column titles (the table reads them in the
+  language shown each time it draws).
 - ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
   English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
   engine.
@@ -90,6 +93,11 @@ Headless tests in `ecad-app` (`settings::languages`) draw the app in French and 
 `settings::catalogs` checks every translation form by form against its English: the same placeholders (the
 form for one may leave `{n}` out), the same number of plural forms, and no brace left open or stray, so a
 broken placeholder cannot reach the screen as typed text.
+
+A check kind's words are message `checks.kind.<its name>` (`ecad_app::checks::kind_words`; a catalog test keeps
+each one's English equal to `Kind::words`), and a row shows them unless it says a sentence of its own
+(`Check::own_sentence`, English until the checks give their values as data). A History step's label is the English
+its command recorded, shown through `text::label`, so a label with a message of its own is translated.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
 text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the

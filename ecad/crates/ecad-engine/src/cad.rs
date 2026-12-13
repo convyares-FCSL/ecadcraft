@@ -9,7 +9,8 @@
 //! Excluded: everything else of `cadcraft_engine` (drawing internals, commands' own types,
 //! rendering), and anything ECAD-specific.
 
-pub use cadcraft_engine::doc::{Drawing, Handle, Space, entity_bounds, extent_bounds};
+pub use cadcraft_engine::doc::{Drawing, EntityKind, Handle, Space, entity_bounds, extent_bounds};
 pub use cadcraft_engine::fonts::ttf::installed as installed_fonts;
 pub use cadcraft_engine::geom::{Bounds2, Vec2};
+pub use cadcraft_engine::grips::GripMode;
 pub use cadcraft_engine::{Input, Session, Settings, View, find_command};

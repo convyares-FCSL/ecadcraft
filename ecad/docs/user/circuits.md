@@ -78,9 +78,10 @@ pass never reads the same as a fail.
 ## Where In comes from: protection
 
 ECAD traces from the subject's net (each core's net, for a cable) through the connectivity until it
-reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, a fuse of a fuse bank, or a
-fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
-pin pairs, `13`–`14`, `L1`–`T1`) and RCDs by pole; any other device stops it. If two devices are found
+reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor circuit breaker, a fuse of a fuse
+bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
+pin pairs, `13`–`14`, `L1`–`T1`), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
+any other device stops it. A motor circuit breaker's In is the top of its setting range. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
 **Protected by** by hand then (`-Q01`, or `-F01:3` for one fuse of a bank). A typed **Protected by**
 always wins.
@@ -122,7 +123,7 @@ step of undo. A Checks row's **Show rating** fix selects the subject.
 ## Rating tables
 
 Settings ▸ Standards ▸ **Rating tables**: make a table, enter rows, **Apply rows**, then choose it in
-**Defaults ▸ Rating ▸ Rating table**. **Import CSV…** and **Export CSV** take a file path. The screen
+**Defaults ▸ Rating ▸ Rating table**. **Import CSV…** and **Export CSV** take a file chosen with **Choose…**. The screen
 reminds you: enter only values you are licensed to use.
 
 One row per line, comma-separated; a header line starting `kind,` is skipped and `#` starts a comment:

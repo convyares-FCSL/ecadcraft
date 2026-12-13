@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
 
@@ -21,7 +20,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    crate::common::get_by_key(h, label).click();
     h.run_steps(3);
 }
 
@@ -38,7 +37,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         let t = d.text.as_mut().expect("the Text section");
         let tag = t.rows.iter_mut().find(|r| r.kind == ecad_model::look::TextKind::Tag).unwrap();
-        assert_eq!((tag.height.as_str(), tag.bold, tag.show.as_deref()), ("2.5", true, Some("yes")));
+        assert_eq!((tag.height.as_str(), tag.bold, tag.show.as_deref()), ("2", true, Some("yes")));
         tag.height = "3".into();
     }
     h.run_steps(2);

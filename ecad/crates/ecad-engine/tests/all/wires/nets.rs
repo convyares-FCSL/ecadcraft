@@ -6,7 +6,7 @@ use ecad_model::{PageId, Pt, RouteEnd, RouteId, WireId};
 use serde_json::{Value, json};
 use {ecad_electrical::checks::Fix, ecad_electrical::checks::Kind};
 
-use crate::common::{H, id, pts};
+use crate::common::{H, ends_by_terminal, id, pts};
 
 fn wire_r(h: &mut H, points: &[(f64, f64)], extra: Value) -> Result<Value, String> {
     let mut params = json!({"points": pts(points)});
@@ -75,7 +75,7 @@ fn both_ends_fold_two_wires_into_one() {
     let x = connection_point(&mut h, (100.0, 0.0), "X1");
     let a: RouteId = id(&wire(&mut h, &[(0.0, 0.0), (40.0, 0.0)], json!({})), "route");
     let c: RouteId = id(&wire(&mut h, &[(60.0, 10.0), (100.0, 0.0)], json!({})), "route");
-    assert_eq!(h.doc().routes()[&c].ends[1], RouteEnd::Point(x));
+    assert_eq!(ends_by_terminal(&h.doc(), h.doc().routes()[&c].ends)[1], RouteEnd::Point(x));
     let before = h.doc();
     let head = h.head();
     let r = wire(&mut h, &[(40.0, 0.0), (60.0, 10.0)], json!({}));
@@ -85,9 +85,10 @@ fn both_ends_fold_two_wires_into_one() {
     assert_eq!(r["route"], json!(a.hex()));
     assert_eq!(r["removed"], json!([c.hex()]));
     assert!(!doc.routes().contains_key(&c));
-    assert_eq!(doc.routes()[&a].ends, [RouteEnd::Free, RouteEnd::Point(x)]);
+    assert_eq!(ends_by_terminal(&doc, doc.routes()[&a].ends), [RouteEnd::Free, RouteEnd::Point(x)]);
     let v = route(&mut h, a);
-    assert!(same(&v, &[(0.0, 0.0), (40.0, 0.0), (60.0, 10.0), (100.0, 0.0)]), "{v:?}");
+    // The end on -X1 lands on its west side, facing the line.
+    assert!(same(&v, &[(0.0, 0.0), (40.0, 0.0), (60.0, 10.0), (99.0, 0.0)]), "{v:?}");
     h.cmdline("u");
     assert_eq!(h.doc().routes(), before.routes());
 }

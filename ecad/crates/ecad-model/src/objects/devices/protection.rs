@@ -6,7 +6,9 @@
 //! breaking capacity, poles and rated voltage; an RCD its rated current, residual current and
 //! type ([`ResidualType`]), conditional short-circuit current (`Inc`: an RCD breaks no fault of
 //! its own, so its fault rating is with the device before it), poles and rated voltage; an RCBO an
-//! MCB's fields and a residual current and type; a fuse bank a fuse per output.
+//! MCB's fields and a residual current and type; a fuse bank a fuse per output; a motor circuit breaker its
+//! current setting range ([`CurrentRange`]) and breaking capacity; an overload relay its current setting range and
+//! trip class ([`TripClass`]).
 //! Every field may be empty (not typed yet); [`Protection::is_unrated`] says when all are.
 //! [`fmt::Display`] writes the set fields in a fixed order (`curve B, 16 A, 6 kA, 2P, 230 V AC`),
 //! which is what the drawing and every command's answer show.
@@ -62,6 +64,10 @@ pub enum Protection {
     Rcbo(Rcbo),
     /// A bank of fuses, one per output.
     FuseBank(FuseBank),
+    /// A motor circuit breaker (motor protective breaker): set to the motor's current within its range.
+    MotorBreaker(MotorBreaker),
+    /// A thermal overload relay, set to the motor's current within its range.
+    Overload(Overload),
 }
 
 impl Default for Protection {
@@ -79,6 +85,8 @@ pub enum ProtectionKind {
     Rcd,
     Rcbo,
     FuseBank,
+    MotorBreaker,
+    Overload,
 }
 
 impl ProtectionKind {
@@ -91,6 +99,8 @@ impl ProtectionKind {
             ProtectionKind::Rcd => "RCD",
             ProtectionKind::Rcbo => "RCBO",
             ProtectionKind::FuseBank => "fuse bank",
+            ProtectionKind::MotorBreaker => "motor circuit breaker",
+            ProtectionKind::Overload => "overload relay",
         }
     }
 
@@ -103,6 +113,8 @@ impl ProtectionKind {
             ProtectionKind::Rcd => Protection::Rcd(Rcd::default()),
             ProtectionKind::Rcbo => Protection::Rcbo(Rcbo::default()),
             ProtectionKind::FuseBank => Protection::FuseBank(FuseBank::default()),
+            ProtectionKind::MotorBreaker => Protection::MotorBreaker(MotorBreaker::default()),
+            ProtectionKind::Overload => Protection::Overload(Overload::default()),
         }
     }
 }
@@ -112,7 +124,13 @@ impl Protection {
     pub fn as_fuse_terminal_block(&self) -> Option<&Fuse> {
         match self {
             Protection::FuseTerminalBlock(f) => Some(f),
-            Protection::Fuse(_) | Protection::Mcb(_) | Protection::Rcd(_) | Protection::Rcbo(_) | Protection::FuseBank(_) => None,
+            Protection::Fuse(_)
+            | Protection::Mcb(_)
+            | Protection::Rcd(_)
+            | Protection::Rcbo(_)
+            | Protection::FuseBank(_)
+            | Protection::MotorBreaker(_)
+            | Protection::Overload(_) => None,
         }
     }
 
@@ -125,6 +143,8 @@ impl Protection {
             Protection::Rcd(_) => ProtectionKind::Rcd,
             Protection::Rcbo(_) => ProtectionKind::Rcbo,
             Protection::FuseBank(_) => ProtectionKind::FuseBank,
+            Protection::MotorBreaker(_) => ProtectionKind::MotorBreaker,
+            Protection::Overload(_) => ProtectionKind::Overload,
         }
     }
 
@@ -146,12 +166,15 @@ impl Protection {
         out
     }
 
-    /// Its auxiliary contacts, when its kind has them (a breaker, an RCD, an RCBO).
+    /// Its auxiliary contacts, when its kind has them (a breaker, an RCD, an RCBO, a motor circuit breaker, an overload
+    /// relay).
     pub fn contacts(&self) -> Option<&crate::objects::devices::ContactSet> {
         match self {
             Protection::Mcb(b) => Some(&b.contacts),
             Protection::Rcd(r) => Some(&r.contacts),
             Protection::Rcbo(r) => Some(&r.contacts),
+            Protection::MotorBreaker(m) => Some(&m.contacts),
+            Protection::Overload(o) => Some(&o.contacts),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
         }
     }
@@ -162,6 +185,8 @@ impl Protection {
             Protection::Mcb(b) => Some(&mut b.contacts),
             Protection::Rcd(r) => Some(&mut r.contacts),
             Protection::Rcbo(r) => Some(&mut r.contacts),
+            Protection::MotorBreaker(m) => Some(&mut m.contacts),
+            Protection::Overload(o) => Some(&mut o.contacts),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
         }
     }
@@ -175,6 +200,9 @@ impl Protection {
             (Protection::Mcb(b), _) => b.rated_current,
             (Protection::Rcd(r), _) => r.rated_current,
             (Protection::Rcbo(r), _) => r.rated_current,
+            // A setting range has no one rated current: its top is the most it is set to.
+            (Protection::MotorBreaker(m), _) => m.current_range.map(|r| r.high),
+            (Protection::Overload(o), _) => o.current_range.map(|r| r.high),
         }
     }
 
@@ -185,12 +213,15 @@ impl Protection {
         let ka = |k: Option<KiloAmps>| k.is_some_and(|k| !(k.0.is_finite() && k.0 > 0.0 && k.0 <= MAX_BREAKING_KA));
         let ma = |m: Option<MilliAmps>| m.is_some_and(|m| !(m.0.is_finite() && m.0 > 0.0 && m.0 <= MAX_RESIDUAL_MA));
         let volts = |v: Option<RatedVoltage>| v.is_some_and(|v| !(v.volts.0.is_finite() && v.volts.0 > 0.0 && v.volts.0 <= MAX_VOLTS));
+        let range = |r: Option<CurrentRange>| r.is_some_and(|r| amps(Some(r.low)) || amps(Some(r.high)) || r.low.0 >= r.high.0);
         let fuse = |f: &Fuse| amps(f.rated_current) || ka(f.breaking) || volts(f.rated_voltage);
         let bad = match self {
             Protection::Fuse(f) | Protection::FuseTerminalBlock(f) => fuse(f),
             Protection::Mcb(b) => amps(b.rated_current) || ka(b.breaking) || volts(b.rated_voltage),
             Protection::Rcd(r) => amps(r.rated_current) || ma(r.residual) || ka(r.conditional_short_circuit) || volts(r.rated_voltage),
             Protection::Rcbo(r) => amps(r.rated_current) || ka(r.breaking) || ma(r.residual) || volts(r.rated_voltage),
+            Protection::MotorBreaker(m) => range(m.current_range) || ka(m.breaking),
+            Protection::Overload(o) => range(o.current_range),
             Protection::FuseBank(b) => {
                 if b.ways == 0 || b.ways > MAX_OUTPUT || b.outputs.keys().any(|n| *n == 0 || *n > MAX_OUTPUT) {
                     return Some(format!("a fuse bank's outputs are 1 to {MAX_OUTPUT}"));
@@ -380,6 +411,50 @@ impl fmt::Display for Rcbo {
     }
 }
 
+/// A current setting range, low to high: `2.5–4 A`. Well formed when both ends are currents and the low end is below
+/// the high.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurrentRange {
+    pub low: Amps,
+    pub high: Amps,
+}
+
+impl fmt::Display for CurrentRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let low = crate::geometry::units::number_text(self.low.0, "");
+        write!(f, "{low}–{}", crate::geometry::units::number_text(self.high.0, Amps::SYMBOL))
+    }
+}
+
+/// A motor circuit breaker's rating: `2.5–4 A, 50 kA`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotorBreaker {
+    /// The range its current is set in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_range: Option<CurrentRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breaking: Option<KiloAmps>,
+    /// Its auxiliary contacts.
+    #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
+    pub contacts: crate::objects::devices::ContactSet,
+}
+
+/// An overload relay's rating: `2.5–4 A, class 10`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overload {
+    /// The range its current is set in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_range: Option<CurrentRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip_class: Option<TripClass>,
+    /// Its auxiliary contacts.
+    #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
+    pub contacts: crate::objects::devices::ContactSet,
+}
+
 /// A fuse bank: how many ways (outputs) it has, and each output's fuse rating, by output number
 /// (`1`…).
 ///
@@ -425,6 +500,31 @@ impl TripCurve {
             TripCurve::D => "D",
             TripCurve::K => "K",
             TripCurve::Z => "Z",
+        }
+    }
+}
+
+crate::word_enum! {
+    /// An overload relay's trip class (IEC 60947-4-1): how long it takes at a locked rotor's current. Class 10
+    /// for a normal start, 20 or 30 for a heavy one.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum TripClass {
+        #[strum(serialize = "class10")]
+        Class10,
+        #[strum(serialize = "class20")]
+        Class20,
+        #[strum(serialize = "class30")]
+        Class30,
+    }
+}
+
+impl TripClass {
+    /// Its number as written after `class` on a drawing: `10`.
+    pub fn number(self) -> &'static str {
+        match self {
+            TripClass::Class10 => "10",
+            TripClass::Class20 => "20",
+            TripClass::Class30 => "30",
         }
     }
 }
@@ -589,6 +689,23 @@ pub(super) static FIELDS: &[RatingField] = &[
         DeviceType::Protection(Protection::Rcbo(x)) => x.rated_current
     ),
     rating_field!(
+        "current_range",
+        "Current setting range",
+        Plate,
+        CurrentRange,
+        DeviceType::Protection(Protection::MotorBreaker(x)) => x.current_range,
+        DeviceType::Protection(Protection::Overload(x)) => x.current_range
+    ),
+    rating_field!(
+        "trip_class",
+        "Trip class",
+        Plate,
+        TripClass,
+        show |c: TripClass| format!("class {}", c.number()),
+        after super::marks::TRIP_CLASS,
+        DeviceType::Protection(Protection::Overload(x)) => x.trip_class
+    ),
+    rating_field!(
         "class",
         "Fuse class",
         Plate,
@@ -627,7 +744,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         KiloAmps,
         DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.breaking,
         DeviceType::Protection(Protection::Mcb(x)) => x.breaking,
-        DeviceType::Protection(Protection::Rcbo(x)) => x.breaking
+        DeviceType::Protection(Protection::Rcbo(x)) => x.breaking,
+        DeviceType::Protection(Protection::MotorBreaker(x)) => x.breaking
     ),
     rating_field!(
         "conditional_short_circuit",

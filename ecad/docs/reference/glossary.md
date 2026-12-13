@@ -38,6 +38,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **representation** | The model's link between a subject (a device, a conductor, a cable) and what draws it on one page: a symbol, a drawn outline, a wire's route, a cable's slash or reference. |
 | **definition** | A symbol's shape and its connection points, embedded in the project (81 symbols come built in). |
 | **change-over contact** | A contact with a common, a normally-closed and a normally-open point: `-K01:11`/`12`/`14`. |
+| **switch-disconnector** | A switch worked by hand that also isolates: the main isolator (`-Q01`). Search finds it as "isolator" or "main switch". |
+| **motor circuit breaker** | A breaker set to a motor's current within its range, which also trips on overload (`-Q12`, `2.5–4 A, 50 kA`). "MPCB" is acceptable where space is tight. |
+| **overload relay** | A thermal relay set to a motor's current; it opens its own NC contact, not the circuit (`-F10`, `2.5–4 A, class 10`). |
 | **fuse bank** | One device holding several fuses fed from one supply point, with a connection point and a rating per fuse: `-F01:L+`, `-F01:3`. |
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
@@ -104,11 +107,11 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **bridge** | A wire whose two ends are on two terminal blocks of one strip (`-X01:3–4`). Derived: nothing says "bridge" in the file. The wire report shows it as `Bridge -X01`. |
-| **inside / outside** | The two sides of a terminal block: inside faces the panel's own devices, outside faces the field. Derived: a cable core is outside; else the far device's location against the strip's; else the wire's direction (up or left is inside). |
+| **clamp** | One place a conductor lands on a level of a terminal block, numbered 1… in the order of its symbol's points (`.1.2`: level 1, clamp 2). A level has two: clamp 1 on the top or left of its symbol, clamp 2 on the bottom or right; a block drawn with a point on each side of its circle has N and W on clamp 1, S and E on clamp 2. A terminal block has no inside or outside: the terminal plan lists each conductor under the clamp it lands on. |
 | **spare terminal block** | A position the strip offers (**Terminals offered**, `12` or `12+2PE`) that no terminal block symbol draws yet. |
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
-| **terminal plan** | Per strip, one row per position (drawn and spare): inside and outside target, wire numbers, cable and core, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
 | **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
 
 ## Panel layout
@@ -139,7 +142,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | In code | Means |
 | --- | --- | --- |
-| **source** | — | A device that feeds others and has a capacity: a fuse, MCB or RCBO, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
+| **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
 | **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC station, a power supply's input, or any device with a typed supply current. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
 | **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |
@@ -172,7 +175,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **position** | One terminal block on the rail: the connection points of the strip that share one position label (`1`, `2.1`). |
-| **level** | One deck of a position: one connection point, or two for a fuse or disconnect level (in and out). Numbered 1… from the top deck. |
+| **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
 | **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (key `block_label.<p>.<n>`). |

@@ -9,8 +9,10 @@
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +
 //!   right of it, so the two sides follow as you move through the book. A page button's
 //!   right-click opens the page wheel, as a page row in Book does.
+//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display).
 //! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
-//!   colour, then Fit, zoom out, zoom %, zoom in.
+//!   colour, then Fit, zoom out, zoom % (a click types over it; Enter zooms there), zoom in. − and + go
+//!   to the next of the zoom steps (`ZOOM_STEPS`) from wherever the zoom is.
 //!
 //! Off a page (the table workspaces, Library and Publish) the well and the view groups are hidden; the
 //! status stays.
@@ -92,14 +94,29 @@ const BTN: f32 = 22.0;
 /// A page button's width.
 const PAGE_BTN: f32 = 32.0;
 /// Zoom steps.
-const ZOOM_STEP: f64 = 1.25;
+/// The bottom bar's quick toggles: label, icon and toggle command.
+const QUICK_TOGGLES: [(&str, Icon, &str); 4] =
+    [("Grid", Icon::Grid, "grid"), ("Snap", Icon::Snap, "snap"), ("Ortho", Icon::Ortho, "ortho"), ("Points", Icon::ConnectionPoint, "points")];
+
+/// The zoom steps of the bottom bar's − and +, in %: from any zoom, the next one out or in.
+pub const ZOOM_STEPS: [f64; 16] = [10.0, 25.0, 33.0, 50.0, 67.0, 75.0, 100.0, 125.0, 150.0, 200.0, 300.0, 400.0, 600.0, 800.0, 1200.0, 1600.0];
+
+/// The zoom step after `now` (%): the next larger one with `closer`, else the next smaller; `now` past the last
+/// step stays where it is.
+pub fn zoom_step(now: f64, closer: bool) -> f64 {
+    const SAME: f64 = 0.5;
+    let next = if closer { ZOOM_STEPS.iter().find(|z| **z > now + SAME) } else { ZOOM_STEPS.iter().rev().find(|z| **z < now - SAME) };
+    next.copied().unwrap_or(now)
+}
 
 /// One group of pages in book order (a top-level run of pages sharing a folder).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WellGroup {
     pub folder: Option<FolderId>,
     pub name: String,
-    pub pages: Vec<(PageId, String)>,
+    /// Each page of the Book in the group: the page, which of its sheets (0-based; a report's every sheet is a page of
+    /// the Book) and its number.
+    pub pages: Vec<(PageId, usize, String)>,
 }
 
 /// The well's kept state: its groups (with the Pages copy they were built from) and the groups
@@ -134,12 +151,15 @@ impl App {
             let mut groups: Vec<WellGroup> = Vec::new();
             for r in self.panel.rows() {
                 let folder = r.folder;
+                // A report of several sheets: its first sheet is its row, each later sheet a page after it.
+                let later = self.panel.report_sheets(r.id).unwrap_or_default().iter().enumerate().skip(1);
+                let pages = std::iter::once((r.id, 0, r.number.clone())).chain(later.map(|(k, n)| (r.id, k, n.clone())));
                 match groups.last_mut() {
-                    Some(g) if g.folder == folder => g.pages.push((r.id, r.number.clone())),
+                    Some(g) if g.folder == folder => g.pages.extend(pages),
                     _ => groups.push(WellGroup {
                         folder,
                         name: folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| tr!("developer.debugger.pages").into()),
-                        pages: vec![(r.id, r.number.clone())],
+                        pages: pages.collect(),
                     }),
                 }
             }
@@ -161,7 +181,7 @@ impl App {
         }
         let facts = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let last = ecad_electrical::releases::revisions::issued(doc).last().map(|r| r.rev().to_string()).unwrap_or_default();
+            let last = ecad_electrical::releases::revisions::issued(doc).first().map(|r| r.rev().to_string()).unwrap_or_default();
             let pending = ecad_electrical::releases::revisions::pending_rev(doc);
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
@@ -177,17 +197,25 @@ impl App {
     }
 
     /// Show `page` as a plain page switch (its stored view comes back).
-    fn well_show(&mut self, page: PageId) {
+    fn well_show(&mut self, page: PageId, sheet: usize) {
+        let shown = if self.panel.sheets().page == Some(page) { self.panel.sheets().shown } else { 0 };
+        if self.panel.active == Some(page) && shown == sheet {
+            return;
+        }
         if self.panel.active != Some(page) {
             self.shell.restore_view = true;
             let _ = self.show_page(page);
+        }
+        // A report's later sheet (or its first, from a later one): that sheet.
+        if sheet > 0 || shown > 0 {
+            let _ = self.show_sheet(page, sheet);
         }
     }
 
     /// The group index of the page shown.
     fn well_group_of_active(&self) -> Option<usize> {
         let a = self.panel.active?;
-        self.shell.well.groups.iter().position(|g| g.pages.iter().any(|(p, _)| *p == a))
+        self.shell.well.groups.iter().position(|g| g.pages.iter().any(|(p, _, _)| *p == a))
     }
 
     /// The first page of the group before (or after) the shown page's.
@@ -198,8 +226,23 @@ impl App {
             Some(i) => i.checked_sub(1).and_then(|j| self.shell.well.groups.get(j)),
             None => self.shell.well.groups.first(),
         };
-        if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _)| *p) {
-            self.well_show(pg);
+        if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _, _)| *p) {
+            self.well_show(pg, 0);
+        }
+    }
+
+    /// The zoom of the page shown, % (100 % is the paper's size on screen); `None` before it is drawn.
+    pub fn zoom_percent(&self) -> Option<f64> {
+        self.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0).filter(|z| z.is_finite() && *z > 0.0)
+    }
+
+    /// Zoom the page shown to `percent` about its centre.
+    pub fn zoom_to(&mut self, percent: f64) {
+        if let Some(now) = self.zoom_percent()
+            && percent.is_finite()
+            && percent > 0.0
+        {
+            self.zoom_by(now / percent);
         }
     }
 
@@ -292,17 +335,21 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 }
 
+/// The grip's stable id.
+pub const GRIP: &str = "ecad.status_bar.grip";
+
 /// The grip's width at the bar's left.
 const BAR_GRIP_W: f32 = 22.0;
 
 /// The bar's grip: drag it up or down (it docks at the bottom or under the ribbon, or stays where it
-/// is left); Esc puts it back; a double-click sends it home to the bottom.
+/// is left); Esc puts it back; a double-click sends it home to the bottom. Focused, Up and Down dock it.
 fn grip_drag(t: &mut App, ui: &mut egui::Ui, grip: Rect, bar: Rect) {
     let s = ecad_widgets::SHELL;
     let r = ui.interact(grip, egui::Id::unique("ecad.status_bar.grip"), egui::Sense::click_and_drag());
     let label = tr!("shell.status_bar.move");
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let r = r.on_hover_text(tr!("shell.status_bar.move_how"));
+    ecad_widgets::prim::author_id(&r, GRIP);
+    let r = r.on_hover_text(format!("{} {}", tr!("shell.status_bar.move_how"), tr!("shell.status_bar.move_keys")));
     let held = r.hovered() || r.dragged();
     let ink = if held { s.text } else { s.line_strong };
     let c = grip.center();
@@ -310,6 +357,17 @@ fn grip_drag(t: &mut App, ui: &mut egui::Ui, grip: Rect, bar: Rect) {
         ui.painter().circle_filled(pos2(c.x + dx, c.y + dy), 0.8, ecad_widgets::color(ink));
     }
     let state = &mut t.shell.state;
+    // From the keyboard: with the grip focused (Tab), Up docks the bar under the ribbon and Down at the bottom.
+    if r.has_focus() {
+        let key = |k: egui::Key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
+        if key(egui::Key::ArrowUp) {
+            state.bar_drag = None;
+            state.bar_place = crate::shell::cards::BarPlace::Top;
+        } else if key(egui::Key::ArrowDown) {
+            state.bar_drag = None;
+            state.bar_place = crate::shell::cards::BarPlace::Bottom;
+        }
+    }
     let pointer = r.interact_pointer_pos().or_else(|| ui.ctx().pointer_latest_pos());
     if r.double_clicked() {
         state.bar_drag = None;
@@ -473,8 +531,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // ---- The view, from the right edge.
-    let zoom = t.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0);
-    let zoom_text = zoom.filter(|z| z.is_finite()).map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
+    let zoom = t.zoom_percent();
+    let zoom_text = zoom.map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
     let fit_w = size::ICON + space::XS + bar::text_width(ui, tr!("shell.status_bar.fit"), ui_type::SMALL) + 2.0 * space::S;
     let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
     let zp = pill_at(rect.right() - space::M - (fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS), fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS);
@@ -491,9 +549,30 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             .clicked();
     x += BTN;
     let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
-    let zl = ui.interact(zr, egui::Id::unique(ZOOM), egui::Sense::hover());
-    zl.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {zoom_text}", crate::text::label(ZOOM))));
-    ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+    // The % is typed over: a click opens the box with the number selected; Enter zooms to it, Esc or a click
+    // elsewhere leaves it.
+    let zoom_id = egui::Id::unique("ecad.status.zoom_typed");
+    let mut typed = None;
+    if let Some(mut text) = t.shell.zoom_edit.take() {
+        let chars = text.chars().count();
+        let r = ecad_widgets::control::InPlace::new(&mut text, zoom_id, crate::text::label(ZOOM)).select(chars).show(ui, zr.shrink(1.0));
+        if r.lost_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                typed = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
+            }
+            ecad_widgets::control::InPlace::close(ui.ctx(), zoom_id);
+        } else {
+            t.shell.zoom_edit = Some(text);
+        }
+    } else {
+        let zl = bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, zoom.is_some());
+        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+        if zl.clicked()
+            && let Some(z) = zoom
+        {
+            t.shell.zoom_edit = Some(format!("{z:.0}"));
+        }
+    }
     x += zoom_w;
     let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
         .clicked();
@@ -545,9 +624,27 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ui.add(egui::Label::new(egui::RichText::new(crate::text::label(SHEET_MENU_NOTE)).small().color(ecad_widgets::color(s.text_3))).wrap());
     });
 
-    // ---- The page well, centred, between the status and the view.
-    let ww = size::PAGE_WELL.min((vp.left() - space::M) - (status_right + space::M)).max(0.0);
-    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (vp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
+    // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
+    let settings = t.cad.session.drafting_settings();
+    let view = t.toggle_view();
+    let tw = QUICK_TOGGLES.len() as f32 * BTN + 2.0 * space::XS;
+    let tp = pill_at(vp.left() - space::M - tw, tw);
+    bar::pill(ui, tp);
+    let mut toggled = None;
+    for (i, (label, icon, command)) in QUICK_TOGGLES.into_iter().enumerate() {
+        let r = Rect::from_min_size(pos2(tp.left() + space::XS + i as f32 * BTN, y - BTN / 2.0), vec2(BTN, BTN));
+        let on = crate::shell::toggles::is_on(&settings, view, command);
+        let name = crate::text::label(label);
+        if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, true).on_hover_text(name).clicked() {
+            toggled = Some(command);
+        }
+        let tone = if on { s.accent } else { s.text_2 };
+        ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
+    }
+
+    // ---- The page well, centred, between the status and the toggles.
+    let ww = size::PAGE_WELL.min((tp.left() - space::M) - (status_right + space::M)).max(0.0);
+    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (tp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
     let well = Rect::from_center_size(pos2(cx, y), vec2(ww, PILL_H));
     page_well(t, ui, well);
 
@@ -560,17 +657,22 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if fit {
         t.fit_sheet();
     }
-    if out {
-        t.zoom_by(ZOOM_STEP);
+    if let Some(c) = toggled {
+        let changes = crate::shell::toggles::click(&settings, view, c);
+        t.apply_toggles(changes);
     }
-    if zin {
-        t.zoom_by(1.0 / ZOOM_STEP);
+    if let Some(z) = typed {
+        t.zoom_to(z);
+    }
+    if let Some(now) = zoom.filter(|_| out || zin) {
+        t.zoom_to(zoom_step(now, zin));
     }
 }
 
 /// One item of the well's page strip.
 enum Item {
-    Page(PageId, String),
+    /// A page of the Book: the page, which of its sheets, its number.
+    Page(PageId, usize, String),
     /// A folded group: its index, name and page count.
     Folded(usize, String, usize),
     /// The open group's folder mark.
@@ -599,7 +701,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     let y = well.center().y;
     let btn = |x: f32| Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN));
     let has_pages = !t.shell.well.groups.is_empty();
-    let mut go: Option<PageId> = None;
+    let mut go: Option<(PageId, usize)> = None;
     let mut wheel: Option<(PageId, egui::Pos2)> = None;
     // (group, next)
     let mut step: Option<(bool, bool)> = None;
@@ -629,13 +731,18 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     bar::vline(ui, left_div, y - 8.0, y + 8.0);
     bar::vline(ui, right_div, y - 8.0, y + 8.0);
 
-    // The page shown: number, "/ total" and title, as one centred line.
-    let total = t.panel.rows().len();
-    let active = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| (r.number.clone(), r.title.clone()));
+    // The page shown: its number, its place among the pages of the book (a report's every sheet is a page) and its
+    // title, as one centred line: `402 · 8 of 14  Terminal plan`.
+    let (place, total) = book_place(t);
+    let active = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| {
+        let shown = if t.panel.sheets().page == Some(r.id) { t.panel.sheets().shown } else { 0 };
+        let number = t.panel.report_sheets(r.id).and_then(|n| n.get(shown)).cloned().unwrap_or_else(|| r.number.clone());
+        (number, r.title.clone())
+    });
     match &active {
         Some((number, title)) => {
             let number = padded(number);
-            let of = format!("/ {total:02}");
+            let of = tr!("shell.status_bar.place_of_total", place = place.to_string(), total = total.to_string()).to_string();
             let fixed = bar::text_width(ui, &number, ui_type::BODY_EMPHASIS) + space::XS + bar::text_width(ui, &of, ui_type::SMALL) + space::M;
             let title = clip(ui, title, (text.width() - fixed).max(0.0));
             let line = fixed + bar::text_width(ui, &title, ui_type::BODY);
@@ -650,7 +757,8 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         }
     }
 
-    let (left, right) = well_sides(&t.shell.well, t.well_group_of_active(), t.panel.active);
+    let shown_sheet = t.panel.active.filter(|a| t.panel.sheets().page == Some(*a)).map_or(0, |_| t.panel.sheets().shown);
+    let (left, right) = well_sides(&t.shell.well, t.well_group_of_active(), t.panel.active.map(|a| (a, shown_sheet)));
     // Left: what fits nearest the page shown, packed towards the divider.
     let room_l = (left_div - space::S) - (well.left() + space::S);
     let (lo, hi, used) = window(&left, left.len(), room_l);
@@ -673,8 +781,8 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         add = Some(btn(x + space::XS));
     }
 
-    if let Some(p) = go {
-        t.well_show(p);
+    if let Some((p, k)) = go {
+        t.well_show(p, k);
     }
     if let Some((p, at)) = wheel {
         // The same wheel a page row in Book gets (the page row's slots).
@@ -702,7 +810,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
 /// The items either side of the page shown, in book order: the pages before it (and the groups
 /// before its group) on the left, the pages after it (and the groups after) on the right. The page
 /// shown is at the centre, so it is on neither side; with no page shown everything is on the left.
-fn well_sides(well: &Well, at: Option<usize>, active: Option<PageId>) -> (Vec<Item>, Vec<Item>) {
+fn well_sides(well: &Well, at: Option<usize>, active: Option<(PageId, usize)>) -> (Vec<Item>, Vec<Item>) {
     let several = well.groups.len() > 1;
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for (gi, g) in well.groups.iter().enumerate() {
@@ -715,12 +823,12 @@ fn well_sides(well: &Well, at: Option<usize>, active: Option<PageId>) -> (Vec<It
         if g.folder.is_some() || several {
             side.push(Item::Folder(g.name.clone()));
         }
-        let shown = g.pages.iter().position(|(p, _)| Some(*p) == active);
-        for (i, (p, n)) in g.pages.iter().enumerate() {
+        let shown = g.pages.iter().position(|(p, k, _)| Some((*p, *k)) == active);
+        for (i, (p, k, n)) in g.pages.iter().enumerate() {
             match shown {
                 Some(s) if i == s => {}
-                Some(s) if i > s => right.push(Item::Page(*p, n.clone())),
-                _ => left.push(Item::Page(*p, n.clone())),
+                Some(s) if i > s => right.push(Item::Page(*p, *k, n.clone())),
+                _ => left.push(Item::Page(*p, *k, n.clone())),
             }
         }
     }
@@ -768,7 +876,7 @@ fn window(items: &[Item], around: usize, room: f32) -> (usize, usize, f32) {
 /// a folded group opens it.
 #[allow(clippy::too_many_arguments)]
 fn draw_item(
-    t: &App, ui: &mut egui::Ui, i: &Item, x: f32, y: f32, go: &mut Option<PageId>, wheel: &mut Option<(PageId, egui::Pos2)>,
+    t: &App, ui: &mut egui::Ui, i: &Item, x: f32, y: f32, go: &mut Option<(PageId, usize)>, wheel: &mut Option<(PageId, egui::Pos2)>,
     open_group: &mut Option<usize>,
 ) {
     let s = ecad_widgets::SHELL;
@@ -778,15 +886,15 @@ fn draw_item(
             ecad_widgets::icons::paint(ui.painter(), r, Icon::Folder, ecad_widgets::color(s.text_3));
             ui.interact(r, egui::Id::unique(("ecad.well.folder", name)), egui::Sense::hover()).on_hover_text(name);
         }
-        Item::Page(p, n) => {
+        Item::Page(p, k, n) => {
             let r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(PAGE_BTN, BTN));
-            let on = Some(*p) == t.panel.active;
-            let resp = bar::text_button_small(ui, r, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), on);
+            // The page shown sits at the centre, so no button here is the shown one.
+            let resp = bar::text_button_small(ui, r, &padded(n), &tr!("shell.status_bar.page_n", n = n.to_string()), false);
             if resp.hovered() {
                 hover_preview(t, ui, r, *p, n);
             }
             if resp.clicked() {
-                *go = Some(*p);
+                *go = Some((*p, *k));
             }
             if resp.secondary_clicked() {
                 *wheel = Some((*p, resp.interact_pointer_pos().unwrap_or(r.center())));
@@ -823,7 +931,7 @@ fn draw_item(
 fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &str) {
     let s = ecad_widgets::SHELL;
     let title = t.panel.rows().iter().find(|r| r.id == page).map(|r| r.title.clone()).unwrap_or_default();
-    let group = t.shell.well.groups.iter().find(|g| g.pages.iter().any(|(p, _)| *p == page)).map(|g| g.name.clone()).unwrap_or_default();
+    let group = t.shell.well.groups.iter().find(|g| g.pages.iter().any(|(p, _, _)| *p == page)).map(|g| g.name.clone()).unwrap_or_default();
     let size = vec2(PREVIEW_W, PREVIEW_H);
     let at = pos2(button.center().x - size.x / 2.0, button.top() - space::S - size.y);
     egui::Area::new(egui::Id::unique("ecad.well.preview")).order(egui::Order::Tooltip).fixed_pos(at).interactable(false).show(ui.ctx(), |ui| {
@@ -1009,4 +1117,27 @@ fn sheet_choice(ui: &mut egui::Ui, sheet: crate::canvas::Sheet, chosen: bool) ->
         ui.painter().add(egui::Shape::line(tick, egui::Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.accent_text))));
     }
     resp
+}
+
+impl App {
+    /// The place (1-based) of the page shown among the pages of the book, and how many there are: a report's every
+    /// sheet is a page of its own (the page bar's `8 of 14`). `(0, total)` with no page shown.
+    #[must_use]
+    pub fn book_place(&self) -> (usize, usize) {
+        book_place(self)
+    }
+}
+
+fn book_place(t: &App) -> (usize, usize) {
+    let mut place = 0;
+    let mut total = 0;
+    for r in t.panel.rows() {
+        let n = t.panel.report_sheets(r.id).map_or(1, <[String]>::len);
+        if t.panel.active == Some(r.id) {
+            let shown = if t.panel.sheets().page == Some(r.id) { t.panel.sheets().shown } else { 0 };
+            place = total + shown.min(n.saturating_sub(1)) + 1;
+        }
+        total += n;
+    }
+    (place, total)
 }

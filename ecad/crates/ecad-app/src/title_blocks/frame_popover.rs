@@ -16,7 +16,7 @@ use crate::title_blocks::Editor;
 const PREVIEW_H: f32 = 120.0;
 const PREVIEW_PX: f32 = 0.6;
 
-/// Element names.
+/// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const SHEET: &str = "library.tb.frame.sheet";
 pub(crate) const MARGINS: [&str; 4] =
     ["library.tb.frame.margin.left", "library.tb.frame.margin.right", "library.tb.frame.margin.bottom", "library.tb.frame.margin.top"];
@@ -79,10 +79,12 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-fn labels(ui: &mut egui::Ui, v: &mut GridLabels, name: &str) {
+/// Numbers or letters, named `name` (words) with the stable id `id`.
+fn labels(ui: &mut egui::Ui, v: &mut GridLabels, name: &str, id: &str) {
     let mut i = usize::from(*v == GridLabels::Letters);
     let r = ecad_widgets::prim::segmented(ui, &mut i, &["1 2 3", "A B C"]);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, name));
+    ecad_widgets::prim::author_id(&r, id);
     *v = if i == 1 { GridLabels::Letters } else { GridLabels::Numbers };
 }
 
@@ -108,7 +110,8 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     };
                     let r =
                         ecad_widgets::prim::segmented(ui, &mut i, &[tr!("title_blocks.frame_popover.page_s_own"), "A3", "A2", "A1", "A0", "W × H"]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, SHEET));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("inspector.page.sheet")));
+                    ecad_widgets::prim::author_id(&r, SHEET);
                     edit.own = i == 0;
                     if let Some(p) = PRESETS.get(i.wrapping_sub(1)).filter(|p| (p.1, p.2) != (edit.spec.width, edit.spec.height))
                         && let Some(spec) = SheetSpec::preset(p.0)
@@ -135,51 +138,57 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("title_blocks.frame_popover.margins")).small().color(c32(s.text_2)));
                     let m = &mut edit.margins;
-                    for (v, name, word) in [
-                        (&mut m.left, MARGINS[0], "L"),
-                        (&mut m.right, MARGINS[1], "R"),
-                        (&mut m.bottom, MARGINS[2], "B"),
-                        (&mut m.top, MARGINS[3], "T"),
+                    for (v, id, word, name) in [
+                        (&mut m.left, MARGINS[0], "L", tr!("title_blocks.inspector.left")),
+                        (&mut m.right, MARGINS[1], "R", tr!("inspector.layout_tab.right")),
+                        (&mut m.bottom, MARGINS[2], "B", tr!("title_blocks.inspector.bottom")),
+                        (&mut m.top, MARGINS[3], "T", tr!("title_blocks.inspector.top")),
                     ] {
                         ui.label(RichText::new(word).small());
                         let r = ui.add(egui::DragValue::new(v).range(0.0..=ecad_model::document::sheet::MAX_MARGIN_MM).speed(0.5));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
+                        ecad_widgets::prim::author_id(&r, id);
                     }
                 });
                 if !edit.own {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("settings.pages.zones")).small().color(c32(s.text_2)));
                         let c = ui.add(egui::DragValue::new(&mut edit.spec.columns).range(1..=ecad_model::document::sheet::MAX_GRID));
-                        c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, COLUMNS));
+                        c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("reports.detail.columns")));
+                        ecad_widgets::prim::author_id(&c, COLUMNS);
                         ui.label("×");
                         let r = ui.add(egui::DragValue::new(&mut edit.spec.rows).range(1..=ecad_model::document::sheet::MAX_GRID));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ROWS));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
+                        ecad_widgets::prim::author_id(&r, ROWS);
                     });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("reports.detail.columns")).small().color(c32(s.text_2)));
-                        labels(ui, &mut edit.spec.column_labels, COLUMN_LABELS);
+                        labels(ui, &mut edit.spec.column_labels, tr!("reports.detail.columns"), COLUMN_LABELS);
                         ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
-                        labels(ui, &mut edit.spec.row_labels, ROW_LABELS);
+                        labels(ui, &mut edit.spec.row_labels, tr!("inspector.layout_tab.rows"), ROW_LABELS);
                     });
                 } else {
                     grey(ui, tr!("title_blocks.frame_popover.zones_follow_each_page_s_sheet"));
                 }
                 ui.horizontal(|ui| {
                     let a = ui.checkbox(&mut edit.labels, tr!("title_blocks.frame_popover.labels_on_all_sides"));
-                    a.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, edit.labels, LABELS_ALL));
+                    ecad_widgets::prim::author_id(&a, LABELS_ALL);
                     let c = ui.checkbox(&mut edit.centre, tr!("title_blocks.frame_popover.centre_marks"));
-                    c.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, edit.centre, CENTRE_MARKS));
+                    ecad_widgets::prim::author_id(&c, CENTRE_MARKS);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("shell.toggles.lines")).small().color(c32(s.text_2)));
                     let b = ui.add(egui::DragValue::new(&mut edit.border).range(0.13..=2.11).speed(0.01).prefix("border ").suffix(" mm"));
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, BORDER));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.border")));
+                    ecad_widgets::prim::author_id(&b, BORDER);
                     let i = ui.add(egui::DragValue::new(&mut edit.inner).range(0.13..=2.11).speed(0.01).prefix("inner ").suffix(" mm"));
-                    i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, INNER));
+                    i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.inner")));
+                    ecad_widgets::prim::author_id(&i, INNER);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.colour")).small().color(c32(s.text_2)));
-                    ecad_widgets::control::TextEntry::new(&mut edit.colour, COLOUR)
+                    ecad_widgets::control::TextEntry::new(&mut edit.colour, tr!("cables.list.colour"))
+                        .author_id(COLOUR)
                         .placeholder(tr!("title_blocks.frame_popover.none_rd_333333"))
                         .width(90.0)
                         .show(ui);
@@ -190,7 +199,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
             preview(ui, r, edit, ed.draft.as_ref().map(|d| d.now.layout.size));
             ui.horizontal(|ui| {
                 let a = ui.add_enabled(!read_only, egui::Button::new(tr!("settings.standards.apply")));
-                a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, APPLY));
+                ecad_widgets::prim::author_id(&a, APPLY);
                 apply = a.clicked();
                 close = ui.button(tr!("developer.debugger.close")).clicked();
             });

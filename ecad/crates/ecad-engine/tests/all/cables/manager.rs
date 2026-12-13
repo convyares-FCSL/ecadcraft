@@ -81,7 +81,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], json!("info"));
-    assert!(rows[0]["text"].as_str().unwrap().contains("-W01 is not in the drawing yet."), "{rows:?}");
+    assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
     assert!(checks_of(&mut h, "no-core-count").is_empty());
     // Warning in the release check.
@@ -129,7 +129,8 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
         (json!({"length": "x"}), "Length must be a number of metres"),
         (json!({"length": 0}), "Length must be a number of metres"),
         (json!({"cores": "4Q1.5"}), "Cores:"),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"from": {"gland": "M20 and a very long text"}}), "at most 16"),
         (json!({"colour": 1}), "`set.colour` is not a field of `set`"),
     ] {
@@ -218,7 +219,7 @@ fn slashing_onto_a_cable_not_drawn_assigns_its_cores_in_order() {
     assert_eq!(members, vec![(ws[0], Some("1".into())), (ws[1], Some("2".into())), (ws[2], Some("3".into()))]);
     assert!(checks_of(&mut h, "cable-not-drawn").is_empty());
     let open = checks_of(&mut h, "core-open");
-    assert!(open.iter().any(|c| c["text"].as_str().unwrap_or_default().contains("core GNYE is not assigned")), "{open:?}");
+    assert!(open.iter().any(|c| c["which"].as_str() == Some("-W01 GNYE")), "{open:?}");
     h.run("u", json!({})).unwrap();
     assert!(!cables::is_drawn(&h.doc(), k), "undo: not drawn again");
     assert_eq!(checks_of(&mut h, "cable-not-drawn").len(), 1);
@@ -303,16 +304,16 @@ fn removing_a_core_follows_one_rule() {
     let typed_offer = ecad_electrical::styles::cable::offer(&d, typed);
     assert_eq!(typed_offer.as_ref().map(|o| o.0.clone()), Some(vec!["1".into(), "2".into(), "3".into(), "GNYE".into()]), "{typed_offer:?}");
     for (k, label, want) in [
-        (listed, "BK", Ok("BN,GY".to_string())),
-        (counted_g, "3", Ok("1,2,GNYE".to_string())),
-        (counted_g, "2", Ok("1,3,GNYE".to_string())),
+        (listed, "BK", Ok("BN, GY".to_string())),
+        (counted_g, "3", Ok("1, 2, GNYE".to_string())),
+        (counted_g, "2", Ok("1, 3, GNYE".to_string())),
         (counted_g, "GNYE", Err(CoreKept::Earth)),
-        (counted, "7", Ok("1,2,3,4,5,6".to_string())),
-        (counted, "3", Ok("1,2,4,5,6,7".to_string())),
+        (counted, "7", Ok("1, 2, 3, 4, 5, 6".to_string())),
+        (counted, "3", Ok("1, 2, 4, 5, 6, 7".to_string())),
         (one, "1", Err(CoreKept::LastOne)),
         (listed, "BU", Err(CoreKept::NotOffered)),
     ] {
-        assert_eq!(offer_without(&d, k, label), want, "{label} of {:?}", d.cables()[&k].properties.get("cores"));
+        assert_eq!(offer_without(&d, k, label).map(|o| o.to_string()), want, "{label} of {:?}", d.cables()[&k].offer);
     }
     for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
         assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");
@@ -861,7 +862,7 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     // The pre-release check (read only) shows it as a warning.
     let pre = h.run("prerelease", json!({})).unwrap();
     let s = pre.to_string();
-    assert!(s.contains("is not in the drawing yet"), "{s:.2000}");
+    assert!(s.contains("Cable not in the drawing yet"), "{s:.2000}");
     // Assigned: gone.
     wires(&mut h, 2);
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
@@ -884,9 +885,9 @@ fn assign_follows_the_crossing_order_and_the_core_labels() {
     assert_eq!(members, vec![(ws[2], Some("BN".into())), (ws[1], Some("BK".into())), (ws[0], Some("GY".into()))]);
     // The spare core reads "not assigned".
     let open = checks_of(&mut h, "core-open");
-    let spare: Vec<&Value> = open.iter().filter(|c| text(c).contains("core GNYE")).collect();
+    let spare: Vec<&Value> = open.iter().filter(|c| c["which"] == json!("-W01 GNYE")).collect();
     assert_eq!(spare.len(), 1, "{open:?}");
-    assert!(text(spare[0]).contains("is not assigned"), "{open:?}");
+    assert!(text(spare[0]).contains("not assigned"), "{open:?}");
 }
 
 #[test]
@@ -921,8 +922,8 @@ fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_is_ref
     assert!(checks_of(&mut h, "no-core-count").is_empty());
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
     let open = checks_of(&mut h, "core-open");
-    let spare = open.iter().filter(|c| text(c).contains("is not assigned")).count();
-    assert_eq!(spare, 3, "3 spare cores read not assigned (the 2 wired ones are open at their loose ends): {open:?}");
+    let spare: Vec<&str> = open.iter().filter(|c| text(c).contains("not assigned")).filter_map(|c| c["which"].as_str()).collect();
+    assert_eq!(spare, ["-W01 3", "-W01 4", "-W01 GNYE"], "the 3 cores not wired read not assigned: {open:?}");
     // Now drawn: a second slash on this page is continue mode, refused here.
     let e = refused(&mut h, "cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()}));
     bounded(&e, "slash again");
@@ -961,7 +962,8 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"length": true}), ""),
         (json!({"shield": "lead"}), "`shield` must be one of"),
         (json!({"shield": 3}), ""),
-        (json!({"cable_type": "H07X"}), "No cable type"),
+        // A name no style can take (too long); a new name makes the type.
+        (json!({"cable_type": "H".repeat(300)}), "No cable type"),
         (json!({"cable_type": big.clone()}), "No cable type"),
         (json!({"cable_type": "#00000000000000000000000000000000"}), ""),
         (json!({"from": {"gland": big.clone()}}), "at most 16"),

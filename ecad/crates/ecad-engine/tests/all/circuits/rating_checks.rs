@@ -72,8 +72,8 @@ fn ratings(h: &mut H, p: Value) -> Value {
 }
 
 /// The trace fixture: -Q01 (mcb1) → -K01 (power3, 3–4) → L2-03 →
-/// -X01 (terminal) → -W01's core → -M01's terminal. -Q01 at (50, 100): pins 1 (50, 110), 2 (50, 90);
-/// -K01 at (50, 50): pins 3 (50, 60), 4 (50, 40); -X01 at (50, 0); -X02 at (150, 0).
+/// -X01 (terminal) → -W01's core → -M01's terminal. -Q01 at (50, 100): pins 1 (50, 110), 2 (50, 95);
+/// -K01 at (50, 50): pins 3 (50, 55), 4 (50, 45); -X01 at (50, 0); -X02 at (150, 0).
 struct Fx {
     h: H,
     q01: DeviceId,
@@ -89,8 +89,8 @@ fn fixture() -> Fx {
     let _x01 = place(&mut h, "terminal_block", [50.0, 0.0], "-X01");
     let _x02 = place(&mut h, "terminal_block", [150.0, 0.0], "-X02");
     setprop(&mut h, "device", q01.hex(), "rating", json!("4A C"));
-    let _feed = wire(&mut h, &[(50.0, 90.0), (50.0, 60.0)]);
-    let l2 = wire(&mut h, &[(50.0, 40.0), (50.0, 0.0)]);
+    let _feed = wire(&mut h, &[(50.0, 95.0), (50.0, 55.0)]);
+    let l2 = wire(&mut h, &[(50.0, 45.0), (50.0, 0.0)]);
     h.run("potential", json!({"wire": l2.hex(), "value": "L2"})).unwrap();
     let core = wire(&mut h, &[(50.0, 0.0), (150.0, 0.0)]);
     let w01: CableId = id(&h.run("cableslash", json!({"from": [100, -5], "to": [100, 5], "tag": "-W01"})).unwrap(), "cable");
@@ -309,7 +309,7 @@ fn two_devices_and_the_bound() {
     let q02 = place(&mut f.h, "mcb1", [80.0, 100.0], "-Q02");
     setprop(&mut f.h, "device", q02.hex(), "rating", json!("C10"));
     setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C6"));
-    wire(&mut f.h, &[(80.0, 90.0), (50.0, 90.0)]);
+    wire(&mut f.h, &[(80.0, 95.0), (50.0, 95.0)]);
     let r = ratings(&mut f.h, json!({"wire": f.l2.hex()}));
     assert_eq!(r["device"]["tag"], json!("-Q02"), "{r}");
     assert_eq!(checks_of(&mut f.h, "rating-two-devices").len(), 1);
@@ -462,7 +462,7 @@ fn protected_wires_with_no_rating_data_are_counted() {
     // No rating data anywhere: no rows.
     assert!(checks_of(&mut f.h, "rating-no-data").is_empty());
     // A second wire on -Q01's load side, of no rated category.
-    let other = wire(&mut f.h, &[(50.0, 90.0), (90.0, 90.0)]);
+    let other = wire(&mut f.h, &[(50.0, 95.0), (90.0, 95.0)]);
     let _ = other;
     rate_category(&mut f.h);
     let rows = texts(&checks_of(&mut f.h, "rating-no-data"));
@@ -491,17 +491,17 @@ fn a_strip_fuse_position_protects_its_out_point_only() {
     let x = place(&mut h, "terminal_block_fuse", [100.0, 100.0], "-X05");
     let doc = h.doc();
     let page = h.first_page();
-    let mut points: Vec<(char, ecad_model::Pt)> = Vec::new();
+    let mut points: Vec<(u8, ecad_model::Pt)> = Vec::new();
     for (t, _) in doc.connection_points_of(x) {
-        let side = ecad_electrical::terminal_strips::terminal_blocks::level_of(&doc, t).1;
-        if let (Some(c), Some(at)) = (side, ecad_model::connectivity::derive::connection_point_position(&doc, page, t)) {
-            points.push((c, at));
+        let clamp = ecad_electrical::terminal_strips::terminal_blocks::level_of(&doc, t).1;
+        if let Some(at) = ecad_model::connectivity::derive::connection_point_position(&doc, page, t) {
+            points.push((clamp, at));
         }
     }
     let label = doc.connection_points_of(x).find_map(|(_, t)| t.label.clone()).unwrap();
     setprop(&mut h, "device", x.hex(), &format!("rating.{label}"), json!("2 A"));
-    let at = |c: char| points.iter().find(|(s, _)| *s == c).map(|(_, p)| *p).unwrap();
-    let (i, o) = (at('i'), at('o'));
+    let at = |c: u8| points.iter().find(|(s, _)| *s == c).map(|(_, p)| *p).unwrap();
+    let (i, o) = (at(1), at(2));
     let supply = wire(&mut h, &[(i.x, i.y), (i.x + 40.0, i.y + 40.0)]);
     let load = wire(&mut h, &[(o.x, o.y), (o.x + 40.0, o.y - 40.0)]);
     h.run(
@@ -685,8 +685,8 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
 }
 
 /// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
-/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -H01:X1; terminal -X01 on it
-/// at y 250, so the rated wire (-X01 → -H01) is traced through a terminal. Category `Synth power`:
+/// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -P01:X1; terminal -X01 on it
+/// at y 250, so the rated wire (-X01 → -P01) is traced through a terminal. Category `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).
 struct R {
     h: H,
@@ -702,7 +702,7 @@ fn fixture_json(seed: u64) -> R {
     let q01 = placed(&mut h, "mcb1", 100.0, 300.0);
     h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "4A C"})).unwrap();
     let lamp = placed(&mut h, "lamp", 100.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 295.0), (100.0, 205.0)])})).unwrap();
     let x = h.run("place", json!({"symbol": "terminal_block", "at": [100, 250], "tag": "-X01"})).unwrap();
     assert!(x["split"].is_object() || x["joined"] == true, "-X01 lands on the wire: {x}");
     let wire = conductor_at(&mut h, lamp, "X1");
@@ -752,7 +752,7 @@ fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &
     let dev = placed(h, "mcb1", x, 120.0);
     h.run("setprop", json!({"device": dev.hex(), "key": "rating", "value": dev_rating})).unwrap();
     placed(h, "lamp", x, 20.0);
-    h.run("wire", json!({"points": pts(&[(x, 110.0), (x, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(x, 115.0), (x, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [x - 5.0, 70.0], "to": [x + 5.0, 70.0], "tag": tag})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "type", "value": type_text})).unwrap();
@@ -876,11 +876,11 @@ fn the_datasheet_factor_is_capped_and_too_hot_is_an_error() {
 fn a_wire_across_two_locations_takes_the_hotter() {
     let R { mut h, cab, wire, .. } = fixture_json(5706);
     box_temp(&mut h, cab, "44");
-    // +CAB2 over the lamp end only (the lamp's X1 is at y 210).
+    // +CAB2 over the lamp end only (the lamp's X1 is at y 205).
     let cab2: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB2", "corners": [[60, 160], [140, 230]]})).unwrap(), "aid");
     box_temp(&mut h, cab2, "56");
     // A box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
-    let lamp = h.doc().components_tagged("-H01")[0];
+    let lamp = h.doc().components_tagged("-P01")[0];
     h.run("setlocation", json!({"device": lamp.hex(), "value": "+CAB2"})).unwrap();
     // k = round2(√(24/60)) = round2(0.632456) = 0.63.
     let r = wire_r(&mut h, wire);
@@ -1082,7 +1082,7 @@ fn volt_drop_over_the_limit_names_the_next_size() {
         .unwrap(),
     );
     placed(&mut h, "lamp", 300.0, 20.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W12"})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "length", "value": "60 m"})).unwrap();
@@ -1113,7 +1113,7 @@ fn no_current_no_volt_drop() {
     let R { mut h, .. } = fixture_json(5715);
     table(&mut h, "");
     placed(&mut h, "lamp", 300.0, 20.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 30.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W20"})).unwrap();
     let c = s(&v["cable"]);
     h.run("setprop", json!({"cable": c, "key": "type", "value": "4G1.5"})).unwrap();
@@ -1211,7 +1211,7 @@ fn trace_line_side_rcd_and_two_devices() {
     // Line side of -Q01: -Q00 above feeds it; a wire -Q00:2 → -Q01:1 is protected by -Q00.
     let q00 = placed(&mut h, "mcb1", 100.0, 370.0);
     h.run("setprop", json!({"device": q00.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 360.0), (100.0, 310.0)])})).unwrap(), "wire");
+    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 365.0), (100.0, 310.0)])})).unwrap(), "wire");
     h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w);
     assert_eq!(device_in(&r), Some(10.0), "line side of -Q01: its feeder, not -Q01: {r}");
@@ -1220,8 +1220,8 @@ fn trace_line_side_rcd_and_two_devices() {
     h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C6"})).unwrap();
     placed(&mut h, "rcd2", 200.0, 290.0);
     let lamp = placed(&mut h, "lamp", 200.0, 220.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 330.0), (200.0, 300.0)])})).unwrap();
-    h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 230.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 335.0), (200.0, 300.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 225.0)])})).unwrap();
     let w2 = conductor_at(&mut h, lamp, "X1");
     h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w2);
@@ -1231,7 +1231,7 @@ fn trace_line_side_rcd_and_two_devices() {
     let q04 = placed(&mut h, "mcb1", 340.0, 350.0);
     h.run("setprop", json!({"device": q03.hex(), "key": "rating", "value": "C6"})).unwrap();
     h.run("setprop", json!({"device": q04.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 340.0), (300.0, 300.0), (340.0, 300.0), (340.0, 340.0)])})).unwrap(), "wire");
+    let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 345.0), (300.0, 300.0), (340.0, 300.0), (340.0, 345.0)])})).unwrap(), "wire");
     h.run("category", json!({"wire": w3.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w3);
     assert_eq!(device_in(&r), Some(10.0), "the largest In: {r}");
@@ -1258,16 +1258,16 @@ fn a_long_chain_stops_after_64_nets() {
         }
         for j in 0..14 {
             let y = 40.0 + 25.0 * f64::from(j);
-            h.run("wire", json!({"points": pts(&[(x, y + 10.0), (x, y + 15.0)])})).unwrap();
+            h.run("wire", json!({"points": pts(&[(x, y + 5.0), (x, y + 20.0)])})).unwrap();
         }
     }
-    h.run("wire", json!({"points": pts(&[(10.0, 420.0), (10.0, 400.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(10.0, 425.0), (10.0, 395.0)])})).unwrap();
     for (i, pair) in xs.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let (y, y2) = if i % 2 == 0 { (30.0, 20.0) } else { (400.0, 410.0) };
+        let (y, y2) = if i % 2 == 0 { (35.0, 20.0) } else { (395.0, 410.0) };
         h.run("wire", json!({"points": pts(&[(a, y), (a, y2), (b, y2), (b, y)])})).unwrap();
     }
-    h.run("wire", json!({"points": pts(&[(130.0, 30.0), (130.0, -10.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(130.0, 35.0), (130.0, -15.0)])})).unwrap();
     let w = conductor_at(&mut h, lamp, "X1");
     h.run("rating", json!({"wire": w.hex(), "basis": "manual", "manual": 10})).unwrap();
     let r = wire_r(&mut h, w);
@@ -1287,11 +1287,11 @@ fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
     let q = placed(&mut h, "mcb1", 100.0, 300.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l1 = placed(&mut h, "lamp", 100.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(100.0, 295.0), (100.0, 205.0)])})).unwrap();
     let q2 = placed(&mut h, "mcb1", 200.0, 300.0);
     h.run("setprop", json!({"device": q2.hex(), "key": "rating", "value": "C4"})).unwrap();
     placed(&mut h, "lamp", 200.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 295.0), (200.0, 205.0)])})).unwrap();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating data anywhere: no rows (no nagging)");
     let cat = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Synth rated", "fields": {"rated_current": 2}})).unwrap());
     let w = conductor_at(&mut h, l1, "X1");
@@ -1441,7 +1441,7 @@ fn a_device_rating_change_rechecks_only_its_subjects() {
     let q02 = placed(&mut h, "mcb1", 200.0, 300.0);
     h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l2 = placed(&mut h, "lamp", 200.0, 200.0);
-    h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(200.0, 295.0), (200.0, 205.0)])})).unwrap();
     let w2 = conductor_at(&mut h, l2, "X1");
     h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     // (evaluated, retraced, re-checked subjects) of the last update.
@@ -1561,7 +1561,7 @@ fn a_location_temperature_rechecks_only_the_wires_there() {
     let q = placed(&mut h, "mcb1", 300.0, 120.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l = placed(&mut h, "lamp", 300.0, 40.0);
-    h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 50.0)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(300.0, 115.0), (300.0, 45.0)])})).unwrap();
     let w = conductor_at(&mut h, l, "X1");
     h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     // Bring the kept results up to date first: the update is lazy, so a later read would cover the
@@ -1605,8 +1605,8 @@ fn the_trace_crosses_connector_pin_pairs() {
         let v = h.run("wire", json!({"points": pts(&[(10.0, y + 5.0), (10.0, y + 10.0)])})).unwrap();
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "{v}");
     }
-    let v1 = h.run("wire", json!({"points": pts(&[(10.0, 140.0), (10.0, 75.0)])})).unwrap();
-    let v2 = h.run("wire", json!({"points": pts(&[(10.0, 35.0), (10.0, 10.0)])})).unwrap();
+    let v1 = h.run("wire", json!({"points": pts(&[(10.0, 145.0), (10.0, 75.0)])})).unwrap();
+    let v2 = h.run("wire", json!({"points": pts(&[(10.0, 35.0), (10.0, 5.0)])})).unwrap();
     for v in [v1, v2] {
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "{v}");
     }
@@ -1624,7 +1624,7 @@ fn cored(h: &mut H, x0: f64, tag: &str, type_text: &str) -> ecad_model::CableId 
         let x = x0 + 20.0 * f64::from(i);
         placed(h, "lamp", x, 200.0);
         placed(h, "lamp", x, 40.0);
-        let v = h.run("wire", json!({"points": pts(&[(x, 190.0), (x, 50.0)])})).unwrap();
+        let v = h.run("wire", json!({"points": pts(&[(x, 195.0), (x, 45.0)])})).unwrap();
         assert_eq!(v["attached"].as_array().map(Vec::len), Some(2), "fixture: both ends attached: {v}");
     }
     let v = h.run("cableslash", json!({"from": [x0 - 5.0, 120.0], "to": [x0 + 45.0, 120.0], "tag": tag})).unwrap();
@@ -1638,10 +1638,10 @@ fn open_of(h: &mut H, k: ecad_model::CableId) -> Vec<ecad_electrical::styles::ca
     ecad_electrical::styles::cable::open_cores(&d, k)
 }
 
-/// An unwired, unticked core is a `core-open` Error; `unused.<core>` clears it in one
+/// An unwired, unticked core is a `core-open` Warning (a spare core does not stop a release); `unused.<core>` clears it in one
 /// transaction; undo brings it back; redo clears it again.
 #[test]
-fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
+fn core01_an_unticked_spare_core_is_a_warning_until_ticked_not_used() {
     let mut h = H::new(5731);
     let k = cored(&mut h, 100.0, "-W01", "H07RN-F 4G1.5");
     let open = open_of(&mut h, k);
@@ -1650,12 +1650,12 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
     let rows = checks_of(&mut h, "core-open");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("\"severity\":\"error\""), "an Error: {t}");
-    assert!(t.contains(&format!("-W01 core {label} is not assigned: slash or add a wire, or tick Not used.")), "{t}");
+    assert!(t.contains("\"severity\":\"warning\""), "a Warning: {t}");
+    assert!(t.contains(&format!("\"which\":\"-W01 {label}\"")) && t.contains("Cable core not assigned"), "{t}");
     let head = h.head();
     h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{label}"), "value": "yes"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
-    assert!(checks_of(&mut h, "core-open").is_empty(), "ticked: no error");
+    assert!(checks_of(&mut h, "core-open").is_empty(), "ticked: no warning");
     h.cmdline("u");
     assert_eq!(checks_of(&mut h, "core-open").len(), 1, "undo brings it back");
     h.cmdline("redo");
@@ -1666,9 +1666,9 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
 }
 
 /// A project saved with an automatic spare (no `unused.` key) opens without a crash and shows a
-/// clear `core-open` Error; the golden project converts and its checks run.
+/// clear `core-open` Warning; the golden project converts and its checks run.
 #[test]
-fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
+fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     let mut h = H::new(5733);
     let k = cored(&mut h, 100.0, "-W01", "4G1.5");
     let dir = std::env::temp_dir().join(format!("t057 cores ä {}", ecad_store::disk::unique()));
@@ -1687,10 +1687,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     let rows = checks_of(&mut h, "core-open");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(
-        t.contains("\"severity\":\"error\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or tick Not used."),
-        "{t}"
-    );
+    assert!(t.contains("\"severity\":\"warning\"") && t.contains("\"which\":\"-W01 ") && t.contains("Cable core not assigned"), "{t}");
     assert!(t.contains("\"page\":\"1\""), "goes to the cable's page: {t}");
     assert_eq!(h.head(), head, "opening and checking record nothing");
     assert!(!open_of(&mut h, k).is_empty());
@@ -1703,7 +1700,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &v2, 5734).unwrap();
     let mut g = H { s, project, trail: Vec::new() };
     for r in checks_of(&mut g, "core-open") {
-        assert!(r.to_string().contains("tick Not used"), "{r}");
+        assert!(r.to_string().contains("mark it spare"), "{r}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

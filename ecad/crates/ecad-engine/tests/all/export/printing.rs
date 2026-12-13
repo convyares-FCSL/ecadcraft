@@ -202,10 +202,10 @@ fn pdf_bytes_grow_linearly_with_sheets() {
 
 // ------------------------------------------------------------------------------------ missing values
 
-/// A missing value in a generated table is a `?` in a closed box, both ACI 2 on screen; the Print
-/// Book scratch drawing has them in ACI 7; the dialog's `flagged` is unchanged.
+/// A missing value in a generated table is a `?` in a closed box, both ACI 2 on screen; Print Book and Publish
+/// have the `?` in ACI 7 and no box; the dialog's `flagged` is unchanged.
 #[test]
-fn a_missing_value_is_boxed_and_prints_black() {
+fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
@@ -234,6 +234,31 @@ fn a_missing_value_is_boxed_and_prints_black() {
         gen_parts.iter().all(|e| e.common.color != cadcraft_engine::doc::color::Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)),
         "no yellow left in print"
     );
+    // No check highlight in any output: the `?` has no box in Print Book, nor in the published page.
+    let boxed = |parts: &[&std::sync::Arc<cadcraft_engine::doc::Entity>], at: cadcraft_engine::geom::Vec3| {
+        parts.iter().any(|e| match &e.kind {
+            EntityKind::LwPolyline(l) if l.closed && l.vertices.len() == 4 => {
+                let (xs, ys): (Vec<f64>, Vec<f64>) = l.vertices.iter().map(|v| (v.p.x, v.p.y)).unzip();
+                let inside = |v: f64, w: &[f64]| w.iter().copied().fold(f64::MAX, f64::min) < v && v < w.iter().copied().fold(f64::MIN, f64::max);
+                inside(at.x, &xs)
+                    && inside(at.y, &ys)
+                    && (xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min)) < 60.0
+            }
+            _ => false,
+        })
+    };
+    for e in &printed_marks {
+        let EntityKind::Text(t) = &e.kind else { unreachable!() };
+        assert!(!boxed(&gen_parts, t.insert), "no box round a printed `?`");
+    }
+    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false)).unwrap();
+    let pub_parts: Vec<_> = published.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER).collect();
+    let pub_marks: Vec<_> = pub_parts.iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?")).collect();
+    assert_eq!(pub_marks.len(), marks.len(), "the published page keeps the `?`");
+    for e in &pub_marks {
+        let EntityKind::Text(t) = &e.kind else { unreachable!() };
+        assert!(!boxed(&pub_parts, t.insert), "no box round a published `?`");
+    }
     // On screen still yellow (the page's own drawing).
     h.activate(bom);
     let shown = h.pv(|p, pg| pg.entities_of(p, bom));
@@ -385,16 +410,20 @@ fn continuation_sheets_are_numbered_in_sequence() {
         assert!(texts.contains(w), "{w} printed: {texts:?}");
     }
     assert!(texts.iter().filter(|t| *t == "401").count() >= 2, "401 is sheet 2's Page and sheet 1's Next: {texts:?}");
-    assert!(texts.iter().any(|t| t.ends_with(&format!("(2/{n})"))), "the (2/n) title stays: {texts:?}");
-    // Contents: one row per page with its range.
+    assert!(!texts.iter().any(|t| t.ends_with(&format!("/{n})"))), "no sheet count in the title: {texts:?}");
+    // Contents: a line per page of the book, each of the plan's sheets by its own number.
     let contents: PageId = id(&h.run("newpage", json!({"generated": "contents"})).unwrap(), "page");
-    let range = format!("400\u{2013}{}", 400 + n - 1);
-    assert!(gen_texts(&h.doc(), contents).iter().any(|t| t.contains(&range)), "contents shows {range}");
-    // The Project panel's range is not checked here.
-    // Print Book's Pages field: 401 selects page 400, all its sheets, and says so.
+    let lines = gen_texts(&h.doc(), contents);
+    for k in 0..n {
+        let number = (400 + k).to_string();
+        assert!(lines.contains(&number), "contents lists {number}: {lines:?}");
+    }
+    let range = format!("400-{}", 400 + n - 1);
+    // Print Book's Pages field: a sheet is a page of the book, so 401 is sheet 2 alone and a range runs over sheets.
     let v = h.run("printbook", json!({"scope": {"pages": "401"}})).unwrap();
+    assert_eq!(v["sheets"].as_u64(), Some(1), "{v}");
+    let v = h.run("printbook", json!({"scope": {"pages": range}})).unwrap();
     assert_eq!(v["sheets"].as_u64(), Some(n as u64), "{v}");
-    assert!(v["notes"].to_string().contains("401 is sheet 2 of page 400; the whole page is printed."), "{v}");
     // Numbers without digits and with leading zeros.
     h.run("pageprops", json!({"page": plan.hex(), "number": "BOM"})).unwrap();
     let mut want = vec!["BOM".to_string()];
@@ -433,7 +462,8 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     let doc = h.doc();
     let last =
         400 + ecad_electrical::pages::generated::sheets_of(&doc, plan, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK))) - 1;
-    let want = format!("Page 400 ({title}) now runs to {last}, and page {next} has that number.");
+    let theirs = doc.pages()[&other].title.to_string();
+    let want = format!("{title} (400) runs to {last} and meets page {next} ({theirs}). Renumber pages to make room.");
     assert!(checks.contains(&want), "{want}: {checks}");
     // The book still prints.
     printbook::install_io();
@@ -457,6 +487,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     printbook::install_io();
     let mut h = H::new(0x33_09);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("wire", json!({"points": pts(&[(10.0, 10.0), (60.0, 10.0)])})).unwrap();
     issue(&mut h, "First issue", "2026-11-10");
     let has = |h: &mut H, t: &str| frame_texts(h, page).iter().any(|x| x == t);
@@ -521,6 +552,7 @@ fn the_pending_marker_follows_the_undo_stack() {
 fn revision_columns_and_custom_fields() {
     let mut h = H::new(0x33_10);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     let head = h.head();
     h.run("projectprops", json!({"revision_columns": "rev, date, ecr:ECR, description, drawn"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -680,6 +712,7 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
 fn an_old_project_shows_the_marker_only_by_the_pending_rule() {
     let mut h = H::new(0x0003_3141);
     let page = h.first_page();
+    h.run("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     issue(&mut h, "First issue", "2026-11-10");
     assert!(!frame_texts(&mut h, page).iter().any(|t| t == "A*"));
     h.run("wire", json!({"points": pts(&[(10.0, 30.0), (60.0, 30.0)])})).unwrap();

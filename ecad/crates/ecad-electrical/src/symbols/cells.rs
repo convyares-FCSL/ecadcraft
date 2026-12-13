@@ -24,6 +24,10 @@ pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, &'static [(&'static st
         | K::Power3
         | K::Mcb1
         | K::Mcb2
+        | K::Isolator3
+        | K::Mcb3
+        | K::Mpcb3
+        | K::Overload3
         | K::Fuse
         | K::Psu
         | K::Pbno
@@ -177,6 +181,10 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Power3
         | K::Mcb1
         | K::Mcb2
+        | K::Isolator3
+        | K::Mcb3
+        | K::Mpcb3
+        | K::Overload3
         | K::Fuse
         | K::Psu
         | K::Pbno

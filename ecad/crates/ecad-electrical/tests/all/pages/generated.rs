@@ -1,6 +1,6 @@
 //! The sheet numbers and pagination of generated pages.
 
-use ecad_electrical::pages::generated::{paginate, rows_per_sheet, sheet_number};
+use ecad_electrical::pages::generated::{paginate, sheet_number};
 
 #[test]
 fn continuation_sheets_are_numbered_in_sequence() {
@@ -23,11 +23,11 @@ fn continuation_sheets_are_numbered_in_sequence() {
 fn a_continued_heading_takes_a_row_of_its_sheet() {
     let mut heads = vec![Some("+CP1".to_string())];
     heads.extend(std::iter::repeat_n(None, 88));
-    let sheets = paginate(&heads);
+    let sheets = paginate(&heads, 44);
     assert_eq!(sheets.len(), 3);
     for (start, end, cont) in &sheets {
-        assert!(end - start + usize::from(cont.is_some()) <= rows_per_sheet());
+        assert!(end - start + usize::from(cont.is_some()) <= 44);
     }
     assert_eq!(sheets[1].2.as_deref(), Some("+CP1"));
-    assert_eq!(paginate(&[]).len(), 1);
+    assert_eq!(paginate(&[], 44).len(), 1);
 }

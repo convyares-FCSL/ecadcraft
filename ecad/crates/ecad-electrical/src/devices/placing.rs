@@ -7,6 +7,26 @@ pub fn labels_of(doc: &Document, c: DeviceId) -> BTreeSet<String> {
     doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect()
 }
 
+/// Whether device `c` carries contacts, so a contact offered to join it makes sense: its part offers contacts, it has
+/// one already, or its main symbol is switching gear, protection or a sensor. A motor, a load, a lamp, a terminal
+/// strip, a connector or a PLC part carries none until one is drawn on it by name.
+pub fn takes_contacts(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::DeviceGroup as G;
+    let none = BTreeSet::new();
+    if crate::references::devices::table::offer_labels(doc, c, true, &none).is_some()
+        || crate::references::devices::table::offer_labels(doc, c, false, &none).is_some()
+    {
+        return true;
+    }
+    let reps: Vec<&ecad_model::Representation> = doc.representations_of(Subject::Device(c)).map(|(_, r)| r).collect();
+    if reps.iter().any(|r| crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Contact) {
+        return true;
+    }
+    let head = crate::symbols::reps::head(doc, c).and_then(|h| doc.representations().get(&h)).and_then(|r| rep_starter(doc, r));
+    // A device with no main symbol is open to anything.
+    head.is_none_or(|s| matches!(s.key.device_group(), G::Switching | G::Protection | G::Sensor))
+}
+
 /// The labels a symbol `s` gets when it joins `c`, in its definition's terminal order; `extra`
 /// are labels already given in the same transaction.
 ///
@@ -123,53 +143,35 @@ pub fn plan_place(
         Target::New(t) => {
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
-            let c: DeviceId = ids.fresh();
-            let device_type = crate::plc::types::new_type(doc, &s.device_type());
-            ops.push(Op::CreateDevice {
-                id: c,
-                device: crate::devices::with_given(
-                    Device {
-                        description: description_of(s.name),
-                        definition: Some(definition),
-                        device_type: device_type.clone(),
-                        ..Device::default()
-                    },
-                    &t,
-                )?,
-            });
-            for td in &def.connection_points {
-                let tid: ConnectionPointId = ids.fresh();
-                ops.push(Op::AddConnectionPoint {
-                    id: tid,
-                    connection_point: ConnectionPoint {
-                        owner: c.into(),
-                        label: td.label.clone(),
-                        key: Some(td.key.clone()),
-                        accepts: td.accepts,
-                        protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(
-                            Some(&device_type),
-                            &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
-                        ),
-                    },
-                });
-                connection_points.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
-            }
+            let (c, connection_points) = new_device_ops(doc, ids, s, definition, &t, true, &mut ops)?;
             ops.push(Op::AddItem { id: item, item: instance });
+            // A terminal with a point on each side of its circle names its own points: the strip's later terminals have
+            // the same keys.
+            let edged = !def.connection_points.is_empty() && def.connection_points.iter().all(|td| td.key.edge().is_some());
+            let shown: BTreeMap<ConnectionPointId, Pt> = if edged {
+                def.connection_points.iter().zip(&connection_points).map(|(td, (_, _, t))| (*t, td.at)).collect()
+            } else {
+                BTreeMap::new()
+            };
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
-                    connection_points: BTreeMap::new(),
+                    connection_points: shown,
                 },
             });
-            // Free line ends lying on its new points land on them.
-            let at = def.connection_points.iter().map(|td| td.at).zip(connection_points.iter().map(|x| x.2));
-            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
+            let at: Vec<(Pt, ConnectionPointId)> = def.connection_points.iter().map(|td| td.at).zip(connection_points.iter().map(|x| x.2)).collect();
+            if edged {
+                ops.extend(crate::wires::placing::land_free_ends_on_sides(doc, page, &placement, &at).0);
+            } else {
+                ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            }
             Ok(Placed {
                 ops,
                 label: "Place symbol".into(),
@@ -187,27 +189,35 @@ pub fn plan_place(
                 return Err(CmdError::NotFound(Noun::Device));
             }
             let labels = join_labels(doc, c, s, &BTreeSet::new())?;
+            // A terminal drawn with a point on each side of its circle: its points share its one label and keep their
+            // sides.
+            let edged = !def.connection_points.is_empty() && def.connection_points.iter().all(|td| td.key.edge().is_some());
+            let pairs: Vec<(&ecad_model::ConnectionPointDef, &String)> = match (edged, labels.first()) {
+                (true, Some(one)) => def.connection_points.iter().map(|td| (td, one)).collect(),
+                _ => def.connection_points.iter().zip(&labels).collect(),
+            };
             let mut cps = BTreeMap::new();
-            for (td, label) in def.connection_points.iter().zip(&labels) {
+            for (td, label) in pairs {
                 let tid: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
                     id: tid,
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: Some(crate::devices::point_label(label)?),
-                        key: Some(PointKey::Def(label.clone())),
+                        key: Some(if edged { td.key.clone() } else { PointKey::Def(label.to_string()) }),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), label),
                     },
                 });
                 cps.insert(tid, td.at);
-                connection_points.push((td.key.clone(), label.clone(), tid));
+                connection_points.push((td.key.clone(), label.to_string(), tid));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
                 id: representation,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -226,7 +236,12 @@ pub fn plan_place(
                 ops.push(Op::SetDeviceDefinition { id: c, before: d.definition, after: Some(definition) });
             }
             // Free line ends lying on its new points land on them.
-            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, cps.iter().map(|(t, at)| (*at, *t))).0);
+            let at: Vec<(Pt, ConnectionPointId)> = cps.iter().map(|(t, at)| (*at, *t)).collect();
+            if edged {
+                ops.extend(crate::wires::placing::land_free_ends_on_sides(doc, page, &placement, &at).0);
+            } else {
+                ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
+            }
             let t = tag_words(doc, c);
             Ok(Placed {
                 ops,
@@ -241,4 +256,61 @@ pub fn plan_place(
             })
         }
     }
+}
+
+/// A new device of starter `s` (its symbol definition `definition`, embedded) tagged `t`: its ops appended to
+/// `ops`, its ID and its connection points (key, label, ID). With `points` false it gets none: they come with its
+/// first symbol.
+fn new_device_ops(
+    doc: &Document, ids: &mut IdAllocator, s: &Starter, definition: DefinitionId, t: &tag::Given, points: bool, ops: &mut Vec<Op>,
+) -> Result<(DeviceId, Vec<(PointKey, String, ConnectionPointId)>), CmdError> {
+    let def = s.definition()?;
+    let c: DeviceId = ids.fresh();
+    let device_type = crate::plc::types::new_type(doc, &s.device_type());
+    ops.push(Op::CreateDevice {
+        id: c,
+        device: crate::devices::with_given(
+            Device { description: description_of(s.name), definition: Some(definition), device_type: device_type.clone(), ..Device::default() },
+            t,
+        )?,
+    });
+    let mut made = Vec::new();
+    for td in def.connection_points.iter().filter(|_| points) {
+        let tid: ConnectionPointId = ids.fresh();
+        ops.push(Op::AddConnectionPoint {
+            id: tid,
+            connection_point: ConnectionPoint {
+                owner: c.into(),
+                label: td.label.clone(),
+                key: Some(td.key.clone()),
+                accepts: td.accepts,
+                protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                role: crate::symbols::seeds_role(Some(&device_type), &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
+            },
+        });
+        made.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
+    }
+    Ok((c, made))
+}
+
+/// A new device of starter `s` on no page: its definition embedded and the device with the next tag, with no
+/// symbol and no connection points (they come with its first symbol) (it is listed under "Not on a page yet" until a symbol of it is drawn).
+/// Its ID, tag as shown, and ops.
+///
+/// # Errors
+/// No tag number left, or a starter with no definition.
+pub fn plan_unplaced(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, s: &Starter) -> Result<(DeviceId, String, Vec<Op>), CmdError> {
+    let doc = ledger.document();
+    let mut ops = Vec::new();
+    let definition = match symbols::catalogue::embedded(doc, s) {
+        Some(d) => d,
+        None => {
+            let d: DefinitionId = ids.fresh();
+            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+            d
+        }
+    };
+    let t = high.given(ledger, None, &prefix_for(doc, s))?;
+    let (c, _) = new_device_ops(doc, ids, s, definition, &t, false, &mut ops)?;
+    Ok((c, t.shown(), ops))
 }

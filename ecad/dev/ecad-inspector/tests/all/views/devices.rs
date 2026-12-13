@@ -232,11 +232,25 @@ fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     use ecad_model::objects::devices::{Fuse, PositionLabel, TerminalStrip};
     let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
     let fuse = Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() };
-    let s = TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse)].into() };
+    let s = TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse)].into(), ..TerminalStrip::default() };
     let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
     shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
 }
 
+/// A strip's terminal numbering (its own and a position's) shows in the readable log and the
+/// Readable row view, and the Raw view is the stored bytes.
+#[test]
+fn a_strip_terminal_numbering_is_shown_raw_and_readable() {
+    use ecad_model::objects::devices::{PositionLabel, TerminalNumbering, TerminalStrip};
+    let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
+    let s = TerminalStrip {
+        numbering: TerminalNumbering::NewNumber,
+        numbering_at: [(PositionLabel::new("2").unwrap(), TerminalNumbering::PassThrough)].into(),
+        ..TerminalStrip::default()
+    };
+    let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
+    shown_raw_and_readable("strip-numbering", 81, before, after, &["numbering", "new_number", "numbering_at", "pass_through"], "numbering");
+}
 /// A motor's phases and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
@@ -344,6 +358,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     let page = history().document().page_order()[0];
     let definition = Definition { name: "coil".parse().unwrap(), part_role: PartRole::Head, ..Definition::new("d".parse().unwrap()) };
     let rep = Representation {
+        texts: Default::default(),
         subject: Subject::Device(c),
         page,
         form: Form::Drawn,

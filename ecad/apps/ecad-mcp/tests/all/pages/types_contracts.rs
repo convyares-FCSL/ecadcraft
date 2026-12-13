@@ -1,5 +1,5 @@
 //! Page types, folder start numbers, Renumber pages and
-//! `deletepage` through MCP. Each write records one transaction by `Author::Agent(<client>)` that
+//! `deletepage` through MCP (a new page in a new folder too). Each write records one transaction by `Author::Agent(<client>)` that
 //! one `u` undoes, and is refused with writes off.
 
 use ecad_engine::agent::policy;
@@ -53,6 +53,10 @@ fn page_type_commands_record_one_transaction_by_the_agent() {
     c.exec("movepage", json!({"page": first, "folder": f}));
     one_by_agent(&mut c, "renumberpages", json!({}), &["ModifyPage"]);
     one_by_agent(&mut c, "deletepage", json!({"page": cover}), &["RemovePage"]);
+    // A new folder and its page: one transaction, one undo.
+    let v =
+        one_by_agent(&mut c, "newpage", json!({"generated": "plcrack", "new_folder": {"name": "PLC", "start": "300"}}), &["AddFolder", "AddPage"]);
+    assert_eq!(hex(&v, "number"), "300", "the new folder's first page takes its start");
     // Reads record nothing.
     let n = c.log().len();
     c.exec("styles", json!({"catalogue": "page"}));
@@ -68,6 +72,7 @@ fn with_writes_off_page_type_writes_are_refused() {
     let writes: &[(&str, Value)] = &[
         ("newpage", json!({"type": "schematic"})),
         ("newpage", json!({"type": "front", "generated": "revisions"})),
+        ("newpage", json!({"generated": "cover", "new_folder": {"name": "Front"}})),
         ("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"zones": "off"}})),
         ("setdefault", json!({"key": "page.type", "level": "page", "page": page, "value": "network"})),
         ("projectprops", json!({"props": {"cover.notes": "a"}})),

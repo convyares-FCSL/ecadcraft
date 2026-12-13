@@ -16,6 +16,7 @@
 //!   with a go-to.
 //! - [`link`]: a go-to that names its target (`→ 2/C1`).
 //! - [`InPlace`]: a field typed over a row's own text (renaming a page in a list).
+//! - [`TreePick`]: a code from a tree (locations, functions), searched and picked in a drop-down.
 //! - [`code_view`]: text to read and copy, in the code font (a reply, a snapshot).
 //! - [`crate::panel::status_pill`], [`crate::panel::section_header`], and [`crate::prim::Button`]
 //!   (primary, secondary, quiet, danger) complete the set.
@@ -29,7 +30,7 @@ use {
     ecad_model::palette::Color,
 };
 
-use crate::prim::{Look, accessible};
+use crate::prim::{Look, accessible, author_id};
 use crate::style::corner;
 use {crate::color, crate::fonts, crate::icons};
 
@@ -176,16 +177,29 @@ fn strip(ui: &mut Ui, width: Option<f32>, sense: Sense) -> (Rect, Response) {
 /// A value read from the drawing: plain `text_2`, no box, its unit after it and its hint at the
 /// right. Read-only values never look like inputs.
 pub fn read_text(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str) -> Response {
+    read_text_as(ui, text, d, name, None)
+}
+
+/// [`read_text`] with a stable id ([`author_id`]).
+fn read_text_as(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str, author: Option<&str>) -> Response {
     let s = crate::SHELL;
     let (rect, r) = strip(ui, None, Sense::hover());
     // Named only: a label node announces its name, and a value set on it would replace that.
     accessible(&r, || WidgetInfo::labeled(Role::Label, true, name), None);
+    with_author(&r, author);
     if ui.is_rect_visible(rect) {
         let room = paint_trailing(ui, rect, d.hint, false, false, value_width(ui, text, &d));
         let room = paint_swatch(ui, room, d.swatch);
         paint_text(ui, room, text, &d, s.text_2);
     }
     r
+}
+
+/// Give `r` its stable id, when it has one.
+fn with_author(r: &Response, author: Option<&str>) {
+    if let Some(a) = author {
+        author_id(r, a);
+    }
 }
 
 /// A value set on this object but edited elsewhere (the table, the page, a dialog): the box with
@@ -195,6 +209,7 @@ pub fn read_text(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str) -> Response 
 pub struct ValueBox<'a> {
     text: &'a str,
     name: &'a str,
+    author: Option<&'a str>,
     decor: Decor<'a>,
     chevron: bool,
     width: Option<f32>,
@@ -202,8 +217,14 @@ pub struct ValueBox<'a> {
 }
 
 impl<'a> ValueBox<'a> {
+    /// A box showing `text`; `name` is its accessible name, the words a screen reader says.
     pub fn new(text: &'a str, name: &'a str) -> Self {
-        Self { text, name, decor: Decor::default(), chevron: false, width: None, look: Look::Auto }
+        Self { text, name, author: None, decor: Decor::default(), chevron: false, width: None, look: Look::Auto }
+    }
+    /// Its stable id for tests and the control channel ([`author_id`]).
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author = Some(id);
+        self
     }
     pub fn decor(mut self, decor: Decor<'a>) -> Self {
         self.decor = decor;
@@ -233,6 +254,7 @@ impl<'a> ValueBox<'a> {
         let value = with_unit(self.text, self.decor.unit);
         let name = self.name;
         accessible(&r, || WidgetInfo { current_text_value: Some(value.clone()), ..WidgetInfo::labeled(Role::Button, !disabled, name) }, None);
+        with_author(&r, self.author);
         let r = if disabled { r } else { r.on_hover_cursor(CursorIcon::PointingHand) };
         if ui.is_rect_visible(rect) {
             let st = BoxState { hovered: !disabled && self.look.hovered(&r), focused: !disabled && self.look.focused(&r), disabled, invalid: false };
@@ -251,6 +273,7 @@ impl<'a> ValueBox<'a> {
 pub struct TextEntry<'a> {
     text: &'a mut String,
     name: &'a str,
+    author: Option<&'a str>,
     placeholder: &'a str,
     decor: Decor<'a>,
     number: bool,
@@ -269,10 +292,12 @@ pub struct TextEntry<'a> {
 pub const NOT_A_NUMBER: &str = "Not a number";
 
 impl<'a> TextEntry<'a> {
+    /// An entry editing `text`; `name` is its accessible name, the words a screen reader says.
     pub fn new(text: &'a mut String, name: &'a str) -> Self {
         Self {
             text,
             name,
+            author: None,
             placeholder: "",
             decor: Decor::default(),
             number: false,
@@ -328,6 +353,11 @@ impl<'a> TextEntry<'a> {
         self.invalid = message;
         self
     }
+    /// Its stable id for tests and the control channel ([`author_id`]).
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author = Some(id);
+        self
+    }
     /// The editor's id, when its edit state must survive a change of layout.
     pub fn id(mut self, id: egui::Id) -> Self {
         self.id = Some(id);
@@ -366,7 +396,7 @@ impl<'a> TextEntry<'a> {
     fn draw(self, ui: &mut Ui) -> (Response, Rect) {
         let s = crate::SHELL;
         if self.read_only {
-            return (read_text(ui, self.text, self.decor, self.name), Rect::NOTHING);
+            return (read_text_as(ui, self.text, self.decor, self.name, self.author), Rect::NOTHING);
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
@@ -417,6 +447,7 @@ impl<'a> TextEntry<'a> {
         // An empty message marks it invalid without words (they are shown beside it).
         let message = problem.filter(|m| !m.is_empty());
         accessible(&r, || WidgetInfo { current_text_value: Some(value.clone()), ..WidgetInfo::labeled(Role::TextInput, !disabled, name) }, message);
+        with_author(&r, self.author);
         let r = match message {
             Some(m) => r.on_hover_text(m),
             None => r,
@@ -450,13 +481,20 @@ impl<'a> TextEntry<'a> {
 pub struct TextArea<'a> {
     text: &'a mut String,
     name: &'a str,
+    author: Option<&'a str>,
     rows: usize,
     look: Look,
 }
 
 impl<'a> TextArea<'a> {
+    /// An area editing `text`; `name` is its accessible name, the words a screen reader says.
     pub fn new(text: &'a mut String, name: &'a str) -> Self {
-        Self { text, name, rows: 8, look: Look::Auto }
+        Self { text, name, author: None, rows: 8, look: Look::Auto }
+    }
+    /// Its stable id for tests and the control channel ([`author_id`]).
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author = Some(id);
+        self
     }
     /// How many lines show before it scrolls.
     pub fn rows(mut self, rows: usize) -> Self {
@@ -502,6 +540,7 @@ impl<'a> TextArea<'a> {
             },
             None,
         );
+        with_author(&r, self.author);
         if ui.is_rect_visible(rect) {
             let hovered = !disabled && self.look.hovered(&r);
             let focused = !disabled && self.look.focused(&r);
@@ -611,6 +650,7 @@ pub struct Select<'a> {
     selected: &'a mut usize,
     options: &'a [&'a str],
     name: &'a str,
+    author: Option<&'a str>,
     decor: Decor<'a>,
     placeholder: &'a str,
     read_only: bool,
@@ -621,7 +661,12 @@ pub struct Select<'a> {
 impl<'a> Select<'a> {
     /// A selector over `options`; a `selected` out of range shows the placeholder.
     pub fn new(selected: &'a mut usize, options: &'a [&'a str], name: &'a str) -> Self {
-        Self { selected, options, name, decor: Decor::default(), placeholder: "", read_only: false, width: None, look: Look::Auto }
+        Self { selected, options, name, author: None, decor: Decor::default(), placeholder: "", read_only: false, width: None, look: Look::Auto }
+    }
+    /// Its stable id for tests and the control channel ([`author_id`]); `name` stays its words.
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author = Some(id);
+        self
     }
     pub fn hint(mut self, hint: &'a str) -> Self {
         self.decor.hint = hint;
@@ -650,9 +695,12 @@ impl<'a> Select<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let current = self.options.get(*self.selected).copied().unwrap_or(self.placeholder);
         if self.read_only {
-            return read_text(ui, current, self.decor, self.name);
+            return read_text_as(ui, current, self.decor, self.name, self.author);
         }
         let mut r = ValueBox::new(current, self.name).decor(self.decor).chevron(true).look(self.look);
+        if let Some(a) = self.author {
+            r = r.author_id(a);
+        }
         if let Some(w) = self.width {
             r = r.width(w);
         }
@@ -681,13 +729,20 @@ impl<'a> Select<'a> {
 pub struct Toggle<'a> {
     on: &'a mut bool,
     name: &'a str,
+    author: Option<&'a str>,
     read_only: bool,
     look: Look,
 }
 
 impl<'a> Toggle<'a> {
+    /// A switch over `on`; `name` is its accessible name, the words a screen reader says.
     pub fn new(on: &'a mut bool, name: &'a str) -> Self {
-        Self { on, name, read_only: false, look: Look::Auto }
+        Self { on, name, author: None, read_only: false, look: Look::Auto }
+    }
+    /// Its stable id for tests and the control channel ([`author_id`]).
+    pub fn author_id(mut self, id: &'a str) -> Self {
+        self.author = Some(id);
+        self
     }
     pub fn read_only(mut self, read_only: bool) -> Self {
         self.read_only = read_only;
@@ -711,6 +766,7 @@ impl<'a> Toggle<'a> {
         let on = *self.on;
         let name = self.name;
         accessible(&r, || WidgetInfo::selected(Role::CheckBox, enabled, on, name), None);
+        with_author(&r, self.author);
         if ui.is_rect_visible(t) {
             let p = ui.painter();
             let hovered = enabled && self.look.hovered(&r);
@@ -795,4 +851,101 @@ pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// The text a [`Decor`]'d value is announced with (value and unit).
 pub fn announced(text: &str, d: &Decor<'_>) -> String {
     with_unit(text, d.unit)
+}
+
+/// One row of a [`TreePick`]: how deep it sits (0 at the top), its code and its description.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TreeItem {
+    pub depth: u16,
+    pub code: String,
+    pub note: String,
+}
+
+/// A tree of codes to pick from, drawn inside a drop-down: a search field on top, then the rows,
+/// indented by depth, each code with its description in grey and the current one ticked. The
+/// search keeps the rows whose code or description holds it, and the rows they sit under. The
+/// search text stays while the drop-down is open.
+#[derive(Debug)]
+pub struct TreePick<'a> {
+    items: &'a [TreeItem],
+    current: &'a str,
+    name: &'a str,
+    placeholder: &'a str,
+}
+
+impl<'a> TreePick<'a> {
+    /// The tree `items` in order (each row after the one it sits under), `current` ticked.
+    pub fn new(items: &'a [TreeItem], current: &'a str, name: &'a str) -> Self {
+        Self { items, current, name, placeholder: "" }
+    }
+    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
+        self.placeholder = placeholder;
+        self
+    }
+    /// Draw it; the code picked this frame, if any.
+    pub fn show(self, ui: &mut Ui) -> Option<String> {
+        let id = ui.make_persistent_id((self.name, "tree_pick"));
+        let mut query: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        // Named by its words (`Find a location`); its stable id is the list's with `.find`.
+        let r =
+            crate::prim::Field::new(&mut query, crate::prim::FieldKind::Search, self.placeholder).placeholder(self.placeholder).width(220.0).show(ui);
+        author_id(&r, &format!("{}.find", self.name));
+        if !r.has_focus() && query.is_empty() && ui.data_mut(|d| d.get_temp::<bool>(id.with("opened")).is_none()) {
+            r.request_focus();
+            ui.data_mut(|d| d.insert_temp(id.with("opened"), true));
+        }
+        ui.data_mut(|d| d.insert_temp(id, query.clone()));
+        let kept = kept_rows(self.items, &query);
+        let mut picked = None;
+        let s = crate::SHELL;
+        for (item, keep) in self.items.iter().zip(kept) {
+            if !keep {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                ui.add_space(f32::from(item.depth) * space::L);
+                let on = item.code == self.current;
+                if ui.selectable_label(on, RichText::new(&item.code).font(fonts::font(ui.ctx(), ui_type::BODY))).clicked() {
+                    picked = Some(item.code.clone());
+                }
+                if !item.note.is_empty() {
+                    ui.label(RichText::new(&item.note).font(fonts::font(ui.ctx(), ui_type::SMALL)).color(color(s.text_3)));
+                }
+            });
+        }
+        if picked.is_some() {
+            ui.data_mut(|d| {
+                d.remove::<String>(id);
+                d.remove::<bool>(id.with("opened"));
+            });
+        }
+        picked
+    }
+}
+
+/// Which rows a search keeps: those whose code or description holds `query` (any case), and every
+/// row above one of them in the tree.
+pub fn kept_rows(items: &[TreeItem], query: &str) -> Vec<bool> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return vec![true; items.len()];
+    }
+    let mut kept: Vec<bool> = items.iter().map(|i| i.code.to_lowercase().contains(&q) || i.note.to_lowercase().contains(&q)).collect();
+    for at in (0..items.len()).rev() {
+        if !kept[at] {
+            continue;
+        }
+        // The rows it sits under: the nearest earlier row of each smaller depth.
+        let mut depth = items[at].depth;
+        for up in (0..at).rev() {
+            if depth == 0 {
+                break;
+            }
+            if items[up].depth < depth {
+                kept[up] = true;
+                depth = items[up].depth;
+            }
+        }
+    }
+    kept
 }

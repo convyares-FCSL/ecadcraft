@@ -584,30 +584,34 @@ fn a_choice_cell_steps_through_its_words_and_commits_on_enter() {
 }
 
 /// Left on an open tree row folds it and Right on a folded one unfolds it, as a click on the
-/// chevron does; a row with nothing under it does nothing.
+/// chevron does. Right on an open row goes to the first row under it, Left on a row with nothing
+/// open under it goes to the row it is under; a top row goes nowhere.
 #[test]
-fn left_folds_and_right_unfolds_a_tree_row() {
+fn left_and_right_fold_tree_rows_and_walk_the_tree() {
     let mut h = kinds();
     h.get_by_label("Potential L1").click();
     h.run();
     let buttons = |s: &(Table<u32>, Kinds, Vec<TableEvent<u32>>)| s.2.iter().filter(|e| matches!(e, TableEvent::Button { .. })).count();
+    h.state_mut().2.clear();
     h.key_press(Key::ArrowRight);
     h.run();
     assert_eq!(buttons(h.state()), 0, "already open");
+    assert_eq!(h.state().0.selection.cursor(), Some(2), "to the first row under it");
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert_eq!(buttons(h.state()), 0, "nothing under L2");
+    assert_eq!(h.state().0.selection.cursor(), Some(1), "back to the row it is under");
     h.key_press(Key::ArrowLeft);
     h.run();
     assert!(h.state().2.contains(&TableEvent::Button { key: 1, col: ColumnId(0), index: 0 }), "{:?}", h.state().2);
     h.state_mut().1.open = false;
     h.state_mut().2.clear();
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert_eq!((buttons(h.state()), h.state().0.selection.cursor()), (0, Some(1)), "a folded top row goes nowhere");
     h.key_press(Key::ArrowRight);
     h.run();
     assert!(h.state().2.contains(&TableEvent::Button { key: 1, col: ColumnId(0), index: 0 }), "{:?}", h.state().2);
-    h.state_mut().2.clear();
-    h.get_by_label("Potential L2").click();
-    h.run();
-    h.key_press(Key::ArrowLeft);
-    h.run();
-    assert_eq!(buttons(h.state()), 0, "nothing under L2");
 }
 
 /// A column starts wide enough for its heading: a heading longer than the width the source asked for

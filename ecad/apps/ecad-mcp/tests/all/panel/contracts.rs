@@ -72,7 +72,7 @@ fn deleteenclosure_with_drawing_and_newpage_panel_with_no_location_are_refused_i
     c.exec("line", json!({"points": [[0, 15], [60, 15]]}));
     let before = c.log();
     for (cmd, params, words) in
-        [("deleteenclosure", json!({"location": "+CP1"}), "has drawing on it"), ("newpage", json!({"type": "panel"}), "made by location")]
+        [("deleteenclosure", json!({"location": "+CP1"}), "has drawing on it"), ("newpage", json!({"type": "panel"}), "made for a location")]
     {
         let m = c.call("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m["isError"], json!(true), "{cmd}: {m}");

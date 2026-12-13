@@ -112,6 +112,7 @@ impl Fixture {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
@@ -211,6 +212,7 @@ pub(crate) fn fixture() -> Fixture {
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
+                    texts: Default::default(),
                     subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
@@ -240,6 +242,37 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Panel layout", ops);
     let ops = underlay(&mut f);
     f.commit("Underlay", ops);
+    // A terminal's point on one side of its circle.
+    let edge: ConnectionPointId = f.ids.fresh();
+    f.commit(
+        "Terminal side",
+        vec![Op::AddConnectionPoint {
+            id: edge,
+            connection_point: ConnectionPoint {
+                owner: c2.into(),
+                label: Some("1".parse().unwrap()),
+                key: Some(ecad_model::PointKey::Edge(ecad_model::Compass::N)),
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
+        }],
+    );
+    // A symbol's text places: an anchored tag and a hidden label at a point.
+    let (rid, before) = f
+        .ledger
+        .document()
+        .representations_of(Subject::Device(c1))
+        .find(|(_, r)| r.form == Form::Symbol)
+        .map(|(id, r)| (id, r.clone()))
+        .expect("c1's symbol");
+    let mut after = before.clone();
+    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
+    after
+        .texts
+        .labels
+        .insert(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false });
+    f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -367,6 +400,22 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
+            DeviceType::Protection(Protection::MotorBreaker(MotorBreaker {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                breaking: Some(KiloAmps(50.0)),
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::Overload(Overload {
+                current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                trip_class: Some(TripClass::Class10),
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
             DeviceType::Switching(Switching {
                 operator: Operator::Coil(Control { voltage: v(24.0, Current::Dc), power: Some(Watts(3.5)) }),
                 ac3_current: Some(Amps(12.0)),
@@ -447,7 +496,13 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 ip_rating: None,
             }),
         ),
-        (f.ids.fresh(), DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect() })),
+        (
+            f.ids.fresh(),
+            DeviceType::TerminalStrip(TerminalStrip {
+                fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(),
+                ..TerminalStrip::default()
+            }),
+        ),
         (
             f.ids.fresh(),
             DeviceType::Connector(Box::new(Connector {
@@ -595,6 +650,17 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let before = doc.project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
+    // no Z.
+    after.rev_scheme = ecad_model::RevScheme::new(vec![
+        ecad_model::RevStage::numbers(2, 1).with_prefix(ecad_model::RevPrefix::new("P").ok()),
+        ecad_model::RevStage {
+            prefix: None,
+            kind: ecad_model::RevKind::Letters { dash_first: true, skip: ecad_model::LetterSet::parse("IOZ").unwrap() },
+        },
+    ])
+    .unwrap();
+    after.revisions = vec![ecad_model::Revision { rev: Some(ecad_model::Rev { stage: 1, n: 1 }), issued: true, ..Default::default() }];
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
@@ -618,7 +684,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     }
     let sized = Device {
         datasheet: Box::new(Datasheet {
-            size: Some(Size3::new(45.0, 90.0, 75.0)),
+            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             pitch: None,
@@ -751,6 +817,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::LinkRepresentation {
             id: fp,
             rep: Representation {
+                texts: Default::default(),
                 subject: Subject::Device(placed),
                 page,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),

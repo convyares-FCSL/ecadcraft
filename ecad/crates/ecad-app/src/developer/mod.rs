@@ -26,9 +26,9 @@ pub const FIELD: &str = "ECAD command";
 pub const DEBUGGER: &str = "Debugger";
 pub const INSPECT: &str = "Inspect Project";
 pub(crate) const SNAPSHOT: &str = "Export Inspector Snapshot";
-/// The last reply, as text to read and copy.
+/// The last reply, as text to read and copy: its stable id (its author id).
 pub const REPLY: &str = "ecad.dev.reply";
-/// The project snapshot, as text to read and copy.
+/// The project snapshot, as text to read and copy: its stable id (its author id).
 pub const INSPECT_TEXT: &str = "ecad.dev.inspect";
 /// Room left after the command field for its Run button.
 const RUN_BUTTON_WIDTH: f32 = 40.0;
@@ -165,7 +165,8 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         if !p.dev.reply.is_empty() {
             let text = p.dev.reply.join("\n");
             egui::ScrollArea::vertical().id_salt("ecad.dev.reply").max_height(80.0).show(ui, |ui| {
-                control::code_view(ui, &text, REPLY, Some(1));
+                let r = control::code_view(ui, &text, tr!("developer.debugger.last_reply"), Some(1));
+                ecad_widgets::prim::author_id(&r, REPLY);
             });
         }
         if let Some(line) = submit {
@@ -181,7 +182,8 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
             Body::Inspect => {
                 if let Some(text) = &p.dev.inspect {
                     egui::ScrollArea::both().id_salt("ecad.dev.inspect").auto_shrink([false, false]).show(ui, |ui| {
-                        control::code_view(ui, text, INSPECT_TEXT, None);
+                        let r = control::code_view(ui, text, crate::text::label(INSPECT), None);
+                        ecad_widgets::prim::author_id(&r, INSPECT_TEXT);
                     });
                 }
             }

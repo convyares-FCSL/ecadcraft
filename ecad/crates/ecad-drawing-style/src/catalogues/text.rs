@@ -50,7 +50,7 @@ const fn style(id: &'static str, name: &'static str) -> Builtin {
 }
 
 /// Each kind's cap height and weight.
-static BUILTINS: [Builtin; 23] = [
+static BUILTINS: [Builtin; 24] = [
     style("tag", "Tag"),
     style("point_label", "Connection point label"),
     style("description", "Description"),
@@ -72,10 +72,9 @@ static BUILTINS: [Builtin; 23] = [
     style("title_rev", "Title block revision"),
     style("table_heading", "Table heading"),
     style("cover", "Cover title"),
-    // The pack writes channel functions at about the tag's size
-    // and addresses between pin and tag size.
     style("channel_text", "PLC channel text"),
     style("address", "PLC address"),
+    style("terminal_text", "Terminal text"),
 ];
 
 /// The wire label style's height at project level: `settings.wiring.label_height`,
@@ -136,7 +135,9 @@ pub enum Noun {
 /// What objects choice `key` (`text.<kind>.style`) styles.
 pub fn noun(key: &str) -> Noun {
     match key.strip_prefix("text.").and_then(|k| k.strip_suffix(".style")) {
-        Some("tag" | "point_label" | "description" | "part_number" | "continuation_name" | "channel_text" | "address") => Noun::Devices,
+        Some("tag" | "point_label" | "terminal_text" | "description" | "part_number" | "continuation_name" | "channel_text" | "address") => {
+            Noun::Devices
+        }
         Some("wire_label") => Noun::Wires,
         _ => Noun::Pages,
     }

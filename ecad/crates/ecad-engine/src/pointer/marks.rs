@@ -11,8 +11,8 @@ use crate::project::Project;
 /// Crossing dot of a cable slash on a member wire (`ecad.crossing-size`).
 const CROSSING_PX: f32 = 5.0;
 
-/// The marks shown over page drawing `uid`: a ring on every terminal shown, a
-/// dot on every attached wire end, a square on every loose one; a magenta dot
+/// The marks shown over page drawing `uid`: a ring on every connection point shown (while the display's
+/// `show_points` is on), a dot on every attached wire end, a square on every loose one; a magenta dot
 /// where a cable slash crosses one of its own members; and a bold ring on
 /// every cable reference point, magenta when linked and red for an orphan, with no end mark on a
 /// wire end that leaves toward a reference. Display only.
@@ -33,7 +33,7 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
     // A cable reference's named points are drawn by its marker, never as rings or dots.
     let mut out: Vec<Mark> = positions
         .iter()
-        .filter(|(t, _, _)| doc.named_points(*t).is_none())
+        .filter(|(t, _, _)| p.display.show_points && doc.named_points(*t).is_none())
         .map(|(_, _, at)| Mark { at: v2(*at), shape: MarkShape::Ring, size: CONNECTION_POINT_PX, stroke: 1.0, color: ring })
         .collect();
     // Rings at the reference ends; loose-end squares are left out where a cable stops

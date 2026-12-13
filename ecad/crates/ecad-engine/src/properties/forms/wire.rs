@@ -13,8 +13,10 @@ use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_model::Pt;
 use serde_json::{Value, json};
 
-/// `wire`: click points; an end on a connection point attaches; a click on a connection point after the first
-/// point (or Enter) commits the wire.
+/// `wire`: click points; each run between clicks is orthogonal, its corner picked by the mouse and kept off the bodies
+/// of the symbols its ends are on; an end on a connection point attaches. A click on a connection point after the
+/// first point commits the wire and starts the next one there; a double-click or Enter commits it with an open end.
+/// A double-click on the connection point the next one starts from drops that start; Enter there, or Esc, ends.
 pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // Joining starts on (the registered default) every time the tool starts.
@@ -25,8 +27,15 @@ pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
 #[derive(Default)]
 struct Wire {
     points: Vec<Pt>,
+    /// For each point, whether it is a corner the tool put in (an orthogonal run's elbow), not a click: Undo takes
+    /// it back with its click.
+    corner: Vec<bool>,
     /// The first point is on a connection point.
     first_on_connection_point: bool,
+    /// The connection point the first point is on.
+    first_point: Option<ecad_model::ConnectionPointId>,
+    /// The first point is where the last wire ended on a connection point: the next wire starts there.
+    chained: bool,
     /// Asking for the potential of new wires.
     asking_potential: bool,
     /// Ends that meet other wires join them (the Join keyword turns it off).
@@ -110,7 +119,31 @@ impl Wire {
             })
             .collect();
         s.echo(format!("Wire {number} drawn; {}.", outcome.join(", ")));
-        Ok(Step::Done)
+        // The tool stays on for the next wire until Esc.
+        self.restart();
+        Ok(Step::Continue)
+    }
+
+    /// Ready for the next wire: no points.
+    fn restart(&mut self) {
+        self.points.clear();
+        self.corner.clear();
+        self.first_on_connection_point = false;
+        self.first_point = None;
+        self.chained = false;
+    }
+
+    /// The corners of the run from `last` to `to` (on connection point `target`, if any), the mouse at `mouse`: off the
+    /// bodies of the symbols its ends are on ([`ecad_electrical::wires::placing::corners`]).
+    fn corners(&self, s: &Session, last: Pt, to: Pt, mouse: Pt, target: Option<ecad_model::ConnectionPointId>) -> Vec<Pt> {
+        let start = self.first_point.filter(|_| self.points.len() == 1);
+        let bodies = read(s, |p, page| {
+            let doc = p.ledger.document();
+            let body = |t: Option<ecad_model::ConnectionPointId>| t.and_then(|t| ecad_electrical::wires::placing::body_of(doc, page, t));
+            Ok((body(start), body(target)))
+        });
+        let (start, end) = bodies.unwrap_or((None, None));
+        ecad_electrical::wires::placing::corners(last, to, mouse, start, end)
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -173,7 +206,7 @@ impl Wire {
             return Ok(Step::Continue);
         }
         match i {
-            Input::Keyword(k) if k == "Potential" && self.points.is_empty() => {
+            Input::Keyword(k) if k == "Potential" => {
                 self.asking_potential = true;
                 Ok(Step::Continue)
             }
@@ -190,39 +223,81 @@ impl Wire {
                 if !in_range(p) {
                     return Err(other(OUT_OF_RANGE));
                 }
-                let (q, on_connection_point) = match connection_point_for(s, p) {
-                    Some((_, at, _)) => (at, true),
+                let (q, target) = match connection_point_for(s, p) {
+                    Some((t, at, _)) => (at, Some(t)),
                     // A click near another wire's open end lands on it.
-                    None if self.join => (self.open_end(s, p).unwrap_or_else(|| pt(p)), false),
-                    None => (pt(p), false),
+                    None if self.join => (self.open_end(s, p).unwrap_or_else(|| pt(p)), None),
+                    None => (pt(p), None),
                 };
-                // The same point again adds no zero-length segment.
+                // The same point again (a double-click) ends the line there, with an open end; it never
+                // adds a zero-length segment. On the point a wire just ended on, it ends the chain.
                 if self.points.last().is_some_and(|l| l.near(q, 1e-12)) {
+                    if self.points.len() >= 2 {
+                        return self.finish(s);
+                    }
+                    if self.chained {
+                        self.restart();
+                    }
                     return Ok(Step::Continue);
                 }
                 if self.points.len() >= MAX_WIRE_POINTS {
                     s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
                     return Ok(Step::Continue);
                 }
+                // The run from the last point is orthogonal, off the symbols' bodies: its corners.
+                if let Some(last) = self.points.last().copied() {
+                    let corners = self.corners(s, last, q, pt(p), target);
+                    if self.points.len() + corners.len() >= MAX_WIRE_POINTS {
+                        s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
+                        return Ok(Step::Continue);
+                    }
+                    for c in corners {
+                        self.points.push(c);
+                        self.corner.push(true);
+                    }
+                }
                 self.points.push(q);
+                self.corner.push(false);
                 if self.points.len() == 1 {
-                    self.first_on_connection_point = on_connection_point;
+                    self.first_on_connection_point = target.is_some();
+                    self.first_point = target;
                     return Ok(Step::Continue);
                 }
-                if on_connection_point { self.finish(s) } else { Ok(Step::Continue) }
+                let Some(t) = target else { return Ok(Step::Continue) };
+                // On a connection point: the wire is drawn, and the next starts there.
+                let step = self.finish(s)?;
+                if self.points.is_empty() {
+                    self.points.push(q);
+                    self.corner.push(false);
+                    self.first_on_connection_point = true;
+                    self.first_point = Some(t);
+                    self.chained = true;
+                }
+                Ok(step)
             }
             Input::Keyword(k) if k == "Undo" => {
+                // The last click, and the corner it put in.
                 self.points.pop();
+                self.corner.pop();
+                while self.corner.last() == Some(&true) {
+                    self.points.pop();
+                    self.corner.pop();
+                }
                 if self.points.is_empty() {
                     self.first_on_connection_point = false;
+                    self.first_point = None;
+                    self.chained = false;
                 }
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
                 0 => Ok(Step::Done),
+                // Only the start the last wire left: nothing begun, the tool ends.
+                1 if self.chained => Ok(Step::Done),
                 1 => {
                     s.echo("A wire needs at least two points; nothing was drawn.");
-                    Ok(Step::Done)
+                    self.restart();
+                    Ok(Step::Continue)
                 }
                 _ => self.finish(s),
             },
@@ -249,7 +324,9 @@ impl Interactive for Wire {
         }
         if self.asking_potential {
             let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
-            let mut p = Prompt::new(format!("Potential for new wires [{}]", names.join("/")), Accept::TEXT);
+            // The potentials are the prompt's keywords: chips to click in the intent line.
+            let keys: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut p = Prompt::new("Potential for new wires", Accept::TEXT).kw(&keys);
             p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));
             return p;
         }
@@ -265,10 +342,10 @@ impl Interactive for Wire {
                 let text = match (self.points.len() >= 2, self.join) {
                     (false, true) => "Specify next point",
                     (false, false) => "Specify next point (join off)",
-                    (true, true) => "Specify next point (Enter: end the line here; Esc: drop it)",
-                    (true, false) => "Specify next point (join off; Enter: end the line here; Esc: drop it)",
+                    (true, true) => "Specify next point (double-click or Enter: end the line here; Esc: drop it)",
+                    (true, false) => "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it)",
                 };
-                Prompt::new(text, Accept::POINT).kw(&["Undo", "Join"]).base(v2(*last))
+                Prompt::new(text, Accept::POINT).kw(&["Potential", "Undo", "Join"]).base(v2(*last))
             }
         }
     }
@@ -276,7 +353,17 @@ impl Interactive for Wire {
         paper_guard(s, &i)?;
         safely(s, "wire", |s| self.step(s, i))
     }
-    /// The wire so far, and the rubber band to the cursor (or to the connection point it captures).
+    /// Esc, or another tool starting, with a line begun: it is dropped, and the person is told so.
+    fn cancelled(&mut self, s: &mut Session) {
+        match self.points.len() {
+            0 => {}
+            // The start the last wire left on its connection point: nothing was begun.
+            1 if self.chained => {}
+            1 => s.echo("The wire just begun was dropped; nothing was drawn."),
+            _ => s.echo("The line not finished was dropped; nothing was drawn. Double-click or Enter keeps a line with an open end."),
+        }
+    }
+    /// The wire so far, and the rubber band to the cursor (or to the connection point it captures), in orthogonal legs.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         if !crate::pointer::pick::model_space(s) {
             return Vec::new();
@@ -285,8 +372,11 @@ impl Interactive for Wire {
         if let Some(last) = self.points.last()
             && in_range(cursor)
         {
-            let to = capture_at(s, cursor).map_or(pt(cursor), |c| c.at);
-            out.push(line_kind(*last, to));
+            let captured = capture_at(s, cursor);
+            let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
+            let corners = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
+            let path: Vec<Pt> = std::iter::once(*last).chain(corners).chain(std::iter::once(to)).collect();
+            out.extend(path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))));
         }
         out
     }

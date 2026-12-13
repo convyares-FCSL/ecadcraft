@@ -70,14 +70,17 @@ fn running(h: &H) -> Option<String> {
     h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase())
 }
 
-/// Where -H01 (the demo's lamp on page 2) is drawn: the middle of its symbol on the page shown, found
-/// by selecting it and reading the selection's extent; the selection is cleared again.
+/// Where -H01 (the demo's running lamp) is drawn: the middle of its symbol, found by going to it (its page is
+/// shown) and reading the selection's extent; the selection is cleared again.
 fn lamp(h: &mut H) -> Pos2 {
     let d = doc(h);
-    let page = h.state().panel.active.expect("a page is shown");
     let (id, _) = d.devices().iter().find(|(_, dev)| format!("{:?}", dev.tag).contains("H01")).expect("-H01");
-    let reps: Vec<_> =
-        d.representations().iter().filter(|(_, r)| r.page == page && r.subject == ecad_model::Subject::Device(*id)).map(|(k, _)| *k).collect();
+    let reps: Vec<_> = d
+        .representations()
+        .iter()
+        .filter(|(_, r)| r.subject == ecad_model::Subject::Device(*id) && r.form == ecad_model::Form::Symbol)
+        .map(|(k, _)| *k)
+        .collect();
     h.state_mut().goto_symbols(&reps).expect("-H01's symbols are selected");
     h.run_steps(2);
     let xf = h.state().cad.canvas.xf.expect("the canvas was laid out");
@@ -162,7 +165,13 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     assert_eq!(h.state().picker_shown(), Shown::Open);
     assert!(h.query_by_label(placing::PICKER).is_some());
     // A tile chooses the symbol: the picker folds to its chip, which names the next tag.
-    h.get_all_by_label("Contactor / relay coil").next().expect("its tile").click();
+    {
+        use egui_kittest::kittest::NodeT;
+        h.get_all_by_label("Contactor / relay coil")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .expect("its tile in the picker")
+    }
+    .click();
     h.run_steps(3);
     assert_eq!(running(&h).as_deref(), Some("place"));
     assert_eq!(h.state().picker_shown(), Shown::Chip);
@@ -214,7 +223,13 @@ fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
     demo(&mut h, &dir);
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    h.get_all_by_label("Contactor / relay coil").next().expect("its tile").click();
+    {
+        use egui_kittest::kittest::NodeT;
+        h.get_all_by_label("Contactor / relay coil")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .expect("its tile in the picker")
+    }
+    .click();
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Chip);
     hover(&mut h, Pos2::new(1100.0, 400.0));
@@ -351,7 +366,8 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
     let mut h = window(None);
     h.get_by_label("View").click();
     h.run_steps(3);
-    let at = h.get_by_label("Ortho").rect().center();
+    // View ▸ Ortho (the bottom bar has one too, lower down).
+    let at = h.query_all_by_label("Ortho").map(|n| n.rect().center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     hover(&mut h, at);
     hover(&mut h, at);
     assert!(h.query_by_label(toggles::ORTHO).is_some(), "hovering Ortho opens its popout");
@@ -363,7 +379,8 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
     h.run_steps(2);
     assert_eq!(toggles::ortho(&h.state().cad.session.drafting_settings()), Ortho::Right);
     // A click on the toggle frees the angle again.
-    h.get_by_label("Ortho").click();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
     h.run_steps(2);
     assert_eq!(toggles::ortho(&h.state().cad.session.drafting_settings()), Ortho::Free);
 }

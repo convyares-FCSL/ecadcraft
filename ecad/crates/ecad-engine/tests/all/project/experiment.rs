@@ -41,12 +41,12 @@ fn scenario_s1_to_s16() {
     let keys: Vec<(String, ConnectionPointId)> =
         r["connection_points"].as_array().unwrap().iter().map(|x| (x["key"].as_str().unwrap().to_string(), id(x, "connection_point"))).collect();
     let (s1, s2) = (keys[0].1, keys[1].1);
-    assert!(h.connection_point_pos(p1, s1).near(Pt::new(90.0, 10.0), 1e-9), "A1 at (90,10): placement applied");
-    assert!(h.connection_point_pos(p1, s2).near(Pt::new(110.0, 10.0), 1e-9));
+    assert!(h.connection_point_pos(p1, s1).near(Pt::new(95.0, 10.0), 1e-9), "A1 at (95,10): placement applied");
+    assert!(h.connection_point_pos(p1, s2).near(Pt::new(105.0, 10.0), 1e-9));
 
     // Three lines: one from t1 to s1 (a wire), two from t2 and t3 into free space (routes
     // with one connection point carry no wire).
-    let r = h.run("wire", json!({"points": pts(&[(40.0, 15.0), (65.0, 15.0), (65.0, 10.0), (90.0, 10.0)])})).unwrap();
+    let r = h.run("wire", json!({"points": pts(&[(40.0, 15.0), (65.0, 15.0), (65.0, 10.0), (95.0, 10.0)])})).unwrap();
     let w1: WireId = id(&r, "wire");
     let r2: RouteId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (55.0, -10.0)])})).unwrap(), "route");
     let r3: RouteId = id(&h.run("wire", json!({"points": pts(&[(40.0, 5.0), (50.0, -20.0)])})).unwrap(), "route");
@@ -82,7 +82,7 @@ fn scenario_s1_to_s16() {
     let sym_item = h.symbol_item(c2);
     let sym = h.handle_of(p1, sym_item);
     h.run("rotate", json!({"handles": [sym.hex()], "base": [100, 10], "angle": 180})).unwrap();
-    assert!(h.connection_point_pos(p1, s1).near(Pt::new(110.0, 10.0), 1e-6));
+    assert!(h.connection_point_pos(p1, s1).near(Pt::new(105.0, 10.0), 1e-6));
     assert!(h.route_ends(p1, w1).1.near(h.connection_point_pos(p1, s1), 1e-9), "w1 end B followed s1");
     assert_eq!(nets(&h.doc()), nets_before, "moving equipment does not change connectivity");
 

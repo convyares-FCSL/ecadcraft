@@ -1,5 +1,5 @@
 //! The core rule in the app: a `core-open` row's go-to lands on the cable's page with the cable
-//! selected and the ring at the cable (an open core has no wire of its own), and **Tick Not used** is
+//! selected and the ring at the cable (an open core has no wire of its own), and **Mark spare** is
 //! one transaction that one undo takes back.
 
 use ecad_app::pages::project_panel::Action;
@@ -41,7 +41,7 @@ fn core_rows(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
 }
 
 #[test]
-fn core_fixes_go_to_the_cable_and_tick_not_used_in_one_transaction() {
+fn core_fixes_go_to_the_cable_and_mark_spare_in_one_transaction() {
     let mut h = harness();
     let dir = std::env::temp_dir().join(format!("t057 core fixes {}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -90,7 +90,7 @@ fn core_fixes_go_to_the_cable_and_tick_not_used_in_one_transaction() {
         p.configure(&mut t.cad.session, |p| ecad_engine::checks::handles_of(p, page, Object::Cable(w90))).unwrap()
     };
     assert!(!sel.is_empty() && sel == want, "the cable is selected: {sel:?} vs {want:?}");
-    // Tick Not used: one transaction; one undo takes it back.
+    // Mark spare: one transaction; one undo takes it back.
     let n = core_rows(&mut h).len();
     let before = head(&mut h);
     h.state_mut().panel_action(Action::CoreFix(fix, 0));

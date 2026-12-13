@@ -32,6 +32,13 @@ impl ReportModels {
         }
     }
 
+    /// The rating fields some BOM entry has a value for, each with its header, in the order the BOM offers them:
+    /// the rating columns worth choosing.
+    pub fn ratings_in_use(&self) -> Vec<(&'static str, &'static str)> {
+        let used: std::collections::BTreeSet<&str> = self.entries.values().flat_map(|e| e.ratings.iter().map(|(w, _)| *w)).collect();
+        crate::reports::bom::rating_column_choices().into_iter().filter(|(w, _)| used.contains(w)).collect()
+    }
+
     /// The wire report as a table: every [`WireColumn`].
     pub fn wire_table(&self) -> Table {
         Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r))
@@ -80,7 +87,20 @@ impl ReportModels {
     pub fn terminal_block_table_with(&self, strip: Option<DeviceId>, accessories: bool) -> (Table, Vec<Option<(PageId, Pt)>>) {
         let style = self.style;
         let mut t = Table {
-            headers: vec!["Strip", "Inside target", "Inside wire", "Terminal", "Bridge", "Outside wire", "Cable", "Core", "Outside target", "Place"],
+            headers: vec![
+                "Strip",
+                "Clamp 1 target",
+                "Clamp 1 cable",
+                "Clamp 1 core",
+                "Clamp 1 wire",
+                "Terminal",
+                "Bridge",
+                "Clamp 2 wire",
+                "Clamp 2 cable",
+                "Clamp 2 core",
+                "Clamp 2 target",
+                "Place",
+            ],
             rows: Vec::new(),
         };
         let mut go = Vec::new();
@@ -99,7 +119,9 @@ impl ReportModels {
                         } else {
                             acc.words().to_string()
                         };
-                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(words), Cell::default(), Cell::ok(acc.mark())];
+                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(words)];
+                        row.extend(std::iter::repeat_n(Cell::default(), 3));
+                        row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
                         row.push(Cell::opt(&s.acc.gap_part(acc, pe_before).cloned(), || "No part number for this accessory.".into()));
                         t.rows.push(row);
@@ -111,7 +133,8 @@ impl ReportModels {
                 // A PE mark only on a one-level PE terminal (an L/N/PE level shows `1.PE`).
                 let pe_mark = r.pe && !r.ty.multi();
                 if r.connection_point.is_none() {
-                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state()), Cell::default()];
+                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state())];
+                    row.extend(std::iter::repeat_n(Cell::default(), 3));
                     row.push(Cell::ok(if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) }));
                     row.push(Cell::ok(s.bridge_cell(ri)));
                     row.extend(std::iter::repeat_n(Cell::default(), 5));
@@ -119,9 +142,9 @@ impl ReportModels {
                     go.push(None);
                     continue;
                 }
-                let lines = r.inside.len().max(r.outside.len()).max(1);
+                let lines = r.lines();
                 for i in 0..lines {
-                    let (inside, outside) = (r.inside.get(i), r.outside.get(i));
+                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
                     let side = |c: Option<&crate::terminal_strips::strip_model::SideCell>,
                                 f: fn(&crate::terminal_strips::strip_model::SideCell) -> Option<String>,
                                 why: &str| match c {
@@ -129,20 +152,27 @@ impl ReportModels {
                         Some(c) => Cell::opt(&f(c), || why.to_string()),
                     };
                     let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
-                    let cable = outside.and_then(|c| c.cable.as_ref());
+                    // A side's cable and core, where the cable lands.
+                    let cable = |c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                        let k = c.and_then(|c| c.cable.as_ref());
+                        Cell::ok(k.map_or_else(String::new, |(_, t)| t.clone().unwrap_or_else(|| "?".into())))
+                    };
+                    let core = |c: Option<&crate::terminal_strips::strip_model::SideCell>| match c.filter(|c| c.cable.is_some()) {
+                        Some(c) => Cell::opt(&c.core, || "The core has no label.".into()),
+                        None => Cell::default(),
+                    };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
-                        side(inside, |c| c.target.clone(), "A loose far end."),
-                        side(inside, |c| c.wire.clone(), "The wire has no number."),
+                        side(c1, |c| c.target.clone(), "A loose far end."),
+                        cable(c1),
+                        core(c1),
+                        side(c1, |c| c.wire.clone(), "The wire has no number."),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
                         Cell::ok(if i == 0 { s.bridge_cell(ri) } else { String::new() }),
-                        side(outside, |c| c.wire.clone(), "The wire has no number."),
-                        Cell::ok(cable.map_or_else(String::new, |(_, t)| t.clone().unwrap_or_else(|| "?".into()))),
-                        match (cable, outside) {
-                            (Some(_), Some(c)) => Cell::opt(&c.core, || "The core has no label.".into()),
-                            _ => Cell::default(),
-                        },
-                        side(outside, |c| c.target.clone(), "A loose far end."),
+                        side(c2, |c| c.wire.clone(), "The wire has no number."),
+                        cable(c2),
+                        core(c2),
+                        side(c2, |c| c.target.clone(), "A loose far end."),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                     ]);
                     go.push(r.go);
@@ -165,13 +195,13 @@ impl ReportModels {
                 "label",
                 "type",
                 "state",
-                "inside_target",
-                "inside_wire",
+                "clamp1_target",
+                "clamp1_wire",
                 "bridge_group",
-                "outside_wire",
+                "clamp2_wire",
                 "cable",
                 "core",
-                "outside_target",
+                "clamp2_target",
                 "place",
                 "kind",
                 "accessory",
@@ -199,9 +229,9 @@ impl ReportModels {
                 };
                 let marker = if s.acc.markers.contains(&r.label) { "yes" } else { "" };
                 let jumper_bars: Vec<&str> = s.acc.jumper_bars.iter().filter(|l| l.labels.contains(&r.label)).map(|l| l.text.as_str()).collect();
-                let lines = r.inside.len().max(r.outside.len()).max(1);
+                let lines = r.lines();
                 for i in 0..lines {
-                    let (inside, outside) = (r.inside.get(i), r.outside.get(i));
+                    let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
                     let label = if i == 0 { r.shown.clone() } else { format!("{}\u{2032}", r.shown) };
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
@@ -210,13 +240,13 @@ impl ReportModels {
                         Cell::ok(label),
                         Cell::ok(r.ty.type_word()),
                         Cell::ok(r.state()),
-                        opt(inside.and_then(|c| c.target.as_ref())),
-                        opt(inside.and_then(|c| c.wire.as_ref())),
+                        opt(c1.and_then(|c| c.target.as_ref())),
+                        opt(c1.and_then(|c| c.wire.as_ref())),
                         Cell::ok(r.bridge_group.filter(|_| i == 0).map(|g| g.to_string()).unwrap_or_default()),
-                        opt(outside.and_then(|c| c.wire.as_ref())),
-                        Cell::ok(outside.and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default()),
-                        opt(outside.and_then(|c| c.core.as_ref())),
-                        opt(outside.and_then(|c| c.target.as_ref())),
+                        opt(c2.and_then(|c| c.wire.as_ref())),
+                        Cell::ok(c2.or(c1).and_then(|c| c.cable.as_ref()).map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())).unwrap_or_default()),
+                        opt(c2.or(c1).and_then(|c| c.core.as_ref())),
+                        opt(c2.and_then(|c| c.target.as_ref())),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
                         Cell::ok("terminal_block"),
                         Cell::default(),

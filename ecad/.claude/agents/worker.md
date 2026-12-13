@@ -26,9 +26,9 @@ Rules:
   panel in both themes against the gallery (`ui_primitives::the_component_gallery_…`).
 - Write or update tests for what you build, but do not mark the brief done yourself: the owner (or
   the tester, where `ecad/CLAUDE.md` calls for one) decides that.
-- Build in the feature folder's own build folder (`CARGO_TARGET_DIR` unset,
-  `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; see "Builds" in `ecad/CLAUDE.md`). Say
-  in your report when you have stopped building, so the owner can build.
+- Build in your lane's one build folder (`CARGO_TARGET_DIR=<features folder>/_tmp/target-<lane>`, with
+  `CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 RUSTC_WRAPPER=sccache CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`;
+  see "Builds" in `ecad/CLAUDE.md` and `ecad/HOW-WE-WORK.md`). Never make a second build folder.
 - **Before every commit:** `cargo fmt --all -- --check` and `cargo xtask test-changed` (the fast
   tests of the crates you touched since your last push; the fast tests of their dependents run in
   CI on the pull request into `dev`).

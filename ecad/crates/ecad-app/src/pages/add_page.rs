@@ -4,9 +4,9 @@
 //!
 //! The person picks the kind (the open Project area's kind first), where it goes (no folder, a
 //! folder of the Book, or a new folder whose start number is filled in with the next free hundred)
-//! and sees the page number it will get, which they may change. Add runs registered commands only:
-//! `newfolder` and `folderprops {start}` for a new folder, then `newpage {generated, folder,
-//! number}`.
+//! and sees the page number it will get, which they may change. Add runs one registered command,
+//! `newpage {generated, folder | new_folder {name, start}, number}`: a new folder and its page are one
+//! transaction, so one undo removes both.
 //!
 //! Update map: none. The folders, the numbers and the suggested start are read when the dialog
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
@@ -18,9 +18,9 @@ use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui;
 
-/// The dialog's window id and accessible name.
+/// The dialog's window id and stable id (its author id).
 pub const DIALOG_ID: &str = "ecad.addpage.dialog";
-/// Accessible names of its fields and buttons.
+/// Stable ids (author ids) of its fields and buttons.
 pub const KIND: &str = "ecad.addpage.kind";
 pub const PLACE: &str = "ecad.addpage.place";
 pub const FOLDER_NAME: &str = "ecad.addpage.folder.name";
@@ -179,25 +179,34 @@ impl AddPage {
         let mut changed = false;
         let kinds: Vec<&str> = OFFERS.iter().map(|o| o.label()).collect();
         prim::property_row(ui, tr!("cables.detail.page"), |ui| {
-            changed |= Select::new(&mut self.offer, &kinds, KIND).width(FIELD_WIDTH).show(ui).changed();
+            changed |= Select::new(&mut self.offer, &kinds, tr!("cables.detail.page")).author_id(KIND).width(FIELD_WIDTH).show(ui).changed();
         });
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
         places.push(tr!("pages.add_page.new_folder").to_string());
         let places: Vec<&str> = places.iter().map(String::as_str).collect();
         prim::property_row(ui, tr!("devices.renumber_dialog.folder"), |ui| {
-            changed |= Select::new(&mut self.place, &places, PLACE).width(FIELD_WIDTH).show(ui).changed();
+            changed |=
+                Select::new(&mut self.place, &places, tr!("devices.renumber_dialog.folder")).author_id(PLACE).width(FIELD_WIDTH).show(ui).changed();
         });
         if self.where_to() == Place::NewFolder {
             prim::property_row(ui, tr!("pages.project_panel.folder_name"), |ui| {
-                TextEntry::new(&mut self.folder_name, FOLDER_NAME).placeholder(tr!("shell.reports")).width(FIELD_WIDTH).show(ui);
+                TextEntry::new(&mut self.folder_name, tr!("pages.project_panel.folder_name"))
+                    .author_id(FOLDER_NAME)
+                    .placeholder(tr!("shell.reports"))
+                    .width(FIELD_WIDTH)
+                    .show(ui);
             });
             prim::property_row(ui, tr!("pages.add_page.start_number"), |ui| {
-                changed |= TextEntry::new(&mut self.folder_start, FOLDER_START).width(FIELD_WIDTH).show(ui).changed();
+                changed |= TextEntry::new(&mut self.folder_start, tr!("pages.add_page.start_number"))
+                    .author_id(FOLDER_START)
+                    .width(FIELD_WIDTH)
+                    .show(ui)
+                    .changed();
             });
         }
         prim::property_row(ui, tr!("pages.project_panel.page_number"), |ui| {
-            TextEntry::new(&mut self.number, NUMBER).width(FIELD_WIDTH).show(ui);
+            TextEntry::new(&mut self.number, tr!("pages.project_panel.page_number")).author_id(NUMBER).width(FIELD_WIDTH).show(ui);
         });
         if let Some(e) = &self.error {
             prim::note(ui, e, Tone::Error);
@@ -283,26 +292,22 @@ impl crate::shell::app::App {
     fn add_page_run(&mut self) -> Result<String, crate::AppError> {
         let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
         let offer = d.chosen();
-        let folder = match d.where_to() {
-            Place::NoFolder => None,
-            Place::Folder(f) => Some(f),
-            Place::NewFolder => {
-                let v = self.run_value("newfolder", serde_json::json!({"name": d.folder_name.trim()}))?;
-                let made: ecad_electrical::pages::commands::folders::FolderReply =
-                    serde_json::from_value(v).map_err(|e| crate::AppError::refused(e.to_string()))?;
-                let start = d.folder_start.trim();
-                if !start.is_empty() {
-                    self.run_value("folderprops", serde_json::json!({"folder": made.folder.hex(), "start": start}))?;
-                }
-                Some(made.folder)
-            }
-        };
         let mut v = serde_json::json!({"generated": ecad_model::Word::word(offer.kind)});
         if offer.graphic {
             v["style"] = serde_json::json!(ecad_electrical::defaults::strip_pages::GRAPHIC);
         }
-        if let Some(f) = folder {
-            v["folder"] = serde_json::json!(f.hex());
+        match d.where_to() {
+            Place::NoFolder => {}
+            Place::Folder(f) => v["folder"] = serde_json::json!(f.hex()),
+            // The folder and its page in one transaction: one undo removes both.
+            Place::NewFolder => {
+                let start = d.folder_start.trim();
+                v["new_folder"] = if start.is_empty() {
+                    serde_json::json!({"name": d.folder_name.trim()})
+                } else {
+                    serde_json::json!({"name": d.folder_name.trim(), "start": start})
+                };
+            }
         }
         let number = d.number.trim();
         if !number.is_empty() {

@@ -398,7 +398,7 @@ impl App {
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
-            A::OpenProject => self.close_then(AfterClose::Open),
+            A::OpenProject => self.open_project_dialog(),
             A::Save => {
                 let _ = self.save();
             }
@@ -583,6 +583,8 @@ impl App {
                 let folder = self.panel.target_folder();
                 let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
             }
+            // New page ▸ Panel layout…: the picker on its locations.
+            A::NewPanelLayout => self.open_panel_layout_picker(),
             // New page ▸ Terminal strips.
             A::NewStripPage => {
                 let p = NewpageParams {
@@ -677,7 +679,6 @@ impl App {
                     }
                 }
             }
-            A::ProjectSettings => self.open_project_popout(crate::settings::sheets::Popout::Settings),
             A::BackToCurrent => {
                 let _ = self.run_line("closerevision {}");
                 self.dialogs.preview = None;
@@ -723,13 +724,13 @@ impl App {
     /// Act on what the History tab asked for: each write runs its history command.
     pub fn history_action(&mut self, d: crate::history::panel::Do) {
         use crate::history::panel::{Do, Write};
-        use ecad_engine::history::{branches, points, versions};
+        use ecad_engine::history::{branches, checkpoints, points};
         match d {
             Do::Run(w) => {
                 let r = match &w {
                     Write::Switch(p) => self.click::<branches::Switchbranch>(p).map(drop),
                     Write::Reopen(p) => self.click::<branches::Reopenbranch>(p).map(drop),
-                    Write::Version(p) => self.click::<versions::Version>(p).map(drop),
+                    Write::Checkpoint(p) => self.click::<checkpoints::Checkpoint>(p).map(drop),
                     Write::Branch(p) => self.click::<branches::Branch>(p).map(drop),
                     Write::Rename(p) => self.click::<branches::Renamebranch>(p).map(drop),
                     Write::Archive(p) => self.click::<branches::Archivebranch>(p).map(drop),

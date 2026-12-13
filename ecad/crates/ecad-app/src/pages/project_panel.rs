@@ -175,8 +175,6 @@ pub enum Action {
     NewPageIn(Option<FolderId>),
     /// `pageprops {page, number}`.
     SetNumber(PageId, String),
-    /// Open Settings ▸ Pages and sheets at the project's own rows (the action wheel's wire settings).
-    ProjectSettings,
     /// Leave the revision view.
     BackToCurrent,
     /// Preview this page of the revision opened read-only.
@@ -202,6 +200,8 @@ pub enum Action {
     NewGenerated(ecad_model::GenKind),
     /// `newpage {generated: "terminals", style: "graphic"}`.
     NewStripPage,
+    /// The new page picker on Panel layout's list of locations (a panel layout page is made for a location).
+    NewPanelLayout,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
     /// **Show** (Reports ▸ Cables, Only ?).
     OfferDrawn(ecad_model::DeviceId),
@@ -214,7 +214,7 @@ pub enum Action {
     /// A rating row's fix (Show rating, Use a size, Use Datasheet, Clear Protected by,
     /// Choose a table, Show the rated wires).
     RatingFix(ecad_electrical::checks::Fix),
-    /// An open core's button `0` (Tick Not used) or `1` (Go to the open end).
+    /// An open core's button `0` (Mark spare) or `1` (Go to the open end).
     CoreFix(ecad_electrical::checks::Fix, usize),
     /// A cable manager row's button `k` (Assign in the drawing… / Remove, Use the drawing /
     /// Go to, Set gland, Show).
@@ -392,7 +392,7 @@ pub struct ProjectPanel {
     pub picked: BTreeSet<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
-    /// Each folder's start number, and the pages Delete takes (generated, or holding only a drawing from 3D),
+    /// Each folder's start number, and the pages Delete takes (every page but a panel layout page),
     /// read again when the project's change count moves.
     pub starts: std::collections::BTreeMap<FolderId, String>,
     pub deletable: BTreeSet<PageId>,
@@ -400,7 +400,10 @@ pub struct ProjectPanel {
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
     sheets: Sheets,
-    pub sheets_at: Option<(u64, u64, Option<PageId>)>,
+    pub sheets_at: Option<(u64, u64, Option<PageId>, usize, Option<(u64, u64)>)>,
+    /// Every report page of several sheets and its sheets' numbers: each sheet is a page of the Book, its row after
+    /// the report's own (the first sheet).
+    reports: std::collections::BTreeMap<PageId, Vec<String>>,
     /// A folder's start number being typed in place.
     pub start_edit: Option<InPlace<FolderId>>,
 }
@@ -438,12 +441,34 @@ impl ProjectPanel {
         }
     }
 
+    /// The active page's sheets: which is shown and every sheet's number.
+    #[must_use]
+    pub fn sheets(&self) -> &Sheets {
+        &self.sheets
+    }
+
     /// Take the active page's sheets (listed under its row when it has more than one).
     pub fn set_sheets(&mut self, sheets: Sheets) {
         if self.sheets != sheets {
             self.sheets = sheets;
             self.relayout();
         }
+    }
+
+    /// Take every report page of several sheets and its sheets' numbers.
+    pub fn set_reports(&mut self, reports: std::collections::BTreeMap<PageId, Vec<String>>) {
+        if self.reports != reports {
+            self.reports = reports;
+            // The pages of the book changed: what reads the rows (Publish) works them out again.
+            self.rebuilds += 1;
+            self.relayout();
+        }
+    }
+
+    /// The sheets' numbers of `page` when it is a report of several sheets.
+    #[must_use]
+    pub fn report_sheets(&self, page: PageId) -> Option<&[String]> {
+        self.reports.get(&page).map(Vec::as_slice)
     }
 
     /// Take a new tree: the page rows and the drawn rows follow.
@@ -519,8 +544,9 @@ impl ProjectPanel {
                 }
                 TreeRow::Page(p) => {
                     out.push(Vis::Page(page_i));
-                    if self.sheets.page == Some(p.id) && self.sheets.numbers.len() > 1 {
-                        out.extend((0..self.sheets.numbers.len()).map(|k| Vis::Sheet(page_i, k)));
+                    // A report's later sheets: pages of the Book, each its own row after the report's.
+                    if let Some(n) = self.reports.get(&p.id).map(Vec::len).filter(|n| *n > 1) {
+                        out.extend((1..n).map(|k| Vis::Sheet(page_i, k)));
                     }
                     page_i += 1;
                 }
@@ -613,8 +639,8 @@ impl ProjectPanel {
         if let Some(bar) = &header.branch_bar {
             let shown = egui::Frame::NONE.fill(t.chrome_dark).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::Label::new(RichText::new(bar).small().strong()).wrap())
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.project.branch"));
+                    let bar_label = ui.add(egui::Label::new(RichText::new(bar).small().strong()).wrap());
+                    ecad_widgets::prim::author_id(&bar_label, "ecad.project.branch");
                     let parent = header.parent.clone().unwrap_or_else(|| "main".into());
                     let branch = header.branch.clone().unwrap_or_default();
                     let can = writable && !header.read_only;
@@ -623,8 +649,8 @@ impl ProjectPanel {
                             can,
                             egui::Button::new(RichText::new(tr!("history.panel.merge_into_parent", parent = parent.to_string())).small()),
                         )
-                        .on_hover_text(tr!("pages.project_panel.bring_this_branch_s_changes_into", parent = parent.to_string()))
-                        .accessible_name("ecad.project.branch.merge");
+                        .on_hover_text(tr!("pages.project_panel.bring_this_branch_s_changes_into", parent = parent.to_string()));
+                    ecad_widgets::prim::author_id(&merge, "ecad.project.branch.merge");
                     if merge.clicked() {
                         out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
                             branch.clone(),
@@ -636,8 +662,8 @@ impl ProjectPanel {
                             can,
                             egui::Button::new(RichText::new(tr!("history.panel.update_from_parent", parent = parent.to_string())).small()),
                         )
-                        .on_hover_text(tr!("pages.project_panel.bring_parent_s_changes_into_this", parent = parent.to_string()))
-                        .accessible_name("ecad.project.branch.update");
+                        .on_hover_text(tr!("pages.project_panel.bring_parent_s_changes_into_this", parent = parent.to_string()));
+                    ecad_widgets::prim::author_id(&update, "ecad.project.branch.update");
                     if update.clicked() {
                         out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
                             parent.clone(),
@@ -741,30 +767,8 @@ impl ProjectPanel {
                     Vis::Sheet(i, k) => {
                         let Some(row) = self.rows.get(i).cloned() else { continue };
                         let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
-                        let shown = self.sheets.shown == k && self.active == Some(row.id);
-                        let number = self.sheets.numbers.get(k).cloned().unwrap_or_default();
-                        let words = tr!(
-                            "pages.project_panel.sheet_k_of_count_number",
-                            k = (k + 1).to_string(),
-                            count = self.sheets.numbers.len().to_string(),
-                            number = number.to_string()
-                        );
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown, &words));
-                        if shown {
-                            ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent_soft));
-                        } else if resp.hovered() {
-                            ui.painter().rect_filled(rect, 0.0, t.chrome);
-                        }
-                        ui.painter().text(
-                            pos2(rect.left() + indent + 2.0 * INDENT + 14.0, rect.center().y),
-                            egui::Align2::LEFT_CENTER,
-                            words,
-                            egui::TextStyle::Small.resolve(ui.style()),
-                            if shown { t.accent } else { t.text_dim },
-                        );
-                        if resp.clicked() && !shown {
-                            out.push(Action::OpenSheet(row.id, k));
-                        }
+                        let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
+                        self.sheet_row(ui, inner, resp, &row, k, &mut out);
                     }
                     Vis::Empty(_, depth) => {
                         let x = rect.left() + depth as f32 * INDENT + INDENT + 4.0;
@@ -1051,8 +1055,8 @@ impl ProjectPanel {
     fn start_field(&mut self, ui: &mut egui::Ui, rect: Rect, out: &mut Vec<Action>) {
         let Some(r) = &mut self.start_edit else { return };
         let folder = r.of;
-        let label = format!("ecad.book.folder.start.{}", folder.hex());
-        if let Some((text, done)) = in_place(ui, rect, &label, &label, r) {
+        let id = format!("ecad.book.folder.start.{}", folder.hex());
+        if let Some((text, done)) = in_place(ui, rect, &id, tr!("pages.add_page.start_number"), r) {
             if done {
                 let t = text.trim().to_string();
                 out.push(Action::SetFolderStart(folder, (!t.is_empty()).then_some(t)));
@@ -1080,10 +1084,61 @@ impl ProjectPanel {
     /// and a blue number; a ticked page a ticked checkbox and a plain grey ground, so the two never
     /// look alike.
     #[allow(clippy::too_many_arguments)]
+    /// Sheet `k` (0-based, after the first) of report `row`: a page row of the Book with the sheet's own number and the
+    /// report's title. A click shows it. It is ticked, dragged and renamed with its report, never apart from it.
+    fn sheet_row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, row: &PageRow, k: usize, out: &mut Vec<Action>) {
+        let t = crate::shell::left::colours();
+        let s = ecad_widgets::SHELL;
+        let shown = self.active == Some(row.id) && self.sheets.page == Some(row.id) && self.sheets.shown == k;
+        let number = self.reports.get(&row.id).and_then(|n| n.get(k)).cloned().unwrap_or_default();
+        let label = row_label(&number, &row.title);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown, &label));
+        let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
+        let p = ui.painter_at(full);
+        if shown {
+            p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
+            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
+        } else if resp.hovered() {
+            p.rect_filled(full, 0.0, t.chrome);
+        }
+        let y = rect.center().y;
+        // A sheet is ticked with its report: its tick shows the report's, and a click on it is the row's.
+        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
+        crate::shell::glyphs::checkbox(
+            &p,
+            check,
+            self.picked.contains(&row.id),
+            t.accent,
+            ecad_widgets::color(s.line_strong),
+            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+        );
+        let mut x = check.right() + 8.0;
+        if self.thumbnails {
+            let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
+            crate::shell::glyphs::thumbnail(
+                &p,
+                thumb,
+                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER),
+                ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK),
+                shown.then_some(t.accent),
+            );
+            x = thumb.right() + 8.0;
+        }
+        let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
+        let num = p.text(pos2(x, y), egui::Align2::LEFT_CENTER, padded(&number), font.clone(), if shown { t.accent_text } else { t.text_dim });
+        let room = (rect.right() - 4.0 - num.right() - 8.0).max(0.0);
+        let title = cut(ui, &row.title, &font, room);
+        p.text(pos2(num.right() + 8.0, y), egui::Align2::LEFT_CENTER, title, font, t.text);
+        if resp.clicked() && !shown {
+            out.push(Action::OpenSheet(row.id, k));
+        }
+    }
+
     fn row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, i: usize, row: &PageRow, writable: bool, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
-        let active = self.active == Some(row.id);
+        // A report's row is its first sheet: current only while that sheet is shown.
+        let active = self.active == Some(row.id) && !(self.sheets.page == Some(row.id) && self.sheets.shown > 0);
         let picked = self.picked.contains(&row.id);
         let label = row_label(&row.number, &row.title);
         let resp = if row.duplicate {
@@ -1314,7 +1369,7 @@ impl ProjectPanel {
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
                 });
                 ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(crate::text::label(NOT_YET)));
-                // Delete takes generated pages and pages holding only a drawing from 3D.
+                // Delete takes any page with what is drawn on it, but a panel layout page (it goes with its enclosure).
                 let deletable = picked.iter().all(|p| self.deletable.contains(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
                 let del = if !writable {
@@ -1322,7 +1377,7 @@ impl ProjectPanel {
                 } else if deletable {
                     del
                 } else {
-                    del.disabled(ecad_electrical::pages::page_types::DRAWN_PAGE)
+                    del.disabled(ecad_electrical::pages::page_types::LAYOUT_PAGE)
                 };
                 if ui.add(del).clicked() && writable && deletable {
                     out.push(Action::DeletePages(picked.clone()));
@@ -1335,32 +1390,40 @@ impl ProjectPanel {
     /// New page of a kind: page, the generated kinds, terminal strips.
     fn kinds_menu(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         ui.add_enabled_ui(writable, |ui| {
-            ui.menu_button(RichText::new("\u{25be}").small(), |ui| {
+            let menu = ui.menu_button(RichText::new("\u{25be}").small(), |ui| {
                 if ui.button(tr!("cables.detail.page")).clicked() {
                     out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
                     ui.close();
                 }
                 for &k in <ecad_model::GenKind as ecad_model::Word>::ALL {
-                    let b = ui.button(k.title()).on_hover_text(format!("ecad.project.newpage.{}", ecad_model::Word::word(k)));
+                    let b = ui.button(k.title());
+                    ecad_widgets::prim::author_id(&b, &format!("ecad.project.newpage.{}", ecad_model::Word::word(k)));
                     if b.clicked() {
                         out.push(Action::NewGenerated(k));
                         ui.close();
                     }
                     // Terminal strips after Terminal plan.
                     if k == ecad_model::GenKind::TerminalBlocks {
-                        let b = ui
-                            .button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE))
-                            .on_hover_text("ecad.project.newpage.terminal_blocks-graphic");
+                        let b = ui.button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE));
+                        ecad_widgets::prim::author_id(&b, "ecad.project.newpage.terminal_blocks-graphic");
                         if b.clicked() {
                             out.push(Action::NewStripPage);
                             ui.close();
                         }
                     }
                 }
-            })
-            .response
-            .on_hover_text(tr!("pages.project_panel.new_page_of_a_kind_page"))
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "ecad.project.newpage.kind"));
+                // A panel layout page is made for a location: the picker's list of them.
+                let b = ui.button(tr!("pages.project_panel.panel_layout_more"));
+                ecad_widgets::prim::author_id(&b, "ecad.project.newpage.panel_layout");
+                if b.clicked() {
+                    out.push(Action::NewPanelLayout);
+                    ui.close();
+                }
+            });
+            let words = tr!("pages.project_panel.new_page_of_a_kind_page");
+            menu.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+            ecad_widgets::prim::author_id(&menu.response, "ecad.project.newpage.kind");
+            menu.response.on_hover_text(words);
         });
     }
 
@@ -1468,13 +1531,15 @@ impl ProjectPanel {
     }
 }
 
-/// A field typed over a row (`edit` holds its text and the refusal shown under it). Returns
+/// A field typed over a row (`edit` holds its text and the refusal shown under it), named `label`
+/// for a screen reader, with `name` as its stable id (its author id). Returns
 /// `Some((text, true))` to commit (Enter or a click elsewhere, text changed), `Some((_, false))`
 /// to cancel (Esc or unchanged), `None` while typing.
-fn in_place<T>(ui: &mut egui::Ui, rect: Rect, id: &str, label: &str, edit: &mut InPlace<T>) -> Option<(String, bool)> {
-    let id = egui::Id::unique(id);
+fn in_place<T>(ui: &mut egui::Ui, rect: Rect, name: &str, label: &str, edit: &mut InPlace<T>) -> Option<(String, bool)> {
+    let id = egui::Id::unique(name);
     let refused = edit.error.is_some();
     let resp = InPlaceField::new(&mut edit.text, id, label).select(edit.old.chars().count()).refused(refused).show(ui, rect);
+    ecad_widgets::prim::author_id(&resp, name);
     if let Some(e) = &edit.error {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("error"), egui::PopupAnchor::Position(rect.left_bottom()))
             .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));

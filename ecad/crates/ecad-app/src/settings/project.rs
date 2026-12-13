@@ -34,15 +34,15 @@ const OTHER_VALUE_MIN: f32 = 60.0;
 const REMOVE_WIDTH: f32 = 30.0;
 
 /// Pages and sheets' two tabs.
-/// The tabs' element name: each tab is this, a dot, its words in lower case.
+/// The tabs' stable id: each tab's author id is this, a dot, its words in lower case.
 pub(crate) const TABS_NAME: &str = "ecad.settings.pages.tabs";
 pub(crate) const TABS: [&str; 2] = ["Page types", "Text styles"];
 /// Said where a project is needed.
 pub(crate) const NO_PROJECT: &str = "No project is open.";
-/// Save and Cancel (the popouts' names).
+/// Save and Cancel (the popouts' stable ids, their author ids).
 pub(crate) const OK: &str = "ecad.projectprops.ok";
 pub(crate) const CANCEL: &str = "ecad.projectprops.cancel";
-/// The title block preview.
+/// The title block preview's stable id.
 pub(crate) const TITLE_BLOCK: &str = "settings.project.title_block";
 
 fn grey(text: &str) -> egui::RichText {
@@ -60,7 +60,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     }
     let name = t.header().name.unwrap_or_default();
     let page = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| (r.number.clone(), r.title.clone()));
-    let pages = t.panel.rows().len();
+    // Pages of the Book, as the title block counts them: a report's every sheet is one.
+    let pages = t.status().map_or_else(|| t.panel.rows().len(), |s| s.pages);
     // The project's list, read again only after a commit that could change it.
     let designation_rows = crate::settings::designations::rows(t, ui.ctx());
     // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
@@ -100,8 +101,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     ] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
-                            let name = format!("ecad.projectprops.{k}");
-                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &name).show(ui));
+                            let id = format!("ecad.projectprops.{k}");
+                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).show(ui));
                         });
                     }
                     later_row(ui, tr!("settings.project.site"), tr!("settings.project.comes_with_project_details"));
@@ -114,9 +115,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             ui.horizontal(|ui| {
                                 let (key_name, value_name) =
                                     (format!("ecad.projectprops.other.{i}.key"), format!("ecad.projectprops.other.{i}.value"));
-                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(k, &key_name).width(OTHER_KEY_WIDTH).show(ui));
+                                ui.add_enabled_ui(!ro, |ui| {
+                                    TextEntry::new(k, tr!("history.panel.name")).author_id(&key_name).width(OTHER_KEY_WIDTH).show(ui)
+                                });
                                 let w = (ui.available_width() - REMOVE_WIDTH).max(OTHER_VALUE_MIN);
-                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &value_name).width(w).show(ui));
+                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, tr!("settings.sheets.value")).author_id(&value_name).width(w).show(ui));
                                 if !ro && ui.small_button("×").on_hover_text(tr!("cables.editor.remove")).clicked() {
                                     remove = Some(i);
                                 }
@@ -147,8 +150,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     for (k, label) in [("function", tr!("settings.project.function")), ("location", tr!("settings.project.location"))] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
-                            let name = format!("ecad.projectprops.{k}");
-                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &name).show(ui));
+                            let id = format!("ecad.projectprops.{k}");
+                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&id).show(ui));
                         });
                     }
                     ui.label(
@@ -225,7 +228,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
                 |ui| {
                     row(ui, tr!("settings.project.current"), |ui| ui.label(grey(revision.trim_start_matches(tr!("settings.project.current_2")))));
-                    later_row(ui, tr!("settings.project.revision_letters"), tr!("settings.project.a_b_c_01_02_03"));
+                    crate::settings::rev_scheme::show(ui, &mut d.scheme, d.scheme_fixed.as_deref(), ro);
                     ui.label(
                         egui::RichText::new(tr!("settings.project.the_pending_mark_is_set_in"))
                             .small()
@@ -257,7 +260,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let c = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small());
-                c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
+                ecad_widgets::prim::author_id(&c, CANCEL);
                 if c.clicked() {
                     out = Some(Out::Close);
                 }
@@ -267,7 +270,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         line.is_ok(),
                         ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small(),
                     );
-                    ok.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, line.is_ok(), OK));
+                    ecad_widgets::prim::author_id(&ok, OK);
                     if ok.clicked() {
                         out = Some(match line {
                             Ok(Some(l)) => Out::Run(l),
@@ -288,11 +291,15 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The title block preview: two rows of cells, label above value, on paper. A cell
-/// with no value yet shows a dashed box.
+/// with no value yet shows a dashed box. Its accessible name lists the cells that have a value.
 fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)]) {
     let sheet = crate::canvas::Sheet::Paper.tokens();
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, TITLE_BLOCK));
+    // Read out as its cells, label and value, after its name.
+    let cells: Vec<String> = top.iter().chain(bottom).filter(|(_, v)| !v.is_empty()).map(|(l, v)| format!("{l}: {v}")).collect();
+    let name = format!("{}: {}", tr!("inspector.page.title_block"), cells.join("; "));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
+    ecad_widgets::prim::author_id(&resp, TITLE_BLOCK);
     let p = ui.painter();
     p.rect_filled(r, 0.0, ecad_widgets::color(sheet.sheet));
     let ink = ecad_widgets::color(sheet.ink);

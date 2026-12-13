@@ -78,7 +78,7 @@ impl App {
     }
 }
 
-/// The Book header's Renumber pages.
+/// The Book header's Renumber pages: its stable id (its author id).
 pub(crate) const RENUMBER: &str = "ecad.book.renumber";
 /// Book's view switch.
 pub const BOOK_LIST: &str = "Show the pages as a list";
@@ -94,11 +94,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         Tab::History => LeftTab::History,
         Tab::Pages | Tab::Checks => t.shell.state.left.tab,
     };
+    let in_step = matches!((t.panel.tab, shown), (Tab::Pages, LeftTab::Pages) | (Tab::Devices, LeftTab::Devices) | (Tab::History, LeftTab::History));
     if shown != t.shell.state.left.tab {
         // Asked for elsewhere (the Agent panel's Older changes link): it opens.
         t.set_left_tab(shown);
-    } else if t.panel.tab == Tab::Checks {
-        // Checks live in the inspector now: the panel's own tab goes back, nothing opens.
+    } else if !in_step {
+        // The shell's card came back from the saved layout (or Checks, which live in the inspector now): the panel
+        // shows that card's body, and nothing opens.
         let closed = t.shell.state.left.collapsed;
         t.set_left_tab(shown);
         t.shell.state.left.collapsed = closed;
@@ -308,13 +310,18 @@ pub(crate) fn two_digits(n: &str) -> String {
 }
 
 /// What a left panel's header says beside its name: the page shown, the devices' count, the revision.
-fn summary(t: &App, tab: LeftTab) -> String {
+pub fn summary(t: &App, tab: LeftTab) -> String {
     match tab {
         LeftTab::Pages => t
             .panel
             .active
             .and_then(|a| t.panel.rows().iter().find(|r| r.id == a))
-            .map(|r| format!("{} {}", two_digits(&r.number), r.title))
+            .map(|r| {
+                // A report of several sheets is named by the sheet shown.
+                let sheets = t.panel.sheets();
+                let number = if sheets.page == Some(r.id) { sheets.numbers.get(sheets.shown).unwrap_or(&r.number) } else { &r.number };
+                format!("{} {}", two_digits(number), r.title)
+            })
             .unwrap_or_default(),
         // The project's devices, counted while the card is closed too.
         LeftTab::Devices => t.shell.well.devices.map(|n| n.to_string()).unwrap_or_default(),
@@ -505,10 +512,10 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         // Renumber pages, each folder from its start number.
         let mut x = header.right() - space::S - HEAD_BTN;
         let can = t.project_open() && !t.header().read_only;
-        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, crate::text::label(RENUMBER), 14.0, can)
-            .on_hover_text(crate::text::label(crate::pages::project_panel::RENUMBER_PAGES))
-            .clicked()
-        {
+        let renumber = crate::text::label(crate::pages::project_panel::RENUMBER_PAGES);
+        let r = crate::shell::bar::icon_button(ui, at(x), Icon::Number, renumber, 14.0, can);
+        ecad_widgets::prim::author_id(&r, RENUMBER);
+        if r.on_hover_text(renumber).clicked() {
             t.panel_action(crate::pages::project_panel::Action::RenumberPages(None));
         }
         let view = t.shell.state.left.book_view;
@@ -534,9 +541,8 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     for a in actions {
         t.panel_action(a);
     }
-    // History asks for its content's height; Browser and Devices take the room there is.
-    t.shell.state.card_want[card.index()] =
-        if tab == LeftTab::History { t.panel.history.wanted_h + (top - rect.top()) + space::S + space::M } else { 0.0 };
+    // Browser, Devices and History take the room there is.
+    t.shell.state.card_want[card.index()] = 0.0;
 }
 
 /// A header button at `rect` drawing a [`crate::shell::glyphs`] glyph; `on` shows it set (in the accent

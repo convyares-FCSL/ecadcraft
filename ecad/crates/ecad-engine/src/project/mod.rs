@@ -34,6 +34,7 @@ mod changes;
 mod handle_map;
 pub mod journal;
 mod open;
+pub use open::Opening;
 mod owner;
 mod page_tree;
 mod parts;

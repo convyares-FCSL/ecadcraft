@@ -60,7 +60,11 @@ fn project() -> Document {
 /// A device at +CP1, `width` × 90 when `width` is given.
 fn device(doc: &mut Document, d: DeviceId, width: Option<f64>) {
     doc.edit_parts(|p| {
-        let datasheet = Datasheet { size: width.map(|w| Size3::new(w, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+        let datasheet = Datasheet {
+            size: width.map(|w| ecad_model::objects::panel::DeviceSize::new(w, 90.0, Some(75.0))),
+            mounting: Some(Mounting::Rail),
+            ..Datasheet::default()
+        };
         p.devices.insert(
             d,
             Device { location: ecad_model::document::book::Place::manual(Some(LOC)), datasheet: Box::new(datasheet), ..Device::default() },
@@ -74,6 +78,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
         p.representations.insert(
             rep,
             Representation {
+                texts: Default::default(),
                 subject: Subject::Device(d),
                 page: PAGE,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail }),

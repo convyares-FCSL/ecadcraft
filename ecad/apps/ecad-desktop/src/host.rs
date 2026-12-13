@@ -65,9 +65,10 @@ fn local_time(ms: u64, seconds: bool) -> String {
     i64::try_from(ms).ok().and_then(|ms| Local.timestamp_millis_opt(ms).single()).map_or_else(String::new, |t| t.format(format).to_string())
 }
 
-/// The app has no native file dialogs. When CADCraft asks for a file name to save a drawing,
-/// the request is passed on (`requested` is set) and the app opens its own path dialog for the
-/// ECAD project; CADCraft itself gets no path, so it writes nothing. Exports get no path and stop.
+/// CADCraft's own file hooks stay off: the app asks for files through its picker service (installed in
+/// `main`). When CADCraft asks for a file name to save a drawing, the request is passed on (`requested`
+/// is set) and the app runs its own Save As for the ECAD project; CADCraft itself gets no path, so it
+/// writes nothing. CADCraft's exports get no path and stop.
 #[must_use]
 pub fn services(requested: Arc<AtomicBool>) -> Services {
     Services {
@@ -90,4 +91,13 @@ pub fn services(requested: Arc<AtomicBool>) -> Services {
         // The desktop's own exit (saving the project, releasing the lock) runs in its `on_exit`.
         at_exit: None,
     }
+}
+
+/// Give `app` the system's own file pickers (craft-dialogs' native panels): Open, Save As and every path field
+/// then go through them, and paths are typed only if a panel cannot be shown. `wake` runs a frame when a panel
+/// answers. The panels are shown at the end of each frame with [`craft_dialogs::service::FilePanels::pump`].
+pub fn install_pickers(app: &mut ecad_app::shell::app::App, wake: craft_host::Wake) -> craft_dialogs::service::FilePanels {
+    let (files, panels) = craft_dialogs::service::FileService::new(wake);
+    app.files.picker = Arc::new(files);
+    panels
 }

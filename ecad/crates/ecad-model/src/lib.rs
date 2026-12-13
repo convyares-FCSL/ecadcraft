@@ -50,6 +50,7 @@ pub use crate::document::doc::drawing::{
     Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
+pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces};
 pub use crate::document::invariant::Touched;
 pub use crate::document::ledger::Ledger;
 pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
@@ -58,11 +59,13 @@ pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
     CustomField, Function, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
 };
-pub use crate::document::rev::{PointKind, PointName, Rev, RevError, RevPrefix, RevScheme, VersionName};
+pub use crate::document::rev::{
+    LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,
+};
 pub use crate::document::sheet::{GridLabels, PageColumn, PageRow, SheetSpec};
 pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
-pub use crate::geometry::point::{ChannelRole, LevelIo, PointKey};
+pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
     LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UnderlayId,

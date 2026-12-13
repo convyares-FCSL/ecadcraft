@@ -1,0 +1,115 @@
+//! The field-by-field merge that `#[derive(Merge3)]` (crate `ecad-merge-derive`) writes for a stored struct:
+//! [`Fields`] carries the object, its words and the key prefix, [`Fields::value`] merges one value and asks a
+//! conflict when both sides changed it differently, and [`Shown`] says how a value reads in that conflict.
+//!
+//! This module excludes which objects are merged and the merges that are not field by field (property maps,
+//! lists, the project): those are in `conflicts`.
+
+use super::state::{Ctx, Obj};
+use crate::Document;
+
+/// One object's merge in progress: the context, the object, its words (`-K01`, `Page 3`) and the prefix of its
+/// fields' keys (`datasheet.`, `heat.`, `potential.24V.`).
+pub(crate) struct Fields<'f, 'a, 'b> {
+    ctx: &'f mut Ctx<'a, 'b>,
+    obj: Obj,
+    what: &'f str,
+    prefix: String,
+    docs: [&'b Document; 3],
+}
+
+impl<'f, 'a, 'b> Fields<'f, 'a, 'b> {
+    /// The merge of `obj`, named `what`, its keys under `prefix`.
+    pub(super) fn new(ctx: &'f mut Ctx<'a, 'b>, obj: Obj, what: &'f str, prefix: impl Into<String>) -> Self {
+        let docs = [ctx.inp.target, ctx.inp.source, ctx.inp.ancestor];
+        Self { ctx, obj, what, prefix: prefix.into(), docs }
+    }
+
+    /// Field `key` (its words `label`) merged as one value: one side's change, or a conflict whose two sides are
+    /// `show`n.
+    pub(crate) fn value<T: PartialEq + Clone>(&mut self, key: &str, label: &str, a: &T, t: &T, s: &T, show: fn(&T, &[&Document]) -> String) -> T {
+        let docs = self.docs;
+        super::conflicts::field(self.ctx, self.obj, &format!("{}{key}", self.prefix), format!("{} · {label}", self.what), a, t, s, &|v| {
+            show(v, &docs)
+        })
+    }
+
+    /// A struct field merged field by field, its keys under this prefix with `prefix` added.
+    pub(crate) fn nested<T: Merge3>(&mut self, prefix: &str, a: &T, t: &T, s: &T) -> T {
+        let outer = self.prefix.clone();
+        self.prefix.push_str(prefix);
+        let v = T::merge3(self, a, t, s);
+        self.prefix = outer;
+        v
+    }
+
+    /// The context, for a field merged by hand (`with`).
+    pub(super) fn ctx(&mut self) -> &mut Ctx<'a, 'b> {
+        self.ctx
+    }
+
+    /// The object merged.
+    pub(super) fn obj(&self) -> Obj {
+        self.obj
+    }
+
+    /// The object's words.
+    pub(super) fn what(&self) -> &str {
+        self.what
+    }
+
+    /// The three states, target first, for naming what a value refers to.
+    pub(super) fn docs(&self) -> [&'b Document; 3] {
+        self.docs
+    }
+}
+
+/// A stored struct merged field by field: derived with `#[derive(ecad_merge_derive::Merge3)]`.
+pub(crate) trait Merge3: Sized {
+    /// The merge of `a` (the ancestor), `t` (the target) and `s` (the source).
+    fn merge3(f: &mut Fields<'_, '_, '_>, a: &Self, t: &Self, s: &Self) -> Self;
+}
+
+impl<T: Merge3> Merge3 for Box<T> {
+    fn merge3(f: &mut Fields<'_, '_, '_>, a: &Self, t: &Self, s: &Self) -> Self {
+        Box::new(T::merge3(f, a, t, s))
+    }
+}
+
+/// A value as a merge conflict shows it to the person choosing; `docs` name what it refers to (a device by its
+/// tag, a page by its title).
+pub(crate) trait Shown {
+    fn shown(&self, docs: &[&Document]) -> String;
+}
+
+impl<T: Shown> Shown for Option<T> {
+    /// Unset is `(none)`.
+    fn shown(&self, docs: &[&Document]) -> String {
+        self.as_ref().map_or_else(|| "(none)".into(), |v| v.shown(docs))
+    }
+}
+
+/// A property map (`with`): key by key, each with a conflict of its own.
+pub(crate) fn props(f: &mut Fields<'_, '_, '_>, a: &crate::Properties, t: &crate::Properties, s: &crate::Properties) -> crate::Properties {
+    let (obj, what) = (f.obj(), f.what().to_string());
+    super::conflicts::merge_props(f.ctx(), obj, &what, a, t, s, &|_| true)
+}
+
+/// A cable's cores (`with`): kept, added and removed by their position.
+pub(crate) fn cores(_: &mut Fields<'_, '_, '_>, a: &[crate::Core], t: &[crate::Core], s: &[crate::Core]) -> Vec<crate::Core> {
+    super::conflicts::merge_members(a, t, s)
+}
+
+/// A device's type (`with`): its kind, and each value of its kind on its own.
+pub(crate) fn device_type(f: &mut Fields<'_, '_, '_>, a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType) -> crate::DeviceType {
+    let (obj, what, docs) = (f.obj(), f.what().to_string(), f.docs());
+    super::conflicts::merge_device_type(f.ctx(), obj, &what, &docs, a, t, s)
+}
+
+/// A device's user fields (`with`): field by field.
+pub(crate) fn user(
+    f: &mut Fields<'_, '_, '_>, a: &super::conflicts::UserFields, t: &super::conflicts::UserFields, s: &super::conflicts::UserFields,
+) -> super::conflicts::UserFields {
+    let (obj, what) = (f.obj(), f.what().to_string());
+    super::conflicts::merge_user(f.ctx(), obj, &what, a, t, s)
+}

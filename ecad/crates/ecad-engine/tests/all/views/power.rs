@@ -28,7 +28,7 @@ fn the_load_tree_follows_its_update_map() {
     let q = device(&h.run("place", json!({"symbol": "mcb1", "at": [30, 160], "tag": "Q02"})).unwrap());
     let k = device(&h.run("place", json!({"symbol": "coil", "at": [30, 65], "tag": "K01"})).unwrap());
     h.run("place", json!({"symbol": "lamp", "at": [85, 65], "tag": "H01"})).unwrap();
-    h.run("wire", json!({"points": [[30, 150], [30, 75]], "potential": "24V"})).unwrap();
+    h.run("wire", json!({"points": [[30, 155], [30, 70]], "potential": "24V"})).unwrap();
     h.cfg(|p| {
         p.checks();
     });
@@ -40,7 +40,7 @@ fn the_load_tree_follows_its_update_map() {
     assert_eq!(loads, 1, "the coil");
 
     // A wire on the 24V net: the MCB walks again and finds the lamp.
-    h.run("wire", json!({"points": [[30, 75], [85, 75]], "potential": "24V"})).unwrap();
+    h.run("wire", json!({"points": [[30, 70], [85, 70]], "potential": "24V"})).unwrap();
     assert!(kept_matches(&mut h) >= 1);
     let loads = h.cfg(|p| p.derived().kept_power().unwrap().tree().sources.values().map(|(_, w)| w.loads.len()).sum::<usize>());
     assert_eq!(loads, 2, "the coil and the lamp");

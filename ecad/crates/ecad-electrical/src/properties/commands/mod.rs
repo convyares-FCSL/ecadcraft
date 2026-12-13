@@ -1128,7 +1128,9 @@ fn set_tag(cx: &mut Cx<'_>, o: ObjectRef, typed: Option<&str>, conflict: Option<
     Ok(match plan_tag(cx.doc, cx.tag_high, o, typed, conflict)? {
         TagSet::Unchanged(value) => Outcome::answer(SetpropReply::Value(ValueChanged { changed: false, value, device: None, message: None })),
         TagSet::Set { ops, value, slot } => {
-            Outcome::edit("Set tag", ops, SetpropReply::Tag(TagChanged { changed: true, value, tag: slot, message: None }))
+            // A short tag written with the project's digits says so, rather than changing silently.
+            let note = typed.and_then(|t| tag::padding_note(t, crate::defaults::print::tag_style(cx.doc)));
+            Outcome::edit("Set tag", ops, SetpropReply::Tag(TagChanged { changed: true, value, tag: slot, message: note.clone() })).echo(note)
         }
         TagSet::Swapped { ops, value, other, other_value, line } => Outcome::edit(
             "Swap tags",

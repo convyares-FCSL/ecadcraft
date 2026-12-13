@@ -22,9 +22,20 @@ each fuse position. Everything else about a strip is an ordinary property or is 
 
 - A **position** is one terminal block on the rail: the strip's connection points that share one
   position label (`3`).
-- A **level** is one deck of a position. It is read from the connection point's key: `.1`, `.2`, `.3`
-  for one-point levels, `.1i` / `.1o` for the in and out points of a two-point level. A key that does
-  not start with `.` is level 1 of a one-level position.
+- A **level** is one deck of a position. Each level has **clamps**, the places a conductor lands, and each
+  clamp is a connection point keyed `.n.c` (level n, clamp c). Clamps are numbered 1… in the order of the
+  symbol's points, and every built-in level has two: clamp 1 on the top or left of its symbol, clamp 2 on the
+  bottom or right. A level that does not break the net joins its clamps inside the block (its definition
+  bridges them). A key that does not start with `.` is level 1, clamp 1. A level drawn with fewer than two
+  clamps is a Checks error (`level-one-clamp`): where its conductors land cannot be told apart, so nothing is
+  guessed.
+- A feed-through or PE terminal block has four points on its circle, keyed `.edge.n`, `.edge.e`, `.edge.s`,
+  `.edge.w` (level 1), with its one position label. Its definition bridges the four, so they are one net, and the
+  terminal plan reads them as one row. Why: a wire ends on the side it comes from and never crosses the circle. The
+  key says the clamp as data: N and W are clamp 1, S and E clamp 2 (`Compass::clamp_number`).
+- A terminal block has **no inside or outside**. The terminal plan, its reports and the drawn strip list each
+  conductor under the clamp it lands on, read from its connection point's key; nothing is guessed from
+  locations, cables or the direction of a wire. A new-number block gives the new number to the wires on clamp 2.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them
@@ -49,9 +60,9 @@ disconnect and fuse. When the levels of one position are drawn with symbols of d
 first drawn level decides and the Checks list says so. Adding a type is a catalogue row and its
 starters, with no change to the file.
 
-**Disconnect and fuse levels break the net**: their in and out points are two connection points, two
+**Disconnect and fuse levels break the net**: their clamp 1 and clamp 2 are two connection points, two
 nets and two wire numbers, and nothing joins them. A jumper bar or internal bridge never crosses from
-in to out. This is the physical truth of the part: opening the disconnect separates the circuits.
+one clamp to the other; a jumper bar item names clamp 2 as `3.1/2`. This is the physical truth of the part: opening the disconnect separates the circuits.
 
 ## Three ways blocks are joined, kept apart
 
@@ -92,7 +103,7 @@ often drawn on different pages. A wire would need a route on one page. Spare pos
 jumper bar (the bar is bought for them); only drawn blocks join nets.
 
 **Drawn, never stored.** On every page that shows blocks of a jumper bar, a dashed line is drawn
-through them in plan order, derived on each draw and never editable as geometry. Overlapping and skip
+between them in plan order (from circle to circle, edge to edge, never inside a terminal's circle), derived on each draw and never editable as geometry. Overlapping and skip
 bars run in **lanes** (greedy by first position, then number), offset so they never cross; the plan's
 jumper bar column uses the same lanes, so the page and the plan agree. Where a bar continues past the
 blocks shown on a page, a short stub runs on, as the reference convention does. Erasing a line deletes

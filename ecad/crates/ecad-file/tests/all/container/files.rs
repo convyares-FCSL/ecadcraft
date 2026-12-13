@@ -153,7 +153,7 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
     edits(&mut f, 2);
     let at2 = f.ledger.head();
     let row = |issued: bool| ecad_model::Revision {
-        rev: Some(ecad_model::Rev::Letter(1)),
+        rev: Some(ecad_model::Rev { stage: 0, n: 1 }),
         description: ecad_model::RevValue::new("First issue").ok(),
         drawn: ecad_model::RevValue::new("CV").ok(),
         issued,
@@ -167,7 +167,7 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
         "Issue",
         vec![
             Op::ModifyProject { before: with(false), after: with(true) },
-            Op::NameVersion { name: ecad_model::PointName::Revision(ecad_model::Rev::Letter(1)), at: at3, description: None },
+            Op::NameVersion { name: ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }), at: at3, description: None },
         ],
     );
     edits(&mut f, 2);
@@ -176,10 +176,10 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
     let b = proj.branch();
     let v = r.version(b, RowKind::VERSION, "Before").unwrap().unwrap();
     assert_eq!(v.point.seq, at);
-    let rev = r.version(b, RowKind::REVISION, &ecad_model::Rev::Letter(1).key()).unwrap().unwrap();
+    let rev = r.version(b, RowKind::REVISION, &ecad_model::Rev { stage: 0, n: 1 }.key()).unwrap().unwrap();
     assert_eq!(rev.point.seq, at3);
     let release = rev.release.unwrap();
-    assert_eq!(release.revision.rev, Some(ecad_model::Rev::Letter(1)));
+    assert_eq!(release.revision.rev, Some(ecad_model::Rev { stage: 0, n: 1 }));
     assert_eq!(release.revision.drawn.as_ref().map(|d| d.as_str()), Some("CV"));
     assert!(release.revision.issued);
     assert!(at2 < at3);
@@ -191,7 +191,7 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
     assert!(v.ok, "{:#?}", v.lines);
     // A version's snapshot is the state at its point.
     let reader = o.project.store().reader().unwrap();
-    for (kind, name, seq) in [(RowKind::VERSION, "Before".to_string(), at), (RowKind::REVISION, ecad_model::Rev::Letter(1).key(), at3)] {
+    for (kind, name, seq) in [(RowKind::VERSION, "Before".to_string(), at), (RowKind::REVISION, ecad_model::Rev { stage: 0, n: 1 }.key(), at3)] {
         let v = reader.version(o.project.branch(), kind, &name).unwrap().unwrap();
         let set = ecad_file::chunks::ChunkSet::from_record(&v.chunks).unwrap();
         let bodies = set.chunks.iter().map(|(k, h)| (k.clone(), reader.chunk_body(h).unwrap())).collect::<Vec<_>>();

@@ -101,6 +101,9 @@ fn page_type_writes_by_the_agent_then_refused_with_writes_off() {
         assert!(!ops.is_empty() && ops.iter().all(|o| o.name() == "ModifyPage"), "{ops:?}");
         let (_, ops) = one_by_agent_then_undo(&mut c, "deletepage", json!({"page": revs_id}));
         assert_eq!(names(&ops), ["RemovePage"]);
+        // A drawn page goes too, with what is drawn on it, in the same one transaction.
+        let (_, ops) = one_by_agent_then_undo(&mut c, "deletepage", json!({"page": first}));
+        assert_eq!(ops.last().map(Op::name), Some("RemovePage"), "{ops:?}");
 
         // Refusals record nothing.
         let n = c.log().len();
@@ -108,7 +111,7 @@ fn page_type_writes_by_the_agent_then_refused_with_writes_off() {
             ("newpage", json!({"type": "front"})),
             ("newpage", json!({"generated": "cover", "type": "report"})),
             ("folderprops", json!({"folder": f, "start": "1a"})),
-            ("deletepage", json!({"page": first})),
+            ("deletepage", json!({"page": "0000000000000000000000000000beef"})),
             ("projectprops", json!({"props": {"cover.notes": "x".repeat(401)}})),
             ("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"holds": "x"}})),
             ("setdefault", json!({"key": "page.type", "level": "project", "value": "network"})),

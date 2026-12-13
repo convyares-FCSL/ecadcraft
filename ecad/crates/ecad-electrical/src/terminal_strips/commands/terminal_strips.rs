@@ -6,8 +6,8 @@
 //! ([`super::place_blocks::TerminalBlocks`], [`super::reads::Stripplan`]).
 
 use super::plan::FieldGroup;
+use ecad_model::PointKey;
 use ecad_model::geometry::units::Radians;
-use ecad_model::{LevelIo, PointKey};
 use std::collections::BTreeMap;
 
 use ecad_model::{
@@ -76,7 +76,15 @@ fn terminal_block_symbol(
     }
     ops.push(Op::LinkRepresentation {
         id: rep,
-        rep: Representation { subject: Subject::Device(strip), page, form: Form::Symbol, role, items: vec![item], connection_points: cps },
+        rep: Representation {
+            texts: Default::default(),
+            subject: Subject::Device(strip),
+            page,
+            form: Form::Symbol,
+            role,
+            items: vec![item],
+            connection_points: cps,
+        },
     });
     t
 }
@@ -178,7 +186,20 @@ pub(crate) fn plan_fence_typed(
     let on_wire = |e: CmdError, c: ecad_model::CorePosition| CmdError::refused(format!("{e} ({})", crate::cables::slash::position_name(doc, c)));
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
-        if legacy {
+        let edged =
+            starter.definition().is_ok_and(|d| !d.connection_points.is_empty() && d.connection_points.iter().all(|td| td.key.edge().is_some()));
+        if legacy && edged {
+            let position = next.to_string();
+            let placement = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+            let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, &mut ops)?;
+            let land = land_level(doc, ids, on, &shown, placement).map_err(|e| on_wire(e, m.position))?;
+            ops.extend(land.ops);
+            let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
+            placed.push((t, position, land.route, land.new));
+            first_main = false;
+            next += 1;
+            continue;
+        } else if legacy {
             let label = crate::devices::point_label(&next.to_string())?;
             let t = terminal_block_symbol(
                 ids,
@@ -246,6 +267,7 @@ pub fn level_symbol(
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
+            texts: Default::default(),
             subject: Subject::Device(strip),
             page,
             form: Form::Symbol,
@@ -257,9 +279,10 @@ pub fn level_symbol(
     Ok(out)
 }
 
-/// Land a level symbol on its route: a one-point level as a one-level terminal block does; a two-point level
-/// splits the route into two nets: the part towards the in point ends on `.1i`, the other
-/// on `.1o`, each drawn to its point. The commit's rewrite makes the wires of both nets.
+/// Land a level symbol on its route: the route is split at the symbol into two parts, each ending on the clamp of the
+/// symbol's first level that faces it (a disconnect or fuse level then breaks the net there; a level whose clamps are
+/// bridged stays one net), each drawn to its point, so neither runs inside the symbol. The commit's rewrite makes the
+/// wires. A symbol with one point lands as a one-point terminal block does.
 ///
 /// # Errors
 /// [`plan_land`]'s.
@@ -267,16 +290,28 @@ pub fn land_level(
     doc: &Document, ids: &mut IdAllocator, on: OnRoute, shown: &[(PointKey, ConnectionPointId, Pt)], placement: Placement,
 ) -> Result<Land, CmdError> {
     let first = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
-    let io = |want: LevelIo| shown.iter().find(|(k, _, _)| matches!(k.level(), Some((_, Some(io))) if io == want));
-    let (Some(tin), Some(tout)) = (io(LevelIo::In), io(LevelIo::Out)) else {
+    let level = |k: &PointKey| ecad_model::connectivity::jumper_bars::level_of_key(Some(k)).map_or(1, |(n, _)| n);
+    let lowest = shown.iter().map(|(k, _, _)| level(k)).min().unwrap_or(1);
+    let clamps: Vec<(ConnectionPointId, Pt)> =
+        shown.iter().filter(|(k, _, _)| level(k) == lowest).map(|(_, t, p)| (*t, placement.apply(*p))).collect();
+    if clamps.len() < 2 {
         return plan_land(doc, ids, on, first);
+    }
+    let route = doc.routes().get(&on.route);
+    let (before, after) = (route.and_then(|r| r.points.get(on.segment)).copied(), route.and_then(|r| r.points.get(on.segment + 1)).copied());
+    let c = placement.origin;
+    let facing = |toward: Option<Pt>, not: Option<ConnectionPointId>| {
+        let q = toward?;
+        let dot = |p: Pt| (p.x - c.x) * (q.x - c.x) + (p.y - c.y) * (q.y - c.y);
+        clamps.iter().copied().filter(|x| Some(x.0) != not).max_by(|a, b| dot(a.1).total_cmp(&dot(b.1)))
     };
-    let (pin, pout) = (placement.apply(tin.2), placement.apply(tout.2));
-    // Which part comes from the in point's side: the kept part's vertex before the split.
-    let before = doc.routes().get(&on.route).and_then(|r| r.points.get(on.segment).copied());
-    let keep_in = before.is_none_or(|b| b.dist(pin) <= b.dist(pout));
-    let (keep_t, keep_p, rest_t, rest_p) = if keep_in { (tin.1, pin, tout.1, pout) } else { (tout.1, pout, tin.1, pin) };
-    plan_land_ends(doc, ids, on, (RouteEnd::Point(keep_t), keep_p), (RouteEnd::Point(rest_t), rest_p))
+    match facing(before, None) {
+        Some(a) => match facing(after, Some(a.0)) {
+            Some(b) => plan_land_ends(doc, ids, on, (RouteEnd::Point(a.0), a.1), (RouteEnd::Point(b.0), b.1)),
+            None => plan_land(doc, ids, on, first),
+        },
+        None => plan_land(doc, ids, on, first),
+    }
 }
 
 /// The level a prompt or JSON names for type `t` on strip `c`: a level name (`N`), a number, or
@@ -498,9 +533,11 @@ pub fn plan_page(lens: &[usize], after: usize, limit: usize) -> PlanPage {
 /// `(group, key, editable, the command that writes it)`; the groups mirror the strip: inside, strip, outside, and
 /// either for the row's place.
 pub(crate) const PLAN_FIELDS: &[(FieldGroup, &str, bool, Option<&str>)] = &[
-    (FieldGroup::Inside, "inside[].target", false, None),
-    (FieldGroup::Inside, "inside[].wire", false, None),
-    (FieldGroup::Inside, "inside[].conductor", false, None),
+    (FieldGroup::Clamps, "clamps[][].target", false, None),
+    (FieldGroup::Clamps, "clamps[][].wire_number", false, None),
+    (FieldGroup::Clamps, "clamps[][].cable", false, None),
+    (FieldGroup::Clamps, "clamps[][].core", false, None),
+    (FieldGroup::Clamps, "clamps[][].wire", false, None),
     (FieldGroup::Strip, "position", true, Some("terminalblocklabel {position}")),
     (FieldGroup::Strip, "level", false, None),
     (FieldGroup::Strip, "level_name", false, None),
@@ -514,11 +551,7 @@ pub(crate) const PLAN_FIELDS: &[(FieldGroup, &str, bool, Option<&str>)] = &[
     (FieldGroup::Strip, "breaks", false, None),
     (FieldGroup::Strip, "bridge_group", false, None),
     (FieldGroup::Strip, "marker", true, Some("accessory")),
-    (FieldGroup::Outside, "outside[].target", false, None),
-    (FieldGroup::Outside, "outside[].wire", false, None),
-    (FieldGroup::Outside, "outside[].cable", false, None),
-    (FieldGroup::Outside, "outside[].core", false, None),
-    (FieldGroup::Outside, "outside[].conductor", false, None),
     (FieldGroup::Either, "place", false, None),
     (FieldGroup::Either, "connection_point", false, None),
+    (FieldGroup::Either, "points", false, None),
 ];

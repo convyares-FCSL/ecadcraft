@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 Select a device. In the inspector's Device tab, type in **Location** (`+CP1`) or **Function** (`=F1`).
 A new code is added to the project's list in the same step (`New location +CP1 added to the project's
-list.`); one undo removes both. A device with none shows `?`. When the selected symbol sits inside a box,
+list.`); one undo removes both. The chevron at the box's right opens the project's list: type in its search to narrow it, and click a code to set it. The same list is on a page's and a box's Location and Function. A device with none shows `?`. When the selected symbol sits inside a box,
 or on a page with a location, the empty row offers **Use +CP1**.
 
 Parts of a device may have their own location:
@@ -33,7 +33,8 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 **Devices ▸ Structure** shows the two lists side by side, **Locations** and **Functions**: each entry's
 code, description, how many devices have it, how many pages are in it, and what uses it; a location also
 shows its enclosure and its layout page. A page is counted in the entry it names, else in the one it takes:
-a panel layout page its enclosure's location, any other page the project's default. `Default` marks the project's default, which is set in Settings ▸ Project info.
+a panel layout page its enclosure's location, any other page the project's default; a page that shows a device with the
+entry is counted in it too (once). `Default` marks the project's default, which is set in Settings ▸ Project info.
 The ribbon acts on the list you last clicked in.
 
 - **Location** and **Function** (ribbon ▸ Add) open a line over that list: type the code and press Enter.
@@ -47,6 +48,11 @@ The ribbon acts on the list you last clicked in.
   merged into another location (merge the other way, or delete the enclosure first).
 - **Properties** shows the picked entry: its code and description, a location's enclosure, and the devices
   that have it.
+- Each list has its own search (**Find a location**, **Find a function**): it keeps the entries whose code or
+  description holds what you type.
+- Right-click an entry for **Make default** (the project's default), **Merge into…**, **Show devices** (Devices,
+  searched for that code: a whole `+CP1` or `=F1` in the Devices search finds the devices that have it) and
+  **Remove** (greyed, with why, while it is used).
 
 The lists are flat: a location inside another is not kept.
 

@@ -1,9 +1,9 @@
 //! The page type and folder commands: `folderprops`, `renumberpages` and
 //! `deletepage`. The rules (folder starts, renumbering, check rows) are [`ecad_electrical::pages::page_types`].
 //!
-//! `deletepage` is a thin shim: its params read the JSON, the rules in
-//! [`ecad_electrical::pages::commands::page_types`] decide, and the shim opens the page shown, commits the ops,
-//! echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
+//! `deletepage` is a shim: its params read the JSON, the rules in [`ecad_electrical::pages::commands::page_types`] decide,
+//! [`ecad_electrical::pages::erase::erase_pages`] gives what erasing everything drawn on the pages records, and the shim opens the page shown, commits
+//! the ops, echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
@@ -25,7 +25,8 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new(Deletepage::ID, "Delete Page", crate::commands::input::typed::<Deletepage>).noundo()]
 }
 
-/// Deletes generated pages only (a cover, a contents, a report…): `page`, or several `pages`. One transaction.
+/// Deletes pages with what is drawn on them (as erasing all of it would): `page`, or several `pages`. A panel layout page
+/// goes with its enclosure instead (`deleteenclosure`). One transaction; undo brings everything back.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DeletepageParams {
@@ -63,7 +64,7 @@ impl Command for Deletepage {
             (None, None) => return Err(CmdError::input("`page` (hex id) is required")),
         };
         in_project(s, |p, pg, active| {
-            let plan = rules::plan_deletepage(p.ledger.document(), &ids, active)?;
+            let plan = rules::plan_deletepage(p.ledger.document(), &ids, active, &ecad_electrical::pages::erase::erase_pages)?;
             if let Some(to) = plan.show {
                 p.open_page(pg, to).map_err(CmdError::from)?;
             }

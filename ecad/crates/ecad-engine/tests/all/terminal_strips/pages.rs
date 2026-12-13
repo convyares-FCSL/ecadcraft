@@ -35,17 +35,17 @@ fn fixture(seed: u64) -> G {
     let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
+    let m1: DeviceId = id(&place(&mut h, "motor3", (105.0, 50.0)), "device");
     h.run("setprop", json!({"device": m1.hex(), "key": "description", "value": "Pump"})).unwrap();
     let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
     // The boxes only propose; the devices store the location of the box they are in.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
     for r in [
-        vec![(100.0, 210.0), (100.0, 65.0)],
-        vec![(150.0, 210.0), (150.0, 100.0), (110.0, 100.0), (110.0, 65.0)],
-        vec![(200.0, 210.0), (200.0, 95.0), (120.0, 95.0), (120.0, 65.0)],
-        vec![(250.0, 210.0), (250.0, 70.0)],
+        vec![(100.0, 215.0), (100.0, 60.0)],
+        vec![(150.0, 215.0), (150.0, 100.0), (105.0, 100.0), (105.0, 60.0)],
+        vec![(200.0, 215.0), (200.0, 95.0), (110.0, 95.0), (110.0, 60.0)],
+        vec![(250.0, 215.0), (250.0, 65.0)],
     ] {
         h.wire_pp(&r).unwrap();
     }
@@ -148,12 +148,12 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     for want in ["-X01", "+CP1", "-K01:A2", "-M01:U1", "-W01", "YSLY-JZ 7G1.5", "-M01 Pump", "jumper bars \u{25b8}", "bridges \u{25b8}"] {
         assert!(has(&p, want), "{want} not drawn: {:?}", texts(&p));
     }
-    // Wire numbers, inside and outside, and core labels on -W01's cores.
+    // Wire numbers on both clamps, and core labels on -W01's cores.
     let r0 = &s.rows[0];
-    if let Some(w) = r0.inside.first().and_then(|c| c.wire.clone()) {
+    if let Some(w) = r0.clamp(1).first().and_then(|c| c.wire.clone()) {
         assert!(texts(&p).iter().filter(|(t, _)| *t == w).count() >= 2, "wire number {w} above and below");
     }
-    for c in s.rows.iter().flat_map(|r| &r.outside).filter(|c| c.cable.is_some()) {
+    for c in s.rows.iter().flat_map(|r| r.clamp(2)).filter(|c| c.cable.is_some()) {
         if let Some(core) = &c.core {
             assert!(has(&p, core), "core {core}");
         }
@@ -194,9 +194,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let before = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o));
     assert_eq!(before, doc.page_order().len() + 1, "Total counts both sheets");
     let p = parts(&mut g.h, page);
-    // `<page title>: <tag> <description> (i/n)`.
+    // `<page title>: <tag> <description>`: each sheet is a page of the book with its own number, so no sheet count.
     let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
-    assert!(titles.len() == 2 && titles[0].ends_with(" (1/2)") && titles[1].ends_with(" (2/2)"), "{titles:?}");
+    assert!(titles.len() == 2 && titles.iter().all(|t| !t.ends_with(')')), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
@@ -230,7 +230,7 @@ fn text_heights_follow_the_text_styles() {
     // `location` text style.
     g.h.run("setstyle", json!({"catalogue": "text", "id": "location", "fields": {"height": 3.5}})).unwrap();
     let after = height(&parts(&mut g.h, page));
-    assert!((after - 3.5).abs() < 1e-9 && (before - 1.6).abs() < 1e-9, "{before} → {after}");
+    assert!((after - 3.5).abs() < 1e-9 && (before - 1.5).abs() < 1e-9, "{before} → {after}");
 }
 
 /// The redraw. A wire on -X01:3 redraws the shown page once; an edit no strip shows projects nothing;
@@ -277,15 +277,15 @@ fn switching_the_style_is_one_transaction() {
     g.h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "page", "page": page.hex(), "value": "table"})).unwrap();
     assert_eq!(g.h.head(), head + 1);
     let p = parts(&mut g.h, page);
-    assert!(has(&p, "Inside target"), "the table");
+    assert!(has(&p, "Clamp 1 target"), "the table");
     g.h.cmdline("u");
     let p = parts(&mut g.h, page);
-    assert!(!has(&p, "Inside target") && has(&p, "-W01"), "the graphic again");
+    assert!(!has(&p, "Clamp 1 target") && has(&p, "-W01"), "the graphic again");
     // The project default reaches a page with no style of its own.
     let plain: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
-    assert!(has(&parts(&mut g.h, plain), "Inside target"));
+    assert!(has(&parts(&mut g.h, plain), "Clamp 1 target"));
     g.h.run("setdefault", json!({"key": "terminal_block.plan.style", "level": "project", "value": "graphic"})).unwrap();
-    assert!(!has(&parts(&mut g.h, plain), "Inside target"));
+    assert!(!has(&parts(&mut g.h, plain), "Clamp 1 target"));
     same_as_built(&mut g.h);
 }
 
@@ -323,7 +323,7 @@ fn an_old_terminal_blocks_page_still_draws_the_table() {
     let page: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");
     let doc = g.h.doc();
     assert_eq!(ecad_electrical::terminal_strips::pages::style_of(&doc, page), ecad_electrical::terminal_strips::pages::Style::Table);
-    assert!(has(&parts(&mut g.h, page), "Inside target"));
+    assert!(has(&parts(&mut g.h, page), "Clamp 1 target"));
 }
 
 /// Hostile and empty states: no strips; a `strip` naming a deleted device; a huge offer.

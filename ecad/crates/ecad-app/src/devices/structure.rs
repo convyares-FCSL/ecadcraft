@@ -1,7 +1,9 @@
 //! Devices ▸ Structure: the project's locations (`+CP1`) and functions (`=PUMP`), each list a panel on the
 //! backdrop, side by side. A code and a description are typed in their cells (a rename updates the drawing
 //! at once; `u` undoes it); Add, Remove, Remove unused and Merge are the ribbon's, and act on the list last
-//! clicked in. Properties shows the picked entry: what it is, its enclosure (a location), and what has it.
+//! clicked in. Each list has its own search, and a right-click on an entry offers Make default, Merge into…,
+//! Show devices (Devices, searched for its code) and Remove. Properties shows the picked entry: what it is, its
+//! enclosure (a location), and what has it.
 //!
 //! The lists are flat: an entry inside another is not kept by the project.
 //!
@@ -14,7 +16,8 @@ use ecad_electrical::locations::commands::designations::{
     AddParams, DesignationRow, Designationadd, Designationedit, Designationmerge, Designationremove, EditParams, MergeParams, RemoveParams,
 };
 use ecad_electrical::locations::designations::Aspect;
-use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
+use ecad_widgets::table::{Cell, Changed, Column, ColumnId, MenuItem, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect};
 
@@ -75,7 +78,34 @@ impl TableSource for List {
             _ => Cell::Empty,
         }
     }
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+    fn row_menu(&self, k: usize) -> Vec<MenuItem> {
+        use ecad_text_macros::tr;
+        let Some(r) = self.rows.get(k) else { return Vec::new() };
+        let locked = (!self.writable).then(|| crate::text::label(crate::commands::actions::READ_ONLY).to_string());
+        let item = |label: &str, why: Option<String>| MenuItem { label: label.to_string(), greyed: locked.clone().or(why) };
+        vec![
+            item(tr!("settings.designations.make_default"), r.default.then(|| tr!("devices.structure.already_the_default").to_string())),
+            item(
+                tr!("settings.designations.merge_into"),
+                (self.rows.len() < 2).then(|| tr!("devices.structure.there_is_no_other_entry_to").to_string()),
+            ),
+            MenuItem {
+                label: tr!("settings.designations.show_devices").to_string(),
+                greyed: (r.devices == 0).then(|| tr!("devices.structure.no_device_has_it").to_string()),
+            },
+            item(tr!("cables.editor.remove"), (!r.unused).then(|| format!("{} {}", tr!("devices.structure.still_used_by"), r.uses))),
+        ]
+    }
 }
+
+/// The row menu's items, in [`List::row_menu`]'s order.
+const MAKE_DEFAULT: usize = 0;
+const MERGE: usize = 1;
+const SHOW_DEVICES: usize = 2;
+const REMOVE: usize = 3;
 
 /// What the ribbon asked to type: a new entry's code, or the code to merge the picked entry into.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,23 +151,23 @@ impl Default for StructureView {
             lists: [
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 160.0),
-                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(70.0)),
-                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(60.0)),
-                        read(ENCLOSURE, ecad_text_macros::tr!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
-                        read(LAYOUT, ecad_text_macros::tr!("devices.structure.layout_page"), Width::Initial(90.0)),
-                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 160.0),
+                        read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(70.0)),
+                        read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(60.0)),
+                        read(ENCLOSURE, ecad_text_macros::en!("inspector.panel_page.enclosure"), Width::Initial(130.0)),
+                        read(LAYOUT, ecad_text_macros::en!("devices.structure.layout_page"), Width::Initial(90.0)),
+                        read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
                 List {
                     cols: vec![
-                        set(CODE, ecad_text_macros::tr!("settings.designations.code"), 110.0),
-                        set(DESCRIPTION, ecad_text_macros::tr!("cables.editor.description"), 220.0),
-                        read(DEVICES, ecad_text_macros::tr!("devices.panel.devices"), Width::Initial(80.0)),
-                        read(PAGES, ecad_text_macros::tr!("developer.debugger.pages"), Width::Initial(70.0)),
-                        read(USED, ecad_text_macros::tr!("settings.style_catalogues.used_by"), Width::Remainder),
+                        set(CODE, ecad_text_macros::en!("settings.designations.code"), 110.0),
+                        set(DESCRIPTION, ecad_text_macros::en!("cables.editor.description"), 220.0),
+                        read(DEVICES, ecad_text_macros::en!("devices.panel.devices"), Width::Initial(80.0)),
+                        read(PAGES, ecad_text_macros::en!("developer.debugger.pages"), Width::Initial(70.0)),
+                        read(USED, ecad_text_macros::en!("settings.style_catalogues.used_by"), Width::Remainder),
                     ],
                     ..List::default()
                 },
@@ -337,6 +367,7 @@ impl App {
         let half = (main.width() - space::M) / 2.0;
         let mut asks: Vec<String> = Vec::new();
         let mut go = None;
+        let mut show = None;
         for (i, a) in ASPECTS.into_iter().enumerate() {
             let rect = Rect::from_min_size(egui::pos2(main.left() + i as f32 * (half + space::M), main.top()), egui::vec2(half, main.height()));
             crate::shell::in_rect(ui, rect, ["ecad.structure.locations", "ecad.structure.functions"][i], |ui| {
@@ -361,6 +392,12 @@ impl App {
                     if !v.stacks[i].head(ui, 0, title, "", &summary) {
                         return;
                     }
+                    let find = match a {
+                        Aspect::Location => ecad_text_macros::tr!("devices.structure.find_a_location"),
+                        Aspect::Function => ecad_text_macros::tr!("devices.structure.find_a_function"),
+                    };
+                    v.tables[i].filter_field(ui, find, 220.0);
+                    ui.add_space(space::S);
                     // What the ribbon asked to type, over this list.
                     let mut done = false;
                     if let Some(typing) = v.typing.as_mut().filter(|t| matches!(t, Typing::Add(x, _) | Typing::Merge(x, ..) if *x == a)) {
@@ -379,7 +416,8 @@ impl App {
                             }
                         };
                         ui.horizontal(|ui| {
-                            let r = ecad_widgets::control::TextEntry::new(buf, "ecad.structure.entry")
+                            let r = ecad_widgets::control::TextEntry::new(buf, &words)
+                                .author_id("ecad.structure.entry")
                                 .placeholder(ecad_electrical::locations::designations::example(a))
                                 .width(140.0)
                                 .show(ui);
@@ -438,6 +476,32 @@ impl App {
                                 TableEvent::Button { .. } => {}
                             }
                         }
+                        if let Some((key, item)) = v.tables[i].take_menu() {
+                            v.focus = i;
+                            v.error = None;
+                            let Some(r) = v.lists[i].rows.get(key).cloned() else { return };
+                            match item {
+                                MAKE_DEFAULT => {
+                                    let p = match a {
+                                        Aspect::Location => ProjectpropsParams { location: Some(Some(r.code)), ..ProjectpropsParams::default() },
+                                        Aspect::Function => ProjectpropsParams { function: Some(Some(r.code)), ..ProjectpropsParams::default() },
+                                    };
+                                    asks.extend(line::<Projectprops>(&p));
+                                }
+                                MERGE => {
+                                    v.typing = Some(Typing::Merge(a, r.key, String::new()));
+                                    v.focus_entry = true;
+                                }
+                                SHOW_DEVICES => show = Some(r.code),
+                                REMOVE => asks.extend(line::<Designationremove>(&RemoveParams {
+                                    aspect: Some(a),
+                                    key: Some(r.key),
+                                    code: None,
+                                    unused: None,
+                                })),
+                                _ => {}
+                            }
+                        }
                     });
                 });
                 // A click anywhere in the panel makes it the one the ribbon acts on.
@@ -452,6 +516,15 @@ impl App {
         if let Some(page) = go {
             let _ = self.show_page(page);
         }
+        if let Some(code) = show {
+            self.show_devices_of(&code);
+        }
+    }
+
+    /// Devices ▸ Devices, searched for `code`: the devices with that location or function.
+    pub fn show_devices_of(&mut self, code: &str) {
+        self.shell.state.set_tab(crate::shell::Tab::Devices);
+        self.panel.devices.filter = code.to_string();
     }
 
     /// The picked entry, as Properties shows it: a grouping, its Identity and what has it.
@@ -468,8 +541,8 @@ impl App {
             title: ecad_text_macros::tr!("cables.editor.identity"),
             hint: ecad_text_macros::tr!("plc.detail.set_in_the_table").into(),
             props: vec![
-                set(ecad_text_macros::tr!("settings.designations.code"), r.code.clone(), "").bold(),
-                set(ecad_text_macros::tr!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
+                set(ecad_text_macros::en!("settings.designations.code"), r.code.clone(), "").bold(),
+                set(ecad_text_macros::en!("cables.editor.description"), r.description.clone().unwrap_or_else(|| DASH.into()), ""),
             ],
             ..Section::default()
         }];
@@ -480,7 +553,7 @@ impl App {
                 hint: housing.map_or_else(|| ecad_text_macros::tr!("properties.none").to_string(), |h| h.size.clone()),
                 props: match housing {
                     Some(h) => vec![
-                        read(ecad_text_macros::tr!("cables.list.size"), format!("{} mm", h.size)),
+                        read(ecad_text_macros::en!("cables.list.size"), format!("{} mm", h.size)),
                         read(
                             ecad_text_macros::tr!("devices.structure.layout_page"),
                             h.page.as_ref().map_or_else(|| DASH.to_string(), |(_, n)| n.clone()),
@@ -508,8 +581,8 @@ impl App {
             hint: devices.clone(),
             lines: tags.into_iter().map(|t| (t, String::new())).collect(),
             props: vec![
-                read(ecad_text_macros::tr!("developer.debugger.pages"), r.pages.to_string()),
-                read(ecad_text_macros::tr!("devices.structure.location_boxes"), r.boxes.to_string()),
+                read(ecad_text_macros::en!("developer.debugger.pages"), r.pages.to_string()),
+                read(ecad_text_macros::en!("devices.structure.location_boxes"), r.boxes.to_string()),
             ],
             ..Section::default()
         });

@@ -481,7 +481,7 @@ Text sizes and weights come from the project's text styles.
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.text-tag` | 2.5 mm, bold | Device tags (kept: the `ecad-widgets` doc-sync test names this row) |
+| `ecad.text-tag` | 2 mm, bold | Device tags (kept: the `ecad-widgets` doc-sync test names this row) |
 | `ecad.hidden-text` | ACI 8, on `ECAD-HIDDEN-TEXT` | Hidden derived texts while Show Hidden Text is on; never printed |
 
 ## Multi-level terminal blocks

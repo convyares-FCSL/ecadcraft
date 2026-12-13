@@ -49,15 +49,21 @@ fn three_sheets(seed: u64) -> (H, PageId) {
 fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
     let (mut h, bom) = three_sheets(0x0c47_0001);
     let width = 420.0;
+    // Each sheet is a page of the book: its title is the report's, its number its own.
+    let numbers = h.cfg(|p| {
+        p.reports();
+        let d = p.ledger.document();
+        ecad_electrical::pages::generated::sheet_numbers(d, &ecad_model::document::book::Book::of(d), bom, p.kept_reports())
+    });
     let (texts, right) = shown(&mut h, bom);
-    assert!(has(&texts, "Parts (1/3)") && !has(&texts, "(2/3)"), "{texts:?}");
+    assert!(has(&texts, "Parts") && !has(&texts, "/3)") && has(&texts, &numbers[0]), "{texts:?}");
     assert!(right < width, "sheet 1 drawn alone, at the origin: {right}");
     h.check();
 
     let reply = h.run("openpage", json!({"page": bom.hex(), "sheet": 2})).unwrap();
     assert_eq!((reply["sheet"].as_u64(), reply["sheets"].as_u64()), (Some(2), Some(3)), "{reply}");
     let (texts, right) = shown(&mut h, bom);
-    assert!(has(&texts, "Parts (2/3)") && !has(&texts, "(1/3)") && !has(&texts, "(3/3)"), "{texts:?}");
+    assert!(has(&texts, "Parts") && !has(&texts, "/3)") && has(&texts, &numbers[1]), "{texts:?}");
     assert!(right < width, "sheet 2 drawn at the origin: {right}");
     h.check();
 
@@ -67,14 +73,14 @@ fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
     h.s.execute("place", &json!({"symbol": "coil", "at": [400.0, 280.0]})).unwrap();
     h.activate(bom);
     assert_eq!(h.p(|p| p.shown_sheet(bom)), (1, 3));
-    assert!(has(&shown(&mut h, bom).0, "Parts (2/3)"));
+    assert_eq!(h.p(|p| p.shown_sheet(bom)).0, 1, "sheet 2 shown");
     h.check();
 
     // Past the last sheet shows the last; nothing is recorded.
     let head = h.head();
     let reply = h.run("openpage", json!({"page": bom.hex(), "sheet": 9})).unwrap();
     assert_eq!(reply["sheet"].as_u64(), Some(3), "{reply}");
-    assert!(has(&shown(&mut h, bom).0, "Parts (3/3)"));
+    assert_eq!(h.p(|p| p.shown_sheet(bom)).0, 2, "sheet 3 shown");
     assert_eq!(h.head(), head);
     h.check();
 
@@ -88,7 +94,7 @@ fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
             _ => None,
         })
         .collect();
-    assert!(["Parts (1/3)", "Parts (2/3)", "Parts (3/3)"].iter().all(|w| has(&all, w)), "{all:?}");
+    assert!(!has(&all, "/3)") && all.iter().filter(|t| t.as_str() == "Parts").count() >= 3, "every sheet titled Parts: {all:?}");
     assert_eq!(ecad_electrical::pages::generated::sheet_windows_of(&doc, bom, Some(&o)).len(), 3);
 }
 
@@ -101,7 +107,7 @@ fn a_go_to_into_a_later_sheet_shows_that_sheet_at_its_own_point() {
     assert!((at.x - 25.0).abs() < 1e-9 && (at.y - 100.0).abs() < 1e-9, "{at:?}");
     h.run("openpage", json!({"page": bom.hex(), "sheet": sheet + 1})).unwrap();
     assert_eq!(h.p(|p| p.shown_sheet(bom)), (1, 3));
-    assert!(has(&shown(&mut h, bom).0, "Parts (2/3)"));
+    assert_eq!(h.p(|p| p.shown_sheet(bom)).0, 1, "sheet 2 shown");
     // A point on the first sheet shows the first.
     let (sheet, at) = h.cfg(|p| p.sheet_at(bom, Pt::new(30.0, 100.0)));
     assert!(sheet == 0 && (at.x - 30.0).abs() < 1e-9, "{sheet} {at:?}");

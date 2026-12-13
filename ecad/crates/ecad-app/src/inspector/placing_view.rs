@@ -19,8 +19,9 @@ const MARK_COLUMN: f32 = 26.0;
 /// The height of the pill at a row's right.
 const PILL_H: f32 = 20.0;
 
-/// Accessible names.
+/// The stable id (author id) of the list of what a click changes.
 pub const CHANGES: &str = "ecad.inspector.placing.changes";
+/// What a device not placed yet shows.
 pub(crate) const NOT_PLACED: &str = "not placed yet";
 
 /// What the inspector knows about the device being placed.
@@ -42,7 +43,7 @@ impl Placing {
 
     /// The header: the tag (or the symbol's name) and `Contactor coil · not placed yet`.
     pub(crate) fn head(&self) -> (String, String) {
-        let name = self.symbol.map_or(tr!("commands.actions.symbol"), |s| s.name);
+        let name = self.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
         if !self.makes_device() {
             return (name.to_string(), crate::text::label(NOT_PLACED).to_string());
         }
@@ -65,7 +66,10 @@ impl Placing {
         let device = self.makes_device();
         let tag = self.tag.clone().unwrap_or_default();
         if !device {
-            let name = self.symbol.map_or("symbol", |s| s.name).to_lowercase();
+            // The symbol's name in the language shown; in English, lower case inside the sentence.
+            let english = self.symbol.map_or("symbol", |s| s.name);
+            let shown = crate::text::label(english);
+            let name = if shown == english { english.to_lowercase() } else { shown.to_string() };
             out.push(("ok", tr!("inspector.placing_view.adds_the_name_where_you_click", name = name.to_string())));
         } else if self.joins {
             out.push(("ok", tr!("inspector.placing_view.adds_this_symbol_to_tag_where", tag = tag.to_string())));
@@ -79,8 +83,12 @@ impl Placing {
                 [rest @ .., last] => tr!("inspector.placing_view.rest_and_last", rest = rest.join(", ").to_string(), last = last.to_string()),
                 [] => String::new(),
             };
-            let verb = if labels.len() == 1 { "joins" } else { "join" };
-            out.push(("free", tr!("inspector.placing_view.list_verb_a_wire_end_they", list = list.to_string(), verb = verb.to_string())));
+            let words = if labels.len() == 1 {
+                tr!("inspector.placing_view.one_joins_a_wire_end", list = list.to_string())
+            } else {
+                tr!("inspector.placing_view.many_join_a_wire_end", list = list.to_string())
+            };
+            out.push(("free", words));
         }
         if device && !self.joins {
             out.push(("warning", tr!("inspector.placing_view.checks_counts_tag_among_the_devices", tag = tag.to_string())));
@@ -105,12 +113,16 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
     // The page's Function and Location, which the new device takes.
     let page = cx.sh.view.sections.iter().find(|s| s.kind == ecad_electrical::properties::SectionKind::Page);
     let from_page = |key: &str| {
-        page.and_then(|s| s.rows.iter().find(|r| r.key == key))
-            .map(|r| (r.value.clone(), if r.inherited { tr!("inspector.device.from_project") } else { tr!("inspector.placing_view.from_page") }))
+        page.and_then(|s| s.rows.iter().find(|r| r.key == key)).map(|r| {
+            (
+                crate::inspector::fields::shown_value(&r.value),
+                if r.inherited { tr!("inspector.device.from_project") } else { tr!("inspector.placing_view.from_page") },
+            )
+        })
     };
     let (function, location) = (from_page("function"), from_page("location"));
     let mut folded = std::mem::take(&mut cx.insp.folded);
-    let name = p.symbol.map_or(tr!("commands.actions.symbol"), |s| s.name);
+    let name = p.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
     let device = p.makes_device();
     let summary = if device { p.tag.as_deref().unwrap_or("") } else { "" };
     w::section(ui, &mut folded, full, "placing-identity", tr!("cables.editor.identity"), summary, false, |ui| {
@@ -120,14 +132,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
                 ui,
                 tr!("cables.editor.tag"),
                 tag,
-                if p.joins { "joins" } else { tr!("inspector.placing_view.next_free") },
+                if p.joins { tr!("inspector.placing_view.joins") } else { tr!("inspector.placing_view.next_free") },
                 "ecad.inspector.placing.tag",
             );
         }
         for (label, v, key) in [(tr!("cables.editor.function"), &function, "function"), (tr!("cables.editor.location"), &location, "location")] {
             match v {
                 Some((value, from)) if !value.is_empty() => boxed(ui, label, value, from, &format!("ecad.inspector.placing.{key}")),
-                _ => boxed(ui, label, "", "none", &format!("ecad.inspector.placing.{key}")),
+                _ => boxed(ui, label, "", tr!("properties.none"), &format!("ecad.inspector.placing.{key}")),
             }
         }
         // Read, not an input: the description is set once the device is placed.
@@ -153,24 +165,28 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
         });
     }
     w::section(ui, &mut folded, full, "placing-changes", tr!("inspector.placing_view.what_this_click_changes"), "", false, |ui| {
-        ui.scope(|ui| {
-            for (mark, words) in p.changes() {
-                change_line(ui, mark, &words);
-            }
-        })
-        .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CHANGES));
+        let group = ui
+            .scope(|ui| {
+                for (mark, words) in p.changes() {
+                    change_line(ui, mark, &words);
+                }
+            })
+            .response;
+        group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("inspector.placing_view.what_this_click_changes")));
+        ecad_widgets::prim::author_id(&group, CHANGES);
     });
     cx.insp.folded = folded;
 }
 
-/// A value read from the tool or the page, in a box with where it comes from at the right.
-fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, name: &str) {
+/// A value read from the tool or the page, in a box with where it comes from at the right; named by its row's
+/// `label`, with the stable id `id`.
+fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, id: &str) {
     w::row(ui, label, |ui| {
         let width = ui.available_width();
         let rect = w::field_box(ui, width);
-        let r = ui.interact(rect, egui::Id::unique(name), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+        let r = ui.interact(rect, egui::Id::unique(id), Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
+        ecad_widgets::prim::author_id(&r, id);
         let p = ui.painter();
         p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, value, w::font(ui, ui_type::BODY), w::text_2());
         if !hint.is_empty() {

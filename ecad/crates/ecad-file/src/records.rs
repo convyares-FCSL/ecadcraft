@@ -253,6 +253,9 @@ pub struct Route {
     pub page: PageId,
     pub points: Vec<Pt>,
     pub ends: [RouteEnd; 2],
+    /// The potential chosen for a line with a free end; left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
 }
 
 /// What one end of a route lands on.
@@ -282,6 +285,9 @@ pub struct Representation {
     pub role: m::Role,
     pub items: Vec<ItemId>,
     pub connection_points: BTreeMap<ConnectionPointId, Pt>,
+    /// A symbol's own text places: the model's strict type, left out while empty.
+    #[serde(default, skip_serializing_if = "m::TextPlaces::is_empty")]
+    pub texts: m::TextPlaces,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -327,6 +333,10 @@ pub struct Core {
     /// The core's named points on the cable's references.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<m::ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<m::objects::wire::WireSize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u16>,
 }
 
 /// What a cable core is for, as written.
@@ -429,6 +439,8 @@ pub struct Cable {
     pub description: Option<m::objects::devices::Description>,
     pub properties: BTreeMap<String, String>,
     pub cores: Vec<Core>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<m::objects::styles::cable::CoreOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<m::StyleRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1245,6 +1257,7 @@ impl From<&m::Representation> for Representation {
             role: r.role,
             items: r.items.clone(),
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
+            texts: r.texts.clone(),
         }
     }
 }
@@ -1277,7 +1290,7 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end) }
+        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential.clone() }
     }
 }
 
@@ -1288,7 +1301,7 @@ impl From<Route> for m::Route {
             RouteEnd::On { route, at } => m::RouteEnd::On { route, at: mpt(at) },
             RouteEnd::Free => m::RouteEnd::Free,
         };
-        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end) }
+        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end), potential: r.potential }
     }
 }
 
@@ -1300,6 +1313,8 @@ impl From<&m::Core> for Core {
             purpose: c.purpose.into(),
             position: c.position.into(),
             through: c.through.clone(),
+            size: c.size,
+            group: c.group,
         }
     }
 }
@@ -1311,6 +1326,7 @@ impl From<&m::Cable> for Cable {
             description: c.description.clone(),
             properties: c.properties.clone(),
             cores: c.cores.iter().map(Into::into).collect(),
+            offer: c.offer.clone(),
             cable_type: c.cable_type.clone(),
             shield: c.shield,
             rating: c.rating,
@@ -1624,6 +1640,7 @@ impl From<Representation> for m::Representation {
             role: r.role,
             items: r.items,
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
+            texts: r.texts,
         }
     }
 }
@@ -1651,7 +1668,15 @@ impl From<Wire> for m::Wire {
 
 impl From<Core> for m::Core {
     fn from(c: Core) -> Self {
-        m::Core { label: c.label, colours: c.colours, purpose: c.purpose.into(), position: c.position.into(), through: c.through }
+        m::Core {
+            label: c.label,
+            colours: c.colours,
+            purpose: c.purpose.into(),
+            position: c.position.into(),
+            through: c.through,
+            size: c.size,
+            group: c.group,
+        }
     }
 }
 
@@ -1662,6 +1687,7 @@ impl From<Cable> for m::Cable {
             description: c.description,
             properties: c.properties,
             cores: c.cores.into_iter().map(Into::into).collect(),
+            offer: c.offer,
             cable_type: c.cable_type,
             shield: c.shield,
             rating: c.rating,

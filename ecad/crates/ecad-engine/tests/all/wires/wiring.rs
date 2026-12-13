@@ -4,7 +4,7 @@
 //! Acceptance checks for wires and nets, from outside: wire join, a cable across pages, labels,
 //! update maps, the Wire tool and defaults. They read result fields and fix variants by name.
 
-use crate::common::{H, id, pts};
+use crate::common::{H, ends_by_terminal, id, pts, terminal_of};
 use crate::common::{reopen, tmp_dir};
 use cadcraft_engine::Input;
 use cadcraft_engine::geom::Vec2;
@@ -32,14 +32,7 @@ fn number(doc: &Document, c: WireId) -> Option<String> {
 fn wire(h: &mut H, points: &[(f64, f64)], extra: Value) -> WireId {
     let doc = h.doc();
     let page = h.p(|p| p.active_page()).unwrap_or(doc.page_order()[0]);
-    let shown: Vec<ecad_model::Pt> =
-        ecad_model::connectivity::derive::connection_point_positions(&doc, page).into_iter().map(|(_, _, at)| at).collect();
-    let ends: Vec<(f64, f64)> = [points.first(), points.last()]
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|(x, y)| !shown.iter().any(|q| q.near(ecad_model::Pt::new(*x, *y), 1e-6)))
-        .collect();
+    let ends = crate::common::unlanded_ends(&doc, page, points);
     if !ends.is_empty() {
         h.points_at(&ends);
     }
@@ -682,11 +675,6 @@ fn vertices(doc: &Document, r: RouteId) -> Vec<Pt> {
     doc.routes().get(&r).map(|x| x.points.clone()).unwrap_or_default()
 }
 
-/// The points of wire `c`'s line on `page`.
-fn wire_vertices(doc: &Document, c: WireId, page: PageId) -> Vec<Pt> {
-    ecad_electrical::wires::routes::route_of_wire_on(doc, c, page).map(|r| vertices(doc, r)).unwrap_or_default()
-}
-
 fn same_pts(got: &[Pt], want: &[(f64, f64)]) -> bool {
     let fwd = got.len() == want.len() && got.iter().zip(want).all(|(p, (x, y))| p.near(Pt::new(*x, *y), 1e-6));
     let rev = got.len() == want.len() && got.iter().rev().zip(want).all(|(p, (x, y))| p.near(Pt::new(*x, *y), 1e-6));
@@ -735,26 +723,28 @@ fn undo_is_one_step(h: &mut H, before: &Document) {
 fn end_to_end_is_one_conductor_one_net() {
     let mut h = H::new(0x7032_0001);
     let page = h.first_page();
-    let (_, t1, p1) = connection_point_json(&mut h, (0.0, 0.0), "X1");
-    let (_, t2, p2) = connection_point_json(&mut h, (50.0, -20.0), "X2");
-    let a = wire_answer(&mut h, &[(p1.x, p1.y), (50.0, 0.0)], json!({}));
+    let (_, t1, _) = connection_point_json(&mut h, (0.0, 0.0), "X1");
+    let (_, t2, _) = connection_point_json(&mut h, (50.0, -20.0), "X2");
+    // From -X1's centre: the end lands on its east side, facing the line.
+    let a = wire_answer(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({}));
     let first = rid(&a);
     assert_eq!(a["created"], json!(true), "{a}");
     let before = h.doc();
-    let b = wire_answer(&mut h, &[(50.0, 0.0), (p2.x, p2.y)], json!({}));
+    // To -X2's centre: the end lands on its north side.
+    let b = wire_answer(&mut h, &[(50.0, 0.0), (50.0, -20.0)], json!({}));
     assert_eq!(b["created"], json!(false), "{b}");
     assert_eq!(rid(&b), first, "the result names the existing line: {b}");
     assert_eq!(b["joined"][0]["how"], "merged", "{b}");
     assert_eq!(b["joined"][0]["route"], json!(first.hex()), "{b}");
     let doc = h.doc();
     assert_eq!(doc.routes().keys().copied().collect::<Vec<_>>(), vec![first], "one route");
-    assert_eq!(doc.routes()[&first].ends, [RouteEnd::Point(t1), RouteEnd::Point(t2)]);
+    assert_eq!(ends_by_terminal(&doc, doc.routes()[&first].ends), [RouteEnd::Point(t1), RouteEnd::Point(t2)]);
     let w = cid(&b);
     assert_eq!(conductors(&doc), vec![w], "one wire");
     let nets = h.run("nets", json!({})).unwrap();
     let nets = nets["nets"].as_array().unwrap();
     assert_eq!(nets.len(), 1, "{nets:?}");
-    assert!(same_pts(&vertices(&doc, first), &[(p1.x, p1.y), (50.0, 0.0), (p2.x, p2.y)]), "{:?}", vertices(&doc, first));
+    assert!(same_pts(&vertices(&doc, first), &[(1.0, 0.0), (50.0, 0.0), (50.0, -19.0)]), "{:?}", vertices(&doc, first));
     assert_eq!(ecad_engine::wires::draw::labels_on_page(&doc, page).len(), 1, "one wire, one label");
     let tx = last_tx(&mut h);
     assert_eq!(tx.label, "Wire");
@@ -779,16 +769,17 @@ fn collinear_join_drops_the_middle_vertex() {
 #[test]
 fn ending_on_a_start_merges_and_keeps_end_letters() {
     let mut h = H::new(0x7032_0021);
-    let (_, t, tp) = connection_point_json(&mut h, (0.0, 0.0), "X1");
-    // C runs from the terminal (end A on it) to a free end B at (50, 0).
-    let c = rid(&wire_answer(&mut h, &[(tp.x, tp.y), (50.0, 0.0)], json!({})));
-    assert_eq!(h.doc().routes()[&c].ends[0], RouteEnd::Point(t));
+    let (_, t, _) = connection_point_json(&mut h, (0.0, 0.0), "X1");
+    // C runs from the terminal (end A on its east side, facing the line) to a free end B at (50, 0).
+    let c = rid(&wire_answer(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({})));
+    let tp = Pt::new(1.0, 0.0);
+    assert_eq!(ends_by_terminal(&h.doc(), h.doc().routes()[&c].ends)[0], RouteEnd::Point(t));
     // W ends on C's free end B.
     let w = wire_answer(&mut h, &[(50.0, -30.0), (50.0, 0.0)], json!({}));
     assert_eq!(rid(&w), c, "{w}");
     let doc = h.doc();
     assert_eq!(doc.routes().len(), 1);
-    assert_eq!(doc.routes()[&c].ends[0], RouteEnd::Point(t), "C keeps its end A on the terminal");
+    assert_eq!(ends_by_terminal(&doc, doc.routes()[&c].ends)[0], RouteEnd::Point(t), "C keeps its end A on the terminal");
     let v = vertices(&doc, c);
     assert!(v.first().is_some_and(|p| p.near(tp, 1e-6)), "end A stays at the connection_point: {v:?}");
     assert!(v.last().is_some_and(|p| p.near(Pt::new(50.0, -30.0), 1e-6)), "end B moved to W's far end: {v:?}");
@@ -799,10 +790,10 @@ fn ending_on_a_start_merges_and_keeps_end_letters() {
 #[test]
 fn both_ends_fold_into_one_wire() {
     let mut h = H::new(0x7032_0003);
-    let (_, t1, p1) = connection_point_json(&mut h, (0.0, 0.0), "X1");
-    let (_, t2, p2) = connection_point_json(&mut h, (150.0, 0.0), "X2");
-    let a = rid(&wire_answer(&mut h, &[(p1.x, p1.y), (50.0, 0.0)], json!({})));
-    let c = rid(&wire_answer(&mut h, &[(100.0, 0.0), (p2.x, p2.y)], json!({})));
+    let (_, t1, _) = connection_point_json(&mut h, (0.0, 0.0), "X1");
+    let (_, t2, _) = connection_point_json(&mut h, (150.0, 0.0), "X2");
+    let a = rid(&wire_answer(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({})));
+    let c = rid(&wire_answer(&mut h, &[(100.0, 0.0), (150.0, 0.0)], json!({})));
     let before = h.doc();
     let b = wire_answer(&mut h, &[(50.0, 0.0), (100.0, 0.0)], json!({}));
     assert_eq!(b["created"], json!(false), "{b}");
@@ -811,9 +802,10 @@ fn both_ends_fold_into_one_wire() {
     let doc = h.doc();
     assert_eq!(doc.routes().keys().copied().collect::<Vec<_>>(), vec![a]);
     assert!(!doc.routes().contains_key(&c), "the folded route no longer exists");
-    let ends = doc.routes()[&a].ends;
+    let ends = ends_by_terminal(&doc, doc.routes()[&a].ends);
     assert!(ends.contains(&RouteEnd::Point(t1)) && ends.contains(&RouteEnd::Point(t2)), "{ends:?}");
-    assert!(ecad_electrical::wires::routes::wire_between(&doc, t1, t2).is_some(), "the wire t1-t2");
+    let between = |w: &ecad_model::Wire| matches!(w.ends.map(|e| terminal_of(&doc, e)), [x, y] if (x, y) == (t1, t2) || (y, x) == (t1, t2));
+    assert!(doc.wires().values().any(between), "the wire t1-t2");
     assert_eq!(doc.representations_of(Subject::Route(c)).count(), 0, "its drawing is gone");
     assert!(before.routes().contains_key(&c));
     undo_is_one_step(&mut h, &before);
@@ -1292,7 +1284,7 @@ fn chain_cycles_and_three_member_groups_end() {
 
 // ---------- labels ----------
 
-/// A 24V bus with four 5 mm drops to `-X1…4`; returns the page and the drops.
+/// A 24V bus with four short drops (4 mm, to the top of each terminal's circle) to `-X1…4`; returns the page and the drops.
 fn bus(seed: u64) -> (H, PageId, Vec<WireId>) {
     let mut h = H::new(seed);
     let page = h.first_page();
@@ -1313,13 +1305,15 @@ fn bus(seed: u64) -> (H, PageId, Vec<WireId>) {
     (h, page, drops)
 }
 
+/// Each line on `page` that carries a wire: the wire and the line's longest segment (what the label pass reads).
 fn routes_on(doc: &Document, page: PageId) -> Vec<(WireId, f64)> {
     let mut v = Vec::new();
-    for c in doc.wires().keys() {
-        let pts = wire_vertices(doc, *c, page);
+    for r in doc.routes_on(page) {
+        let (Some(c), Some(route)) = (ecad_electrical::wires::routes::wire_of_route(doc, r), doc.routes().get(&r)) else { continue };
+        let pts = &route.points;
         if pts.len() >= 2 {
             let longest = pts.windows(2).map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt()).fold(0.0, f64::max);
-            v.push((*c, longest));
+            v.push((c, longest));
         }
     }
     v
@@ -1354,7 +1348,7 @@ fn label_rule_on_a_bus_with_short_drops() {
     let labels = ecad_engine::wires::draw::labels_on_page(&doc, page);
     let long: Vec<_> = routes_on(&doc, page).into_iter().filter(|(_, l)| *l >= 10.0 - 1e-9).map(|(c, _)| c).collect();
     assert_eq!(labels.len(), long.len().max(1), "{labels:?}");
-    assert!(labels.iter().all(|l| !drops.contains(&l.conductor)), "5 mm drops carry no label");
+    assert!(labels.iter().all(|l| !drops.contains(&l.conductor)), "the short drops carry no label");
 
     // A net with no route that long still gets one label.
     h.run("wiresettings", json!({"label_min_length": 100})).unwrap();
