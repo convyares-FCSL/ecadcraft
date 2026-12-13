@@ -244,7 +244,7 @@ fn the_enclosure_size_boxes_show_their_whole_values() {
 #[test]
 fn the_enclosure_has_one_form_whichever_card_is_open() {
     let (mut h, _) = panel_page();
-    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Layout] {
+    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Device] {
         h.state_mut().open_inspector(tab);
         h.run_steps(4);
         assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");

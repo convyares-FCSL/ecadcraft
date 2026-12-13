@@ -1,59 +1,72 @@
 # The Properties panel
 
-The panel at the right of the Draw workspace shows what is selected and lets you change it. Its
-title is **PROPERTIES**. Grey text is read from the drawing; an input box is something you set here.
-Every edit is one undoable step and goes through the same commands an agent or a script uses
-(`setprop`, `pageprops`, `projectprops`).
+The **Properties** card shows what is selected and lets you change it. It starts in the right column of the
+Draw workspace; drag it elsewhere as any panel ([The panels](panels.md)). Grey text is read from the drawing;
+an input box is something you set here. Every edit is one undoable step and goes through the same commands an
+agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 
 ## Opening it
 
-A rail of three buttons runs down the right edge: **Device**, **Layout** and **Checks**. Press one
-to open the panel on that tab; press it again, press `]` or use the header's collapse button to
-close it. The Checks button carries a dot when there are problems (see [checks.md](checks.md)).
+Click the card's header, use View ▸ Panels ▸ Properties, or press `]`; the same closes it. The card holds three
+levels, top to bottom: **Page**, **Device** and **Symbol**. Each level's band names what it is about
+(`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`) and folds with a click; its pin keeps it open.
+A level with nothing selected says so in one line, such as `No device selected`.
 
-The header names what is selected: for a device its tag, its description, which symbol and where
-it is drawn, and a **Row** button that opens the device's row in **Project ▸ Devices**. Every titled
-section folds to a one-line summary; click its title.
+Every titled section folds to a one-line summary; click its title. With **Auto-collapse** on, opening a
+section folds the other sections of the card; pin a section (the pin at the right of its title) to keep it
+open.
 
 ## A device
 
-Select a symbol of a device. The **Device** tab shows:
+Select a symbol of a device. **Page** folds to one line, and **Device** shows what is true of every symbol of
+the device:
 
-- a one-line status of the device's own checks (`No checks on -K01`, or `1 error on -K01 (below)`): its cards
-  are at the end of the tab, under **Checks on -K01**, so a check added or cleared never moves a field; click the
-  status line to go to them;
-- **Identity**: Tag, Function, Location, Description, the symbol type and the symbol;
-- **Parts**: Maker, Part number, and the device's part lines read only (see
-  [reports.md](reports.md));
-- **Where it is drawn**: every symbol of the device and its place (`2-A-5`); click a row to go
-  there;
-- **Connections**: each connection point, its wire and what else is on that wire;
-- **Notes and attributes** (folded): the device's other values, such as its ratings and its user
-  fields.
+- **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
+- **Parts**: Maker, Part number, and the device's part lines read only (see [reports.md](reports.md));
+- **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
+- **Notes and attributes** (folded): the device's other values, such as its user fields;
+- **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
+  Symbol level's list;
+- **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
+  contacts it offers and, folded, which texts every symbol shows;
+- the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
+- and a **Row** button that opens the device's row in **Project ▸ Devices**.
 
-The **Layout** tab shows **Placement** (position, rotation and mirror, read from the drawing),
-**Text on the sheet** (which texts are on, where, and their size as a text style), the **Contact
-table** (Below, Right, Hidden) and **Line and colour**. See [styles.md](styles.md) for text styles
-and [references.md](references.md) for contact tables.
+**Symbol** shows this one drawing of it:
+
+- the symbol and its library update;
+- **Placement**: position, rotation and mirror, read from the drawing;
+- **Texts**: for each text (the tag, the pin labels, the description, the part number) its **On** box, its
+  **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
+  where the text is now: `Auto` (the symbol's place), one of the eight places around it (`Above right`), or
+  `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
+  each labelled point has its own On box and Position. **Reset to standard** clears what is set here;
+- **Connections**: each connection point of this symbol, its wire and what else is on that wire;
+- the **Contact table** under a coil (Below, Right, Hidden; [references.md](references.md));
+- **Line and colour** (folded), from the symbol;
+- the checks about this symbol's connection points.
 
 A tag that another device already has is not simply refused: the field offers **Swap**, **Make it
 the same** device, or **Use** the next free tag.
 
-While Place Symbol runs, the Device and Layout tabs describe the device about to be placed: its
-next tag, its symbol and what the click will change.
+While Place Symbol runs, the card describes the device about to be placed: its next tag, its symbol and what
+the click will change.
 
 ## A page
 
-Click empty paper (nothing selected). The header names the page and the Device tab shows its
-properties: **Number**, **Title**, **Folder** (read only), **Function**, **Location** and
-**Sheet**. A page with no function, location or sheet of its own shows the project's value, marked
-`(project)`. A page number that another page already has is refused under the field. Layout shows
-the defaults that apply to the page.
+Click empty paper (nothing selected). **Page** opens with the page's properties: **Number**, **Title**,
+**Folder** (read only), **Function**, **Location** and **Sheet**. A page with no function, location or sheet of
+its own shows the project's value, marked `(project)`. A page number that another page already has is refused
+under the field. **Defaults on this page** (folded) lists the defaults that apply to it, then come the checks
+about the page.
 
-On a generated page the panel shows the page's blocks with **Edit…** (on a cover), the generated
-pages with their toggles, and the **Sheet** read from the page's type. See [pages.md](pages.md).
+On a generated page the Page level shows the page's blocks with **Edit…** (on a cover), the generated pages with
+their toggles, and the **Sheet** read from the page's type. See [pages.md](pages.md).
 
 ## Wires, cables and other objects
+
+A wire or another object fills the Device level with its own fields, and the Symbol level says it has no
+symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 - **Wire**: its number and potential, **From** and **To**, the cables it is in, and its net.
 - **Cable**: Tag, Description, **Cores** (its own, else read from its cable type, shown faint) and

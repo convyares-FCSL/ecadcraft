@@ -4,7 +4,7 @@
 //!
 //! The rows are a copy of [`ecad_electrical::checks::kept::Checks`], which the project builds whole on the
 //! tab's first show and then keeps from each transaction's ops; the copy is taken again only when
-//! that list's revision moved (or the project or the Show filter changed). Live: no refresh button.
+//! that list's revision moved (or the project, the Show filter or the language changed). Live: no refresh button.
 //! The rows are drawn by the one table ([`crate::checks::list`]), patched with the rows
 //! that appeared or went; this tab is its host until the shell places it.
 
@@ -125,8 +125,9 @@ pub fn row_label(r: &Row) -> String {
 #[derive(Debug)]
 pub struct ChecksPanel {
     rows: Vec<Row>,
-    /// (project serial, list revision, filter) the copy was taken at.
-    seen: Option<(u64, u64, BTreeSet<Kind>)>,
+    /// (project serial, list revision, filter, the language shown) the copy was taken at: the table keeps each row's
+    /// words, so a new language copies it again.
+    seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
     /// The row gone to last (highlighted).
@@ -203,11 +204,12 @@ impl ChecksPanel {
     /// Bring the copy up to date with the project's kept list (built on the first call).
     pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         let hidden = self.hidden.clone();
+        let language = crate::text::current();
         // The location rows come from the report models, kept the same way.
         // Both are kept by now (the caller waits for the background build); never built here.
         let (Some(checks), Some(reports)) = (p.kept_checks(), p.kept_reports()) else { return };
         let revision = checks.revision.wrapping_mul(1_000_003).wrapping_add(reports.revision);
-        if self.seen.as_ref().is_some_and(|(s, r, h)| *s == serial && *r == revision && *h == hidden) {
+        if self.seen.as_ref().is_some_and(|(s, r, h, l)| *s == serial && *r == revision && *h == hidden && *l == language) {
             return;
         }
         // Built now if it was not; read without changing anything from here on.
@@ -227,7 +229,7 @@ impl ChecksPanel {
         );
         // The update map: a new project or Show filter rebuilds; otherwise only the rows that
         // appeared or went are patched.
-        let same_view = self.seen.as_ref().is_some_and(|(s, _, h)| *s == serial && *h == hidden);
+        let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == hidden && *l == language);
         let changed = self.source.set(&rows);
         let changed = if same_view { changed } else { ecad_widgets::table::Changed::All };
         self.table.update(&self.source, changed.clone());
@@ -236,7 +238,7 @@ impl ChecksPanel {
         if self.selected.is_some_and(|i| i >= self.rows.len()) {
             self.selected = None;
         }
-        self.seen = Some((serial, revision, hidden));
+        self.seen = Some((serial, revision, hidden, language));
         self.copies += 1;
     }
 
@@ -346,7 +348,7 @@ impl ChecksPanel {
                 }
             });
             let (e, w) = self.counts;
-            ui.label(RichText::new(crate::inspector::checks_tab::count_words(e, w)).small().color(dim));
+            ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
         });
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {
@@ -385,4 +387,24 @@ impl ChecksPanel {
         }
         out
     }
+}
+
+/// The Checks screen's kind filter: `Show: All kinds ▾`, a menu with a tick box per kind of check.
+pub(crate) fn kinds_menu(ui: &mut egui::Ui, panel: &mut ChecksPanel) {
+    ui.horizontal(|ui| {
+        let label = if panel.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
+        ui.label(egui::RichText::new(tr!("checks.panel.show")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        ui.menu_button(egui::RichText::new(format!("{label} \u{25be}")).small(), |ui| {
+            for k in Kind::ALL {
+                let mut on = !panel.hidden.contains(&k);
+                if ui.checkbox(&mut on, crate::checks::kind_words(k)).changed() {
+                    if on {
+                        panel.hidden.remove(&k);
+                    } else {
+                        panel.hidden.insert(k);
+                    }
+                }
+            }
+        });
+    });
 }

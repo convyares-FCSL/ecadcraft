@@ -239,7 +239,7 @@ impl App {
             }
             Do::FixChecks => {
                 self.shell.home.open = false;
-                self.open_inspector(crate::shell::state::RightTab::Checks);
+                self.show_checks();
             }
         }
     }

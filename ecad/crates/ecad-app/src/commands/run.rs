@@ -713,7 +713,7 @@ impl App {
             self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
             return;
         }
-        self.panel.tab = crate::pages::project_panel::Tab::History;
+        self.open_card(crate::shell::cards::Card::History);
         self.panel.history.dialog = Some(if read_only {
             crate::history::panel::Dialog::SwitchReadOnly
         } else {
@@ -941,7 +941,7 @@ impl App {
         Ok(())
     }
 
-    /// The Checks tab's go to: the row's page becomes the active page, the view is
+    /// A check's go to: the row's page becomes the active page, the view is
     /// centred on its point at the current zoom (kept between 60 and 600 mm high), its object is
     /// selected, and a ring in the row's severity colour marks the point until the next change, Esc
     /// or a click on empty space. Nothing is recorded.

@@ -77,7 +77,6 @@ pub struct PanelTab {
     /// The values being typed, by accessible name.
     edits: BTreeMap<String, String>,
     pub error: Option<String>,
-    pub folded: BTreeSet<String>,
 }
 
 /// The tab's copy for the open page, when it is a panel layout page with nothing selected or one rail, trunking
@@ -142,14 +141,6 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         _ => return None,
     };
     Some(PanelView { page, at, selection: selection.to_vec(), id: eid, code: panel::checks::code(doc, &enclosure), enclosure, scale, item })
-}
-
-/// The header's words: `+CP1` and `Enclosure 600 × 800 × 250 mm`, or the item's name and what it is.
-pub(crate) fn head_words(v: &PanelView) -> (String, String) {
-    match &v.item {
-        Some(i) => (i.name.clone(), ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default()),
-        None => (v.code.clone(), ecad_electrical::panel::enclosure_description(&v.enclosure)),
-    }
 }
 
 /// Whether two sizes are the same to within a hundredth of a millimetre.
@@ -262,8 +253,8 @@ impl Ed<'_> {
 /// Draw the tab.
 pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full: egui::Rangef) {
     let mut todo: Vec<Do> = Vec::new();
+    let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.panel_tab;
-    let mut folded = std::mem::take(&mut tab.folded);
     let error = tab.error.clone();
     let mut ed = Ed { edits: &mut tab.edits, writable, bad: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
@@ -281,7 +272,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
         let r = ui.add(egui::Label::new(w::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
         ecad_widgets::prim::author_id(&r, ERROR);
     }
-    t.settings.panel_tab.folded = folded;
+    t.settings.inspector.folded = folded;
     for (cmd, params) in todo {
         let r = t.run_value(cmd, params);
         let tab = &mut t.settings.panel_tab;
@@ -290,7 +281,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     }
 }
 
-fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
+fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::Rangef, i: &ItemView, todo: &mut Vec<Do>) {
     let id = i.id.hex();
     let with = |key: &str, value: Value| {
         let mut j = json!({"item": id});

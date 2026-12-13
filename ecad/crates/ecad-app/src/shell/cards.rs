@@ -1,42 +1,45 @@
-//! Where the six floating panel cards sit: Browser, Devices and History start in the left column, Page,
-//! Layout and Checks in the right one. Each card drags by the grip in its header and drops into the left
+//! Where the four floating panel cards sit: Browser, Devices and History start in the left column,
+//! Properties in the right one. Each card drags by the grip in its header and drops into the left
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
 //! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
 //!
+//! Which cards are open, and which are pinned, is [`Cards`]: opening a card with Auto-collapse on folds the
+//! other unpinned cards in the column it sits in now, whichever cards those are; a free card folds nothing.
+//! Nothing here decides by which side a card starts on: that is only its home.
+//!
 //! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecad` file) and apply on
-//! a page; the table workspaces keep Page, Layout and Checks in their own right column.
+//! a page; the table workspaces keep Properties in their own right column.
 
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use serde::{Deserialize, Serialize};
 
-use crate::shell::state::{LeftTab, RightTab};
+use crate::shell::state::LeftTab;
 
-/// One of the six floating panel cards.
+/// One of the four floating panel cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Card {
     Browser,
     Devices,
     History,
-    Page,
-    Layout,
-    Checks,
+    /// What is selected: its page, device and symbol (and the Agent panel while it is open).
+    Properties,
 }
 
 impl Card {
-    pub const ALL: [Card; 6] = [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Layout, Card::Checks];
+    /// How many cards there are.
+    pub const N: usize = 4;
+    pub const ALL: [Card; Card::N] = [Card::Browser, Card::Devices, Card::History, Card::Properties];
 
     pub fn index(self) -> usize {
         match self {
             Card::Browser => 0,
             Card::Devices => 1,
             Card::History => 2,
-            Card::Page => 3,
-            Card::Layout => 4,
-            Card::Checks => 5,
+            Card::Properties => 3,
         }
     }
 
-    /// The left panel card for `tab`.
+    /// The navigation card for `tab`.
     pub fn of_left(tab: LeftTab) -> Card {
         match tab {
             LeftTab::Pages => Card::Browser,
@@ -45,24 +48,83 @@ impl Card {
         }
     }
 
-    /// The inspector card for `tab` (the Agent tab opens in Page's card).
-    pub fn of_right(tab: RightTab) -> Card {
-        match tab {
-            RightTab::Layout => Card::Layout,
-            RightTab::Checks => Card::Checks,
-            RightTab::Device | RightTab::Agent => Card::Page,
+    /// The navigation tab a card shows (none for Properties).
+    pub fn left_tab(self) -> Option<LeftTab> {
+        match self {
+            Card::Browser => Some(LeftTab::Pages),
+            Card::Devices => Some(LeftTab::Devices),
+            Card::History => Some(LeftTab::History),
+            Card::Properties => None,
         }
     }
 
-    /// Browser, Devices and History: the left panels (one open at a time); the others are the
-    /// inspector's (one open at a time).
-    pub fn is_left(self) -> bool {
-        self.index() < 3
+    /// Browser, Devices and History find things and take you there; Properties describes what is selected.
+    /// Their content and width differ; where they sit does not depend on it.
+    pub fn is_navigation(self) -> bool {
+        self != Card::Properties
     }
 
     /// The column the card starts in.
     pub fn home(self) -> Column {
-        if self.is_left() { Column::Left } else { Column::Right }
+        if self.is_navigation() { Column::Left } else { Column::Right }
+    }
+}
+
+/// Which cards are open and which are pinned, and whether opening one folds its neighbours. Per person, with
+/// the [`crate::shell::ShellState`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cards {
+    /// Open, in [`Card::index`] order.
+    pub open: [bool; Card::N],
+    /// Pinned: never folded by opening another card.
+    pub pinned: [bool; Card::N],
+    /// Auto-collapse (`ui.autocollapse`): opening a card folds the other unpinned cards in its column.
+    pub auto_collapse: bool,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Cards { open: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
+    }
+}
+
+impl Cards {
+    pub fn is_open(&self, c: Card) -> bool {
+        self.open[c.index()]
+    }
+
+    pub fn is_pinned(&self, c: Card) -> bool {
+        self.pinned[c.index()]
+    }
+
+    /// Open `c` where `places` put it: with Auto-collapse on, the other unpinned cards in its column fold.
+    pub fn open(&mut self, c: Card, places: &CardPlaces) {
+        self.open[c.index()] = true;
+        if !self.auto_collapse {
+            return;
+        }
+        let places = places.normalized();
+        if let Some(col) = places.column_of(c) {
+            for o in places.column(col) {
+                if *o != c && !self.pinned[o.index()] {
+                    self.open[o.index()] = false;
+                }
+            }
+        }
+    }
+
+    pub fn close(&mut self, c: Card) {
+        self.open[c.index()] = false;
+    }
+
+    /// Open `c` (folding its neighbours) or close it.
+    pub fn toggle(&mut self, c: Card, places: &CardPlaces) {
+        if self.is_open(c) { self.close(c) } else { self.open(c, places) }
+    }
+
+    pub fn set_pinned(&mut self, c: Card, on: bool) {
+        self.pinned[c.index()] = on;
     }
 }
 
@@ -130,14 +192,14 @@ pub struct CardPlaces {
 
 impl Default for CardPlaces {
     fn default() -> Self {
-        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::History], right: vec![Card::Page, Card::Layout, Card::Checks], free: Vec::new() }
+        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::History], right: vec![Card::Properties], free: Vec::new() }
     }
 }
 
 impl CardPlaces {
     /// Each card exactly once: a stored value missing one puts it home, a repeat is dropped.
     pub fn normalized(&self) -> CardPlaces {
-        let mut seen = [false; 6];
+        let mut seen = [false; Card::N];
         let mut keep = |c: &Card| !std::mem::replace(&mut seen[c.index()], true);
         let mut out = CardPlaces {
             left: self.left.iter().copied().filter(&mut keep).collect(),
@@ -178,6 +240,11 @@ impl CardPlaces {
     pub fn send_home(&mut self, card: Card) {
         self.remove(card);
         self.column_mut(card.home()).push(card);
+    }
+
+    /// The column `card` is in (none: free).
+    pub fn column_of(&self, card: Card) -> Option<Column> {
+        [Column::Left, Column::Right].into_iter().find(|c| self.column(*c).contains(&card))
     }
 
     pub fn column(&self, col: Column) -> &[Card] {
@@ -227,5 +294,17 @@ pub fn drop_at(drag: &CardDrag, left: Option<Rect>, right: Option<Rect>, heads: 
     match col {
         Some(c) => Drop::Column(c, heads(c).iter().filter(|h| h.center().y < p.y).count()),
         None => Drop::Free(pos2(drag.top_left().x, drag.top_left().y)),
+    }
+}
+
+impl Card {
+    /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `properties`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Card::Browser => "browser",
+            Card::Devices => "devices",
+            Card::History => "history",
+            Card::Properties => "properties",
+        }
     }
 }

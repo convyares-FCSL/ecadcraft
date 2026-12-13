@@ -31,8 +31,8 @@ pub fn columns() -> Vec<Column> {
     vec![
         Column::read(SEVERITY.0, en!("checks.list.severity"), Width::Initial(72.0)).groupable(),
         Column::read(MESSAGE.0, en!("checks.list.message"), Width::Remainder).groupable(),
-        Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)),
-        Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(64.0)),
+        Column::read(OBJECT.0, en!("checks.list.object"), Width::Initial(110.0)).groupable(),
+        Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(64.0)).groupable(),
         Column::read(FIX.0, en!("checks.list.fix"), Width::Initial(150.0)).align(Align::Right),
     ]
 }
@@ -212,11 +212,12 @@ impl TableSource for ChecksSource {
 
     fn chips(&self) -> &[&'static str] {
         // Names the table translates where it draws them.
-        const CHIPS: &[&str] = &["Errors"];
+        const CHIPS: &[&str] = &["Errors", "Warnings", "Notes"];
         CHIPS
     }
 
-    fn chip(&self, key: CheckKey, _chip: usize) -> bool {
-        self.rows.get(&key).is_some_and(|r| r.check.severity() == Severity::Error)
+    fn chip(&self, key: CheckKey, chip: usize) -> bool {
+        let want = [Severity::Error, Severity::Warning, Severity::Info].get(chip).copied();
+        self.rows.get(&key).is_some_and(|r| Some(r.check.severity()) == want)
     }
 }

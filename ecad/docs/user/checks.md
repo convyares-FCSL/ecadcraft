@@ -8,14 +8,14 @@ stored.
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks tab from anywhere.
-- **The Properties panel's Checks tab** (the **Checks** button on the right rail; it carries a dot
-  when there are problems). Choose **This page** or **Project**. Each check is a card with what was
-  found, where, its fix button when there is one, and an arrow that goes to it. On This page, the
-  checks on other pages follow under **Elsewhere in the project**.
-- **A device's own checks**: the status line at the top of its Device tab, and its cards at the end of the tab.
-- **Show:** at the foot of the Checks tab chooses which kinds are listed (**All kinds** or **Some
+  `No problems`. Click it to open the Checks screen from anywhere.
+- **The Checks screen** (Publish ▸ **Checks**, beside Output and Revisions): every check in the project as a
+  table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
+  severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
+  by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**).
+- **Properties** shows only the checks about what is selected, each once, at the end of its level: the
+  page's under Page, the device's under Device, and the selected symbol's connection points' under Symbol.
 
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.
@@ -39,7 +39,7 @@ as **Use A-0110 for all** on an article number conflict).
 
 ## Every check
 
-The words are what the Checks tab shows. `name` is the check's name in the `checks` command's
+The words are what the Checks screen shows. `name` is the check's name in the `checks` command's
 reply. "Count" rows show one line with a number rather than one line per place.
 
 ### Wires, nets and numbers
@@ -281,7 +281,5 @@ and works with an agent's writes off.
 
 ## Limits
 
-- The full table of every check is no tab of the Project workspace: use the Checks tab, or
+- Properties shows the checks about what is selected only; every check is on the Checks screen, or
   `checks {}`.
-- The Checks tab shows at most 100 cards, and 50 lines under "Elsewhere in the project"; the rest
-  are counted.

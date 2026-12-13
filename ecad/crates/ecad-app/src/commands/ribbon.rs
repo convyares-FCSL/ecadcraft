@@ -33,7 +33,7 @@ pub enum ShellRun {
     Panel(LeftTab),
     /// Flip one of CADCraft's drawing modes: `snap`, `grid` or `ortho`.
     Mode(&'static str),
-    /// Open or close the inspector on its Device tab.
+    /// Open or close the Properties card.
     Properties,
     /// The inspector's Checks.
     Checks,

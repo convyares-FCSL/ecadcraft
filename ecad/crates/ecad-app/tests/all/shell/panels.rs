@@ -21,10 +21,10 @@ fn every_left_card_floats_over_the_drawing_which_never_moves_for_it() {
     let closed = at(&ShellState::default());
     for tab in LeftTab::ALL {
         let mut s = ShellState::default();
-        s.left.collapsed = false;
-        s.left.tab = tab;
+        let places = s.cards.clone();
+        s.card_open.open(ecad_app::shell::cards::Card::of_left(tab), &places);
         let open = at(&s);
-        let card = open.panel.unwrap_or_else(|| panic!("{tab:?} is open"));
+        let card = open.bodies[ecad_app::shell::cards::Card::of_left(tab).index()].unwrap_or_else(|| panic!("{tab:?} is open"));
         assert!(open.panel_floats, "{tab:?} floats");
         assert!(open.main.contains_rect(card), "{tab:?} lies over the drawing");
         assert_eq!(open.main, closed.main, "{tab:?}: the drawing does not move");
@@ -51,16 +51,16 @@ fn a_left_card_stays_open_while_drawing_and_closes_from_its_menu() {
     h.run_steps(3);
     assert!(h.state().shell.slots.is_some_and(|s| s.panel_floats), "Devices opens floating");
     // Just beside the card (in its shadow) is the page: a click there reaches it.
-    let card = h.state().shell.slots.and_then(|s| s.panel).unwrap();
+    let card = h.state().shell.slots.and_then(|s| s.bodies[ecad_app::shell::cards::Card::Devices.index()]).unwrap();
     let beside = pos2(card.right() + 4.0, card.center().y);
     assert!(h.state().over_shown_page(&h.ctx, beside), "the page starts at the card's edge");
     // A press on the drawing leaves it open.
     let main = h.state().shell.slots.map(|s| s.main).unwrap();
     press(&mut h, main.center() + vec2(200.0, 0.0));
-    assert!(!h.state().shell_state().left.collapsed, "open until closed");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Devices), "open until closed");
     // The card's "…" menu closes it.
     crate::pages::project_panel::close_left_card(&mut h);
-    assert!(h.state().shell_state().left.collapsed);
+    assert!(!h.state().card_is_open(ecad_app::shell::cards::Card::Devices));
 }
 
 /// Nine pages in three groups.
@@ -316,7 +316,7 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
     h.run_steps(4);
     shot(&mut h, "uiv3-A-1.04-ours.png");
     // The well's hover preview, another group opened, Book closed.
-    h.state_mut().shell.state.left.collapsed = true;
+    h.state_mut().close_card(ecad_app::shell::cards::Card::History);
     h.run_steps(3);
     if h.query_by_label("Group PLC").is_some() {
         h.get_by_label("Group PLC").click();
@@ -329,4 +329,50 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Auto-collapse goes by where a card sits, not which card it is: opening one folds the other unpinned cards in
+/// its column; a card moved to the other column folds with its new neighbours; a pinned card stays open; a free
+/// card folds nothing. Pins and the setting are in each card's header and "…" menu.
+#[test]
+fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
+    use ecad_app::shell::cards::{Card, Column, Drop};
+    let mut h = harness();
+    h.state_mut().open_card(Card::Browser);
+    h.state_mut().open_card(Card::Devices);
+    h.run_steps(3);
+    assert!(h.state().card_is_open(Card::Devices) && !h.state().card_is_open(Card::Browser), "Devices folds Browser");
+    assert!(h.state().shell.slots.is_some_and(|s| s.bodies[Card::Devices.index()].is_some()));
+    // Browser pinned by its header's pin: opening History leaves it open and folds Devices.
+    h.state_mut().open_card(Card::Browser);
+    h.run_steps(3);
+    h.get_by_label("Pin Browser").click();
+    h.run_steps(2);
+    h.state_mut().open_card(Card::History);
+    h.run_steps(3);
+    assert!(h.state().card_is_open(Card::Browser) && h.state().card_is_open(Card::History) && !h.state().card_is_open(Card::Devices));
+    // Properties opened in its own column folds nothing on the left.
+    h.state_mut().open_card(Card::Properties);
+    assert!(h.state().card_is_open(Card::History), "another column");
+    // Moved to the left column, Properties folds the unpinned cards there, whichever they are.
+    let origin = eframe::egui::pos2(0.0, 0.0);
+    h.state_mut().close_card(Card::Properties);
+    h.state_mut().shell.state.cards.place(Card::Properties, Drop::Column(Column::Left, 0), origin);
+    h.state_mut().open_card(Card::Properties);
+    h.run_steps(3);
+    assert!(!h.state().card_is_open(Card::History), "its new neighbour folds");
+    assert!(h.state().card_is_open(Card::Browser), "pinned: stays open");
+    // History moved free folds nothing when it opens.
+    h.state_mut().shell.state.cards.place(Card::History, Drop::Free(eframe::egui::pos2(700.0, 300.0)), origin);
+    h.state_mut().open_card(Card::History);
+    assert!(h.state().card_is_open(Card::Properties), "a free card has no neighbours");
+    // Typed: `ui.pin` pins a card, `ui.autocollapse off` stops the folding; a word that is neither is refused.
+    h.state_mut().pin_command("ui.pin devices on");
+    assert!(h.state().shell_state().card_open.is_pinned(Card::Devices));
+    h.state_mut().auto_collapse_command("ui.autocollapse maybe");
+    assert!(h.state().shell_state().card_open.auto_collapse, "refused: unchanged");
+    h.state_mut().auto_collapse_command("ui.autocollapse off");
+    h.state_mut().open_card(Card::Devices);
+    h.state_mut().open_card(Card::Browser);
+    assert!(h.state().card_is_open(Card::Properties) && h.state().card_is_open(Card::Devices), "nothing folds by itself");
 }

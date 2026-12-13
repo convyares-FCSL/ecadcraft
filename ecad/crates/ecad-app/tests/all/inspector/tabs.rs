@@ -1,8 +1,6 @@
-//! The inspector (Device, Layout and Checks tabs). The demo
-//! project's contactor coil -K01 on page 2: the header, the Device tab's
-//! folding sections, the Layout tab's placement and texts, the Checks tab's scopes, and the
-//! screenshots (written only when `ECAD_TESTER_SHOTS` names a
-//! folder and a wgpu adapter exists).
+//! The Properties card on the demo project's contactor coil -K01: its Page, Device and Symbol levels, the
+//! Symbol's placement and texts, the checks about the selection, and the screenshots (written only when
+//! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists).
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
@@ -72,39 +70,51 @@ fn select_coil(h: &mut H, tab: RightTab) {
 }
 
 #[test]
-fn the_device_tab_has_its_header_status_and_folding_sections() {
+fn the_properties_card_shows_the_page_the_device_and_the_symbol() {
     let (mut h, dir, _one) = harness(None);
-    // Tall enough that Properties shows Where it is drawn without scrolling.
-    h.set_size(eframe::egui::vec2(1920.0, 1300.0));
+    // Tall enough that Properties shows its levels without scrolling.
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
     let d = h.state().settings.inspector.device.clone().expect("the device's details");
     assert_eq!(d.tag, "-K01");
-    assert_eq!(d.description, "Pump contactor");
-    assert!(d.symbol_words.starts_with("coil"), "{}", d.symbol_words);
-    // Header: the tag, then its words and a Row button (no collapse: the card's head folds it).
-    assert!(h.query_by_id(inspector::HEAD_TITLE).is_some() && h.query_by_id(inspector::HEAD_SUB).is_some());
-    assert!(h.query_by_label(inspector::ROW).is_some(), "the Row button");
-    // The status of its own checks, then the five sections in the boards' order.
-    assert!(h.query_by_id(inspector::OWN_CHECKS).is_some());
-    let ys: Vec<f32> =
-        ["identity", "parts", "drawn", "connections", "notes"].iter().map(|id| h.get_by_id(&inspector::section_name(id)).rect().top()).collect();
+    // Three levels, top to bottom; with a device selected the page folds to its one line.
+    let band = |h: &H, id: &str| h.get_by_id(&inspector::level_name(id)).rect().top();
+    let ys = [band(&h, inspector::LEVEL_PAGE), band(&h, inspector::LEVEL_DEVICE), band(&h, inspector::LEVEL_SYMBOL)];
+    assert!(ys.windows(2).all(|w| w[0] < w[1]), "Page, Device, Symbol: {ys:?}");
+    assert!(h.query_by_id("ecad.props.page.number").is_none(), "the page is folded while a device is selected");
+    // Device: what is true of every symbol of it, in order, then its Row button; no symbol's own controls.
+    let ys: Vec<f32> = ["identity", "parts", "notes", "drawn"].iter().map(|id| h.get_by_id(&inspector::section_name(id)).rect().top()).collect();
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "in order: {ys:?}");
-    // Where it is drawn: the coil first (this symbol), then its contacts.
-    assert!(d.drawn.first().is_some_and(|r| r.this && r.pins.starts_with("Coil")), "{:?}", d.drawn);
-    assert!(d.drawn.len() > 1, "its contacts: {:?}", d.drawn);
-    // Connections: A1 and A2 on their wires.
-    assert!(d.connections.iter().any(|c| c.pin == "A1") && d.connections.iter().any(|c| c.pin == "A2"), "{:?}", d.connections);
-    // Description is set here (an input); Notes and attributes starts folded.
-    assert!(h.query_by_id("ecad.props.device.description").is_some());
+    assert!(h.query_by_label(inspector::ROW).is_some(), "the Row button");
+    assert!(ys.iter().all(|y| *y < band(&h, inspector::LEVEL_SYMBOL)), "the device's sections are above the symbol");
+    // Symbol: its placement, texts and connections, under its band (Device folded to make the room).
+    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
+    assert!(h.query_by_id(&inspector::section_name("identity")).is_none(), "Device folded");
+    for id in ["placement", "texts", "connections", "contacts", "line"] {
+        let top = h.query_by_id(&inspector::section_name(id)).map(|n| n.rect().top());
+        assert!(top.is_some_and(|y| y > band(&h, inspector::LEVEL_SYMBOL)), "{id} is the symbol's: {top:?}");
+    }
+    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
+    // Connections: A1 and A2, on this symbol.
+    assert!(d.connections.iter().filter(|c| c.on_symbol).any(|c| c.pin == "A1"), "{:?}", d.connections);
+    assert!(d.connections.iter().any(|c| !c.on_symbol), "the contacts' points are on other symbols: {:?}", d.connections);
     // A folded section shows only its summary: Identity folded hides its fields.
+    assert!(h.query_by_id("ecad.props.device.description").is_some());
     h.get_by_id(&inspector::section_name("identity")).click();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.props.device.description").is_none(), "folded");
     h.get_by_id(&inspector::section_name("identity")).click();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.props.device.description").is_some(), "open again");
-    // A row of Where it is drawn goes to that symbol (a contact on another page: the page turns first).
+    // Reopening Identity folded the others (Auto-collapse); opening Symbols folds Identity again.
+    assert!(h.query_by_id(&format!("{}.0", inspector::DRAWN_ROW)).is_none(), "Symbols folded when Identity opened");
+    h.get_by_id(&inspector::section_name("drawn")).click();
+    h.run_steps(3);
+    assert!(h.query_by_id("ecad.props.device.description").is_none(), "Identity folded when Symbols opened");
+    // A row of Symbols goes to that symbol (a contact on another page: the page turns first).
     let contact = d.drawn.iter().position(|r| !r.this && r.rep.is_some() && !r.pins.is_empty()).expect("a drawn contact");
     h.get_by_id(&format!("{}.{contact}", inspector::DRAWN_ROW)).click();
     h.run_steps(8);
@@ -118,14 +128,27 @@ fn the_device_tab_has_its_header_status_and_folding_sections() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Nothing selected: Page opens, and Device and Symbol each say so in one line.
 #[test]
-fn the_layout_tab_reads_the_placement_and_sets_the_texts_and_contact_table() {
+fn with_nothing_selected_each_level_says_so() {
     let (mut h, dir, _one) = harness(None);
-    select_coil(&mut h, RightTab::Layout);
-    // "texts-all" is the device-wide shown setting of each text, under the symbol's own.
-    for id in ["placement", "texts", "texts-all", "contacts", "line"] {
-        assert!(h.query_by_id(&inspector::section_name(id)).is_some(), "{id}");
-    }
+    select_coil(&mut h, RightTab::Device);
+    h.state_mut().cad.session.set_selection(Vec::new());
+    h.run_steps(6);
+    assert!(h.query_by_id("ecad.props.page.number").is_some(), "the page's own fields");
+    assert!(h.query_by_label("No device selected").is_some() && h.query_by_label("No symbol selected").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
+    let (mut h, dir, _one) = harness(None);
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
+    h.run_steps(2);
+    select_coil(&mut h, RightTab::Device);
+    // Device folded: the symbol's controls in view.
+    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
     // Rotation is read from the drawing (not set here).
     let rot_name = format!("{}.0\u{b0}", inspector::ROTATION);
     let rot = h.get_by_id(&rot_name);
@@ -137,9 +160,11 @@ fn the_layout_tab_reads_the_placement_and_sets_the_texts_and_contact_table() {
         n.is_selected(),
         n.toggled()
     );
-    // Text on the sheet: the tag's shown box and its size list.
+    // Texts: the tag's shown box, its position box (one control, naming where it is) and its size list.
     assert!(h.query_by_id("ecad.inspector.text.tag.show").is_some());
     assert!(h.query_by_id("ecad.inspector.style.text.tag.style").is_some());
+    let position = h.get_by_id(&format!("{}.0", inspector::POSITION)).accesskit_node().value().unwrap_or_default();
+    assert!(!position.is_empty(), "the tag's position box names where it is");
     // The tag's shown box hides the tag on this symbol (one `setdefault`), Reset brings it back.
     h.get_by_id("ecad.inspector.text.tag.show").click();
     h.run_steps(4);
@@ -160,53 +185,43 @@ fn the_layout_tab_reads_the_placement_and_sets_the_texts_and_contact_table() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Properties shows only the checks about what is selected, each once; the project's checks are the Checks
+/// screen, where a check's go-to shows it.
 #[test]
-fn the_checks_tab_switches_between_this_page_and_the_project() {
+fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
     let (mut h, dir, _one) = harness(None);
-    select_coil(&mut h, RightTab::Checks);
-    assert!(h.query_by_id(&format!("{}.this page", inspector::SCOPE)).is_some());
+    select_coil(&mut h, RightTab::Device);
     let rows = h.state().panel.checks.rows().to_vec();
-    assert!(!rows.is_empty(), "the demo has checks");
-    let page = h.state().panel.active;
-    // This page: the cards of this page's checks, the rest under Elsewhere.
-    for r in &rows {
+    let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
+    let mine = |r: &&ecad_app::checks::panel::Row| matches!(r.check.object, ecad_electrical::checks::Object::Device(x) if x == k1);
+    let other =
+        rows.iter().find(|r| !mine(r) && !matches!(r.check.object, ecad_electrical::checks::Object::ConnectionPoint(_))).expect("another check");
+    for r in rows.iter().filter(mine) {
         let label = ecad_app::checks::panel::row_label(r);
-        // `query_all`: more than one card can carry the same words.
-        assert!(h.query_all_by_label(&label).next().is_some(), "{label} (on this page: {})", r.check.page == page);
+        assert_eq!(h.query_all_by_label(&label).count(), 1, "{label}: once, under Device");
     }
-    if rows.iter().any(|r| r.check.page != page) {
-        assert!(h.query_by_id(inspector::ELSEWHERE).is_some());
-    }
-    h.get_by_id(&format!("{}.project", inspector::SCOPE)).click();
-    h.run_steps(3);
-    assert!(h.state().settings.inspector.checks_project);
-    assert!(h.query_by_id(inspector::ELSEWHERE).is_none(), "Project lists every check as a card");
-    // A card's go-to shows its check.
-    h.get_by_label(&ecad_app::checks::panel::row_label(&rows[0])).click();
-    h.run_steps(3);
-    if rows[0].check.page.is_some() {
-        assert_eq!(h.state().panel.active, rows[0].check.page);
-    }
+    assert!(h.query_by_label(&ecad_app::checks::panel::row_label(other)).is_none(), "another object's check is not here");
+    // The Checks screen: every check, a row each.
+    h.state_mut().show_checks();
+    h.run_steps(6);
+    assert!(h.state().checks_shown());
+    assert!(h.query_all_by_label(&ecad_app::checks::panel::row_label(other)).next().is_some(), "the screen lists it");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Boards 1.05, 1.06 and 1.07 at 1920 × 1080 for the side-by-side; nothing is asserted about the
+/// Board 1.05 (now the Properties card) at 1920 × 1080 for the side-by-side; nothing is asserted about the
 /// pictures.
 #[test]
-fn screenshots_of_the_device_layout_and_checks_tabs() {
+fn screenshots_of_the_properties_card() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let (mut h, dir, _one) = harness(Some(deltas.clone()));
     select_coil(&mut h, RightTab::Device);
     h.state_mut().fit_sheet();
     h.run_steps(6);
-    for (tab, name) in
-        [(RightTab::Device, "uiv3-B-1.05-ours.png"), (RightTab::Layout, "uiv3-B-1.06-ours.png"), (RightTab::Checks, "uiv3-B-1.07-ours.png")]
-    {
-        h.state_mut().open_inspector(tab);
-        h.run_steps(6);
-        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(name));
-    }
+    h.state_mut().open_inspector(RightTab::Device);
+    h.run_steps(6);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-1.05-ours.png"));
     // 1.11: placing a contactor coil, the picker folded.
     h.state_mut().cad.session.set_selection(Vec::new());
     h.state_mut().open_inspector(RightTab::Device);
@@ -255,16 +270,19 @@ fn placing_a_coil_shows_the_device_about_to_be_placed() {
 #[test]
 fn check_fixes_are_off_while_an_old_revision_is_shown() {
     let (mut h, dir, _one) = harness(None);
-    h.state_mut().open_inspector(RightTab::Checks);
-    h.state_mut().settings.inspector.checks_project = true;
-    h.run_steps(3);
+    h.state_mut().show_checks();
+    h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
-    let fixable = rows.iter().find_map(|r| r.check.fix).expect("the demo has a check with a fix");
+    let (fixable, which) = rows.iter().find_map(|r| r.check.fix.map(|f| (f, r.check.which.clone()))).expect("the demo has a check with a fix");
+    // The screen's table, filtered to that check's object (it draws the rows in view).
+    h.state_mut().panel.checks.table.query = which;
+    h.run_steps(3);
     let name = ecad_app::checks::list::fix_names(fixable).first().cloned().unwrap();
     assert!(!h.get_all_by_label(&name).next().unwrap().accesskit_node().is_disabled(), "live: the fix runs");
     h.state_mut().panel.revision = Some("Rev A, 2026-11-14: read-only".into());
     h.run_steps(3);
-    assert!(h.get_all_by_label(&name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
+    // The screen hides a fix it cannot run; any still shown is off.
+    assert!(h.query_all_by_label(&name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -322,4 +340,30 @@ fn the_location_drop_down_searches_and_sets_the_location() {
     h.run_steps(5);
     assert_eq!(ecad_electrical::locations::resolve(&doc(&mut h), k1).value, Some(other));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Inside Properties, opening a section folds the other unpinned sections; a pinned one stays open.
+#[test]
+fn opening_a_section_folds_the_others_unless_pinned() {
+    let (mut h, dir, _one) = harness(None);
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
+    h.run_steps(2);
+    select_coil(&mut h, RightTab::Device);
+    let open = |h: &H, field: &str| h.query_by_id(field).is_some();
+    assert!(open(&h, "ecad.props.device.description"), "Identity is open");
+    // Notes starts folded: opening it folds Identity.
+    h.get_by_id(&inspector::section_name("notes")).click();
+    h.run_steps(3);
+    assert!(!open(&h, "ecad.props.device.description"), "Identity folded");
+    // Identity opened again and pinned: opening Notes leaves it open.
+    h.get_by_id(&inspector::section_name("identity")).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{}.pin", inspector::section_name("identity"))).click();
+    h.run_steps(2);
+    h.get_by_id(&inspector::section_name("notes")).click();
+    h.run_steps(3);
+    h.get_by_id(&inspector::section_name("notes")).click();
+    h.run_steps(3);
+    assert!(open(&h, "ecad.props.device.description"), "pinned: stays open");
+    let _ = std::fs::remove_dir_all(&dir);
 }

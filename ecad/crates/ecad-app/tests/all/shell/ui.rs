@@ -7,7 +7,7 @@ use crate::common::ById;
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
-use ecad_app::shell::state::{Companion, LeftTab, PageView, ShellState, Views, Workspace};
+use ecad_app::shell::state::{Companion, PageView, ShellState, Views, Workspace};
 use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
@@ -41,8 +41,10 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 
 #[test]
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
-    let mut s = ShellState { workspace: Workspace::Publish, right_collapsed: false, cad_chrome: true, ..ShellState::default() };
-    s.left.tab = LeftTab::Devices;
+    let mut s = ShellState { workspace: Workspace::Publish, cad_chrome: true, ..ShellState::default() };
+    s.card_open.open[ecad_app::shell::cards::Card::Devices.index()] = true;
+    s.card_open.pinned[ecad_app::shell::cards::Card::History.index()] = true;
+    s.card_open.auto_collapse = false;
     s.left.book_view = ecad_app::shell::state::BookView::List;
     let (back, line) = ShellState::from_stored(Some(&s.to_stored()));
     assert_eq!((back, line), (s, None));
@@ -143,7 +145,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     click(&mut h, project_panel::DEVICES_TAB);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices");
     click(&mut h, ecad_app::history::panel::HISTORY_TAB);
-    assert_eq!(h.state().shell_state().left.tab, LeftTab::History);
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::History));
     click(&mut h, project_panel::PAGES_TAB);
 
     // Ctrl+/ opens the Commands tab; a command typed there runs.
@@ -267,8 +269,6 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(h.query_all_by_label(label).count() > n, "View ▸ Panels: {label}");
     }
     click(&mut h, "Schematic");
-    let checks = ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks);
-    assert!(h.query_by_label(&checks).is_some(), "the inspector's Checks tab");
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
@@ -512,7 +512,10 @@ fn lists_shows_the_device_list_at_the_main_views_width() {
     let filters: Vec<Rect> = h.query_all_by_label(ecad_app::devices::panel::FILTER).map(|n| n.rect()).collect();
     assert_eq!(filters.len(), 1, "one Devices view");
     assert!(filters.iter().all(|r| main.contains(r.center())), "in the main view");
-    assert!(h.state().shell.slots.unwrap().panel.is_none(), "a table workspace has no panel slot");
+    assert!(
+        h.state().shell.slots.unwrap().bodies[ecad_app::shell::cards::Card::Browser.index()].is_none(),
+        "a table workspace has no navigation card"
+    );
     assert!(h.state().dialogs.reports.as_ref().is_some_and(|r| r.hidden), "Reports is not drawn over it");
     ctrl_workspace(&mut h, Workspace::Terminals);
     assert_eq!(h.state().dialogs.reports.as_ref().map(|r| r.tab), Some(ecad_app::reports::panel::Tab::TerminalBlocks));

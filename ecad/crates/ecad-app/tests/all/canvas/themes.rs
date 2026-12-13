@@ -148,14 +148,14 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     }
     h.state_mut().shell.state.theme = Theme::Light;
     h.state_mut().shell.state.sheet = Sheet::Paper;
-    h.state_mut().shell.state.left.collapsed = false;
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     h.state_mut().open_inspector(RightTab::Device);
     fit(&mut h);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.17-ours.png"));
     // 1.18: full dark, the sheet following the theme, the sheet colour menu open.
     h.state_mut().shell.state.theme = Theme::Dark;
     h.state_mut().shell.state.sheet = Sheet::Follow;
-    h.state_mut().shell.state.left.collapsed = true;
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Browser);
     fit(&mut h);
     h.get_by_label(status_bar::SHEET_COLOUR).click();
     h.run_steps(4);
@@ -164,7 +164,7 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     h.run_steps(2);
     // 1.15: the parts list page, its lines listed under each device, Book open.
     h.state_mut().shell.state.sheet = Sheet::Paper;
-    h.state_mut().shell.state.left.collapsed = false;
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     let _ = h.state_mut().cad.session.execute("setdefault", &serde_json::json!({"key": "bom.lines", "level": "project", "value": "nested"}));
     if let Ok(v) = h.state_mut().cad.session.execute("newpage", &serde_json::json!({"generated": "bom-location", "title": "Parts list"})) {
         h.run_steps(4);

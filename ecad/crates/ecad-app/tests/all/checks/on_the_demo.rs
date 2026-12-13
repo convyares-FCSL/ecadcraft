@@ -71,7 +71,7 @@ fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
     let rows = checks(&mut h);
     let core = rows.iter().find(|c| c.kind == Kind::CoreOpen).expect("the demo's -W01 has a core not assigned");
     assert_eq!(core.severity(), Severity::Warning);
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Checks);
+    h.state_mut().show_checks();
     h.run_steps(6);
     let cards: Vec<String> = h.query_all_by_label_contains("mark it spare").filter_map(|n| n.accesskit_node().label()).collect();
     assert!(!cards.is_empty(), "the core's card");

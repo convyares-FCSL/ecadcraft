@@ -56,25 +56,43 @@ pub fn colours() -> Colours {
 }
 
 impl App {
-    /// Open the panel slot on `tab`.
+    /// Open the navigation card for `tab`.
     pub fn set_left_tab(&mut self, tab: LeftTab) {
-        let panel_tab = match tab {
-            LeftTab::Pages => Tab::Pages,
-            LeftTab::Devices => Tab::Devices,
-            LeftTab::History => Tab::History,
-        };
-        if self.panel.tab != panel_tab {
-            // Shown again after being hidden: rebuilt once, then kept up to date.
-            match panel_tab {
-                Tab::Devices => self.panel.devices.invalidate(),
-                Tab::History => self.panel.history.invalidate(),
-                Tab::Pages | Tab::Checks => {}
+        self.open_card(Card::of_left(tab));
+    }
+
+    /// Whether `card` is open.
+    pub fn card_is_open(&self, card: Card) -> bool {
+        self.shell.state.card_open.is_open(card)
+    }
+
+    /// Open `card` where it sits; with Auto-collapse on, the other unpinned cards in its column fold. Devices and
+    /// History shown again after being closed are rebuilt once, then kept up to date while open.
+    pub fn open_card(&mut self, card: Card) {
+        if !self.card_is_open(card) {
+            match card {
+                Card::Devices => self.panel.devices.invalidate(),
+                Card::History => self.panel.history.invalidate(),
+                Card::Browser | Card::Properties => {}
             }
         }
-        self.panel.tab = panel_tab;
+        let s = &mut self.shell.state;
+        s.card_open.open(card, &s.cards);
         self.panel.armed = false;
-        self.shell.state.left.tab = tab;
-        self.shell.state.left.collapsed = false;
+    }
+
+    pub fn close_card(&mut self, card: Card) {
+        self.shell.state.card_open.close(card);
+    }
+
+    /// Open `card` or close it.
+    pub fn toggle_card(&mut self, card: Card) {
+        if self.card_is_open(card) { self.close_card(card) } else { self.open_card(card) }
+    }
+
+    /// Pin `card` (`on`) or unpin it: a pinned card never folds when another opens.
+    pub fn pin_card(&mut self, card: Card, on: bool) {
+        self.shell.state.card_open.set_pinned(card, on);
     }
 }
 
@@ -86,31 +104,12 @@ pub(crate) const BOOK_THUMBS: &str = "Show the pages with thumbnails";
 /// A header button's side.
 const HEAD_BTN: f32 = 26.0;
 
-/// Draw the left cards: each header, and the open card's body floating over the drawing with a shadow.
+/// Draw the navigation cards: each header, and each open card's body under it.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    // The panel's tab follows the shell's (History may have been opened from the Agent panel).
-    let shown = match t.panel.tab {
-        Tab::Devices => LeftTab::Devices,
-        Tab::History => LeftTab::History,
-        Tab::Pages | Tab::Checks => t.shell.state.left.tab,
-    };
-    let in_step = matches!((t.panel.tab, shown), (Tab::Pages, LeftTab::Pages) | (Tab::Devices, LeftTab::Devices) | (Tab::History, LeftTab::History));
-    if shown != t.shell.state.left.tab {
-        // Asked for elsewhere (the Agent panel's Older changes link): it opens.
-        t.set_left_tab(shown);
-    } else if !in_step {
-        // The shell's card came back from the saved layout (or Checks, which live in the inspector now): the panel
-        // shows that card's body, and nothing opens.
-        let closed = t.shell.state.left.collapsed;
-        t.set_left_tab(shown);
-        t.shell.state.left.collapsed = closed;
-    }
-    // Browser, Devices and History float as separate cards; the open one shows its body under its header.
-    let open = (!t.shell.state.left.collapsed).then_some(t.shell.state.left.tab);
     let mut toggle = None;
     for tab in LeftTab::ALL {
         let card = Card::of_left(tab);
-        let body = if open == Some(tab) { slots.panel } else { None };
+        let body = slots.bodies[card.index()];
         let summary = summary(t, tab);
         let items = if tab == LeftTab::History {
             let (words, off) = t.panel.history.compare_words();
@@ -130,7 +129,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         }
     }
     if let Some(tab) = toggle {
-        t.toggle_panel(tab);
+        t.toggle_card(Card::of_left(tab));
     }
 }
 
@@ -183,7 +182,9 @@ pub(crate) fn card_layer(
         let on_page = t.shell.state.workspace.shows_page(t.shell.state.tab());
         let column = if on_page { [Column::Left, Column::Right].into_iter().find(|c| places.column(*c).contains(&card)) } else { None };
         let size = if on_page { Some(size) } else { None };
-        let (clicked, grip, pick) = float_card(ui, &h, head, body, (size, column));
+        let co = &t.shell.state.card_open;
+        let now = CardNow { size, column, pinned: co.is_pinned(card), auto_collapse: co.auto_collapse };
+        let (clicked, grip, pick) = float_card(ui, &h, head, body, now);
         grip_drag(t, ui, slots, card, head, &grip);
         if let Some(p) = pick {
             let cards = &mut t.shell.state.cards;
@@ -196,8 +197,9 @@ pub(crate) fn card_layer(
                     cards.place(card, Drop::Free(at), slots.title_bar.min);
                 }
                 MenuPick::Home => cards.send_home(card),
-                MenuPick::Close if card.is_left() => t.shell.state.left.collapsed = true,
-                MenuPick::Close => t.shell.state.right_collapsed = true,
+                MenuPick::Close => t.close_card(card),
+                MenuPick::Pin(on) => t.pin_card(card, on),
+                MenuPick::AutoCollapse(on) => t.shell.state.card_open.auto_collapse = on,
                 // History's own: Compare (a placeholder, never picked), Mark a checkpoint.
                 // Its dialog shows with the History panel, so the card opens.
                 MenuPick::Own(1) if card == Card::History => {
@@ -344,7 +346,7 @@ pub fn summary(t: &App, tab: LeftTab) -> String {
 /// `body` under it in the same card. Returns whether the header was clicked (to open or close it) and
 /// the grip's response (it drags the card).
 pub(crate) fn float_card(
-    ui: &mut egui::Ui, h: &CardHead<'_>, head: Rect, body: Option<Rect>, now: (Option<CardSize>, Option<Column>),
+    ui: &mut egui::Ui, h: &CardHead<'_>, head: Rect, body: Option<Rect>, now: CardNow,
 ) -> (bool, egui::Response, Option<MenuPick>) {
     let (card, name, summary, open) = (h.card, h.name, h.summary, body.is_some());
     let s = ecad_widgets::SHELL;
@@ -388,7 +390,9 @@ pub(crate) fn float_card(
     // The chevron and the "…" menu at the right end.
     let chevron = Rect::from_center_size(pos2(head.right() - space::L, y), vec2(CHEVRON, CHEVRON));
     let more = Rect::from_center_size(pos2(chevron.center().x - MORE_W, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
-    let room = more.left() - space::S - x;
+    // The pin, left of the "…" menu.
+    let pin = Rect::from_center_size(pos2(more.left() - MORE_W / 2.0, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
+    let room = pin.left() - space::S - x;
     if !summary.is_empty() && room > 0.0 {
         let mut job = egui::text::LayoutJob::simple_singleline(
             summary.to_string(),
@@ -400,7 +404,22 @@ pub(crate) fn float_card(
         ui.painter().galley(pos2(x + space::S, y - g.size().y / 2.0), g, ecad_widgets::color(s.text_3));
     }
     ecad_widgets::icons::paint(ui.painter(), chevron, if open { Icon::ChevronUp } else { Icon::ChevronDown }, ecad_widgets::color(s.text_3));
-    let pick = more_menu(ui, card, more, (name, open, now.0, now.1), &h.items);
+    let pin_label = tr!("shell.cards.pin_name", name = name.to_string());
+    let p = ui.interact(pin, egui::Id::unique(("ecad.shell.card.pin", card.index())), egui::Sense::click());
+    p.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, now.pinned, &pin_label));
+    let ink = if now.pinned {
+        s.accent
+    } else if p.hovered() {
+        s.text
+    } else {
+        s.text_3
+    };
+    crate::shell::glyphs::pin(ui.painter(), pin.shrink(space::XS), ecad_widgets::color(ink), now.pinned);
+    let p = p.on_hover_text(if now.pinned { tr!("shell.cards.pinned_how") } else { tr!("shell.cards.unpinned_how") });
+    let mut pick = more_menu(ui, card, more, (name, open, now), &h.items);
+    if p.clicked() {
+        pick = Some(MenuPick::Pin(!now.pinned));
+    }
     if open {
         ui.painter().hline(
             head.x_range().shrink(1.0),
@@ -415,13 +434,27 @@ pub(crate) fn float_card(
 const CHEVRON: f32 = 10.0;
 const MORE_W: f32 = 22.0;
 
-/// A choice from a card's "…" menu.
+/// What a card's header shows of its state: its height (none beside a table) and column, whether it is pinned,
+/// and whether Auto-collapse is on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CardNow {
+    pub size: Option<CardSize>,
+    pub column: Option<Column>,
+    pub pinned: bool,
+    pub auto_collapse: bool,
+}
+
+/// A choice from a card's "…" menu (or its pin).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum MenuPick {
     To(Column),
     Free,
     Home,
     Close,
+    /// Pin the card (`true`) or unpin it.
+    Pin(bool),
+    /// Auto-collapse on or off (for every card).
+    AutoCollapse(bool),
     /// One of the card's own items, by its place in [`CardHead::items`].
     Own(usize),
     Size(CardSize),
@@ -429,10 +462,9 @@ pub(crate) enum MenuPick {
 
 /// The header's "…" button and its menu: move the card to a column or free, or put it back. The
 /// keyboard's way to move a card.
-fn more_menu(
-    ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, Option<CardSize>, Option<Column>), items: &[(String, Option<&str>)],
-) -> Option<MenuPick> {
-    let (name, open, size, column) = now;
+fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNow), items: &[(String, Option<&str>)]) -> Option<MenuPick> {
+    let (name, open, state) = now;
+    let (size, column) = (state.size, state.column);
     let s = ecad_widgets::SHELL;
     let label = tr!("shell.cards.more", name = name.to_string());
     let r = crate::shell::bar::hit_with(ui, rect, egui::Id::unique(("ecad.shell.card.more", card.index())), &label, false, false, true);
@@ -469,6 +501,10 @@ fn more_menu(
                 ui.close();
             }
         };
+        // Pinned and Auto-collapse, on every card.
+        item(ui, tr!("shell.cards.pin"), MenuPick::Pin(!state.pinned), Some(state.pinned));
+        item(ui, tr!("settings.appearance.auto_collapse"), MenuPick::AutoCollapse(!state.auto_collapse), Some(state.auto_collapse));
+        ui.separator();
         // Moving and the height are a page's (`size` is none beside a table).
         let Some(size) = size else {
             if open {
@@ -502,7 +538,13 @@ fn more_menu(
 /// The panel at `rect`: Browser's tools row (its view switch and Renumber) over its body; Devices and
 /// History start at the top. The card's header names it, and its chevron and "…" menu close it.
 fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
-    let tab = t.shell.state.left.tab;
+    let Some(tab) = card.left_tab() else { return };
+    // One project panel draws every navigation card: each card draws it on its own tab.
+    t.panel.tab = match tab {
+        LeftTab::Pages => Tab::Pages,
+        LeftTab::Devices => Tab::Devices,
+        LeftTab::History => Tab::History,
+    };
     let mut top = rect.top();
     if tab == LeftTab::Pages {
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));

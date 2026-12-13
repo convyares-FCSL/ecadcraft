@@ -1067,6 +1067,9 @@ pub(crate) fn issue_undo(ctx: &egui::Context, question: &str) -> Option<bool> {
 #[derive(Debug, Default)]
 pub struct PropsShared {
     pub view: PropsView,
+    /// The open page's own section, for the Page level while something is selected on it (with nothing selected it
+    /// is the same as `view`).
+    pub page_view: PropsView,
     pub writable: bool,
     /// Edits: target, key, value (`None`: clear).
     pub edits: Vec<(Target, String, Option<String>)>,
