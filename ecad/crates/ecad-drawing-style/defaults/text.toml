@@ -31,7 +31,7 @@ height = 2.0
 weight = "bold"
 
 [styles.text.point_label]
-height = 1.5
+height = 1.8
 weight = "regular"
 
 [styles.text.description]

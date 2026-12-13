@@ -301,7 +301,7 @@ fn style_is_only_for_a_terminal_block_plan_page() {
     assert_eq!(g.h.head(), head, "nothing recorded");
 }
 
-/// Print Book draws the same parts as the page (built fresh from the document), in ink.
+/// Print Book draws the same parts as the page (built fresh from the document), in ink but for PE's green and yellow.
 #[test]
 fn print_book_prints_what_the_page_shows() {
     let mut g = fixture(0x46_08);
@@ -311,9 +311,10 @@ fn print_book_prints_what_the_page_shows() {
     let printed = ecad_engine::pages::generated::parts_of(&doc, page, ecad_engine::project::engine_views().report_models(&doc).as_ref());
     assert_eq!(shown, printed);
     let content: Vec<Part> = shown.iter().filter(|p| p.layer == ecad_electrical::pages::generated::LAYER).cloned().collect();
-    let flagged = content.iter().filter(|p| p.aci.is_some()).count();
+    // PE positions are green and yellow (ACI 3 and 2); anything else coloured is a `?` mark.
+    let flagged = content.iter().filter(|p| p.aci.is_some_and(|a| a != 2 && a != 3)).count();
     let missing = texts(&content).iter().filter(|(t, _)| t == "?").count();
-    assert!(flagged <= missing * 2, "only `?` marks are coloured ({flagged} coloured, {missing} `?`)");
+    assert!(flagged <= missing * 2, "only PE and `?` marks are coloured ({flagged} coloured, {missing} `?`)");
 }
 
 /// A terminals page with no style stored still draws the table.

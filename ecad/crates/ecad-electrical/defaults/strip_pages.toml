@@ -14,3 +14,6 @@
 "strippage.bar" = 6.0
 "strippage.margin" = 10.0
 "strippage.tag_scale" = 2.0
+"strippage.cable_box" = "yes"
+"strippage.core_colours" = "yes"
+"strippage.end_devices" = "no"

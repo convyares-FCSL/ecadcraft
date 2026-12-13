@@ -20,6 +20,9 @@ pub struct SideCell {
     pub cable: Option<(CableId, Option<String>)>,
     /// The member's stored core label.
     pub core: Option<String>,
+    /// The core's colour code (`BN`): its own stored colour, else a colour-code label, else its cable type's colour at
+    /// its place ([`crate::cables::words::core_colour`]).
+    pub colour: Option<String>,
     /// The far end's component (a device or a continuation).
     pub far: Option<DeviceId>,
 }
@@ -605,6 +608,8 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
 /// One strip's data on `doc`.
 fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> StripData {
     use crate::terminal_strips::terminal_blocks as tt;
+    // Each cable type's core colours, read once per cable.
+    let mut type_colours: BTreeMap<CableId, Vec<String>> = BTreeMap::new();
     let strip = doc.devices().get(&c).cloned().unwrap_or_default();
     let props = &strip.properties;
     let device = o.device(c);
@@ -700,9 +705,19 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 let tag = doc.cables().get(&k).and_then(|x| clean(x.tag_shown().as_deref()));
                 (k, tag)
             });
-            let core =
-                cable.as_ref().and_then(|(k, _)| doc.cables().get(k)?.cores.iter().find(|m| m.wire() == Some(w))?.label_str().map(str::to_string));
-            let cell = SideCell { conductor: w, target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, far };
+            let member = cable.as_ref().and_then(|(k, _)| {
+                let cores = &doc.cables().get(k)?.cores;
+                cores.iter().enumerate().find(|(_, m)| m.wire() == Some(w)).map(|(i, m)| (*k, i, m))
+            });
+            let core = member.and_then(|(_, _, m)| m.label_str().map(str::to_string));
+            let colour = member.and_then(|(k, i, m)| match &m.colours {
+                Some(c) => Some(c.to_string()),
+                None => {
+                    let colours = type_colours.entry(k).or_insert_with(|| crate::styles::cable::core_colours(doc, k));
+                    crate::cables::words::core_colour(m.label_str().unwrap_or(""), i, colours)
+                }
+            });
+            let cell = SideCell { conductor: w, target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, colour, far };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
                 v.push(cell);
             }

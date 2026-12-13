@@ -5,7 +5,7 @@ use {ecad_model::look::TextKind, ecad_model::look::TextStyle, ecad_model::object
 
 const KINDS: &[(TextKind, f64, Weight)] = &[
     (TextKind::Tag, 2.0, Weight::Bold),
-    (TextKind::PointLabel, 1.5, Weight::Regular),
+    (TextKind::PointLabel, 1.8, Weight::Regular),
     (TextKind::Description, 2.0, Weight::Regular),
     (TextKind::PartNumber, 1.5, Weight::Regular),
     (TextKind::ContinuationName, 1.5, Weight::Regular),

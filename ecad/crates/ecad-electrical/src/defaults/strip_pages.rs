@@ -78,10 +78,32 @@ pub static TAG_SCALE: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-/// Every entry of this file, in the order `defaults` lists them.
-pub static ENTRIES: &[&Entry] = &[&STYLE, &PITCH, &BODY, &LEAD, &BAND_Y, &TAGBOX, &BAR, &MARGIN, &TAG_SCALE];
+/// One display option of a graphic strip page: set for the project, changeable on one page.
+macro_rules! option {
+    ($name:ident, $key:literal, $label:literal) => {
+        #[doc = concat!("`", $key, "`: ", $label, " (project, then page).")]
+        pub static $name: Entry = Entry {
+            key: $key,
+            label: $label,
+            group: GROUP,
 
-/// Whether project key `key` changes the strip layout (any `strippage.*` entry).
+            kind: Kind::Flag,
+            slot: Slot::new(&crate::defaults::data::DATA),
+            levels: PP,
+            project: ProjectSource::Property,
+        };
+    };
+}
+
+option!(CABLE_BOX, "strippage.cable_box", "Cable bar and box");
+option!(CORE_COLOURS, "strippage.core_colours", "Core colour names");
+option!(END_DEVICES, "strippage.end_devices", "End devices beyond the targets");
+
+/// Every entry of this file, in the order `defaults` lists them.
+pub static ENTRIES: &[&Entry] = &[&STYLE, &PITCH, &BODY, &LEAD, &BAND_Y, &TAGBOX, &BAR, &MARGIN, &TAG_SCALE, &CABLE_BOX, &CORE_COLOURS, &END_DEVICES];
+
+/// Whether project key `key` changes what the graphic strip pages draw (any `strippage.*` entry: a length, the scale or
+/// a display option), so every graphic page draws again.
 pub fn is_layout_key(key: &str) -> bool {
     ENTRIES.iter().any(|e| e.key == key && e.key != STYLE.key)
 }
