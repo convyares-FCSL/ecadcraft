@@ -19,10 +19,16 @@ Three levels, always in this order, top to bottom:
   there. A wire, a cable or another object shows its own fields here.
 - **Symbol**: this one drawing of the device. Its position, rotation and mirror; for each of its texts,
   whether it shows, where it sits and how big it is. The position is one box that names where the text is now
-  (`Above right`); click it to pick another place.
+  (`Above right`); click it to pick another place. Its connections: each connection point, its wire and what
+  else is on that wire (the Device level shows how many are wired, with a link here).
 
 When nothing is selected at a level it says so in one line, such as `No device selected`. Each value appears
-in one place only.
+in one place only. While a device is selected, Page folds to one line.
+
+## Open one, fold the others
+
+With **Auto-collapse** on (the default), opening a section folds the other sections on the same side. Pin a
+section to keep it open whatever else you open. Turn Auto-collapse off to leave sections as you set them.
 
 ## Checks
 

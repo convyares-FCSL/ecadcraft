@@ -287,7 +287,7 @@ the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Sa
 
 ## Panels
 
-Draft for the owner's yes; nothing below is built yet. The user's summary is [`../user/panels.md`](../user/panels.md).
+Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`](../user/panels.md).
 
 - **Left finds, right describes.** The left side is navigation: the pages (Book), the devices, the history. It
   says where things are and takes you there. The right side is what is selected, and only that: it never lists
@@ -302,6 +302,10 @@ Draft for the owner's yes; nothing below is built yet. The user's summary is [`.
   to look.
 - **Checks sit with what they are about.** Each level shows the checks about its own thing, inline, at the end
   of the level. The project's checks are a screen of their own (below).
+- **Open one, fold the others.** With **Auto-collapse** on (the default, a setting), opening a section on the
+  left folds the other left sections, and opening one on the right folds the other right ones. Every section
+  and panel has a **pin**: a pinned one never folds by itself. With Auto-collapse off, sections stay as the
+  person left them.
 - **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
   language change (below).
 
@@ -316,7 +320,8 @@ The open page: the page on screen, whatever is selected on it.
   Then the checks about the page (a duplicate page number, a sheet that does not fit, a block left empty).
 - **Not in it:** anything about a device or a symbol on the page; the project's values (Settings ▸ Project
   info); checks on other pages.
-- **Folded to one line** while a device is selected (`03 · Motor starters`), so Device and Symbol get the room.
+- **Folded to one line** while a device is selected (`03 · Motor starters`), so Device and Symbol get the room;
+  pinned, it stays open.
 
 ### Device
 
@@ -325,12 +330,13 @@ The device the selected symbol belongs to: true of every symbol of it.
 - **In it:** the header (tag, description, the **Row** button to Project ▸ Devices); **Identity** (tag,
   function, location with its overrides, description, the symbol type and tag prefix); **Parts** (maker, part
   number, the part lines, read); **Rating and datasheet** (size, mounting, cut-out, pitch, the power values);
-  **Notes and attributes** (user fields and the rest); **Symbols**: one line per symbol of the device with
+  **Notes and attributes** (user fields and the rest); **Connections**: how many points are wired, with a
+  link to the selected symbol's list; **Symbols**: one line per symbol of the device with
   its page and place (`2-A-5`) and the contacts it offers, the selected one marked, a click goes there; which
   texts every symbol shows (the device-wide Show, today's "Every symbol of -K1"). Then the checks about the
   device and its connection points.
-- **Not in it:** where this symbol's texts sit, their size, the symbol's rotation or mirror (Symbol); every
-  connection (see open question 1); checks about other devices.
+- **Not in it:** where this symbol's texts sit, their size, the symbol's rotation or mirror (Symbol); the list of
+  connections (Symbol); checks about other devices.
 - **Other objects.** A wire, cable, location box, continuation, reference or jumper bar fills this level with
   its own fields, in the same sections where they apply (a cable: Identity, Parts, Cores, Ends). Several
   objects: a summary of the selection.
@@ -344,7 +350,8 @@ The selected symbol: this one drawing of the device.
   (tag, each label, the point labels): shown or hidden here, its position as **one control** that shows the
   current anchor (`Above right`, `Auto`, `Moved by hand`) and opens a pop-up of the eight anchors and Auto,
   its size as a text style, and Reset when it is set here; the **contact table** under a coil (Below, Right,
-  Hidden); **Line and colour** (from the symbol, folded); the symbol's library update. Then the checks about
+  Hidden); **Connections**: each connection point of this symbol, its wire and what else is on that wire, since
+  a technician reads them off one drawing; **Line and colour** (from the symbol, folded); the symbol's library update. Then the checks about
   this symbol (a point label that overlaps, a symbol that is out of date).
 - **Not in it:** tag, part, rating or anything else that is the device's (Device); the device-wide Show.
 - **The position reads the text, never a default.** The control shows where this text is now, read from the
@@ -355,7 +362,7 @@ The selected symbol: this one drawing of the device.
 ### Checks
 
 - **Project checks are a screen, not a panel.** A **Checks** tab in the output workspace, beside Revisions and
-  Output: every check in the project, grouped (by page, by kind or by severity), filtered (severity, kind, page,
+  Output, named as they are named: every check in the project, grouped (by page, by kind or by severity), filtered (severity, kind, page,
   text), each with its fix and a go-to that opens the page with the place ringed. The bottom bar's counter
   opens it from anywhere. It replaces the right side's Checks tab and the Project ▸ Check list; the Release
   dialog keeps its own grouped view of the same checks.
@@ -378,7 +385,7 @@ The selected symbol: this one drawing of the device.
 | Device ▸ Where it is drawn | Device ▸ Symbols |
 | Device ▸ Where it is drawn ▸ Contacts offered | Device ▸ Symbols, on each symbol's line |
 | Device ▸ Texts (a compass and a Show switch per text) | Symbol ▸ Texts: one position control and one Show per text |
-| Device ▸ Connections | Open question 1 |
+| Device ▸ Connections | Symbol ▸ Connections; Device keeps a count and a link |
 | Device ▸ Notes and attributes | Device ▸ Notes and attributes (ratings move to Rating and datasheet) |
 | Device ▸ Checks on -K1 (cards) | Device's checks, inline |
 | Device with nothing selected: the page's properties | Page |
@@ -406,16 +413,6 @@ the nets and the checks about them. A drag on the sheet is a change like any oth
 its rows while the project, page, selection and change count match and no changed object is one it recorded
 reading; the language is not in that key, and a tag drag can leave the position reading old. The rebuild keeps
 the folded sections and the scroll.
-
-### Open questions
-
-1. **Connections.** Each connection point with its wire and what else is on that wire: a device's (every
-   symbol's) or this symbol's? Proposed: Symbol, since a technician reads them off one drawing; Device keeps a
-   count with a link.
-2. **Folding.** Should Page fold itself while a device is selected, or stay as the person left it?
-3. **The workspace's name.** The Checks screen goes beside Revisions and Output; if E4 renames Publish to
-   Release and Output to Publish, it follows them.
-
 ## Transactions
 
 ### What a transaction is
