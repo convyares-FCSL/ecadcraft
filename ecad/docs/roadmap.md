@@ -19,7 +19,7 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-Nothing is being built right now: 0.2.6 is released, and the 0.2.7 brief is being written.
+**0.2.7, full parity** (below): the brief is being written from the 0.2.6 drawing-pack run. `dev` carries `0.2.7-dev`.
 
 **Next:** 0.2.7, full parity (below). Work that is planned but not started is in the
 releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
@@ -148,7 +148,7 @@ show it; then cables made up in their cores, paged reports and the locations edi
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. It
 starts with a re-run of the drawing-pack test; the gaps it finds are the work. Also the panels defined before
 they are rebuilt (page, device, symbol, checks), languages translated at the source, and shortcuts listed and
-rebindable in Settings. Brief: to be written.
+rebindable in Settings. Brief: [release-0.2.7.md](briefs/release-0.2.7.md) (approved).
 
 ### 0.2.8: the format release
 
