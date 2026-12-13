@@ -50,8 +50,13 @@ issued state removes the marker; filling in the next revision's fields does not 
 `rev, date, ecr:ECR, description, drawn` (each `field[:Header][@width]`). A list that does not read
 says why under the field and is not written. A custom field then has an input in the pending row.
 
+**Revisions page columns** gives the revisions page a column set of its own, written the same way, so the page can
+list more than the title block's band (`rev, date, description, validated:Validated, verified:Verified`). `same`
+(the default) uses the title block's columns.
+
 Typed: `projectprops {"revision_pending":"draft"}`,
 `projectprops {"revision_columns":"rev, date, ecr:ECR, description, drawn"}`,
+`projectprops {"revision_page_columns":"rev, date, description, verified:Verified"}`,
 `revision {"fields":{"ecr":"ECR-114"}}`.
 
 ## Release

@@ -630,6 +630,7 @@ pub struct ProjectChange {
     pub colour_style: Option<ecad_model::geometry::colour::ColourWords>,
     pub label_height: Option<f64>,
     pub revision_columns: Option<Option<String>>,
+    pub revision_page_columns: Option<Option<String>>,
     pub revision_pending: Option<revisions::PendingStyle>,
     /// The revision scheme (refused once anything is issued).
     pub rev_scheme: Option<ecad_model::RevScheme>,
@@ -882,6 +883,17 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
             }
         };
         ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::COLUMNS_KEY, t));
+    }
+    // The revisions page's own columns; `same` (or nothing) follows the title block's.
+    if let Some(v) = &change.revision_page_columns {
+        let t = match v.as_deref().map(str::trim) {
+            None | Some("") | Some(revisions::SAME) => None,
+            Some(t) => {
+                revisions::parse_columns(t)?;
+                Some(t.to_string())
+            }
+        };
+        ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::PAGE_COLUMNS_KEY, t));
     }
     if let Some(w) = change.revision_pending {
         ops.extend(set(ObjectRef::Project, Some(doc.display()), revisions::PENDING_KEY, Some(ecad_model::Word::word(w).to_string())));
@@ -1432,6 +1444,8 @@ pub struct ProjectReply {
     pub revision_columns: Vec<RevisionColumn>,
     /// The revision columns as stored (none: the built-in ones).
     pub revision_columns_stored: Option<String>,
+    /// The revisions page's own columns as stored (none: the title block's).
+    pub revision_page_columns_stored: Option<String>,
     /// How the pending revision shows.
     pub revision_pending: revisions::PendingStyle,
     /// The revision scheme.
@@ -1504,6 +1518,7 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         tag_case: style.case,
         revision_columns: revisions::columns(doc).into_iter().map(|c| RevisionColumn { field: c.field, header: c.header, width: c.width }).collect(),
         revision_columns_stored: doc.display().get(revisions::COLUMNS_KEY).cloned(),
+        revision_page_columns_stored: doc.display().get(revisions::PAGE_COLUMNS_KEY).cloned(),
         revision_pending: revisions::PendingStyle::of(doc),
         rev_scheme: doc.project().rev_scheme.clone(),
         tag_prefixes,

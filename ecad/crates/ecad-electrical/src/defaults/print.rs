@@ -133,6 +133,19 @@ pub static REVISION_COLUMNS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// The revisions page's own columns, written as [`REVISION_COLUMNS`]; `same` (the built-in) uses the
+/// title block's.
+pub static REVISION_PAGE_COLUMNS: Entry = Entry {
+    key: crate::releases::revisions::PAGE_COLUMNS_KEY,
+    label: "Revisions page columns",
+    group: "Revisions",
+
+    kind: Kind::Parsed { max_chars: crate::releases::revisions::MAX_COLUMNS_CHARS, parse: crate::releases::revisions::page_columns_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The width of a custom revision column that does not give one.
 pub static REVISION_CUSTOM_WIDTH: Entry = Entry {
     key: "revisions.custom_width",
@@ -233,6 +246,7 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_CASE,
     &SUB_SEPARATOR,
     &REVISION_COLUMNS,
+    &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
     &CONTINUATION_NUMBERS,

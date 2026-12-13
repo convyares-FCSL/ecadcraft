@@ -118,6 +118,9 @@ pub struct ProjectpropsParams {
     /// built-in ones.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub revision_columns: Option<Option<String>>,
+    /// The revisions page's own columns, written as `revision_columns`; "same" (or null) uses the title block's.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub revision_page_columns: Option<Option<String>>,
     /// How the pending revision shows: star (`D*`), draft (`E (draft)`) or off.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub revision_pending: Option<Option<revisions::PendingStyle>>,
@@ -204,6 +207,7 @@ impl ProjectpropsParams {
             && self.tag_dash.is_none()
             && self.tag_case.is_none()
             && self.revision_columns.is_none()
+            && self.revision_page_columns.is_none()
             && self.revision_pending.is_none()
             && self.rev_scheme.is_none()
             && self.provisional.is_none()
@@ -410,6 +414,7 @@ impl Generic for Projectprops {
             colour_style: p.colour_style.flatten(),
             label_height: p.label_height.flatten(),
             revision_columns: p.revision_columns,
+            revision_page_columns: p.revision_page_columns,
             revision_pending: p.revision_pending.flatten(),
             rev_scheme: p
                 .rev_scheme
