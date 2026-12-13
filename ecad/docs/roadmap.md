@@ -19,9 +19,9 @@ What is being built now, so a contributor can see what is taken before starting.
 each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
 when a feature starts or lands.
 
-**0.2.6, good to draw with, good to print** ([brief](briefs/release-0.2.6.md), approved): four lanes are running (fixes, wiring, drawings, files).
+Nothing is being built right now: 0.2.6 is released, and the 0.2.7 brief is being written.
 
-**Next:** [0.2.7, the format release](briefs/release-0.2.7.md). Work that is planned but not started is in the
+**Next:** 0.2.7, full parity (below). Work that is planned but not started is in the
 releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
 
 ## What we aim for
@@ -41,6 +41,19 @@ A panel book an engineer would hand to a panel builder, done better than the too
   strip (jumper bars, cables and cores), a cable-type list and a cable list.
 
 ## Released
+
+### v0.2.6, December 2026
+
+Tagged `ecad-v0.2.6` on `main`; the build reports `0.2.6`. [Brief](briefs/release-0.2.6.md).
+
+- **Drawing:** wires that carry their data (potentials, sizes, colours, a wire panel), orthogonal wires that go
+  round symbol bodies, movable tags, drawings at printed density, the isolator and motor-breaker symbols, the
+  grid, snap, ortho and connection-point toggles.
+- **Data:** cables made up in their cores, terminal clamps, the locations and functions editor, PLC racks and
+  cards from the table, panel layout footprints.
+- **Pages and files:** reports as pages of the book, system file dialogs, Home with a standard on New, a sample
+  project, and the Saving guide in Help.
+- **Format:** record version 11.
 
 ### v0.2.5, December 2026
 
@@ -67,7 +80,8 @@ Tagged `ecad-v0.2.0` on `main`. That build still reports `0.1.0-dev`; versions f
 
 ## Next: v0.3.0, the functional core
 
-The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 drawing and UI → 0.2.7 the format release →
+The ladder to 0.3.0: 0.2.4 tidy-up → 0.2.5 features → 0.2.6 drawing and UI → 0.2.7 full parity → 0.2.8 the format
+release (more 0.2.x releases, up to 0.2.15, if parity needs them) →
 0.3.0, the functional core done well: good structure, a good build checked against the reference drawing
 pack, and the solid foundation the `.ecadlib` libraries build on. Datasheet values (ratings, dissipation,
 sizes) are typed on a device's part set until the parts catalogue arrives in 0.4.0. Each release from 0.2.4
@@ -129,11 +143,18 @@ and motor-breaker symbols, system file dialogs and a Home screen, a sample drawi
 show it; then cables made up in their cores, paged reports and the locations editor. Brief:
 [release-0.2.6.md](briefs/release-0.2.6.md).
 
-### 0.2.7: the format release
+### 0.2.7: full parity
 
-The codec decision, migration, snapshots apart from the model, versioned built-in defaults, field-level ops
-and the written freeze statement; locations and functions as trees (`+SITE+ROOM+CP1`). Brief:
-[release-0.2.7.md](briefs/release-0.2.7.md).
+A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. It
+starts with a re-run of the drawing-pack test; the gaps it finds are the work. Also the panels defined before
+they are rebuilt (page, device, symbol, checks), languages translated at the source, and shortcuts listed and
+rebindable in Settings. Brief: to be written.
+
+### 0.2.8: the format release
+
+Saving without Save (a short buffer and autosave into the file), the codec decision, migration, snapshots
+apart from the model, versioned built-in defaults, field-level ops and the written freeze statement; locations
+and functions as trees (`+SITE+ROOM+CP1`). Brief: [release-0.2.8.md](briefs/release-0.2.8.md).
 
 ### 0.3.0: release
 
@@ -146,7 +167,7 @@ and the written freeze statement; locations and functions as trees (`+SITE+ROOM+
 
 From 0.3.0 the `.ecad` format is frozen: a release can open every file an earlier frozen release wrote. Until
 then older files need not open. The freeze is entered only when every item of
-[the format release](briefs/release-0.2.7.md) is done:
+[the format release](briefs/release-0.2.8.md) is done:
 
 - the codec decided and settled (`json/1` with its Zstandard setting, or `bin/1`);
 - migration: an upcast layer, and a golden corpus of every released version that opens and verifies;
@@ -164,9 +185,6 @@ then older files need not open. The freeze is entered only when every item of
 ## Not yet placed in a release
 
 Features planned before the tidy-up releases, waiting for their place in the feature list:
-
-- **Saving without Save:** an autosave writes the recovery journal into the `.ecad` ledger on an interval or when
-  idle, so nothing depends on pressing Save; Save As stays.
 
 - **Tests and FAT:** tests generated from the PLC list, retest when something changes after a pass, and a
   printable FAT sheet.
@@ -220,13 +238,13 @@ is in the [archive](archive/plans/deferred-work.md).
 
 - **Paged reports**, 0.2.6, with the open question of report sheets as pages of their own: the paged-reports
   brief and design in [briefs/](briefs/README.md).
-- **Versioned built-in defaults**, 0.2.7, before the format freeze:
+- **Versioned built-in defaults**, 0.2.8, before the format freeze:
   [versioned-defaults.md](briefs/versioned-defaults.md).
-- **Forward compatibility of stored words**, 0.2.7, before the format freeze:
+- **Forward compatibility of stored words**, 0.2.8, before the format freeze:
   [forward-compatibility.md](briefs/forward-compatibility.md).
 - **Panel layout's remaining parts** (Devices list Size and Mounting columns, the trunking Wires Show link, the
   on-canvas fill pill, the delete-enclosure prompt), not placed: [panel-layout-remaining.md](briefs/panel-layout-remaining.md).
-- **A compact binary encoding**, the seed of 0.2.7's codec decision:
+- **A compact binary encoding**, the seed of 0.2.8's codec decision:
   [eep-0003-binary-encoding.md](briefs/eep-0003-binary-encoding.md).
 - **Upstream sync policy**, with the 0.2.4 sync: [upstream-sync-policy.md](briefs/upstream-sync-policy.md).
 - **Ratings from parts**, with the parts catalogue: [ratings-from-parts.md](briefs/ratings-from-parts.md).

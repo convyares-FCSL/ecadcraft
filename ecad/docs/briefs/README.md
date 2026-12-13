@@ -12,7 +12,7 @@ by topic; a brief gets a number when it is approved.
 | --- | --- | --- |
 | 0.2.5 | [Features](release-0.2.5.md) | Approved, in progress |
 | 0.2.6 | [Good to draw with, good to print](release-0.2.6.md) | Approved |
-| 0.2.7 | [The format release](release-0.2.7.md) | Draft |
+| 0.2.8 | [The format release](release-0.2.8.md) | Draft |
 
 ## Briefs and drafts
 
@@ -20,9 +20,9 @@ by topic; a brief gets a number when it is approved.
 | --- | --- | --- | --- |
 | [058 Paged reports](058-paged-reports.md), [design](058-paged-reports-design.md) | Each report sheet a page of its own, updated per sheet | 0.2.6 | Draft |
 | [Upstream sync policy](upstream-sync-policy.md) | Path categories and a sync script for upstream merges | with the 0.2.4 sync | Draft |
-| [EEP-0003: compact binary encoding](eep-0003-binary-encoding.md) | A `bin/1` codec; the seed of the codec decision | 0.2.7 | Draft |
-| [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.7 | Draft |
-| [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.2.7 | Draft |
+| [EEP-0003: compact binary encoding](eep-0003-binary-encoding.md) | A `bin/1` codec; the seed of the codec decision | 0.2.8 | Draft |
+| [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.8 | Draft |
+| [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.2.8 | Draft |
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |

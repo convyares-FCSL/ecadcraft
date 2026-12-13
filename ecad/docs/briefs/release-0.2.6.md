@@ -2,7 +2,7 @@
 
 Status: Approved 2026-12-10, not started
 Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) → 0.2.6
-drawing and UI → [0.2.7 format release](release-0.2.7.md) → 0.3.0 ([roadmap](../roadmap.md)).
+drawing and UI → [0.2.8 format release](release-0.2.8.md) → 0.3.0 ([roadmap](../roadmap.md)).
 
 ## Goal
 
@@ -105,7 +105,7 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 |---|---|---|
 | E1 | **Cables made up in their cores table:** cores held as data (a count or a list of names, not told apart by a trailing comma); each core has its size, colour and group; the Cable type cell can create a type; one cable panel everywhere; the cable tag drawn on the sheet; one word for spare (M11; format change) | L |
 | E2 | **Reports as pages in the book:** each report sheet a page with its own title block and "last generated" ([058-paged-reports.md](058-paged-reports.md); re-check its paths first) | L |
-| E3 | **Locations and functions editor:** slices S1–S4 of [structure-tree-design.md](structure-tree-design.md), the groundwork for 0.2.7's trees (m4) | L |
+| E3 | **Locations and functions editor:** slices S1–S4 of [structure-tree-design.md](structure-tree-design.md), the groundwork for 0.2.8's trees (m4) | L |
 | E4 | **Panel layout:** placed footprints can be selected and dragged along the rail (M9); terminals placed at their own widths; a legend for boxes with no size; the Devices panel says placed or not (m16) | M |
 | E5 | **PLC racks and cards from Project ▸ PLC** without drawing them; "new folder" from Add to project as one undo step | M |
 

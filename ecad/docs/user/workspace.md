@@ -51,7 +51,7 @@ Book starts pinned, Devices and History unpinned; the pin is remembered.
 
 Each panel opens at full height, as does the inspector's Device card; Layout and Checks take the height their content
 needs. The **?** at the top right opens Help (F1) and names the build: the version and the commit it is built at
-(`v0.2.6-dev · build 1a2b3c4d5`), as Home ▸ About ECAD does.
+(`v0.2.6 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## The inspector
 

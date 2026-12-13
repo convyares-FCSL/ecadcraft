@@ -284,7 +284,7 @@ ECAD keeps no copy of old exports, and the map carries only device ids, tags and
 **tags, additions and removals only** (`-K07: added`, `-K03: removed`, `-K01: tag (was -K1)`), and says
 `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when only the fingerprint
 differs. A resized, re-parted or moved device is not named. A per-device digest in the exchange file and the
-map, which would let it say `-K01: changed`, is a later item for the [0.2.7 format release](release-0.2.7.md).
+map, which would let it say `-K01: changed`, is a later item for the [0.2.8 format release](release-0.2.8.md).
 
 ### 6.5 Device picks
 
@@ -533,7 +533,7 @@ than the asset). Recommendation: **A**.
 **3. Compress assets?** Background: assets are stored as they are; DXF text compresses roughly tenfold.
 Options: **A. store DXF assets Zstandard-compressed** with the flag byte the bodies use (cost: a small format
 note for assets); B. as they are (cost: a few MB per reload). Recommendation: **A**, if the format allows it in
-0.2.5; otherwise B and compress in the 0.2.7 format release.
+0.2.5; otherwise B and compress in the 0.2.8 format release.
 
 **4. May an agent reload from a path a person stored?** Background: the fence says agents read no other files;
 an agent reloading a stored path names no file but does read one. Options: **A. no: agents pass data** (as
@@ -572,7 +572,7 @@ and map fixtures, never SolidCraft output; only the plugin's end-to-end test dri
 - **FP-U2 approved:** the kept DXF copy in `assets`, the first product writer of an asset.
 - **1.** A. **2.** A.
 - **3.** Compress (A) only if the `assets` table already has the bodies' compression flag; otherwise store as
-  they are (B) in 0.2.5, with a note for the 0.2.7 format release. The worker checks which and records it in
+  they are (B) in 0.2.5, with a note for the 0.2.8 format release. The worker checks which and records it in
   [file-format.md](../reference/file-format.md).
 - **4.** A: agents pass data; no reload from a stored path.
 - **5.** Accepted as recommended. **6.** A. **7.** Accepted, with the large-tier measurement of a 200,000-shape page.
