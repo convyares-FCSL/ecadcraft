@@ -37,6 +37,11 @@ pub struct Device {
     /// Its main part's article number (`article_number`).
     #[merge(skip)]
     pub article_number: Option<crate::objects::devices::PartText>,
+    /// Who its main part is ordered from (`supplier`). Boxed: most devices have none, and a device travels whole in
+    /// every op that changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub supplier: Option<Box<crate::objects::devices::PartText>>,
     /// Its type text (`type`): a terminal strip's type notation reads it.
     #[merge(skip)]
     pub type_text: Option<crate::objects::devices::PartText>,
@@ -109,8 +114,15 @@ impl Device {
     /// Whether `other` differs from this device in its text fields only ([`crate::TextField`]):
     /// what a view that reads none of them (rating, connectivity) can skip.
     pub fn only_text_differs(&self, other: &Device) -> bool {
-        let bare =
-            |d: &Device| Device { description: None, part_number: None, manufacturer: None, article_number: None, type_text: None, ..d.clone() };
+        let bare = |d: &Device| Device {
+            description: None,
+            part_number: None,
+            manufacturer: None,
+            article_number: None,
+            supplier: None,
+            type_text: None,
+            ..d.clone()
+        };
         bare(self) == bare(other)
     }
 
@@ -183,6 +195,7 @@ impl Device {
             F::PartNumber => self.part_number.as_ref().map(|t| t.as_str()),
             F::Manufacturer => self.manufacturer.as_ref().map(|t| t.as_str()),
             F::ArticleNumber => self.article_number.as_ref().map(|t| t.as_str()),
+            F::Supplier => self.supplier.as_ref().map(|t| t.as_str()),
             F::TypeText => self.type_text.as_ref().map(|t| t.as_str()),
         }
     }
@@ -201,6 +214,7 @@ impl Device {
             F::PartNumber => self.part_number = part(value)?,
             F::Manufacturer => self.manufacturer = part(value)?,
             F::ArticleNumber => self.article_number = part(value)?,
+            F::Supplier => self.supplier = part(value)?.map(Box::new),
             F::TypeText => self.type_text = part(value)?,
         }
         Ok(())

@@ -227,7 +227,7 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 7] = ["description", "unit", "qty", "location", "part_number", "maker", ARTICLE_KEY];
+pub(crate) const ITEM_FIELDS: [&str; 9] = ["description", "unit", "qty", "location", "part_number", "maker", ARTICLE_KEY, "supplier", "pack"];
 
 /// The item fields given (`None` clears a field).
 pub(crate) type ItemFields = BTreeMap<&'static str, Option<String>>;
@@ -297,11 +297,16 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
             }
             "part_number" => p.part_number = part_text(key, t)?,
             "maker" => p.manufacturer = part_text(key, t)?,
+            "supplier" => p.supplier = part_text(key, t)?,
+            "pack" => p.pack = t.map(crate::reports::bom::parse_pack).transpose()?,
             _ => p.article_number = part_text(key, t)?,
         }
     }
     if p.unit == ItemUnit::Pcs && !p.qty.whole() {
         return Err(CmdError::refused(format!("The quantity is {}: a count of pieces is whole. Set a whole quantity first.", p.qty)));
+    }
+    if p.pack.is_some() && p.unit == ItemUnit::Metres {
+        return Err(CmdError::refused("An item counted in metres comes in no pack."));
     }
     Ok(p)
 }
@@ -477,6 +482,12 @@ pub struct LineParams {
     /// What the part is.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: FieldValue,
+    /// Who it is ordered from.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: FieldValue,
+    /// Pieces per pack (its quantity then counts packs).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: FieldValue,
     /// The article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
@@ -504,7 +515,7 @@ pub enum AddParam {
     /// Several lines (at most 20).
     Many(Vec<LineParams>),
     /// One line.
-    One(LineParams),
+    One(Box<LineParams>),
 }
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
@@ -557,6 +568,12 @@ pub struct ItemParams {
     /// The maker.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub maker: FieldValue,
+    /// Who it is ordered from.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: FieldValue,
+    /// Pieces per pack (its quantity then counts packs).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: FieldValue,
     /// The article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
@@ -594,6 +611,12 @@ pub struct BomitemParams {
     /// A new item: the maker.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub maker: FieldValue,
+    /// A new item: who it is ordered from.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: FieldValue,
+    /// A new item: pieces per pack.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: FieldValue,
     /// A new item: the article number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub article_number: FieldValue,
@@ -621,6 +644,8 @@ impl LineParams {
             (Field::Maker, self.maker),
             (Field::Description, self.description),
             (Field::ArticleNumber, self.article_number),
+            (Field::Supplier, self.supplier),
+            (Field::Pack, self.pack),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
             (Field::Kit, self.kit),
@@ -640,6 +665,8 @@ impl ItemParams {
             ("part_number", self.part_number),
             ("maker", self.maker),
             ("article_number", self.article_number),
+            ("supplier", self.supplier),
+            ("pack", self.pack),
         ])
         .into_iter()
         .collect()
@@ -728,6 +755,8 @@ impl Generic for Bomitem {
                     part_number: p.part_number,
                     maker: p.maker,
                     article_number: p.article_number,
+                    supplier: p.supplier,
+                    pack: p.pack,
                 };
                 ItemChange::Add(fields.fields())
             }

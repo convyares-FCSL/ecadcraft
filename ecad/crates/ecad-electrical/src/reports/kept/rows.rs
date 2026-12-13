@@ -124,6 +124,7 @@ impl ReportModels {
             }
         }
         let article = agreed(&es, |e| e.article_number.as_deref(), "Article numbers differ");
+        let supplier = agreed(&es, |e| e.supplier.as_deref(), "Suppliers differ");
         let ratings = rating_cells(&es);
         BomRow {
             location,
@@ -135,6 +136,8 @@ impl ReportModels {
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
             article,
+            supplier,
+            pack: first.pack,
             ratings,
             entries: es.iter().map(|e| (e.owner, e.line)).collect(),
             item: es.iter().all(|e| e.is_item()),
@@ -167,6 +170,8 @@ impl ReportModels {
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
                     article: e.article_number.clone().map(Agreed::All),
+                    supplier: e.supplier.clone().map(Agreed::All),
+                    pack: e.pack,
                     entries: vec![(Owner::Device(c), e.line)],
                     line: Some(e.line),
                     kit: e.kit.clone(),
@@ -219,6 +224,8 @@ impl ReportModels {
                     maker,
                     part_number: Some(pn),
                     article: None,
+                    supplier: None,
+                    pack: None,
                     ratings: Vec::new(),
                     entries: Vec::new(),
                     item: true,

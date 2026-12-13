@@ -70,3 +70,29 @@ fn the_ruled_bom_page_has_the_pack_form() {
     run(&mut h, "setdefault", json!({"key": "bom.page.column.location", "value": "yes"}));
     assert!(laid(&mut h).0.iter().any(|c| c == "Location"));
 }
+
+#[test]
+fn a_supplier_and_a_pack_reach_the_page_and_the_table() {
+    let (mut h, _, _) = demo("bom-supplier");
+    // -K01's accessory: marker strips bought in packs of 10 from a supplier.
+    let k1 = crate::pages::project_panel::doc(&mut h).components_tagged("-K01")[0].hex();
+    run(
+        &mut h,
+        "partline",
+        json!({"device": k1, "add": {"description": "Marker strip", "part_number": "MS-10", "qty": 2, "supplier": "Example Supplies", "pack": 10}}),
+    );
+    run(&mut h, "setdefault", json!({"key": "bom.page.form", "value": "ruled"}));
+    let (cols, rows) = laid(&mut h);
+    let col = |n: &str| cols.iter().position(|c| c == n).unwrap();
+    let row = rows.iter().find(|r| r.cells.get(col("Manufacturer Part No")).is_some_and(|p| p == "MS-10")).expect("the line's row");
+    assert_eq!(row.cells.get(col("Supplier")).map(String::as_str), Some("Example Supplies"));
+    assert_eq!(row.cells.get(col("Unit")).map(String::as_str), Some("pack of 10"));
+    assert_eq!(row.cells.get(col("Qty")).map(String::as_str), Some("2"), "the quantity counts packs");
+    // The BOM table and CSV show the supplier beside the article number.
+    run(&mut h, "setdefault", json!({"key": "bom.column.article", "value": "yes"}));
+    let bom = run(&mut h, "bom", json!({"limit": 500}));
+    assert!(bom.to_string().contains("Example Supplies"), "{bom}");
+    // A pack is whole pieces, and not of metres.
+    let e = h.state_mut().cad.run("bomitem", json!({"description": "Wire", "qty": 2, "unit": "m", "pack": 10})).unwrap_err().to_string();
+    assert!(e.contains("metres"), "{e}");
+}

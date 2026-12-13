@@ -55,7 +55,8 @@ use crate::records;
 ///   `.n.c` (level n, clamp c, both from 1; a built-in level has two); the keys `.n`, `.ni` and `.no` are gone.
 /// - 12: a device's `part_of` (left out when none): `{device, name}`, the device a sub-part belongs to and its name
 ///   there; a sub-part has no tag of its own. A wire type's `label_form` (`project`, `above` or `inline`, left out when not
-///   set).
+///   set). A device's and an item's `supplier` (text, left out when none) and an item's `pack` (pieces per pack, 1 to
+///   10000, left out when none; its quantity then counts packs).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

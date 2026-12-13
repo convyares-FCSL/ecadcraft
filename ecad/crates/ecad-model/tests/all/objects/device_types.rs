@@ -141,7 +141,7 @@ fn the_text_fields_are_fields_not_properties() {
         assert!(matches!(l.commit(Author::User, "set", vec![op]), Err(ModelError::Precondition(_))), "{}", f.key());
     }
     let mut d = Device::default();
-    for (f, v) in TextField::ALL.into_iter().zip(["Main pump", "3RT2016", "Siemens", "A-0400", "UK 2,5"]) {
+    for (f, v) in TextField::ALL.into_iter().zip(["Main pump", "3RT2016", "Siemens", "A-0400", "Example Supplies", "UK 2,5"]) {
         d.set_value(f.key(), Some(v)).unwrap();
         assert_eq!(d.text(f), Some(v));
         assert_eq!(d.get(f.key()), Some(v));

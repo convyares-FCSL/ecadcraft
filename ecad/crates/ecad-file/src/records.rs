@@ -200,6 +200,9 @@ pub struct Device {
     pub part_number: Option<m::objects::devices::PartText>,
     pub manufacturer: Option<m::objects::devices::PartText>,
     pub article_number: Option<m::objects::devices::PartText>,
+    /// Who its main part is ordered from; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Box<m::objects::devices::PartText>>,
     pub type_text: Option<m::objects::devices::PartText>,
     /// Ids of the project's lists, each with how it came to be.
     pub location: m::document::book::Place<m::LocationId>,
@@ -1215,6 +1218,7 @@ impl From<&m::Device> for Device {
             part_number: c.part_number.clone(),
             manufacturer: c.manufacturer.clone(),
             article_number: c.article_number.clone(),
+            supplier: c.supplier.clone(),
             type_text: c.type_text.clone(),
             location: c.location,
             function: c.function,
@@ -1606,6 +1610,7 @@ impl From<Device> for m::Device {
             part_number: c.part_number,
             manufacturer: c.manufacturer,
             article_number: c.article_number,
+            supplier: c.supplier,
             type_text: c.type_text,
             location: c.location,
             function: c.function,

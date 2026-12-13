@@ -249,6 +249,8 @@ ecad_model::word_enum! {
         Description,
         Maker,
         PartNumber,
+        /// Who the part is ordered from (shown with the article number).
+        Supplier,
         ArticleNumber,
     }
 }
@@ -267,6 +269,7 @@ impl BomField {
             BomField::Maker => "Maker",
             BomField::PartNumber => "Part number",
             BomField::ArticleNumber => "Article number",
+            BomField::Supplier => "Supplier",
         }
     }
 
@@ -278,7 +281,7 @@ impl BomField {
             BomField::Locations => group == Group::Part,
             BomField::Unit => csv,
             BomField::Line => csv && view.nested && group == Group::Location,
-            BomField::ArticleNumber => view.article,
+            BomField::ArticleNumber | BomField::Supplier => view.article,
             BomField::Qty | BomField::Tags | BomField::Description | BomField::Maker | BomField::PartNumber => true,
         }
     }
@@ -313,7 +316,7 @@ impl BomColumn {
                 };
                 if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(if r.metres { "m" } else { "pcs" }),
+            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text(true)),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
@@ -327,6 +330,7 @@ impl BomColumn {
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no maker.")),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no part number.")),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
+            BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
         }
     }

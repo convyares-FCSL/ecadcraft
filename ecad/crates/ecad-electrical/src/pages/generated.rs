@@ -464,19 +464,13 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         }
         let tags = crate::reports::bom::tag_runs(&r.tags, pv.tags == PageTags::Runs);
         let lines = wrap_list(&tags, per_line);
-        let (qty, unit) = if r.no_qty() {
-            (String::new(), String::new())
-        } else if r.metres {
-            (r.qty.to_string(), "m".to_string())
-        } else {
-            (r.qty.to_string(), "each".to_string())
-        };
+        let (qty, unit) = if r.no_qty() { (String::new(), String::new()) } else { (r.qty.to_string(), r.unit_text(false)) };
         let mut cells = vec![
             lines.first().cloned().unwrap_or_default(),
             q(&r.description_text()),
             q(&r.maker),
             q(&r.part_number),
-            String::new(),
+            r.supplier.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
             r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string(),
             qty,
             unit,

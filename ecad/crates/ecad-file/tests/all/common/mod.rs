@@ -277,6 +277,22 @@ pub(crate) fn fixture() -> Fixture {
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
     f.commit("Sub-part", vec![Op::CreateDevice { id: sub, device: Device { part_of: Some(Box::new(part_of)), ..Device::default() } }]);
+    // A supplier on a device's main part, and an item bought in packs from a supplier.
+    let supplied: DeviceId = f.ids.fresh();
+    let item: ecad_model::LoosePartId = f.ids.fresh();
+    let mut packed = ecad_model::objects::loose_part::LoosePart::new(
+        ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
+        ecad_model::objects::loose_part::Qty(2000),
+    );
+    packed.supplier = Some("Example Supplies".parse().unwrap());
+    packed.pack = ecad_model::objects::loose_part::Pack::new(100);
+    f.commit(
+        "Supplier",
+        vec![
+            Op::CreateDevice { id: supplied, device: Device { supplier: Some(Box::new("Example Supplies".parse().unwrap())), ..Device::default() } },
+            Op::CreateLoosePart { id: item, part: packed },
+        ],
+    );
     // A wire type that draws its labels inline.
     let inline = ecad_model::objects::styles::StyleRecord::new(
         "Inline labels",

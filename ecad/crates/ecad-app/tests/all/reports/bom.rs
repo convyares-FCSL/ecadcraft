@@ -72,7 +72,7 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
     h.run_steps(3);
     let t = table(&h);
     assert_eq!(t.headers.last(), Some(&"Article number"));
-    assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[6].text, "A-0110");
+    assert_eq!(t.rows.iter().find(|r| r[5].text == "AB-1NO").unwrap()[7].text, "A-0110");
     save(&h, &deltas, "047-reports-article.png");
     // Columns ▸ Lines under devices: each device's line under it.
     click(&mut h, panel::COLUMNS);

@@ -183,6 +183,9 @@ pub struct Entry {
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
+    /// Pieces per pack: `qty` counts packs.
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     /// A device's main part: its set rating fields as shown, by field word.
     pub ratings: Vec<(&'static str, String)>,
     /// Per device, or per sub-item when `for` names some.
@@ -398,6 +401,10 @@ pub struct BomRow {
     /// The article number: the one all its entries share, or which entries differ; `None` when
     /// no entry has one.
     pub article: Option<Agreed>,
+    /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
+    pub supplier: Option<Agreed>,
+    /// Pieces per pack, when its entries come in packs (the first entry's).
+    pub pack: Option<ecad_model::objects::loose_part::Pack>,
     /// Per rating field word any of its entries has: the value all of them share, or which differ.
     pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
@@ -414,6 +421,16 @@ pub struct BomRow {
 }
 
 impl BomRow {
+    /// What its quantity counts: `m`, a pack (`pack of 10`), else pieces (`pcs` in the CSV, `each` on the page).
+    pub fn unit_text(&self, csv: bool) -> String {
+        match (self.metres, self.pack) {
+            (true, _) => "m".into(),
+            (false, Some(p)) => format!("pack of {p}"),
+            (false, None) if csv => "pcs".into(),
+            (false, None) => "each".into(),
+        }
+    }
+
     /// The Qty cell as the window and the BOM page show it: `4`, `5.6 m`.
     pub fn qty_text(&self) -> String {
         if self.no_qty() {

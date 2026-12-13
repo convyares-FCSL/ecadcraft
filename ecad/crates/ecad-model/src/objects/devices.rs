@@ -754,6 +754,8 @@ pub(crate) const PART_NUMBER_KEY: &str = "part_number";
 pub const MAKER_KEY: &str = "maker";
 /// The `setprop` key of a device's article number.
 pub const ARTICLE_KEY: &str = "article_number";
+/// The `setprop` key of a device's supplier (who it is ordered from).
+pub const SUPPLIER_KEY: &str = "supplier";
 /// The `setprop` key of a device's type text (a strip's type notation reads it).
 pub(crate) const TYPE_KEY: &str = "type";
 
@@ -764,13 +766,14 @@ pub enum TextField {
     PartNumber,
     Manufacturer,
     ArticleNumber,
+    Supplier,
     TypeText,
 }
 
 impl TextField {
     /// Every text field, in the device's order.
-    pub const ALL: [TextField; 5] =
-        [TextField::Description, TextField::PartNumber, TextField::Manufacturer, TextField::ArticleNumber, TextField::TypeText];
+    pub const ALL: [TextField; 6] =
+        [TextField::Description, TextField::PartNumber, TextField::Manufacturer, TextField::ArticleNumber, TextField::Supplier, TextField::TypeText];
 
     /// The `setprop` key that names it.
     pub fn key(self) -> &'static str {
@@ -779,6 +782,7 @@ impl TextField {
             TextField::PartNumber => PART_NUMBER_KEY,
             TextField::Manufacturer => MAKER_KEY,
             TextField::ArticleNumber => ARTICLE_KEY,
+            TextField::Supplier => SUPPLIER_KEY,
             TextField::TypeText => TYPE_KEY,
         }
     }
@@ -792,7 +796,7 @@ impl TextField {
     pub fn max_chars(self) -> usize {
         match self {
             TextField::Description => Description::MAX,
-            TextField::PartNumber | TextField::Manufacturer | TextField::ArticleNumber | TextField::TypeText => PartText::MAX,
+            TextField::PartNumber | TextField::Manufacturer | TextField::ArticleNumber | TextField::Supplier | TextField::TypeText => PartText::MAX,
         }
     }
 
@@ -803,6 +807,7 @@ impl TextField {
             TextField::PartNumber => "part number",
             TextField::Manufacturer => "maker",
             TextField::ArticleNumber => "article number",
+            TextField::Supplier => "supplier",
             TextField::TypeText => "type",
         }
     }
