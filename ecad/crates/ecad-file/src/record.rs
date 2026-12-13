@@ -54,7 +54,8 @@ use crate::records;
 ///   `shown: false` for a hidden one. A terminal level's connection points are its clamps, keyed
 ///   `.n.c` (level n, clamp c, both from 1; a built-in level has two); the keys `.n`, `.ni` and `.no` are gone.
 /// - 12: a device's `part_of` (left out when none): `{device, name}`, the device a sub-part belongs to and its name
-///   there; a sub-part has no tag of its own.
+///   there; a sub-part has no tag of its own. A wire type's `label_form` (`project`, `above` or `inline`, left out when not
+///   set).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

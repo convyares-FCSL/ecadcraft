@@ -119,15 +119,6 @@ pub fn label_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, handl
     text_entity(draw, l, &l.text, l.at, l.height, HAlign::Center, VAlign::Bottom, handle)
 }
 
-/// How many entities label `l` is drawn as: one run, or an inline label's box, number, size and colour (the parts
-/// it has).
-pub fn label_parts(l: &WireLabel) -> u8 {
-    match &l.shape {
-        ecad_electrical::wires::labels::LabelShape::Above => 1,
-        ecad_electrical::wires::labels::LabelShape::Inline(_) => 4,
-    }
-}
-
 /// Part `part` of label `l` as an entity on [`LABEL_LAYER`] (`None` for a part it does not have): a run's text; an
 /// inline label's box (0), number (1), size (2) and colour (3). Each part keeps its handle from draw to draw.
 pub fn label_part_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, part: u8, handle: Handle) -> Option<Entity> {

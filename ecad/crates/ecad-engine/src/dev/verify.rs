@@ -167,7 +167,7 @@ pub(crate) fn verify_page_pending(
     // Wire labels, derived the same way, with the wire categories read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
-        for part in 0..crate::wires::draw::label_parts(&l) {
+        for part in 0..l.parts() {
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, Handle(0)) {
                 *fan_expected.entry(computed_key(&e)).or_default() += 1;
             }

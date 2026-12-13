@@ -30,6 +30,17 @@ pub struct WireLabel {
     pub shape: LabelShape,
 }
 
+impl WireLabel {
+    /// How many entities it is drawn as: one run, or an inline label's box, number, size and colour (the size and
+    /// colour only when it has them).
+    pub fn parts(&self) -> u8 {
+        match &self.shape {
+            LabelShape::Above => 1,
+            LabelShape::Inline(_) => 4,
+        }
+    }
+}
+
 /// How a conductor label is drawn ([`ecad_model::connectivity::wiring::LabelForm`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum LabelShape {

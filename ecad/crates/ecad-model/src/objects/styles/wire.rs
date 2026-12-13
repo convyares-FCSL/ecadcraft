@@ -39,6 +39,16 @@ crate::word_enum! {
 }
 
 crate::word_enum! {
+    /// How a wire type draws its labels: as the project does, above the wire, or inline in a box across it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum RouteLabelForm {
+        Project,
+        Above,
+        Inline,
+    }
+}
+
+crate::word_enum! {
     /// A conductor material.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Material {
@@ -198,6 +208,9 @@ pub struct WireType {
     pub line_weight: Option<Mm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_rule: Option<RouteLabels>,
+    /// How its labels are drawn; left out when not set (the defaults say `project`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_form: Option<RouteLabelForm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_number: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

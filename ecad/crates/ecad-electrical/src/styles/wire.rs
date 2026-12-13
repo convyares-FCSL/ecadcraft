@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Metres, Mm};
 use ecad_model::objects::styles::wire::{ConductorRating, Insulation, LineColour, WireType};
-use ecad_model::objects::styles::wire::{LineType, RouteLabels};
+use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, WireId, Word};
 use serde::Deserialize;
@@ -55,7 +55,7 @@ const TEXT24: Kind = Kind::Parsed { max_chars: 24, parse: any_text };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 17] = [
+pub static FIELDS: [Field; 18] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -103,6 +103,13 @@ pub static FIELDS: [Field; 17] = [
         key: "label_rule",
         label: "Label rule",
         kind: Kind::Choice(<RouteLabels as Word>::WORDS),
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field {
+        key: "label_form",
+        label: "Label form",
+        kind: Kind::Choice(<RouteLabelForm as Word>::WORDS),
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
@@ -267,6 +274,7 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "line_type" => w.line_type.map(|v| Value::Choice(v.word())),
         "line_weight" => w.line_weight.map(|v| Value::Length(v.0)),
         "label_rule" => w.label_rule.map(|v| Value::Choice(v.word())),
+        "label_form" => w.label_form.map(|v| Value::Choice(v.word())),
         "part_number" => text(w.part_number.as_ref().map(|t| t.as_str())),
         "maker" => text(w.maker.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
@@ -317,6 +325,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "line_type" => w.line_type = None,
             "line_weight" => w.line_weight = None,
             "label_rule" => w.label_rule = None,
+            "label_form" => w.label_form = None,
             "part_number" => w.part_number = None,
             "maker" => w.maker = None,
             "description" => w.description = None,
@@ -339,6 +348,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "line_type" => w.line_type = Some(word(key, t)?),
         "line_weight" => w.line_weight = Some(Mm(number(key, t)?)),
         "label_rule" => w.label_rule = Some(word(key, t)?),
+        "label_form" => w.label_form = Some(word(key, t)?),
         "part_number" => w.part_number = Some(text(t)?),
         "maker" => w.maker = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
@@ -516,6 +526,8 @@ impl WireDraws {
             "project" | "" => crate::wires::label_rule::label_rule_word(doc).to_string(),
             other => other.to_string(),
         };
+        // The type's form, else (`project`) the project's.
+        // The type's form; `project` (or none) takes the project's.
         let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
         WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
     }
@@ -572,6 +584,7 @@ mod tests {
             ("line_type", "dashed"),
             ("line_weight", "0.35"),
             ("label_rule", "each"),
+            ("label_form", "inline"),
             ("part_number", "H07V-K 2.5"),
             ("maker", "Maker"),
             ("description", "Flexible wire"),

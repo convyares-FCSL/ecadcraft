@@ -376,3 +376,24 @@ fn a_sub_part_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("part_of"), "the record holds it");
 }
+
+/// A wire type's label form in the debugger: its saved record decodes and carries `label_form` (Raw).
+#[test]
+fn a_wire_type_label_form_reads_raw() {
+    let d = TempDir::new("labelform");
+    let (mut h, _c1, _c2, _w) = small_project(44);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("labelform.ecad")})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq =
+        panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::SetStyle { .. }))).expect("the setstyle transaction").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "SetStyle").unwrap();
+    assert!(v.after.as_ref().is_some_and(|a| a.to_string().contains("\"label_form\":\"inline\"")), "{:?}", v.after);
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("label_form"), "the record holds it");
+}

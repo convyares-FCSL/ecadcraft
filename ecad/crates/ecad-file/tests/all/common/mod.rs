@@ -277,6 +277,24 @@ pub(crate) fn fixture() -> Fixture {
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
     f.commit("Sub-part", vec![Op::CreateDevice { id: sub, device: Device { part_of: Some(Box::new(part_of)), ..Device::default() } }]);
+    // A wire type that draws its labels inline.
+    let inline = ecad_model::objects::styles::StyleRecord::new(
+        "Inline labels",
+        ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
+            label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+            ..Default::default()
+        }),
+    );
+    f.commit(
+        "Wire type",
+        vec![Op::SetStyle {
+            layer: ecad_model::objects::styles::StyleLayer::Project,
+            catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+            id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
+            before: None,
+            after: Some(inline),
+        }],
+    );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

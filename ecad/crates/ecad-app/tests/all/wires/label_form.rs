@@ -95,3 +95,23 @@ fn bare_tags_leave_the_function_and_location_to_the_boxes() {
     assert!(after.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "{after:?}");
     assert!(after.iter().any(|t| t == "-K01"), "{after:?}");
 }
+
+#[test]
+fn a_wire_type_draws_its_labels_its_own_way() {
+    let (mut h, _, _) = demo("label-type");
+    // The L1 wire type draws inline; the project keeps above.
+    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}}));
+    let d = doc(&mut h);
+    let ls = labels(&d, page(&d, 2));
+    let inline = |l: &WireLabel| matches!(l.shape, LabelShape::Inline(_));
+    assert!(ls.iter().filter(|l| l.text.starts_with("L1-")).all(inline), "L1's labels are inline");
+    assert!(ls.iter().filter(|l| l.text.starts_with("L2-")).all(|l| !inline(l)), "L2's stay above");
+    assert!(ls.iter().any(|l| l.text.starts_with("L1-")) && ls.iter().any(|l| l.text.starts_with("L2-")));
+    // The type wins over the project's form.
+    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "above"}}));
+    run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": "inline"}));
+    let d = doc(&mut h);
+    let ls = labels(&d, page(&d, 2));
+    assert!(ls.iter().filter(|l| l.text.starts_with("L1-")).all(|l| !inline(l)), "the type's above wins");
+    assert!(ls.iter().filter(|l| l.text.starts_with("L2-")).all(inline), "the others follow the project");
+}
