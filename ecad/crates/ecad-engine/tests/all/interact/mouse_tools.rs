@@ -39,7 +39,9 @@ fn prompt(h: &H) -> String {
 
 /// The Wire tool stays on after each wire: Enter at its first-point prompt ends it.
 fn end_wire_tool(h: &mut H) {
-    if h.s.running.as_ref().is_some_and(|r| r.id == "wire") && prompt(h).starts_with("Specify first point of wire") {
+    // Waiting for a first point, or for the next point from the connection point the last wire ended on: Enter ends.
+    let waiting = prompt(h).starts_with("Specify first point of wire") || prompt(h).starts_with("Specify next point");
+    if h.s.running.as_ref().is_some_and(|r| r.id == "wire") && waiting {
         typed(h, "");
     }
 }
@@ -178,10 +180,7 @@ fn each_interactive_case_records_the_json_forms_transaction() {
                 typed(h, "40,-30");
                 typed(h, "95,-30");
                 typed(h, "95,0");
-                assert!(
-                    prompt(h).starts_with("Specify first point of wire"),
-                    "a point on a connection point finishes the wire; the tool waits for the next"
-                );
+                assert!(prompt(h).starts_with("Specify next point"), "a point on a connection point finishes the wire; the next starts there");
                 h.s.cancel();
             },
             |h| {

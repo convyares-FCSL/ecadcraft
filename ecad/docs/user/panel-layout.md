@@ -26,8 +26,9 @@ The ribbon acts on the picked row: **Enclosure** gives a location with none an e
 ## What a panel layout page shows
 
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
-right, each with its overall dimensions and a caption (`Mounting plate 530 × 730`), all inside the frame's
-drawing area, clear of the title block. Rails show their centre
+right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
+between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
+of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so

@@ -135,6 +135,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
 | Terminal drawn twice | `terminal-block-twice` | Error |
 | Terminal level drawn twice | `level-twice` | Error |
+| Terminal level with one clamp | `level-one-clamp` | Error |
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |

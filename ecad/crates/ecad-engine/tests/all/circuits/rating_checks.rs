@@ -491,17 +491,17 @@ fn a_strip_fuse_position_protects_its_out_point_only() {
     let x = place(&mut h, "terminal_block_fuse", [100.0, 100.0], "-X05");
     let doc = h.doc();
     let page = h.first_page();
-    let mut points: Vec<(char, ecad_model::Pt)> = Vec::new();
+    let mut points: Vec<(u8, ecad_model::Pt)> = Vec::new();
     for (t, _) in doc.connection_points_of(x) {
-        let side = ecad_electrical::terminal_strips::terminal_blocks::level_of(&doc, t).1;
-        if let (Some(c), Some(at)) = (side, ecad_model::connectivity::derive::connection_point_position(&doc, page, t)) {
-            points.push((c, at));
+        let clamp = ecad_electrical::terminal_strips::terminal_blocks::level_of(&doc, t).1;
+        if let Some(at) = ecad_model::connectivity::derive::connection_point_position(&doc, page, t) {
+            points.push((clamp, at));
         }
     }
     let label = doc.connection_points_of(x).find_map(|(_, t)| t.label.clone()).unwrap();
     setprop(&mut h, "device", x.hex(), &format!("rating.{label}"), json!("2 A"));
-    let at = |c: char| points.iter().find(|(s, _)| *s == c).map(|(_, p)| *p).unwrap();
-    let (i, o) = (at('i'), at('o'));
+    let at = |c: u8| points.iter().find(|(s, _)| *s == c).map(|(_, p)| *p).unwrap();
+    let (i, o) = (at(1), at(2));
     let supply = wire(&mut h, &[(i.x, i.y), (i.x + 40.0, i.y + 40.0)]);
     let load = wire(&mut h, &[(o.x, o.y), (o.x + 40.0, o.y - 40.0)]);
     h.run(
@@ -1651,7 +1651,7 @@ fn core01_an_unticked_spare_core_is_a_warning_until_ticked_not_used() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(t.contains("\"severity\":\"warning\""), "a Warning: {t}");
-    assert!(t.contains(&format!("-W01 core {label} is not assigned: slash or add a wire, or mark it spare.")), "{t}");
+    assert!(t.contains(&format!("\"which\":\"-W01 {label}\"")) && t.contains("Cable core not assigned"), "{t}");
     let head = h.head();
     h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{label}"), "value": "yes"})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
@@ -1687,10 +1687,7 @@ fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     let rows = checks_of(&mut h, "core-open");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(
-        t.contains("\"severity\":\"warning\"") && t.contains("-W01 core") && t.contains("is not assigned: slash or add a wire, or mark it spare."),
-        "{t}"
-    );
+    assert!(t.contains("\"severity\":\"warning\"") && t.contains("\"which\":\"-W01 ") && t.contains("Cable core not assigned"), "{t}");
     assert!(t.contains("\"page\":\"1\""), "goes to the cable's page: {t}");
     assert_eq!(h.head(), head, "opening and checking record nothing");
     assert!(!open_of(&mut h, k).is_empty());

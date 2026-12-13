@@ -135,7 +135,7 @@
 {"command":"wire","params":{"points":[[45,215],[45,185]]}}
 {"command":"wire","params":{"points":[[50,215],[50,185]]}}
 {"command":"wire","params":{"points":[[55,215],[55,185]]}}
-{"command":"locationbox","params":{"location":"+JB1","corners":[[35,205],[70,225]],"proposal":"move"}}
+{"command":"locationbox","params":{"location":"+JB1","corners":[[25,205],[70,225]],"proposal":"move"}}
 {"command":"place","params":{"symbol":"continuation","at":[145,270],"rotation":180,"name":"24V"}}
 {"command":"place","params":{"symbol":"nc","at":[145,230],"tag":"K01"}}
 {"command":"place","params":{"symbol":"lamp","at":[145,200],"tag":"H02"},"as":"h2"}

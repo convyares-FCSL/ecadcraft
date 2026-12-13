@@ -227,7 +227,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
             .into_iter()
             .filter(|p| Some(&p.label) == key.output.as_ref())
             .flat_map(|p| p.levels.into_values().flatten())
-            .filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 == Some('o'))
+            .filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 >= 2)
             .collect(),
         SourceType::PowerSupply | SourceType::Transformer => {
             doc.connection_points_of(c).filter(|(t, _)| role(doc, *t) == Some(PointRole::Output)).map(|(t, _)| t).collect()
@@ -271,7 +271,7 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
             if let Some(ts) = p.levels.values().find(|ts| ts.contains(&t)) {
                 if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
                     // Its in point is the fuse's supply side; its out point is its own output.
-                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 == Some('o') {
+                    if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 >= 2 {
                         return Reach::Stop;
                     }
                     return Reach::Branch(vec![SourceKey { device: c, output: Some(p.label.clone()) }]);

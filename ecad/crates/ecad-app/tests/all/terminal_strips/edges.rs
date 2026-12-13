@@ -72,14 +72,14 @@ fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
 // What the demo's terminal strip plan, wire list and checks read: each wire under the clamp it lands on (`in` the first,
 // `out` the second), whatever points a terminal offers. Rows by target and wire number, never by ID.
 const STRIP_PLAN: &[&str] = &[
-    "-X01 1.1 in[] out[-Q01:1 L1-01]",
-    "-X01 2.1 in[] out[-Q01:3 L2-01]",
-    "-X01 3.1 in[] out[-Q01:5 L3-01]",
-    "-X01 4.1 in[] out[-Q02:3 N-02]",
-    "-X01 5.1 in[] out[-G01:PE PE]",
-    "-X02 1.1 in[-F11:2 L1-06] out[-M01:U1 L1-06]",
-    "-X02 2.1 in[-F11:4 L2-05] out[-M01:V1 L2-05]",
-    "-X02 3.1 in[-F11:6 L3-05] out[-M01:W1 L3-05]",
+    "-X01 1.1 c1[] c2[-Q01:1 L1-01]",
+    "-X01 2.1 c1[] c2[-Q01:3 L2-01]",
+    "-X01 3.1 c1[] c2[-Q01:5 L3-01]",
+    "-X01 4.1 c1[] c2[-Q02:3 N-02]",
+    "-X01 5.1 c1[] c2[-G01:PE PE]",
+    "-X02 1.1 c1[-F11:2 L1-06 -W01 1] c2[-M01:U1 L1-06]",
+    "-X02 2.1 c1[-F11:4 L2-05 -W01 2] c2[-M01:V1 L2-05]",
+    "-X02 3.1 c1[-F11:6 L3-05 -W01 3] c2[-M01:W1 L3-05]",
 ];
 const WIRE_LIST: &[&str] = &[
     "0V-01: -G01:- -H01:X2 -H02:X2 -K01:A2",
@@ -111,7 +111,7 @@ const WIRE_LIST: &[&str] = &[
     "PE: -G01:PE -X01:5",
 ];
 const CHECKS: &[&str] = &[
-    "core-open -W01 core GNYE is not assigned: slash or add a wire, or mark it spare.",
+    "core-open -W01 GNYE",
     "function-none 13 devices have no function",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "item-no-part-number 3 items have no part number",
@@ -146,31 +146,21 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
     let mut rows = Vec::new();
     for s in plan["strips"].as_array().unwrap() {
         for r in s["rows"].as_array().unwrap() {
-            let side = |k: &str, outside: bool| {
-                let mut v: Vec<String> = r[k]
+            let clamp = |i: usize| {
+                let mut v: Vec<String> = r["clamps"][i]
                     .as_array()
-                    .unwrap()
+                    .cloned()
+                    .unwrap_or_default()
                     .iter()
                     .map(|x| {
-                        let parts = if outside {
-                            vec![text(&x["target"]), text(&x["wire_number"]), text(&x["cable"]), text(&x["core"])]
-                        } else {
-                            vec![text(&x["target"]), text(&x["wire_number"])]
-                        };
+                        let parts = [text(&x["target"]), text(&x["wire_number"]), text(&x["cable"]), text(&x["core"])];
                         parts.join(" ").trim().to_string()
                     })
                     .collect();
                 v.sort();
                 v.join("/")
             };
-            rows.push(format!(
-                "{} {}.{} in[{}] out[{}]",
-                text(&s["tag"]),
-                text(&r["position"]),
-                r["level"],
-                side("inside", false),
-                side("outside", true)
-            ));
+            rows.push(format!("{} {}.{} c1[{}] c2[{}]", text(&s["tag"]), text(&r["position"]), r["level"], clamp(0), clamp(1)));
         }
     }
     assert_eq!(rows, STRIP_PLAN, "the terminal strip plan");

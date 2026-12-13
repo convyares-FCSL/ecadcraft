@@ -51,7 +51,8 @@ use crate::records;
 ///   key is `stage:n`.
 /// - 11: a symbol representation's `texts`: its tag's and its connection point labels' places, the labels by point key
 ///   (`{"tag": {"place": {"anchor": "n"}}, "labels": {"A1": {"place": {"at": {"x": 1, "y": 2}, "justify": "lt"}}}}`), with
-///   `shown: false` for a hidden one.
+///   `shown: false` for a hidden one. A terminal level's connection points are its clamps, keyed
+///   `.n.c` (level n, clamp c, both from 1; a built-in level has two); the keys `.n`, `.ni` and `.no` are gone.
 pub const SCHEMA_VERSION: u64 = 11;
 
 /// Longest string in a record (1 MiB).

@@ -42,3 +42,40 @@ fn a_terminal_side_point_is_shown_raw_and_readable() {
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     assert_eq!(raw["ok"]["truncated"], false);
 }
+
+/// A terminal level's clamp (`.1.2`: level 1, clamp 2) shows its key in the Readable view of the transaction that adds
+/// it, and the Raw view is the stored bytes.
+#[test]
+fn a_clamp_point_is_shown_raw_and_readable() {
+    let dir = TempDir::new("terminal-clamps");
+    let mut l = history();
+    let mut ids = IdAllocator::seeded(0xc1a);
+    let (x, t): (DeviceId, ConnectionPointId) = (ids.fresh(), ids.fresh());
+    let point = ConnectionPoint {
+        owner: x.into(),
+        label: Some("1".parse().unwrap()),
+        key: Some(PointKey::parse(".1.2").unwrap()),
+        accepts: Default::default(),
+        protective_earth: false,
+        role: None,
+    };
+    l.commit(
+        Author::User,
+        "clamp",
+        vec![Op::CreateDevice { id: x, device: Device::default() }, Op::AddConnectionPoint { id: t, connection_point: point }],
+    )
+    .unwrap();
+    let path = written(&dir, &l);
+
+    let src = FileSource::from_path(&path);
+    assert!(matches!(src.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&src as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    assert!(text.contains("\"key\":\".1.2\""), "the clamp key in the readable record: {text}");
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+    assert_eq!(raw["ok"]["truncated"], false);
+}

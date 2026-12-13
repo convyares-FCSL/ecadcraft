@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use ecad_model::{
-    ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, ItemKind, LevelIo, Noun, ObjectRef, Op, PointKey, Representation,
-    RepresentationId, Subject,
+    ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, ItemKind, Noun, ObjectRef, Op, PointKey, Representation, RepresentationId,
+    Subject,
 };
 
 use schemars::JsonSchema;
@@ -128,14 +128,9 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
     if let Some(m) = move_to {
         let who: Vec<ConnectionPointId> = match (m, connection_point) {
             (MoveTo::Next, Some(t)) => {
-                // The drawing of `t`: itself, and its out point for a two-point level.
-                let mut v = vec![t];
-                if here.ty.breaks
-                    && let Some(o) = here.levels.get(&n).and_then(|ts| ts.iter().find(|x| **x != t && tt::level_of(doc, **x).1 == Some('o')))
-                {
-                    v.push(*o);
-                }
-                v
+                // The drawing of `t`: every clamp of the symbol that shows it.
+                let level = here.levels.get(&n).map(Vec::as_slice).unwrap_or_default();
+                tt::drawings(doc, level).into_iter().find(|g| g.contains(&t)).unwrap_or_else(|| vec![t])
             }
             (MoveTo::New, Some(t)) => {
                 let ty = tt::type_of_connection_point(doc, t);
@@ -305,7 +300,7 @@ pub(crate) fn plan_toposition(
         connection_point: ConnectionPoint {
             owner: strip.into(),
             label: Some(pos_label.clone()),
-            key: Some(PointKey::Level { level: 1, io: Some(LevelIo::In) }),
+            key: Some(PointKey::Level { level: 1, clamp: 1 }),
             accepts: Default::default(),
             protective_earth: false,
             role: None,
@@ -316,13 +311,13 @@ pub(crate) fn plan_toposition(
         connection_point: ConnectionPoint {
             owner: strip.into(),
             label: Some(pos_label),
-            key: Some(PointKey::Level { level: 1, io: Some(LevelIo::Out) }),
+            key: Some(PointKey::Level { level: 1, clamp: 2 }),
             accepts: Default::default(),
             protective_earth: false,
             role: None,
         },
     });
-    // The device's points by key: `1` → in, `2` → out.
+    // The device's points by key: `1` → clamp 1, `2` → clamp 2.
     let old: Vec<(ConnectionPointId, ConnectionPoint)> = doc.connection_points_of(device).map(|(t, x)| (t, x.clone())).collect();
     let mut moved = std::collections::BTreeMap::new();
     for (t, x) in &old {
@@ -344,7 +339,7 @@ pub(crate) fn plan_toposition(
     let d = starter.definition()?;
     let mut cps = BTreeMap::new();
     for td in &d.connection_points {
-        cps.insert(if matches!(td.key.level(), Some((_, Some(LevelIo::In)))) { tin } else { tout }, td.at);
+        cps.insert(if td.key.clamp_number() == Some(1) { tin } else { tout }, td.at);
     }
     let new_rep: RepresentationId = ids.fresh();
     ops.push(Op::LinkRepresentation {

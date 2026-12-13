@@ -161,7 +161,7 @@ fn record_and_definition_hashes_are_pinned() {
 // format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 // Version 6: a cable's cabinet end. Version 7: the motor circuit breaker and overload relay kinds. Version 8: a
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
-// and the revision scheme. Version 11: a symbol's text places.
+// and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },

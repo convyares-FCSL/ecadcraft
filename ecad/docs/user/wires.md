@@ -7,14 +7,18 @@ continuation arrows and references across pages are in [References](references.m
 ## Draw a wire
 
 Press **W** (or **Wire ▸ Wire** on the tool strip). W always starts Wire, whichever tool of the group you
-used last. The tool stays on: after each wire it waits for the next, until Esc.
+used last. The tool stays on until Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
 2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
    vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
-   the vertical leg first). The preview shows the corner before you click; Undo takes back a click and its corner.
-3. Click another connection point: the wire is finished. A double-click, Enter or a right-click
+   the vertical leg first). The run keeps off the bodies of the symbols it starts and ends on: where the mouse's
+   corner would run through a symbol or along its edge, the other corner is taken, and a point on the far side of
+   a symbol is reached by going round it, in from the side the point is on. The preview shows the corner before
+   you click; Undo takes back a click and its corner.
+3. Click another connection point: the wire is finished, and the next wire starts there; carry on clicking, or
+   double-click that point (or press Enter or Esc) to stop. A double-click, Enter or a right-click
    finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
    draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point
    (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as

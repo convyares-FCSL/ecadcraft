@@ -255,7 +255,7 @@ pub fn build_in(
 /// `page` projected on its own drawing as it prints, with the sheet frame's `parts`: wire colours
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
-/// wire's dashes are left out. A missing value of a generated table prints black either way.
+/// wire's dashes are left out. A missing value of a generated table prints as a black `?` without its box either way.
 /// Print Book places these side by side; the DXF export writes each on its own.
 ///
 /// # Errors
@@ -271,19 +271,14 @@ pub(crate) fn printed_page(
         if !colour && e.common.layer == ecad_electrical::wires::DASH_LAYER {
             continue;
         }
-        let mut e = (**e).clone();
-        // A missing value prints black in either colour mode.
-        if e.common.layer == ecad_electrical::pages::generated::LAYER
-            && e.common.color == Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)
-        {
-            e.common.color = Color::Index(ecad_electrical::pages::generated::FLAGGED_PRINT_ACI);
-        }
+        // A missing value prints as a black `?`, without its on-screen box, in either colour mode.
+        let Some(mut e) = crate::pages::preview::as_output(e) else { continue };
         // Colour: everything but the wire colours prints in ink. Mono: the wires print in ink.
         // A style's colour (text, location box, frame; set as a true colour by
         // the projection) prints like a wire colour: in a colour print only.
         let wire_colour =
             e.common.layer == ecad_electrical::wires::DASH_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
-        if colour != wire_colour {
+        if !(colour && wire_colour) {
             e.common.color = Color::Index(7);
         }
         store.push(e);

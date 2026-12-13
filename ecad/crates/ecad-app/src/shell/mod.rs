@@ -230,6 +230,10 @@ pub struct Shell {
     /// A plain page switch (tree click, PgUp/PgDn, Back) asked for the page's stored view; a
     /// go-to keeps the view it set.
     pub restore_view: bool,
+    /// A selected tag or label held by its grip: its text, the grip and where the button went down.
+    pub(crate) text_drag: Option<(ecad_engine::cad::Handle, usize, egui::Pos2)>,
+    /// The zoom % being typed in the bottom bar, while its box is open.
+    pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
     search_from_library: bool,
     /// The project whose views were applied, and the page whose view is shown.
@@ -298,6 +302,8 @@ impl Shell {
             head_rows: crate::workspace::frame::HeadRows::One,
             page_rect: None,
             restore_view: false,
+            text_drag: None,
+            zoom_edit: None,
             search_from_library: false,
             view_of: None,
             frame_ms: 0.0,

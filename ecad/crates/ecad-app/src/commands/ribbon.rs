@@ -546,6 +546,7 @@ const VIEW: &[Group] = &[
             b("Grid", Icon::Grid, None, Run::Shell(ShellRun::Mode("grid"))),
             b("Snap", Icon::Snap, None, Run::Shell(ShellRun::Mode("snap"))),
             b("Ortho", Icon::Ortho, None, Run::Shell(ShellRun::Mode("ortho"))),
+            b("Points", Icon::ConnectionPoint, None, Run::Shell(ShellRun::Mode("points"))),
         ],
         &[],
     ),

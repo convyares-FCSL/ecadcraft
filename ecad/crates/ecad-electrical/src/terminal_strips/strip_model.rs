@@ -10,7 +10,7 @@ use super::*;
 use crate::reports::PageCx;
 use crate::reports::kept::ReportModels;
 
-/// One conductor on one side of a terminal.
+/// One conductor on one clamp of a terminal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SideCell {
     pub conductor: WireId,
@@ -28,10 +28,10 @@ pub struct SideCell {
 /// one row).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockRow {
-    /// The level's terminal (the in point of a two-point level); `None` for a free or spare row.
+    /// The level's terminal (its lowest clamp); `None` for a free or spare row.
     pub connection_point: Option<ConnectionPointId>,
-    /// The out point of a two-point level (its outside cells come from it).
-    pub out: Option<ConnectionPointId>,
+    /// Every connection point of the level's drawing (its clamps), `connection_point` first.
+    pub points: Vec<ConnectionPointId>,
     /// The **position** label (what jumper bars, accessories and renumbering name).
     pub label: String,
     /// The shown label: `1.L`, or the level's own label.
@@ -49,8 +49,8 @@ pub struct BlockRow {
     pub rating: Option<String>,
     /// The internal bridge group of the position's type this level is in (1…).
     pub internal_bridge: Option<usize>,
-    pub inside: Vec<SideCell>,
-    pub outside: Vec<SideCell>,
+    /// The conductors on each clamp: `clamps[0]` is clamp 1. As many entries as the level's highest clamp drawn.
+    pub clamps: Vec<Vec<SideCell>>,
     /// The bridge group (1, 2… per strip) this terminal is in.
     pub bridge_group: Option<usize>,
     pub place: Option<Place>,
@@ -79,10 +79,20 @@ impl BlockRow {
         self.ty.breaks
     }
 
+    /// The conductors on clamp `n` (from 1); empty for a clamp the level does not have.
+    pub fn clamp(&self, n: usize) -> &[SideCell] {
+        n.checked_sub(1).and_then(|i| self.clamps.get(i)).map_or(&[], Vec::as_slice)
+    }
+
+    /// The lines the row takes in a plan: its most conductors on one clamp, at least 1.
+    pub fn lines(&self) -> usize {
+        self.clamps.iter().map(Vec::len).max().unwrap_or(0).max(1)
+    }
+
     fn blank(label: String, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, level: u32, level_name: String) -> BlockRow {
         BlockRow {
             connection_point: None,
-            out: None,
+            points: Vec::new(),
             shown: label.clone(),
             label,
             label_overridden: false,
@@ -93,8 +103,7 @@ impl BlockRow {
             pe: ty.pe_level == Some(level),
             rating: None,
             internal_bridge: None,
-            inside: Vec::new(),
-            outside: Vec::new(),
+            clamps: Vec::new(),
             bridge_group: None,
             place: None,
             go: None,
@@ -143,6 +152,8 @@ pub struct StripData {
     /// Terminals drawn with a label an earlier one has: (label, the second terminal); a level
     /// drawn twice (`level-twice`).
     pub twice: Vec<(String, ConnectionPointId)>,
+    /// Levels drawn with fewer than two clamps (label shown, its terminal): a Checks error each.
+    pub one_clamp: Vec<(String, ConnectionPointId)>,
     /// Positions and their BOM part data per type, in catalogue order (types with
     /// positions only).
     pub types: Vec<TypeCount>,
@@ -578,29 +589,6 @@ impl Strips {
     }
 }
 
-/// Which way a route leaves a point: `true` for up or left (inside).
-fn leaves_inward(from: Pt, next: Pt) -> bool {
-    let (dx, dy) = (next.x - from.x, next.y - from.y);
-    if dy.abs() >= dx.abs() { dy > 0.0 } else { dx < 0.0 }
-}
-
-/// The direction of the route leaving conductor `w`'s end `end` (its connection point) on
-/// `page`: inside (`true`) or not; `None` when no route lands there on that page. The route
-/// carrying `w` (one running to its other end) is preferred over another route at the point.
-pub(super) fn geometric_inside(doc: &Document, w: WireId, end: End, page: PageId) -> Option<bool> {
-    let wire = doc.wires().get(&w)?;
-    let t = wire.end(end);
-    let far = ecad_model::RouteEnd::Point(wire.end(end.other()));
-    let mut at: Vec<&ecad_model::Route> = doc.routes_at(t).filter_map(|r| doc.routes().get(&r)).filter(|r| r.page == page).collect();
-    at.sort_by_key(|r| !r.ends.contains(&far));
-    at.into_iter().find_map(|r| {
-        let v = &r.points;
-        let (a, b) =
-            if r.ends[0] == ecad_model::RouteEnd::Point(t) { (*v.first()?, *v.get(1)?) } else { (*v.last()?, *v.get(v.len().checked_sub(2)?)?) };
-        Some(leaves_inward(a, b))
-    })
-}
-
 /// The cell of a terminal's conductor's far end, worked out like the wire report's.
 fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) -> (Option<String>, Option<DeviceId>) {
     let Some(cond) = doc.wires().get(&w) else { return (None, None) };
@@ -640,6 +628,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         spare_pe: 0,
         rows: Vec::new(),
         twice: Vec::new(),
+        one_clamp: Vec::new(),
         types: Vec::new(),
         mixed: Vec::new(),
         level_missing: Vec::new(),
@@ -658,13 +647,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let shown_at: BTreeMap<ConnectionPointId, (RepresentationId, bool, Option<Pt>)> =
         drawn.iter().map(|(t, rid, pe, at)| (*t, (*rid, *pe, *at))).collect();
     let mine: BTreeSet<ConnectionPointId> = doc.connection_points_of(c).map(|(t, _)| t).collect();
-    // A block drawn with a point on each side of its circle: its first clamp (top and left) is the first column, its
-    // second clamp (bottom and right) the second.
-    let edge_side = |t: ConnectionPointId| doc.connection_points().get(&t).and_then(|p| p.key.as_ref()?.edge()).map(|c| c.first_side());
     let mut grids: BTreeMap<PageId, ecad_model::document::sheet::Grid> = BTreeMap::new();
     let mut rows: Vec<BlockRow> = Vec::new();
-    // A row's other sides (a terminal with a point on each side of its circle), by its row point.
-    let mut row_sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
     // Bridges, for groups: union of terminals joined by a bridge.
     let mut parent: BTreeMap<ConnectionPointId, ConnectionPointId> = mine.iter().map(|t| (*t, *t)).collect();
     fn find(p: &mut BTreeMap<ConnectionPointId, ConnectionPointId>, t: ConnectionPointId) -> ConnectionPointId {
@@ -683,9 +667,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut names_of: BTreeMap<crate::symbols::StarterKey, Vec<String>> = BTreeMap::new();
     let mut inherits: BTreeSet<String> = BTreeSet::new();
     let own = |k: &str| props.get(k).is_some_and(|v| !v.trim().is_empty());
-    // The conductors on one terminal, sorted into inside and outside cells (two-point levels
-    // by their point).
-    let mut cells = |t: ConnectionPointId, side: Option<bool>, page: Option<PageId>, row: &mut BlockRow, d: &mut StripData| {
+    // The conductors on one terminal, under the clamp it is.
+    let mut cells = |t: ConnectionPointId, row: &mut BlockRow, d: &mut StripData| {
+        let clamp = usize::from(tt::level_of(doc, t).1.max(1));
+        if row.clamps.len() < clamp {
+            row.clamps.resize_with(clamp, Vec::new);
+        }
         for (w, end) in doc.ends_at(t) {
             d.wires.insert(w);
             let Some(cond) = doc.wires().get(&w) else { continue };
@@ -716,25 +703,8 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             let core =
                 cable.as_ref().and_then(|(k, _)| doc.cables().get(k)?.cores.iter().find(|m| m.wire() == Some(w))?.label_str().map(str::to_string));
             let cell = SideCell { conductor: w, target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, far };
-            // Cable core → outside; far device's location against the strip's; geometry.
-            let inside = match side {
-                Some(s) => s,
-                None if cell.cable.is_some() => false,
-                None => {
-                    let far_loc = far.filter(|f| crate::locations::is_device(doc, *f)).and_then(|f| match o.device(f) {
-                        Some(x) => x.location.value.clone(),
-                        None => crate::locations::resolve(doc, f).value,
-                    });
-                    match (&location, far_loc) {
-                        (Some(a), Some(b)) => *a == b,
-                        _ => page.and_then(|p| geometric_inside(doc, w, end, p)).unwrap_or(true),
-                    }
-                }
-            };
-            if inside {
-                row.inside.push(cell);
-            } else {
-                row.outside.push(cell);
+            if let Some(v) = row.clamps.get_mut(clamp - 1) {
+                v.push(cell);
             }
         }
     };
@@ -788,33 +758,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 rows.push(r);
                 continue;
             }
-            // Split into drawings: in/out pairs for a two-point level, one terminal otherwise. A terminal with a point on
-            // each side of its circle is one drawing: its points shown by one symbol share a row (`sides`).
-            let mut drawings: Vec<(ConnectionPointId, Option<ConnectionPointId>)> = Vec::new();
-            let mut sides: BTreeMap<ConnectionPointId, Vec<ConnectionPointId>> = BTreeMap::new();
-            if ty.breaks {
-                let ins: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 != Some('o')).collect();
-                let outs: Vec<ConnectionPointId> = terms.iter().copied().filter(|t| tt::level_of(doc, *t).1 == Some('o')).collect();
-                for (i, t) in ins.iter().enumerate() {
-                    drawings.push((*t, outs.get(i).copied()));
-                }
-                for t in outs.iter().skip(ins.len()) {
-                    drawings.push((*t, None));
-                }
-            } else {
-                let groups = tt::side_groups(doc, &terms);
-                if groups.is_empty() {
-                    drawings.extend(terms.iter().map(|t| (*t, None)));
-                }
-                for g in groups {
-                    if let Some((first, rest)) = g.split_first() {
-                        drawings.push((*first, None));
-                        sides.insert(*first, rest.to_vec());
-                    }
-                }
-            }
-            for (k, (t, out)) in drawings.into_iter().enumerate() {
-                let (rid, pe, at) = match shown_at.get(&t).or_else(|| out.and_then(|x| shown_at.get(&x))) {
+            // One row per drawing of the level: the points one symbol shows are its clamps.
+            for (k, points) in tt::drawings(doc, &terms).into_iter().enumerate() {
+                let mut points = points;
+                points.sort_by_key(|x| (tt::level_of(doc, *x).1, *x));
+                let Some(t) = points.first().copied() else { continue };
+                let (rid, pe, at) = match points.iter().find_map(|x| shown_at.get(x)) {
                     Some((rid, pe, at)) => (Some(*rid), *pe, *at),
                     None => (None, false, None),
                 };
@@ -824,35 +773,25 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 }
                 let mut row = BlockRow::blank(pos.label.clone(), ty, n, level_name.clone());
                 row.connection_point = Some(t);
-                row.out = out;
                 row.pe = pe || ty.pe_level == Some(n);
                 row.label_overridden = over.is_some();
                 row.shown = over.clone().unwrap_or_else(|| derived.clone());
                 row.rating = rating.clone();
-                row.internal_bridge = ty
-                    .bridges
-                    .iter()
-                    .position(|g| g.iter().any(|key| ecad_model::connectivity::jumper_bars::level_of_key(Some(key)).is_some_and(|(m, _)| m == n)))
-                    .map(|i| i + 1);
+                row.internal_bridge = ty.bridges.iter().position(|g| g.iter().any(|m| u32::from(*m) == n)).map(|i| i + 1);
                 row.place = page.zip(at).and_then(|(p, a)| {
                     let grid = grids.entry(p).or_insert_with(|| ecad_model::document::sheet::Grid::of(doc, p));
                     ecad_model::connectivity::derive::place_on(grid, cx.number(p)?, a)
                 });
                 row.go = page.zip(at);
-                if ty.breaks {
-                    cells(t, Some(true), page, &mut row, &mut d);
-                    if let Some(x) = out {
-                        cells(x, Some(false), page, &mut row, &mut d);
-                    }
-                } else {
-                    cells(t, edge_side(t), page, &mut row, &mut d);
-                    for x in sides.get(&t).into_iter().flatten() {
-                        cells(*x, edge_side(*x), page, &mut row, &mut d);
-                    }
-                    if let Some(v) = sides.get(&t) {
-                        row_sides.insert(t, v.clone());
-                    }
+                for x in &points {
+                    cells(*x, &mut row, &mut d);
                 }
+                // A level needs two clamps: one drawn with fewer is an error, not a guess.
+                let drawn_clamps: BTreeSet<u8> = points.iter().map(|x| tt::level_of(doc, *x).1).collect();
+                if drawn_clamps.len() < 2 {
+                    d.one_clamp.push((row.shown.clone(), t));
+                }
+                row.points = points;
                 if k > 0 || !seen_levels.insert(n) {
                     d.twice.push((row.shown.clone(), t));
                 }
@@ -864,8 +803,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
     let mut groups: BTreeMap<ConnectionPointId, usize> = BTreeMap::new();
     for r in &mut rows {
         let Some(t) = r.connection_point else { continue };
-        let sides = row_sides.get(&t).map(Vec::as_slice).unwrap_or_default();
-        let Some(t) = std::iter::once(t).chain(sides.iter().copied()).chain(r.out).find(|x| bridged.contains(x)) else { continue };
+        let Some(t) = std::iter::once(t).chain(r.points.iter().copied()).find(|x| bridged.contains(x)) else { continue };
         let root = find(&mut parent, t);
         let n = groups.len() + 1;
         r.bridge_group = Some(*groups.entry(root).or_insert(n));

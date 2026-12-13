@@ -202,10 +202,10 @@ fn pdf_bytes_grow_linearly_with_sheets() {
 
 // ------------------------------------------------------------------------------------ missing values
 
-/// A missing value in a generated table is a `?` in a closed box, both ACI 2 on screen; the Print
-/// Book scratch drawing has them in ACI 7; the dialog's `flagged` is unchanged.
+/// A missing value in a generated table is a `?` in a closed box, both ACI 2 on screen; Print Book and Publish
+/// have the `?` in ACI 7 and no box; the dialog's `flagged` is unchanged.
 #[test]
-fn a_missing_value_is_boxed_and_prints_black() {
+fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
@@ -234,6 +234,31 @@ fn a_missing_value_is_boxed_and_prints_black() {
         gen_parts.iter().all(|e| e.common.color != cadcraft_engine::doc::color::Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)),
         "no yellow left in print"
     );
+    // No check highlight in any output: the `?` has no box in Print Book, nor in the published page.
+    let boxed = |parts: &[&std::sync::Arc<cadcraft_engine::doc::Entity>], at: cadcraft_engine::geom::Vec3| {
+        parts.iter().any(|e| match &e.kind {
+            EntityKind::LwPolyline(l) if l.closed && l.vertices.len() == 4 => {
+                let (xs, ys): (Vec<f64>, Vec<f64>) = l.vertices.iter().map(|v| (v.p.x, v.p.y)).unzip();
+                let inside = |v: f64, w: &[f64]| w.iter().copied().fold(f64::MAX, f64::min) < v && v < w.iter().copied().fold(f64::MIN, f64::max);
+                inside(at.x, &xs)
+                    && inside(at.y, &ys)
+                    && (xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min)) < 60.0
+            }
+            _ => false,
+        })
+    };
+    for e in &printed_marks {
+        let EntityKind::Text(t) = &e.kind else { unreachable!() };
+        assert!(!boxed(&gen_parts, t.insert), "no box round a printed `?`");
+    }
+    let published = h.p(|p| ecad_engine::pages::preview::published_drawing(p, bom, false)).unwrap();
+    let pub_parts: Vec<_> = published.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::generated::LAYER).collect();
+    let pub_marks: Vec<_> = pub_parts.iter().filter(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "?")).collect();
+    assert_eq!(pub_marks.len(), marks.len(), "the published page keeps the `?`");
+    for e in &pub_marks {
+        let EntityKind::Text(t) = &e.kind else { unreachable!() };
+        assert!(!boxed(&pub_parts, t.insert), "no box round a published `?`");
+    }
     // On screen still yellow (the page's own drawing).
     h.activate(bom);
     let shown = h.pv(|p, pg| pg.entities_of(p, bom));

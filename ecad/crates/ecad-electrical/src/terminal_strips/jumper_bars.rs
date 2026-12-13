@@ -68,12 +68,12 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
             continue;
         }
         let order = crate::terminal_strips::accessories::positions(doc, c);
-        // Each level's symbols; the in point stands for a two-point level, and a terminal drawn with a point on each
-        // side of its circle stands at its circle's centre.
+        // Each level's symbols, at the centre of their clamps; a level that breaks the net (fuse, disconnect) stands at
+        // its clamp 1.
         let mut drawn: BTreeMap<(String, u32), Vec<Pt>> = BTreeMap::new();
         for (t, _, p, at) in crate::terminal_strips::drawn_points(doc, c) {
-            let (level, side) = crate::terminal_strips::terminal_blocks::level_of(doc, t);
-            if p == page && side != Some('o') {
+            let (level, clamp) = crate::terminal_strips::terminal_blocks::level_of(doc, t);
+            if p == page && (clamp == 1 || !crate::terminal_strips::terminal_blocks::type_of_connection_point(doc, t).breaks) {
                 drawn.entry((crate::terminal_strips::terminal_blocks::position_label(doc, t), level)).or_default().push(at);
             }
         }

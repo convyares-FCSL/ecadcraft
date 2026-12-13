@@ -1457,7 +1457,7 @@ fn a_connector_pin_never_shows_a_strip_level_label() {
     let plan = c.h.run("stripplan", json!({"limit": 5000})).unwrap();
     let strips = plan["strips"].as_array().cloned().unwrap_or_default();
     assert!(strips.is_empty(), "no strip plan for connectors: {plan}");
-    for k in ["level-missing", "level-twice", "position-mixed", "terminal-block-twice", "too-many-terminal-blocks"] {
+    for k in ["level-missing", "level-twice", "level-one-clamp", "position-mixed", "terminal-block-twice", "too-many-terminal-blocks"] {
         let rows = checks_of(&mut c.h, k);
         assert!(rows.is_empty(), "{k} on a connector: {rows:?}");
     }

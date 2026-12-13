@@ -191,6 +191,20 @@ fn mono_is_all_ink_and_colour_keeps_the_wire_colour() {
     }
     let (_, colour) = export(&mut h, json!({"colour": "colour"}));
     assert!(true_colours(&colour[0].2) > 0, "colour: the 24 V wire is blue");
+    // Publish's preview with Colour = Black: the same, every entity, layer and block part in ink.
+    let black = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, true)).unwrap();
+    assert!(black.model.iter().any(|e| e.common.layer.to_ascii_uppercase().contains("CABLE")), "the cable is in the preview");
+    for e in black.model.iter() {
+        assert_eq!(e.common.color, Color::Index(7), "Black: an entity on {} is ink", e.common.layer);
+    }
+    for l in &black.layers {
+        assert_eq!(l.color, Color::Index(7), "Black: layer {} is ink", l.name);
+    }
+    for (name, b) in black.blocks.iter() {
+        assert!(b.entities.iter().all(|e| matches!(e.common.color, Color::Index(7) | Color::ByBlock | Color::ByLayer)), "Black: block {name} is ink");
+    }
+    let shown = h.p(|p| ecad_engine::pages::preview::published_drawing(p, page, false)).unwrap();
+    assert!(true_colours(&shown) > 0, "Colour keeps the wire colours");
 }
 
 #[test]

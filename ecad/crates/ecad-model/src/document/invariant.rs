@@ -983,7 +983,7 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
 }
 
 /// A connection point key a placement writes that need not be one of the definition's own keys: a connector
-/// side key (`.s`, `.p`) or a strip level key (`.1`, `.2`, `.1i`). A bridge may name these; any other key
+/// side key (`.s`, `.p`) or a strip level clamp key (`.1.1`, `.2.2`). A bridge may name these; any other key
 /// it names must be one of the definition's own.
 pub fn is_placement_key(k: &PointKey) -> bool {
     matches!(k, PointKey::Side(_)) || (matches!(k, PointKey::Level { .. }) && crate::connectivity::jumper_bars::level_of_key(Some(k)).is_some())

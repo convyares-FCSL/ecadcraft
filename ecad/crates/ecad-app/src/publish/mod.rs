@@ -14,7 +14,8 @@
 //!   numbering. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
-//! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
+//! Thumbnails are the page as it is published ([`ecad_engine::pages::preview::published_drawing`]: no check
+//! highlights, and every entity in ink with Colour = Black), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
 pub mod revisions;
@@ -23,7 +24,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_engine::pages::preview::{PreviewView, preview_drawing, rasterise};
+use ecad_engine::pages::preview::{PreviewView, published_drawing, rasterise};
 use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
@@ -111,6 +112,8 @@ pub struct Publish {
     thumbs: BTreeMap<Leaf, Thumb>,
     /// The project serial and change count the thumbnails are good for.
     thumbs_at: Option<(u64, u64)>,
+    /// The thumbnails are drawn in ink (Colour = Black).
+    thumbs_black: bool,
     /// The scope and change count the sheet count was taken at.
     counted: Option<(Option<(u64, u64)>, u64, u64)>,
     /// What the last Export said.
@@ -287,6 +290,12 @@ impl App {
             self.publish.thumbs_at = None;
             return;
         };
+        // Colour = Black draws every thumbnail in ink: a switch draws them again.
+        let black = self.dialogs.print_book.as_ref().is_some_and(|d| d.mono);
+        if self.publish.thumbs_black != black {
+            self.publish.thumbs_black = black;
+            self.publish.thumbs_at = None;
+        }
         let serial = self.seen.project_serial;
         let since = self.publish.thumbs_at.filter(|a| a.0 == serial).map(|a| a.1);
         let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.changes_since(n))));
@@ -319,7 +328,7 @@ impl App {
             // The page's drawing, and for a report of several sheets the window of this sheet in it.
             let read = p.read(&mut self.cad.session, |p, _| {
                 let windows = ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.kept_reports());
-                (preview_drawing(p, *page), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
+                (published_drawing(p, *page, black), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
             });
             let (d, window) = match read {
                 Ok((Ok(d), w)) => (d, w),

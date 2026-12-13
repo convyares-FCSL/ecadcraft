@@ -302,7 +302,7 @@ pub fn page_type_title_block(doc: &Document, page: PageId) -> Option<StyleRef> {
 }
 
 /// The built-in page types that draw no zones.
-const ZONELESS_TYPES: [&str; 4] = ["front", "panel", "report", "plain"];
+const ZONELESS_TYPES: [&str; 3] = ["front", "report", "plain"];
 /// The built-in page type with checks and references off.
 pub(crate) const PLAIN_TYPE: &str = "plain";
 
@@ -336,7 +336,7 @@ pub fn checks_pages_touched(ops: &[crate::document::op::Op]) -> bool {
 }
 
 /// Whether `page`'s page type shows zones (its `zones` field): its record's `on`/`off`, else the
-/// built-in's (Front sheet, Panel layout and Report off; the others on). `None` only for a page
+/// built-in's (Front sheet, Report and Plain off; the others on). `None` only for a page
 /// that does not exist.
 pub fn page_type_zones(doc: &Document, page: PageId) -> Option<bool> {
     let id = type_of_page(doc, page)?;

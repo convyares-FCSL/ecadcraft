@@ -129,6 +129,7 @@ impl App {
             answers.get("Connector").filter(|a| !a.eq_ignore_ascii_case("new")).cloned().or_else(|| default.clone().filter(|_| label == "Connector"));
         let mut send: Option<String> = None;
         let mut symbol = false;
+        let mut close = false;
         let at = canvas.min + vec2(space::M, space::M);
         let max_h = (canvas.height() - 2.0 * space::M).max(240.0);
         let area =
@@ -139,7 +140,7 @@ impl App {
                     ui.set_max_height(max_h);
                     let r = ui.label("");
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, crate::text::label(MAKER)));
-                    symbol = crate::shell::placing::tabs(ui, false);
+                    (symbol, close) = crate::shell::placing::tabs(ui, false);
                     ui.add_space(space::S);
                     for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
                         let summary = summary(i, prompts, &answers, open == Some(i));
@@ -235,6 +236,11 @@ impl App {
                 });
             });
         self.shell.tools.panel_right = Some(area.response.rect.right());
+        // The × ends the maker, as Esc does.
+        if close {
+            self.cad.session.cancel();
+            return;
+        }
         if symbol && let Some(a) = crate::commands::actions::find("place.symbol") {
             self.start_tool(a);
             return;

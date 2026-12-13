@@ -133,7 +133,7 @@ pub(crate) struct Held {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub name: String,
-    /// Pages in the project.
+    /// Pages of the Book (a report's every sheet is one).
     pub pages: usize,
     /// Transactions not yet saved.
     pub unsaved: u64,
@@ -561,7 +561,8 @@ impl App {
         let p = self.project.as_ref()?;
         p.read(&mut self.cad.session, |p, _| Status {
             name: p.name.clone(),
-            pages: p.ledger.document().page_order().len(),
+            // Pages of the Book: a report's every sheet is one.
+            pages: ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.kept_reports()),
             unsaved: p.unsaved_transactions(),
             file: p.file_status(),
         })

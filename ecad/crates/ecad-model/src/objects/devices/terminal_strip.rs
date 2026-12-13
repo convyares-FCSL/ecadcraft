@@ -56,9 +56,9 @@ crate::word_enum! {
     /// How a terminal block numbers the wires through it.
     ///
     /// # Semantics
-    /// - `PassThrough` (`pass_through`): the wires on both sides are one net and carry one number.
-    /// - `NewNumber` (`new_number`): the wires on its second clamp (bottom or right) take a number of their own, from the
-    ///   potential's sequence when the net carries one; its first clamp keeps the net's number.
+    /// - `PassThrough` (`pass_through`): the wires on all its clamps are one net and carry one number.
+    /// - `NewNumber` (`new_number`): the wires on its clamp 2 (and any later clamp) take a number of their own, from the
+    ///   potential's sequence when the net carries one; its clamp 1 keeps the net's number.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum TerminalNumbering {
         #[default]
@@ -71,24 +71,6 @@ impl TerminalNumbering {
     /// Whether it is the default, pass-through.
     pub fn is_pass_through(&self) -> bool {
         *self == TerminalNumbering::PassThrough
-    }
-}
-
-crate::word_enum! {
-    /// One side of a terminal block, by its connection points ([`crate::geometry::point::Compass::first_side`]):
-    /// `First` is its top and left (N, W), `Second` its bottom and right (S, E). A terminal has no inside or outside:
-    /// only these drawn sides.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum TerminalSide {
-        First,
-        Second,
-    }
-}
-
-impl TerminalSide {
-    /// The side point `c` is on.
-    pub fn of(c: crate::geometry::point::Compass) -> TerminalSide {
-        if c.first_side() { TerminalSide::First } else { TerminalSide::Second }
     }
 }
 

@@ -1085,7 +1085,7 @@ impl ProjectPanel {
     /// look alike.
     #[allow(clippy::too_many_arguments)]
     /// Sheet `k` (0-based, after the first) of report `row`: a page row of the Book with the sheet's own number and the
-    /// report's title. A click shows it. It is not ticked, dragged or renamed apart from its report.
+    /// report's title. A click shows it. It is ticked, dragged and renamed with its report, never apart from it.
     fn sheet_row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, row: &PageRow, k: usize, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
@@ -1102,8 +1102,17 @@ impl ProjectPanel {
             p.rect_filled(full, 0.0, t.chrome);
         }
         let y = rect.center().y;
-        // Where the page rows have their tick: a sheet is ticked with its report.
-        let mut x = rect.left() + 10.0 + MARK / 2.0 + 8.0;
+        // A sheet is ticked with its report: its tick shows the report's, and a click on it is the row's.
+        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
+        crate::shell::glyphs::checkbox(
+            &p,
+            check,
+            self.picked.contains(&row.id),
+            t.accent,
+            ecad_widgets::color(s.line_strong),
+            ecad_widgets::color(s.text_3).gamma_multiply(0.6),
+        );
+        let mut x = check.right() + 8.0;
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             crate::shell::glyphs::thumbnail(

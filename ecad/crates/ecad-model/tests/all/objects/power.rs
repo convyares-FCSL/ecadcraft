@@ -86,6 +86,7 @@ fn a_power_value_changed_on_both_sides_is_one_conflict_in_words() {
     assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
     let c = &plan.conflicts[0];
     assert!(c.what.ends_with("dissipation"), "{}", c.what);
+    assert!(c.id.ends_with("/datasheet.dissipation"), "the id keeps its key: {}", c.id);
     assert_eq!((c.target.as_str(), c.source.as_str()), ("12 W", "15 W"));
     assert!(c.choices.contains(&Choice::Source));
 }
@@ -213,6 +214,7 @@ fn an_enclosures_heat_merges_apart_from_its_size() {
     assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
     let c = &plan.conflicts[0];
     assert!(c.what.ends_with("ambient"), "{}", c.what);
+    assert!(c.id.ends_with("/heat.ambient"), "the id keeps its key: {}", c.id);
     assert_eq!((c.target.as_str(), c.source.as_str()), ("30 °C", "35 °C"));
 }
 

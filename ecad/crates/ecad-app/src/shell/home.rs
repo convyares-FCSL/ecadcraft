@@ -605,7 +605,7 @@ fn about_view(t: &mut App, ui: &mut egui::Ui) {
     let language =
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let folder = t.in_default_folder("");
-    let version = tr!("shell.title_bar.version", version = env!("CARGO_PKG_VERSION").to_string()).to_string();
+    let version = crate::shell::title_bar::build_line();
     for (name, value) in [
         (tr!("publish.version"), version.as_str()),
         (tr!("settings.appearance.language"), language),

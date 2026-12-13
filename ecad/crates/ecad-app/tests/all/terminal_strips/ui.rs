@@ -92,7 +92,7 @@ fn terminal_strips_in_the_app() {
     let t = r.table().clone();
     assert_eq!(t.rows.len(), 9, "four drawn, five spare (8+1PE is 9 positions)");
     assert_eq!(t.rows[0][1].text, "-K01:A2");
-    assert_eq!(t.rows[0][8].text, "-M01:U1");
+    assert_eq!(t.rows[0][10].text, "-M01:U1");
     save(&h, &deltas, "028-reports-terminals.png");
     // The Terminals tab copies again only when a strip it shows changed, for one strip and for All.
     for strip in [Some(x1), None] {

@@ -14,6 +14,7 @@
 //! This module excludes how routes are drawn and edited (ecad-electrical, ecad-engine) and the
 //! nets they make (connectivity).
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::geom::Pt;
@@ -25,18 +26,20 @@ use crate::objects::wire::MAX_VALUE_CHARS;
 pub const MAX_POINTS: usize = 4096;
 
 /// A line drawn on a page (stored intent).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     /// The page it is drawn on.
     pub page: PageId,
     /// Its points in order, the first and the last being its ends.
+    #[merge(label = "drawn differently on both")]
     pub points: Vec<Pt>,
     /// What its first and its last point land on.
     pub ends: [RouteEnd; 2],
     /// The potential chosen for the line while it has a free end and carries no wire yet (`24V`), as the person
     /// chose it. The wire it becomes takes it, and it is cleared then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::quoted)]
     pub potential: Option<Text<MAX_VALUE_CHARS>>,
 }
 

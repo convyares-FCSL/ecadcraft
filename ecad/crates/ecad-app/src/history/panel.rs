@@ -244,8 +244,6 @@ pub struct HistoryPanel {
     /// How many times the graph was read (tests: only when the update map says so).
     pub builds: u64,
     pub rows_drawn: usize,
-    /// The height the panel's content asks for, read when it was last drawn.
-    pub wanted_h: f32,
 }
 
 impl HistoryPanel {
@@ -387,9 +385,9 @@ impl HistoryPanel {
                 seq: t.seq,
                 // An undo or redo says so: its step keeps the label of the change it takes back or makes again.
                 label: match t.kind {
-                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = t.label.to_string()).to_string(),
-                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = t.label.to_string()).to_string(),
-                    _ => t.label.to_string(),
+                    ecad_model::TxKind::Undo { .. } => tr!("history.panel.undo_label", label = crate::text::label(&t.label).to_string()).to_string(),
+                    ecad_model::TxKind::Redo { .. } => tr!("history.panel.redo_label", label = crate::text::label(&t.label).to_string()).to_string(),
+                    _ => crate::text::label(&t.label).to_string(),
                 },
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
@@ -429,9 +427,8 @@ impl HistoryPanel {
             });
         }
         let body_h = ui.available_height().max(ROW_H * 4.0);
-        let above = ui.cursor().top() - r.top();
         let mut drawn = 0;
-        let shown = egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("ecad.history.body").max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
             // Rows are as wide as the panel (the content never widens it).
             ui.set_max_width(r.width());
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -441,7 +438,6 @@ impl HistoryPanel {
             drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
-        self.wanted_h = above + shown.content_size.y;
         self.dialogs(ui, unsaved, &cur_name, &mut out);
         out
     }
@@ -456,8 +452,10 @@ impl HistoryPanel {
     /// while it is a placeholder, why it is off.
     pub fn compare_words(&self) -> (String, &'static str) {
         let last = self.graph.nodes.iter().find(|n| n.kind == NodeKind::Revision);
-        let words =
-            last.map_or_else(|| tr!("history.panel.compare").to_string(), |l| tr!("history.panel.compare_with_label", label = l.label.to_string()));
+        let words = last.map_or_else(
+            || tr!("history.panel.compare").to_string(),
+            |l| tr!("history.panel.compare_with_label", label = crate::text::label(&l.label).to_string()),
+        );
         (words, crate::text::label(COMPARE_LATER))
     }
 
@@ -490,8 +488,11 @@ impl HistoryPanel {
                 });
             });
             if let Some(l) = &last {
-                let after =
-                    tr!("history.panel.after_label_today", label = l.label.to_string(), today = (history::short_time(l.time_ms, today)).to_string());
+                let after = tr!(
+                    "history.panel.after_label_today",
+                    label = crate::text::label(&l.label).to_string(),
+                    today = (history::short_time(l.time_ms, today)).to_string()
+                );
                 ui.label(RichText::new(after).small().color(c(s.text_3)));
             }
             let verdict = match checks {

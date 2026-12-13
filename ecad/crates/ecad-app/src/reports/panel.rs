@@ -711,7 +711,7 @@ impl Reports {
                 v.extend(std::iter::repeat_n(1.0, self.table.headers.len().saturating_sub(9)));
                 v
             }
-            Tab::TerminalBlocks => vec![0.7, 1.6, 0.9, 0.6, 0.5, 0.9, 0.7, 0.6, 1.6, 0.9],
+            Tab::TerminalBlocks => vec![0.7, 1.6, 0.7, 0.5, 0.9, 0.6, 0.5, 0.9, 0.7, 0.5, 1.6, 0.9],
         };
         let sum: f32 = weights.iter().sum();
         weights.iter().map(|w| total * w / sum).collect()

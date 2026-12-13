@@ -94,6 +94,11 @@ Headless tests in `ecad-app` (`settings::languages`) draw the app in French and 
 form for one may leave `{n}` out), the same number of plural forms, and no brace left open or stray, so a
 broken placeholder cannot reach the screen as typed text.
 
+A check kind's words are message `checks.kind.<its name>` (`ecad_app::checks::kind_words`; a catalog test keeps
+each one's English equal to `Kind::words`), and a row shows them unless it says a sentence of its own
+(`Check::own_sentence`, English until the checks give their values as data). A History step's label is the English
+its command recorded, shown through `text::label`, so a label with a message of its own is translated.
+
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
 text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the
 app's own English tables (the report list, the Shortcuts list, the agent access modes) are in `en.json` like any

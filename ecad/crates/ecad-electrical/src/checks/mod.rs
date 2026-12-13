@@ -244,6 +244,8 @@ check_kinds! {
     ContinuationClash = "continuation-clash", Warning, "Report pages run into another page's number";
     /// A level of a multi-level position drawn twice.
     LevelTwice = "level-twice", Error, "Terminal level drawn twice";
+    /// A terminal level drawn with fewer than two clamps: where its conductors land cannot be told apart.
+    LevelOneClamp = "level-one-clamp", Error, "Terminal level with one clamp";
     /// A position whose levels are drawn by symbols of two types.
     PositionMixed = "position-mixed", Warning, "Position mixes terminal types";
     /// A jumper bar naming a level its position does not have.
@@ -347,7 +349,7 @@ check_kinds! {
     RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not marked spare: a warning, as a spare core is normal until marked.
-    CoreOpen = "core-open", Warning, "Cable core open at an end (mark it spare if it is one)";
+    CoreOpen = "core-open", Warning, "Cable core not assigned (slash or add a wire, or mark it spare)";
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Info, "A value is cut in the title block";
     /// A frame has fields this build cannot fill, or items past the bounds.
@@ -619,9 +621,14 @@ impl Check {
         }
     }
 
-    /// The row's text: the kind's words, or for the unnumbered row its count. A
-    /// connector row's text names its connector (`-X10's halves differ: …`).
+    /// The row's text: its own sentence, or its kind's words.
     pub fn what(&self) -> String {
+        self.own_sentence().map_or_else(|| self.kind.words().to_string(), str::to_string)
+    }
+
+    /// The row's own sentence (`which`), for a kind whose row says one: a connector row names its connector
+    /// (`-X10's halves differ: …`), a rating row says its values. `None` for a row whose text is its kind's words.
+    pub fn own_sentence(&self) -> Option<&str> {
         match self.kind {
             Kind::ConnectorPinTwice
             | Kind::ConnectorFamily
@@ -636,11 +643,9 @@ impl Check {
             | Kind::FolderStartUnknown
             | Kind::FolderRunsOverlap
             | Kind::CoverLegendCut
-            | Kind::CoreOpen
             | Kind::TitleValueCut
             | Kind::TitleBindingUnknown
             | Kind::FrameSheetDiffers
-            | Kind::CableNotDrawn
             | Kind::CableEndOffPlan
             | Kind::NoGland
             | Kind::CableBadValue
@@ -682,11 +687,11 @@ impl Check {
             | Kind::UnderlayUnknownDevice
                 if !self.which.is_empty() =>
             {
-                self.which.clone()
+                Some(&self.which)
             }
             // Every rating row says its own sentence.
-            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => self.which.clone(),
-            _ => self.kind.words().to_string(),
+            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => Some(&self.which),
+            _ => None,
         }
     }
 

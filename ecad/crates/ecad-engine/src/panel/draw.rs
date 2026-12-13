@@ -289,7 +289,11 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
         pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: w, y1: h }, FACE_WEIGHT, CONTINUOUS, Tone::Ink);
         let off = pen.on_face(OVERALL_OFFSET);
         pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(w, 0.0), Axis::Horizontal, -off, Tone::Ink2);
-        pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, Tone::Ink2);
+        // The plate's height on its left, the door's on its right: the gap between them stays clear.
+        match face {
+            Face::Plate => pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, Tone::Ink2),
+            Face::Door => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, Tone::Ink2),
+        }
         let caption = match face {
             Face::Plate => format!("Mounting plate {} \u{d7} {}", number_text(w, ""), number_text(h, "")),
             Face::Door => format!("Door (outside) {} \u{d7} {}", number_text(w, ""), number_text(h, "")),

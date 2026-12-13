@@ -13,13 +13,14 @@ use ecad_model::{Document, Enclosure, PageId, PageKind, Word};
 
 /// Paper millimetres between the plate and the door.
 pub const FACE_GAP: f64 = 20.0;
-/// How far below a face its overall width dimension is, and left of it its height's, paper millimetres.
+/// How far below a face its overall width dimension is, and beside it its height's (left of the plate, right of
+/// the door, so neither sits in the gap between them), paper millimetres.
 pub const OVERALL_OFFSET: f64 = 8.0;
 /// How far below a face its caption is, paper millimetres.
 pub const CAPTION_OFFSET: f64 = 16.0;
 /// The room kept under the faces, paper millimetres: the caption's offset and one line of caption text.
 pub const BELOW_FACES: f64 = CAPTION_OFFSET + 8.0;
-/// The room kept left of the faces, paper millimetres: the height dimension and its figures.
+/// The room kept left of the plate, and right of the door, paper millimetres: the height dimension and its figures.
 pub const LEFT_OF_FACES: f64 = OVERALL_OFFSET + 6.0;
 
 /// The faces of one enclosure on its page.
@@ -48,7 +49,7 @@ fn extent(enc: &Enclosure, scale: Scale) -> (f64, f64) {
     let n = scale.n();
     let plate = enc.plate;
     let (w, h) = match enc.door {
-        Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP, plate.height.0.max(door.height.0) / n),
+        Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP + LEFT_OF_FACES, plate.height.0.max(door.height.0) / n),
         None => (plate.width.0 / n, plate.height.0 / n),
     };
     (w + LEFT_OF_FACES, h + BELOW_FACES)

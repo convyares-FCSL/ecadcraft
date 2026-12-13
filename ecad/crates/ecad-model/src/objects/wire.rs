@@ -16,6 +16,7 @@
 
 use std::fmt;
 
+use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Properties;
@@ -50,16 +51,19 @@ impl End {
 
 /// A wire (stored intent): one conductor between two connection points of one net.
 /// A loose end is a route's, never a wire's.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
 #[serde(deny_unknown_fields)]
 pub struct Wire {
     /// The net it belongs to: stable through edits.
     pub net: NetId,
     /// This conductor's own identity in the project: given when the wire is made, never reused.
+    #[merge(target)]
     pub conductor: ConductorId,
     /// Its place in its net's order, 1-based.
+    #[merge(label = "place in its net")]
     pub net_order: u16,
     /// Its two connection points.
+    #[merge(label = "connection points")]
     pub ends: [ConnectionPointId; 2],
     /// The person reordered this net by hand: the rewrite keeps its order.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -76,12 +80,14 @@ pub struct Wire {
     pub colours: Option<Colours>,
     /// The wire number it shows, written by the numbering pass or fixed by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "wire number")]
     pub number: Option<WireNumber>,
     /// The potential its net carries (`24V`), as the person chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<Text<MAX_VALUE_CHARS>>,
     /// Its rating inputs.
     #[serde(default, skip_serializing_if = "CircuitInputs::is_empty")]
+    #[merge(label = "rating inputs")]
     pub rating: CircuitInputs,
     /// The current it carries, as typed (Ib).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +97,7 @@ pub struct Wire {
     pub protected_by: Option<ProtectedBy>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
+    #[merge(with = crate::merge::fields::props)]
     pub display: Properties,
 }
 

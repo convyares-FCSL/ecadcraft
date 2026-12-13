@@ -210,7 +210,7 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     assert!(rows.iter().any(|(c, _)| c.kind == ecad_electrical::checks::Kind::CoreOpen), "{rows:?}");
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 1;
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("core GNYE is not assigned").next().is_some(), "the Checks tab lists it");
+    assert!(h.query_all_by_label_contains("-W01 GNYE").next().is_some(), "the Checks tab lists it");
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 0;
     h.run_steps(2);
     shot(&h, &deltas, "059-remove-refused.png");

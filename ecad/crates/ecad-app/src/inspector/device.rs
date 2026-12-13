@@ -150,7 +150,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
 }
 
 /// The section title of a kind of object.
-fn kind_title(kind: SectionKind) -> &'static str {
+pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
     match kind {
         SectionKind::Page => tr!("history.panel.this_page"),
         SectionKind::Wire => tr!("cables.list.wire"),
@@ -163,6 +163,18 @@ fn kind_title(kind: SectionKind) -> &'static str {
         SectionKind::Device => tr!("devices.panel.devices"),
         SectionKind::Objects => tr!("developer.debugger.selection"),
     }
+}
+
+/// What a section is about, by name: the words after its kind in the title (`-W01` of `CABLE -W01`), else a
+/// wire's number; empty when neither says one. The kind itself is the section's heading, so it is never repeated.
+pub(crate) fn section_name(s: &Section) -> String {
+    const KINDS: [&str; 8] = ["LOCATION BOX", "CABLE REFERENCE", "JUMPER BAR", "CONTINUATION", "PAGE", "WIRE", "LINE", "CABLE"];
+    let t = s.shown_title();
+    let rest = KINDS.iter().find_map(|k| t.strip_prefix(k)).unwrap_or(t).trim();
+    if !rest.is_empty() || s.kind != SectionKind::Wire {
+        return rest.to_string();
+    }
+    s.rows.iter().find(|r| r.key == ecad_model::connectivity::wiring::WIRE_NUMBER_KEY && !r.varies).map(|r| r.value.clone()).unwrap_or_default()
 }
 
 /// A text row's name (`Pin labels`, `Tag`…).
@@ -180,7 +192,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     let summary = match (&cx.insp.page_words, s.kind) {
         (Some(p), SectionKind::Page) => format!("{} \u{b7} {}", crate::shell::left::two_digits(&p.0), p.1),
         (None, SectionKind::Page) => String::new(),
-        _ => s.shown_title().to_string(),
+        _ => section_name(s),
     };
     let full = cx.full;
     let sh = &mut *cx.sh;
@@ -206,15 +218,16 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     }
 }
 
-/// The hint beside an Identity row: a tag's state (`fixed`, else `auto`), `device` for an override
+/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `device` for an override
 /// showing the device's own location, `?` for an unset function or location (stored on the
 /// device or nothing; never inherited).
 fn identity_hint(row: &Row) -> &'static str {
     if row.key == ecad_model::naming::tag::TAG_KEY {
-        return if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+        let word = if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+        return crate::text::label(word);
     }
     if row.inherited {
-        return "device";
+        return crate::text::label("device");
     }
     if row.value.is_empty() && ecad_electrical::locations::designations::Aspect::of_property(&row.key).is_some() {
         return "?";
@@ -267,7 +280,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         // connector's halves, a field device's terminals), description, the symbol's type.
         for row in s.rows.iter().filter(|r| r.place == DevicePlace::Identity) {
             if row.key == ecad_electrical::properties::REP_TYPE_KEY {
-                w::read(ui, &row.label, &row.value, "ecad.inspector.rep_type");
+                w::read(ui, &row.label, crate::text::label(&row.value), "ecad.inspector.rep_type");
             } else {
                 fields::prop(ui, sh, target, "device", row, &row.label, identity_hint(row));
             }

@@ -107,11 +107,11 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **bridge** | A wire whose two ends are on two terminal blocks of one strip (`-X01:3–4`). Derived: nothing says "bridge" in the file. The wire report shows it as `Bridge -X01`. |
-| **inside / outside** | The two sides of a terminal block: inside faces the panel's own devices, outside faces the field. Derived: a cable core is outside; else the far device's location against the strip's; else the wire's direction (up or left is inside). |
+| **clamp** | One place a conductor lands on a level of a terminal block, numbered 1… in the order of its symbol's points (`.1.2`: level 1, clamp 2). A level has two: clamp 1 on the top or left of its symbol, clamp 2 on the bottom or right; a block drawn with a point on each side of its circle has N and W on clamp 1, S and E on clamp 2. A terminal block has no inside or outside: the terminal plan lists each conductor under the clamp it lands on. |
 | **spare terminal block** | A position the strip offers (**Terminals offered**, `12` or `12+2PE`) that no terminal block symbol draws yet. |
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
-| **terminal plan** | Per strip, one row per position (drawn and spare): inside and outside target, wire numbers, cable and core, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
 | **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
 
 ## Panel layout
@@ -175,7 +175,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | Means |
 | --- | --- |
 | **position** | One terminal block on the rail: the connection points of the strip that share one position label (`1`, `2.1`). |
-| **level** | One deck of a position: one connection point, or two for a fuse or disconnect level (in and out). Numbered 1… from the top deck. |
+| **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
 | **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (key `block_label.<p>.<n>`). |

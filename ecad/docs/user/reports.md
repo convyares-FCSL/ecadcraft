@@ -28,7 +28,7 @@ greyed.
 ## Missing values
 
 A value that is missing is shown as a yellow `?` and counted; nothing is refused for it. On a
-report page and in print the `?` sits in a thin box and prints black. The Checks list counts the
+report page on screen the `?` sits in a thin yellow box; in print and in Publish it is a black `?` with no box. The Checks list counts the
 same gaps (for example **Devices without a part number**); see [checks.md](checks.md).
 
 ## The BOM
@@ -129,8 +129,9 @@ history** (see [pages.md](pages.md)).
   and meets page 403 (Field wiring)`), with **Renumber pages** as the fix; nothing is renumbered by itself.
 - **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
   number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
-  sheet) carries its tick and menu for the whole report. The page bar at the bottom shows the page's number and its
-  place among the book's pages (`402 · 8 of 14`). The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
+  bottom shows the page's number and its place among the book's pages (`402 · 8 of 14`), with a button for each other
+  sheet; the Page card, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
   list or Checks shows the right sheet.
 - Print Book prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
   field prints that sheet (`401`), and a range runs over sheets (`400-402`).

@@ -528,18 +528,24 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
 /// The BOM page's Qty column, drawn right aligned.
 pub const BOM_QTY_COLUMN: usize = 2;
 
-/// The terminal plan's columns with their A3 widths.
-const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 9] = [
-    ("Inside target", 70.0),
-    ("Inside wire", 30.0),
+/// The terminal plan's columns with their A3 widths: each clamp's target, cable, core and wire, mirrored about the
+/// terminal, so a cable shows on the side it lands on.
+const TERMINAL_BLOCK_COLUMNS: [(&str, f64); 11] = [
+    ("Clamp 1 target", 58.0),
+    ("Cable", 20.0),
+    ("Core", 14.0),
+    ("Clamp 1 wire", 28.0),
     ("Terminal", 16.0),
     ("Bridge", 10.0),
-    ("Outside wire", 30.0),
-    ("Cable", 24.0),
-    ("Core", 16.0),
-    ("Outside target", 70.0),
+    ("Clamp 2 wire", 28.0),
+    ("Cable", 20.0),
+    ("Core", 14.0),
+    ("Clamp 2 target", 58.0),
     ("Place", 24.0),
 ];
+
+/// The terminal plan's Terminal column.
+const TERMINAL_COLUMN: usize = 4;
 
 /// The terminal plan's rows of `page`: per strip a heading, then one line per position and
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
@@ -557,11 +563,12 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
             head.push_str(&format!(" \u{b7} {acc}"));
         }
         rows.push(TRow { cells: vec![head], heading: true, ..TRow::default() });
-        let mut last_cable: Option<ecad_model::CableId> = None;
+        // The cable each side's last line carried: a cable's name shows on its first line only.
+        let mut last_cable: [Option<ecad_model::CableId>; 2] = [None, None];
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
-                // A gap row is a full row, the word in Inside target,
+                // A gap row is a full row, the word in Clamp 1 target,
                 // a mark across Terminal, the part in Place.
                 crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                     let mut cells = vec![String::new(); TERMINAL_BLOCK_COLUMNS.len()];
@@ -577,13 +584,13 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                         _ => "[ ]",
                     };
                     let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
-                    for (i, v) in [(0, words), (2, mark.to_string()), (8, part)] {
+                    for (i, v) in [(0, words), (TERMINAL_COLUMN, mark.to_string()), (TERMINAL_BLOCK_COLUMNS.len() - 1, part)] {
                         if let Some(c) = cells.get_mut(i) {
                             *c = v;
                         }
                     }
                     rows.push(TRow { cells, heading: false, marks: Marks::default() });
-                    last_cable = None;
+                    last_cable = [None, None];
                     continue;
                 }
             };
@@ -606,47 +613,54 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                 if let Some(c) = cells.get_mut(0) {
                     *c = r.state().into();
                 }
-                if let Some(c) = cells.get_mut(2) {
+                if let Some(c) = cells.get_mut(TERMINAL_COLUMN) {
                     *c = if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) };
                 }
-                if let Some(c) = cells.get_mut(3) {
+                if let Some(c) = cells.get_mut(TERMINAL_COLUMN + 1) {
                     *c = links.clone();
                 }
-                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(2), ..Marks::default() } });
-                last_cable = None;
+                rows.push(TRow { cells, heading: false, marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), ..Marks::default() } });
+                last_cable = [None, None];
                 continue;
             }
-            let lines = r.inside.len().max(r.outside.len()).max(1);
+            let lines = r.lines();
             for i in 0..lines {
-                let inside = r.inside.get(i);
-                let outside = r.outside.get(i);
+                let c1 = r.clamp(1).get(i);
+                let c2 = r.clamp(2).get(i);
                 let q = |v: Option<&String>| v.cloned().unwrap_or_else(|| "?".into());
                 let label = if i == 0 { format!("{}{marker}", r.shown) } else { format!("{}\u{2032}", r.shown) };
                 let label = if pe_mark { format!("{label} PE") } else { label };
-                let cable = outside.and_then(|c| c.cable.as_ref());
-                let starts = cable.is_some_and(|(k, _)| last_cable != Some(*k));
-                last_cable = cable.map(|(k, _)| *k);
-                let cells = vec![
-                    inside.map_or_else(String::new, |c| q(c.target.as_ref())),
-                    inside.map_or_else(String::new, |c| q(c.wire.as_ref())),
-                    label,
-                    if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
-                    outside.map_or_else(String::new, |c| q(c.wire.as_ref())),
-                    match cable {
+                // Each side's cable and core, where the cable lands; a cable's name on its first line.
+                let mut side = |k: usize, c: Option<&crate::terminal_strips::strip_model::SideCell>| {
+                    let cable = c.and_then(|c| c.cable.as_ref());
+                    let starts = cable.is_some_and(|(id, _)| last_cable[k] != Some(*id));
+                    last_cable[k] = cable.map(|(id, _)| *id);
+                    let name = match cable {
                         Some((_, t)) if starts => t.clone().unwrap_or_else(|| "?".into()),
                         _ => String::new(),
-                    },
-                    match (cable, outside) {
-                        (Some(_), Some(c)) => q(c.core.as_ref()),
-                        _ => String::new(),
-                    },
-                    outside.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    };
+                    let core = if cable.is_some() { c.map_or_else(String::new, |c| q(c.core.as_ref())) } else { String::new() };
+                    (name, core, cable.map(|_| starts))
+                };
+                let (cable1, core1, mark1) = side(0, c1);
+                let (cable2, core2, mark2) = side(1, c2);
+                let cells = vec![
+                    c1.map_or_else(String::new, |c| q(c.target.as_ref())),
+                    cable1,
+                    core1,
+                    c1.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    label,
+                    if i == 0 && r.bridge_group.is_none() { links.clone() } else { String::new() },
+                    c2.map_or_else(String::new, |c| q(c.wire.as_ref())),
+                    cable2,
+                    core2,
+                    c2.map_or_else(String::new, |c| q(c.target.as_ref())),
                     if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() },
                 ];
                 let marks = Marks {
-                    terminal_block_box: (i == 0).then_some(2),
-                    bridge: r.bridge_group.filter(|_| i == 0).map(|g| (3, g)),
-                    cable: cable.map(|_| (5, starts)),
+                    terminal_block_box: (i == 0).then_some(TERMINAL_COLUMN),
+                    bridge: r.bridge_group.filter(|_| i == 0).map(|g| (TERMINAL_COLUMN + 1, g)),
+                    cable: mark2.map(|st| (7, st)).or(mark1.map(|st| (1, st))),
                 };
                 rows.push(TRow { cells, heading: false, marks });
             }

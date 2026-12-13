@@ -271,7 +271,8 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
     let (at, halign) = if vertical {
         let x = pts.iter().map(|(_, p)| p.x).fold(f64::NEG_INFINITY, f64::max);
         let y = pts.iter().map(|(_, p)| p.y).fold(f64::INFINITY, f64::min);
-        (Pt::new(x + 1.0 * k, y - 1.0 * k), HAlign::Left)
+        // Beside and below the last connection point, clear of its ring and the wire leaving it.
+        (Pt::new(x + 1.5 * k, y - 1.5 * k), HAlign::Left)
     } else {
         let (lo, hi) = match (r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl)?,
