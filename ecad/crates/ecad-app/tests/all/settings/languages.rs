@@ -316,12 +316,20 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
     h.run_steps(4);
     out.push(("checks", all_words(&mut h)));
     // A wire with a potential: its Properties.
-    // A wire carrying a potential (a 0V line ending at a continuation, on the demo).
+    // A wire carrying a potential: the first in book order (page, then top to bottom, then left to right), the same
+    // whatever ids the run gave.
+    let order = |r: &ecad_model::RouteId| {
+        let x = &d.routes()[r];
+        let page = d.page_order().iter().position(|p| *p == x.page).unwrap_or(usize::MAX);
+        let at = x.points.first().copied().unwrap_or(ecad_model::Pt::new(0.0, 0.0));
+        (page, (-at.y * 1000.0) as i64, (at.x * 1000.0) as i64)
+    };
     let wire = d
         .routes()
         .keys()
         .copied()
-        .find(|r| ecad_electrical::wires::routes::wire_of_route(&d, *r).and_then(|w| d.wires().get(&w)).is_some_and(|w| w.potential.is_some()));
+        .filter(|r| ecad_electrical::wires::routes::wire_of_route(&d, *r).and_then(|w| d.wires().get(&w)).is_some_and(|w| w.potential.is_some()))
+        .min_by_key(order);
     if let Some(route) = wire {
         let page = d.routes()[&route].page;
         h.state_mut().show_page(page).unwrap();
