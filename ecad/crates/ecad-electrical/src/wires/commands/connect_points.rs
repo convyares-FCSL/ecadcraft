@@ -1,5 +1,5 @@
 //! `connectpoints`: one wire between two connection points, from their IDs alone. The route is
-//! worked out from where the points are shown (straight, or one bend), drawn as `wire` draws a
+//! worked out from where the points are shown, clear of the page's symbols and wires ([`crate::wires::router`]), drawn as `wire` draws a
 //! line whose ends land on connection points, and refused where joining the two nets would not
 //! be electrically sensible.
 //!
@@ -29,8 +29,9 @@ pub const SHORT_WAY_OUT: &str = "Nothing was changed. Connect points of one pote
 pub const FIXED_WAY_OUT: &str = "Nothing was changed. Change one net's number first (`wirenumber`).";
 
 /// One wire between two connection points shown on one page. The route runs from `from` to
-/// `to`: through the `via` points when given, else straight when they line up, else with one
-/// bend (across first, then up or down). Refused when the points are the same, are already
+/// `to`: through the `via` points when given, else clear of the page's symbols and wires (never along another wire
+/// or through a symbol), straight when it can be, with as few bends as it can, across first among equals; a point
+/// whose wire already leaves it straight out is joined by a tee on that wire a step out. Refused when the points are the same, are already
 /// joined by a wire, are not shown on one page, or carry different potentials or fixed numbers.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -132,21 +133,28 @@ pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, as
     let (Some(pa), Some(pb)) = (connection_point_position(doc, page, from), connection_point_position(doc, page, to)) else {
         return Err(CmdError::refused(format!("{a} and {b} are not both shown on that page. Nothing was changed.")));
     };
-    let mut points = vec![pa];
-    if via.is_empty() {
-        let lined_up = (pa.x - pb.x).abs() <= drawn.tol || (pa.y - pb.y).abs() <= drawn.tol;
-        if !lined_up {
-            points.push(Pt::new(pb.x, pa.y));
-        }
+    // Clear of the page's symbols and wires, across first among equals; an end whose pin already has its wire leaving
+    // straight out joins that wire a step out (a junction).
+    let (points, joins) = if via.is_empty() {
+        let body = |t| crate::wires::placing::body_of(doc, page, t);
+        let o = crate::wires::router::Obstacles::of_page(doc, page);
+        let run = crate::wires::router::run(pa, pb, Pt::new(pb.x, pa.y), body(from), body(to), &o, true);
+        let joins = [!run.start.near(pa, 1e-9), !run.end.near(pb, 1e-9)];
+        (std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect::<Vec<Pt>>(), joins)
     } else {
-        points.extend(via);
-    }
-    points.push(pb);
+        (std::iter::once(pa).chain(via).chain(std::iter::once(pb)).collect(), [false, false])
+    };
     let max_points = ecad_model::objects::route::MAX_POINTS;
-    let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join: false, tol: drawn.tol, quiet: &[], max_points };
+    let join = joins.iter().any(|j| *j);
+    let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join, tol: drawn.tol, quiet: &[], max_points };
     let plan = plan_wire(doc, ids, input)?;
-    // A terminal's side facing the other end counts as the terminal: its four sides are one point.
-    let lands = |end: End, want: ConnectionPointId| plan.attached.iter().any(|(e, t)| *e == end && (*t == want || same_terminal(doc, *t, want)));
+    // A terminal's side facing the other end counts as the terminal: its four sides are one point. An end at a junction
+    // lands on the wire leaving its point.
+    let at_point = |end: End, want: ConnectionPointId| plan.attached.iter().any(|(e, t)| *e == end && (*t == want || same_terminal(doc, *t, want)));
+    let on_its_wire = |end: End, want: ConnectionPointId| {
+        plan.joined.iter().any(|(e, r, _)| *e == end && doc.routes().get(r).is_some_and(|x| x.ends.iter().any(|q| q.point() == Some(want))))
+    };
+    let lands = |end: End, want: ConnectionPointId| at_point(end, want) || (joins[usize::from(end == End::B)] && on_its_wire(end, want));
     if !lands(End::A, from) || !lands(End::B, to) {
         return Err(CmdError::refused(format!(
             "The wire's ends would not land on {a} and {b} (another point is shown at the same place). Nothing was changed."

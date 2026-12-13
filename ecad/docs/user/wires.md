@@ -13,10 +13,9 @@ used last. The tool stays on until Esc.
    -K01" in the intent line). Click.
 2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
    vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
-   the vertical leg first). The run keeps off the bodies of the symbols it starts and ends on: where the mouse's
-   corner would run through a symbol or along its edge, the other corner is taken, and a point on the far side of
-   a symbol is reached by going round it, in from the side the point is on. The preview shows the corner before
-   you click; Undo takes back a click and its corner.
+   the vertical leg first) when the run is clear; otherwise it goes round what is in its way (see
+   [How a new wire runs](#how-a-new-wire-runs)). The preview shows the run before you click; Undo takes back a
+   click and its corners.
 3. Click another connection point: the wire is finished, and the next wire starts there; carry on clicking, or
    double-click that point (or press Enter or Esc) to stop. A double-click, Enter or a right-click
    finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
@@ -45,6 +44,20 @@ partner carries no wire. See [References](references.md).
 
 **How many wires a point takes.** A connection point accepts two wires unless its symbol says
 more. A point with more is an error in Checks: **Connection point has more wires than it accepts**.
+
+## How a new wire runs
+
+A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is already on the page:
+
+- It never lies along another wire, never passes through another wire's corner or end, and never goes through a
+  symbol. It may cross a wire at right angles (no dot: not joined).
+- It leaves a connection point straight out of its symbol, the way the point's lead points. When a wire already
+  leaves the point that way, the new one joins that wire a short step out, with a junction dot, and runs on from
+  there.
+- Of the runs that are clear it takes the one with the fewest corners, then the shortest; the mouse breaks a tie.
+  A clear straight run stays straight.
+- With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
+  wire bends, or `via` points for `connectpoints`, set the run yourself.
 
 ## Join, connect and disconnect
 
