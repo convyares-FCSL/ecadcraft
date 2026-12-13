@@ -165,6 +165,10 @@ impl ReportModels {
         for (_, c) in doc.tagged() {
             o.set_device(doc, c, &mut cache);
         }
+        // Sub-parts have no tag of their own.
+        for (c, _) in doc.devices().iter().filter(|(_, d)| d.part_of.is_some()) {
+            o.set_device(doc, *c, &mut cache);
+        }
         // Items (loose parts, on no page).
         for id in doc.loose_parts().keys() {
             o.set_loose(doc, *id);

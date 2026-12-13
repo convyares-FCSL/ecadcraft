@@ -204,7 +204,7 @@ impl Shown for HeaterNeed {
 }
 
 /// A sub-part's parent and name (`-B07 X01`), or `(none)`.
-pub(crate) fn part_of_text(v: &Option<crate::objects::sub_part::PartOf>, docs: &[&Document]) -> String {
+pub(crate) fn part_of_text(v: &Option<Box<crate::objects::sub_part::PartOf>>, docs: &[&Document]) -> String {
     v.as_ref().map_or_else(|| "(none)".to_string(), |p| format!("{} {}", name_of(docs, Obj::Device(p.device)), p.name))
 }
 

@@ -287,6 +287,23 @@ pub(crate) fn pages_modified(
     racks.into_iter().flat_map(pages_of).collect()
 }
 
+/// Card `c`'s name when the project names cards by their slot (`plc.card.tag` is `slot`) and it is in a
+/// rack's slot: the rack's tag, the sub-part separator and the slot name (`-N01 Slot02`). `None` otherwise: the
+/// card is then named by its own tag.
+pub fn slot_tag(doc: &Document, c: DeviceId) -> Option<String> {
+    let p = ecad_model::registry::Scope::project();
+    if ecad_model::registry::resolve(doc, &crate::defaults::plc::CARD_TAG, p).choice() != Some(crate::defaults::plc::CardTag::Slot) {
+        return None;
+    }
+    let (rack::RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return None };
+    let rack_tag = doc.devices().get(&r).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
+    let name = ecad_model::registry::resolve(doc, &crate::defaults::plc::SLOT_NAME, p)
+        .text()
+        .replace("{slot:02}", &format!("{slot:02}"))
+        .replace("{slot}", &slot.to_string());
+    Some(format!("{rack_tag}{}{name}", crate::defaults::print::sub_separator(doc)))
+}
+
 /// Card `c`'s caption and whether it is shown: the registry pattern with the
 /// rack's tag and the slot, when the card is in a rack's slot; `None` otherwise. `plc.text.caption.show`
 /// is read at the card's level.

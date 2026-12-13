@@ -268,6 +268,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
+                // A sub-part prints its parent's tag.
+                for s in doc.sub_parts_of(*c) {
+                    extend(out, subject_pages(doc, Subject::Device(s)));
+                }
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {
                 extend(out, crate::plc::pages_modified(doc, None, *c, b, a));

@@ -79,6 +79,13 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Aspect,
     },
     PropRule { what: "tag", claims: |_, o, k| k == TAG_KEY && tagged(o), build: Build::Tag },
+    PropRule {
+        what: "sub-part",
+        claims: |_, o, k| {
+            is_component(o) && matches!(k, crate::devices::commands::sub_part::PART_OF_KEY | crate::devices::commands::sub_part::PART_NAME_KEY)
+        },
+        build: Build::Record(sub_part_record),
+    },
     PropRule { what: "device property", claims: |_, o, k| is_device_property(o, k), build: Build::Device(device_value) },
     PropRule {
         what: "wire, junction or continuation",
@@ -150,6 +157,12 @@ fn component(o: ObjectRef) -> Option<DeviceId> {
         ObjectRef::Device(c) => Some(c),
         _ => None,
     }
+}
+
+/// `part_of` and `part_name`: the sub-part relation, as `subpart` sets it.
+fn sub_part_record(doc: &Document, o: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let c = component(o).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    crate::devices::commands::sub_part::setprop_plan(doc, c, key, typed)
 }
 
 fn strip(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
@@ -406,6 +419,9 @@ pub(crate) fn plan_device(
     typed: Option<&str>, merge: bool,
 ) -> Result<DeviceSet, CmdError> {
     let component = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    if key == TAG_KEY && component.part_of.is_some() && typed.is_some_and(|t| !t.trim().is_empty()) {
+        return Err(CmdError::refused(crate::devices::commands::sub_part::SUB_PART_TAG));
+    }
     let value = value(doc, registry, ObjectRef::Device(c), key, typed)?;
     let before = component.value(key);
     if key == TAG_KEY
@@ -582,6 +598,12 @@ pub(crate) fn plan_tag(
     doc: &Document, tag_high: &mut TagHigh, o: ObjectRef, typed: Option<&str>, conflict: Option<Conflict>,
 ) -> Result<TagSet, CmdError> {
     let before = tag_of(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    if let ObjectRef::Device(c) = o
+        && doc.devices().get(&c).is_some_and(|d| d.part_of.is_some())
+        && typed.is_some_and(|t| !t.trim().is_empty())
+    {
+        return Err(CmdError::refused(crate::devices::commands::sub_part::SUB_PART_TAG));
+    }
     let value = match typed.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => Some(match enter_tag_value(v, crate::defaults::print::tag_style(doc))? {

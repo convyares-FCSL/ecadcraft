@@ -555,6 +555,10 @@ pub struct Scope {
     /// The project's or standard's wire category choice, or a category it resolves
     /// to, changed: every wire row.
     all_wires: bool,
+    /// Devices whose tag changed: their sub-parts and the cards named by their slot print it.
+    retagged: BTreeSet<DeviceId>,
+    /// How sub-parts or slot-named cards print changed: every such row.
+    all_named: bool,
 }
 
 impl Scope {
@@ -577,6 +581,8 @@ impl Scope {
             && self.connector_keys.is_empty()
             && !self.bom_view
             && !self.all_wires
+            && self.retagged.is_empty()
+            && !self.all_named
     }
 
     /// A drawing aid made, removed or changed: a box's pages.
@@ -626,7 +632,15 @@ impl Scope {
     /// Note what one effect names, looked up in `doc` (the state before or after it).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         match effect {
-            Effect::Device { id, .. } | Effect::DeviceDefinition { id, .. } => {
+            Effect::Device { id, before, after } => {
+                self.devices.insert(*id);
+                if let (Some(b), Some(a)) = (before, after)
+                    && b.tag != a.tag
+                {
+                    self.retagged.insert(*id);
+                }
+            }
+            Effect::DeviceDefinition { id, .. } => {
                 self.devices.insert(*id);
             }
             Effect::Prop { object: ObjectRef::Device(c), .. } => {
@@ -697,6 +711,11 @@ impl Scope {
                 // The BOM's report settings.
                 if area == ecad_model::naming::keys::Area::Bom {
                     self.bom_view = true;
+                }
+                // How sub-parts and slot-named cards print.
+                if [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key].contains(&key)
+                {
+                    self.all_named = true;
                 }
             }
             // A wire category reaches the rows of the conductors
@@ -833,6 +852,19 @@ impl Scope {
             }
         }
         self.wires.extend(mates);
+        // A sub-part or a slot-named card prints its parent's or rack's tag: one pass for all of them.
+        if self.all_named || !self.retagged.is_empty() {
+            for (c, x) in doc.devices() {
+                let parent = match (&x.part_of, &x.device_type) {
+                    (Some(p), _) => Some(p.device),
+                    (None, ecad_model::DeviceType::PlcModule(m)) => m.rack,
+                    _ => None,
+                };
+                if parent.is_some_and(|p| self.all_named || self.retagged.contains(&p)) {
+                    self.devices.insert(*c);
+                }
+            }
+        }
         // The users of a renamed entry, the one wide case.
         if !self.renamed.is_empty() {
             for (c, x) in doc.devices() {

@@ -341,3 +341,38 @@ fn relations_lead_from_a_definition_to_its_instances_and_from_a_connection_point
     assert!(of_c1.iter().any(|u| matches!(u, ObjectId::ConnectionPoint(_))));
     assert!(of_c1.iter().any(|u| matches!(u, ObjectId::Representation(_))));
 }
+
+/// A sub-part in the debugger: its saved record decodes and carries its `part_of` (Raw), and its label is its
+/// printed name (Readable).
+#[test]
+fn a_sub_part_reads_raw_and_readable() {
+    let d = TempDir::new("subpart");
+    let (mut h, c1, _c2, _w) = small_project(43);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("subpart.ecad")})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-B07"})).unwrap();
+    let x: ecad_model::DeviceId =
+        common::id(&h.run("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [0, 60]})).unwrap(), "device");
+    h.run("subpart", json!({"device": x.hex(), "of": "-B07", "name": "X01"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    // Readable.
+    assert_eq!(objects::object_label(&snap.doc, ObjectId::Device(x)), "-B07 X01");
+    // Raw: the op's after names its device and its name, and the saved row decodes to that transaction.
+    let seq = panel
+        .log
+        .iter()
+        .rev()
+        .find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyDevice { id, .. } if *id == x)))
+        .expect("the subpart transaction")
+        .seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyDevice").unwrap();
+    let after = v.after.expect("after");
+    assert_eq!(after["part_of"]["name"], json!("X01"));
+    assert_eq!(after["part_of"]["device"], json!(c1.hex()));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("part_of"), "the record holds it");
+}

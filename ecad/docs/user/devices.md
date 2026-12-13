@@ -60,6 +60,33 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 `setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
+## Sub-parts
+
+A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on
+a cable-end device. Sensor `-B07`'s connector `X01` prints as `-B07 X01`, its plug half as `-B07 X01.P` and its pin
+3 as `-B07 X01.P:3`, on the drawing, in the hover, the BOM, the strip plan and every answer. Two sensors can each
+have an `X01`.
+
+- **Make one**: in the inspector's Identity, type the device it belongs to in **Part of**. It keeps its name
+  there, or is named by its own tag (`-X03` becomes `X03`); change it in **Name there**. Typed:
+  `subpart {"device": "-X03", "of": "-B07", "name": "X01"}`.
+- A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
+  typed, and Renumber leaves it alone. Rename its device and it follows.
+- A name is 1 to 16 characters with no spaces, dots or colons, and one device uses a name once (`x01` and `X01`
+  are the same). A sub-part has no sub-parts of its own and is never part of itself.
+- **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
+  until one is given.
+- **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
+- Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID.
+- In the BOM a sub-part follows its device.
+
+Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
+(the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
+`-B07/X01`). A PLC card can be named by its rack and slot the same way ([PLC](plc.md#racks-and-cards)).
+
+A terminal level (`-X01:1.L`) and a connector half (`-X10.S`) already print with their device: they are not
+sub-parts.
+
 ## Properties
 
 The inspector's **Device** tab shows the selected device: **Identity** (tag, description,
@@ -93,6 +120,7 @@ Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
   still shown on page 1.`
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
+- A device deleted either way takes its [sub-parts](#sub-parts) with it.
 
 Typed: `devicedelete {"device":"<id>"}` answers its message (`Deleted -K01.`).
 `ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer

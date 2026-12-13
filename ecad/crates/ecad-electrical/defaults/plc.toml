@@ -15,6 +15,8 @@
 "plc.iol.channels" = 4.0
 "plc.card.caption" = "{rack} slot {slot}"
 "plc.text.caption.show" = "yes"
+"plc.card.tag" = "own"
+"plc.card.slot_name" = "Slot{slot:02}"
 "plc.plcim.prefix" = "A"
 "plc.plcpm.prefix" = "A"
 "plc.plccm.prefix" = "A"

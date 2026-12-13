@@ -206,7 +206,7 @@ pub struct Device {
     pub function: m::document::book::Place<m::FunctionId>,
     /// The device it belongs to and its name there, for a sub-part; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_of: Option<m::objects::sub_part::PartOf>,
+    pub part_of: Option<Box<m::objects::sub_part::PartOf>>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,

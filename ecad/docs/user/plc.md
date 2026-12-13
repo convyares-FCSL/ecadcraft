@@ -20,6 +20,11 @@ the card in a slot a **slot**; the commands and their echoes still say rack and 
    the card that is there and the next free slot.
 3. A card in a slot has a caption under its body, `-A01 slot 2`.
 
+A card is named by its own tag (`-A03`) unless the project names cards by their slot: Settings ▸ Standards ▸ PLC
+▸ **A card is named by** `slot` (`setdefault {"key": "plc.card.tag", "value": "slot"}`). A card in a slot then
+prints everywhere as its rack's tag and its **Card name in its slot** (`plc.card.slot_name`, `Slot{slot:02}`):
+`-N01 Slot02`, with the separator of [sub-parts](devices.md#sub-parts). A card in no slot keeps its own tag.
+
 Moving a card to another slot shifts the automatic addresses of the cards after it; the echo says how
 many change. Deleting a rack keeps its cards and takes them out of it in the same step
 (`Deleted -A01; 6 cards are now in no rack.`); undo puts both back.

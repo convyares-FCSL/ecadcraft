@@ -18,10 +18,10 @@ fn identity_and_parts_rows_come_in_the_tab_order() {
     let rep = ecad_electrical::symbols::reps::head(&doc, c);
     let s = device_section(&doc, &ecad_drawing_style::REGISTRY, None, &BTreeSet::from([c]), rep);
     let keys = |place: DevicePlace| s.rows.iter().filter(|r| r.place == place).map(|r| r.key.as_str()).collect::<Vec<_>>();
-    assert_eq!(keys(DevicePlace::Identity), ["tag", "function", "location", "description", REP_TYPE_KEY]);
+    assert_eq!(keys(DevicePlace::Identity), ["tag", "part_of", "function", "location", "description", REP_TYPE_KEY]);
     assert_eq!(keys(DevicePlace::Parts), ["maker", "part_number"]);
     let labels: Vec<&str> = s.rows.iter().filter(|r| r.place == DevicePlace::Identity).map(|r| r.label.as_str()).collect();
-    assert_eq!(labels, ["Tag", "Function", "Location", "Description", "Symbol type"]);
+    assert_eq!(labels, ["Tag", "Part of", "Function", "Location", "Description", "Symbol type"]);
     let mut tab: Vec<&str> = DEVICE_TAB.to_vec();
     let mut all: Vec<&str> = ecad_electrical::devices::PROPERTIES.iter().map(|(k, _)| *k).collect();
     tab.sort_unstable();

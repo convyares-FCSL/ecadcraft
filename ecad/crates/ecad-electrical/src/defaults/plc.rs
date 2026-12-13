@@ -9,6 +9,8 @@
 //! - `plc.card.caption`: the caption under a card body when the card is in a rack; `{rack}` is the
 //!   rack's tag, `{slot}` the slot number, `{slot:02}` the slot padded to two digits. Nothing else
 //!   in braces is accepted, so a stored pattern can never name something the code does not fill.
+//! - `plc.card.tag`: whether a card in a rack's slot is named by its own tag (`own`) or by its rack's tag, the
+//!   sub-part separator and `plc.card.slot_name` (`slot`: `-N01 Slot02`); a card not in a slot keeps its own tag.
 //! - `plc.<key>.prefix`: the tag prefix of the PLC starters (the symbol pattern, project level
 //!   in the project's `tag_prefixes`, keyed by the starter's identity).
 //!
@@ -160,6 +162,43 @@ pub static CAPTION_SHOW: Entry = Entry {
     kind: Kind::Flag,
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SPO,
+    project: ProjectSource::Property,
+};
+
+ecad_model::word_enum! {
+    /// How a card in a rack's slot is named: by its own tag (`-A01`), or by its rack and slot (`-N01 Slot02`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CardTag {
+        Own,
+        Slot,
+    }
+}
+
+pub static CARD_TAG: Entry = Entry {
+    key: "plc.card.tag",
+    label: "A card is named by",
+    group: GROUP,
+
+    kind: Kind::Choice(<CardTag as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// Whether `t` is a slot-name pattern: 1 to 16 characters with no space, `.` or `:`, whose only
+/// `{…}` parts are `{slot}` and `{slot:02}`.
+pub fn slot_name_ok(t: &str) -> bool {
+    caption_ok(t) && !t.contains("{rack}") && ecad_model::objects::sub_part::name_ok(&t.replace("{slot:02}", "").replace("{slot}", ""))
+}
+
+pub static SLOT_NAME: Entry = Entry {
+    key: "plc.card.slot_name",
+    label: "Card name in its slot",
+    group: GROUP,
+
+    kind: Kind::Parsed { max_chars: 16, parse: slot_name_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
     project: ProjectSource::Property,
 };
 
@@ -424,6 +463,8 @@ pub static ENTRIES: &[&Entry] = &[
     &CHANNELS_IOL,
     &CAPTION,
     &CAPTION_SHOW,
+    &CARD_TAG,
+    &SLOT_NAME,
     &PLCIM,
     &PLCPM,
     &PLCCM,

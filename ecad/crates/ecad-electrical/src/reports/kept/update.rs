@@ -465,7 +465,7 @@ impl ReportModels {
             .and_then(|rid| doc.representations().get(&rid).map(|r| (rid, r.page, locations::anchor(doc, r))));
         let row = DeviceRow {
             component: c,
-            tag: comp.tag_shown().unwrap_or_default(),
+            tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_default(),
             description: clean(comp.description.as_ref().map(|t| t.as_str())),
             maker: clean(comp.manufacturer.as_ref().map(|t| t.as_str())),
             part_number: clean(comp.part_number.as_ref().map(|t| t.as_str())),

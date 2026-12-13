@@ -296,7 +296,7 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
     });
     ExchangeDevice {
         id: device_text(id),
-        tag: d.tag_shown(),
+        tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
         part: Part { part_number: text_of(&d.part_number), manufacturer: text_of(&d.manufacturer), article_number: text_of(&d.article_number) },
         type_text: text_of(&d.type_text),
@@ -321,7 +321,7 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
         .devices()
         .iter()
         .filter(|(_, d)| d.location.id() == Some(enc.location) && d.datasheet.mounting != Some(Mounting::Elsewhere))
-        .map(|(id, d)| (*id, d.tag_shown()))
+        .map(|(id, _)| (*id, crate::devices::tags::tag_shown_of(doc, *id)))
         .collect();
     if ids.len() > MAX_DEVICES {
         return Err(CmdError::refused(format!("{code} has {} devices; a panel exchange file holds at most {MAX_DEVICES}.", ids.len())));

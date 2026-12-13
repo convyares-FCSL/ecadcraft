@@ -502,9 +502,10 @@ pub fn device_section(
     let mut rows = Vec::new();
     for key in DEVICE_TAB {
         let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
-        // A tag is shown as drawn, with the `?` of a provisional one.
-        let read = |x: &ecad_model::Device| if key == "tag" { x.tag_shown() } else { x.value(key) };
-        let values: BTreeSet<Option<String>> = devices.iter().map(|c| doc.devices().get(c).and_then(read)).collect();
+        // A tag is shown as drawn, with the `?` of a provisional one, a sub-part's with its device's.
+        let read = |c: &DeviceId| if key == "tag" { crate::devices::tags::tag_shown_of(doc, *c) } else { doc.devices().get(c)?.value(key) };
+        let values: BTreeSet<Option<String>> = devices.iter().map(read).collect();
+        let sub_part = one && devices.iter().next().and_then(|c| doc.devices().get(c)).is_some_and(|d| d.part_of.is_some());
         let varies = values.len() > 1;
         let value = if varies {
             "*varies*".into()
@@ -512,7 +513,8 @@ pub fn device_section(
             // A function or location shows its code (`?` for a key with no entry).
             values.into_iter().next().flatten().map(|v| crate::locations::designations::display(doc, key, &v)).unwrap_or_default()
         };
-        let mut r = if key == "tag" && !one { Row::ro(key, label, value) } else { Row::rw(key, label, value) };
+        // A sub-part's tag is its device's and its name: set them below.
+        let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, label, value) } else { Row::rw(key, label, value) };
         r.varies = varies;
         r.place = if matches!(key, "maker" | "part_number") { DevicePlace::Parts } else { DevicePlace::Identity };
         if key == "tag" && one {
@@ -527,6 +529,18 @@ pub fn device_section(
             }
         }
         rows.push(r);
+        // The device it belongs to and its name there (`subpart`).
+        if key == "tag"
+            && one
+            && let Some(d) = devices.iter().next().and_then(|c| doc.devices().get(c))
+        {
+            use crate::devices::commands::sub_part::{PART_NAME_KEY, PART_OF_KEY};
+            let of = d.part_of.as_ref().map(|p| crate::devices::tags::tag_words(doc, p.device)).unwrap_or_default();
+            rows.push(Row { place: DevicePlace::Identity, ..Row::rw(PART_OF_KEY, "Part of", of) });
+            if let Some(p) = &d.part_of {
+                rows.push(Row { place: DevicePlace::Identity, ..Row::rw(PART_NAME_KEY, "Name there", p.name.to_string()) });
+            }
+        }
         // The overrides: a connector's halves; a non-strip device's
         // terminal symbols.
         if key == LOCATION_KEY

@@ -205,6 +205,10 @@ const DEVICES: &[(&str, Params)] = &[
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
+    ("subpart", |c, f| {
+        let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
+        json!({"device": plug, "of": f.coil, "name": "X01"})
+    }),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
     ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),

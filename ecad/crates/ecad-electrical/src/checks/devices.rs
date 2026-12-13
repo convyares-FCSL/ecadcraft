@@ -43,6 +43,35 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
             });
         }
     }
+    // A sub-part whose device is gone or is a sub-part itself; a name its device uses twice.
+    if let Some(p) = doc.devices().get(&c).and_then(|d| d.part_of.as_ref()) {
+        let who = crate::devices::tags::tag_words(doc, c);
+        let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+        let parent = doc.devices().get(&p.device);
+        let orphan = match parent {
+            None => Some(format!("{who} belongs to a device that no longer exists")),
+            Some(x) if x.part_of.is_some() => {
+                Some(format!("{who} belongs to {}, which is itself a sub-part", crate::devices::tags::tag_words(doc, p.device)))
+            }
+            Some(_) => None,
+        };
+        if let Some(which) = orphan {
+            out.push(Check { kind: Kind::SubpartOrphan, page, at, object: Object::Device(c), which, fix: None });
+        }
+        let key = ecad_model::objects::sub_part::name_key(p.name.as_str());
+        let twice = doc.sub_parts_of(p.device).any(|s| {
+            s != c
+                && doc
+                    .devices()
+                    .get(&s)
+                    .and_then(|d| d.part_of.as_ref())
+                    .is_some_and(|q| ecad_model::objects::sub_part::name_key(q.name.as_str()) == key)
+        });
+        if parent.is_some() && twice {
+            let which = format!("{} has two sub-parts named {}", crate::devices::tags::tag_words(doc, p.device), p.name);
+            out.push(Check { kind: Kind::SubpartTwice, page, at, object: Object::Device(c), which, fix: None });
+        }
+    }
     // Drawn beyond the part's offer, ringed at the first such pole.
     for (which, page, at) in crate::references::devices::read::count_checks(doc, c) {
         out.push(Check { kind: Kind::TooManyContacts, page, at, object: Object::Device(c), which, fix: None });

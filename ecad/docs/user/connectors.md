@@ -49,6 +49,9 @@ of the socket and plug halves (`S`, `P`), the description of a new connector and
 halves, and the answers the maker offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.
 
+A connector that belongs to a device (a sensor's own plug) is that device's [sub-part](devices.md#sub-parts):
+`subpart {"device": "<connector id>", "of": "-B07", "name": "X01"}` prints it `-B07 X01`, and its half `-B07 X01.P`.
+
 ## Checks
 
 | Check | Means |
