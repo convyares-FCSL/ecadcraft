@@ -499,11 +499,11 @@ pub fn plan_rest(
     }
     let starter = t.cell().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
     let width = starter.size().0;
-    // To the right of the card's last cell on this page, else at `at`, else under the body.
-    let start = match at {
-        Some(q) => q,
+    // To the right of the card's last cell on this page and turned as it is (so they join its frame), else at `at`.
+    let (start, rotation) = match at {
+        Some(q) => (q, Radians(0.0)),
         None => {
-            let mut right: Option<Pt> = None;
+            let mut right: Option<(Pt, Radians)> = None;
             for (_, r) in doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page) {
                 let Some(st) = crate::devices::tags::rep_starter(doc, r) else { continue };
                 if crate::plc::channels::cell_type(st).is_none() {
@@ -511,8 +511,8 @@ pub fn plan_rest(
                 }
                 if let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) {
                     let q = Pt::new(pl.origin.x + width, pl.origin.y);
-                    if right.is_none_or(|x| q.x > x.x) {
-                        right = Some(q);
+                    if right.is_none_or(|(x, _)| q.x > x.x) {
+                        right = Some((q, pl.rotation));
                     }
                 }
             }
@@ -527,7 +527,7 @@ pub fn plan_rest(
         let pins = pins_for(doc, Some(c), t, n, *i, &roles, &mut used);
         let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect() };
         let dx = width * k as f64;
-        let pl = Placement { origin: Pt::new(start.x + dx, start.y), rotation: Radians(0.0), mirror: false, scale: 1.0 };
+        let pl = Placement { origin: Pt::new(start.x + dx, start.y), rotation, mirror: false, scale: 1.0 };
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
     }
     Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new() })

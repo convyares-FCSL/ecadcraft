@@ -23,7 +23,8 @@ the card in a slot a **slot**; the commands and their echoes still say rack and 
 A card is named by its own tag (`-A03`) unless the project names cards by their slot: Settings ▸ Standards ▸ PLC
 ▸ **A card is named by** `slot` (`setdefault {"key": "plc.card.tag", "value": "slot"}`). A card in a slot then
 prints everywhere as its rack's tag and its **Card name in its slot** (`plc.card.slot_name`, `Slot{slot:02}`):
-`-N01 Slot02`, with the separator of [sub-parts](devices.md#sub-parts). A card in no slot keeps its own tag.
+`-N01 Slot02`, with the separator of [sub-parts](devices.md#sub-parts), on its name block too (without the slot caption,
+which would repeat it). A card in no slot keeps its own tag.
 
 Moving a card to another slot shifts the automatic addresses of the cards after it; the echo says how
 many change. Deleting a rack keeps its cards and takes them out of it in the same step
@@ -36,13 +37,18 @@ only (their bodies' points are the same). A new card takes the project's channel
 ## Channels
 
 Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chiol`, or the compact `di` and
-`do`. Cells of one card side by side read as the card: abutting cells form one box with the card's name
+`do`. Cells of one card on one line read as the card: they form one box (across a gap too, unless another card's
+cells sit in it), with the card's name
 block bottom left and its type (`DI 16`) bottom right. A card body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
 - **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
   card's next channels on them, one per wire. Wires closer together than a cell is wide (20 mm for DI and
-  DQ) are refused before anything is written. The same tool draws a card's remaining channels as spares.
+  DQ) are refused before anything is written. The same tool draws a card's remaining channels as spares,
+  continuing the line of its cells on the page, turned as they are, inside the same box.
+- Cells are turned 180° (the box above them) where their wires run down, so an output card's texts stay clear
+  of its wires. A cell placed into a card without a rotation takes the rotation and line of that card's cells
+  near it, so it joins their box.
 - Each cell shows its channel number, its address and its description written upwards under it; a
   drawn spare reads `Spare`.
 - A channel point's label is its **pin** (`-A02:4`), given once and never renumbered: role by role, or

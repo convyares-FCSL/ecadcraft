@@ -330,6 +330,10 @@ pub fn caption_text(
     if ty.is_rack() {
         return None;
     }
+    // A card named by its slot already says it on its name block.
+    if slot_tag(doc, c).is_some() {
+        return None;
+    }
     let (value, shown) = caption(doc, c)?;
     let anchor = crate::symbols::anchors::anchors(s).into_iter().find(|a| a.role == crate::symbols::anchors::TextRole::Caption)?;
     let at = pl.apply(anchor.at);

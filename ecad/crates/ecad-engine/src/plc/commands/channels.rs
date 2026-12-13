@@ -68,14 +68,24 @@ pub(crate) fn place_channel(
         let mut pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         // Pack re-run, bug 5: a cell placed near the line of its card's cells on this page goes onto
         // that line, so the card keeps one frame.
-        if !new && let Some(q) = first_point(starter, &pl) {
-            let dir = if (degrees.0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
-            let line = ecad_electrical::plc::draw::runs_of_card(doc, card, page)
-                .iter()
-                .filter(|r| r.dir == dir && (r.top - q.y).abs() <= SNAP_TO_LINE)
-                .map(|r| r.top)
-                .min_by(|a, b| (a - q.y).abs().total_cmp(&(b - q.y).abs()));
-            if let Some(y) = line.filter(|y| y.is_finite()) {
+        // With no rotation given it also takes the rotation of that line's cells, so it joins their frame.
+        if !new {
+            let runs = ecad_electrical::plc::draw::runs_of_card(doc, card, page);
+            let tries: Vec<Degrees> = if params.rotation.is_some() { vec![degrees] } else { vec![degrees, Degrees(degrees.0 + 180.0)] };
+            let mut best: Option<(f64, Radians, f64, Pt)> = None;
+            for deg in tries {
+                let trial = Placement { rotation: Radians::from(deg), ..pl };
+                let Some(q) = first_point(starter, &trial) else { continue };
+                let dir = if (deg.0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
+                for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
+                    let d = (r.top - q.y).abs();
+                    if best.is_none_or(|b| d < b.0) {
+                        best = Some((d, trial.rotation, r.top, q));
+                    }
+                }
+            }
+            if let Some((_, rotation, y, q)) = best {
+                pl.rotation = rotation;
                 pl.origin.y += y - q.y;
             }
         }

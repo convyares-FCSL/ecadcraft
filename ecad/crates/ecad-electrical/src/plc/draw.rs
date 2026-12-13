@@ -131,6 +131,9 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
 }
 
 /// The runs of every card on `page`.
+///
+/// One run per card, rotation and line: its pieces need not abut (a card built in several steps, a channel not drawn
+/// yet), unless another card's piece lies on that line between them, where the run breaks.
 pub fn runs_on_page(doc: &Document, page: PageId) -> Vec<Run> {
     let mut by_card: BTreeMap<DeviceId, Vec<(Piece, f64)>> = BTreeMap::new();
     for (rid, r) in doc.representations_on(page) {
@@ -143,36 +146,48 @@ pub fn runs_on_page(doc: &Document, page: PageId) -> Vec<Run> {
             entry.push(p);
         }
     }
+    // Every piece on the page, by card, for the breaks.
+    let all: Vec<(DeviceId, Piece)> = by_card.iter().flat_map(|(c, ps)| ps.iter().map(move |(p, _)| (*c, *p))).collect();
     let mut out = Vec::new();
     for (card, mut pieces) in by_card {
         if pieces.is_empty() || !frame_shown(doc, card) {
             continue;
         }
         pieces.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.top.total_cmp(&b.0.top)).then(a.0.left.total_cmp(&b.0.left)));
-        // Group by direction and top line, then split where the pieces do not abut.
-        let mut groups: Vec<Vec<(Piece, f64)>> = Vec::new();
-        for p in pieces {
-            match groups.iter_mut().find(|g| g.first().is_some_and(|f| f.1 == p.1 && (f.0.top - p.0.top).abs() <= ALIGN)) {
-                Some(g) => g.push(p),
-                None => groups.push(vec![p]),
-            }
+        out.extend(group_runs(card, pieces, &all));
+    }
+    out
+}
+
+/// Card `card`'s `pieces` as runs: grouped by rotation and line, each group broken only where a piece of another card
+/// in `all` lies on that line between two of its pieces.
+fn group_runs(card: DeviceId, pieces: Vec<(Piece, f64)>, all: &[(DeviceId, Piece)]) -> Vec<Run> {
+    let mut groups: Vec<Vec<(Piece, f64)>> = Vec::new();
+    for p in pieces {
+        match groups.iter_mut().find(|g| g.first().is_some_and(|f| f.1 == p.1 && (f.0.top - p.0.top).abs() <= ALIGN)) {
+            Some(g) => g.push(p),
+            None => groups.push(vec![p]),
         }
-        for mut g in groups {
-            g.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
-            let mut cur: Vec<Piece> = Vec::new();
-            let dir = g.first().map_or(-1.0, |p| p.1);
-            for (p, _) in g {
-                if let Some(last) = cur.last()
-                    && p.left - last.right > ABUT
-                {
+    }
+    let mut out = Vec::new();
+    for mut g in groups {
+        g.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
+        let dir = g.first().map_or(-1.0, |p| p.1);
+        let mut cur: Vec<Piece> = Vec::new();
+        for (p, _) in g {
+            if let Some(last) = cur.last() {
+                let (from, to) = (last.right, p.left);
+                let blocked = to - from > ABUT
+                    && all.iter().any(|(c, q)| *c != card && (q.top - p.top).abs() <= ALIGN && q.right > from + ABUT && q.left < to - ABUT);
+                if blocked {
                     out.push(make_run(card, dir, &cur));
                     cur.clear();
                 }
-                cur.push(p);
             }
-            if !cur.is_empty() {
-                out.push(make_run(card, dir, &cur));
-            }
+            cur.push(p);
+        }
+        if !cur.is_empty() {
+            out.push(make_run(card, dir, &cur));
         }
     }
     out
@@ -204,7 +219,10 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
         out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
     }
-    if let Some((caption, true)) = crate::plc::caption(doc, c) {
+    // A card named by its slot already says it (`-N01 Slot02`): no caption repeats it.
+    if crate::plc::slot_tag(doc, c).is_none()
+        && let Some((caption, true)) = crate::plc::caption(doc, c)
+    {
         out.push((caption, TextKind::PartNumber));
     }
     let prop = |k: &str| doc.devices().get(&c).and_then(|x| x.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -354,43 +372,12 @@ pub fn framed(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model
 
 // ---------------------------------------------------------------- Checks
 
-/// The runs of card `c` on `page`, reading only `c`'s representations.
+/// The runs of card `c` on `page` (another card's pieces on the page can break them: [`runs_on_page`]).
 pub fn runs_of_card(doc: &Document, c: DeviceId, page: PageId) -> Vec<Run> {
     if !frame_shown(doc, c) {
         return Vec::new();
     }
-    let pieces: Vec<(Piece, f64)> = doc
-        .representations_of(Subject::Device(c))
-        .filter(|(_, r)| r.page == page)
-        .take(MAX_PER_CARD)
-        .filter_map(|(rid, r)| piece(doc, c, rid, r))
-        .collect();
-    let mut out = Vec::new();
-    let mut groups: Vec<Vec<(Piece, f64)>> = Vec::new();
-    for p in pieces {
-        match groups.iter_mut().find(|g| g.first().is_some_and(|f| f.1 == p.1 && (f.0.top - p.0.top).abs() <= ALIGN)) {
-            Some(g) => g.push(p),
-            None => groups.push(vec![p]),
-        }
-    }
-    for mut g in groups {
-        g.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
-        let dir = g.first().map_or(-1.0, |p| p.1);
-        let mut cur: Vec<Piece> = Vec::new();
-        for (p, _) in g {
-            if let Some(last) = cur.last()
-                && p.left - last.right > ABUT
-            {
-                out.push(make_run(c, dir, &cur));
-                cur.clear();
-            }
-            cur.push(p);
-        }
-        if !cur.is_empty() {
-            out.push(make_run(c, dir, &cur));
-        }
-    }
-    out
+    runs_on_page(doc, page).into_iter().filter(|r| r.card == c).collect()
 }
 
 /// The frame's rectangle of `run` (x from, x to, y low, y high), at the project's text styles.
