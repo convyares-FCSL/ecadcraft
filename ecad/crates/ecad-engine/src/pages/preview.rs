@@ -142,6 +142,10 @@ pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawi
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         if let Some(mut e) = as_output(e) {
+            // Black leaves a PE position's yellow stripes out, so its green ones read as a hatch.
+            if black && e.common.layer == ecad_electrical::terminal_strips::pages::PE_SECOND_LAYER {
+                continue;
+            }
             if black {
                 e.common.color = Color::Index(7);
             }

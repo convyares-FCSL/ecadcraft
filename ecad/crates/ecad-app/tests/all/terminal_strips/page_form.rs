@@ -120,6 +120,29 @@ fn a_pe_position_is_green_and_yellow_and_its_text_is_ink() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The strip page as Print Book prints it: in colour PE keeps its green and yellow (the yellow is no missing-value mark
+/// to leave out); in mono the green stripes print in ink as a hatch and the yellow ones are left out.
+#[test]
+fn a_pe_position_prints_green_and_yellow_in_colour_and_hatched_in_mono() {
+    use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
+    let (mut h, dir, page) = strip_page("strip-pe-print");
+    let d = crate::pages::project_panel::doc(&mut h);
+    let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let print = |colour: bool| {
+        let (drawing, _) =
+            ecad_engine::export::printbook::build_in(&d, &[page], &Default::default(), 0.01, Some(&reports), false, colour).expect("the page prints");
+        let on = |layer: &str| drawing.model.iter().filter(|e| e.common.layer == layer).map(|e| e.common.color).collect::<Vec<_>>();
+        (on(PE_LAYER), on(PE_SECOND_LAYER))
+    };
+    let (green, yellow) = print(true);
+    assert!(!green.is_empty() && green.iter().all(|c| *c == Color::Index(3)), "green prints green: {green:?}");
+    assert!(!yellow.is_empty() && yellow.iter().all(|c| *c == Color::Index(2)), "yellow prints yellow: {yellow:?}");
+    let (green, yellow) = print(false);
+    assert!(!green.is_empty() && green.iter().all(|c| *c == Color::Index(7)), "mono: the green stripes in ink: {green:?}");
+    assert!(yellow.is_empty(), "mono: no yellow stripes");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An end plate is drawn only once the strip stores one: storing it adds to the sheet, taking it away restores it.
 #[test]
 fn an_end_plate_is_drawn_only_where_the_strip_stores_one() {
