@@ -79,14 +79,16 @@ fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
 }
 
 /// A line from `at` to a point 7.5 mm away where nothing is, trying each direction in turn (a try whose end lands on
-/// another line is undone); the new line.
+/// another line, or on a line's free end so that it joins that line, is undone); the new line.
 fn free_line(h: &mut H, at: ecad_model::Pt) -> ecad_model::RouteId {
     for (dx, dy) in [(0.0, -7.5), (0.0, 7.5), (7.5, 0.0), (-7.5, 0.0)] {
         let before: std::collections::BTreeSet<_> = doc(h).routes().keys().copied().collect();
         ok(h, &format!(r#"wire {{"points":[[{},{}],[{},{}]]}}"#, at.x, at.y, at.x + dx, at.y + dy));
         let d = doc(h);
-        let new = d.routes().keys().copied().find(|r| !before.contains(r)).expect("a new line");
-        if d.routes()[&new].ends.contains(&ecad_model::RouteEnd::Free) {
+        let new = d.routes().keys().copied().find(|r| !before.contains(r));
+        if let Some(new) = new
+            && d.routes()[&new].ends.contains(&ecad_model::RouteEnd::Free)
+        {
             return new;
         }
         ok(h, "u");
