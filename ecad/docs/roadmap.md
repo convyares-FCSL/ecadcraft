@@ -148,7 +148,7 @@ show it; then cables made up in their cores, paged reports and the locations edi
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. It
 starts with a re-run of the drawing-pack test; the gaps it finds are the work. Also the panels defined before
 they are rebuilt (page, device, symbol, checks), languages translated at the source, and shortcuts listed and
-rebindable in Settings. Brief: to be written.
+rebindable in Settings. Brief: [release-0.2.7.md](briefs/release-0.2.7.md) (draft).
 
 ### 0.2.8: the format release
 
