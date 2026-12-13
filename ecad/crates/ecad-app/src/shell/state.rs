@@ -414,6 +414,12 @@ pub struct ShellState {
     /// The sheet the page is drawn on (`ui.sheet`), per person: Paper, Follow
     /// (the interface theme) or Dark; the screen only.
     pub sheet: crate::canvas::Sheet,
+    /// The sheet's grid is shown (View ▸ Grid, the bottom bar's Grid), per person; the screen only.
+    pub grid: bool,
+    /// The grid is drawn as lines, not dots.
+    pub grid_lines: bool,
+    /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
+    pub points: bool,
     /// The interface theme, the top bar's light/dark switch.
     pub theme: Theme,
     /// The interface scale (Ctrl+= and Ctrl+-, or CADCraft's Options): the size of every panel,
@@ -466,6 +472,9 @@ impl Default for ShellState {
             print_regular_text: false,
             cad_chrome: false,
             sheet: crate::canvas::Sheet::Paper,
+            grid: true,
+            grid_lines: false,
+            points: true,
             theme: Theme::Dark,
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,

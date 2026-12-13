@@ -384,7 +384,9 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 if let Some(run) = tool_button(t, ui, r, b, one_row) {
                     asks.push(Ask::Run(run));
                 }
-                if let Run::Shell(ShellRun::Mode(m)) = b.run {
+                if let Run::Shell(ShellRun::Mode(m)) = b.run
+                    && crate::shell::toggles::has_popout(m)
+                {
                     mode_popout(t, ui, r, m);
                 }
                 bx += bw;
@@ -454,7 +456,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
     match b.run {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
-        Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), m),
+        Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
         Run::Shell(ShellRun::Panel(tab)) => !t.shell.state.left.collapsed && t.shell.state.left.tab == tab,
         Run::Shell(ShellRun::Properties) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Device,
         Run::Shell(ShellRun::Checks) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Checks,
@@ -500,10 +502,8 @@ fn mode_popout(t: &mut App, ui: &mut egui::Ui, r: Rect, mode: &'static str) {
         return;
     }
     let settings = t.cad.session.drafting_settings();
-    let (cmds, over) = crate::shell::toggles::popout(ui, mode, &settings, r);
-    for (cmd, params) in cmds {
-        let _ = t.cad.run(cmd, params);
-    }
+    let (changes, over) = crate::shell::toggles::popout(ui, mode, &settings, t.toggle_view(), r);
+    t.apply_toggles(changes);
     if !over && !hovered {
         t.ribbon.popout = None;
     }
@@ -814,9 +814,8 @@ impl App {
                 ShellRun::Panel(tab) => self.toggle_panel(tab),
                 ShellRun::Mode(m) => {
                     let settings = self.cad.session.drafting_settings();
-                    for (cmd, params) in crate::shell::toggles::click(&settings, m) {
-                        let _ = self.cad.run(cmd, params);
-                    }
+                    let changes = crate::shell::toggles::click(&settings, self.toggle_view(), m);
+                    self.apply_toggles(changes);
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
                 ShellRun::Checks => self.open_inspector(crate::shell::RightTab::Checks),

@@ -448,6 +448,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     // The toggles at the foot.
     // The toggles at the foot: a click flips the mode, hovering opens its popout.
     let settings = t.cad.session.drafting_settings();
+    let view = t.toggle_view();
     let mut toggle = None;
     let mut popout_cmds = Vec::new();
     let mut over_popout = false;
@@ -458,7 +459,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     for (ti, (label, icon, command)) in TOGGLES.into_iter().enumerate() {
         let r = at(y);
         y += size::TOOL_BUTTON + GAP;
-        let on = crate::shell::toggles::is_on(&settings, command);
+        let on = crate::shell::toggles::is_on(&settings, view, command);
         let look = if on { Look::Toggle } else { Look::Plain };
         let resp = button(ui, r, icon, crate::text::label(label), crate::text::label(label), look, true);
         corner_mark(ui, r, look);
@@ -469,7 +470,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
             t.shell.tools.popout = Some(ti);
         }
         if t.shell.tools.popout == Some(ti) {
-            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, r);
+            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, view, r);
             popout_cmds = cmds;
             over_popout |= over;
         }
@@ -482,13 +483,10 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
         t.toggle_panel(tab);
     }
     if let Some(c) = toggle {
-        for (cmd, params) in crate::shell::toggles::click(&settings, c) {
-            let _ = t.cad.run(cmd, params);
-        }
+        let changes = crate::shell::toggles::click(&settings, view, c);
+        t.apply_toggles(changes);
     }
-    for (cmd, params) in popout_cmds {
-        let _ = t.cad.run(cmd, params);
-    }
+    t.apply_toggles(popout_cmds);
     if let Some((gi, i, a)) = start {
         // A tool becomes the group's last-used one; a window action or a placeholder does not.
         if a.is_tool()

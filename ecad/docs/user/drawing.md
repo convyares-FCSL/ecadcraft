@@ -32,8 +32,10 @@ A group key starts the group's last-used tool; pressed again while that tool run
 the group's next tool.
 
 **Snap, Grid and Ortho.** A click flips the mode. Hover for its popout: Snap spacing (0.5, 1,
-2.5 or 5 mm), Grid shown or hidden with its spacing and major lines, Ortho 90° only, 45° steps or
-free. ECAD's own tools always snap to connection points.
+2.5 or 5 mm), Grid shown or hidden with its spacing, **Dots** or **Lines** and major lines, Ortho 90° only,
+45° steps or free. ECAD's own tools always snap to connection points. The same toggles are in **View ▸
+Display** and on the bottom bar, with **Points**, which shows or hides the green rings on the connection points
+(they never print).
 
 ## Tools and prompts
 
@@ -130,7 +132,8 @@ page. **Settings ▸ Shortcuts** lists them.
 ## The canvas
 
 - **The sheet.** A page opens fitted, frame and title block in view. After that it keeps the zoom
-  you leave it at. The bottom bar has **Fit**, zoom out, the zoom % and zoom in.
+  you leave it at. The bottom bar has **Fit**, zoom out, the zoom % and zoom in. − and + go to the next
+  zoom step (… 50, 67, 75, 100, 125, 150, 200 … %); click the % to type a zoom and press Enter.
 - **Zones.** The frame numbers its columns across the top and letters its rows down the sides.
   References read page, then zone (`2/B5`); see [Pages](pages.md) for other styles.
 - **Sheet colour.** The bottom bar's sheet colour menu: **Paper** (always light), **Follow**

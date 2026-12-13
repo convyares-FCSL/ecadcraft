@@ -28,7 +28,6 @@ zones = "no"
 [styles.page.singleline]
 
 [styles.page.panel]
-zones = "no"
 
 [styles.page.report]
 holds = "report"

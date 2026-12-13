@@ -83,8 +83,10 @@ With nothing selected, Device shows the page's properties and Layout its default
   `› »`, the page buttons before it on the left and after it on the right (the open group's pages,
   the other groups folded), and **+** to add a page after this one. Hover a page button for a
   preview; right-click it for the page's wheel.
+- **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (the connection points' rings),
+  lit while on, as in View ▸ Display.
 - **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the sheet
-  colour menu, **Fit**, zoom out, the zoom % and zoom in.
+  colour menu, **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays
   where you leave it; Esc during the drag puts it back, and a double-click sends it to the bottom. From the
   keyboard, Tab to the grip and press Up (under the ribbon) or Down (at the bottom).

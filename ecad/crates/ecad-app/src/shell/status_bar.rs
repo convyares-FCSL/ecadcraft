@@ -9,8 +9,10 @@
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +
 //!   right of it, so the two sides follow as you move through the book. A page button's
 //!   right-click opens the page wheel, as a page row in Book does.
+//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display).
 //! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
-//!   colour, then Fit, zoom out, zoom %, zoom in.
+//!   colour, then Fit, zoom out, zoom % (a click types over it; Enter zooms there), zoom in. − and + go
+//!   to the next of the zoom steps (`ZOOM_STEPS`) from wherever the zoom is.
 //!
 //! Off a page (the table workspaces, Library and Publish) the well and the view groups are hidden; the
 //! status stays.
@@ -92,7 +94,20 @@ const BTN: f32 = 22.0;
 /// A page button's width.
 const PAGE_BTN: f32 = 32.0;
 /// Zoom steps.
-const ZOOM_STEP: f64 = 1.25;
+/// The bottom bar's quick toggles: label, icon and toggle command.
+const QUICK_TOGGLES: [(&str, Icon, &str); 4] =
+    [("Grid", Icon::Grid, "grid"), ("Snap", Icon::Snap, "snap"), ("Ortho", Icon::Ortho, "ortho"), ("Points", Icon::ConnectionPoint, "points")];
+
+/// The zoom steps of the bottom bar's − and +, in %: from any zoom, the next one out or in.
+pub const ZOOM_STEPS: [f64; 16] = [10.0, 25.0, 33.0, 50.0, 67.0, 75.0, 100.0, 125.0, 150.0, 200.0, 300.0, 400.0, 600.0, 800.0, 1200.0, 1600.0];
+
+/// The zoom step after `now` (%): the next larger one with `closer`, else the next smaller; `now` past the last
+/// step stays where it is.
+pub fn zoom_step(now: f64, closer: bool) -> f64 {
+    const SAME: f64 = 0.5;
+    let next = if closer { ZOOM_STEPS.iter().find(|z| **z > now + SAME) } else { ZOOM_STEPS.iter().rev().find(|z| **z < now - SAME) };
+    next.copied().unwrap_or(now)
+}
 
 /// One group of pages in book order (a top-level run of pages sharing a folder).
 #[derive(Debug, Clone, PartialEq)]
@@ -213,6 +228,21 @@ impl App {
         };
         if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _, _)| *p) {
             self.well_show(pg, 0);
+        }
+    }
+
+    /// The zoom of the page shown, % (100 % is the paper's size on screen); `None` before it is drawn.
+    pub fn zoom_percent(&self) -> Option<f64> {
+        self.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0).filter(|z| z.is_finite() && *z > 0.0)
+    }
+
+    /// Zoom the page shown to `percent` about its centre.
+    pub fn zoom_to(&mut self, percent: f64) {
+        if let Some(now) = self.zoom_percent()
+            && percent.is_finite()
+            && percent > 0.0
+        {
+            self.zoom_by(now / percent);
         }
     }
 
@@ -501,8 +531,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // ---- The view, from the right edge.
-    let zoom = t.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0);
-    let zoom_text = zoom.filter(|z| z.is_finite()).map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
+    let zoom = t.zoom_percent();
+    let zoom_text = zoom.map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
     let fit_w = size::ICON + space::XS + bar::text_width(ui, tr!("shell.status_bar.fit"), ui_type::SMALL) + 2.0 * space::S;
     let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
     let zp = pill_at(rect.right() - space::M - (fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS), fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS);
@@ -519,9 +549,30 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             .clicked();
     x += BTN;
     let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
-    let zl = ui.interact(zr, egui::Id::unique(ZOOM), egui::Sense::hover());
-    zl.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {zoom_text}", crate::text::label(ZOOM))));
-    ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+    // The % is typed over: a click opens the box with the number selected; Enter zooms to it, Esc or a click
+    // elsewhere leaves it.
+    let zoom_id = egui::Id::unique("ecad.status.zoom_typed");
+    let mut typed = None;
+    if let Some(mut text) = t.shell.zoom_edit.take() {
+        let chars = text.chars().count();
+        let r = ecad_widgets::control::InPlace::new(&mut text, zoom_id, crate::text::label(ZOOM)).select(chars).show(ui, zr.shrink(1.0));
+        if r.lost_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                typed = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
+            }
+            ecad_widgets::control::InPlace::close(ui.ctx(), zoom_id);
+        } else {
+            t.shell.zoom_edit = Some(text);
+        }
+    } else {
+        let zl = bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, zoom.is_some());
+        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+        if zl.clicked()
+            && let Some(z) = zoom
+        {
+            t.shell.zoom_edit = Some(format!("{z:.0}"));
+        }
+    }
     x += zoom_w;
     let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
         .clicked();
@@ -573,9 +624,27 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ui.add(egui::Label::new(egui::RichText::new(crate::text::label(SHEET_MENU_NOTE)).small().color(ecad_widgets::color(s.text_3))).wrap());
     });
 
-    // ---- The page well, centred, between the status and the view.
-    let ww = size::PAGE_WELL.min((vp.left() - space::M) - (status_right + space::M)).max(0.0);
-    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (vp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
+    // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
+    let settings = t.cad.session.drafting_settings();
+    let view = t.toggle_view();
+    let tw = QUICK_TOGGLES.len() as f32 * BTN + 2.0 * space::XS;
+    let tp = pill_at(vp.left() - space::M - tw, tw);
+    bar::pill(ui, tp);
+    let mut toggled = None;
+    for (i, (label, icon, command)) in QUICK_TOGGLES.into_iter().enumerate() {
+        let r = Rect::from_min_size(pos2(tp.left() + space::XS + i as f32 * BTN, y - BTN / 2.0), vec2(BTN, BTN));
+        let on = crate::shell::toggles::is_on(&settings, view, command);
+        let name = crate::text::label(label);
+        if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, true).on_hover_text(name).clicked() {
+            toggled = Some(command);
+        }
+        let tone = if on { s.accent } else { s.text_2 };
+        ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
+    }
+
+    // ---- The page well, centred, between the status and the toggles.
+    let ww = size::PAGE_WELL.min((tp.left() - space::M) - (status_right + space::M)).max(0.0);
+    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (tp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
     let well = Rect::from_center_size(pos2(cx, y), vec2(ww, PILL_H));
     page_well(t, ui, well);
 
@@ -588,11 +657,15 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if fit {
         t.fit_sheet();
     }
-    if out {
-        t.zoom_by(ZOOM_STEP);
+    if let Some(c) = toggled {
+        let changes = crate::shell::toggles::click(&settings, view, c);
+        t.apply_toggles(changes);
     }
-    if zin {
-        t.zoom_by(1.0 / ZOOM_STEP);
+    if let Some(z) = typed {
+        t.zoom_to(z);
+    }
+    if let Some(now) = zoom.filter(|_| out || zin) {
+        t.zoom_to(zoom_step(now, zin));
     }
 }
 

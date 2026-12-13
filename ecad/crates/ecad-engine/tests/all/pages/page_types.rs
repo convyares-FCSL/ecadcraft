@@ -57,7 +57,7 @@ fn the_six_built_in_types_are_listed_with_their_fields() {
     let d = h.doc();
     let draw = |w: &str| ptype::draw_of(&d, &StyleRef::Builtin(w.into()));
     assert_eq!(draw("front").holds, ecad_model::objects::styles::page::Holds::Front);
-    assert!(!draw("front").zones && draw("schematic").zones && !draw("panel").zones && !draw("report").zones);
+    assert!(!draw("front").zones && draw("schematic").zones && draw("panel").zones && !draw("report").zones);
     assert_eq!(draw("report").holds, ecad_model::objects::styles::page::Holds::Report);
     assert_eq!((draw("schematic").sheet, draw("schematic").frame.clone(), draw("schematic").title_block), (None, None, None));
     let names: Vec<String> = ptype::ordered(&d).into_iter().map(|r| r.name).collect();
@@ -659,7 +659,7 @@ fn the_page_catalogue_lists_six_built_ins_with_their_fields() {
         ("schematic", "Schematic", "none", "yes"),
         ("network", "Network", "none", "yes"),
         ("singleline", "Single-line", "none", "yes"),
-        ("panel", "Panel layout", "none", "no"),
+        ("panel", "Panel layout", "none", "yes"),
         ("report", "Report", "report", "no"),
     ] {
         let r = style_row(&mut h, "page", id);

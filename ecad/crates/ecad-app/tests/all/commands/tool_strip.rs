@@ -366,7 +366,8 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
     let mut h = window(None);
     h.get_by_label("View").click();
     h.run_steps(3);
-    let at = h.get_by_label("Ortho").rect().center();
+    // View ▸ Ortho (the bottom bar has one too, lower down).
+    let at = h.query_all_by_label("Ortho").map(|n| n.rect().center()).min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
     hover(&mut h, at);
     hover(&mut h, at);
     assert!(h.query_by_label(toggles::ORTHO).is_some(), "hovering Ortho opens its popout");
@@ -378,7 +379,8 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
     h.run_steps(2);
     assert_eq!(toggles::ortho(&h.state().cad.session.drafting_settings()), Ortho::Right);
     // A click on the toggle frees the angle again.
-    h.get_by_label("Ortho").click();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
     h.run_steps(2);
     assert_eq!(toggles::ortho(&h.state().cad.session.drafting_settings()), Ortho::Free);
 }

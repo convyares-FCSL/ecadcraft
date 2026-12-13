@@ -172,3 +172,70 @@ fn the_wheels_show_or_hide_on_a_tag_keeps_its_device_selected() {
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01), "-K01 stays selected");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// -K01's power contacts on the demo: the reference to its coil ("3/C1") sits clear of every connection point, so
+/// it never covers a point's ring or the wire leaving it.
+#[test]
+fn the_contacts_reference_to_its_coil_is_clear_of_the_connection_points() {
+    /// The least room between the reference and a connection point, mm.
+    const CLEAR: f64 = 1.5;
+    let (mut h, rep, dir) = on_k01_contacts("ref");
+    let document = doc(&mut h);
+    let page = document.representations()[&rep].page;
+    let points: Vec<(f64, f64)> =
+        ecad_model::connectivity::derive::connection_point_positions(&document, page).into_iter().map(|(_, _, p)| (p.x, p.y)).collect();
+    assert!(!points.is_empty(), "the connection points are on the page");
+    let d = h.state().cad.session.doc().unwrap();
+    let refs: Vec<(String, cadcraft_engine::doc::Entity)> = d
+        .model
+        .iter()
+        .filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) if t.value.contains('/') && t.value.ends_with("C1") => Some((t.value.clone(), (**e).clone())),
+            _ => None,
+        })
+        .collect();
+    assert!(!refs.is_empty(), "-K01's contacts show the reference to their coil");
+    for (r, re) in &refs {
+        let a = cadcraft_engine::doc::entity_bounds(d, re, 4);
+        for (x, y) in &points {
+            let apart = a.max.x + CLEAR <= *x || *x + CLEAR <= a.min.x || a.max.y + CLEAR <= *y || *y + CLEAR <= a.min.y;
+            assert!(apart, "{r} {a:?} is on the connection point at ({x}, {y})");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// -X02's tag on the demo sits clear of the edge of its location box (+JB1): wholly inside it or wholly outside.
+#[test]
+fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
+    const CLEAR: f64 = 0.5;
+    let (mut h, _rep, dir) = on_k01_contacts("jb1");
+    let document = doc(&mut h);
+    let x02 = document.components_tagged("-X02")[0];
+    let page = document.representations_of(ecad_model::Subject::Device(x02)).map(|(_, r)| r.page).next().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(5);
+    let d = h.state().cad.session.doc().unwrap();
+    let union = |a: cadcraft_engine::doc::Entity, acc: Option<(f64, f64, f64, f64)>| {
+        let b = cadcraft_engine::doc::entity_bounds(d, &a, 4);
+        let (x0, y0, x1, y1) = acc.unwrap_or((b.min.x, b.min.y, b.max.x, b.max.y));
+        Some((x0.min(b.min.x), y0.min(b.min.y), x1.max(b.max.x), y1.max(b.max.y)))
+    };
+    let boxed = d
+        .model
+        .iter()
+        .filter(|e| e.common.layer == ecad_electrical::locations::LAYER && !matches!(e.kind, cadcraft_engine::doc::EntityKind::Text(_)))
+        .fold(None, |acc, e| union((**e).clone(), acc))
+        .expect("+JB1's box is drawn");
+    let tag = d
+        .model
+        .iter()
+        .find(|e| matches!(&e.kind, cadcraft_engine::doc::EntityKind::Text(t) if e.common.layer == ecad_electrical::devices::TAG_LAYER && t.value.ends_with("X02")))
+        .map(|e| cadcraft_engine::doc::entity_bounds(d, e, 4))
+        .expect("-X02's tag is drawn");
+    let (x0, y0, x1, y1) = boxed;
+    let inside = tag.min.x >= x0 + CLEAR && tag.max.x <= x1 - CLEAR && tag.min.y >= y0 + CLEAR && tag.max.y <= y1 - CLEAR;
+    let outside = tag.max.x <= x0 - CLEAR || tag.min.x >= x1 + CLEAR || tag.max.y <= y0 - CLEAR || tag.min.y >= y1 + CLEAR;
+    assert!(inside || outside, "-X02's tag {tag:?} is on +JB1's edge {boxed:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
