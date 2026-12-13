@@ -124,7 +124,7 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Properties keeps its fields still: the checks about the selection come at the end of their level, never above
+/// The Device card keeps its fields still: the checks about the selection are the Checks card's, never above
 /// the fields. The first field, Tag, is at the same height for a device with no checks (-G01) and one with checks (a
 /// coil placed with no wires, -K09, whose open connection points are its symbol's).
 #[test]
@@ -146,11 +146,6 @@ fn the_device_panel_keeps_its_fields_in_place_whatever_its_checks() {
     assert_eq!(lists(&h), [false, false], "no checks on -G01");
     let with = tag_top(&mut h, (150.0, 120.0));
     assert_eq!(without, with, "the field does not move with the checks");
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
-    h.run_steps(3);
-    let checks = h.query_by_id("ecad.inspector.checks.symbol").expect("-K09's symbol checks, at the end").rect().top();
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
-    h.run_steps(3);
-    assert!(checks > with, "the checks come after the fields");
+    assert!(h.query_by_id("ecad.inspector.checks.symbol").is_some(), "-K09's symbol checks, in the Checks card");
     let _ = std::fs::remove_dir_all(&dir);
 }

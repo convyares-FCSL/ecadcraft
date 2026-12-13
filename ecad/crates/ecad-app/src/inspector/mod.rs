@@ -1,15 +1,18 @@
-//! The Properties card: what is selected, and only that (`docs/developer/architecture.md`, Panels). It is one of
-//! the four floating cards ([`crate::shell::cards`]), in the right column by default; its header opens and closes
-//! it, `]` does too. Inside, three levels top to bottom, each a band that folds and can be pinned:
+//! The selection cards: what is selected, and only that (`docs/developer/architecture.md`, Panels). They are four
+//! of the floating cards ([`crate::shell::cards`]), in the right column by default, open, in this order; each
+//! header opens and closes its card, `]` closes or opens all four:
 //! - **Page** (the open page): its own fields, the defaults that apply to it, a generated page's blocks
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]) or a page drawn from 3D
-//!   ([`underlay_page`]), then the checks about the page. It folds while something is selected.
-//! - **Device** ([`device`]): what is true of every symbol of the selected device, its Row button (its row in
-//!   Project ▸ Devices), then its checks; a wire, a cable… fills it with that object's fields.
+//!   ([`underlay_page`]). It folds itself while something is selected, unless pinned.
+//! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
+//!   Project ▸ Devices); a wire, a cable… fills it with that object's fields. It also holds the Agent panel, the
+//!   Text panel, a table's selected row and the device about to be placed.
 //! - **Symbol** ([`symbol`]): this one drawing: placement, texts with their position box, connections, the
-//!   contact table, line and colour, then its checks.
+//!   contact table, line and colour.
+//! - **Checks** ([`check_card::selection`]): the checks about what is selected, grouped Page, Device and Symbol,
+//!   each finding once (Page, Device and Symbol list none of their own).
 //!
-//! A level with nothing selected at it says so in one line. A value set at this object's level is a field (a list
+//! A card with nothing selected for it says so in one line. A value set at this object's level is a field (a list
 //! for a choice), with Reset when it is overridden here; a value read from further out is grey text that goes to
 //! where it is set. While Place Symbol runs the card describes the device about to be placed instead
 //! ([`placing_view`]): its next tag, its symbol and what the click changes. The project's checks are the Checks
@@ -43,7 +46,7 @@ use ecad_text_macros::tr;
 pub use placing_view::CHANGES;
 use std::collections::{BTreeMap, BTreeSet};
 pub use symbol::{CONTACT_TABLE, POSITION, ROTATION};
-pub use widgets::{level_name, section_name};
+pub use widgets::section_name;
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
@@ -77,18 +80,27 @@ pub const HEAD_TITLE: &str = "ecad.inspector.head.title";
 pub const HEAD_SUB: &str = "ecad.inspector.head.sub";
 
 impl App {
-    /// Open the Properties card on `tab` (what is selected, or the Agent panel).
+    /// Open the Device card on `tab` (what is selected, or the Agent panel). Showing what is selected folds no other
+    /// card: only a person opening a card by its header folds its neighbours.
     pub fn open_inspector(&mut self, tab: RightTab) {
         self.shell.state.right_tab = tab;
-        self.open_card(Card::Properties);
+        self.shell.state.card_open.open[Card::Device.index()] = true;
     }
 
-    /// Open Properties on `tab`, or close it when it is already open there.
+    /// Open the Device card on `tab`, or close it when it is already open there.
     pub fn toggle_inspector(&mut self, tab: RightTab) {
-        if self.card_is_open(Card::Properties) && self.shell.state.right_tab == tab {
-            self.close_card(Card::Properties);
+        if self.card_is_open(Card::Device) && self.shell.state.right_tab == tab {
+            self.close_card(Card::Device);
         } else {
             self.open_inspector(tab);
+        }
+    }
+
+    /// `]`: close every selection card while any is open, else open all four.
+    pub fn toggle_selection_cards(&mut self) {
+        let any = Card::SELECTION.iter().any(|c| self.card_is_open(*c));
+        for c in Card::SELECTION {
+            self.shell.state.card_open.open[c.index()] = !any;
         }
     }
 
@@ -124,64 +136,80 @@ fn placing_head(ui: &mut egui::Ui, title: &str, sub: &str) {
     }
 }
 
-/// Draw the Properties card wherever it sits ([`crate::shell::cards`]): its header and, while open, what is
-/// selected in three levels (or the Text panel over it, or the Agent panel).
+/// Draw the four selection cards wherever each sits ([`crate::shell::cards`]): Page, Device, Symbol and Checks, each
+/// with its own header (the page, device and symbol in words) and, while open, its content.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    let open = !slots.right_rail && slots.right.height() > 0.0;
-    let body = slots.bodies[Card::Properties.index()].filter(|_| open);
-    let name = if t.shell.state.right_tab == RightTab::Agent {
-        crate::text::label(crate::agent::panel::TITLE).to_string()
-    } else {
-        tr!("commands.actions.properties").to_string()
+    // The inspector follows the page's selection; the Library has no page.
+    if t.project_open() && t.shell.state.workspace != crate::shell::Workspace::Library {
+        sync(t);
+        page_auto_fold(t);
+    }
+    let props = t.props.clone();
+    let (page_summary, device_summary, symbol_summary) = match props.lock() {
+        Ok(sh) => level_words(&t.settings.inspector, &sh),
+        Err(_) => Default::default(),
     };
-    let head =
-        crate::shell::left::CardHead { card: Card::Properties, name: &name, summary: "", label: Some(crate::text::label(TITLE)), items: Vec::new() };
-    if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, _| body_of(t, ui, slots)) {
-        t.toggle_card(Card::Properties);
+    for card in Card::SELECTION {
+        let body = slots.bodies[card.index()];
+        let (name, summary) = match card {
+            Card::Page => (tr!("cables.detail.page").to_string(), page_summary.as_str()),
+            Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
+            Card::Device if !t.shell.state.workspace.shows_page(t.shell.state.tab()) => (shows_word(t).to_string(), ""),
+            Card::Device => (tr!("inspector.levels.device").to_string(), device_summary.as_str()),
+            Card::Symbol => (tr!("inspector.levels.symbol").to_string(), symbol_summary.as_str()),
+            _ => (tr!("cables.list.checks").to_string(), ""),
+        };
+        let head = crate::shell::left::CardHead { card, name: &name, summary, label: None, items: Vec::new() };
+        if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
+            t.toggle_card(card);
+        }
     }
 }
 
-/// The open card's body: Properties, the Text panel, the Agent panel, or the Library's details.
-fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    // What the open card's content asks for; views that do not say take the room there is.
-    let card = Card::Properties.index();
-    t.shell.state.card_want[card] = 0.0;
-    let rect = slots.right.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
+/// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
+/// a table's selected row. Returns whether it drew one.
+fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     if t.shell.state.text_panel {
         crate::shell::text_panel::show(t, ui, rect);
-        return;
+        return true;
     }
     // The Agent tab: the Agent panel, in every state of agent access.
     if t.shell.state.right_tab == RightTab::Agent {
         crate::agent::panel::show(t, ui, rect);
-        return;
+        return true;
     }
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
-        // The card's own head says Properties: the body is the picked symbol or title block item.
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
         crate::shell::in_rect(ui, body, crate::library::details::DETAILS, |ui| {
             egui::ScrollArea::vertical().id_salt("library.details.scroll").auto_shrink([false, false]).show(ui, |ui| t.library_right(ui));
         });
-        return;
+        return true;
     }
     // Project workspace: the selected row with its own head, its properties and its own checks (`lists::detail`).
-    // A panel layout page with nothing selected shows its enclosure the same way.
-    let enclosure_page = t.sync_panel_page_enclosure();
-    if t.table_shown().is_some() || t.potentials_shown() || t.panels_shown() || t.structure_shown() || t.revisions_shown() || enclosure_page {
-        // The inspector keeps following the page's selection meanwhile.
-        if t.project_open() {
-            sync(t);
-        }
+    if t.table_shown().is_some() || t.potentials_shown() || t.panels_shown() || t.structure_shown() || t.revisions_shown() {
         crate::workspace::detail::show(t, ui, rect);
-        return;
-    }
-    if t.project_open() {
-        sync(t);
+        return true;
     }
     // One cable selected on a page: the same panel as Wiring ▸ Cables shows for it.
     if let Some(row) = t.draw_cable_row() {
         crate::workspace::detail::show_with(t, ui, rect, Some(crate::workspace::detail::Selected::Cable(row)));
+        return true;
+    }
+    false
+}
+
+/// An open selection card's body.
+fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
+    // What the open card's content asks for; views that do not say take the room there is.
+    t.shell.state.card_want[card.index()] = 0.0;
+    let rect = rect.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
+    if card == Card::Device && device_other(t, ui, rect) {
+        return;
+    }
+    // A panel layout page with nothing selected: the Page card shows its enclosure as Panels ▸ Panels shows it.
+    if card == Card::Page && t.sync_panel_page_enclosure() {
+        crate::workspace::detail::show(t, ui, rect);
         return;
     }
     let writable = t.project_open() && !t.header().read_only;
@@ -191,11 +219,12 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         let h = t.header();
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
-    // The device about to be placed.
-    let placing = placing_view::of(t);
-    // While Cable slash runs, the cable picker.
-    t.sync_slash_picker();
-    let slash = placing.is_none() && t.slash_running();
+    // The device about to be placed, and while Cable slash runs the cable picker: the Device card's.
+    let placing = if card == Card::Device { placing_view::of(t) } else { None };
+    if card == Card::Device {
+        t.sync_slash_picker();
+    }
+    let slash = card == Card::Device && placing.is_none() && t.slash_running();
     let picker = t.shell.slash_picker.clone();
     let mut slash_pick = None;
     let standard = match placing {
@@ -208,16 +237,12 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         }
         None => String::new(),
     };
-    // On a generated page with nothing selected, its blocks and pages (the Page level).
-    let generated = if placing.is_none() && t.settings.inspector.device.is_none() { page::current(t) } else { None };
-    // On a panel layout page with nothing or one rail, run or cut-out selected, its sections.
-    let panel_view = if placing.is_none() && generated.is_none() && t.settings.inspector.device.is_none() { panel_page::current(t) } else { None };
-    // On a page with a drawing from 3D and nothing selected, its section.
-    let underlay_view = if placing.is_none() && generated.is_none() && panel_view.is_none() && t.settings.inspector.device.is_none() {
-        underlay_page::current(t)
-    } else {
-        None
-    };
+    let nothing = t.settings.inspector.device.is_none();
+    // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
+    // or cut-out selected), a page drawn from 3D, else the page's own fields.
+    let generated = if card == Card::Page && nothing { page::current(t) } else { None };
+    let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
+    let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
@@ -227,38 +252,41 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let mut panel_acts = Vec::new();
     let mut row = false;
     let device = t.settings.inspector.device.as_ref().and_then(|d| d.component);
-    // The Page level folds while something is selected and opens with nothing selected, unless pinned.
-    page_auto_fold(&mut t.settings.inspector);
+    // A section opened in this card folds the card's other unpinned sections.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse);
     let page = t.panel.active;
-    let (page_summary, device_summary, symbol_summary) = level_words(&t.settings.inspector, &sh);
-    let content_h = Some(crate::shell::in_rect(ui, body, "ecad.shell.right.body", |ui| {
+    let salt = format!("ecad.shell.right.scroll.{}", card.word());
+    let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
-            .id_salt("ecad.shell.right.scroll")
+            .id_salt(salt)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                if let Some(p) = &placing {
-                    // The device about to be placed: what the click makes.
-                    let mut cx = Cx {
-                        sh: &mut sh,
-                        insp: &mut t.settings.inspector,
-                        checks: t.panel.checks.rows(),
-                        writable,
-                        fixes,
-                        full,
-                        panel_out: Vec::new(),
+                macro_rules! cx {
+                    () => {
+                        Cx {
+                            sh: &mut sh,
+                            insp: &mut t.settings.inspector,
+                            checks: t.panel.checks.rows(),
+                            writable,
+                            fixes,
+                            full,
+                            panel_out: Vec::new(),
+                        }
                     };
-                    let (title, sub) = p.head();
-                    placing_head(ui, &title, &sub);
-                    placing_view::show(ui, &mut cx, p, &standard);
-                } else if slash {
-                    slash_pick = slash_picker::show(ui, &picker);
-                } else {
-                    // Page: the open page.
-                    let mut folds = std::mem::take(&mut t.settings.inspector.folded);
-                    let open = widgets::level(ui, &mut folds, full, LEVEL_PAGE, tr!("cables.detail.page"), &page_summary);
-                    t.settings.inspector.folded = folds;
-                    if open {
+                }
+                let mut out = Vec::new();
+                match card {
+                    Card::Device if placing.is_some() => {
+                        if let Some(p) = &placing {
+                            let (title, sub) = p.head();
+                            placing_head(ui, &title, &sub);
+                            let mut cx = cx!();
+                            placing_view::show(ui, &mut cx, p, &standard);
+                            out = cx.panel_out;
+                        }
+                    }
+                    Card::Device if slash => slash_pick = slash_picker::show(ui, &picker),
+                    Card::Page => {
                         if let Some(v) = &generated {
                             page::show(t, ui, v, writable, full);
                         } else if let Some(v) = &panel_view {
@@ -266,71 +294,32 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                         } else if let Some(v) = &underlay_view {
                             underlay_page::show(t, ui, v, writable, full);
                         } else {
-                            let mut cx = Cx {
-                                sh: &mut sh,
-                                insp: &mut t.settings.inspector,
-                                checks: t.panel.checks.rows(),
-                                writable,
-                                fixes,
-                                full,
-                                panel_out: Vec::new(),
-                            };
+                            let mut cx = cx!();
                             device::page_fields(ui, &mut cx);
                             device::page_defaults(ui, &mut cx, &mut acts);
-                            let own: Vec<&crate::checks::panel::Row> = cx
-                                .checks
-                                .iter()
-                                .filter(|r| r.check.page.is_some() && r.check.page == page && r.check.object == ecad_electrical::checks::Object::None)
-                                .collect();
-                            device::checks_list(
-                                ui,
-                                &mut cx,
-                                LEVEL_PAGE,
-                                &own,
-                                tr!("inspector.levels.checks_on_this_page"),
-                                tr!("inspector.levels.no_checks_on_this_page"),
-                            );
-                            panel_acts.extend(cx.panel_out);
+                            out = cx.panel_out;
                         }
                     }
-                    // Device: what is true of every symbol of it (or another object's own fields).
-                    let mut folds = std::mem::take(&mut t.settings.inspector.folded);
-                    let open = widgets::level(ui, &mut folds, full, LEVEL_DEVICE, tr!("inspector.levels.device"), &device_summary);
-                    t.settings.inspector.folded = folds;
-                    if open {
+                    Card::Device => {
                         if device.is_some() {
                             row = row_button(ui);
                         }
-                        let mut cx = Cx {
-                            sh: &mut sh,
-                            insp: &mut t.settings.inspector,
-                            checks: t.panel.checks.rows(),
-                            writable,
-                            fixes,
-                            full,
-                            panel_out: Vec::new(),
-                        };
+                        let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
-                        panel_acts.extend(cx.panel_out);
+                        out = cx.panel_out;
                     }
-                    // Symbol: this one drawing of it.
-                    let mut folds = std::mem::take(&mut t.settings.inspector.folded);
-                    let open = widgets::level(ui, &mut folds, full, LEVEL_SYMBOL, tr!("inspector.levels.symbol"), &symbol_summary);
-                    t.settings.inspector.folded = folds;
-                    if open {
-                        let mut cx = Cx {
-                            sh: &mut sh,
-                            insp: &mut t.settings.inspector,
-                            checks: t.panel.checks.rows(),
-                            writable,
-                            fixes,
-                            full,
-                            panel_out: Vec::new(),
-                        };
+                    Card::Symbol => {
+                        let mut cx = cx!();
                         symbol::show(ui, &mut cx, &mut acts);
-                        panel_acts.extend(cx.panel_out);
+                        out = cx.panel_out;
+                    }
+                    _ => {
+                        let mut cx = cx!();
+                        check_card::selection(ui, &mut cx, page);
+                        out = cx.panel_out;
                     }
                 }
+                panel_acts.extend(out);
                 ui.add_space(space::XL);
             })
             .content_size
@@ -338,9 +327,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }));
     t.settings.inspector.folded.end();
     drop(sh);
-    // Properties asks for its content's height (up to the room there is).
+    // The card asks for its content's height (up to the room there is).
     if let Some(h) = content_h {
-        t.shell.state.card_want[card] = h;
+        t.shell.state.card_want[card.index()] = h;
     }
     if let Some(i) = slash_pick {
         t.slash_pick(i);
@@ -356,7 +345,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
 }
 
-/// The levels' stable ids (their bands' author ids are [`widgets::level_name`] of them).
+/// The levels' stable ids: the Checks card's groups are `ecad.inspector.checks.<level>`.
 pub const LEVEL_PAGE: &str = "page";
 pub const LEVEL_DEVICE: &str = "device";
 pub const LEVEL_SYMBOL: &str = "symbol";
@@ -390,18 +379,20 @@ fn level_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (
     }
 }
 
-/// Fold the Page level when something is selected and open it when nothing is, once per new selection, unless it
+/// Fold the Page card when something is selected and open it when nothing is, once per new selection, unless it
 /// is pinned.
-fn page_auto_fold(insp: &mut Inspector) {
+fn page_auto_fold(t: &mut App) {
+    let insp = &mut t.settings.inspector;
     if insp.page_fold_for == Some(insp.what) {
         return;
     }
     insp.page_fold_for = Some(insp.what);
-    if insp.folded.is_pinned(LEVEL_PAGE) {
+    let cards = &mut t.shell.state.card_open;
+    if cards.is_pinned(Card::Page) {
         return;
     }
     let selected = !matches!(insp.what, None | Some(What::Page(_)));
-    insp.folded.set_folded(LEVEL_PAGE, false, selected);
+    cards.open[Card::Page.index()] = !selected;
 }
 
 /// The word for what the properties panel shows:

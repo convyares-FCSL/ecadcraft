@@ -158,8 +158,8 @@ fn hiding_a_tag_keeps_its_device_selected() {
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
-    // Device folded: the symbol's texts in view.
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    // The Device card closed: the Symbol card's texts in view.
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     let k01 = h.state().settings.inspector.device.as_ref().and_then(|x| x.component);
     assert!(k01.is_some(), "Properties shows -K01");
@@ -215,8 +215,8 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01));
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
-    // Device folded: the symbol's texts in view.
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    // The Device card closed: the Symbol card's texts in view.
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     for shown in [false, true] {
         h.get_by_id("ecad.inspector.text.tag.show").click();
@@ -398,8 +398,8 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     // Show Tag off and on again keeps the side it is on.
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
-    // Device folded: the symbol's texts in view.
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    // The Device card closed: the Symbol card's texts in view.
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     for _ in 0..2 {
         h.get_by_id("ecad.inspector.text.tag.show").click();

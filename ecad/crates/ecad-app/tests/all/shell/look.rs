@@ -124,7 +124,7 @@ fn look_check_cards() {
     let origin = eframe::egui::pos2(0.0, 0.0);
     {
         let c = &mut h.state_mut().shell.state.cards;
-        c.place(Card::Properties, Drop::Column(Column::Left, 3), origin);
+        c.place(Card::Device, Drop::Column(Column::Left, 3), origin);
         c.place(Card::History, Drop::Free(eframe::egui::pos2(760.0, 420.0)), origin);
     }
     h.state_mut().open_inspector(RightTab::Device);

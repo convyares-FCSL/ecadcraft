@@ -425,7 +425,7 @@ impl App {
         if self.shell.state.own_right() {
             self.shell.state.agent_over
         } else {
-            self.card_is_open(crate::shell::cards::Card::Properties) && self.shell.state.right_tab == RightTab::Agent
+            self.card_is_open(crate::shell::cards::Card::Device) && self.shell.state.right_tab == RightTab::Agent
         }
     }
 
@@ -443,7 +443,7 @@ impl App {
         } else {
             self.shell.state.agent_over = false;
             if self.shell.state.right_tab == RightTab::Agent {
-                self.close_card(crate::shell::cards::Card::Properties);
+                self.close_card(crate::shell::cards::Card::Device);
             }
         }
     }

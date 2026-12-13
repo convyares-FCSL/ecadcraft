@@ -22,7 +22,9 @@ fn at(state: &ShellState, w: f32, h: f32) -> layout::Slots {
 /// takes the rest. (The sizes themselves are tokens, checked against `tokens.md`.)
 #[test]
 fn the_regions_stack_and_the_canvas_takes_the_rest() {
-    let s = ShellState::default();
+    // Every card closed (the selection cards start open).
+    let mut s = ShellState::default();
+    s.card_open.open = [false; Card::N];
     let win = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0));
     let d = at(&s, win.width(), win.height());
     assert_eq!((d.title_bar.top(), d.title_bar.width()), (win.top(), win.width()), "the title bar spans the top");
@@ -50,7 +52,7 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     // The inspector opens beside its rail and the canvas gives way; a table workspace has no panel slot
     // and a wider inspector.
     let mut open = s.clone();
-    open.card_open.open[Card::Properties.index()] = true;
+    open.card_open.open[Card::Device.index()] = true;
     let o = at(&open, win.width(), win.height());
     assert!(
         o.right.top() > o.rail.top() && (o.right.left(), o.right.right()) == (o.rail.left(), o.rail.right()),
@@ -78,9 +80,11 @@ fn the_ribbon_takes_one_row_in_a_short_window_or_when_asked() {
 }
 
 #[test]
-fn both_sides_start_closed_and_the_nine_workspaces_are_named() {
+fn the_left_starts_closed_the_right_open_and_the_nine_workspaces_are_named() {
     let s = ShellState::default();
-    assert!(!s.card_open.open.iter().any(|o| *o) && s.card_open.auto_collapse, "every card closed, Auto-collapse on");
+    let open = Card::ALL.map(|c| s.card_open.is_open(c));
+    assert_eq!(open, Card::ALL.map(|c| !c.is_navigation()), "Browser, Devices and History closed; Page, Device, Symbol and Checks open");
+    assert!(s.card_open.auto_collapse, "Auto-collapse on");
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
     assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Publish"]);
@@ -88,7 +92,7 @@ fn both_sides_start_closed_and_the_nine_workspaces_are_named() {
     // the canvas, so a wider one keeps them).
     let mut o = s.clone();
     o.card_open.open[Card::Browser.index()] = true;
-    o.card_open.open[Card::Properties.index()] = true;
+    o.card_open.open[Card::Device.index()] = true;
     let wide = at(&o, 900.0, 700.0);
     assert!(!wide.right_rail && wide.bodies[Card::Browser.index()].is_some());
     let n = at(&o, 700.0, 700.0);
@@ -144,17 +148,17 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
         crate::common::click(&mut h, at);
     }
     assert!(!h.state().card_is_open(Card::Browser));
-    // The Properties card's header opens it; pressed again it closes.
-    let head =
-        |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Properties.index()].center()).expect("Properties' header");
+    // The Device card starts open; its header closes it, pressed again it opens.
+    let head = |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
+    assert!(h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
     let at = head(&h);
     crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert!(h.state().card_is_open(Card::Properties) && h.state().shell_state().right_tab == RightTab::Device);
+    assert!(!h.state().card_is_open(Card::Device), "pressed: closed");
     let at = head(&h);
     crate::common::click(&mut h, at);
     h.run_steps(3);
-    assert!(!h.state().card_is_open(Card::Properties), "pressed again: closed");
+    assert!(h.state().card_is_open(Card::Device), "pressed again: open");
     // The bottom bar's checks counter opens the Checks screen.
     h.get_by_label_contains(title_bar::CHECKS_PILL).click();
     h.run_steps(3);

@@ -1,4 +1,4 @@
-//! A check as a card, as each level of Properties shows the checks about its own thing: its mark, what was found
+//! A check as a card, as the Checks card lists the checks about what is selected: its mark, what was found
 //! and where (a click goes to it), its fix buttons (the first primary) and a go-to arrow. The project's checks are
 //! the Checks screen (Publish ▸ Checks).
 
@@ -105,4 +105,35 @@ fn severity_count(s: Severity, n: usize) -> String {
 /// `1 error · 1 warning`.
 pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
     format!("{} \u{b7} {}", severity_count(Severity::Error, errors), severity_count(Severity::Warning, warnings))
+}
+
+/// The Checks card: the checks about what is selected, grouped Page (the open page's own), Device (the selected
+/// device's, or one of its connection points not on the selected symbol) and Symbol (a connection point drawn on the
+/// selected symbol), each finding once. The project's checks are the Checks screen (Publish ▸ Checks).
+pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, page: Option<ecad_model::PageId>) {
+    use crate::inspector::{LEVEL_DEVICE, LEVEL_PAGE, LEVEL_SYMBOL, device};
+    let checks = cx.checks;
+    let on_page: Vec<&Row> =
+        checks.iter().filter(|r| r.check.page.is_some() && r.check.page == page && r.check.object == ecad_electrical::checks::Object::None).collect();
+    let symbol = crate::inspector::symbol::own_checks(cx);
+    // A finding listed at the symbol is not listed again at the device.
+    let on_device: Vec<&Row> = device::own_checks(cx).into_iter().filter(|r| !symbol.iter().any(|s| std::ptr::eq(*s, *r))).collect();
+    device::checks_list(ui, cx, LEVEL_PAGE, &on_page, tr!("inspector.levels.checks_on_this_page"), tr!("inspector.levels.no_checks_on_this_page"));
+    let Some(tag) = cx.insp.device.as_ref().map(|d| d.tag.clone()) else { return };
+    device::checks_list(
+        ui,
+        cx,
+        LEVEL_DEVICE,
+        &on_device,
+        &tr!("inspector.device.checks_on_tag", tag = tag.clone()),
+        &tr!("inspector.device.no_checks_on_tag", tag = tag),
+    );
+    device::checks_list(
+        ui,
+        cx,
+        LEVEL_SYMBOL,
+        &symbol,
+        tr!("inspector.levels.checks_on_this_symbol"),
+        tr!("inspector.levels.no_checks_on_this_symbol"),
+    );
 }

@@ -1,5 +1,5 @@
-//! Where the four floating panel cards sit: Browser, Devices and History start in the left column,
-//! Properties in the right one. Each card drags by the grip in its header and drops into the left
+//! Where the seven floating panel cards sit: Browser, Devices and History start in the left column; Page,
+//! Device, Symbol and Checks (what is selected) in the right one, in that order. Each card drags by the grip in its header and drops into the left
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
 //! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
 //!
@@ -8,34 +8,46 @@
 //! Nothing here decides by which side a card starts on: that is only its home.
 //!
 //! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecad` file) and apply on
-//! a page; the table workspaces keep Properties in their own right column.
+//! a page; the table workspaces keep the Device card (the selected row) in their own right column.
 
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use serde::{Deserialize, Serialize};
 
 use crate::shell::state::LeftTab;
 
-/// One of the four floating panel cards.
+/// One of the seven floating panel cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Card {
     Browser,
     Devices,
     History,
-    /// What is selected: its page, device and symbol (and the Agent panel while it is open).
-    Properties,
+    /// The open page: its fields, defaults, blocks or enclosure.
+    Page,
+    /// The selected device: what is true of every symbol of it, or another selected object's fields (and the
+    /// Agent panel, the Text panel, a table's selected row and the device about to be placed).
+    Device,
+    /// The selected symbol: this one drawing of the device.
+    Symbol,
+    /// The checks about what is selected, grouped Page, Device and Symbol.
+    Checks,
 }
 
 impl Card {
     /// How many cards there are.
-    pub const N: usize = 4;
-    pub const ALL: [Card; Card::N] = [Card::Browser, Card::Devices, Card::History, Card::Properties];
+    pub const N: usize = 7;
+    pub const ALL: [Card; Card::N] = [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks];
+    /// The cards about what is selected, in their home order.
+    pub const SELECTION: [Card; 4] = [Card::Page, Card::Device, Card::Symbol, Card::Checks];
 
     pub fn index(self) -> usize {
         match self {
             Card::Browser => 0,
             Card::Devices => 1,
             Card::History => 2,
-            Card::Properties => 3,
+            Card::Page => 3,
+            Card::Device => 4,
+            Card::Symbol => 5,
+            Card::Checks => 6,
         }
     }
 
@@ -48,20 +60,20 @@ impl Card {
         }
     }
 
-    /// The navigation tab a card shows (none for Properties).
+    /// The navigation tab a card shows (none for the selection cards).
     pub fn left_tab(self) -> Option<LeftTab> {
         match self {
             Card::Browser => Some(LeftTab::Pages),
             Card::Devices => Some(LeftTab::Devices),
             Card::History => Some(LeftTab::History),
-            Card::Properties => None,
+            Card::Page | Card::Device | Card::Symbol | Card::Checks => None,
         }
     }
 
-    /// Browser, Devices and History find things and take you there; Properties describes what is selected.
-    /// Their content and width differ; where they sit does not depend on it.
+    /// Browser, Devices and History find things and take you there; Page, Device, Symbol and Checks describe what
+    /// is selected. Their content and width differ; where they sit does not depend on it.
     pub fn is_navigation(self) -> bool {
-        self != Card::Properties
+        self.left_tab().is_some()
     }
 
     /// The column the card starts in.
@@ -85,7 +97,7 @@ pub struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { open: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
+        Cards { open: Card::ALL.map(|c| !c.is_navigation()), pinned: [false; Card::N], auto_collapse: true }
     }
 }
 
@@ -192,7 +204,7 @@ pub struct CardPlaces {
 
 impl Default for CardPlaces {
     fn default() -> Self {
-        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::History], right: vec![Card::Properties], free: Vec::new() }
+        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::History], right: Card::SELECTION.to_vec(), free: Vec::new() }
     }
 }
 
@@ -298,13 +310,17 @@ pub fn drop_at(drag: &CardDrag, left: Option<Rect>, right: Option<Rect>, heads: 
 }
 
 impl Card {
-    /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `properties`.
+    /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `page`, `device`, `symbol`,
+    /// `checks`.
     pub fn word(self) -> &'static str {
         match self {
             Card::Browser => "browser",
             Card::Devices => "devices",
             Card::History => "history",
-            Card::Properties => "properties",
+            Card::Page => "page",
+            Card::Device => "device",
+            Card::Symbol => "symbol",
+            Card::Checks => "checks",
         }
     }
 }

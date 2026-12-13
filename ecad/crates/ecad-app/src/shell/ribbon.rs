@@ -459,7 +459,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => {
-            t.card_is_open(crate::shell::cards::Card::Properties) && t.shell.state.right_tab == crate::shell::RightTab::Device
+            t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
         }
         Run::Shell(ShellRun::Checks) => t.checks_shown(),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),

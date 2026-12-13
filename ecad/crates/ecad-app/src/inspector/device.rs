@@ -311,16 +311,6 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         });
     }
     insp.folded = folded;
-    // This device's checks, last: under the fields, which they never move.
-    let own = own_checks(cx);
-    checks_list(
-        ui,
-        cx,
-        crate::inspector::LEVEL_DEVICE,
-        &own,
-        &tr!("inspector.device.checks_on_tag", tag = d.tag.to_string()),
-        &tr!("inspector.device.no_checks_on_tag", tag = d.tag.to_string()),
-    );
 }
 
 /// The folded Parts section's summary: its part lines, else the main part's maker and number

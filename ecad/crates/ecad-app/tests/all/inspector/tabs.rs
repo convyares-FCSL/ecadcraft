@@ -1,4 +1,4 @@
-//! The Properties card on the demo project's contactor coil -K01: its Page, Device and Symbol levels, the
+//! The selection cards on the demo project's contactor coil -K01: Page, Device, Symbol and Checks, the
 //! Symbol's placement and texts, the checks about the selection, and the screenshots (written only when
 //! `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists).
 
@@ -6,6 +6,7 @@ use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::inspector;
 use ecad_app::shell::app::App;
+use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::RightTab;
 use ecad_model::{RepresentationId, Subject};
 use eframe::egui::{self, vec2};
@@ -69,35 +70,42 @@ fn select_coil(h: &mut H, tab: RightTab) {
     h.run_steps(5);
 }
 
+/// Leave only `card` of the selection cards open, so its sections have the column's room.
+fn only(h: &mut H, card: Card) {
+    for c in Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == card;
+    }
+    h.run_steps(3);
+}
+
 #[test]
-fn the_properties_card_shows_the_page_the_device_and_the_symbol() {
+fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     let (mut h, dir, _one) = harness(None);
-    // Tall enough that Properties shows its levels without scrolling.
+    // Tall enough that one card shows its sections without scrolling.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
     let d = h.state().settings.inspector.device.clone().expect("the device's details");
     assert_eq!(d.tag, "-K01");
-    // Three levels, top to bottom; with a device selected the page folds to its one line.
-    let band = |h: &H, id: &str| h.get_by_id(&inspector::level_name(id)).rect().top();
-    let ys = [band(&h, inspector::LEVEL_PAGE), band(&h, inspector::LEVEL_DEVICE), band(&h, inspector::LEVEL_SYMBOL)];
-    assert!(ys.windows(2).all(|w| w[0] < w[1]), "Page, Device, Symbol: {ys:?}");
-    assert!(h.query_by_id("ecad.props.page.number").is_none(), "the page is folded while a device is selected");
+    // Four cards, top to bottom in the right column; with a device selected the Page card folds to its header.
+    let band = |h: &H, c: Card| h.state().shell.slots.map(|s| s.card_heads[c.index()].top()).expect("the card's header");
+    let ys = Card::SELECTION.map(|c| band(&h, c));
+    assert!(ys.windows(2).all(|w| w[0] < w[1]), "Page, Device, Symbol, Checks: {ys:?}");
+    assert!(h.query_by_id("ecad.props.page.number").is_none(), "the Page card is folded while a device is selected");
     // Device: what is true of every symbol of it, in order, then its Row button; no symbol's own controls.
+    only(&mut h, Card::Device);
     let ys: Vec<f32> = ["identity", "parts", "notes", "drawn"].iter().map(|id| h.get_by_id(&inspector::section_name(id)).rect().top()).collect();
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "in order: {ys:?}");
     assert!(h.query_by_label(inspector::ROW).is_some(), "the Row button");
-    assert!(ys.iter().all(|y| *y < band(&h, inspector::LEVEL_SYMBOL)), "the device's sections are above the symbol");
-    // Symbol: its placement, texts and connections, under its band (Device folded to make the room).
-    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
-    h.run_steps(3);
-    assert!(h.query_by_id(&inspector::section_name("identity")).is_none(), "Device folded");
+    assert!(h.query_by_id(&inspector::section_name("placement")).is_none(), "no symbol's own controls");
+    // Symbol: its placement, texts and connections, in its card (the others closed to make the room).
+    only(&mut h, Card::Symbol);
+    assert!(h.query_by_id(&inspector::section_name("identity")).is_none(), "the Device card closed");
     for id in ["placement", "texts", "connections", "contacts", "line"] {
         let top = h.query_by_id(&inspector::section_name(id)).map(|n| n.rect().top());
-        assert!(top.is_some_and(|y| y > band(&h, inspector::LEVEL_SYMBOL)), "{id} is the symbol's: {top:?}");
+        assert!(top.is_some_and(|y| y > band(&h, Card::Symbol)), "{id} is the symbol's: {top:?}");
     }
-    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
-    h.run_steps(3);
+    only(&mut h, Card::Device);
     // Connections: A1 and A2, on this symbol.
     assert!(d.connections.iter().filter(|c| c.on_symbol).any(|c| c.pin == "A1"), "{:?}", d.connections);
     assert!(d.connections.iter().any(|c| !c.on_symbol), "the contacts' points are on other symbols: {:?}", d.connections);
@@ -128,7 +136,7 @@ fn the_properties_card_shows_the_page_the_device_and_the_symbol() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Nothing selected: Page opens, and Device and Symbol each say so in one line.
+/// Nothing selected: the Page card opens, and the Device and Symbol cards each say so in one line.
 #[test]
 fn with_nothing_selected_each_level_says_so() {
     let (mut h, dir, _one) = harness(None);
@@ -146,8 +154,8 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
-    // Device folded: the symbol's controls in view.
-    h.get_by_id(&inspector::level_name(inspector::LEVEL_DEVICE)).click();
+    // Only the Symbol card open: the symbol's controls in view.
+    only(&mut h, Card::Symbol);
     h.run_steps(3);
     // Rotation is read from the drawing (not set here).
     let rot_name = format!("{}.0\u{b0}", inspector::ROTATION);
@@ -342,13 +350,14 @@ fn the_location_drop_down_searches_and_sets_the_location() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Inside Properties, opening a section folds the other unpinned sections; a pinned one stays open.
+/// Inside a card, opening a section folds the other unpinned sections; a pinned one stays open.
 #[test]
 fn opening_a_section_folds_the_others_unless_pinned() {
     let (mut h, dir, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
+    only(&mut h, Card::Device);
     let open = |h: &H, field: &str| h.query_by_id(field).is_some();
     assert!(open(&h, "ecad.props.device.description"), "Identity is open");
     // Notes starts folded: opening it folds Identity.

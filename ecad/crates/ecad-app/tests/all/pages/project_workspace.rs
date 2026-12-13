@@ -125,12 +125,14 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Wires);
-    assert!(!h.state().card_is_open(ecad_app::shell::cards::Card::Properties), "closed until a row is picked");
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
+    h.run_steps(2);
+    assert!(!h.state().card_is_open(ecad_app::shell::cards::Card::Device), "closed until a row is picked");
     let k = h.state().dialogs.reports.as_ref().unwrap().wires.source.keys()[0];
     let number = h.state().dialogs.reports.as_ref().unwrap().wires.source.rows.text(k, "Wire number");
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
     h.run_steps(4);
-    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Properties), "the panel opened");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
     assert_eq!(h.state().shell.state.right_tab, RightTab::Device);
     assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);

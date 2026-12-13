@@ -88,8 +88,8 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     // sheet).
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(3);
-    // Device folded: the symbol's texts in view.
-    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    // The Device card closed: the Symbol card's texts in view.
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
     click(&mut h, "ecad.origin.text.tag.style");
     assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standards));
