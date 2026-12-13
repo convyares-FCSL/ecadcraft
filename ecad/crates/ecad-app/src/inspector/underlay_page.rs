@@ -69,7 +69,6 @@ pub struct UnderlayTab {
     pub error: Option<String>,
     /// The last action's message, and the page it shows on.
     pub result: Option<(PageId, String)>,
-    pub folded: BTreeSet<String>,
 }
 
 /// The section's copy for the open page, when it has a drawing from 3D and nothing is selected.
@@ -209,8 +208,8 @@ pub(crate) fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
 
 /// The **Drawing from 3D** section of the page's underlay.
 pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, full: egui::Rangef) {
+    let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.underlay_tab;
-    let mut folded = std::mem::take(&mut tab.folded);
     let error = tab.error.clone();
     let result = tab.result.clone().filter(|(p, _)| *p == v.page).map(|(_, r)| r);
     let mut todo: Option<(&'static str, Value)> = None;
@@ -281,6 +280,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
     if let Some(e) = &error {
         error_line(ui, e);
     }
-    t.settings.underlay_tab.folded = folded;
+    t.settings.inspector.folded = folded;
     run(t, todo);
 }

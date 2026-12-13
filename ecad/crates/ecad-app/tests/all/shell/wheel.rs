@@ -649,14 +649,14 @@ fn the_wire_wheels_wire_settings_opens_the_wires_properties() {
         let (a, b) = (v[0], v[1]);
         Vec2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
     };
-    h.state_mut().shell.state.right_collapsed = true;
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Properties);
     let at = to_screen(&h, mid);
     pointer(&mut h, at, PointerButton::Secondary, true);
     pointer(&mut h, at, PointerButton::Secondary, false);
     assert_eq!(h.state().wheel_target().map(|t| t.kind), Some(ObjectKind::Wire), "the wire's wheel");
     wheel_slot(&h, "Wire settings").click();
     h.run_steps(4);
-    assert!(!h.state().shell.state.right_collapsed, "the right panel opens");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Properties), "the right panel opens");
     let view = h.state().props.lock().unwrap().view.clone();
     assert_eq!(view.sections.first().map(|s| s.title.as_str()), Some("ECAD · WIRE"), "{:?}", view.sections.first().map(|s| &s.title));
     let labels: Vec<&str> = view.sections[0].rows.iter().map(|r| r.label.as_str()).collect();

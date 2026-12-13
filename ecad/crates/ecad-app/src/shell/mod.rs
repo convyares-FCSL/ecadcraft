@@ -14,10 +14,10 @@
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
 //!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
 //!   Draw;
-//! - the inspector at the right, a 56 px rail of its Device, Layout and Checks tabs when
-//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]); the
-//!   rail's Agent tab is the Agent panel ([`crate::agent::panel`]) while agent access is on or a
-//!   finished session's record is kept, drawn over Library's and Publish's right column there;
+//! - the four floating cards ([`cards`]): Browser, Devices and History, and Properties ([`crate::inspector`]),
+//!   with the Text panel over Properties (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
+//!   opens in the Properties card while agent access is on or a finished session's record is kept, drawn
+//!   over Library's and Publish's right column there;
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
 //! - the review drawer under the canvas, only while a symbol review or Compare shows
 //!   ([`drawer`]);
@@ -94,8 +94,7 @@ pub struct Visit {
 }
 
 /// The tables the data workspaces show ([`ListsView::home`]): Devices, Terminals, PLC, Wiring,
-/// Calculations and Publish ▸ Reports. The Check list is no tab (its checks are the right panel's
-/// Checks) but is still shown when asked for. While a workspace shows a view the left panel or the
+/// Calculations, Publish ▸ Checks and Publish ▸ Reports. While a workspace shows a view the left panel or the
 /// drawer also hosts, that one defers to it (one table is drawn once a frame).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ListsView {
@@ -113,13 +112,14 @@ pub enum ListsView {
 }
 
 impl ListsView {
-    /// The tabs (the Check list is none).
+    /// The tabs of the Project workspace strip (the Checks screen is Publish's).
     pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
 
     /// The workspace and tab that show it.
     pub fn home(self) -> (Workspace, Tab) {
         match self {
-            ListsView::Devices | ListsView::Checks => (Workspace::Devices, Tab::Devices),
+            ListsView::Devices => (Workspace::Devices, Tab::Devices),
+            ListsView::Checks => (Workspace::Publish, Tab::Checks),
             ListsView::TerminalBlocks => (Workspace::Terminals, Tab::Strips),
             ListsView::Plc => (Workspace::Plc, Tab::Cards),
             ListsView::Wires => (Workspace::Wiring, Tab::Wires),
@@ -141,6 +141,8 @@ impl ListsView {
             (Workspace::Calculations, Tab::Power | Tab::Heat) => ListsView::Power,
             // The parts list is Devices' second view: one row per part, with how many.
             (Workspace::Devices, Tab::PartsList) => ListsView::Reports,
+            // The project's checks: a screen of their own beside Output and Revisions.
+            (Workspace::Publish, Tab::Checks) => ListsView::Checks,
             _ => return None,
         })
     }
@@ -169,8 +171,6 @@ pub(crate) const LISTS_CABLES: &str = "Cables";
 pub(crate) const LISTS_POWER: &str = "Power";
 pub(crate) const LISTS_CHECKS: &str = "Check list";
 pub(crate) const LISTS_REPORTS: &str = "Reports";
-/// Said in the inspector's Checks tab while Lists shows the Check list.
-pub(crate) const CHECKS_IN_LISTS: &str = "The checks are shown in Project ▸ Check list.";
 /// Said in the left panel's Devices tab while Lists shows the same view.
 pub(crate) const DEVICES_IN_LISTS: &str = "The devices are shown in Project ▸ Devices.";
 
@@ -337,7 +337,7 @@ impl Shell {
         self.state.workspace = Workspace::Draw;
         if self.state.right_tab == RightTab::Agent {
             self.state.right_tab = RightTab::Device;
-            self.state.right_collapsed = true;
+            self.state.card_open.close(crate::shell::cards::Card::Properties);
         }
         self.state.cad_chrome |= cad_ui;
         self.views = views;
@@ -530,7 +530,7 @@ impl App {
         (self.developer.open, self.shell.state.text_panel) = (open, open);
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
-        // A new workspace tab shows its table (the Check list, which is no tab, stays until then).
+        // A new workspace tab shows its table.
         let at = (self.shell.state.workspace, self.shell.state.tab());
         if self.shell.synced != Some(at) {
             self.shell.synced = Some(at);
@@ -697,9 +697,19 @@ impl App {
         self.table_shown().is_some() && self.shell.lists == ListsView::Devices
     }
 
-    /// Whether a workspace shows the Check list now (the drawer then defers to it).
+    /// Whether the Checks screen is shown now.
     pub fn lists_shows_checks(&self) -> bool {
         self.table_shown().is_some() && self.shell.lists == ListsView::Checks
+    }
+
+    /// Whether the Checks screen (Publish ▸ Checks) is shown.
+    pub fn checks_shown(&self) -> bool {
+        self.lists_shows_checks()
+    }
+
+    /// Open the Checks screen: every check in the project (the bottom bar's counter, Home's Fix checks).
+    pub fn show_checks(&mut self) {
+        self.show_project_tab(ListsView::Checks);
     }
 
     /// Whether `at` is over the page shown, with no window or popup above it there.

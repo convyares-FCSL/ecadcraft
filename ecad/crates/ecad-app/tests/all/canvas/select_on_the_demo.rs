@@ -156,8 +156,11 @@ pub(crate) fn tag_of(
 fn hiding_a_tag_keeps_its_device_selected() {
     let (mut h, rep, dir) = on_k01_contacts("hide");
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
+    // Device folded: the symbol's texts in view.
+    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
     let k01 = h.state().settings.inspector.device.as_ref().and_then(|x| x.component);
     assert!(k01.is_some(), "Properties shows -K01");
     h.get_by_id("ecad.inspector.text.tag.show").click();
@@ -202,7 +205,7 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     let rep = h.state().settings.inspector.texts.as_ref().map(|t| t.rep).expect("the dragged tag's symbol");
     assert!(matches!(stored(&mut h, rep), Some(ecad_model::Place::At { .. })), "{:?}", stored(&mut h, rep));
     assert!(tag_row(&h).free && tag_row(&h).anchor.is_none(), "a tag placed freely reads no anchor: {:?}", tag_row(&h));
-    // The symbol is selected after the drag, not the tag alone: Show Tag goes off and on again in the Layout tab.
+    // The symbol is selected after the drag, not the tag alone: Show Tag goes off and on again in the Symbol level.
     let symbol = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -210,8 +213,11 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     };
     assert_eq!(h.state().cad.session.selection(), symbol, "-K01's symbol is selected after the drag");
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01));
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
+    // Device folded: the symbol's texts in view.
+    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
     for shown in [false, true] {
         h.get_by_id("ecad.inspector.text.tag.show").click();
         h.run_steps(5);
@@ -390,8 +396,11 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     assert!(now.x > hi.x, "it is drawn right of the symbol: {now:?}");
     assert_eq!(row(&h).map(|r| r.anchor), Some(Some(ecad_model::Compass8::E)), "its position reads E");
     // Show Tag off and on again keeps the side it is on.
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
+    // Device folded: the symbol's texts in view.
+    h.get_by_id(&ecad_app::inspector::level_name(ecad_app::inspector::LEVEL_DEVICE)).click();
+    h.run_steps(3);
     for _ in 0..2 {
         h.get_by_id("ecad.inspector.text.tag.show").click();
         h.run_steps(5);

@@ -41,6 +41,7 @@ macro_rules! guide {
 pub(crate) const GUIDES: &[Guide] = &[
     guide!("Start", "Quick start", "quick-start"),
     guide!("Start", "The workspace", "workspace"),
+    guide!("Start", "The panels", "panels"),
     guide!("Start", "Projects", "projects"),
     guide!("Drawing", "Drawing", "drawing"),
     guide!("Drawing", "Pages", "pages"),

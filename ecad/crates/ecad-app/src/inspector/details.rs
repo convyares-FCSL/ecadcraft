@@ -1,5 +1,5 @@
 //! What the inspector reads about one selected device to lay
-//! its Device and Layout tabs out: the header's words, the rows of "Where it is drawn", the
+//! its Device and Symbol levels out: the bands' words, the rows of Symbols, the
 //! connections, the symbol's placement and the size each text slot takes. A plain copy built
 //! with the inspector's other rows (the same update map); nothing here writes.
 
@@ -25,6 +25,8 @@ pub struct ConnRow {
     pub open: bool,
     /// `-S02:14, -K01:14`.
     pub others: String,
+    /// The connection point is drawn on the selected symbol (the Symbol level lists these; Device counts all).
+    pub on_symbol: bool,
 }
 
 /// The selected symbol's placement, read from the drawing.
@@ -59,11 +61,13 @@ pub struct DeviceDetails {
     pub placed: Option<Placed>,
     /// The device's connection points (its own checks are about these or the device).
     pub connection_points: BTreeSet<ConnectionPointId>,
+    /// Those drawn on the selected symbol (their checks are the Symbol level's).
+    pub on_symbol: BTreeSet<ConnectionPointId>,
     /// The size each text slot takes (`2.5 B`), by kind.
     pub sizes: Vec<(TextKind, String)>,
 }
 
-/// A size as the Layout tab shows it: `2.5` and ` B` when bold.
+/// A size as the Symbol level shows it: `2.5` and ` B` when bold.
 pub(crate) fn size_words(s: &ecad_model::look::TextStyle) -> String {
     let h = (s.height * 100.0).round() / 100.0;
     let bold = matches!(s.weight, ecad_model::objects::styles::text::Weight::Bold);
@@ -110,16 +114,30 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);
     d.drawn = drawn;
     d.drawn_count = drawn_count;
-    // Connections: each connection point, its net's wire number and the other points on it.
+    // Connections: each connection point, its net's wire number and the other points on it, and whether it is
+    // drawn on the selected symbol.
     let conn = doc.connectivity();
+    let on_rep: BTreeSet<ConnectionPointId> = doc
+        .representations()
+        .get(&rep)
+        .map(|r| ecad_model::connectivity::derive::connection_point_positions(doc, r.page))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, r, _)| *r == rep)
+        .map(|(t, _, _)| t)
+        .collect();
     let mut points: Vec<(ConnectionPointId, String)> =
         doc.connection_points_of(c).take(MAX_ROWS).map(|(t, x)| (t, x.label.as_ref().map_or_else(|| "?".into(), ToString::to_string))).collect();
     points.sort_by_key(|p| ecad_electrical::references::devices::table::natural_key(&p.1));
     for (t, pin) in points {
         d.connection_points.insert(t);
         let net = conn.net_of_connection_point(t).and_then(|n| conn.net(n));
+        let on_symbol = on_rep.contains(&t);
+        if on_symbol {
+            d.on_symbol.insert(t);
+        }
         let Some(net) = net else {
-            d.connections.push(ConnRow { pin, wire: tr!("inspector.details.not_connected").into(), open: true, others: String::new() });
+            d.connections.push(ConnRow { pin, wire: tr!("inspector.details.not_connected").into(), open: true, others: String::new(), on_symbol });
             continue;
         };
         deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
@@ -147,7 +165,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         if more > 0 {
             others.push_str(&format!(" +{more}"));
         }
-        d.connections.push(ConnRow { pin, wire, open, others });
+        d.connections.push(ConnRow { pin, wire, open, others, on_symbol });
     }
     d
 }

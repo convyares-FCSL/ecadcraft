@@ -83,6 +83,7 @@ impl App {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             if let Ok(mut sh) = self.props.lock() {
                 sh.view = ecad_electrical::properties::PropsView::default();
+                sh.page_view = ecad_electrical::properties::PropsView::default();
             }
             self.seen.props_seen = None;
             return;
@@ -106,7 +107,7 @@ impl App {
         let Ok((page, count, same, touched)) = read else { return };
         let stale = !same
             || touched.is_none_or(|t: std::collections::BTreeSet<ecad_model::ObjectRef>| {
-                self.props.lock().map_or(true, |sh| t.iter().any(|o| sh.view.deps.contains(o)))
+                self.props.lock().map_or(true, |sh| t.iter().any(|o| sh.view.deps.contains(o) || sh.page_view.deps.contains(o)))
             });
         if !stale {
             if let Some(seen) = &mut self.seen.props_seen {
@@ -114,8 +115,13 @@ impl App {
             }
             return;
         }
-        let view = p.read(&mut self.cad.session, |p, _| ecad_engine::properties::props::view(p, page, &selection));
-        if let Ok(view) = view {
+        // The selection's view, and the open page's own for the Page level (the same with nothing selected).
+        let views = p.read(&mut self.cad.session, |p, _| {
+            let view = ecad_engine::properties::props::view(p, page, &selection);
+            let page_view = if selection.is_empty() { view.clone() } else { ecad_engine::properties::props::view(p, page, &[]) };
+            (view, page_view)
+        });
+        if let Ok((view, page_view)) = views {
             let writable = !self.header().read_only;
             if let Ok(mut sh) = self.props.lock() {
                 // A refusal stays under its field until what the section shows changes.
@@ -134,6 +140,7 @@ impl App {
                     sh.edits.push((t, k, value));
                 }
                 sh.view = view;
+                sh.page_view = page_view;
                 sh.writable = writable;
             }
             self.seen.props_rebuilds += 1;

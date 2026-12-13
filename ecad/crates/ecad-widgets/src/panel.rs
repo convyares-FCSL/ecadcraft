@@ -24,6 +24,11 @@ use {crate::color, crate::fonts};
 /// A section's header, as wide as the panel: `˅ Title ........ summary`. Returns its response,
 /// sensing clicks; the caller keeps whether it is open and gives it its accessible name.
 pub fn section_header(ui: &mut Ui, open: bool, title: &str, summary: &str) -> Response {
+    section_header_with(ui, open, title, summary, 0.0)
+}
+
+/// [`section_header`] with `trailing` px kept clear at its right end (for a control drawn there, such as a pin).
+pub fn section_header_with(ui: &mut Ui, open: bool, title: &str, summary: &str, trailing: f32) -> Response {
     let s = crate::SHELL;
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), Sense::click());
     if !ui.is_rect_visible(rect) {
@@ -38,9 +43,10 @@ pub fn section_header(ui: &mut Ui, open: bool, title: &str, summary: &str) -> Re
     let title_w = title_g.size().x;
     p.galley(pos2(title_x, rect.center().y - title_g.size().y / 2.0), title_g, color(s.text));
     if !summary.is_empty() {
-        let room = (rect.right() - title_x - title_w - space::L).max(0.0);
+        let right = rect.right() - trailing;
+        let room = (right - title_x - title_w - space::L).max(0.0);
         let g = crate::table::cells::fitted(ui, summary, ui_type::SMALL, color(s.text_3), room);
-        ui.painter().galley(pos2(rect.right() - g.size().x, rect.center().y - g.size().y / 2.0), g, color(s.text_3));
+        ui.painter().galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g, color(s.text_3));
     }
     resp
 }

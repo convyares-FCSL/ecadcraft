@@ -202,8 +202,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // The Checks tab: -M01:PE, a click goes to page 4, centres it, selects the motor, rings PE.
     click(&mut h, panel::CHECKS_TAB);
-    // Checks is the inspector's tab; the whole list is Project ▸ Check list.
-    assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
+    // The project's checks are the Checks screen.
+    assert!(h.state().checks_shown());
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();

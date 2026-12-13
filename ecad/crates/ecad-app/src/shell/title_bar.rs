@@ -25,7 +25,7 @@ const FILE: &str = "File";
 /// The gear's name.
 pub const PREFERENCES: &str = "Settings";
 pub const HOME: &str = "Home";
-/// The bottom bar's checks counter (opens the inspector's Checks tab).
+/// The bottom bar's checks counter (opens the Checks screen, Publish ▸ Checks).
 pub const CHECKS_PILL: &str = "Checks pill";
 /// The bottom bar's revision (opens History).
 pub(crate) const REVISION_PILL: &str = "Revision pill";

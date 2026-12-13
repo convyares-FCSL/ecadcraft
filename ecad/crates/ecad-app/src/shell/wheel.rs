@@ -402,7 +402,7 @@ impl crate::shell::app::App {
             App::Select => {}
             App::Properties => {
                 select(self);
-                self.shell.state.right_collapsed = false;
+                self.open_card(crate::shell::cards::Card::Properties);
             }
             App::GotoOther => {
                 let t = target.ok_or(AppError::refused("no device"))?;
@@ -498,11 +498,10 @@ impl crate::shell::app::App {
                     self.show_page(pg)?;
                 }
                 self.cad.session.set_selection(Vec::new());
-                self.shell.state.right_collapsed = false;
+                self.open_card(crate::shell::cards::Card::Properties);
             }
             App::PageRow => {
-                self.shell.state.left.tab = LeftTab::Pages;
-                self.shell.state.left.collapsed = false;
+                self.set_left_tab(LeftTab::Pages);
                 if let Some(pg) = page {
                     self.panel.reveal(pg);
                 }

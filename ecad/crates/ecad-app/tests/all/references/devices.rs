@@ -124,8 +124,8 @@ fn the_coil_table_the_contact_texts_properties_and_checks() {
 
     // The Checks tab: one too-many-contacts row; a click goes to page 105.
     crate::pages::project_panel::click(&mut h, panel::CHECKS_TAB);
-    // Checks is the inspector's tab; the whole list is Project ▸ Check list.
-    assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
+    // The project's checks are the Checks screen.
+    assert!(h.state().checks_shown());
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();

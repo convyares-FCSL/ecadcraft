@@ -114,7 +114,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     assert!(style.styles.iter().any(|(_, n)| n == "Tag large"), "{:?}", style.styles);
     assert_eq!(style.value, "Tag");
     // The size list is on the Layout tab, under Text on the sheet.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(3);
     assert!(h.query_by_id("ecad.inspector.style.text.tag.style").is_some());
     let large = style.styles.iter().find(|(_, n)| n == "Tag large").unwrap().0.clone();

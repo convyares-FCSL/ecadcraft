@@ -457,9 +457,11 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
-        Run::Shell(ShellRun::Panel(tab)) => !t.shell.state.left.collapsed && t.shell.state.left.tab == tab,
-        Run::Shell(ShellRun::Properties) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Device,
-        Run::Shell(ShellRun::Checks) => !t.shell.state.right_collapsed && t.shell.state.right_tab == crate::shell::RightTab::Checks,
+        Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
+        Run::Shell(ShellRun::Properties) => {
+            t.card_is_open(crate::shell::cards::Card::Properties) && t.shell.state.right_tab == crate::shell::RightTab::Device
+        }
+        Run::Shell(ShellRun::Checks) => t.checks_shown(),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
@@ -818,7 +820,7 @@ impl App {
                     self.apply_toggles(changes);
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
-                ShellRun::Checks => self.open_inspector(crate::shell::RightTab::Checks),
+                ShellRun::Checks => self.show_checks(),
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }

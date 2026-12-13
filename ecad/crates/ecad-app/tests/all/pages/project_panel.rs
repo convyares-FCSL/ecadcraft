@@ -178,8 +178,8 @@ pub(crate) fn rev3_app() -> App {
 /// Open the Book panel and the inspector, as a person does from the strip and the rail: the
 /// tests of the panels' contents start with them shown.
 pub(crate) fn open_panels(t: &mut App) {
-    t.shell.state.left.collapsed = false;
-    t.shell.state.right_collapsed = false;
+    t.open_card(ecad_app::shell::cards::Card::Browser);
+    t.open_card(ecad_app::shell::cards::Card::Properties);
 }
 
 pub(crate) fn ok(h: &mut Harness<'static, App>, line: &str) {
@@ -234,19 +234,13 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
         _ => None,
     };
     if let Some(tab) = tab {
-        let s = h.state().shell_state();
-        if s.left.collapsed || s.left.tab != tab {
+        if !h.state().card_is_open(ecad_app::shell::cards::Card::of_left(tab)) {
             h.state_mut().set_left_tab(tab);
         }
     } else if label == ecad_app::checks::panel::CHECKS_TAB {
-        // The Checks card's head opens it on a page (pressed while open on Checks it would close); beside a
-        // table, where Properties is the one card, the bottom bar's Checks pill does.
-        let s = h.state().shell_state();
-        if s.right_collapsed || s.right_tab != ecad_app::shell::RightTab::Checks {
-            match h.query_by_label(&ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks)) {
-                Some(head) => head.click(),
-                None => h.get_by_label_contains(ecad_app::shell::title_bar::CHECKS_PILL).click(),
-            }
+        // The bottom bar's Checks counter opens the Checks screen.
+        if !h.state().checks_shown() {
+            h.get_by_label_contains(ecad_app::shell::title_bar::CHECKS_PILL).click();
         }
     } else {
         crate::common::get_by_key(h, label).click();
@@ -254,9 +248,10 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
-/// Close the open left card from its "…" menu.
+/// Close the first open navigation card from its "…" menu.
 pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
-    let name = h.state().shell_state().left.tab.label();
+    let Some(tab) = LeftTab::ALL.into_iter().find(|t| h.state().card_is_open(ecad_app::shell::cards::Card::of_left(*t))) else { return };
+    let name = tab.label();
     click(h, &format!("{name} card menu"));
     click(h, "Close");
 }
@@ -565,11 +560,11 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
 
     // Close the card from its "…" menu.
     close_left_card(&mut h);
-    assert!(h.state().shell_state().left.collapsed && h.query_by_label("Page 1: Supply").is_none());
+    assert!(!h.state().card_is_open(ecad_app::shell::cards::Card::Browser) && h.query_by_label("Page 1: Supply").is_none());
     let collapsed = take(&h, &deltas, "016-collapsed.png");
     h.state_mut().toggle_panel(LeftTab::Pages);
     h.run_steps(3);
-    assert!(!h.state().shell_state().left.collapsed);
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Browser));
 
     if shots().is_some() {
         for (name, img) in [("panel", &panel), ("rename", &rename), ("drag", &drag), ("collapsed", &collapsed)] {
@@ -713,9 +708,9 @@ fn five_hundred_pages_cost_only_the_visible_rows() {
         t.elapsed().as_secs_f64() * 1000.0 / 20.0
     };
     let shown = time(&mut h);
-    h.state_mut().shell.state.left.collapsed = true;
+    h.state_mut().close_card(ecad_app::shell::cards::Card::Browser);
     let hidden = time(&mut h);
-    h.state_mut().shell.state.left.collapsed = false;
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     h.run_steps(2);
     assert_eq!(h.state().panel.rebuilds, rebuilds, "no rebuild per frame");
     // One rename: one rebuild, timed.

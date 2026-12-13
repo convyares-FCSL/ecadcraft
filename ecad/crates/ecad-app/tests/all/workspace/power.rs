@@ -56,7 +56,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     // Selecting the row opens the right panel on it, with its sections.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
-    assert!(!h.state().shell.state.right_collapsed, "the panel opened");
+    assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Properties), "the panel opened");
     for title in ["Load", "Feeds"] {
         assert!(h.query_all_by_label(title).next().is_some(), "{title} in the panel");
     }
@@ -194,7 +194,7 @@ fn the_head_never_covers_the_tabs_at_any_width() {
     let dir = std::env::temp_dir().join(format!("ecad-power-head-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
-    h.state_mut().shell.state.right_collapsed = false;
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Properties);
     // 820 px down to 640 px: each step stands for an inspector rail and tool strip that much wider
     // (the languages make them as wide as their words); then 820 px in German.
     for (width, language) in [(820.0, "en"), (760.0, "en"), (700.0, "en"), (640.0, "en"), (820.0, "de")] {

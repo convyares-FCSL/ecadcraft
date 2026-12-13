@@ -287,7 +287,8 @@ the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Sa
 
 ## Panels
 
-Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`](../user/panels.md).
+The user's guide is [`../user/panels.md`](../user/panels.md); the code is `ecad-app/src/inspector/` (Properties),
+`ecad-app/src/shell/cards.rs` (the cards, their docks, pins and Auto-collapse) and Publish ▸ Checks (`checks/`).
 
 - **Left finds, right describes, by default.** The panels are Book (the pages), Devices, History and
   Properties (what is selected). Book, Devices and History find things and take you there; they start in the
@@ -308,8 +309,10 @@ Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`]
   the other unpinned panels in the dock it sits in now, whichever panels those are; a panel moved to the other
   dock folds with its new neighbours. A floating panel has no neighbours. Inside a panel, opening a section
   folds the other unpinned sections of that panel. Every panel and section has a **pin**: a pinned one never
-  folds by itself. With Auto-collapse off, everything stays as the person left it. Which dock a panel is in,
-  and its pin, are the person's (with the window's layout), never in the `.ecad` file.
+  folds by itself. With Auto-collapse off, everything stays as the person left it. The setting is in Settings ▸
+  Appearance and `ui.autocollapse on|off`; a panel's pin is in its header and its "…" menu, and `ui.pin
+  <browser|devices|history|properties> on|off`. Which dock a panel is in, its pin and the setting are the
+  person's (with the window's layout), never in the `.ecad` file; a section's pin lasts the session.
 - **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
   language change (below).
 
@@ -318,7 +321,7 @@ Agreed with the owner on 2026-12-13. The user's summary is [`../user/panels.md`]
 The open page: the page on screen, whatever is selected on it.
 
 - **In it:** the page's number, title, folder (read), function, location and sheet, with `(project)` where
-  the project's value applies; the defaults that apply to the page (today's Layout tab with nothing selected).
+  the project's value applies; with nothing selected, the defaults that apply to the page.
   A generated page adds its blocks with **Edit…**, its generated pages' toggles and the sheet read from its
   type; a panel layout page its enclosure, rails, trunking and cut-outs; a page drawn from 3D its source.
   Then the checks about the page (a duplicate page number, a sheet that does not fit, a block left empty).
@@ -337,8 +340,8 @@ The device the selected symbol belongs to: true of every symbol of it.
   **Notes and attributes** (user fields and the rest); **Connections**: how many points are wired, with a
   link to the selected symbol's list; **Symbols**: one line per symbol of the device with
   its page and place (`2-A-5`) and the contacts it offers, the selected one marked, a click goes there; which
-  texts every symbol shows (the device-wide Show, today's "Every symbol of -K1"). Then the checks about the
-  device and its connection points.
+  texts every symbol shows (the device-wide Show, folded). Then the checks about the device and its connection
+  points that are not on the selected symbol.
 - **Not in it:** where this symbol's texts sit, their size, the symbol's rotation or mirror (Symbol); the list of
   connections (Symbol); checks about other devices.
 - **Other objects.** A wire, cable, location box, continuation, reference or jumper bar fills this level with
@@ -356,7 +359,7 @@ The selected symbol: this one drawing of the device.
   its size as a text style, and Reset when it is set here; the **contact table** under a coil (Below, Right,
   Hidden); **Connections**: each connection point of this symbol, its wire and what else is on that wire, since
   a technician reads them off one drawing; **Line and colour** (from the symbol, folded); the symbol's library update. Then the checks about
-  this symbol (a point label that overlaps, a symbol that is out of date).
+  this symbol: about its connection points (an open end, a point not wired).
 - **Not in it:** tag, part, rating or anything else that is the device's (Device); the device-wide Show.
 - **The position reads the text, never a default.** The control shows where this text is now, read from the
   stored anchor of this text on this symbol. One reading, used by the control and the drawing alike, so a
@@ -365,10 +368,10 @@ The selected symbol: this one drawing of the device.
 
 ### Checks
 
-- **Project checks are a screen, not a panel.** A **Checks** tab in the output workspace, beside Revisions and
-  Output, named as they are named: every check in the project, grouped (by page, by kind or by severity), filtered (severity, kind, page,
-  text), each with its fix and a go-to that opens the page with the place ringed. The bottom bar's counter
-  opens it from anywhere. It replaces the right side's Checks tab and the Project ▸ Check list; the Release
+- **Project checks are a screen, not a panel.** Publish ▸ **Checks**, beside Output and Revisions (it follows
+  their names if they are renamed): every check in the project as a table, grouped by severity, message, object
+  or page, filtered by severity (Errors, Warnings, Notes), by kind (Show) and by text, each row with its fix and
+  a go-to that opens the page with the place ringed. The bottom bar's counter opens it from anywhere. The Release
   dialog keeps its own grouped view of the same checks.
 - **The right side shows only checks about the selection,** each at its level: page checks under Page, device
   checks under Device, symbol checks under Symbol. A finding appears once, where it belongs: never as a pill at
@@ -379,7 +382,7 @@ The selected symbol: this one drawing of the device.
 
 | Today | New home |
 | --- | --- |
-| Rail buttons Device, Layout, Checks | Removed: one panel of three levels; the rail keeps Agent. |
+| Rail buttons Device, Layout, Checks | Removed: one Properties card of three levels; the Agent panel opens in it. |
 | The Page, Layout and Checks cards | One Properties card; Layout's content goes to its levels, Checks to the Checks screen |
 | One card open at a time, left cards and right cards apart | Auto-collapse by the dock a card is in, with pins |
 | Header (tag, description, which symbol, Row) | Device (which symbol and where: Symbol) |
@@ -392,7 +395,7 @@ The selected symbol: this one drawing of the device.
 | Device ▸ Where it is drawn ▸ Contacts offered | Device ▸ Symbols, on each symbol's line |
 | Device ▸ Texts (a compass and a Show switch per text) | Symbol ▸ Texts: one position control and one Show per text |
 | Device ▸ Connections | Symbol ▸ Connections; Device keeps a count and a link |
-| Device ▸ Notes and attributes | Device ▸ Notes and attributes (ratings move to Rating and datasheet) |
+| Device ▸ Notes and attributes | Device ▸ Notes and attributes |
 | Device ▸ Checks on -K1 (cards) | Device's checks, inline |
 | Device with nothing selected: the page's properties | Page |
 | Generic "Texts shown" section (wire, cable…) | The object's own level, once |
@@ -415,10 +418,11 @@ The selected symbol: this one drawing of the device.
 
 A panel rebuilds after any committed change that touches what it shows, and after a language change. What it
 shows is everything it reads: the page, the device and its symbols, this symbol's drawing and its text places,
-the nets and the checks about them. A drag on the sheet is a change like any other. Today the inspector keeps
-its rows while the project, page, selection and change count match and no changed object is one it recorded
-reading; the language is not in that key, and a tag drag can leave the position reading old. The rebuild keeps
-the folded sections and the scroll.
+the nets and the checks about them. A drag on the sheet is a change like any other. The inspector keeps its rows
+while the project, page, selection, language and change count match and no changed object is one it recorded
+reading; the Checks screen's table is copied again when the checks or the language move. The rebuild keeps the
+folded sections and the scroll.
+
 ## Transactions
 
 ### What a transaction is

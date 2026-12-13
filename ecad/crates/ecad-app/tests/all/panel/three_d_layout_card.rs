@@ -23,7 +23,7 @@ fn panels_3d_on_a_layout_page_shows_the_enclosure_on_every_card() {
     h.state_mut().choose_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::ThreeD);
     h.run_steps(4);
-    for tab in [RightTab::Device, RightTab::Layout] {
+    for tab in [RightTab::Device, RightTab::Device] {
         h.state_mut().open_inspector(tab);
         h.run_steps(6);
         assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the enclosure's form");

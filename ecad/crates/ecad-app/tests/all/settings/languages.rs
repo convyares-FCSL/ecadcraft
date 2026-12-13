@@ -221,9 +221,9 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
         h.state_mut().language_command(&format!("ui.language {language}"));
-        h.state_mut().shell.state.left.tab = ecad_app::shell::state::LeftTab::Pages;
+        h.state_mut().set_left_tab(ecad_app::shell::state::LeftTab::Pages);
         h.run_steps(4);
-        let panel = h.state().shell.slots.and_then(|s| s.panel).expect("the Book is open");
+        let panel = h.state().shell.slots.and_then(|s| s.bodies[ecad_app::shell::cards::Card::Browser.index()]).expect("the Book is open");
         // Every word painted in the panel's foot is whole and inside what is shown of it.
         let mut shown = Vec::new();
         for c in &h.output().shapes {
@@ -309,12 +309,16 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
     h.run_steps(3);
     let d = crate::canvas::mouse::doc(&mut h);
     let mut out = Vec::new();
-    // Checks: the whole project's rows.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Checks);
-    h.run_steps(3);
-    h.state_mut().settings.inspector.checks_project = true;
+    // Checks: the whole project's rows, on the Checks screen; then back to the page it left.
+    let page = h.state().panel.active;
+    h.state_mut().show_checks();
     h.run_steps(4);
     out.push(("checks", all_words(&mut h)));
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    if let Some(p) = page {
+        h.state_mut().show_page(p).unwrap();
+    }
+    h.run_steps(3);
     // A wire with a potential: its Properties.
     // A wire carrying a potential: the first in book order (page, then top to bottom, then left to right), the same
     // whatever ids the run gave.
@@ -355,7 +359,7 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(4);
     out.push(("device", all_words(&mut h)));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
     h.run_steps(4);
     out.push(("layout", all_words(&mut h)));
     // The page's own Layout tab, nothing selected.
@@ -373,8 +377,27 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
 
 /// Words that read the same in English and in `language`: names and words the language shares.
 const SAME_IN: [(&str, &[&str]); 2] = [
-    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K"]),
-    ("fr", &["Ortho", "Position", "Ctrl K", "Layout", "Text (T)", "Page", "Pages", "Points", "Contact", "Placement", "Rotation", "auto"]),
+    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K", "Info"]),
+    (
+        "fr",
+        &[
+            "Ortho",
+            "Position",
+            "Ctrl K",
+            "Layout",
+            "Text (T)",
+            "Page",
+            "Pages",
+            "Points",
+            "Contact",
+            "Placement",
+            "Rotation",
+            "auto",
+            "Info",
+            "Message",
+            "Notes",
+        ],
+    ),
 ];
 
 /// The demo's surfaces read in German and in French show no English: every word identical to the English run is
@@ -419,7 +442,12 @@ fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
                     || w.starts_with("Zoom")
                     || w.contains(" \u{203a} ")
                     || w.strip_prefix("Page ").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
-                if english && !named && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+                // Words the language shares, with numbers and places (a chip's `Notes 13`, a symbol's `contact 31–32 ·
+                // 4/B3`), are not English left.
+                let shared = w.split_whitespace().all(|t| {
+                    t.chars().any(|c| c.is_ascii_digit()) || !t.chars().any(char::is_alphabetic) || same.iter().any(|s| s.eq_ignore_ascii_case(t))
+                });
+                if english && !named && !shared && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
                     left.push(format!("{name}: {w}"));
                 }
             }
@@ -449,7 +477,7 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
         let k01 = d.components_tagged("-K01")[0];
         let rep = d.representations_of(ecad_model::Subject::Device(k01)).map(|(r, _)| r).next().unwrap();
         h.state_mut().goto_symbols(&[rep]).unwrap();
-        h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
+        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
         h.run_steps(5);
         let panel = h.state().shell.slots.unwrap().right;
         let slots: Vec<&str> = ["inspector.layout_tab.pin_labels", "cables.editor.tag"]

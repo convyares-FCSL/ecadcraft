@@ -152,7 +152,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         }
         if take(Modifiers::NONE, Key::CloseBracket) {
             drop_typed(ctx, ']');
-            t.shell.state.right_collapsed = !t.shell.state.right_collapsed;
+            t.toggle_card(crate::shell::cards::Card::Properties);
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (CADCraft's command
         // line hears no idle keys in the shell).

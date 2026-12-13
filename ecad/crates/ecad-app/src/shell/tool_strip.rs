@@ -265,13 +265,9 @@ impl App {
         }
     }
 
-    /// Open the panel slot on `tab`, or close it when that panel is already open.
+    /// Open the navigation card for `tab`, or close it when it is open.
     pub fn toggle_panel(&mut self, tab: LeftTab) {
-        if !self.shell.state.left.collapsed && self.shell.state.left.tab == tab {
-            self.shell.state.left.collapsed = true;
-        } else {
-            self.set_left_tab(tab);
-        }
+        self.toggle_card(crate::shell::cards::Card::of_left(tab));
     }
 }
 
@@ -372,7 +368,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     for (tab, icon) in PANELS {
         let r = at(y);
         y += size::TOOL_BUTTON + GAP;
-        let open = !t.shell.state.left.collapsed && t.shell.state.left.tab == tab;
+        let open = t.card_is_open(crate::shell::cards::Card::of_left(tab));
         let look = if open { Look::On } else { Look::Plain };
         if button(ui, r, icon, crate::text::label(tab.label()), &panel_label(tab), look, true).clicked() {
             panel = Some(tab);

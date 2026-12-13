@@ -53,7 +53,7 @@ pub enum ListAction {
     Reveal(crate::plc::list::IoKey),
     /// Show this page at the card's first drawing on it.
     GoToCard(ecad_model::PageId, Option<ecad_model::DeviceId>),
-    /// The Check list, filtered to this device.
+    /// The Checks screen, filtered to this device.
     ChecksOf(ecad_model::DeviceId),
     /// Place Symbol for a card body, for this free slot.
     PlaceCard(u32),

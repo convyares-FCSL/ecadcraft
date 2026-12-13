@@ -1,5 +1,5 @@
-//! Small glyphs the left panels draw: the header's pin and
-//! its list and thumbnail switch, a row's checkbox and drag grip, a page's thumbnail and a
+//! Small glyphs the panels draw: a card's and a section's pin, Book's
+//! list and thumbnail switch, a row's checkbox and drag grip, a page's thumbnail and a
 //! change's lane dot. Drawn in code with the painter, in the shell's colours; they are panel
 //! furniture rather than icons of the app, so they stay out of [`ecad_widgets::tokens::Icon`].
 
@@ -113,4 +113,18 @@ pub(crate) fn preview(p: &Painter, r: Rect, paper: Color32, ink: Color32) {
 pub(crate) fn lane_dot(p: &Painter, at: Pos2, c: Color32, ground: Color32) {
     p.circle_filled(at, 4.0, ground);
     p.circle_stroke(at, 3.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c));
+}
+
+/// A pin (a thumbtack): its round head at the top, a needle under it; filled when `on`.
+pub(crate) fn pin(p: &Painter, r: Rect, c: Color32, on: bool) {
+    let s = r.width().min(r.height());
+    let head = pos2(r.center().x, r.center().y - s * 0.18);
+    let radius = s * 0.22;
+    if on {
+        p.circle_filled(head, radius, c);
+    } else {
+        p.circle_stroke(head, radius, stroke(c));
+    }
+    p.line_segment([pos2(head.x, head.y + radius), pos2(head.x, r.center().y + s * 0.4)], Stroke::new(GLYPH_PX + 0.1, c));
+    p.line_segment([pos2(head.x - radius * 1.3, head.y + radius), pos2(head.x + radius * 1.3, head.y + radius)], Stroke::new(GLYPH_PX + 0.1, c));
 }
