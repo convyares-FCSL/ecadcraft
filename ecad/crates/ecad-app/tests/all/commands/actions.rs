@@ -76,6 +76,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "exportdxf",
     "reports",
     "locationbox",
+    "mainsymbol",
     "terminalblocks",
     "bridge",
     "stripplan",

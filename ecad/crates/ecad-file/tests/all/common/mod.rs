@@ -337,6 +337,33 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
+    let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
+    let (instance, main) = {
+        let doc = f.ledger.document();
+        let (_, r) = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).expect("c1's symbol");
+        (doc.items()[&r.items[0]].clone(), r.clone())
+    };
+    let mut drawn = instance.clone();
+    if let ItemKind::Symbol(s) = &mut drawn.kind {
+        s.placement.origin = Pt::new(100.0, 60.0);
+    }
+    f.commit(
+        "Additional main symbol",
+        vec![
+            Op::AddItem { id: extra_item, item: drawn },
+            Op::LinkRepresentation {
+                id: extra_rep,
+                rep: Representation {
+                    role: ecad_model::Role::Part(ecad_model::PartRole::Additional),
+                    items: vec![extra_item],
+                    connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
+                    texts: Default::default(),
+                    ..main
+                },
+            },
+        ],
+    );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

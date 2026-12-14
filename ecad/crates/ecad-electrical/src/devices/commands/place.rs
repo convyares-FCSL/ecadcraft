@@ -304,6 +304,9 @@ pub struct PlacedSymbol {
     pub tag: String,
     /// Whether it joined a device that was there.
     pub joined: bool,
+    /// Whether it joined as an additional main symbol (the device's main symbol drawn again).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub additional: bool,
     /// Whether a joined contact took its part's next offered labels.
     pub offer_slot: bool,
     /// The pages the device is now drawn on, by position.
@@ -481,6 +484,9 @@ pub struct PlacedProjectSymbol {
     pub tag: String,
     /// Whether it joined a device that was there.
     pub joined: bool,
+    /// Whether it joined as an additional main symbol (the device's main symbol drawn again).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub additional: bool,
     /// The device's connection points.
     pub connection_points: Vec<PlacedPoint>,
     /// What the place proposed for function and location.

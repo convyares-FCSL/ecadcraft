@@ -119,9 +119,10 @@ fn a_coil_placed_after_its_contacts_is_the_head() {
     assert_eq!(reps::children(&d, coil), contacts.to_vec());
     assert!(reps::children(&d, contacts[0]).is_empty(), "a contact has no children");
     let _ = p3;
-    // The head is the coil, whichever was placed first.
-    let e = h.run("place", json!({"symbol": "coil", "at": [150, 180], "device": k.hex()})).unwrap_err();
-    assert!(e.contains("already has a coil"), "{e}");
+    // The head is the coil, whichever was placed first; a second coil is an additional main symbol.
+    let r = h.run("place", json!({"symbol": "coil", "at": [150, 180], "device": k.hex()})).unwrap();
+    assert_eq!(r["additional"], true);
+    assert_eq!(reps::head(&h.doc(), k), Some(coil));
 }
 
 /// Renumbering orders a device by its head's position, not by its first symbol.

@@ -36,11 +36,28 @@ Every symbol of a device is equal: what it is for the device (head, contact, pol
 comes from the symbol, not from the order it was placed in. A device's **head** is its coil,
 actuator, breaker or PLC card body.
 
-- A device has one head. Joining a second coil is refused: `-K01 already has a coil.`
+- A device has one head. Joining a second head draws it as an **additional main symbol** (below).
 - A contact's reference text points at the head's page, and the contact table is drawn under the
   head, wherever the head was placed ([References](references.md)).
 - Change-over contacts join as `11/12/14`, then `21/22/24`; a NO contact after them as `33/34`.
 - Renumbering follows the head's place on the drawing.
+
+### Additional main symbols
+
+A device can be drawn more than once as a main symbol: a heater with its sensor drawn apart, a PLC CPU
+drawn apart from its rack, an earth bar drawn at several points. Place the second drawing with the
+device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
+command line says so.
+
+- The device stays one device: one tag, one BOM line. Its contacts, contact table, references and
+  numbering stay with the main symbol.
+- A connection point label the device already has is the **same point**, shown again: an earth bar's
+  `PE` drawn at three places is one point and one net. A new label adds a point (the sensor's own
+  terminals).
+- **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
+  the main one; the main one it had becomes additional.
+- If the main symbol is deleted, Checks lists *Additional main symbol without a main symbol*, with
+  **Make main symbol** as its fix.
 
 ## Tags
 

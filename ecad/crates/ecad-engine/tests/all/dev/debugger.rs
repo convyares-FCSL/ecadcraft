@@ -441,11 +441,35 @@ fn a_drain_core_reads_raw() {
     assert!(objects::printable(&rec.shown).contains("drain"), "the record holds it");
 }
 
+/// An additional main symbol in the debugger: the op's Readable view names its role, and the saved record
+/// decodes and holds it (Raw).
+#[test]
+fn an_additional_main_symbol_reads_raw_and_readable() {
+    let d = TempDir::new("additional");
+    let (mut h, _c1, _c2, _w) = small_project(47);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("additional.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    let r = h.run("place", json!({"symbol": "coil", "at": [60, 80], "device": k.hex()})).unwrap();
+    assert_eq!(r["additional"], true, "{r}");
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::LinkRepresentation { .. }))).expect("the place").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "LinkRepresentation").unwrap();
+    let after = v.after.expect("after");
+    assert_eq!(after["role"], json!("additional"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("\"additional\""), "the record holds it");
+}
+
 /// What a fuse supplies and a revision's checked date read in the ops' Readable view and are in the stored records.
 #[test]
 fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
     let d = TempDir::new("serves");
-    let (mut h, _c1, _c2, _w) = small_project(47);
+    let (mut h, _c1, _c2, _w) = small_project(48);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("serves.ecad")})).unwrap();
     let bank = h.run("place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap()["device"].as_str().unwrap().to_string();
