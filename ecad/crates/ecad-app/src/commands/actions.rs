@@ -230,24 +230,19 @@ pub enum Key {
     CtrlY,
 }
 
-/// The keys the shell itself takes (group letters, Esc, F, `]`, PgUp/PgDn, Ctrl+1–4, Ctrl+K, Ctrl+/,
-/// Alt+Left/Right), in words: an action may not use them.
-pub const SHELL_KEYS: &[&str] =
-    &["V", "D", "T", "W", "C", "F", "]", "Esc", "PgUp", "PgDn", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+K", "Ctrl+/"];
-
 impl Key {
-    /// Its name as a key cap shows it.
-    pub const fn words(self) -> &'static str {
+    /// Its binding id ([`crate::shell::keymap`]), whose chords a key cap shows.
+    pub const fn bind_id(self) -> &'static str {
         match self {
-            Key::Delete => "Del",
-            Key::F2 => "F2",
-            Key::R => "R",
-            Key::X => "X",
-            Key::CtrlC => "Ctrl+C",
-            Key::CtrlV => "Ctrl+V",
-            Key::CtrlD => "Ctrl+D",
-            Key::CtrlZ => "Ctrl+Z",
-            Key::CtrlY => "Ctrl+Y",
+            Key::Delete => "action.delete",
+            Key::F2 => "action.edit_tag",
+            Key::R => "action.rotate",
+            Key::X => "action.mirror",
+            Key::CtrlC => "action.copy",
+            Key::CtrlV => "action.paste",
+            Key::CtrlD => "action.duplicate",
+            Key::CtrlZ => "action.undo",
+            Key::CtrlY => "action.redo",
         }
     }
 }

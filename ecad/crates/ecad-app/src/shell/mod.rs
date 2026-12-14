@@ -45,6 +45,7 @@ pub mod home;
 pub mod host;
 pub(crate) mod hover;
 pub mod intent;
+pub mod keymap;
 pub(crate) mod keys;
 pub mod layout;
 pub mod left;

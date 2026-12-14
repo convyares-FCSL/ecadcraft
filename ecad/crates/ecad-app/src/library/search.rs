@@ -6,7 +6,7 @@
 //! app's own, opened from the ECAD tab's Components group (**Find Symbol**); no CADCraft change.
 //! The same search is typed at the `place` prompt.
 //!
-//! It only reads the project, under the handle's short lock, and only when the query or the
+//! It only reads the project, under the handle's short loca.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())).map(|k| format!(" {k}")).unwrap_or_default(), and only when the query or the
 //! project's head changed.
 //!
 //! The same field also finds pages (by number or title) and actions (the
@@ -78,7 +78,7 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
         }
     }
     for a in crate::commands::actions::search(&q, MAX_ACTIONS) {
-        let key = a.key.map(|k| format!(" {}", k.words())).unwrap_or_default();
+        let key = a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())).map(|k| format!(" {k}")).unwrap_or_default();
         out.push(Row {
             text: tr!("library.search.label_key_action", label = format!("{:<33}", a.label), key = key.to_string()),
             pick: Pick::Action(a.id),
