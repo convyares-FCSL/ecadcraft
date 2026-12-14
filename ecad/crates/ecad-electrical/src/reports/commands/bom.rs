@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
-use ecad_model::{DeviceId, Document, IdAllocator, LocationId, LoosePartId, ObjectRef, Op, TextField};
+use ecad_model::{DeviceId, Document, IdAllocator, LocationId, LoosePartId, ObjectRef, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -404,12 +404,25 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
             }
             ArticleTarget::Key(object, key, _) => (object, key),
         };
-        // A device's main article number is its field: one `ModifyDevice`, first.
+        // A device's main article number is its main part's supplier order code: one `ModifyDevice`, first. The
+        // supplier is never filled in for it: a part with none is refused, naming partset.
         if let ObjectRef::Device(c) = object
-            && let Some(f) = TextField::of_key(key)
+            && key == ARTICLE_KEY
             && let Some(d) = doc.devices().get(c)
         {
-            let typed = crate::properties::commands::devices::with_text(d, f, after.as_deref())?;
+            let mut typed = d.clone();
+            if let Some(m) = typed.main.as_deref_mut() {
+                match (after.as_deref(), m.bought_from.as_mut()) {
+                    (None, _) => m.bought_from = None,
+                    (Some(a), Some(b)) => b.part_number = part_text(ARTICLE_KEY, Some(a))?.ok_or(CmdError::input("`article_number` is empty"))?,
+                    (Some(_), None) => {
+                        return Err(CmdError::refused(format!(
+                            "{} has no supplier yet: set it with partset {{device, bought_from: {{company, part_number}}}}.",
+                            crate::devices::tags::tag_words(doc, *c)
+                        )));
+                    }
+                }
+            }
             if typed != *d {
                 ops.insert(0, Op::ModifyDevice { id: *c, before: d.clone(), after: typed });
             }

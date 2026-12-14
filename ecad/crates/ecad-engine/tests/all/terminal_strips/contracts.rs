@@ -568,7 +568,7 @@ fn generated_page_counts_need_no_walk_on_an_unrelated_edit() {
         t.h.activate(shown);
         let sorts = t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed));
         let builds = t.h.p(|p| p.counts.frame_builds);
-        t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": format!("K-{}", shown.hex())})).unwrap();
+        t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": format!("K-{}", shown.hex())}})).unwrap();
         t.h.activate(shown);
         assert_eq!(t.h.p(|p| p.kept_reports().unwrap().sorts.load(std::sync::atomic::Ordering::Relaxed)), sorts, "no sort");
         assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "no frame rebuilt");
@@ -707,8 +707,8 @@ fn save_reopen_and_replay_keep_every_new_property() {
     t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
-    for (k, v) in [("part_number", "FT-2.5"), ("maker", "Acme"), ("part_number.terminal_block_pe", "PE-2.5"), ("maker.terminal_block_pe", "Acme PE")]
-    {
+    t.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Acme", "part_number": "FT-2.5"}})).unwrap();
+    for (k, v) in [("part_number.terminal_block_pe", "PE-2.5"), ("maker.terminal_block_pe", "Acme PE")] {
         t.h.run("setprop", json!({"device": x1.hex(), "key": k, "value": v})).unwrap();
     }
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
@@ -946,7 +946,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2_before = x2_plan(&mut t.h);
 
     // Unrelated: a part number of a coil that no strip touches.
-    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
     let strips_work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(strips_work, 0, "an unrelated edit recomputes no strip");
     t.h.activate(plan_page);
@@ -982,7 +982,7 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "control: no edit, no rebuild");
-    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("partset", json!({"device": far.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
     t.h.activate(page);
     let unrelated = t.h.p(|p| p.counts.frame_builds) - builds;
     let builds = t.h.p(|p| p.counts.frame_builds);

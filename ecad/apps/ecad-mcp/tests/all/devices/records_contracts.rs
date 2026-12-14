@@ -38,7 +38,9 @@ fn setprop_of_a_text_field_records_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("lane072b-text", 73, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
-    for (key, value) in [("description", "Main pump"), ("maker", "Siemens"), ("part_number", "3RT2016")] {
+    c.exec("partset", json!({"device": id, "made_by": {"company": "Siemens", "part_number": "3RT2016"}}));
+    // With its part chosen, each half is edited on its own, the other kept.
+    for (key, value) in [("description", "Main pump"), ("maker", "Siemens AG"), ("part_number", "3RT2016-1")] {
         let before = c.log().len();
         c.exec("setprop", json!({"device": id, "key": key, "value": value}));
         let log = c.log();

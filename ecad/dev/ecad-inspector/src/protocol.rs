@@ -622,10 +622,21 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                 "points": points,
             });
             if detail {
-                // The device's text fields, then what is left in its bag.
+                // The device's text fields and its parts, then what is left in its bag.
                 for f in ecad_model::TextField::ALL {
                     row[f.key()] = json!(c.text(f));
                 }
+                // Its main part's fields, by the words the BOM uses.
+                for (k, v) in [
+                    ("maker", c.manufacturer()),
+                    ("part_number", c.part_number()),
+                    ("supplier", c.supplier()),
+                    ("article_number", c.article_number()),
+                ] {
+                    row[k] = json!(v);
+                }
+                row["main"] = json!(c.main);
+                row["accessories"] = json!(c.accessories);
                 row["properties"] = json!(c.properties);
             }
             (tag.unwrap_or_default().to_string(), row)

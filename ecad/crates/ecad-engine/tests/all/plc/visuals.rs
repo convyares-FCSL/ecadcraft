@@ -399,8 +399,7 @@ fn text_styles_and_name_block_lines() {
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
     assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (1.5, 1.5));
     let page = h.first_page();
-    h.run("setprop", json!({"device": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
-    h.run("setprop", json!({"device": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
+    h.run("partset", json!({"device": di.hex(), "made_by": {"company": "Maker A", "part_number": "DI-16"}})).unwrap();
     let (_, t) = frame(&mut h, page);
     for w in ["-A02", "-A01 slot 1", "Maker A", "DI-16"] {
         assert!(t.iter().any(|x| x == w), "{w}: {t:?}");

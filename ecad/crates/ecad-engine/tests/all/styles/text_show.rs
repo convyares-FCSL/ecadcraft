@@ -183,7 +183,7 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
     let k = place(&mut h, "coil", [100.0, 150.0], None);
     let c: DeviceId = id(&k, "device");
     h.run("setprop", json!({"device": c.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
     let lines = |h: &mut H| -> Vec<(TextOf, bool)> {
         let doc = h.doc();
         ecad_engine::devices::draw::all_texts_on_page(&doc, page)
@@ -326,7 +326,7 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
     assert!(named.is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))));
     // An unrelated edit (-K02, on page 3), page 1 on screen: no other page's texts worked out;
     // page 1 not named.
-    let (d, named) = counted(&mut h, "setprop", json!({"device": k2.hex(), "key": "maker", "value": "Acme"}));
+    let (d, named) = counted(&mut h, "partset", json!({"device": k2.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     assert_eq!([d[1], d[2]], [0, 0], "unrelated edit: {d:?}");
     assert!(!named.expect("pages known").contains(&p1));
     h.check();

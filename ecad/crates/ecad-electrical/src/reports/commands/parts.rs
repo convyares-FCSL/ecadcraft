@@ -2,8 +2,9 @@
 //! (manufacturer and manufacturer part number, both given), who it is bought from when decided (supplier and order
 //! code), what it is in words, how many and in what unit, and the pack size.
 //!
-//! Every way of setting a main part (the inspector, an agent, a script) runs these rules. The old `setprop` keys
-//! (`maker`, `part_number`, `supplier`, `article_number`) are refused with a pointer here ([`MAIN_KEYS_MOVED`]).
+//! Every way of setting a main part (the inspector, an agent, a script) runs these rules. `setprop` on one field
+//! (`maker`, `part_number`, `supplier`, `article_number`) edits that half of a part that has the other half
+//! ([`field_edit`]); a half with nothing to pair it with is refused with a pointer here ([`MAIN_KEYS_MOVED`]).
 
 use ecad_model::objects::devices::PartText;
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
@@ -27,6 +28,42 @@ pub const MAIN_KEYS: [&str; 4] = [
     ecad_model::objects::devices::SUPPLIER_KEY,
     ecad_model::objects::devices::ARTICLE_KEY,
 ];
+
+/// `setprop`'s edit of one main-part field `key` on device `c`: the same rules as `partset`, the other half of the
+/// pair taken from the part. Clearing the maker or the part number clears the part; clearing the supplier or its
+/// order code clears where it is bought.
+///
+/// # Errors
+/// A half with no other half to pair it with ([`MAIN_KEYS_MOVED`]), and `partset`'s refusals.
+pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+    let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    let value = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    let main = d.main.as_deref();
+    let pair = |company: Option<String>, part_number: Option<String>| match (company, part_number) {
+        (Some(company), Some(part_number)) => Ok(Some(PartRefParams { company, part_number })),
+        _ => Err(CmdError::refused(MAIN_KEYS_MOVED)),
+    };
+    let mut p = PartsetParams { device: c.hex(), ..Default::default() };
+    match key {
+        MAKER_KEY | PART_NUMBER_KEY if value.is_none() => p.made_by = Some(None),
+        MAKER_KEY => p.made_by = Some(pair(value, main.map(|m| m.made_by.part_number.to_string()))?),
+        PART_NUMBER_KEY => p.made_by = Some(pair(main.map(|m| m.made_by.company.to_string()), value)?),
+        SUPPLIER_KEY | ARTICLE_KEY if value.is_none() => p.bought_from = Some(None),
+        SUPPLIER_KEY => p.bought_from = Some(pair(value, d.article_number().map(str::to_string))?),
+        _ => p.bought_from = Some(pair(d.supplier().map(str::to_string), value)?),
+    }
+    if main.is_none() && p.made_by.is_none() {
+        return Err(CmdError::refused(MAIN_KEYS_MOVED));
+    }
+    let after = planned_main(doc, c, &p)?;
+    if d.main.as_deref() == after.as_ref() {
+        return Ok(None);
+    }
+    let mut next = d.clone();
+    next.main = after.map(Box::new);
+    Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after: next }))
+}
 
 /// A company's code for an item, as given.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -87,7 +124,7 @@ impl Request for Partset {
 }
 
 fn text(field: &str, v: &str) -> Result<PartText, CmdError> {
-    PartText::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused: {e}.")))
+    PartText::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused ({e}): one line of at most 64 characters.")))
 }
 
 fn part_ref(what: &str, p: &PartRefParams) -> Result<PartRef, CmdError> {

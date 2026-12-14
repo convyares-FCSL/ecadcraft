@@ -298,7 +298,23 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "Supplier",
         vec![
-            Op::CreateDevice { id: supplied, device: Device { supplier: Some(Box::new("Example Supplies".parse().unwrap())), ..Device::default() } },
+            // A main part made by one company and bought from another.
+            Op::CreateDevice {
+                id: supplied,
+                device: Device {
+                    main: Some(Box::new(ecad_model::objects::parts::PartLine {
+                        bought_from: Some(ecad_model::objects::parts::PartRef {
+                            company: "Example Supplies".parse().unwrap(),
+                            part_number: "ES-1".parse().unwrap(),
+                        }),
+                        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                            company: "Maker".parse().unwrap(),
+                            part_number: "CT-9A".parse().unwrap(),
+                        })
+                    })),
+                    ..Device::default()
+                },
+            },
             Op::CreateLoosePart { id: item, part: packed },
         ],
     );

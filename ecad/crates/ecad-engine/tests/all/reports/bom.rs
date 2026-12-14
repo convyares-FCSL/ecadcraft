@@ -31,8 +31,8 @@ fn fixture(seed: u64) -> F {
     let mut k = Vec::new();
     for (i, tag) in ["K03", "K04", "K05", "K06"].iter().enumerate() {
         let c = place(&mut h, json!({"symbol": "coil", "at": [40.0 + 30.0 * i as f64, 150], "tag": tag}));
-        h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "CT-9A"})).unwrap();
-        h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Generic"})).unwrap();
+        h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Generic", "part_number": "CT-9A"}, "bought_from": {"company": "Shop", "part_number": "S-1"}}))
+            .unwrap();
         h.run("setprop", json!({"device": c.hex(), "key": "description", "value": "Contactor"})).unwrap();
         k.push(c);
     }
@@ -204,7 +204,7 @@ fn one_line_on_four_devices_is_one_row() {
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["tags"], "-K03, -K04, -K05");
     same_as_built(&mut f.h);
     // A device's own part merges with another device's line of that part.
-    f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "part_number", "value": "AB-1NO"})).unwrap();
+    f.h.run("partset", json!({"device": f.k[3].hex(), "made_by": {"company": "Generic", "part_number": "AB-1NO"}})).unwrap();
     f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "description", "value": "Aux block 1NO"})).unwrap();
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "AB-1NO")["qty"], 4);
@@ -257,7 +257,8 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     assert_eq!((r["qty"].clone(), r["tags"].clone()), (json!(1), json!("-X05")));
     same_as_built(&mut f.h);
     // `article` reaches a strip's terminal part as well as the fuse bank's line.
-    f.h.run("setprop", json!({"device": f.x05.hex(), "key": "part_number", "value": "FU-5T"})).unwrap();
+    f.h.run("partset", json!({"device": f.x05.hex(), "made_by": {"company": "Maker", "part_number": "FU-5T"}, "bought_from": {"company": "Shop", "part_number": "S-0"}}))
+        .unwrap();
     assert!(bom(&mut f.h, json!({})).iter().any(|r| r["part_number"] == "FU-5T" && r["tags"] == "-X05"), "the strip's terminals use it");
     let v = f.h.run("article", json!({"part_number": "FU-5T", "article_number": "A-0400"})).unwrap();
     assert_eq!(v["message"], "Set A-0400 on 2 parts (1 line, 1 strip part).", "{v}");
@@ -295,8 +296,8 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     let set = |h: &mut H, c: DeviceId, key: &str, value: &str| {
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
     };
-    set(&mut f.h, f.x05, "part_number", "TB-4");
-    set(&mut f.h, f.x05, "article_number", "A-0200");
+    f.h.run("partset", json!({"device": f.x05.hex(), "made_by": {"company": "Maker", "part_number": "TB-4"}, "bought_from": {"company": "Shop", "part_number": "A-0200"}}))
+        .unwrap();
     set(&mut f.h, f.x05, "acc.end", "end_plate");
     let x06 = place(&mut f.h, json!({"symbol": "terminal_block", "at": [250, 260], "tag": "X06"}));
     place(&mut f.h, json!({"symbol": "terminal_block", "at": [270, 260], "device": x06.hex()}));
@@ -674,7 +675,7 @@ fn rating_columns_follow_the_article_column() {
     let mut h = H::new(0x00d4_0410);
     let ms: Vec<DeviceId> = [(60.0, 100.0), (160.0, 100.0)].iter().map(|at| id(&crate::common::place(&mut h, "motor3", *at), "device")).collect();
     for m in &ms {
-        h.run("setprop", json!({"device": m.hex(), "key": "part_number", "value": "M-7K5"})).unwrap();
+        h.run("partset", json!({"device": m.hex(), "made_by": {"company": "Maker", "part_number": "M-7K5"}})).unwrap();
         h.run("setprop", json!({"device": m.hex(), "key": "rating.current", "value": "15.2 A"})).unwrap();
     }
     h.run("setprop", json!({"device": ms[0].hex(), "key": "rating.power", "value": "7.5 kW"})).unwrap();

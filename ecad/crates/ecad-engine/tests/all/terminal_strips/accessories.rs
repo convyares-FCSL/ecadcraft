@@ -983,7 +983,7 @@ fn update_maps_recompute_only_what_changed() {
     // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
-    a.h.run("setprop", json!({"device": free.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    a.h.run("partset", json!({"device": free.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
     assert_eq!(work(&mut a.h), 0, "a coil's part number recomputes no strip");
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);

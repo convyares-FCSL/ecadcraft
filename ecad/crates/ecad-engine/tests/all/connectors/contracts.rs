@@ -1596,7 +1596,7 @@ fn bom_one_row_per_drawn_half() {
     let (_x2, _) = with_x02(&mut c);
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.part_number", "value": "SKT-4"}));
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.maker", "value": "Acme"}));
-    step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "part_number", "value": "WHOLE"}));
+    step(&mut c.h, "partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "WHOLE"}}));
     let sr = bom_rows(&mut c.h, "-X01.S");
     let pr = bom_rows(&mut c.h, "-X01.P");
     assert_eq!((sr.len(), pr.len()), (1, 1), "{sr:?} {pr:?}");

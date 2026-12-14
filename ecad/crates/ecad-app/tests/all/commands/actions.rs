@@ -119,6 +119,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "iolist",
     // Parts and the bill of materials.
     "partline",
+    "partset",
     "bomitem",
     "article",
     // PLC pages.

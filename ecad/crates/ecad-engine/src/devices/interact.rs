@@ -659,7 +659,7 @@ fn from_selection(s: &Session) -> Option<DeviceId> {
 /// or function at the command line.
 pub(crate) fn deviceprops(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(Props { device: None, key: None, merge: None })))
+    Ok(Box::new(Safe(Props { device: None, key: None, merge: None, half: None })))
 }
 
 struct Props {
@@ -668,6 +668,8 @@ struct Props {
     key: Option<&'static str>,
     /// A typed tag another device holds: (that device, the tag), waiting for Yes / Choose another.
     merge: Option<(DeviceId, String)>,
+    /// A maker or part number typed for a device with no part yet, waiting for its other half (a part needs both).
+    half: Option<(&'static str, String)>,
 }
 
 const KEYWORDS: [(&str, &str); 6] =
@@ -694,7 +696,39 @@ impl Props {
         Self::show(s, c);
     }
 
+    /// Maker or Part: the main part through `partset`, with the other half the device already has (or was just
+    /// typed); with no other half yet, the value is held and the other is asked for.
+    fn set_part(&mut self, s: &mut Session, c: DeviceId, key: &'static str, value: &str) -> R<Step> {
+        let (maker_key, part_key) = (ecad_model::objects::devices::MAKER_KEY, ecad_model::objects::devices::PART_NUMBER_KEY);
+        let other_key = if key == maker_key { part_key } else { maker_key };
+        let held = self.half.take().filter(|(k, _)| *k == other_key).map(|(_, v)| v);
+        let other = held
+            .or_else(|| read(s, |p, _| Ok(p.ledger.document().devices().get(&c).and_then(|d| d.get(other_key)).map(str::to_string))).ok().flatten());
+        self.key = None;
+        let Some(other) = other else {
+            self.half = Some((key, value.to_string()));
+            s.echo(
+                if key == maker_key { "Now type the Part number: a part needs both." } else { "Now type the Maker: a part needs both." }.to_string(),
+            );
+            return Ok(Step::Continue);
+        };
+        let (company, part_number) = if key == maker_key { (value.to_string(), other) } else { (other, value.to_string()) };
+        let params = ecad_electrical::reports::commands::parts::PartsetParams {
+            device: c.hex(),
+            made_by: Some(Some(ecad_electrical::reports::commands::parts::PartRefParams { company, part_number })),
+            ..Default::default()
+        };
+        crate::properties::forms::commit_of::<ecad_electrical::reports::commands::parts::Partset>(s, &params)?;
+        let tag = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
+        let label = ecad_electrical::devices::PROPERTIES.iter().find(|(k, _)| *k == key).map_or(key, |(_, l)| *l);
+        s.echo(format!("{label} of {tag} set to \"{value}\"."));
+        Ok(Step::Continue)
+    }
+
     fn set(&mut self, s: &mut Session, c: DeviceId, key: &str, value: &str, merge: bool) -> R<Step> {
+        if let Some(k) = [ecad_model::objects::devices::MAKER_KEY, ecad_model::objects::devices::PART_NUMBER_KEY].into_iter().find(|k| *k == key) {
+            return self.set_part(s, c, k, value);
+        }
         let before = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
         let params = ecad_electrical::properties::commands::SetpropParams {
             merge: merge.then_some(true),

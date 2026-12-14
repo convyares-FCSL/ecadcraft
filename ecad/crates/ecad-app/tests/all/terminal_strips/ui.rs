@@ -99,7 +99,7 @@ fn terminal_strips_in_the_app() {
         h.state_mut().show_plan(strip);
         h.run_steps(3);
         let copies = h.state().dialogs.reports.as_ref().unwrap().copies;
-        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"K-{}"}}"#, k2.hex(), copies));
+        ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"K-{}"}}}}"#, k2.hex(), copies));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies, "an unrelated edit copies nothing");
         let offer = if strip.is_some() { "9" } else { "8+1PE" };

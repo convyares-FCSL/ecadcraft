@@ -108,13 +108,7 @@ impl Device {
     /// Whether `other` differs from this device in its text fields only ([`crate::TextField`]):
     /// what a view that reads none of them (rating, connectivity) can skip.
     pub fn only_text_differs(&self, other: &Device) -> bool {
-        let bare = |d: &Device| Device {
-            description: None,
-            main: None,
-            accessories: Vec::new(),
-            type_text: None,
-            ..d.clone()
-        };
+        let bare = |d: &Device| Device { description: None, main: None, accessories: Vec::new(), type_text: None, ..d.clone() };
         bare(self) == bare(other)
     }
 

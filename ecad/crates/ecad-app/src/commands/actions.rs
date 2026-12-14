@@ -1093,6 +1093,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("renamepotential", "Settings \u{25b8} Pages and sheets \u{25b8} Potentials: editing a name runs it"),
     ("pointrole", "None yet: commands and agents set a point's role"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
+    ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),

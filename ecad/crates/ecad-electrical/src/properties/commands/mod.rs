@@ -87,9 +87,12 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Record(sub_part_record),
     },
     PropRule {
-        what: "a device's main part (moved to partset)",
+        what: "a device's main part (partset's rules)",
         claims: |_, o, k| is_component(o) && crate::reports::commands::parts::MAIN_KEYS.contains(&k),
-        build: Build::Record(|_, _, _, _| Err(CmdError::refused(crate::reports::commands::parts::MAIN_KEYS_MOVED))),
+        build: Build::Record(|doc, o, k, v| match o {
+            ObjectRef::Device(c) => crate::reports::commands::parts::field_edit(doc, c, k, v),
+            _ => Err(CmdError::NotFound(ecad_model::Noun::Device)),
+        }),
     },
     PropRule {
         what: "what a fuse supplies",

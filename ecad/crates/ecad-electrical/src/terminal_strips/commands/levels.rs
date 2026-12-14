@@ -387,6 +387,10 @@ pub(crate) fn plan_toposition(
         lost.push(ecad_model::naming::tag::TAG_KEY.into());
     }
     lost.extend(ecad_model::TextField::ALL.into_iter().filter(|f| comp.text(*f).is_some()).map(|f| f.key().to_string()));
+    // Its main part, by the word of its number.
+    if comp.main.is_some() {
+        lost.push(ecad_model::objects::devices::PART_NUMBER_KEY.into());
+    }
     lost.sort();
     let strip_part =
         doc.devices().get(&strip).and_then(|x| x.properties.get(&crate::terminal_strips::strip_model::type_key(ty, "part_number"))).cloned();
