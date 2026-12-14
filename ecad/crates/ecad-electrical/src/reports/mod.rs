@@ -48,7 +48,9 @@ use crate::locations::{self, BoxCache, Located};
 use crate::reports::bom::Qty;
 
 pub mod bom;
+pub mod cable_types;
 pub mod commands;
+pub mod fuses;
 pub mod kept;
 pub(crate) mod view;
 

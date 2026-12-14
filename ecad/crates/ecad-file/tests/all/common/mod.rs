@@ -312,13 +312,30 @@ pub(crate) fn fixture() -> Fixture {
     );
     f.commit(
         "Wire type",
-        vec![Op::SetStyle {
-            layer: ecad_model::objects::styles::StyleLayer::Project,
-            catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
-            id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
-            before: None,
-            after: Some(inline),
-        }],
+        vec![
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+                id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
+                before: None,
+                after: Some(inline),
+            },
+            // With it, a cable type ordered from a supplier.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Cable,
+                id: ecad_model::objects::styles::StyleRef::Own(0xcab1e),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Supplied cable",
+                    ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
+                        supplier: Some("Cable Shop".parse().unwrap()),
+                        article_number: Some("CS-1".parse().unwrap()),
+                        ..Default::default()
+                    }),
+                )),
+            },
+        ],
     );
     // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
     let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
@@ -470,7 +487,12 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 2, outputs: [(1, fuse()), (2, fuse())].into_iter().collect() })),
+            DeviceType::Protection(Protection::FuseBank(FuseBank {
+                ways: 2,
+                outputs: [(1, fuse()), (2, fuse())].into_iter().collect(),
+                // What output 1 supplies.
+                serves: [(1, "PLC supply".parse().unwrap())].into_iter().collect(),
+            })),
         ),
         (
             f.ids.fresh(),
@@ -736,7 +758,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ])
     .unwrap();
-    after.revisions = vec![ecad_model::Revision { rev: Some(ecad_model::Rev { stage: 1, n: 1 }), issued: true, ..Default::default() }];
+    // Issued, with its checker's and approver's dates.
+    after.revisions = vec![ecad_model::Revision {
+        rev: Some(ecad_model::Rev { stage: 1, n: 1 }),
+        issued: true,
+        checked_date: ecad_model::document::project::parse_date("2026-03-11").ok(),
+        approved_date: ecad_model::document::project::parse_date("2026-03-12").ok(),
+        ..Default::default()
+    }];
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
@@ -825,6 +854,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     }
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let index = doc.page_order().len();
+    let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     vec![
         Op::ModifyProject { before, after },
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
@@ -848,6 +878,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             },
             index,
         },
+        // The cable-type list and the fuse list.
+        Op::AddPage {
+            id: cable_types,
+            page: Page { kind: PageKind::Generated(GenKind::CableTypes), ..Page::titled("Cable types").unwrap() },
+            index: index + 1,
+        },
+        Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
         Op::CreatePanelItem {
             id: rail,
             item: at(PanelItemKind::Rail {

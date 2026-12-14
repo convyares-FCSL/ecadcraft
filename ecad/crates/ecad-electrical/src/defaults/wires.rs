@@ -146,6 +146,33 @@ pub fn slash_length(doc: &ecad_model::Document) -> SlashLength {
     ecad_model::registry::resolve(doc, &CABLE_SLASH_LENGTH, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+ecad_model::word_enum! {
+    /// What the cable list page shows at each end of a cable: its devices (with their location) or its location only.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CableListEnds {
+        #[default]
+        Device,
+        Location,
+    }
+}
+
+/// `wiring.cable_list_ends`: what the cable list page's From and To show ([`CableListEnds`]).
+pub static CABLE_LIST_ENDS: Entry = Entry {
+    key: "wiring.cable_list_ends",
+    label: "Cable list ends",
+    group: "Cables",
+
+    kind: Kind::Choice(<CableListEnds as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`CABLE_LIST_ENDS`].
+pub fn cable_list_ends(doc: &ecad_model::Document) -> CableListEnds {
+    ecad_model::registry::resolve(doc, &CABLE_LIST_ENDS, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] =
-    &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM, &CABLE_DRAIN_LABEL, &CABLE_SLASH_LENGTH];
+    &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM, &CABLE_DRAIN_LABEL, &CABLE_SLASH_LENGTH, &CABLE_LIST_ENDS];

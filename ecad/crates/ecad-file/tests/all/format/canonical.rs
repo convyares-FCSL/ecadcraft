@@ -140,8 +140,9 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol.
-        ("head", "1a71ffb082ebfdf9c65fe30dcb3df5b49aae2255a5aee66274dd6ac4aff59d69"),
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a cable-type and a fuse list
+        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier.
+        ("head", "420aa9dc41af2d6b63d9ddb90fa6fb91d8084904083214e0b8fd2b62b4d9d105"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -164,9 +165,10 @@ fn record_and_definition_hashes_are_pinned() {
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
-// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail)
-// and a panel item's `note` (a cut-out's note moved there from its kind) and the `additional`
-// part role.
+// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
+// a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
+// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, and a cable type's
+// `supplier` and `article_number`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -215,8 +217,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "1a71ffb082ebfdf9c65fe30dcb3df5b49aae2255a5aee66274dd6ac4aff59d69",
-        snapshot: Some("83952981727ada99e1fdcc1c128c8c69b0ead3b72837f624d2ddfc1209787fe7"),
+        records: "420aa9dc41af2d6b63d9ddb90fa6fb91d8084904083214e0b8fd2b62b4d9d105",
+        snapshot: Some("ff5290a7ba7bd22f477150b3dbeb6c725f477481bba5d33cb8be3a2aa482144a"),
     },
 ];
 

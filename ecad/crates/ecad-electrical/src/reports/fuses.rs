@@ -1,0 +1,175 @@
+//! The fuse list (`fuses` page): every fuse of the project, a fuse bank's outputs one by one, with what each
+//! supplies.
+//!
+//! # Semantics
+//! - A row is a fuse: a single fuse or fuse terminal (`-F01`), or one output of a fuse bank (`-F11:2`).
+//! - **Supplies** is typed data: a bank output's stored `serves` text (`setprop serves.<n>`), a single fuse's
+//!   description. With none typed, the cell shows the devices the fuse feeds, from the load tree, written
+//!   `(feeds -K01, -H01)`: the brackets and the word mark it as worked out, so a printed list never passes it off
+//!   as typed text.
+//! - Rows are in tag order, a bank's outputs in output order.
+
+use ecad_model::objects::devices::protection::{FuseBank, Protection, Serves};
+use ecad_model::{DeviceId, DeviceType, Document, ObjectRef, Op};
+
+use crate::circuits::load_tree::{LoadTree, SourceKey};
+use crate::error::CmdError;
+
+/// The `setprop` key prefix of what a bank output supplies: `serves.<n>`.
+pub const SERVES_PREFIX: &str = "serves.";
+/// Most devices a worked-out Supplies cell names.
+const MAX_FED: usize = 4;
+
+/// One row of the fuse list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FuseRow {
+    pub device: DeviceId,
+    /// `-F01`, or `-F11:2` for a bank's output.
+    pub fuse: String,
+    /// What it supplies: typed, or `(feeds …)` worked out.
+    pub supplies: String,
+    /// Whether `supplies` was worked out from the load tree.
+    pub derived: bool,
+    /// Its rating, as typed (`4 A, T, 5x20`).
+    pub rating: String,
+    pub part_number: String,
+    /// Who it is ordered from, and its number there (the article number).
+    pub supplier: String,
+    pub supplier_part: String,
+    pub location: String,
+}
+
+/// The fuses of `doc`, in tag order.
+pub fn rows(doc: &Document) -> Vec<FuseRow> {
+    rows_with(doc, None)
+}
+
+/// [`rows`] with the load tree already built (built here when a typed text is missing).
+pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
+    let mut built: Option<LoadTree> = None;
+    let mut out = Vec::new();
+    let mut fuses: Vec<(String, DeviceId)> = doc
+        .devices()
+        .iter()
+        .filter(|(_, d)| {
+            matches!(&d.device_type, DeviceType::Protection(Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_)))
+        })
+        .map(|(c, _)| (crate::devices::tags::tag_words(doc, *c), *c))
+        .collect();
+    fuses.sort();
+    for (tag, c) in fuses {
+        let Some(d) = doc.devices().get(&c) else { continue };
+        let part_number = d.get("part_number").unwrap_or_default().to_string();
+        let supplier = d.supplier.as_ref().map(ToString::to_string).unwrap_or_default();
+        let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
+        let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
+        let mut fed = |output: Option<String>| -> String {
+            let t = match tree {
+                Some(t) => t,
+                None => built.get_or_insert_with(|| crate::circuits::load_tree::tree(doc)),
+            };
+            feeds(doc, t, &SourceKey { device: c, output })
+        };
+        match &d.device_type {
+            DeviceType::Protection(Protection::FuseBank(b)) => {
+                for n in 1..=b.ways {
+                    let typed = b.serves.get(&n).map(ToString::to_string);
+                    let (supplies, derived) = match typed {
+                        Some(t) => (t, false),
+                        None => (fed(Some(n.to_string())), true),
+                    };
+                    let rating = b.outputs.get(&n).map(ToString::to_string).unwrap_or_default();
+                    out.push(FuseRow {
+                        device: c,
+                        fuse: format!("{tag}:{n}"),
+                        derived: derived && !supplies.is_empty(),
+                        supplies,
+                        rating,
+                        part_number: part_number.clone(),
+                        supplier: supplier.clone(),
+                        supplier_part: supplier_part.clone(),
+                        location: location.clone(),
+                    });
+                }
+            }
+            DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => {
+                let typed = d.description.as_ref().map(ToString::to_string).filter(|t| !t.trim().is_empty());
+                let (supplies, derived) = match typed {
+                    Some(t) => (t, false),
+                    None => (fed(None), true),
+                };
+                out.push(FuseRow {
+                    device: c,
+                    fuse: tag.clone(),
+                    derived: derived && !supplies.is_empty(),
+                    supplies,
+                    rating: f.to_string(),
+                    part_number,
+                    supplier,
+                    supplier_part,
+                    location,
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `(feeds -K01, -H01)`: the loads source `key` feeds, by tag; empty when it feeds none.
+fn feeds(doc: &Document, tree: &LoadTree, key: &SourceKey) -> String {
+    let Some((_, walk)) = tree.sources.get(key) else { return String::new() };
+    let mut tags: Vec<String> = walk.loads.keys().map(|c| crate::devices::tags::tag_words(doc, *c)).collect();
+    tags.sort();
+    tags.dedup();
+    if tags.is_empty() {
+        return String::new();
+    }
+    let more = tags.len().saturating_sub(MAX_FED);
+    tags.truncate(MAX_FED);
+    let more = if more > 0 { format!(" +{more}") } else { String::new() };
+    format!("(feeds {}{more})", tags.join(", "))
+}
+
+/// `setprop {device, key: "serves.<n>", value}`: what output `n` of fuse bank `o` supplies (null or empty clears it).
+///
+/// # Errors
+/// Not a fuse bank; `n` not one of its outputs; text past [`ecad_model::objects::devices::protection::MAX_SERVES`]
+/// characters.
+pub(crate) fn serves_record(doc: &Document, o: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let ObjectRef::Device(c) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Device)) };
+    let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+    let DeviceType::Protection(Protection::FuseBank(b)) = &d.device_type else {
+        return Err(CmdError::refused("Only a fuse bank's outputs say what they supply; a single fuse uses its description."));
+    };
+    let n = key
+        .strip_prefix(SERVES_PREFIX)
+        .and_then(|n| n.trim().parse::<u8>().ok())
+        .filter(|n| (1..=b.ways).contains(n))
+        .ok_or_else(|| CmdError::refused(format!("serves.<n> names an output of the bank, 1 to {}.", b.ways)))?;
+    let text = typed.map(str::trim).filter(|t| !t.is_empty());
+    let value = match text {
+        Some(t) => Some(Serves::new(t).map_err(|_| {
+            CmdError::refused(format!(
+                "What a fuse supplies is 1 to {} characters on one line.",
+                ecad_model::objects::devices::protection::MAX_SERVES
+            ))
+        })?),
+        None => None,
+    };
+    let mut bank: FuseBank = b.clone();
+    match value {
+        Some(v) => {
+            bank.serves.insert(n, v);
+        }
+        None => {
+            bank.serves.remove(&n);
+        }
+    }
+    if bank == *b {
+        return Ok(None);
+    }
+    let mut after = d.clone();
+    after.device_type = DeviceType::Protection(Protection::FuseBank(bank));
+    Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
