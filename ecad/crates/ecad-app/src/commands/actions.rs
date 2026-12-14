@@ -1089,6 +1089,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("unlinkdevices", "None yet: commands and agents link devices"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
+    ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),

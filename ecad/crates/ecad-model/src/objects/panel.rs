@@ -34,11 +34,11 @@ use crate::objects::devices::PartText;
 /// The largest length on a panel, in millimetres (100 m): keeps sums far from overflow.
 pub const MAX_MM: f64 = 100_000.0;
 
-/// Most characters of a cut-out's note.
+/// Most characters of a panel item's note.
 pub const MAX_NOTE: usize = 80;
 
-/// A cut-out's note (`Fan`): one line.
-pub type CutOutNote = Text<MAX_NOTE>;
+/// A panel item's note (`Fan`, `Rail 1 - motor starters`): one line, wrapped where it prints.
+pub type ItemNote = Text<MAX_NOTE>;
 
 /// Whether `v` is a usable size: a number more than 0 and at most [`MAX_MM`].
 fn size_ok(v: Mm) -> bool {
@@ -218,6 +218,83 @@ crate::word_enum! {
         TopLeft,
         #[strum(serialize = "top-right")]
         TopRight,
+    }
+}
+
+crate::word_enum! {
+    /// Which faces a panel layout page shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+    pub enum ViewFaces {
+        /// The plate at the left and the door at the right (the overview).
+        #[default]
+        Both,
+        /// The mounting plate alone.
+        Plate,
+        /// The door alone.
+        Door,
+    }
+}
+
+impl ViewFaces {
+    /// Whether it shows `face`.
+    pub fn shows(self, face: Face) -> bool {
+        match self {
+            ViewFaces::Both => true,
+            ViewFaces::Plate => face == Face::Plate,
+            ViewFaces::Door => face == Face::Door,
+        }
+    }
+}
+
+/// How much of its face a view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Crop {
+    /// The whole face, with its overall dimensions and caption.
+    #[default]
+    Whole,
+    /// A rectangle round rail `PanelItemId` and the devices on it, drawn from the rail where it is now.
+    Rail(PanelItemId),
+    /// A fixed rectangle of the face, face millimetres.
+    Rect { lo: FacePt, hi: FacePt },
+}
+
+/// What one panel layout page shows of its enclosure: the overview (both faces, whole) unless it says
+/// otherwise. Each page has one view; an enclosure may have several pages (the overview and a detail page
+/// per rail, say), each at its own scale.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelView {
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub faces: ViewFaces,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub crop: Crop,
+}
+
+// A view's corners are numbers ([`PanelView::problem`] refuses any other), so equality is total.
+impl Eq for PanelView {}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+impl PanelView {
+    /// Whether it is the overview: both faces, whole.
+    pub fn is_overview(&self) -> bool {
+        *self == PanelView::default()
+    }
+
+    /// Why it is not well formed, if it is not: a rectangle crop with an empty or unusable rectangle, or a crop
+    /// of both faces at once.
+    pub fn problem(&self) -> Option<&'static str> {
+        match self.crop {
+            Crop::Whole => None,
+            _ if self.faces == ViewFaces::Both => Some("a cropped view shows one face: plate or door"),
+            Crop::Rect { lo, hi } if !(lo.ok() && hi.ok() && hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0) => {
+                Some("a view's rectangle needs a low corner below and left of its high corner, within 100 m")
+            }
+            _ => None,
+        }
     }
 }
 
@@ -527,12 +604,7 @@ pub enum PanelItemKind {
         part: PartFields,
     },
     /// A hole drawn by hand, by its centre.
-    CutOut {
-        at: FacePt,
-        shape: CutOutShape,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        note: Option<CutOutNote>,
-    },
+    CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
 }
@@ -546,6 +618,7 @@ pub enum PanelItemKind {
 /// let rail = PanelItem {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
+///     note: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
 /// assert!(rail.problem().is_none());
@@ -560,6 +633,9 @@ pub struct PanelItem {
     /// The face it is on.
     pub face: Face,
     pub kind: PanelItemKind,
+    /// Its note (`Rail 1 - motor starters`), printed beside a view of it with a leader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<ItemNote>,
 }
 
 impl PanelItem {

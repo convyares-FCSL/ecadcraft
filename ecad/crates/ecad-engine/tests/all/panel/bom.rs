@@ -23,6 +23,7 @@ fn rail(length: f64, pn: Option<&str>) -> PanelItem {
     PanelItem {
         enclosure: ENC,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: Mm(length),
@@ -37,6 +38,7 @@ fn trunking(length: f64) -> PanelItem {
     PanelItem {
         enclosure: ENC,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Trunking {
             from: FacePt::new(20.0, 100.0),
             length: Mm(length),
@@ -60,7 +62,8 @@ fn fixture(seed: u64) -> H {
     let cut = PanelItem {
         enclosure: ENC,
         face: Face::Door,
-        kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) }, note: None },
+        note: None,
+        kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
     };
     let ops = vec![
         Op::CreateEnclosure { id: ENC, enclosure },

@@ -249,6 +249,8 @@ impl Generic for PlaceFootprintCmd {
             None => page_for(doc, d)?,
         };
         let (e, enc) = enclosure_of_page(doc, page)?;
+        // A detail page shows the overview's footprints: a device placed on it goes on the overview.
+        let page = page_of(doc, e).unwrap_or(page);
         let face = p.face.unwrap_or_default();
         super::has_face(doc, e, face)?;
         let mut at = FacePt::new(p.at[0], p.at[1]);
