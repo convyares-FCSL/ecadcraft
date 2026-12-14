@@ -109,6 +109,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_drawing_style::title_blocks::commands::Titleblocks>(),
     Entry::of::<ecad_drawing_style::title_blocks::commands::Titleblock>(),
     Entry::of::<bom::Partline>(),
+    Entry::of::<ecad_electrical::reports::commands::parts::Partset>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Article>(),
     Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),

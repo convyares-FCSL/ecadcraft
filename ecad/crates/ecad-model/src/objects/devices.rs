@@ -748,8 +748,8 @@ pub type PartText = crate::naming::text::Text<64>;
 
 /// The `setprop` key of a device's description.
 pub const DESCRIPTION_KEY: &str = "description";
-/// The `setprop` key of a device's part number.
-pub(crate) const PART_NUMBER_KEY: &str = "part_number";
+/// The word of a device's main part number (read with [`crate::Device::get`]; set with `partset`).
+pub const PART_NUMBER_KEY: &str = "part_number";
 /// The `setprop` key of a device's maker (its `manufacturer` field).
 pub const MAKER_KEY: &str = "maker";
 /// The `setprop` key of a device's article number.
@@ -763,26 +763,17 @@ pub(crate) const TYPE_KEY: &str = "type";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TextField {
     Description,
-    PartNumber,
-    Manufacturer,
-    ArticleNumber,
-    Supplier,
     TypeText,
 }
 
 impl TextField {
     /// Every text field, in the device's order.
-    pub const ALL: [TextField; 6] =
-        [TextField::Description, TextField::PartNumber, TextField::Manufacturer, TextField::ArticleNumber, TextField::Supplier, TextField::TypeText];
+    pub const ALL: [TextField; 2] = [TextField::Description, TextField::TypeText];
 
     /// The `setprop` key that names it.
     pub fn key(self) -> &'static str {
         match self {
             TextField::Description => DESCRIPTION_KEY,
-            TextField::PartNumber => PART_NUMBER_KEY,
-            TextField::Manufacturer => MAKER_KEY,
-            TextField::ArticleNumber => ARTICLE_KEY,
-            TextField::Supplier => SUPPLIER_KEY,
             TextField::TypeText => TYPE_KEY,
         }
     }
@@ -796,7 +787,7 @@ impl TextField {
     pub fn max_chars(self) -> usize {
         match self {
             TextField::Description => Description::MAX,
-            TextField::PartNumber | TextField::Manufacturer | TextField::ArticleNumber | TextField::Supplier | TextField::TypeText => PartText::MAX,
+            TextField::TypeText => PartText::MAX,
         }
     }
 
@@ -804,10 +795,6 @@ impl TextField {
     pub fn label(self) -> &'static str {
         match self {
             TextField::Description => "description",
-            TextField::PartNumber => "part number",
-            TextField::Manufacturer => "maker",
-            TextField::ArticleNumber => "article number",
-            TextField::Supplier => "supplier",
             TextField::TypeText => "type",
         }
     }

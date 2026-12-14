@@ -28,20 +28,14 @@ pub struct Device {
     /// What it is for, in words (`setprop` key `description`).
     #[merge(skip)]
     pub description: Option<crate::objects::devices::Description>,
-    /// Its main part's number (`part_number`).
-    #[merge(skip)]
-    pub part_number: Option<crate::objects::devices::PartText>,
-    /// Its main part's maker (`maker`).
-    #[merge(skip)]
-    pub manufacturer: Option<crate::objects::devices::PartText>,
-    /// Its main part's article number (`article_number`).
-    #[merge(skip)]
-    pub article_number: Option<crate::objects::devices::PartText>,
-    /// Who its main part is ordered from (`supplier`). Boxed: most devices have none, and a device travels whole in
-    /// every op that changes it.
+    /// Its main part (`None`: no part chosen yet). Boxed: a device travels whole in every op that changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
-    pub supplier: Option<Box<crate::objects::devices::PartText>>,
+    pub main: Option<Box<crate::objects::parts::PartLine>>,
+    /// Its accessories, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[merge(skip)]
+    pub accessories: Vec<crate::objects::parts::Accessory>,
     /// Its type text (`type`): a terminal strip's type notation reads it.
     #[merge(skip)]
     pub type_text: Option<crate::objects::devices::PartText>,
@@ -116,10 +110,8 @@ impl Device {
     pub fn only_text_differs(&self, other: &Device) -> bool {
         let bare = |d: &Device| Device {
             description: None,
-            part_number: None,
-            manufacturer: None,
-            article_number: None,
-            supplier: None,
+            main: None,
+            accessories: Vec::new(),
             type_text: None,
             ..d.clone()
         };
@@ -175,11 +167,40 @@ impl Device {
         self.device_type.has_rating_fields() && self.device_type.rating().is_none()
     }
 
+    /// Its main part's manufacturer part number.
+    pub fn part_number(&self) -> Option<&str> {
+        self.main.as_ref().map(|m| m.made_by.part_number.as_str())
+    }
+
+    /// Its main part's manufacturer.
+    pub fn manufacturer(&self) -> Option<&str> {
+        self.main.as_ref().map(|m| m.made_by.company.as_str())
+    }
+
+    /// Who its main part is bought from.
+    pub fn supplier(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.bought_from.as_ref()).map(|b| b.company.as_str())
+    }
+
+    /// Its main part's supplier order code (Supplier Part No).
+    pub fn article_number(&self) -> Option<&str> {
+        self.main.as_ref().and_then(|m| m.bought_from.as_ref()).map(|b| b.part_number.as_str())
+    }
+
     /// The text `setprop`'s key `key` names on this device: its tag, a text field
     /// ([`crate::TextField`]), else the property. (The tag's fixed flag is not text: [`Device::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
         if key == crate::naming::tag::TAG_KEY {
             return self.tag();
+        }
+        // The main part's fields, by the words its columns and exports use.
+        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        match key {
+            PART_NUMBER_KEY => return self.part_number(),
+            MAKER_KEY => return self.manufacturer(),
+            SUPPLIER_KEY => return self.supplier(),
+            ARTICLE_KEY => return self.article_number(),
+            _ => {}
         }
         match crate::TextField::of_key(key) {
             Some(f) => self.text(f),
@@ -192,10 +213,6 @@ impl Device {
         use crate::TextField as F;
         match f {
             F::Description => self.description.as_ref().map(|t| t.as_str()),
-            F::PartNumber => self.part_number.as_ref().map(|t| t.as_str()),
-            F::Manufacturer => self.manufacturer.as_ref().map(|t| t.as_str()),
-            F::ArticleNumber => self.article_number.as_ref().map(|t| t.as_str()),
-            F::Supplier => self.supplier.as_ref().map(|t| t.as_str()),
             F::TypeText => self.type_text.as_ref().map(|t| t.as_str()),
         }
     }
@@ -211,10 +228,6 @@ impl Device {
         let part = |v: Option<&str>| v.map(PartText::new).transpose();
         match f {
             F::Description => self.description = value.map(Description::new).transpose()?,
-            F::PartNumber => self.part_number = part(value)?,
-            F::Manufacturer => self.manufacturer = part(value)?,
-            F::ArticleNumber => self.article_number = part(value)?,
-            F::Supplier => self.supplier = part(value)?.map(Box::new),
             F::TypeText => self.type_text = part(value)?,
         }
         Ok(())

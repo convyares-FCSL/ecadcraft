@@ -49,7 +49,8 @@ crate::word_enum! {
 }
 
 impl ItemUnit {
-    fn is_pcs(&self) -> bool {
+    /// Whether it counts pieces (the default, left out of records).
+    pub fn is_pcs(&self) -> bool {
         *self == ItemUnit::Pcs
     }
 }
@@ -237,9 +238,8 @@ pub struct BomLine {
 ///
 /// # Semantics
 /// - A loose part gives one line: its description, part, quantity and unit.
-/// - A device gives its main part, one piece, when it names a part number or a description. Its
-///   part lines are still `part.<n>.*` properties until their typed move; ecad-electrical's
-///   `bom::lines` reads them.
+/// - A device gives its main part ([`crate::objects::parts::PartLine`]), or its description while no part is chosen
+///   yet; its accessories are lines of their own (ecad-electrical's `bom::lines`).
 ///
 /// # Example
 /// ```
@@ -274,18 +274,20 @@ impl Bom for LoosePart {
 
 impl Bom for Device {
     fn bom_lines(&self) -> Vec<BomLine> {
-        if self.part_number.is_none() && self.description.is_none() {
+        let own = |v: Option<&str>| v.map(str::to_string);
+        if self.main.is_none() && self.description.is_none() {
             return Vec::new();
         }
+        let m = self.main.as_deref();
         vec![BomLine {
-            description: text(&self.description),
-            part_number: text(&self.part_number),
-            manufacturer: text(&self.manufacturer),
-            article_number: text(&self.article_number),
-            supplier: self.supplier.as_ref().map(|t| t.as_str().to_string()),
-            pack: None,
-            qty: Qty::ONE,
-            unit: ItemUnit::Pcs,
+            description: m.and_then(|m| m.description.as_ref()).map(|t| t.as_str().to_string()).or_else(|| text(&self.description)),
+            part_number: own(self.part_number()),
+            manufacturer: own(self.manufacturer()),
+            article_number: own(self.article_number()),
+            supplier: own(self.supplier()),
+            pack: m.and_then(|m| m.pack),
+            qty: m.map_or(Qty::ONE, |m| m.quantity),
+            unit: m.map_or(ItemUnit::Pcs, |m| m.unit),
         }]
     }
 }

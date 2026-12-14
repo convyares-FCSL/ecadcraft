@@ -390,7 +390,7 @@ pub(crate) fn plan_toposition(
     lost.sort();
     let strip_part =
         doc.devices().get(&strip).and_then(|x| x.properties.get(&crate::terminal_strips::strip_model::type_key(ty, "part_number"))).cloned();
-    let note = match (comp.part_number.as_ref().map(|t| t.to_string()), &strip_part) {
+    let note = match (comp.part_number().map(str::to_string), &strip_part) {
         (Some(a), Some(b)) if a != *b => {
             Some(format!("{tag}'s part {a} differs from {stag}'s fuse terminal part {b}; set {stag}'s part if {a} is right."))
         }

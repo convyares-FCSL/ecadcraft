@@ -87,6 +87,11 @@ pub static PROP_RULES: &[PropRule] = &[
         build: Build::Record(sub_part_record),
     },
     PropRule {
+        what: "a device's main part (moved to partset)",
+        claims: |_, o, k| is_component(o) && crate::reports::commands::parts::MAIN_KEYS.contains(&k),
+        build: Build::Record(|_, _, _, _| Err(CmdError::refused(crate::reports::commands::parts::MAIN_KEYS_MOVED))),
+    },
+    PropRule {
         what: "what a fuse supplies",
         claims: |_, o, k| is_component(o) && k.starts_with(crate::reports::fuses::SERVES_PREFIX),
         build: Build::Record(crate::reports::fuses::serves_record),

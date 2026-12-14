@@ -60,7 +60,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     for (tag, c) in fuses {
         let Some(d) = doc.devices().get(&c) else { continue };
         let part_number = d.get("part_number").unwrap_or_default().to_string();
-        let supplier = d.supplier.as_ref().map(ToString::to_string).unwrap_or_default();
+        let supplier = d.supplier().unwrap_or_default().to_string();
         let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
         let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
         let mut fed = |output: Option<String>| -> String {

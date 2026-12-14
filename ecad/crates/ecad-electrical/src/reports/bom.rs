@@ -562,10 +562,10 @@ pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let mut out = vec![PartSetRow {
         n: 0,
         qty: "1".into(),
-        maker: clean(comp.manufacturer.as_ref()),
-        part_number: clean(comp.part_number.as_ref()),
+        maker: clean(comp.manufacturer()),
+        part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
-        article_number: clean(comp.article_number.as_ref()),
+        article_number: clean(comp.article_number()),
         note: None,
     }];
     for l in lines {
@@ -882,7 +882,7 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
         }
         let maker_ok = |k: &str| maker.is_none_or(|m| same(comp.get(k), m));
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
-        if same(comp.part_number.as_ref(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
+        if same(comp.part_number(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
             out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
         }
         if strip {
