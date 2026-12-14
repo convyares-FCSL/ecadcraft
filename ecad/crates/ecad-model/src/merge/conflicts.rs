@@ -546,6 +546,9 @@ pub(super) fn merge_project(
         user_fields: field(ctx, obj, "user_fields", "Project · user fields".into(), &a.user_fields, &t.user_fields, &s.user_fields, &|x| {
             format!("{} user fields", x.len())
         }),
+        // The tag high-water resets are internal and never merged: the target's stay, so its marks are never lowered,
+        // and the merge's own tag ops raise them to every tag brought in (no conflict row for them either).
+        numbering_high: t.numbering_high.clone(),
         revisions: if let Some(take_source) = clash {
             if take_source { s.revisions.clone() } else { t.revisions.clone() }
         } else if (ctx.inp.keep_project_key)(crate::document::project::REVISIONS_KEY) {

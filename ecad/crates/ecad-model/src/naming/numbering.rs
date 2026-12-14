@@ -14,7 +14,7 @@
 //!   item not being renumbered (fixed, out of scope, the kind not chosen). A plan never produces a
 //!   duplicate: the duplicate rule holds on the transaction's end state, so exchanges such as
 //!   `-K01 ↔ -K02` are plain `SetProperty` ops.
-//! - **High-water reset**: last, one `SetProperty(Project, "numbering.high.<P>")` per prefix
+//! - **High-water reset**: last, one `ModifyProject` setting [`crate::Project::numbering_high`] of each prefix
 //!   whose tags changed, set to the highest number of `P` in use after the plan.
 //! - **Terminals**: the caller names the strips in scope
 //!   ([`Request::strips`]; this crate does not know the starter catalogue). Per strip, its drawn
@@ -701,19 +701,19 @@ fn plan_tags(
         }
         in_use_after.insert(p.clone(), top);
     }
-    // The mark of each prefix whose tags changed is the highest number now in use.
+    // The mark of each prefix whose tags changed is the highest number now in use, in one project change.
+    let before = doc.project().clone();
+    let mut after = before.clone();
     for p in changed_prefixes {
-        let n = in_use_after.get(&p).copied().unwrap_or(0);
-        let Some(key) = crate::naming::keys::NUMBERING_HIGH.build(&[p.as_str()]) else {
-            continue;
-        };
-        let before = doc.display.get(&key).cloned();
-        // Always written, also when the number is the stored one: the reset
-        // carries the mark it replaces and a newer generation (`tag::reset_value`).
-        let generation = before.as_deref().and_then(tag::parse_reset).map_or(0, |r| r.2).saturating_add(1);
+        let mark = in_use_after.get(&p).copied().unwrap_or(0);
+        // Always written, also when the number is the stored one: the reset carries the mark it replaces and a newer
+        // generation ([`crate::HighMark`]).
+        let generation = before.numbering_high.get(&p).map_or(0, |m| m.generation).saturating_add(1);
         let was = high.get(&p).copied().unwrap_or(0);
-        let after = Some(tag::reset_value(n, was, generation));
-        ops.push(Op::SetProperty { object: ObjectRef::Project, key, before, after });
+        after.numbering_high.insert(p, crate::HighMark { mark, was, generation });
+    }
+    if after != before {
+        ops.push(Op::ModifyProject { before, after });
     }
 }
 
@@ -1057,7 +1057,7 @@ mod tests {
         assert_eq!(p.changes(), 3);
         // The high-water reset for K, last.
         assert!(
-            matches!(p.ops.last(), Some(Op::SetProperty { object: ObjectRef::Project, key, after: Some(v), .. }) if key == "numbering.high.K" && v.starts_with("4;"))
+            matches!(p.ops.last(), Some(Op::ModifyProject { after, .. }) if after.numbering_high.get("K").is_some_and(|m| m.mark == 4))
         );
         let mut high = HighWater::new();
         tag::note_ops(

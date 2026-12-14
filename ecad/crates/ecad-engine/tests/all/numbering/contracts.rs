@@ -491,7 +491,7 @@ fn scramble(h: &mut H, a: DeviceId, b: DeviceId) {
     crate::common::set_tag_state(h, &a.hex(), "automatic").unwrap();
 }
 
-/// The first renumber writes `numbering.high.K` (no value before). Undoing it gives back the tags,
+/// The first renumber writes the `K` high-water mark (none before). Undoing it gives back the tags,
 /// but the undo's inverse op clears the property, which `note_ops` ignores, so the mark stays at
 /// the reset value: the deleted `-K04` is given again although the reset is undone.
 #[test]
@@ -529,7 +529,7 @@ fn undo_of_a_second_renumber_does_not_free_a_deleted_tag() {
 }
 
 /// The mark is the highest number now in use. A second renumber whose result equals the stored
-/// `numbering.high.K` writes no reset op (before == after), so the mark stays at `-K04`, which a
+/// `K` high-water mark writes no reset op (before == after), so the mark stays at `-K04`, which a
 /// device took and gave up after the first renumber: the next coil is `-K05`, not `-K04`.
 #[test]
 fn a_second_renumber_to_the_same_top_still_resets_the_mark() {

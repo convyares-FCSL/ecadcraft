@@ -264,27 +264,6 @@ pub fn enter_slot(slot: &TagSlot, style: impl Into<Style>) -> Result<Entry, crat
 /// The project property turning provisional tags on: `"yes"`, absent = off.
 pub const PROVISIONAL_SETTING: &str = "numbering.provisional";
 
-/// The stored value of a high-water reset: `"<n>;<was>;<generation>"`, where `n` is the new mark,
-/// `was` the mark it replaced and `generation` one more than the reset it overwrites (the
-/// generation tells a reset, which raises it, from its undo, which lowers it, so an undone
-/// reset never counts as a new one; it also makes every reset a change, even to the same `n`).
-pub(crate) fn reset_value(n: u64, was: u64, generation: u64) -> String {
-    format!("{n};{was};{generation}")
-}
-
-/// A stored reset value read back: `(n, was, generation)`. A plain number (written before the
-/// generation existed) reads as `(n, 0, 0)`.
-pub(crate) fn parse_reset(v: &str) -> Option<(u64, u64, u64)> {
-    let mut parts = v.trim().split(';');
-    let n = parts.next()?.trim().parse::<u64>().ok()?;
-    let (was, generation) = match (parts.next(), parts.next(), parts.next()) {
-        (None, ..) => (0, 0),
-        (Some(w), Some(g), None) => (w.trim().parse::<u64>().ok()?, g.trim().parse::<u64>().ok()?),
-        _ => return None,
-    };
-    Some((n.min(MAX_TAG_NUMBER), was.min(MAX_TAG_NUMBER), generation))
-}
-
 /// Refusal of a tag that cannot be stored.
 pub const BAD_TAG: &str = "A tag is 1 to 40 printable characters, for example -K01, -SR01 or -TB01.";
 
@@ -373,7 +352,7 @@ fn note_held(high: &mut HighWater, slot: &TagSlot) {
 /// Device and cable tags share one mark per prefix: `CreateDevice`,
 /// `DeleteDevice`, `ModifyDevice`, `CreateCable`, `DeleteCable`, `ModifyCable` and any `SetProperty`
 /// of `tag` count. A
-/// `SetProperty` of project property `numbering.high.<P>` to a newer generation (a renumber, or
+/// project change setting the high-water mark of `P` ([`crate::Project::numbering_high`]) to a newer generation (a renumber, or
 /// its redo) sets the mark of `P` to its number (overwrite, not max), so new tags follow a
 /// renumbered set; a later tag write raises it again as usual. One back to an older generation or
 /// to nothing (the renumber's undo) is not a reset: the mark becomes at least the one the undone
@@ -396,31 +375,28 @@ pub fn note_ops(high: &mut HighWater, ops: &[crate::Op]) {
                 note_held(high, &before.tag);
                 note_held(high, &after.tag);
             }
-            crate::Op::SetProperty { object: crate::ObjectRef::Project, key, before, after }
-                if crate::naming::keys::NUMBERING_HIGH.parse(key).is_some() =>
-            {
-                let prefix =
-                    crate::naming::keys::NUMBERING_HIGH.parse(key).and_then(|p| p.first().map(|p| p.to_ascii_uppercase())).unwrap_or_default();
-                if prefix.is_empty() || !prefix.bytes().all(|b| b.is_ascii_alphabetic()) {
-                    continue;
-                }
-                let b = before.as_deref().and_then(parse_reset);
-                let a = after.as_deref().and_then(parse_reset);
-                match (b, a) {
-                    // A reset: nothing before, or a newer generation (equal only for plain
-                    // numbers written before the generation existed).
-                    (None, Some((n, _, _))) => {
-                        high.insert(prefix, n);
+            crate::Op::ModifyProject { before, after } if before.numbering_high != after.numbering_high => {
+                let prefixes: std::collections::BTreeSet<&String> = before.numbering_high.keys().chain(after.numbering_high.keys()).collect();
+                for prefix in prefixes {
+                    let (b, a) = (before.numbering_high.get(prefix), after.numbering_high.get(prefix));
+                    if b == a {
+                        continue;
                     }
-                    (Some((_, _, gb)), Some((n, _, ga))) if ga >= gb => {
-                        high.insert(prefix, n);
+                    match (b, a) {
+                        // A reset: nothing before, or a newer generation.
+                        (None, Some(m)) => {
+                            high.insert(prefix.clone(), m.mark);
+                        }
+                        (Some(mb), Some(ma)) if ma.generation >= mb.generation => {
+                            high.insert(prefix.clone(), ma.mark);
+                        }
+                        // An undone reset: back to at least the mark it replaced.
+                        (Some(mb), _) => {
+                            let e = high.entry(prefix.clone()).or_insert(0);
+                            *e = (*e).max(mb.was);
+                        }
+                        (None, None) => {}
                     }
-                    // An undone reset: back to at least the mark it replaced.
-                    (Some((_, was, _)), _) => {
-                        let e = high.entry(prefix).or_insert(0);
-                        *e = (*e).max(was);
-                    }
-                    (None, None) => {}
                 }
             }
             crate::Op::SetProperty { key, before, after, .. } if key == TAG_KEY => {
@@ -745,15 +721,24 @@ mod tests {
         assert_eq!(Key::of("-K03", TagState::Fixed), Key::of("k3", TagState::Automatic));
     }
 
+    /// A project change setting `K`'s marks: `before` and `after` as (mark, was, generation).
+    fn reset(before: Option<(u64, u64, u64)>, after: Option<(u64, u64, u64)>) -> crate::Op {
+        let at = |m: Option<(u64, u64, u64)>| {
+            let mut p = crate::Project::default();
+            if let Some((mark, was, generation)) = m {
+                p.numbering_high.insert("K".into(), crate::HighMark { mark, was, generation });
+            }
+            p
+        };
+        crate::Op::ModifyProject { before: at(before), after: at(after) }
+    }
+
     #[test]
     fn high_reset_overwrites_then_tags_raise() {
         use crate::{ObjectRef, Op};
-        let set = |k: &str, v: &str| Op::SetProperty { object: ObjectRef::Project, key: k.into(), before: None, after: Some(v.into()) };
         let tag = |v: &str| Op::SetProperty { object: ObjectRef::Project, key: TAG_KEY.into(), before: None, after: Some(v.into()) };
         let mut high = HighWater::new();
-        note_ops(&mut high, &[tag("-K300"), set("numbering.high.K", "40")]);
-        assert_eq!(high.get("K"), Some(&40));
-        note_ops(&mut high, &[set("numbering.high.K", "x"), set("numbering.high.", "3"), set("numbering.high.K1", "3")]);
+        note_ops(&mut high, &[tag("-K300"), reset(None, Some((40, 300, 1)))]);
         assert_eq!(high.get("K"), Some(&40));
         note_ops(&mut high, &[tag("-K41")]);
         assert_eq!(high.get("K"), Some(&41));
@@ -763,16 +748,13 @@ mod tests {
     /// redo resets again; a reset to the same number is still a change.
     #[test]
     fn an_undone_reset_restores_the_mark_it_replaced() {
-        use crate::{ObjectRef, Op};
-        let k = "numbering.high.K".to_string();
-        let op = |b: Option<String>, a: Option<String>| Op::SetProperty { object: ObjectRef::Project, key: k.clone(), before: b, after: a };
         let mut high = HighWater::new();
         note(&mut high, "-K09");
-        let first = op(None, Some(reset_value(3, 9, 1)));
+        let first = reset(None, Some((3, 9, 1)));
         note_ops(&mut high, std::slice::from_ref(&first));
         assert_eq!(high.get("K"), Some(&3));
         note(&mut high, "-K04");
-        let second = op(Some(reset_value(3, 9, 1)), Some(reset_value(3, 4, 2)));
+        let second = reset(Some((3, 9, 1)), Some((3, 4, 2)));
         note_ops(&mut high, std::slice::from_ref(&second));
         assert_eq!(high.get("K"), Some(&3), "a reset to the same number still resets");
         note_ops(&mut high, &[second.inverse()]);
@@ -781,9 +763,6 @@ mod tests {
         assert_eq!(high.get("K"), Some(&9), "undoing the first gives back the -K09 mark");
         note_ops(&mut high, &[first]);
         assert_eq!(high.get("K"), Some(&3), "a redo resets again");
-        assert_eq!(parse_reset("40"), Some((40, 0, 0)));
-        assert_eq!(parse_reset("1;2"), None);
-        assert_eq!(parse_reset("1;2;3;4"), None);
     }
 
     #[test]

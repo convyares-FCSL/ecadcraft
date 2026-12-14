@@ -67,7 +67,7 @@ fn renumber_previews_and_applies_one_transaction_by_the_agent() {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Renumber devices");
     assert!(
-        last.ops.iter().any(|o| matches!(o, Op::SetProperty { object: ObjectRef::Project, key, .. } if key == "numbering.high.K")),
+        last.ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.numbering_high.contains_key("K"))),
         "{:?}",
         last.ops
     );

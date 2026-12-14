@@ -246,17 +246,12 @@ pub const KEYS: &[KeySpec] = &[
     KeySpec { key: LOCATION, area: Area::Designation, holders: &[Holder::Page, Holder::Project], value: ValueSpec::Ruled },
 ];
 
-/// A project's tag high-water reset for one prefix (`numbering.high.<P>`).
-pub const NUMBERING_HIGH: Family =
-    Family { pattern: "numbering.high.{}", area: Area::Numbering, holders: &[Holder::Project], value: ValueSpec::Ruled };
-
 /// The key families. One family per line.
 #[rustfmt::skip]
 pub const FAMILIES: &[Family] = &[
     Family { pattern: "text.{}.{}.style", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
     Family { pattern: "text.{}.{}.show", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
     Family { pattern: "jumper_bar.{}", area: Area::JumperBar, holders: &[Holder::Device], value: ValueSpec::Ruled },
-    NUMBERING_HIGH,
 ];
 
 /// Keys that became struct fields: a property bag holding one is a read error.

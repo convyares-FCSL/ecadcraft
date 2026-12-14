@@ -139,9 +139,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .filter(|k| pa.get(*k) != ps.get(*k))
-                .filter(|k| crate::naming::keys::NUMBERING_HIGH.parse(k).is_none())
                 .collect();
-            // `numbering.high.<P>` is internal: never listed.
             match keys.first() {
                 Some(k) => {
                     // A value naming a component shows its tag.
