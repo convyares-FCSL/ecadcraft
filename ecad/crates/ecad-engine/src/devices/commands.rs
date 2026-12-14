@@ -63,7 +63,9 @@ pub struct PlaceParams {
     /// The device to add the symbol to, as a hex id (a connector: its id or tag).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
-    /// A new device's tag, or the device that has that tag.
+    /// A new device's tag, or the device that has that tag. A terminal strip is one device: placing a terminal
+    /// with an existing strip's tag (`-X1`) adds that strip's next position, and a new tag starts a new strip, so
+    /// give every terminal of one strip the same tag. For a row of terminals across wires use `terminalblocks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
     /// A continuation's name: the potential or signal it carries.

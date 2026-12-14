@@ -1,11 +1,13 @@
 //! `ecad-mcp`: ECAD over MCP on stdin and stdout, headless.
 //!
-//! Usage: `ecad-mcp [--write] [--agent <name>] [--connect <port>] [--launch] [--create] [<project.ecad>]`. Logs go to stderr
-//! only; stdout carries JSON-RPC. See `ecad/docs/user/quick-start.md`.
+//! Usage: `ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
+//! [--launch] [--create] [<project.ecad>]`. Logs go to stderr only; stdout carries JSON-RPC. See
+//! `ecad/docs/user/quick-start.md`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::process::ExitCode;
 
+use ecad_engine::cad::file_access;
 use ecad_mcp::EcadMcp;
 use ecad_mcp::args::{Invocation, USAGE, parse_args};
 
@@ -14,8 +16,10 @@ fn main() -> ExitCode {
     ecad_model::document::ledger::set_verify_invariants(ecad_model::document::ledger::verify_switch_on(
         std::env::var_os("ECAD_VERIFY_INVARIANTS").as_deref(),
     ));
-    let (project, create, options, connect, launch) = match parse_args(std::env::args_os().skip(1)) {
-        Ok(Invocation::Serve { project, create, options, connect, launch }) => (project, create, options, connect, launch),
+    let (project, create, roots, options, connect, launch) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch }) => {
+            (project, create, (read_root, write_root), options, connect, launch)
+        }
         Ok(Invocation::Help) => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -29,6 +33,24 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Every file the server touches lies in the automation roots. The agent's commands reach no file (file and
+    // document commands are refused to agents), so the files are the project and what saving writes beside it:
+    // the project is checked here, before it is opened.
+    let roots = match file_access::AutomationRoots::new(Some(std::path::Path::new(&roots.0)), Some(std::path::Path::new(&roots.1))) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("ecad-mcp: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(p) = &project {
+        let checked =
+            file_access::confine(roots.as_ref(), || if options.write || create { file_access::check_write(p) } else { file_access::check_read(p) });
+        if let Err(e) = checked {
+            eprintln!("ecad-mcp: the project {p} is outside the automation roots: {e}");
+            return ExitCode::from(2);
+        }
+    }
     if let Some(port) = connect {
         // One server, headless until the window answers on the port. The headless
         // project is opened only at the first headless call, so a file the window has open is

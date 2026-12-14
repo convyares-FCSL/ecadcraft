@@ -18,11 +18,13 @@ use crate::error::CmdError;
 use crate::terminal_strips::terminal_blocks::BlockType;
 
 /// One terminal block, or one level, on each wire the line from `from` to `to` crosses (at most 200). A level
-/// fills the next position of its type that lacks it. One transaction.
+/// fills the next position of its type that lacks it. One transaction. A terminal strip is one device with one tag
+/// (`-X1`) and many positions: to add terminals to a strip that exists, pass it as `strip` (they take its next
+/// positions); never give each terminal a tag of its own.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalBlocksParams {
-    /// The strip to join (null or absent: a new strip).
+    /// The strip to join, so its next positions are used (null or absent: a new strip).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strip: Option<DeviceId>,
     /// PE terminal blocks (without `type`).

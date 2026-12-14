@@ -66,11 +66,12 @@ pub(crate) fn assert_described(ids: &[&str]) {
 }
 
 /// `v` (a reply through `execute`) read as reply type `R`, which writes back exactly `v`: what an
-/// agent gets is what the type says. The transactions the agent gate adds to a write's reply
-/// (`ecadTransactions`) are the gate's, not the command's, so they are left out first.
+/// agent gets is what the type says. The transactions and new Checks rows the agent gate adds to a write's reply
+/// (`ecadTransactions`, `new_checks`) are the gate's, not the command's, so they are left out first.
 pub(crate) fn as_reply<R: ecad_electrical::commands::request::Reply>(mut v: serde_json::Value) -> R {
     if let Some(o) = v.as_object_mut() {
         o.remove("ecadTransactions");
+        o.remove("new_checks");
     }
     let r: R = serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"));
     assert_eq!(serde_json::to_value(&r).unwrap(), v);
