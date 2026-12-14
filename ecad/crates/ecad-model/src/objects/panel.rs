@@ -604,10 +604,7 @@ pub enum PanelItemKind {
         part: PartFields,
     },
     /// A hole drawn by hand, by its centre.
-    CutOut {
-        at: FacePt,
-        shape: CutOutShape,
-    },
+    CutOut { at: FacePt, shape: CutOutShape },
     /// A dimension between two anchors, its line `offset` from the measured points.
     Dimension { a: Anchor, b: Anchor, axis: Axis, offset: Mm },
 }

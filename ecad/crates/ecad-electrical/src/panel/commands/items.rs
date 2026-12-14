@@ -8,7 +8,7 @@
 //!   transaction.
 
 use ecad_model::geometry::units::{Mm, Percent, number_text};
-use ecad_model::objects::panel::{Anchor, Axis, CutOutNote, CutOutShape, Face, FacePt, PartFields, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, PartFields, RailProfile, TrunkingStyle, read_mm};
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -110,8 +110,15 @@ fn new_words(kind: &PanelItemKind) -> String {
 
 /// The op that makes `t` into an item of `kind`, with the command's label and message; no op when nothing
 /// changes.
+/// Item `t` as `kind`, its note kept.
 fn finish(doc: &Document, t: Target, kind: PanelItemKind) -> Result<Outcome<PanelItemReply>, CmdError> {
-    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind };
+    let note = t.before.as_ref().and_then(|b| b.note.clone());
+    finish_noted(doc, t, kind, note)
+}
+
+/// Item `t` as `kind` with `note`.
+fn finish_noted(doc: &Document, t: Target, kind: PanelItemKind, note: Option<ItemNote>) -> Result<Outcome<PanelItemReply>, CmdError> {
+    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note };
     if let Some(why) = item.problem() {
         return Err(CmdError::refused(format!("It cannot be so: {why}.")));
     }
@@ -360,24 +367,63 @@ impl Generic for CutoutCmd {
 
     fn run(p: CutoutParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
         let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
-        let (at0, shape0, note0) = match t.before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::CutOut { at, shape, note }) => (Some(*at), Some(*shape), note.clone()),
+        let note0 = t.before.as_ref().and_then(|b| b.note.clone());
+        let (at0, shape0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::CutOut { at, shape }) => (Some(*at), Some(*shape)),
             Some(_) => return Err(wrong_kind("cut-out")),
-            None => (None, None, None),
+            None => (None, None),
         };
         let at = p.at.map(point).or(at0).ok_or_else(|| needs("cut-out", "`at` and `size`"))?;
         let shape = match &p.size {
             Some(s) => CutOutShape::read(s).ok_or_else(|| CmdError::refused(CUT_OUT_SIZE_WORDS))?,
             None => shape0.ok_or_else(|| needs("cut-out", "`at` and `size`"))?,
         };
-        let note = match p.note.as_deref().map(str::trim) {
-            Some("") => None,
-            Some(v) => Some(v.parse::<CutOutNote>().map_err(|_| {
-                CmdError::refused(format!("A cut-out's note is one line of at most {} characters.", ecad_model::objects::panel::MAX_NOTE))
-            })?),
+        let note = match p.note.as_deref() {
+            Some(v) => read_note(v)?,
             None => note0,
         };
-        finish(cx.doc, t, PanelItemKind::CutOut { at, shape, note })
+        finish_noted(cx.doc, t, PanelItemKind::CutOut { at, shape }, note)
+    }
+}
+
+/// A note as typed: an empty one clears it.
+fn read_note(v: &str) -> Result<Option<ItemNote>, CmdError> {
+    match v.trim() {
+        "" => Ok(None),
+        v => v
+            .parse::<ItemNote>()
+            .map(Some)
+            .map_err(|_| CmdError::refused(format!("A note is one line of at most {} characters.", ecad_model::objects::panel::MAX_NOTE))),
+    }
+}
+
+/// Sets the note of a rail, trunking run, cut-out or dimension (`{item, note}`): one line, printed beside every view
+/// of it with a leader. An empty note clears it. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PanelnoteParams {
+    /// The rail, trunking run, cut-out or dimension.
+    pub item: PanelItemId,
+    /// What it is for (`Rail 1 - motor starters`); empty clears it.
+    pub note: String,
+}
+
+/// `panelnote`: a panel item's note.
+pub enum PanelnoteCmd {}
+impl Request for PanelnoteCmd {
+    const ID: &'static str = "panelnote";
+    type Params = PanelnoteParams;
+    type Reply = PanelItemReply;
+}
+
+impl Generic for PanelnoteCmd {
+    const TITLE: &'static str = "Panel item note";
+
+    fn run(p: PanelnoteParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let t = target(cx.doc, cx.ids, Some(p.item), None, None)?;
+        let kind = t.before.as_ref().map(|b| b.kind.clone()).ok_or(CmdError::NotFound(Noun::Object))?;
+        let note = read_note(&p.note)?;
+        finish_noted(cx.doc, t, kind, note)
     }
 }
 

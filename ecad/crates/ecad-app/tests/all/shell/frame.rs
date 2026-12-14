@@ -149,7 +149,8 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     }
     assert!(!h.state().card_is_open(Card::Browser));
     // The Device card starts open; its header closes it, pressed again it opens.
-    let head = |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
+    let head =
+        |h: &Harness<'static, App>| h.state().shell.slots.map(|s| s.card_heads[Card::Device.index()].center()).expect("the Device card's header");
     assert!(h.state().card_is_open(Card::Device) && h.state().shell_state().right_tab == RightTab::Device);
     let at = head(&h);
     crate::common::click(&mut h, at);

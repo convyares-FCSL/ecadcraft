@@ -53,7 +53,7 @@ pub fn plan_panel_page(doc: &Document, ids: &mut IdAllocator, location: &str, ty
     let shown = doc.project().location(loc).map_or_else(|| location.trim().to_string(), |l| l.code.to_string());
     Ok(PanelPage::New {
         ops,
-        kind: PageKind::PanelLayout { enclosure, scale },
+        kind: PageKind::PanelLayout { enclosure, scale, view: Default::default() },
         page_type,
         title: format!("Panel layout {shown}"),
         scale: ecad_model::Word::word(scale).to_string(),

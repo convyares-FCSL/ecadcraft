@@ -105,7 +105,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     use ecad_engine::panel::draw::PanelObject;
     use ecad_engine::project::Mapped;
     let doc = p.ledger.document();
-    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale } = doc.pages().get(&page)?.kind else { return None };
+    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, .. } = doc.pages().get(&page)?.kind else { return None };
     let enclosure = doc.enclosures().get(&eid)?.clone();
     let mut items = BTreeSet::new();
     if !selection.is_empty() {
@@ -385,7 +385,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
-        PanelItemKind::CutOut { at, shape, note } => {
+        PanelItemKind::CutOut { at, shape } => {
             let size = match shape {
                 CutOutShape::Rect { width, height } => format!("{}x{}", num(width.0), num(height.0)),
                 CutOutShape::Round { diameter } => num(diameter.0),
@@ -402,7 +402,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 {
                     todo.push(("cutout", with("at", json!(xy))));
                 }
-                let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
+                let n = i.item.note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 let label = tr!("commands.actions.note");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
                     todo.push(("cutout", with("note", json!(t))));

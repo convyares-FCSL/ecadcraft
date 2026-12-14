@@ -27,9 +27,12 @@ fn project() -> Document {
     doc.edit_parts(|p| {
         p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap()), Location::new(OTHER, ListCode::new("+CP2").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
-        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.pages.insert(
+            PAGE,
+            Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
+        );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -272,6 +275,7 @@ fn a_dimension_that_lost_an_anchor_is_named() {
             PanelItem {
                 enclosure: ENC,
                 face: Face::Plate,
+                note: None,
                 kind: PanelItemKind::Dimension {
                     a: Anchor::Face { face: Face::Plate, point: ItemPoint::Left },
                     b: Anchor::Item { item: PanelItemId(0x99), point: ItemPoint::Start },
@@ -325,7 +329,7 @@ fn runs_are_numbered_top_to_bottom_then_left_to_right() {
     };
     // RAIL (0x40) is at y 600. Drawn later, with higher ids: one lower, one higher, one beside it, one on the door.
     doc.edit_parts(|p| {
-        let on = |face, kind| PanelItem { enclosure: ENC, face, kind };
+        let on = |face, kind| PanelItem { enclosure: ENC, face, kind, note: None };
         p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
         p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
         p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));

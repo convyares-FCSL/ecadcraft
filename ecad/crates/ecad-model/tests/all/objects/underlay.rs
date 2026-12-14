@@ -104,7 +104,7 @@ fn the_invariant_refuses_what_does_not_hold_together() {
     assert!(r.unwrap_err().to_string().contains("missing page"));
     // On a page that is not a drawn page.
     let panel: PageId = f.ids.fresh();
-    let page = Page { kind: PageKind::PanelLayout { enclosure: f.enclosure, scale: Scale::S4 }, ..Page::titled("2").unwrap() };
+    let page = Page { kind: PageKind::PanelLayout { enclosure: f.enclosure, scale: Scale::S4, view: Default::default() }, ..Page::titled("2").unwrap() };
     let mut on_panel = u.clone();
     on_panel.page = panel;
     let r = f.l.commit(

@@ -36,7 +36,10 @@ fn panel_records_are_shown_raw_and_readable() {
             Op::CreateEnclosure { id: e, enclosure: Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
             Op::AddPage {
                 id: page,
-                page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
+                page: Page {
+                    kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4, view: Default::default() },
+                    ..Page::titled("Panel +CP1").unwrap()
+                },
                 index,
             },
             Op::CreatePanelItem {
@@ -44,6 +47,7 @@ fn panel_records_are_shown_raw_and_readable() {
                 item: PanelItem {
                     enclosure: e,
                     face: Face::Plate,
+                    note: None,
                     kind: PanelItemKind::Rail {
                         from: FacePt::new(20.0, 600.0),
                         length: Mm(500.0),

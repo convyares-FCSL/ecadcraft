@@ -387,7 +387,8 @@ impl PanelsView {
                 }
             }
             for it in doc.panel_items().values().filter(|it| it.enclosure == e) {
-                if let PanelItemKind::CutOut { shape, note, .. } = &it.kind {
+                if let PanelItemKind::CutOut { shape, .. } = &it.kind {
+                    let note = &it.note;
                     cut_outs += 1;
                     items.push(Item {
                         kind: ecad_text_macros::tr!("commands.actions.cut_out"),
