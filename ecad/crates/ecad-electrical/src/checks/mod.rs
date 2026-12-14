@@ -375,6 +375,8 @@ check_kinds! {
     NoGland = "no-gland", Info, "Cable end with no gland size";
     /// A cable value ECAD does not read (out of bounds); it is ignored.
     CableBadValue = "cable-bad-value", Warning, "Cable value ECAD does not read";
+    /// A cable with a drain core and no screen.
+    CableDrainUnshielded = "cable-drain-unshielded", Warning, "Drain core on a cable with no screen";
     /// Two channels of one PLC share a tag (without case).
     PlcTagTwice = "plc-tag-twice", Error, "PLC tag given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
@@ -653,6 +655,7 @@ impl Check {
             | Kind::CableEndOffPlan
             | Kind::NoGland
             | Kind::CableBadValue
+            | Kind::CableDrainUnshielded
             | Kind::DefaultsDamaged
             | Kind::RailFull
             | Kind::RailOverlap

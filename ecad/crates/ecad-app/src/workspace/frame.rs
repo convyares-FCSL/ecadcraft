@@ -338,7 +338,7 @@ impl App {
         }
         // Selecting a row opens the right panel on it.
         if self.project_selection_changed() {
-            self.open_card(crate::shell::cards::Card::Properties);
+            self.open_card(crate::shell::cards::Card::Device);
         }
     }
 
@@ -378,7 +378,7 @@ impl App {
             self.goto_place(pg, at);
         }
         if self.project_selection_changed() {
-            self.open_card(crate::shell::cards::Card::Properties);
+            self.open_card(crate::shell::cards::Card::Device);
         }
     }
 

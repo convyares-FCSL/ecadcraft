@@ -337,7 +337,7 @@ impl Shell {
         self.state.workspace = Workspace::Draw;
         if self.state.right_tab == RightTab::Agent {
             self.state.right_tab = RightTab::Device;
-            self.state.card_open.close(crate::shell::cards::Card::Properties);
+            self.state.card_open.close(crate::shell::cards::Card::Device);
         }
         self.state.cad_chrome |= cad_ui;
         self.views = views;

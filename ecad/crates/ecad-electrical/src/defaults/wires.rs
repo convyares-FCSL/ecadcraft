@@ -92,5 +92,60 @@ pub static WIRING_LABEL_MIN_LENGTH: Entry = Entry {
     project: ProjectSource::Settings(label_min_length_setting),
 };
 
+/// The longest drain label.
+pub const MAX_DRAIN_LABEL: usize = 8;
+
+fn drain_label_ok(t: &str) -> bool {
+    let n = t.chars().count();
+    (1..=MAX_DRAIN_LABEL).contains(&n) && t.trim() == t && !t.chars().any(char::is_control)
+}
+
+/// `wiring.cable_drain_label`: what a drain core shows where a core label goes (`SLD`), 1 to
+/// [`MAX_DRAIN_LABEL`] characters.
+pub static CABLE_DRAIN_LABEL: Entry = Entry {
+    key: "wiring.cable_drain_label",
+    label: "Drain core label",
+    group: "Cables",
+
+    kind: Kind::Parsed { max_chars: MAX_DRAIN_LABEL, parse: drain_label_ok },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's drain label ([`CABLE_DRAIN_LABEL`]).
+pub fn drain_label(doc: &ecad_model::Document) -> String {
+    let t = ecad_model::registry::resolve(doc, &CABLE_DRAIN_LABEL, ecad_model::registry::Scope::project()).text();
+    if drain_label_ok(&t) { t } else { "SLD".to_string() }
+}
+
+ecad_model::word_enum! {
+    /// Whether a cable's slash shows its length (`LEN = 2m`) under its tag.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum SlashLength {
+        #[default]
+        Show,
+        Hide,
+    }
+}
+
+/// `wiring.cable_length`: whether a cable's slash shows its length ([`SlashLength`]).
+pub static CABLE_SLASH_LENGTH: Entry = Entry {
+    key: "wiring.cable_length",
+    label: "Cable length at the slash",
+    group: "Cables",
+
+    kind: Kind::Choice(<SlashLength as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`CABLE_SLASH_LENGTH`].
+pub fn slash_length(doc: &ecad_model::Document) -> SlashLength {
+    ecad_model::registry::resolve(doc, &CABLE_SLASH_LENGTH, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// Every entry of this file, in the order `defaults` lists them.
-pub static ENTRIES: &[&Entry] = &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM];
+pub static ENTRIES: &[&Entry] =
+    &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM, &CABLE_DRAIN_LABEL, &CABLE_SLASH_LENGTH];

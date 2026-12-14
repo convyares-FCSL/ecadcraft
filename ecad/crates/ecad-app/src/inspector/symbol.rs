@@ -288,16 +288,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.drawn_in_the_symbol_s_own"), ui_type::SMALL, w::text_3())).wrap());
     });
     cx.insp.folded = folded;
-    // This symbol's checks, last.
-    let own = own_checks(cx);
-    crate::inspector::device::checks_list(
-        ui,
-        cx,
-        crate::inspector::LEVEL_SYMBOL,
-        &own,
-        tr!("inspector.levels.checks_on_this_symbol"),
-        tr!("inspector.levels.no_checks_on_this_symbol"),
-    );
     cx.sh.view = view;
 }
 

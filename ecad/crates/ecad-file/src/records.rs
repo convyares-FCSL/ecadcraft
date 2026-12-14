@@ -351,6 +351,7 @@ pub struct Core {
 pub enum Purpose {
     InUse,
     Spare,
+    Drain,
 }
 
 impl From<m::Purpose> for Purpose {
@@ -358,6 +359,7 @@ impl From<m::Purpose> for Purpose {
         match p {
             m::Purpose::InUse => Purpose::InUse,
             m::Purpose::Spare => Purpose::Spare,
+            m::Purpose::Drain => Purpose::Drain,
         }
     }
 }
@@ -367,6 +369,7 @@ impl From<Purpose> for m::Purpose {
         match p {
             Purpose::InUse => m::Purpose::InUse,
             Purpose::Spare => m::Purpose::Spare,
+            Purpose::Drain => m::Purpose::Drain,
         }
     }
 }

@@ -80,8 +80,10 @@ a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `hal
 
 ## Cables across pages
 
-A cable can be drawn on two pages. A **cable reference** marks where it leaves one page, and the
-reference at the other end shows where it arrives.
+A cable reference carries the same wires over a page break: a **cable reference** marks where they
+leave one page, and the reference at the other end shows where they arrive. To show one cable on
+other wires of another page (its signal cores on one page, its power cores on another), you need no
+reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
 1. Select the cable's slash and choose **Add reference** on its wheel (or search **Cable reference**).
    Click where the cable leaves the page. Until the other end exists the reference shows `?`.
@@ -149,7 +151,8 @@ refgoto {"source": "<representation id>"}
 - A cable has at most two references (one continuation). A third is refused; a chain over more pages
   is not possible yet.
 - A cable cannot be continued on a page it is already drawn on.
-- A wire attached at both ends is not continued; the reply names it.
+- A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
+  of another page, slash them with its tag.
 - The contact table lists NO and NC poles only; the offer grammar has no change-over entry.
 - A contact's place sits at a fixed spot under it; only the whole table of a head can be moved.
 - The hover text of a cable reference is text, not a picture of the other page.

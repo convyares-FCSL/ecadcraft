@@ -56,20 +56,20 @@ at (`v0.2.6 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
-Properties shows what is selected, in three levels, top to bottom ([The panels](panels.md)):
+Four panels show what is selected, top to bottom ([The panels](panels.md)):
 
-- **Page**: the open page, its fields and defaults, and the checks about it. It folds to one line while
-  something is selected.
+- **Page**: the open page, its fields and defaults. It folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
-  many of its connections are wired, its **Symbols** (a click goes to that symbol) and its checks, with a
-  **Row** button that opens its row in Project ▸ Devices. Wires and cables show their own fields here
+  many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
+  that opens its row in Project ▸ Devices. Wires and cables show their own fields here
   ([Wires](wires.md), [Cables](cables.md)).
 - **Symbol**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
-  style), **Connections**, the **Contact table** and **Line and colour**, and its checks.
+  style), **Connections**, the **Contact table** and **Line and colour**.
+- **Checks**: the checks about the page, the device and the symbol, each once.
 
-With nothing selected at a level it says so in one line (`No device selected`). Every field is described in
-[Properties](properties.md). While agent access is on, the Agent panel opens in the Properties card
-([Agent access](agent-access.md#the-agent-panel)). `]` opens and closes the card.
+With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
+[Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel
+([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
 
 The project's checks are on Publish ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 

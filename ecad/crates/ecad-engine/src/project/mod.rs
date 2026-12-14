@@ -470,6 +470,8 @@ pub(crate) fn project_page_kept(
     }
     let fans = crate::cables::views::drawings_on_page(doc, page, fan, tol);
     let hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
+    let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
     let mut ents: Vec<Entity> = Vec::new();
     // A drawing from 3D: from its read copy, under everything else on the page.
@@ -486,7 +488,10 @@ pub(crate) fn project_page_kept(
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
-        let e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
+        let mut e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
+        if let Some(path) = bent.get(&id) {
+            e.kind = kind_for_primitive(&ecad_model::Primitive::Polyline { vertices: (*path).clone(), closed: false });
+        }
         ents.push(e);
         map.insert_item(id, h);
     }

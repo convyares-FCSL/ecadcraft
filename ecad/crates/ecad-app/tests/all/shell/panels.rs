@@ -352,20 +352,20 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.run_steps(3);
     assert!(h.state().card_is_open(Card::Browser) && h.state().card_is_open(Card::History) && !h.state().card_is_open(Card::Devices));
     // Properties opened in its own column folds nothing on the left.
-    h.state_mut().open_card(Card::Properties);
+    h.state_mut().open_card(Card::Device);
     assert!(h.state().card_is_open(Card::History), "another column");
     // Moved to the left column, Properties folds the unpinned cards there, whichever they are.
     let origin = eframe::egui::pos2(0.0, 0.0);
-    h.state_mut().close_card(Card::Properties);
-    h.state_mut().shell.state.cards.place(Card::Properties, Drop::Column(Column::Left, 0), origin);
-    h.state_mut().open_card(Card::Properties);
+    h.state_mut().close_card(Card::Device);
+    h.state_mut().shell.state.cards.place(Card::Device, Drop::Column(Column::Left, 0), origin);
+    h.state_mut().open_card(Card::Device);
     h.run_steps(3);
     assert!(!h.state().card_is_open(Card::History), "its new neighbour folds");
     assert!(h.state().card_is_open(Card::Browser), "pinned: stays open");
     // History moved free folds nothing when it opens.
     h.state_mut().shell.state.cards.place(Card::History, Drop::Free(eframe::egui::pos2(700.0, 300.0)), origin);
     h.state_mut().open_card(Card::History);
-    assert!(h.state().card_is_open(Card::Properties), "a free card has no neighbours");
+    assert!(h.state().card_is_open(Card::Device), "a free card has no neighbours");
     // Typed: `ui.pin` pins a card, `ui.autocollapse off` stops the folding; a word that is neither is refused.
     h.state_mut().pin_command("ui.pin devices on");
     assert!(h.state().shell_state().card_open.is_pinned(Card::Devices));
@@ -374,5 +374,5 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.state_mut().auto_collapse_command("ui.autocollapse off");
     h.state_mut().open_card(Card::Devices);
     h.state_mut().open_card(Card::Browser);
-    assert!(h.state().card_is_open(Card::Properties) && h.state().card_is_open(Card::Devices), "nothing folds by itself");
+    assert!(h.state().card_is_open(Card::Device) && h.state().card_is_open(Card::Devices), "nothing folds by itself");
 }

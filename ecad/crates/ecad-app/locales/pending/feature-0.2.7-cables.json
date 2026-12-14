@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.kind.cable_drain_unshielded": "Drain core on a cable with no screen"
+  },
+  "fr": {
+    "checks.kind.cable_drain_unshielded": "Conducteur de drainage sur un câble sans écran"
+  },
+  "de": {
+    "checks.kind.cable_drain_unshielded": "Beilauflitze an einem Kabel ohne Schirm"
+  }
+}

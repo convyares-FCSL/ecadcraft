@@ -4,11 +4,11 @@
 //! At the top, the title bar (34 px) and under it the ribbon with the workspace tile at its left
 //! (100 px in two rows; 64 px in one row, in a window under [`TWO_ROW_MIN_H`] tall or when Preferences
 //! ▸ Layout asks for one row). The bottom bar is one line (36 px) floating 10 px in from the window's
-//! edges. The inspector's tabs float at the top right under the ribbon, and Properties (320 px) opens
-//! under them.
+//! edges. The selection cards (Page, Device, Symbol, Checks; 320 px) float at the top right under the
+//! ribbon.
 //!
-//! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and Properties
-//! to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
+//! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and the selection
+//! cards to the window's edges, and they float over it; [`Slots::clear`] is the part no bar or panel covers,
 //! where Fit puts the sheet. The open left card (Browser, Devices or History) floats over the canvas at the
 //! left, which never moves for it. The table workspaces, Library and Publish keep clear of the bars and keep a
 //! column for the inspector (340 px) or their own right column; they have no panel slot.
@@ -54,9 +54,9 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub title_bar: Rect,
-    /// The four floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
-    /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; Properties' is
-    /// also [`Slots::right`].
+    /// The seven floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
+    /// is also [`Slots::right`].
     pub card_heads: [Rect; Card::N],
     /// Where the card being dragged would land, and the gap it would take in a column.
     pub drop: Option<(Drop, Option<Rect>)>,
@@ -175,13 +175,13 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let mut panel_open = draw;
     // Library and Publish keep their own right column, with no inspector.
     let own_right = state.own_right();
-    // A table workspace: the table is a card, Properties beside it (at the left when swapped).
+    // A table workspace: the table is a card, the Device card beside it (at the left when swapped).
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
-    // Beside a table Properties is always open (it says to select a row when none is).
-    let mut right_rail = !own_right && !table && !state.card_open.is_open(Card::Properties) && !state.text_panel;
+    // Beside a table the Device card is always open (it says to select a row when none is).
+    let mut right_rail = !own_right && !table && !Card::SELECTION.iter().any(|c| state.card_open.is_open(*c)) && !state.text_panel;
     let strip_w = if builder { bar_w } else { 0.0 };
-    // On a page Properties floats over the canvas; a table keeps the inspector's column clear.
+    // On a page the selection cards float over the canvas; a table keeps the inspector's column clear.
     let column = |_right_rail: bool| if own_right || draw { 0.0 } else { right_w + 2.0 * inset };
     // The left card floats over the drawing and takes no width from it.
     let main_w = |right_rail: bool| window.width() - strip_w - column(right_rail);
@@ -265,7 +265,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         x
     };
-    // The four cards: Browser, Devices and History on a page only, Properties wherever the
+    // The seven cards: Browser, Devices and History on a page only, the selection cards wherever the
     // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
@@ -276,7 +276,19 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         Column::Left => left_col,
         Column::Right => right_col,
     };
-    let is_open = |c: Card| if c.is_navigation() { panel_open && state.card_open.is_open(c) } else { !right_rail && !own_right };
+    let is_open = |c: Card| {
+        if c.is_navigation() {
+            panel_open && state.card_open.is_open(c)
+        } else if right_rail || own_right {
+            false
+        } else if table {
+            // Beside a table the Device card (the selected row) is always open.
+            c == Card::Device
+        } else {
+            // The Text panel opens over the Device card.
+            state.card_open.is_open(c) || (state.text_panel && c == Card::Device)
+        }
+    };
     // The body height a card wants: all there is, the least, what its resize bar set, or what its
     // content asks for (all there is when it does not say).
     let want = |c: Card| match if draw { state.card_size[c.index()] } else { CardSize::Max } {
@@ -288,8 +300,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
         }
     };
-    // A table shows only Properties (the Page card) beside it, as tall as there is room.
-    let shown = |c: Card| if c.is_navigation() { draw } else { !own_right };
+    // A table shows only the Device card (its selected row) beside it, as tall as there is room.
+    let shown = |c: Card| if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {
@@ -375,7 +387,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             .fold(None, |a: Option<Rect>, b| Some(a.map_or(*b, |a| a.union(*b))))
             .unwrap_or(Rect::from_min_size(pos2(rail.right(), rail.top()), vec2(0.0, 0.0)))
     };
-    let right = match bodies[Card::Properties.index()] {
+    let right = match bodies[Card::Device.index()] {
         Some(b) if !own_right => b,
         _ if own_right => right,
         _ => Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom())),

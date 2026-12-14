@@ -175,11 +175,10 @@ pub(crate) fn rev3_app() -> App {
     t
 }
 
-/// Open the Book panel and the inspector, as a person does from the strip and the rail: the
-/// tests of the panels' contents start with them shown.
+/// Open the Book panel, as a person does from the strip: the tests of the panels' contents start with it shown,
+/// and with Page, Device, Symbol and Checks open as they start.
 pub(crate) fn open_panels(t: &mut App) {
     t.open_card(ecad_app::shell::cards::Card::Browser);
-    t.open_card(ecad_app::shell::cards::Card::Properties);
 }
 
 pub(crate) fn ok(h: &mut Harness<'static, App>, line: &str) {

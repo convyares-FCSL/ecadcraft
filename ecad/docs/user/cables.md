@@ -31,9 +31,12 @@ cable …; a wire can be in only one cable.` The prompt stays, so you can try an
 
 **An existing cable.** Type `C` (Cable) at the prompt, then a cable's tag, or Enter for **New**:
 the slash then assigns that cable. While the tool runs, the inspector lists **New cable**, the
-cables not drawn yet, and the drawn cables not slashed on this page. A slash with a drawn cable's
-tag on another page shows that cable there, over its own wires; on a page where none of its wires
-runs it is refused.
+cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag shows that cable again, on
+any page and as often as you need it on one page: the wires it crosses that are already the cable's
+cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,
+or unlabelled cores when it has none). So one cable can carry its power cores on one page and its
+signal cores on another. A crossed wire that is in another cable, or more new wires than the offer has
+spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
 `"cable":"-W01"` to assign an existing cable.
@@ -55,13 +58,37 @@ Right-click the slash for the cable's wheel:
 
 - **Add a wire:** the wire wheel's **Add to cable**, or `cableadd`. A new member takes the next
   spare core of the cable's core offer.
-- **Delete:** erasing the slash removes only the drawing; the cable stays. The wheel's **Delete**
+- **Delete:** erasing the slash removes only the drawing; the cable stays. Erasing one of several
+  slashes also takes off the cores only that page shows, unless another slash there still crosses them. The wheel's **Delete**
   deletes the cable itself: `Cable … deleted; its 3 wires are kept.`
 - **Hover** the slash: the cable's tag, view and wires. On a wire: `In cable …`, with its core.
 - **On the sheet** each slash carries the cable's tag at its right-hand end, with its type under it (`-W01`,
   `H07RN-F 4G1.5`; with no type, its cores as typed).
 - Click the slash: Properties shows the cable's panel, the same as in Wiring ▸ Cables. Name and type the cable
   there, or with `setprop {"cable":"<id>","key":"tag","value":"-W5"}`.
+
+## Drain core
+
+A screened cable's drain, the bare conductor touching its screen, is a core of the cable: tick it **Drain**
+(`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond
+the cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does
+not have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
+offer. A drain core must land at both ends like an in-use core. A cable with a drain core and no screen is a
+check row, **Drain core on a cable with no screen**, with **Show** on its Shield field.
+
+## Screen, pairs and length
+
+In traditional view each slash shows what the cable is, from its own data:
+
+- **Screen** (the cable's or its type's Shield): a dashed oval round each pair's crossings (`pairs`), one round
+  all of them (`overall`), or both (`overall+pairs`).
+- **Drain:** a dashed grey line from the screen's oval to the drain core's wire, with a dot there; the drain
+  core's label at the slash is **Drain core label** (Standards ▸ Cables, `wiring.cable_drain_label`, `SLD`).
+- **Twisted pairs** (the pairs of a grouped offer such as `2x2x0.5`): just past the slash, on the side away from
+  the core labels, the pair's two wires cross, open and cross again over 10 mm. Only the drawing bends; the
+  wires keep their own lines, and a pair whose wires bend or are not parallel there is drawn straight.
+- **Length:** `LEN = 2m` under the tag and type, from the cable's Length; **Cable length at the slash**
+  (`wiring.cable_length`, `show` or `hide`) turns it off.
 
 ## Core labels
 
@@ -163,7 +190,7 @@ Typed: `cablenew {"cores":"4G","to":{"location":"+FIELD","gland":"M20"}}`,
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no screen**, a cable not in the drawing yet (Info), a core not assigned, a core landed at one end
 only, a drawn end with no gland size (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 

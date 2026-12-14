@@ -418,3 +418,25 @@ fn an_item_supplier_and_pack_read_raw() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("\"pack\""), "the record holds it");
 }
+
+/// A core's drain purpose reads in the op's Readable view and is in the stored record.
+#[test]
+fn a_drain_core_reads_raw() {
+    let d = TempDir::new("drain");
+    let (mut h, _c1, _c2, _w) = small_project(46);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("drain.ecad")})).unwrap();
+    let k = h.run("cablenew", json!({"tag": "-W70", "cores": "2x2x0.5"})).unwrap()["cable"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"cable": k, "key": "drain.1a", "value": "yes"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyCable { .. }))).expect("the tick").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyCable").unwrap();
+    let after = v.after.expect("after").to_string();
+    assert!(after.contains("\"purpose\":\"drain\""), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("drain"), "the record holds it");
+}

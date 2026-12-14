@@ -128,6 +128,11 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     ok(&mut h, &format!(r#"openpage {{"page":"{}"}}"#, cover.hex()));
     ok(&mut h, "zoom e");
     h.run_steps(6);
+    // Only the Page card open, so its rows have the column's room.
+    for c in ecad_app::shell::cards::Card::SELECTION {
+        h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
+    }
+    h.run_steps(3);
     // The Page tab: the block rows with Edit…, the generated pages and the sheet from the type.
     assert!(h.query_by_id("ecad.page.block.notes").is_some(), "the Page tab on the cover");
     assert!(h.query_by_id("ecad.page.front.contents").is_some());

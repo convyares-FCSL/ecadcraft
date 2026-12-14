@@ -73,7 +73,7 @@ impl App {
             match card {
                 Card::Devices => self.panel.devices.invalidate(),
                 Card::History => self.panel.history.invalidate(),
-                Card::Browser | Card::Properties => {}
+                Card::Browser | Card::Page | Card::Device | Card::Symbol | Card::Checks => {}
             }
         }
         let s = &mut self.shell.state;

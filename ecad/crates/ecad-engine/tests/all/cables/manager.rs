@@ -464,9 +464,9 @@ fn wires_at(h: &mut H, x0: f64, n: usize) {
 }
 
 /// The picker lists cables not drawn first, those planned on this page's location before the
-/// rest, then drawn cables not slashed on this page; a cable slashed here is left out.
+/// rest, then the drawn cables, a cable slashed here too (it may be slashed again).
 #[test]
-fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
+fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     let mut h = H::new(5915);
     wires(&mut h, 1);
     let drawn: CableId = id(&slash(&mut h, None).unwrap(), "cable");
@@ -477,8 +477,8 @@ fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
     let doc = h.doc();
     let items = ecad_electrical::cables::commands::cables::picker(&doc, page);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
-    assert!(!order.contains(&drawn), "slashed on this page: absent");
-    assert_eq!(order.len(), 2);
+    assert_eq!(order.len(), 3);
+    assert_eq!(order.last(), Some(&drawn), "slashed on this page: listed last, with the drawn cables");
     assert!(order.contains(&a) && order.contains(&b));
     if items.iter().any(|i| i.matches) {
         assert_eq!(order.first(), Some(&b), "a planned match first");
@@ -914,7 +914,7 @@ fn cableadd_onto_a_cable_not_drawn_takes_its_free_cores_in_order() {
 }
 
 #[test]
-fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_is_refused() {
+fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_shows_its_cores_again() {
     let mut h = H::new(59_604);
     wires(&mut h, 2);
     let k = new_cable_json(&mut h, json!({"cores": "5G"}));
@@ -924,9 +924,10 @@ fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_is_ref
     let open = checks_of(&mut h, "core-open");
     let spare: Vec<&str> = open.iter().filter(|c| text(c).contains("not assigned")).filter_map(|c| c["which"].as_str()).collect();
     assert_eq!(spare, ["-W01 3", "-W01 4", "-W01 GNYE"], "the 3 cores not wired read not assigned: {open:?}");
-    // Now drawn: a second slash on this page is continue mode, refused here.
-    let e = refused(&mut h, "cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()}));
-    bounded(&e, "slash again");
+    // Now drawn: a second slash on this page over the same wires shows them again and adds no core.
+    let n = h.doc().cables()[&k].cores.len();
+    h.run("cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()})).unwrap();
+    assert_eq!(h.doc().cables()[&k].cores.len(), n);
 }
 
 // ---------------------------------------------------------------- typed params, hostile input
@@ -1350,10 +1351,10 @@ fn page_at(h: &mut H, page: ecad_model::PageId, code: &str) {
 }
 
 #[test]
-fn the_picker_lists_not_drawn_first_matches_marked_then_drawn_not_slashed_here() {
+fn the_picker_lists_not_drawn_first_matches_marked_then_drawn() {
     let mut h = H::new(59_902);
     let p1 = h.first_page();
-    // A drawn cable slashed on page 1 (absent from page 1's picker), and one on page 2.
+    // A drawn cable slashed on page 1, and one on page 2: both listed after the cables not drawn.
     wires(&mut h, 2);
     let here: CableId = id(&slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), None).unwrap(), "cable");
     let p2: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Other"})).unwrap(), "page");
@@ -1368,18 +1369,19 @@ fn the_picker_lists_not_drawn_first_matches_marked_then_drawn_not_slashed_here()
     page_at(&mut h, p1, "+CAB1");
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
-    assert!(!order.contains(&here), "a cable slashed on this page is absent: {items:?}");
-    assert_eq!(order, vec![b, c, a, elsewhere], "matches, then other not drawn, then drawn: {items:?}");
+    assert_eq!(order[..3], [b, c, a], "matches, then other not drawn: {items:?}");
+    let drawn: std::collections::BTreeSet<CableId> = order[3..].iter().copied().collect();
+    assert_eq!(drawn, std::collections::BTreeSet::from([here, elsewhere]), "then the drawn cables, the one slashed here too: {items:?}");
     assert!(items[0].matches && items[1].matches && !items[2].matches && !items[3].matches, "{items:?}");
-    assert!(!items[0].drawn && !items[2].drawn && items[3].drawn);
+    assert!(!items[0].drawn && !items[2].drawn && items[3].drawn && items[4].drawn);
     assert!(items[1].line.contains("Synth 4G1") && items[1].line.contains("+CAB1"), "{:?}", items[1].line);
-    // A cable once assigned here leaves the picker of this page.
+    // A cable once assigned here moves to the drawn cables.
     for x in [200.0, 210.0] {
         h.wire_pp(&[(x, 0.0), (x, 50.0)]).unwrap();
     }
     slash_across(&mut h, (195.0, 25.0), (215.0, 25.0), Some(a)).unwrap();
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
-    assert!(!items.iter().any(|i| i.cable == a), "slashed here now: absent");
+    assert!(items.iter().any(|i| i.cable == a && i.drawn), "slashed here now: listed as drawn");
 }
 
 fn typed(h: &mut H, tokens: &[&str]) {

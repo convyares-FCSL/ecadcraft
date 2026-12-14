@@ -163,6 +163,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
 | Cable end with no gland size | `no-gland` | Note |
 | Cable value ECAD does not read | `cable-bad-value` | Warning |
+| Drain core on a cable with no screen | `cable-drain-unshielded` | Warning |
 
 ### PLC
 
