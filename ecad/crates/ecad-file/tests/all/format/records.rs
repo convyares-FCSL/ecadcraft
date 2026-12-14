@@ -68,7 +68,8 @@ fn embedded_definitions_follow_the_owner_requirements() {
     let mut cables = std::collections::BTreeMap::new();
     for c in [f.c1, f.c2] {
         let doc = f.ledger.document();
-        let (rid, rep) = doc.representations_of(Subject::Device(c)).next().map(|(i, r)| (i, r.clone())).unwrap();
+        // Every drawing of it (c1 is also drawn as an additional main symbol).
+        let reps: Vec<_> = doc.representations_of(Subject::Device(c)).map(|(i, r)| (i, r.clone())).collect();
         // Its routes go with their drawings, and the wires to its points with their cable cores.
         for (r, route) in doc.routes().iter() {
             let gone = ops.iter().any(|o| matches!(o, Op::RemoveRoute { id, .. } if id == r));
@@ -96,8 +97,10 @@ fn embedded_definitions_follow_the_owner_requirements() {
                 ops.push(Op::DeleteWire { id: *w, wire: wire.clone() });
             }
         }
-        ops.push(Op::UnlinkRepresentation { id: rid, rep: rep.clone() });
-        ops.push(Op::RemoveItem { id: rep.items[0], item: doc.items()[&rep.items[0]].clone() });
+        for (rid, rep) in &reps {
+            ops.push(Op::UnlinkRepresentation { id: *rid, rep: rep.clone() });
+            ops.push(Op::RemoveItem { id: rep.items[0], item: doc.items()[&rep.items[0]].clone() });
+        }
         for (t, term) in doc.connection_points_of(c) {
             ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
         }

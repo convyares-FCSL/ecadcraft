@@ -140,8 +140,8 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item.
-        ("head", "1dd439d0a437672938fcd67948218fd952d63273eca8bde6c08ea3b1b43fd6b7"),
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol.
+        ("head", "1a71ffb082ebfdf9c65fe30dcb3df5b49aae2255a5aee66274dd6ac4aff59d69"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -165,7 +165,8 @@ fn record_and_definition_hashes_are_pinned() {
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail)
-// and a panel item's `note` (a cut-out's note moved there from its kind).
+// and a panel item's `note` (a cut-out's note moved there from its kind) and the `additional`
+// part role.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -214,8 +215,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "1dd439d0a437672938fcd67948218fd952d63273eca8bde6c08ea3b1b43fd6b7",
-        snapshot: Some("eb37c006ff175b0f53db12de7a265dce5a5a70fbb0bdbbdbbf89666e4b421296"),
+        records: "1a71ffb082ebfdf9c65fe30dcb3df5b49aae2255a5aee66274dd6ac4aff59d69",
+        snapshot: Some("83952981727ada99e1fdcc1c128c8c69b0ead3b72837f624d2ddfc1209787fe7"),
     },
 ];
 

@@ -407,11 +407,11 @@ fn hostile_values() {
     }
     assert!(x.h.project.apply_ops(&mut x.h.s, "hostile", vec![Op::ModifyDevice { id: x.k1, before, after: far }]).is_err());
     assert_eq!(rows(&mut x.h, x.k1).len(), 5);
-    // A second head is refused by Place (a file may still hold one; the index takes the lower
-    // ID as the head, see `reference::device`).
+    // A second head placed is an additional main symbol, no second head (a file may still hold one; the index
+    // takes the lower ID as the head, see `reference::device`).
     x.h.activate(x.p105);
-    let e = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap_err();
-    assert!(e.contains("already has a coil"), "{e}");
+    let r = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap();
+    assert_eq!(r["additional"], true, "{r}");
     index_matches(&mut x.h);
     let groups: BTreeSet<Group> = x.h.p(|p| p.reference().groups().collect());
     assert!(groups.contains(&Group::Device(x.k1)) && groups.contains(&Group::Device(x.q1)));

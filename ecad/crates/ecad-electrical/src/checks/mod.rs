@@ -198,6 +198,8 @@ check_kinds! {
     DesignationDuplicate = "designation-duplicate", Warning, "Two entries share a code";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Warning, "A device with two heads";
+    /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
+    AdditionalAlone = "additional-alone", Warning, "Additional main symbol without a main symbol";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
@@ -525,6 +527,8 @@ pub enum Fix {
     JumperBarOnNonStrip(DeviceId),
     /// **Move table…** starts `mirrormove` for the device.
     MoveTable(DeviceId),
+    /// **Make main symbol**: `mainsymbol` on this additional main symbol.
+    MainSymbol(ecad_model::RepresentationId),
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type

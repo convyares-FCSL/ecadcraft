@@ -84,6 +84,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Function or location no longer in the list | `designation-missing` | Warning | |
 | Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
+| Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
 | Devices without a location | `no-location` | Note, count | |

@@ -230,24 +230,19 @@ pub enum Key {
     CtrlY,
 }
 
-/// The keys the shell itself takes (group letters, Esc, F, `]`, PgUp/PgDn, Ctrl+1–4, Ctrl+K, Ctrl+/,
-/// Alt+Left/Right), in words: an action may not use them.
-pub const SHELL_KEYS: &[&str] =
-    &["V", "D", "T", "W", "C", "F", "]", "Esc", "PgUp", "PgDn", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+K", "Ctrl+/"];
-
 impl Key {
-    /// Its name as a key cap shows it.
-    pub const fn words(self) -> &'static str {
+    /// Its binding id ([`crate::shell::keymap`]), whose chords a key cap shows.
+    pub const fn bind_id(self) -> &'static str {
         match self {
-            Key::Delete => "Del",
-            Key::F2 => "F2",
-            Key::R => "R",
-            Key::X => "X",
-            Key::CtrlC => "Ctrl+C",
-            Key::CtrlV => "Ctrl+V",
-            Key::CtrlD => "Ctrl+D",
-            Key::CtrlZ => "Ctrl+Z",
-            Key::CtrlY => "Ctrl+Y",
+            Key::Delete => "action.delete",
+            Key::F2 => "action.edit_tag",
+            Key::R => "action.rotate",
+            Key::X => "action.mirror",
+            Key::CtrlC => "action.copy",
+            Key::CtrlV => "action.paste",
+            Key::CtrlD => "action.duplicate",
+            Key::CtrlZ => "action.undo",
+            Key::CtrlY => "action.redo",
         }
     }
 }
@@ -263,6 +258,8 @@ pub enum IdOf {
     Cable,
     /// `{"source": representation id}` (a reference's go-to).
     Source,
+    /// `{"representation": id}`: the symbol itself.
+    Representation,
     /// `{"wires": [id]}`.
     Conductors,
     /// Whichever of component, conductor or cable the object is (`ecaddelete`).
@@ -952,6 +949,14 @@ pub const ACTIONS: &[Action] = &[
     search_only("component.convert", "convertcomponent", Params::Selected, "Make component", Icon::Devices, &["convert to component"]),
     search_only("component.addpoint", "addconnectionpoint", Params::Start, "Add connection point", Icon::Connect, &["terminal", "pin"]),
     search_only("device.mirrortable", "mirrormove", Params::Start, "Move contact table", Icon::Move, &["mirror table", "cross reference"]),
+    search_only(
+        "device.mainsymbol",
+        "mainsymbol",
+        Params::Id(IdOf::Representation),
+        "Make main symbol",
+        Icon::Devices,
+        &["main symbol", "additional main symbol"],
+    ),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),

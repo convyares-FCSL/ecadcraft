@@ -245,7 +245,8 @@ pub struct Button {
     /// Its label, English (looked up where it is drawn).
     pub label: &'static str,
     pub icon: Icon,
-    /// Its key cap, if it has a key.
+    /// The id of its key in [`crate::shell::keymap`], if it has one: its key cap shows the key bound now, and a key that
+    /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
 }
@@ -327,12 +328,12 @@ const MODIFY: Group = g(
     "Modify",
     0,
     &[
-        b("Move", Icon::Move, Some("M"), Run::Action("edit.move")),
+        b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
         off("Grab", Icon::Connect, WHY_GRAB),
-        b("Rotate", Icon::Rotate, Some("R"), Run::Action("edit.rotate")),
-        b("Mirror X", Icon::Mirror, Some("X"), Run::Action("edit.mirror")),
+        b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
+        b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
         off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
-        b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties)),
+        b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
     ],
     &[],
 );
@@ -343,8 +344,8 @@ const SCHEMATIC: &[Group] = &[
         "Place",
         4,
         &[
-            b("Device", Icon::Pin, Some("A"), Run::Group(ToolGroup::Device)),
-            b("Terminal", Icon::TerminalBlockPin, Some("N"), Run::Group(ToolGroup::TerminalBlock)),
+            b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
+            b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
             b("PLC card", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
             b("Connector", Icon::Connector, None, Run::Action("place.connector")),
         ],
@@ -354,11 +355,11 @@ const SCHEMATIC: &[Group] = &[
         "Connect",
         3,
         &[
-            b("Wire", Icon::WireBend, Some("W"), Run::Action("wire.tool")),
-            b("Bridge", Icon::Wire, Some("B"), Run::Action("wire.bridge")),
-            b("Cable", Icon::CableBundle, Some("C"), Run::Group(ToolGroup::Cable)),
+            b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
+            b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
+            b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
             off("Potential", Icon::Line, WHY_POTENTIAL),
-            b("Continue", Icon::GoTo, Some("H"), Run::Action("wire.continuation")),
+            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
     ),
@@ -366,8 +367,8 @@ const SCHEMATIC: &[Group] = &[
         "Annotate",
         2,
         &[
-            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
-            b("Location", Icon::LocationBox, Some("L"), Run::Group(ToolGroup::Location)),
+            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
+            b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
         ],
         &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
@@ -382,7 +383,7 @@ const SINGLE_LINE: &[Group] = &[
         "Place",
         4,
         &[
-            b("Device", Icon::Pin, Some("A"), Run::Group(ToolGroup::Device)),
+            b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
             off("From schematic", Icon::Connect, WHY_SINGLE_LINE),
             off("Busbar", Icon::Line, WHY_SINGLE_LINE),
         ],
@@ -391,15 +392,18 @@ const SINGLE_LINE: &[Group] = &[
     g(
         "Connect",
         3,
-        &[b("Line", Icon::WireBend, Some("W"), Run::Action("wire.tool")), b("Continue", Icon::GoTo, Some("H"), Run::Action("wire.continuation"))],
+        &[
+            b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
+            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+        ],
         &[ToolGroup::Wire],
     ),
     g(
         "Annotate",
         2,
         &[
-            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
-            b("Location", Icon::LocationBox, Some("L"), Run::Group(ToolGroup::Location)),
+            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
+            b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
         ],
         &[ToolGroup::Text, ToolGroup::Location],
     ),
@@ -426,9 +430,9 @@ const LAYOUT: &[Group] = &[
         "Mount",
         4,
         &[
-            b("Rail", Icon::Line, Some("I"), Run::Group(ToolGroup::Rail)),
-            b("Trunking", Icon::Rectangle, Some("U"), Run::Group(ToolGroup::Trunking)),
-            b("Cut-out", Icon::Circle, Some("O"), Run::Group(ToolGroup::CutOut)),
+            b("Rail", Icon::Line, Some("tool.rail"), Run::Group(ToolGroup::Rail)),
+            b("Trunking", Icon::Rectangle, Some("tool.trunking"), Run::Group(ToolGroup::Trunking)),
+            b("Cut-out", Icon::Circle, Some("tool.cutout"), Run::Group(ToolGroup::CutOut)),
         ],
         &[ToolGroup::Rail, ToolGroup::Trunking, ToolGroup::CutOut],
     ),
@@ -442,8 +446,8 @@ const LAYOUT: &[Group] = &[
         "Annotate",
         2,
         &[
-            b("Dimension", Icon::Polyline, Some("J"), Run::Group(ToolGroup::Dimension)),
-            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
+            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
@@ -452,11 +456,11 @@ const LAYOUT: &[Group] = &[
         "Modify",
         0,
         &[
-            b("Move", Icon::Move, Some("M"), Run::Action("panel.move")),
-            b("Rotate", Icon::Rotate, Some("R"), Run::Action("panel.rotate")),
-            b("Mirror X", Icon::Mirror, Some("X"), Run::Action("edit.mirror")),
+            b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
+            b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
+            b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
             off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
-            b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties)),
+            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
         ],
         &[],
     ),
@@ -477,7 +481,7 @@ const PAGES: &[Group] = &[
     g(
         "New",
         4,
-        &[b("Page", Icon::Plus, Some("S"), Run::Shell(ShellRun::NewPage)), b("Folder", Icon::Folder, None, Run::Shell(ShellRun::NewFolder))],
+        &[b("Page", Icon::Plus, Some("page.new"), Run::Shell(ShellRun::NewPage)), b("Folder", Icon::Folder, None, Run::Shell(ShellRun::NewFolder))],
         &[],
     ),
     g(
@@ -558,12 +562,12 @@ const VIEW: &[Group] = &[
             b("Devices", Icon::DeviceGrid, None, Run::Shell(ShellRun::Panel(LeftTab::Devices))),
             b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
             b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
-            b("Checks", Icon::Checks, Some("F8"), Run::Shell(ShellRun::Checks)),
+            b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
             off("Filters", Icon::Filter, WHY_FILTERS),
         ],
         &[],
     ),
-    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("F"), Run::Shell(ShellRun::Fit))], &[]),
+    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit))], &[]),
     EDITORS,
     g(
         "Layout",
@@ -861,7 +865,7 @@ const THREE_D: &[Group] = &[
         &[
             off("Tags", Icon::Text, WHY_TAGS_3D),
             off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
-            b("Text", Icon::Text, Some("T"), Run::Group(ToolGroup::Text)),
+            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
         ],
         &[ToolGroup::Text, ToolGroup::Draw],
@@ -869,7 +873,10 @@ const THREE_D: &[Group] = &[
     g(
         "Modify",
         2,
-        &[b("Move", Icon::Move, Some("M"), Run::Action("edit.move")), b("Edit", Icon::Edit, Some("E"), Run::Shell(ShellRun::Properties))],
+        &[
+            b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
+            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+        ],
         &[],
     ),
     g(
@@ -1013,11 +1020,11 @@ const TITLE_BLOCKS: &[Group] = &[
         "Draw",
         3,
         &[
-            b("Select", Icon::Select, Some("V"), Run::Shell(ShellRun::Library(LibraryRun::Tool(0)))),
-            b("Line", Icon::Pencil, Some("L"), Run::Shell(ShellRun::Library(LibraryRun::Tool(1)))),
-            b("Text", Icon::Text, Some("T"), Run::Shell(ShellRun::Library(LibraryRun::Tool(2)))),
-            b("Field", Icon::Table, Some("F"), Run::Shell(ShellRun::Library(LibraryRun::Tool(3)))),
-            b("Logo", Icon::Folder, Some("G"), Run::Shell(ShellRun::Library(LibraryRun::Tool(4)))),
+            b("Select", Icon::Select, Some("titleblock.select"), Run::Shell(ShellRun::Library(LibraryRun::Tool(0)))),
+            b("Line", Icon::Pencil, Some("titleblock.line"), Run::Shell(ShellRun::Library(LibraryRun::Tool(1)))),
+            b("Text", Icon::Text, Some("titleblock.text"), Run::Shell(ShellRun::Library(LibraryRun::Tool(2)))),
+            b("Field", Icon::Table, Some("titleblock.field"), Run::Shell(ShellRun::Library(LibraryRun::Tool(3)))),
+            b("Logo", Icon::Folder, Some("titleblock.logo"), Run::Shell(ShellRun::Library(LibraryRun::Tool(4)))),
         ],
         &[],
     ),

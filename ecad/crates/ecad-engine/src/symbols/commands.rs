@@ -199,7 +199,13 @@ pub(crate) fn place_project_key(
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
-        let label = if device.is_some() { format!("Add symbol to {}", plan.tag) } else { "Place symbol".to_string() };
+        let label = if plan.additional.is_some() {
+            format!("Add main symbol to {}", plan.tag)
+        } else if device.is_some() {
+            format!("Add symbol to {}", plan.tag)
+        } else {
+            "Place symbol".to_string()
+        };
         // The place proposes.
         let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, at, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
@@ -215,12 +221,16 @@ pub(crate) fn place_project_key(
             .collect();
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
+        if let Some(shared) = &plan.additional {
+            pg.echo(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
+        }
         Ok(Some(ecad_electrical::devices::commands::place::PlacedProjectSymbol {
             device: plan.component,
             representation: plan.representation,
             definition: id,
             tag: plan.tag,
             joined,
+            additional: plan.additional.is_some(),
             connection_points,
             proposed,
         }))

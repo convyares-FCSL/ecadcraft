@@ -449,7 +449,8 @@ impl App {
         cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();
         cad.owner_properties = Some(crate::settings::sheets::section(Arc::clone(&props)));
-        let shell = shell::Shell::new(Arc::clone(&props));
+        let mut shell = shell::Shell::new(Arc::clone(&props));
+        shell.notes.extend(shell::keymap::load(&shell::host::host().settings));
         App {
             cad,
             project: None,

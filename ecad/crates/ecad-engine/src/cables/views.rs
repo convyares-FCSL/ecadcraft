@@ -201,6 +201,29 @@ impl Settings {
         self.dir.as_ref().map(|d| d.join(FILE_NAME))
     }
 
+    /// The text of the file `name` in the settings folder: `None` when there is no folder or no such file.
+    ///
+    /// # Errors
+    /// The file cannot be read or is larger than `max` bytes; in words.
+    pub fn read_text(&self, name: &str, max: u64) -> Result<Option<String>, ProjectError> {
+        let Some(dir) = &self.dir else { return Ok(None) };
+        match ecad_store::disk::read_all(&dir.join(name), max) {
+            Ok(b) => String::from_utf8(b).map(Some).map_err(|_| ProjectError::refused(format!("{name} is not text"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(ProjectError::refused(format!("{name} cannot be read: {e}"))),
+        }
+    }
+
+    /// Write `text` as the file `name` in the settings folder (a temporary file renamed over it).
+    ///
+    /// # Errors
+    /// There is no settings folder, or it cannot be written; in words.
+    pub fn write_text(&self, name: &str, text: &str) -> Result<(), ProjectError> {
+        let Some(dir) = &self.dir else { return Err(ProjectError::refused("There is no settings folder, so this is kept for this run only.")) };
+        ecad_store::disk::write_replacing(&dir.join(name), text.as_bytes())
+            .map_err(|e| ProjectError::refused(format!("{name} cannot be written: {e}")))
+    }
+
     /// What the settings file holds now.
     fn read_all(&self) -> FileState {
         let Some(path) = self.file() else { return FileState::Missing };

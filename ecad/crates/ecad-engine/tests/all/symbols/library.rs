@@ -131,9 +131,9 @@ fn ssr_input_and_outputs_are_one_device() {
     let out = join(&mut h, "ssrout", k, [30.0, 0.0]).unwrap();
     assert_eq!(labels(&out), ["1", "2"]);
     assert_eq!(join(&mut h, "ssrout", k, [60.0, 0.0]).unwrap_err(), "-K01 already has connection point 1.");
-    // A second head is refused with its name.
+    // A second head is an additional main symbol.
     let q: DeviceId = id(&place(&mut h, "rcbo2", [0.0, -60.0]), "device");
-    assert_eq!(join(&mut h, "rcd2", q, [40.0, -60.0]).unwrap_err(), "-Q01 already has a head symbol.");
+    assert_eq!(join(&mut h, "rcd2", q, [40.0, -60.0]).unwrap()["additional"], true);
 }
 
 #[test]
@@ -262,9 +262,9 @@ fn a_limit_switch_is_two_symbols_of_one_device_and_sensors_take_their_prefixes()
     let tc: DeviceId = id(&place(&mut h, "tc", [180.0, -60.0]), "device");
     setprop(&mut h, tc, "rating", json!("K")).unwrap();
     assert_eq!(prop(&mut h, tc, "rating").as_deref(), Some("K"));
-    // A second head on a sensor is refused with its name.
+    // A second head on a sensor is an additional main symbol.
     let p: DeviceId = id(&place(&mut h, "prox3", [0.0, -120.0]), "device");
-    assert_eq!(join(&mut h, "tc", p, [40.0, -120.0]).unwrap_err(), "-B03 already has a head symbol.");
+    assert_eq!(join(&mut h, "tc", p, [40.0, -120.0]).unwrap()["additional"], true);
 }
 
 #[test]
@@ -988,12 +988,12 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     refused(&mut h, "place", json!({"symbol": "power4", "at": [260, 150], "device": k2.hex()}), "already has connection point");
     refused(&mut h, "place", json!({"symbol": "power3", "at": [260, 150], "device": k2.hex()}), "already has connection point");
 
-    // Exclusive heads: a second head on the same device is refused with its words.
+    // Exclusive heads: a second head on the same device is an additional main symbol.
     let q1: DeviceId = id(&place_json(&mut h, "rcbo2", (50.0, 50.0)), "device");
-    refused(&mut h, "place", json!({"symbol": "rcbo2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has a");
-    refused(&mut h, "place", json!({"symbol": "rcd2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has");
+    for s in ["rcbo2", "rcd2"] {
+        assert_eq!(h.run("place", json!({"symbol": s, "at": [100, 50], "device": q1.hex()})).unwrap()["additional"], true, "{s}");
+    }
     let f1: DeviceId = id(&place_json(&mut h, "fusebank4", (200.0, 50.0)), "device");
-    refused(&mut h, "place", json!({"symbol": "fuse_terminal_block", "at": [300, 50], "device": f1.hex()}), "-F01 already has");
     // A fault-signal contact on the bank is 13/14.
     assert_eq!(labels_json(&join_json(&mut h, "no", (300.0, 50.0), f1).unwrap()), ["13", "14"]);
 
