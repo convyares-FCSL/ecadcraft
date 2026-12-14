@@ -198,6 +198,10 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
+    ("mainsymbol", |c, f| {
+        let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
+        json!({"representation": again["representation"]})
+    }),
     ("mirrormove", |c, f| {
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"device": f.coil, "at": [75, 45]})

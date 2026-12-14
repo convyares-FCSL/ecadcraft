@@ -168,6 +168,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                     !matches!(s.kind, symbols::Kind::Contact { .. } | symbols::Kind::ChangeOver)
                         || ecad_electrical::devices::placing::takes_contacts(doc, *c)
                 })
+                // A head is drawn again on a device by its tag (an additional main symbol), not offered here.
+                .filter(|c| !ecad_electrical::devices::placing::joins_as_additional(doc, *c, s))
                 .filter_map(|c| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -197,6 +199,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
             let own = ecad_model::naming::tag::parse(tag).map(|(px, _)| px).unwrap_or_default();
             let mut found: Vec<(u8, Choice)> = symbols::catalogue::STARTERS
                 .iter()
+                // A head is drawn again by placing it with the device's tag (an additional main symbol), not offered here.
+                .filter(|s| !ecad_electrical::devices::placing::joins_as_additional(doc, c, s))
                 .filter_map(|s| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let text = format!("{:<28} {}", s.name, labels.join("/"));

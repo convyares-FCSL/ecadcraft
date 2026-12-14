@@ -174,6 +174,9 @@ impl Place {
                 Some(c) => {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, sym, &Default::default())?;
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
+                    if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
+                        return Ok((format!("joins {t} as an additional main symbol"), t, labels));
+                    }
                     Ok((format!("joins {t} as {}", labels.join("/")), t, labels))
                 }
                 None => {

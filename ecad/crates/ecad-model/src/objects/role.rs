@@ -34,6 +34,11 @@ crate::word_enum! {
         /// Anything else: a tagless symbol, no starter.
         #[default]
         Other,
+        /// An additional main symbol: the device's main symbol drawn again elsewhere (a heater's
+        /// sensor drawn apart, a CPU apart from its rack, an earth bar at another point). Set when
+        /// a main symbol joins a device that already has one; the main one keeps its own role, so
+        /// which drawing is the main one is stored, never read from book order.
+        Additional,
     }
 }
 
@@ -48,12 +53,14 @@ impl PartRole {
         matches!(self, PartRole::Contact | PartRole::Pole | PartRole::Channel)
     }
 
-    /// The numbering rank: head 0, everything else 1. A device is numbered
-    /// by its head's position, else by its first symbol in drawing order.
+    /// The numbering rank: head 0, an additional main symbol 2, everything else 1. A device is
+    /// numbered by its head's position, else by its first symbol in drawing order, never at an
+    /// additional main symbol while it has another.
     pub fn numbering_rank(self) -> u8 {
         match self {
             PartRole::Head => 0,
             PartRole::Contact | PartRole::Pole | PartRole::TerminalBlock | PartRole::Channel | PartRole::Half | PartRole::Pin | PartRole::Other => 1,
+            PartRole::Additional => 2,
         }
     }
 }
@@ -114,6 +121,7 @@ impl Word for Role {
         Role::Part(PartRole::Half),
         Role::Part(PartRole::Pin),
         Role::Part(PartRole::Other),
+        Role::Part(PartRole::Additional),
         Role::Route,
         Role::Slash,
         Role::Reference,
@@ -132,6 +140,7 @@ impl Word for Role {
         "half",
         "pin",
         "other",
+        "additional",
         "route",
         "slash",
         "reference",

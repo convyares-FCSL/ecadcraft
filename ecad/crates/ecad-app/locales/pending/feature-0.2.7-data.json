@@ -1,0 +1,8 @@
+{
+  "en": {
+    "cmd.mainsymbol": "Main Symbol",
+    "commands.actions.make_main_symbol": "Make main symbol",
+    "checks.kind.additional_alone": "Additional main symbol without a main symbol",
+    "properties.part.additional_main_symbol": "Additional main symbol"
+  }
+}

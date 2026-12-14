@@ -513,7 +513,6 @@ fn refusals_say_why_and_write_nothing() {
     let mut f = k1();
     let head = f.h.head();
     let cases: Vec<(Value, &str)> = vec![
-        (json!({"symbol": "coil", "at": [0, 0], "device": f.k1.hex()}), "-K01 already has a coil."),
         (json!({"symbol": "xyz", "at": [0, 0]}), "No symbol \"xyz\". Type List to see them."),
         (json!({"symbol": "no", "at": [0, 0], "device": "00000000000000000000000000123456"}), "No such device."),
         (json!({"symbol": "no", "at": [0, 0], "device": f.k1.hex(), "tag": "-K9"}), "`tag` is for a new device"),

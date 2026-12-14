@@ -263,6 +263,8 @@ pub enum IdOf {
     Cable,
     /// `{"source": representation id}` (a reference's go-to).
     Source,
+    /// `{"representation": id}`: the symbol itself.
+    Representation,
     /// `{"wires": [id]}`.
     Conductors,
     /// Whichever of component, conductor or cable the object is (`ecaddelete`).
@@ -952,6 +954,14 @@ pub const ACTIONS: &[Action] = &[
     search_only("component.convert", "convertcomponent", Params::Selected, "Make component", Icon::Devices, &["convert to component"]),
     search_only("component.addpoint", "addconnectionpoint", Params::Start, "Add connection point", Icon::Connect, &["terminal", "pin"]),
     search_only("device.mirrortable", "mirrormove", Params::Start, "Move contact table", Icon::Move, &["mirror table", "cross reference"]),
+    search_only(
+        "device.mainsymbol",
+        "mainsymbol",
+        Params::Id(IdOf::Representation),
+        "Make main symbol",
+        Icon::Devices,
+        &["main symbol", "additional main symbol"],
+    ),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),

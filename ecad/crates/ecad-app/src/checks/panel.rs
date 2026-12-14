@@ -57,6 +57,8 @@ pub const GO_TO_OPEN_END: &str = "Go to the open end";
 pub const REMOVE: &str = "Remove";
 /// Start Move Mirror Table for a table over the title block.
 pub(crate) const MOVE_TABLE: &str = "Move table…";
+/// Make an additional main symbol its device's main symbol.
+pub(crate) const MAKE_MAIN_SYMBOL: &str = "Make main symbol";
 /// Open a page's number field (a continuation sheet took its number).
 pub(crate) const RENUMBER_PAGE: &str = "Renumber…";
 pub(crate) const SPLIT_JUMPER_BAR: &str = "Split jumper bar";
@@ -306,6 +308,7 @@ impl ChecksPanel {
             ) => Action::AccessoryFix(f, 0),
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
+            (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),

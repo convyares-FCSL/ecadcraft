@@ -32,7 +32,10 @@ or ID:
 - **terminal block**: a strip position or level;
 - **channel**: a PLC channel cell;
 - **half** and **pin**: a connector half and its pins;
-- **other**: anything else (a symbol with no starter kind).
+- **other**: anything else (a symbol with no starter kind);
+- **additional**: the device's main symbol drawn again elsewhere (a heater's sensor drawn apart, an earth bar at
+  another point). It is set when a main symbol joins a device that already has one, so which drawing is the
+  **main symbol** (the head, else the first `other` symbol) is stored, never read from book order.
 
 The relations between a device's symbols are derived within the device, never stored: a contact's
 **parent** is the head; a head's **children** are its contacts, poles and channels; **siblings** are
@@ -45,8 +48,8 @@ layout view adds a variant and a source, not a new model.
 
 **The head.** The head is the head as soon as it exists, whichever symbol was placed first. Ties go by
 drawing order (book position, then the sheet's zones, then top-left, then ID), which is stable under
-random IDs. Placing a second head on a device is refused; only a merge can make one, and the Checks
-list shows it (`two-heads`). A device is numbered at its head, else at its first symbol in drawing
+random IDs. Placing a second head on a device makes it an additional main symbol (`mainsymbol` swaps them);
+only a merge can make two heads, and the Checks list shows it (`two-heads`). A device is numbered at its head, else at its first symbol in drawing
 order, so symbols can be placed in any order before numbering.
 
 ## Location and function are stored on the device
