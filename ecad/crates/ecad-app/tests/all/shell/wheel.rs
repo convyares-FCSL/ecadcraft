@@ -260,11 +260,9 @@ fn every_tool_key_starts_its_groups_first_tool() {
         keys(&mut h, Modifiers::NONE, k);
         assert_eq!(running(&h).as_deref(), Some(want), "{k:?}");
     }
-    for k in [Key::P] {
-        cancel(&mut h);
-        keys(&mut h, Modifiers::NONE, k);
-        assert!(running(&h).is_none(), "{k:?} starts nothing now");
-    }
+    cancel(&mut h);
+    keys(&mut h, Modifiers::NONE, Key::P);
+    assert!(running(&h).is_none(), "P starts nothing now");
     // Esc ends the tool (back to selecting); V is Select.
     keys(&mut h, Modifiers::NONE, Key::Escape);
     assert!(running(&h).is_none(), "Esc");
