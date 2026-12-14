@@ -140,9 +140,9 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a cable-type and a fuse list
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a cable-type and a fuse list
         // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier.
-        ("head", "c68cc59d92a0396b84b55625c9f3f995d76b24bdb0a2ac82137e966fb3ef8c90"),
+        ("head", "fc1b3af63d7a3fd570942e2f8184b753e50b6917a65c6ba7ffa36ba0a8837259"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -168,7 +168,8 @@ fn record_and_definition_hashes_are_pinned() {
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
 // a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
-// `supplier` and `article_number`, and a symbol's `description`.
+// `supplier` and `article_number`, a symbol's `description` and the offer's `co` pole kind
+// (a change-over with three labels).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -217,8 +218,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "c68cc59d92a0396b84b55625c9f3f995d76b24bdb0a2ac82137e966fb3ef8c90",
-        snapshot: Some("6eb12298d24844d4c22839d140e2a83b1ff9c7ed98785aa004d4bd30298636a1"),
+        records: "fc1b3af63d7a3fd570942e2f8184b753e50b6917a65c6ba7ffa36ba0a8837259",
+        snapshot: Some("a65e7da92da94022f12e94543a0cb49fed0d6f063225c80579718b0bb5799865"),
     },
 ];
 

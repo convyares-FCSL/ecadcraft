@@ -47,7 +47,8 @@ pub enum State {
 /// One row of a contact table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
-    pub labels: [String; 2],
+    /// Two labels, or three for a change-over (common, NC side, NO side).
+    pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
     pub state: State,
@@ -64,7 +65,7 @@ pub struct Row {
 impl Row {
     /// `13/14`.
     pub(crate) fn label_pair(&self) -> String {
-        format!("{}/{}", self.labels[0], self.labels[1])
+        self.labels.join("/")
     }
 
     /// `power` or `aux`.
@@ -543,9 +544,14 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
                 push(line((-1.5, 0.0), (2.0, -1.2)), aci, Some(i), false);
                 push(line((1.5, 0.0), (1.5, -1.2)), aci, Some(i), false);
             }
+            // A change-over: the blade between its NC and NO sides.
+            PoleKind::Co => {
+                push(line((-1.5, 0.0), (1.5, 1.5)), aci, Some(i), false);
+                push(line((1.5, -1.2), (1.5, 0.0)), aci, Some(i), false);
+            }
         }
         push(line((1.5, 0.0), (4.0, 0.0)), aci, Some(i), false);
-        push(text(5.0, &r.labels[1], HAlign::Left), aci, Some(i), false);
+        push(text(5.0, &r.labels[1..].join("/"), HAlign::Left), aci, Some(i), false);
         push(text(12.0, &r.place, HAlign::Left), aci, Some(i), false);
         y -= ROW_PITCH_MM;
     }

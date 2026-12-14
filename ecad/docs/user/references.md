@@ -45,10 +45,11 @@ contact, beside its lower connection point. The head shows a **contact table** u
 pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
 
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
-  their own labels, `13/14 NO, 21/22 NC`. Poles the part offers that nobody has drawn yet show as grey
+  their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
+  it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
   than the part offers**. Text that does not read is refused under the field:
-  `"3X" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.`
+  `"3X" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.`
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
   and numbering ▸ References ▸ Contact tables**.

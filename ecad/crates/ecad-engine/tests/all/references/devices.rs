@@ -212,7 +212,7 @@ fn the_offer_spares_join_labels_and_too_many() {
     // An unreadable offer is refused; nothing changes.
     let head = x.h.head();
     let e = x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3X"})).unwrap_err();
-    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.");
+    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.");
     assert_eq!(x.h.head(), head);
     index_matches(&mut x.h);
 }

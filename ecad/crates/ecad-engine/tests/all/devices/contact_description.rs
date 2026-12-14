@@ -83,3 +83,21 @@ fn the_table_prints_a_description_once_right_of_the_places_level_with_its_middle
     let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
     assert!(r["rows"].as_array().unwrap().iter().any(|row| row["description"] == "Kills supply 1"), "{r}");
 }
+
+#[test]
+fn a_change_over_contact_is_one_row_with_its_three_labels_and_one_description() {
+    let mut h = H::new(7304);
+    let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
+    h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "1CO+1NO"})).unwrap();
+    let co: RepresentationId = id(&h.run("place", json!({"symbol": "co", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
+    h.run("contactdescription", json!({"representation": co.hex(), "text": "Pump run or stop"})).unwrap();
+    let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
+    let rows = r["rows"].as_array().unwrap();
+    let mine: Vec<_> = rows.iter().filter(|x| x["representation"] == co.hex()).collect();
+    assert_eq!(mine.len(), 1, "one row for the change-over: {r}");
+    assert_eq!((mine[0]["labels"].as_str(), mine[0]["kind"].as_str()), (Some("11/12/14"), Some("CO")), "{r}");
+    assert_eq!(mine[0]["state"], "drawn", "it takes the offered CO: {r}");
+    let page = h.doc().representations()[&co].page;
+    assert_eq!(table_texts(&mut h, page, head).iter().filter(|(v, _)| v == "Pump run or stop").count(), 1);
+}

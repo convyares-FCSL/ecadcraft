@@ -399,6 +399,16 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 kind: PoleKind::Nc,
                 power: false,
             },
+            // A change-over with its three labels (common, NC side, NO side).
+            ContactEntry {
+                poles: ContactPoles::Changeover([
+                    ContactLabel::new("31").unwrap(),
+                    ContactLabel::new("32").unwrap(),
+                    ContactLabel::new("34").unwrap(),
+                ]),
+                kind: PoleKind::Co,
+                power: false,
+            },
         ])
     };
     let fuse =

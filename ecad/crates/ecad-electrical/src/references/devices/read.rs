@@ -75,7 +75,7 @@ pub fn references(doc: &Document, idx: &RefIndex, groups: &BTreeSet<Group>) -> V
                 // A device reference is listed once per pole: a table row per pole, and a
                 // contact's text for each of its poles.
                 let poles = |rep: RepresentationId| -> Vec<String> {
-                    dev.iter().flat_map(|d| d.poles.iter()).filter(|p| p.rep == rep).map(|p| format!("{}/{}", p.labels[0], p.labels[1])).collect()
+                    dev.iter().flat_map(|d| d.poles.iter()).filter(|p| p.rep == rep).map(|p| p.labels.join("/")).collect()
                 };
                 match (g, idx.member(s).map(|(_, c)| c)) {
                     (Group::Cable(_), _) => out.push(r(RefKind::Cable, None, cable_texts.get(&s).cloned().unwrap_or_default())),

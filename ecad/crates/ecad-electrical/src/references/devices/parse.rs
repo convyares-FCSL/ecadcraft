@@ -18,7 +18,8 @@ pub const MIRROR_KEY: &str = "mirror";
 /// One pole a part offers, with its labels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferedPole {
-    pub labels: [String; 2],
+    /// Two labels (NO, NC), or three for a change-over (common, NC side, NO side).
+    pub labels: Vec<String>,
     pub kind: PoleKind,
     /// A power (main) pole rather than an auxiliary contact.
     pub power: bool,
@@ -27,12 +28,13 @@ pub struct OfferedPole {
 /// The refusal of an unreadable offer.
 pub(crate) fn not_a_contact_list(text: &str) -> String {
     let shown: String = text.trim().chars().take(40).collect();
-    format!("\"{shown}\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.")
+    format!("\"{shown}\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.")
 }
 
 /// Read a typed offer: entries separated by `+` or `,`, case-insensitive, spaces
 /// ignored. `3P` (power NO poles), `1PNC` (power NC poles), `1NO` / `2NC` (auxiliary contacts), or
-/// one contact with explicit labels: `13/14 NO`, `21/22 NC`, `L1/T1 P`, `1/2 PNC`.
+/// one contact with explicit labels: `13/14 NO`, `21/22 NC`, `L1/T1 P`, `1/2 PNC`; change-over contacts `2CO` or
+/// `11/12/14 CO` (common, NC side, NO side).
 ///
 /// # Errors
 /// Unreadable text, no poles, or more than [`MAX_POLES`].
@@ -47,6 +49,8 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
         }
         let (body, kind, power) = if let Some(b) = e.strip_suffix("PNC") {
             (b, PoleKind::Nc, true)
+        } else if let Some(b) = e.strip_suffix("CO") {
+            (b, PoleKind::Co, false)
         } else if let Some(b) = e.strip_suffix("NO") {
             (b, PoleKind::No, false)
         } else if let Some(b) = e.strip_suffix("NC") {
@@ -56,12 +60,24 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
         } else {
             return Err(bad());
         };
-        let poles = if let Some((a, b)) = body.split_once('/') {
-            let label = |l: &str| {
-                let ok = !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
-                if ok { ContactLabel::new(l).ok() } else { None }
-            };
+        let label = |l: &str| {
+            let ok = !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+            if ok { ContactLabel::new(l).ok() } else { None }
+        };
+        let parts: Vec<&str> = body.split('/').collect();
+        let poles = if let [a, b, c] = parts.as_slice() {
+            // Three labels: a change-over (common, NC side, NO side).
+            if kind != PoleKind::Co {
+                return Err(bad());
+            }
+            ContactPoles::Changeover([label(a).ok_or_else(bad)?, label(b).ok_or_else(bad)?, label(c).ok_or_else(bad)?])
+        } else if let [a, b] = parts.as_slice() {
+            if kind == PoleKind::Co {
+                return Err(bad());
+            }
             ContactPoles::Labels([label(a).ok_or_else(bad)?, label(b).ok_or_else(bad)?])
+        } else if parts.len() > 1 {
+            return Err(bad());
         } else {
             let n: usize = body.parse().map_err(|_| bad())?;
             if n == 0 {
@@ -82,24 +98,29 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
 
 /// The poles `set` offers, numbered: power NO poles `1/2`, `3/4`…, power NC poles
 /// continuing the power numbering, auxiliary contacts with the IEC sequence digit in written order
-/// (`13/14` NO, `21/22` NC). A counted pole skips labels already offered.
+/// (`13/14` NO, `21/22` NC, `31/32/34` CO). A counted pole skips labels already offered.
 pub(crate) fn poles_offered(set: &ContactSet) -> Vec<OfferedPole> {
     let mut out: Vec<OfferedPole> = Vec::new();
     let (mut power_n, mut seq) = (0u32, 0u32);
     for e in set.entries() {
         let (kind, power) = (e.kind, e.power);
         match &e.poles {
-            ContactPoles::Labels([a, b]) => out.push(OfferedPole { labels: [a.to_string(), b.to_string()], kind, power }),
+            ContactPoles::Labels(ls) => out.push(OfferedPole { labels: ls.iter().map(ToString::to_string).collect(), kind, power }),
+            ContactPoles::Changeover(ls) => out.push(OfferedPole { labels: ls.iter().map(ToString::to_string).collect(), kind, power }),
             ContactPoles::Count(n) => {
                 for _ in 0..n.get() {
                     let labels = loop {
                         let labels = if power {
                             power_n += 1;
-                            [(2 * power_n - 1).to_string(), (2 * power_n).to_string()]
+                            vec![(2 * power_n - 1).to_string(), (2 * power_n).to_string()]
                         } else {
                             seq += 1;
-                            let (a, b) = if kind == PoleKind::No { (3, 4) } else { (1, 2) };
-                            [format!("{seq}{a}"), format!("{seq}{b}")]
+                            let digits: &[u8] = match kind {
+                                PoleKind::No => &[3, 4],
+                                PoleKind::Nc => &[1, 2],
+                                PoleKind::Co => &[1, 2, 4],
+                            };
+                            digits.iter().map(|d| format!("{seq}{d}")).collect::<Vec<_>>()
                         };
                         if !out.iter().any(|o| o.labels.iter().any(|l| labels.contains(l))) {
                             break labels;
