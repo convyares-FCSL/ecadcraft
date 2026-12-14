@@ -121,3 +121,58 @@ fn a_table_or_the_project_can_hide_the_descriptions() {
     assert!(shown(&mut h), "the table's own choice wins");
     assert!(h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "maybe"})).is_err());
 }
+
+#[test]
+fn a_projects_own_row_symbol_changes_every_table() {
+    let mut h = H::new(7306);
+    let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
+    let no: RepresentationId = id(&h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
+    let page = h.doc().representations()[&no].page;
+    let place_x = |h: &mut H| table_texts(h, page, head).iter().find(|(v, _)| v.contains('/')).map(|(_, p)| p.x).unwrap();
+    let before = place_x(&mut h);
+    // A company's own NO row: the place further right, its labels where it says.
+    h.run(
+        "symbolnew",
+        json!({
+            "name": "Our NO row", "key": "contact_no",
+            "graphics": [{"kind": "line", "a": [-4, 0], "b": [4, 0]}],
+            "slots": [
+                {"text": "contact_label.1", "at": [-5, 0]},
+                {"text": "contact_label.2", "at": [5, 0]},
+                {"text": "contact_place", "at": [20, 0]},
+            ],
+        }),
+    )
+    .unwrap();
+    assert!(place_x(&mut h) > before, "the table follows the project's own row symbol");
+}
+
+#[test]
+fn the_table_is_one_group_and_dragging_it_keeps_its_new_place() {
+    let mut h = H::new(7307);
+    let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
+    h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap();
+    let page = h.doc().representations()[&head].page;
+    let parts: Vec<String> = h.p(|p| (0u32..400).map_while(|i| p.pages[&page].map.reference(head, i)).map(|x| x.hex()).collect());
+    assert!(parts.len() > 3, "a bar and a row: {parts:?}");
+    // One selectable group holds every part.
+    let grouped = h.p(|p| {
+        p.pages[&page]
+            .last
+            .as_ref()
+            .expect("drawn")
+            .groups
+            .iter()
+            .any(|g| g.selectable && parts.iter().all(|x| g.members.iter().any(|m| m.hex() == *x)))
+    });
+    assert!(grouped, "the table's parts are one group");
+    let label = |h: &mut H| table_texts(h, page, head).iter().find(|(v, _)| v == "13").map(|(_, p)| *p).unwrap();
+    let before = label(&mut h);
+    h.run("move", json!({"handles": parts, "delta": [30, -10]})).unwrap();
+    let after = label(&mut h);
+    assert!((after.x - before.x - 30.0).abs() < 1e-6 && (after.y - before.y + 10.0).abs() < 1e-6, "{before:?} → {after:?}");
+    let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
+    assert!(r["placement"].as_str().is_some_and(|p| p.starts_with("at ")), "the place is stored: {r}");
+}

@@ -259,7 +259,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
             }
         }
     }
-    let part = c.defaults.join == Some(ecad_model::Join::Part);
+    // A contact table's base symbol (`contact_no`…) is no device's: it needs no prefix.
+    let table = c.key().is_some_and(symbols::table_rows::is_table_key);
+    let part = table || c.defaults.join == Some(ecad_model::Join::Part);
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
             push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
@@ -287,7 +289,8 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
         push(ProblemItem::Other, "At most 8 aliases.".to_string());
     }
-    if c.points.is_empty() {
+    // A table's base symbol connects nothing.
+    if c.points.is_empty() && !table {
         push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {

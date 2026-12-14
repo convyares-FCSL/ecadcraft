@@ -53,11 +53,20 @@ pole, power poles first, then the auxiliary contacts, each with the place where 
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
   and numbering ▸ References ▸ Contact tables**.
-- To put the table somewhere else, use **Move contact table** (search with Ctrl+K), pick the head, then
-  click the new place. The table moves with its head after that.
+- The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
+  as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
+  texts on its own cannot be moved. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
+
+### What a table is drawn with
+
+A contact table is built from four base symbols in the library: a **header** (`contact_header`) and one row
+symbol per kind of contact, `contact_no`, `contact_nc` and `contact_co`. Each row symbol says where the row's
+labels (`contact_label.1` to `.3`), its place (`contact_place`) and its description go with its text slots. A
+project symbol with one of those keys replaces the built-in one, so a company's own header or rows change
+the look of every table in the project. They need no tag prefix and no connection point.
 
 ### Contact descriptions
 

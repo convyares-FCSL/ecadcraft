@@ -39,6 +39,10 @@ pub enum SlotText {
     Location,
     /// The rating of the connection point labelled so.
     PointRating(String),
+    /// A contact table row's nth label (1 to 3: a change-over's common, NC side and NO side), `contact_label.2`.
+    ContactLabel(u8),
+    /// A contact table row's place: where that contact is drawn.
+    ContactPlace,
 }
 
 impl SlotText {
@@ -70,6 +74,8 @@ impl SlotText {
             SlotText::Function => "function",
             SlotText::Location => "location",
             SlotText::PointRating(l) => return Cow::Owned(format!("rating.{l}")),
+            SlotText::ContactLabel(n) => return Cow::Owned(format!("contact_label.{n}")),
+            SlotText::ContactPlace => "contact_place",
         })
     }
 
@@ -78,6 +84,12 @@ impl SlotText {
         if let Some(l) = word.strip_prefix("rating.") {
             let ok = !l.is_empty() && l.chars().count() <= Self::MAX_LABEL && !l.chars().any(char::is_control);
             return ok.then(|| SlotText::PointRating(l.to_string()));
+        }
+        if let Some(n) = word.strip_prefix("contact_label.") {
+            return n.parse::<u8>().ok().filter(|n| (1..=3).contains(n)).map(SlotText::ContactLabel);
+        }
+        if word == "contact_place" {
+            return Some(SlotText::ContactPlace);
         }
         SlotText::OWN.into_iter().find(|t| t.word() == word)
     }

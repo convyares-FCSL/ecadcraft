@@ -999,7 +999,8 @@ fn counts_orphans_and_duplicate_tags() {
 
 // ------------------------------------------------------------------ translate.rs
 
-/// Texts and tables are refused alone (move, rotate, mirror, erase, copy); they follow
+/// Texts and tables are refused alone (rotate, mirror, erase, copy, a table part moved on its own); a whole table
+/// moves as one object (`contact_description`); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {
@@ -1010,7 +1011,6 @@ fn parts_follow_their_owner_and_are_refused_alone() {
     assert!(table.len() > 10, "{table:?}");
     let head = x.h.head();
     for (cmd, v) in [
-        ("move", json!({"handles": table, "delta": [5, 0]})),
         ("rotate", json!({"handles": table, "base": [75, 146], "angle": 90})),
         ("mirror", json!({"handles": table, "p1": [80, 0], "p2": [80, 10], "erase": true})),
         ("erase", json!({"handles": table})),

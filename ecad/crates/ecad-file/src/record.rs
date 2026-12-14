@@ -60,7 +60,8 @@ use crate::records;
 ///   main symbol drawn again (an additional main symbol). A symbol representation's `description` (one line, at most
 ///   40 characters, left out when none; only on a device's symbol): what that drawn contact switches. A contact offer's pole kind
 ///   `co` (a change-over), with `changeover: [common, nc, no]` labels or a count. A switching device's
-///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default).
+///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
+///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

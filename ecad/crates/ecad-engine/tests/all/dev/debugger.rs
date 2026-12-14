@@ -558,3 +558,32 @@ fn a_hidden_description_choice_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("contact_table_descriptions"), "the record holds it");
 }
+
+/// A contact table row symbol of the project's own: the op's Readable view names its row texts, and the saved
+/// record holds them (Raw).
+#[test]
+fn a_table_row_symbols_texts_read_raw_and_readable() {
+    let d = TempDir::new("tablerow");
+    let (mut h, _c1, _c2, _w) = small_project(51);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("tablerow.ecad")})).unwrap();
+    h.run(
+        "symbolnew",
+        json!({
+            "name": "Our NO row", "key": "contact_no",
+            "graphics": [{"kind": "line", "a": [-4, 0], "b": [4, 0]}],
+            "slots": [{"text": "contact_label.1", "at": [-5, 0]}, {"text": "contact_place", "at": [20, 0]}],
+        }),
+    )
+    .unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.last().expect("the symbol").seq;
+    let after: String = panel.tx(seq).ops.iter().map(op_view).filter_map(|v| v.after.map(|a| a.to_string())).collect();
+    assert!(after.contains("contact_label.1") && after.contains("contact_place"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("contact_place"), "the record holds it");
+}
