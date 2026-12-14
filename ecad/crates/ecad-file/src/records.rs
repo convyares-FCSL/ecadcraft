@@ -206,6 +206,9 @@ pub struct Device {
     pub type_text: Option<m::objects::devices::PartText>,
     /// Ids of the project's lists, each with how it came to be.
     pub location: m::document::book::Place<m::LocationId>,
+    /// Where its parts are when not where it is, by part; left out when none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub part_locations: std::collections::BTreeMap<m::PartPlace, m::LocationId>,
     pub function: m::document::book::Place<m::FunctionId>,
     /// The device it belongs to and its name there, for a sub-part; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1224,6 +1227,7 @@ impl From<&m::Device> for Device {
             supplier: c.supplier.clone(),
             type_text: c.type_text.clone(),
             location: c.location,
+            part_locations: c.part_locations.clone(),
             function: c.function,
             part_of: c.part_of.clone(),
             rating_note: c.rating_note.clone(),
@@ -1616,6 +1620,7 @@ impl From<Device> for m::Device {
             supplier: c.supplier,
             type_text: c.type_text,
             location: c.location,
+            part_locations: c.part_locations,
             function: c.function,
             part_of: c.part_of,
             rating_note: c.rating_note,

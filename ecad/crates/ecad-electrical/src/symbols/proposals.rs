@@ -18,7 +18,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, PageId, Pt};
+use ecad_model::{DeviceId, Document, IdAllocator, Op, PageId, Pt};
 
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect, Pending};
@@ -572,22 +572,18 @@ pub(crate) fn left_words(doc: &Document, conflicts: &[Conflict]) -> String {
 }
 
 /// The ops giving each connector half in `conflicts` its own location (the answer **Half**):
-/// `location.socket` / `location.plug` set to the proposal.
+/// its socket or plug override set to the proposal (one device change per connector).
 pub fn half_ops(doc: &Document, conflicts: &[Conflict]) -> Vec<Op> {
-    conflicts
-        .iter()
-        .filter_map(|c| {
-            let side = c.half?;
-            let key = format!("location.{}", if side == crate::symbols::Side::Plug { "plug" } else { "socket" });
-            let before = doc.devices().get(&c.component)?.properties.get(&key).cloned();
-            (before.as_deref() != Some(c.to_key.as_str())).then(|| Op::SetProperty {
-                object: ObjectRef::Device(c.component),
-                key,
-                before,
-                after: Some(c.to_key.clone()),
-            })
-        })
-        .collect()
+    let mut ops = Vec::new();
+    for c in conflicts {
+        let Some(side) = c.half else { continue };
+        let part = if side == crate::symbols::Side::Plug { ecad_model::PartPlace::Plug } else { ecad_model::PartPlace::Socket };
+        let Some(id) = crate::locations::designations::raw(&c.to_key).map(ecad_model::LocationId) else { continue };
+        crate::devices::edit_planned(doc, &mut ops, c.component, |d| {
+            d.part_locations.insert(part, id);
+        });
+    }
+    ops
 }
 
 /// The waiting `conflicts` that still hold on `doc`: the device is still

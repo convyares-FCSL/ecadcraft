@@ -6,7 +6,7 @@
 
 use ecad_mcp::{EcadMcp, Options};
 use ecad_model::document::sheet::Grid;
-use ecad_model::{Author, DeviceId, ObjectRef, Op, PageId};
+use ecad_model::{Author, DeviceId, Op, PageId};
 use serde_json::{Value, json};
 
 use crate::common::writer;

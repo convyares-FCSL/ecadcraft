@@ -208,3 +208,54 @@ mod tests {
         assert_eq!(Role::parse("main"), None);
     }
 }
+
+/// Where one part of a device may be set apart from the device: a part role other than the head (`contact`,
+/// `terminal_block`…), or one half of a connector (`socket`, `plug`). Stored as its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PartPlace {
+    Role(PartRole),
+    Socket,
+    Plug,
+}
+
+impl PartPlace {
+    /// Its word: the role's, or `socket` / `plug`.
+    pub fn word(self) -> &'static str {
+        match self {
+            PartPlace::Role(r) => crate::Word::word(r),
+            PartPlace::Socket => "socket",
+            PartPlace::Plug => "plug",
+        }
+    }
+
+    /// The part a word names: `socket`, `plug`, or a role other than `head` (case ignored).
+    pub fn parse(text: &str) -> Option<PartPlace> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "socket" => Some(PartPlace::Socket),
+            "plug" => Some(PartPlace::Plug),
+            t => <PartRole as crate::Word>::parse(t).filter(|r| *r != PartRole::Head).map(PartPlace::Role),
+        }
+    }
+}
+
+impl serde::Serialize for PartPlace {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PartPlace {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = <String as serde::Deserialize>::deserialize(d)?;
+        PartPlace::parse(&text).ok_or_else(|| <D::Error as serde::de::Error>::custom(format!("`{text}` is not socket, plug or a part role other than head")))
+    }
+}
+
+/// A device's part locations in words, as a merge shows them (`2 part locations`).
+pub(crate) fn part_locations_shown(m: &std::collections::BTreeMap<PartPlace, crate::naming::id::LocationId>, _: &[&crate::Document]) -> String {
+    match m.len() {
+        0 => "none".into(),
+        1 => "1 part location".into(),
+        n => format!("{n} part locations"),
+    }
+}

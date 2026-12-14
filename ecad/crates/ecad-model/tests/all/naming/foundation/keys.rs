@@ -61,7 +61,7 @@ fn areas_classify_by_first_word() {
         ("strippage.columns", Area::StripPage),
         ("print.frame.style", Area::Print),
         ("jumper_bar.3", Area::JumperBar),
-        ("numbering.high.-K", Area::Numbering),
+        ("numbering.provisional", Area::Numbering),
         ("text", Area::Free),
         ("my_own_field", Area::Free),
         ("printer.name", Area::Free),
