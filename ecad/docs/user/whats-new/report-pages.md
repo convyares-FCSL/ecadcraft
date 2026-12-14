@@ -1,0 +1,7 @@
+## Report pages
+
+- New report pages: **Cable types** (used length and number of cables per type) and **Fuses** (each fuse and what it supplies).
+- The cable schedule can show its ends as locations, with each cable's manufacturer and part number.
+- The revisions page can list the oldest revision first; a revision can carry the checker's and the approver's dates; dates can print as dd/mm/yyyy or mm/dd/yyyy.
+- Contents shows each page's revision and date.
+- What you draw on the cover is kept.

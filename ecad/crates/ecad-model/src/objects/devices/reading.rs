@@ -630,7 +630,7 @@ mod tests {
                 assert!((f.reads)(w), "{w} reads");
             }
         }
-        let mut bank = DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 3, outputs: Default::default() }));
+        let mut bank = DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 3, ..Default::default() }));
         let f = bank.group().rating_field("outputs").unwrap();
         assert!((f.set)(&mut bank, Some("1: 4 A; 3: 6,3 A T")).is_ok());
         assert_eq!((f.get)(&bank).as_deref(), Some("1: 4 A; 3: 6.3 A, T"));

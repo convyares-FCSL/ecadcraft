@@ -443,7 +443,12 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 2, outputs: [(1, fuse()), (2, fuse())].into_iter().collect() })),
+            DeviceType::Protection(Protection::FuseBank(FuseBank {
+                ways: 2,
+                outputs: [(1, fuse()), (2, fuse())].into_iter().collect(),
+                // What output 1 supplies.
+                serves: [(1, "PLC supply".parse().unwrap())].into_iter().collect(),
+            })),
         ),
         (
             f.ids.fresh(),
@@ -707,7 +712,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ])
     .unwrap();
-    after.revisions = vec![ecad_model::Revision { rev: Some(ecad_model::Rev { stage: 1, n: 1 }), issued: true, ..Default::default() }];
+    // Issued, with its checker's and approver's dates.
+    after.revisions = vec![ecad_model::Revision {
+        rev: Some(ecad_model::Rev { stage: 1, n: 1 }),
+        issued: true,
+        checked_date: ecad_model::document::project::parse_date("2026-03-11").ok(),
+        approved_date: ecad_model::document::project::parse_date("2026-03-12").ok(),
+        ..Default::default()
+    }];
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
@@ -796,6 +808,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     }
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
     let index = doc.page_order().len();
+    let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     vec![
         Op::ModifyProject { before, after },
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
@@ -816,6 +829,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
             index,
         },
+        // The cable-type list and the fuse list.
+        Op::AddPage {
+            id: cable_types,
+            page: Page { kind: PageKind::Generated(GenKind::CableTypes), ..Page::titled("Cable types").unwrap() },
+            index: index + 1,
+        },
+        Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
         Op::CreatePanelItem {
             id: rail,
             item: at(PanelItemKind::Rail {

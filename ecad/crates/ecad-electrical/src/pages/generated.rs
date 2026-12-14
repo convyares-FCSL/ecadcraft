@@ -170,6 +170,8 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
         // Racks packed on sheets, from the kept slot counts.
         Some(GenKind::PlcRack) => return reports.map_or(1, |o| crate::plc::sheets::rack_sheets(doc, page, &o.plc)),
+        Some(GenKind::CableTypes) => crate::reports::cable_types::rows(doc).len(),
+        Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
     };
     rows.div_ceil(per).max(1)
 }
@@ -277,6 +279,9 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, kind: GenKi
             b.title != a.title || b.number != a.number || b.folder != a.folder
         }
         (GenKind::Contents, Effect::Page { .. } | Effect::Folder { .. }) => true,
+        // Each line's Rev and Date: the newest issued revision, printed as the project's date format says.
+        (GenKind::Contents, Effect::Prop { object: ObjectRef::Project, .. }) => true,
+        (GenKind::Contents, Effect::Project { before, after }) => before.revisions != after.revisions,
         (GenKind::Revisions, Effect::Prop { object: ObjectRef::Project, .. } | Effect::Version { .. }) => true,
         // The revision rows and the project's info are the project's own data.
         (GenKind::Revisions, Effect::Project { before, after }) => before.revisions != after.revisions || before.info != after.info,
@@ -307,7 +312,8 @@ pub(crate) fn connection_points_rewritten(doc: &Document, page: PageId, o: &Repo
 }
 
 /// The refusal of `ops` when they would draw on a generated page, before
-/// anything is written.
+/// anything is written. A cover is the exception: what the person draws on it (their own notes, an example built
+/// from library symbols) is kept with the cover's generated blocks.
 pub fn refusal(doc: &Document, ops: &[Op]) -> Option<String> {
     ops.iter()
         .filter_map(|op| match op {
@@ -316,7 +322,7 @@ pub fn refusal(doc: &Document, ops: &[Op]) -> Option<String> {
             Op::ModifyItem { after, .. } => Some(after.page),
             _ => None,
         })
-        .find_map(|p| kind_of(doc, p).map(|k| refusal_words(doc, p, k)))
+        .find_map(|p| kind_of(doc, p).filter(|k| *k != GenKind::Cover).map(|k| refusal_words(doc, p, k)))
 }
 
 /// `Page 900 is generated (BOM by location). Draw on another page, or add one after it with +.`
@@ -386,10 +392,29 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
         }
         vec![row(cells)]
     } else {
+        let mut issued = issued;
+        if crate::defaults::print::revision_order(doc) == crate::defaults::print::RevisionOrder::Oldest {
+            issued.reverse();
+        }
+        // Dates as the project prints them; a signature or its date not given reads `---`.
+        let dates = ["date", "checked_date", "approved_date"];
+        let signed = ["drawn", "checked", "approved", "checked_date", "approved_date"];
         issued
             .iter()
             .map(|r| {
-                let mut c: Vec<String> = columns.iter().map(|col| r.get(&col.field).to_string()).collect();
+                let mut c: Vec<String> = columns
+                    .iter()
+                    .map(|col| {
+                        let v = r.get(&col.field);
+                        if v.is_empty() && signed.contains(&col.field.as_str()) {
+                            "---".to_string()
+                        } else if dates.contains(&col.field.as_str()) {
+                            crate::defaults::print::date_text(doc, v)
+                        } else {
+                            v.to_string()
+                        }
+                    })
+                    .collect();
                 c.push(issued_cell(r));
                 row(c)
             })
@@ -526,6 +551,10 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::Cover => (Vec::new(), Vec::new()),
         GenKind::Contents => {
             let b = Book::of(doc);
+            // Each page's Rev and Date: the book's newest issued revision.
+            let newest = crate::releases::revisions::issued(doc).into_iter().next();
+            let rev = newest.as_ref().map(|r| r.rev().to_string()).unwrap_or_default();
+            let date = newest.as_ref().map(|r| crate::defaults::print::date_text(doc, r.get("date"))).unwrap_or_default();
             // One line per page of the book: a report's every sheet, each by its own number.
             let rows = b
                 .order
@@ -534,10 +563,11 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     let folder = book::folder_of(doc, *p).filter(|f| doc.folders().contains_key(f));
                     let title = doc.pages().get(p).map(|x| x.title.to_string()).unwrap_or_default();
                     let path = crate::releases::revisions::folder_path(doc, folder);
-                    sheet_numbers(doc, &b, *p, reports).into_iter().map(move |n| row(vec![n, title.clone(), path.clone()]))
+                    let (rev, date) = (rev.clone(), date.clone());
+                    sheet_numbers(doc, &b, *p, reports).into_iter().map(move |n| row(vec![n, rev.clone(), date.clone(), title.clone(), path.clone()]))
                 })
                 .collect();
-            (vec![("Page", 25.0), ("Title", 220.0), ("Folder", 145.0)], rows)
+            (vec![("Page", 25.0), ("Rev", 15.0), ("Date", 30.0), ("Title", 190.0), ("Folder", 130.0)], rows)
         }
         GenKind::Revisions => {
             let issued = crate::releases::revisions::issued(doc);
@@ -613,6 +643,75 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 rows.push(row(vec![String::new(), crate::plc::iolist::NO_CARDS.into()]));
             }
             (crate::plc::iolist::PAGE_COLUMNS.to_vec(), rows)
+        }
+        GenKind::Cables if crate::defaults::wires::cable_list_ends(doc) == crate::defaults::wires::CableListEnds::Location => {
+            // The ends as locations, with the cable's maker and part number.
+            let cols = vec![
+                ("Cable", 22.0),
+                ("Description", 95.0),
+                ("From", 55.0),
+                ("To", 55.0),
+                ("Manufacturer", 55.0),
+                ("Part no.", 55.0),
+                ("Length (m)", 25.0),
+            ];
+            let Some(o) = reports else { return (cols, Vec::new()) };
+            let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
+            let blank = |v: &Option<String>| v.clone().unwrap_or_default();
+            let mut rows: Vec<TRow> = o
+                .cables()
+                .into_iter()
+                .map(|r| {
+                    let what =
+                        crate::cables::part_value(doc, r.cable, crate::cables::CableField::Description).map(|(v, _)| v).or_else(|| r.kind.clone());
+                    row(vec![
+                        q(&r.tag),
+                        blank(&what),
+                        q(&r.from_location),
+                        q(&r.to_location),
+                        blank(&r.maker),
+                        blank(&r.part_number),
+                        r.length.clone().unwrap_or_default(),
+                    ])
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(row(vec![String::new(), "No cables yet.".into()]));
+            }
+            (cols, rows)
+        }
+        GenKind::CableTypes => {
+            let cols = vec![("Cable type", 140.0), ("Manufacturer", 70.0), ("Part no.", 70.0), ("Used length (m)", 50.0), ("Cables", 30.0)];
+            let mut rows: Vec<TRow> = crate::reports::cable_types::rows(doc)
+                .into_iter()
+                .map(|r| {
+                    row(vec![
+                        r.cable_type.unwrap_or_else(|| "(no type)".into()),
+                        r.maker,
+                        r.part_number,
+                        crate::cables::marks::metres(r.length),
+                        r.cables.to_string(),
+                    ])
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(row(vec!["No cables yet.".into()]));
+            }
+            (cols, rows)
+        }
+        GenKind::Fuses => {
+            let cols = vec![("Item", 15.0), ("Fuse", 30.0), ("Supplies", 110.0), ("Type", 95.0), ("Part no.", 60.0), ("Location", 50.0)];
+            let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
+                .into_iter()
+                .zip(1..)
+                .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
+                    row(vec![i.to_string(), r.fuse, r.supplies, r.rating, r.part_number, r.location])
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(row(vec![String::new(), "No fuses yet.".into()]));
+            }
+            (cols, rows)
         }
         GenKind::Cables => {
             let cols = vec![

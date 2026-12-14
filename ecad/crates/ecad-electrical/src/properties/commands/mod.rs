@@ -86,6 +86,11 @@ pub static PROP_RULES: &[PropRule] = &[
         },
         build: Build::Record(sub_part_record),
     },
+    PropRule {
+        what: "what a fuse supplies",
+        claims: |_, o, k| is_component(o) && k.starts_with(crate::reports::fuses::SERVES_PREFIX),
+        build: Build::Record(crate::reports::fuses::serves_record),
+    },
     PropRule { what: "device property", claims: |_, o, k| is_device_property(o, k), build: Build::Device(device_value) },
     PropRule {
         what: "wire, junction or continuation",

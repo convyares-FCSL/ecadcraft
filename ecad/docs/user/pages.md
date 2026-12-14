@@ -133,14 +133,16 @@ The kinds:
 | Kind | Shows |
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
-| Contents | Every page in book order, a report's every sheet on a line of its own (its own number) |
-| Revision history | The issued revisions |
+| Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
+| Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | BOM by location | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |
-| Cable schedule | See [Cables](cables.md) |
+| Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-form) |
+| Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | PLC racks, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
 
-Drawing on a generated page is refused. A generated page that does not fit on one sheet continues on
+Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
+from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
 more sheets of the same page. Each sheet is a page of the book: its own row in the Book (`401  Terminal plan`), its own
 number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
 it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
@@ -154,6 +156,12 @@ Contents on or off: off removes the page, undo brings it back) and **Sheet** (th
 **Edit…** opens the table editor: Notes are typed (add, remove, reorder); Wire colours and Symbol legend
 are generated rows you can hide, reorder or relabel; Revisions are read only here. The symbol legend lists
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
+
+**Dates** print as **Printed dates** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
+MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, typed YYYY-MM-DD: `revision {"fields":
+{"checked_date": "<date>", "approved_date": "<date>"}}`. Name them in the revisions page's columns with your own headings,
+`checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
+or its date not given prints `---`.
 
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
 400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start

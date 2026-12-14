@@ -162,6 +162,8 @@ impl Protection {
         }
         if let (Protection::FuseBank(b), Protection::FuseBank(o)) = (self, &mut out) {
             o.ways = b.ways;
+            // What each fuse supplies is no rating.
+            o.serves = b.serves.clone();
         }
         out
     }
@@ -225,6 +227,9 @@ impl Protection {
             Protection::FuseBank(b) => {
                 if b.ways == 0 || b.ways > MAX_OUTPUT || b.outputs.keys().any(|n| *n == 0 || *n > MAX_OUTPUT) {
                     return Some(format!("a fuse bank's outputs are 1 to {MAX_OUTPUT}"));
+                }
+                if b.serves.keys().any(|n| *n == 0 || *n > b.ways) {
+                    return Some(format!("a fuse bank of {} ways says what an output past its last supplies", b.ways));
                 }
                 if b.outputs.keys().any(|n| *n > b.ways) {
                     return Some(format!("a fuse bank of {} ways rates an output past its last", b.ways));
@@ -463,13 +468,23 @@ pub struct Overload {
 ///   afterwards; a head symbol that draws another count is a Checks row, never a silent change.
 ///   Every fuse bank stores it: a file without it does not read. `0` is only the placeholder of
 ///   [`ProtectionKind::empty`], never well formed.
+/// - `serves`, by output number: what each fuse supplies, as typed (`PLC supply`), kept apart from its
+///   rating so typing the ratings keeps it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FuseBank {
     pub ways: u8,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<u8, Fuse>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub serves: BTreeMap<u8, Serves>,
 }
+
+/// The longest text of what a fuse supplies.
+pub const MAX_SERVES: usize = 64;
+
+/// What a fuse supplies, as typed: 1 to [`MAX_SERVES`] characters.
+pub type Serves = crate::naming::text::Text<MAX_SERVES>;
 
 impl fmt::Display for FuseBank {
     /// Each rated output: `1: 4 A; 2: 6.3 A, T`.
