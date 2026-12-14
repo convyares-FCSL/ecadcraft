@@ -201,3 +201,12 @@ impl ContactTable {
         }
     }
 }
+
+crate::word_enum! {
+    /// Whether a contact table prints its contacts' descriptions.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum TableDescriptions {
+        Shown,
+        Hidden,
+    }
+}

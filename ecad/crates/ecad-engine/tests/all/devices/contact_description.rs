@@ -101,3 +101,23 @@ fn a_change_over_contact_is_one_row_with_its_three_labels_and_one_description() 
     let page = h.doc().representations()[&co].page;
     assert_eq!(table_texts(&mut h, page, head).iter().filter(|(v, _)| v == "Pump run or stop").count(), 1);
 }
+
+#[test]
+fn a_table_or_the_project_can_hide_the_descriptions() {
+    let mut h = H::new(7305);
+    let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
+    let no: RepresentationId = id(&h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
+    h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
+    let page = h.doc().representations()[&no].page;
+    let shown = |h: &mut H| table_texts(h, page, head).iter().any(|(v, _)| v == "Stops the pump");
+    assert!(shown(&mut h));
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
+    assert!(!shown(&mut h), "this table hides them");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": null})).unwrap();
+    h.run("setdefault", json!({"key": "print.contact_table_descriptions", "level": "project", "value": "hidden"})).unwrap();
+    assert!(!shown(&mut h), "the project hides them");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "shown"})).unwrap();
+    assert!(shown(&mut h), "the table's own choice wins");
+    assert!(h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "maybe"})).is_err());
+}

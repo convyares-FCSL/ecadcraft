@@ -493,7 +493,11 @@ pub fn table_measured(doc: &Document, places: &mut Places<'_>, dev: &Device, m: 
     let (placement, _) = placement_of(doc, dev.component);
     let top = table_top(doc, dev.component, head, placement)?;
     let page = doc.representations().get(&head)?.page;
-    let rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
+    let mut rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
+    // Hidden descriptions take no room either.
+    if !crate::references::devices::parse::descriptions_shown(doc, dev.component) {
+        rows.iter_mut().for_each(|r| r.description = None);
+    }
     let (top, shown) = settle(doc, dev.component, head, placement, top, &rows, m);
     let parts = table_parts(doc, head, top, &rows, m);
     let bottom = table_box(doc, top, &rows, m).0.y;
@@ -555,11 +559,16 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         push(text(12.0, &r.place, HAlign::Left), aci, Some(i), false);
         y -= ROW_PITCH_MM;
     }
-    // Each contact's description once, right of the places, level with the middle of that symbol's rows.
+    // Each contact's description once, right of the places, level with the middle of that symbol's rows, unless the
+    // table (or the project) hides them.
+    let shown = match doc.representations().get(&head).map(|r| r.subject) {
+        Some(Subject::Device(c)) => crate::references::devices::parse::descriptions_shown(doc, c),
+        _ => true,
+    };
     let x = 12.0 + widest_place(doc, rows, look) / k + DESCRIPTION_GAP_MM;
     let mut done: BTreeSet<RepresentationId> = BTreeSet::new();
     for (i, r) in rows.iter().enumerate() {
-        let (Some(rep), Some(value)) = (r.rep, r.description.as_ref()) else { continue };
+        let (true, Some(rep), Some(value)) = (shown, r.rep, r.description.as_ref()) else { continue };
         if !done.insert(rep) {
             continue;
         }

@@ -537,3 +537,24 @@ fn a_change_over_offer_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("changeover"), "the record holds it");
 }
+
+/// A contact table hiding its descriptions: the op's Readable view carries the choice, and the saved record holds it.
+#[test]
+fn a_hidden_description_choice_reads_raw_and_readable() {
+    let d = TempDir::new("tabledesc");
+    let (mut h, _c1, _c2, _w) = small_project(50);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("tabledesc.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyDevice { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyDevice").unwrap();
+    assert!(v.after.expect("after").to_string().contains("\"contact_table_descriptions\":\"hidden\""));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("contact_table_descriptions"), "the record holds it");
+}

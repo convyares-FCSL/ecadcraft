@@ -301,3 +301,43 @@ pub fn placement_of(doc: &Document, c: DeviceId) -> (Placement, bool) {
         None => (Placement::of_default(doc.settings().contact_mirror), false),
     }
 }
+
+/// The property key of whether a switching device's contact table prints its contacts' descriptions
+/// (`shown`, `hidden`, or null for the project's default).
+pub const DESCRIPTIONS_KEY: &str = "contact_descriptions";
+
+/// Device `d` (named `who`) with its table's descriptions set to `value` (`shown`, `hidden`, none: the project's
+/// default).
+///
+/// # Errors
+/// A word that is not `shown` or `hidden`, or a device that is not a switching device.
+pub(crate) fn with_descriptions(d: &StoredDevice, who: &str, value: Option<&str>) -> Result<StoredDevice, CmdError> {
+    use ecad_model::objects::devices::TableDescriptions;
+    let v = match value.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(<TableDescriptions as ecad_model::Word>::parse(t).ok_or_else(|| {
+            CmdError::refused(format!("\"{t}\" is not a choice for contact table descriptions: say shown or hidden, or null for the project's."))
+        })?),
+        None => None,
+    };
+    let mut out = d.clone();
+    match &mut out.device_type {
+        DeviceType::Switching(s) => s.contact_table_descriptions = v,
+        _ if v.is_none() => {}
+        _ => return Err(CmdError::refused(format!("{who} has no contact table: only a switching device has one."))),
+    }
+    Ok(out)
+}
+
+/// Whether device `c`'s contact table prints its contacts' descriptions: its own setting, else the project's.
+pub fn descriptions_shown(doc: &Document, c: DeviceId) -> bool {
+    use ecad_model::objects::devices::TableDescriptions;
+    let own = match doc.devices().get(&c).map(|d| &d.device_type) {
+        Some(DeviceType::Switching(s)) => s.contact_table_descriptions,
+        _ => None,
+    };
+    let shown = own.map(|t| t == TableDescriptions::Shown);
+    shown.unwrap_or_else(|| {
+        ecad_model::registry::resolve(doc, &crate::defaults::print::CONTACT_TABLE_DESCRIPTIONS, ecad_model::registry::Scope::project()).word()
+            != "hidden"
+    })
+}

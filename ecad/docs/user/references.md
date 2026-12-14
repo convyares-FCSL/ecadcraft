@@ -68,6 +68,10 @@ contact: its middle row). It belongs to that drawn contact: it moves and copies 
 the contact is deleted. Spare rows have none. Hovering the row shows it, and `contacts` lists it as each
 row's `description`.
 
+A table can hide its descriptions (`setprop {"device": …, "key": "contact_descriptions", "value": "hidden"}`,
+`shown`, or null for the project's); the project default is **Contact table descriptions** in Settings
+(`print.contact_table_descriptions`).
+
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
 
