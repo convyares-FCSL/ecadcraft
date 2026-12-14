@@ -727,7 +727,7 @@ impl ReportModels {
                 location_reason: reason,
                 maker: p("maker"),
                 part_number: p("part_number"),
-                length: p("length"),
+                length: cab.length.map(|l| l.to_string()),
                 designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).

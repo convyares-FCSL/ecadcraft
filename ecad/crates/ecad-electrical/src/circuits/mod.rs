@@ -207,8 +207,8 @@ pub trait Circuit {
     fn inputs(&self) -> &CircuitInputs;
     /// Its typed design current Ib, in A.
     fn load(&self) -> Option<f64>;
-    /// Its length as typed (`25 m`).
-    fn length(&self) -> Option<&str>;
+    /// Its length in metres.
+    fn length(&self) -> Option<f64>;
     /// Its free-text type (`4G2.5`), read for a size when it has no cable type.
     fn type_text(&self) -> Option<&str>;
     /// The device it names as its protection, over the trace's.
@@ -226,8 +226,8 @@ impl Circuit for ecad_model::objects::wire::Wire {
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
-    fn length(&self) -> Option<&str> {
-        named(&self.display, "length")
+    fn length(&self) -> Option<f64> {
+        named(&self.display, "length").and_then(crate::devices::ratings::parse::length_m)
     }
     fn type_text(&self) -> Option<&str> {
         named(&self.display, "type")
@@ -244,8 +244,8 @@ impl Circuit for ecad_model::Cable {
     fn load(&self) -> Option<f64> {
         self.load.map(|a| a.0)
     }
-    fn length(&self) -> Option<&str> {
-        named(&self.properties, "length")
+    fn length(&self) -> Option<f64> {
+        self.length.map(|l| l.0 as f64 / 1000.0)
     }
     fn type_text(&self) -> Option<&str> {
         named(&self.properties, "type")

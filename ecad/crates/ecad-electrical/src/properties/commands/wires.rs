@@ -57,6 +57,20 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
     if crate::styles::cable::is_purpose_key(key) {
         return Ok(crate::styles::cable::purpose_ops(doc, k, key, value)?.into_iter().next());
     }
+    // Its part's fields and its run length: cableedit's rules (a half of the part pairs with the other half it has).
+    {
+        use crate::cables::CableField as F;
+        let field = [F::Maker, F::PartNumber, F::Supplier, F::ArticleNumber, F::Length].into_iter().find(|f| f.key() == key);
+        if let Some(f) = field {
+            let text = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+            let mut set = crate::cables::commands::cables::CableInput::default();
+            *set.slot(f) = Some(text);
+            let mut ids = ecad_model::IdAllocator::seeded(0);
+            let mut high = crate::devices::tags::TagHigh::default();
+            let (ops, _, _) = crate::cables::commands::cables::edit_ops(doc, &mut ids, &mut high, k, &set, false)?;
+            return Ok(ops.into_iter().find(|o| matches!(o, Op::ModifyCable { .. })));
+        }
+    }
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let mut after = cab.clone();
     if let Some(r) = cable_rating_key(key) {

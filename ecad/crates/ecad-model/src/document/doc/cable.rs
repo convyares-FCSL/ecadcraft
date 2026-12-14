@@ -225,6 +225,15 @@ pub struct Cable {
     /// Which end of its core wires is its cabinet end (`cableedit {swap_ends}` flips it).
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
     pub cabinet_end: CableEnd,
+    /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
+    /// metres, which may be more than [`Cable::length`] (a drum).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub part: Option<Box<crate::objects::parts::PartLine>>,
+    /// Its run length in metres: what the cable-type list sums and a volt drop uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub length: Option<crate::objects::loose_part::Qty>,
 }
 
 impl Cable {
@@ -261,9 +270,16 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
+        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+        let bought = self.part.as_ref().and_then(|p| p.bought_from.as_ref());
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
+            // Its part's fields, by the words the lists use.
+            MAKER_KEY => self.part.as_ref().map(|p| p.made_by.company.as_str()),
+            PART_NUMBER_KEY => self.part.as_ref().map(|p| p.made_by.part_number.as_str()),
+            SUPPLIER_KEY => bought.map(|b| b.company.as_str()),
+            ARTICLE_KEY => bought.map(|b| b.part_number.as_str()),
             _ => self.properties.get(key).map(String::as_str),
         }
     }
