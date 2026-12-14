@@ -33,6 +33,9 @@ pub struct FuseRow {
     /// Its rating, as typed (`4 A, T, 5x20`).
     pub rating: String,
     pub part_number: String,
+    /// Who it is ordered from, and its number there (the article number).
+    pub supplier: String,
+    pub supplier_part: String,
     pub location: String,
 }
 
@@ -57,6 +60,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     for (tag, c) in fuses {
         let Some(d) = doc.devices().get(&c) else { continue };
         let part_number = d.get("part_number").unwrap_or_default().to_string();
+        let supplier = d.supplier.as_ref().map(ToString::to_string).unwrap_or_default();
+        let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
         let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
         let mut fed = |output: Option<String>| -> String {
             let t = match tree {
@@ -81,6 +86,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                         supplies,
                         rating,
                         part_number: part_number.clone(),
+                        supplier: supplier.clone(),
+                        supplier_part: supplier_part.clone(),
                         location: location.clone(),
                     });
                 }
@@ -98,6 +105,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     supplies,
                     rating: f.to_string(),
                     part_number,
+                    supplier,
+                    supplier_part,
                     location,
                 });
             }

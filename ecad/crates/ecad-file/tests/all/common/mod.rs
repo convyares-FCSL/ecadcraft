@@ -312,13 +312,30 @@ pub(crate) fn fixture() -> Fixture {
     );
     f.commit(
         "Wire type",
-        vec![Op::SetStyle {
-            layer: ecad_model::objects::styles::StyleLayer::Project,
-            catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
-            id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
-            before: None,
-            after: Some(inline),
-        }],
+        vec![
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+                id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
+                before: None,
+                after: Some(inline),
+            },
+            // With it, a cable type ordered from a supplier.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Cable,
+                id: ecad_model::objects::styles::StyleRef::Own(0xcab1e),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Supplied cable",
+                    ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
+                        supplier: Some("Cable Shop".parse().unwrap()),
+                        article_number: Some("CS-1".parse().unwrap()),
+                        ..Default::default()
+                    }),
+                )),
+            },
+        ],
     );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {

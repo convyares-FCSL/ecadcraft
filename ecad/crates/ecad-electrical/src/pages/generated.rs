@@ -646,15 +646,30 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         }
         GenKind::Cables if crate::defaults::wires::cable_list_ends(doc) == crate::defaults::wires::CableListEnds::Location => {
             // The ends as locations, with the cable's maker and part number.
-            let cols = vec![
+            let supplier = crate::defaults::bom::lists_supplier(doc);
+            let mut cols = vec![
                 ("Cable", 22.0),
                 ("Description", 95.0),
                 ("From", 55.0),
                 ("To", 55.0),
                 ("Manufacturer", 55.0),
-                ("Part no.", 55.0),
+                ("Manufacturer Part No", 55.0),
                 ("Length (m)", 25.0),
             ];
+            if supplier {
+                // The two optional columns take their room from Description and the ends.
+                cols = vec![
+                    ("Cable", 20.0),
+                    ("Description", 70.0),
+                    ("From", 40.0),
+                    ("To", 40.0),
+                    ("Manufacturer", 45.0),
+                    ("Manufacturer Part No", 45.0),
+                    ("Supplier", 45.0),
+                    ("Supplier Part No", 40.0),
+                    ("Length (m)", 17.0),
+                ];
+            }
             let Some(o) = reports else { return (cols, Vec::new()) };
             let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
             let blank = |v: &Option<String>| v.clone().unwrap_or_default();
@@ -664,15 +679,13 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 .map(|r| {
                     let what =
                         crate::cables::part_value(doc, r.cable, crate::cables::CableField::Description).map(|(v, _)| v).or_else(|| r.kind.clone());
-                    row(vec![
-                        q(&r.tag),
-                        blank(&what),
-                        q(&r.from_location),
-                        q(&r.to_location),
-                        blank(&r.maker),
-                        blank(&r.part_number),
-                        r.length.clone().unwrap_or_default(),
-                    ])
+                    let mut cells = vec![q(&r.tag), blank(&what), q(&r.from_location), q(&r.to_location), blank(&r.maker), blank(&r.part_number)];
+                    if supplier {
+                        let (s, a) = crate::cables::supplier_of(doc, r.cable);
+                        cells.extend([s, a]);
+                    }
+                    cells.push(r.length.clone().unwrap_or_default());
+                    row(cells)
                 })
                 .collect();
             if rows.is_empty() {
@@ -681,17 +694,29 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             (cols, rows)
         }
         GenKind::CableTypes => {
-            let cols = vec![("Cable type", 140.0), ("Manufacturer", 70.0), ("Part no.", 70.0), ("Used length (m)", 50.0), ("Cables", 30.0)];
+            let supplier = crate::defaults::bom::lists_supplier(doc);
+            let cols = if supplier {
+                vec![
+                    ("Cable type", 100.0),
+                    ("Manufacturer", 50.0),
+                    ("Manufacturer Part No", 55.0),
+                    ("Supplier", 50.0),
+                    ("Supplier Part No", 55.0),
+                    ("Used length (m)", 50.0),
+                    ("Cables", 30.0),
+                ]
+            } else {
+                vec![("Cable type", 140.0), ("Manufacturer", 70.0), ("Manufacturer Part No", 70.0), ("Used length (m)", 50.0), ("Cables", 30.0)]
+            };
             let mut rows: Vec<TRow> = crate::reports::cable_types::rows(doc)
                 .into_iter()
                 .map(|r| {
-                    row(vec![
-                        r.cable_type.unwrap_or_else(|| "(no type)".into()),
-                        r.maker,
-                        r.part_number,
-                        crate::cables::marks::metres(r.length),
-                        r.cables.to_string(),
-                    ])
+                    let mut cells = vec![r.cable_type.unwrap_or_else(|| "(no type)".into()), r.maker, r.part_number];
+                    if supplier {
+                        cells.extend([r.supplier, r.supplier_part]);
+                    }
+                    cells.extend([crate::cables::marks::metres(r.length), r.cables.to_string()]);
+                    row(cells)
                 })
                 .collect();
             if rows.is_empty() {
@@ -700,12 +725,31 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             (cols, rows)
         }
         GenKind::Fuses => {
-            let cols = vec![("Item", 15.0), ("Fuse", 30.0), ("Supplies", 110.0), ("Type", 95.0), ("Part no.", 60.0), ("Location", 50.0)];
+            let supplier = crate::defaults::bom::lists_supplier(doc);
+            let cols = if supplier {
+                vec![
+                    ("Item", 12.0),
+                    ("Fuse", 25.0),
+                    ("Supplies", 80.0),
+                    ("Type", 70.0),
+                    ("Manufacturer Part No", 50.0),
+                    ("Supplier", 45.0),
+                    ("Supplier Part No", 45.0),
+                    ("Location", 33.0),
+                ]
+            } else {
+                vec![("Item", 15.0), ("Fuse", 30.0), ("Supplies", 110.0), ("Type", 95.0), ("Manufacturer Part No", 60.0), ("Location", 50.0)]
+            };
             let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
                 .into_iter()
                 .zip(1..)
                 .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    row(vec![i.to_string(), r.fuse, r.supplies, r.rating, r.part_number, r.location])
+                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.rating, r.part_number];
+                    if supplier {
+                        cells.extend([r.supplier, r.supplier_part]);
+                    }
+                    cells.push(r.location);
+                    row(cells)
                 })
                 .collect();
             if rows.is_empty() {

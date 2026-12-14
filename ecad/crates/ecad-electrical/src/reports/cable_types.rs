@@ -19,6 +19,9 @@ pub struct CableTypeRow {
     pub cable_type: Option<String>,
     pub maker: String,
     pub part_number: String,
+    /// Who it is ordered from, and its number there.
+    pub supplier: String,
+    pub supplier_part: String,
     /// Metres.
     pub length: f64,
     pub cables: usize,
@@ -40,7 +43,16 @@ pub fn rows(doc: &Document) -> Vec<CableTypeRow> {
         .map(|(name, (cables, length))| {
             let first = cables.first().copied();
             let part = |f: CableField| first.and_then(|k| crate::cables::part_value(doc, k, f)).map(|(v, _)| v).unwrap_or_default();
-            CableTypeRow { maker: part(CableField::Maker), part_number: part(CableField::PartNumber), cable_type: name, length, cables: cables.len() }
+            let (supplier, supplier_part) = first.map(|k| crate::cables::supplier_of(doc, k)).unwrap_or_default();
+            CableTypeRow {
+                maker: part(CableField::Maker),
+                part_number: part(CableField::PartNumber),
+                supplier,
+                supplier_part,
+                cable_type: name,
+                length,
+                cables: cables.len(),
+            }
         })
         .collect();
     out.sort_by_key(|r| r.cable_type.is_none());

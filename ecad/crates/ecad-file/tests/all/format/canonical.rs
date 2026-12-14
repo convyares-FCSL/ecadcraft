@@ -139,8 +139,8 @@ fn record_and_definition_hashes_are_pinned() {
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
-        // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a cable-type and a fuse list page, what a fuse supplies and a revision's checked and approved dates.
-        ("head", "c736d8f8c5b2473c424d47e0b0c494b5605472a603ab260eea22def340df1801"),
+        // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a cable-type and a fuse list page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier.
+        ("head", "fa35cdfb9cc9e3d7b559c1da52157ea648ee402af913168c302800be4bb2f010"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -164,7 +164,7 @@ fn record_and_definition_hashes_are_pinned() {
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
 // `supplier`, an item's `pack`, a core's `drain` purpose, the `cable-types` and `fuses` page kinds, a fuse bank's `serves` and a
-// revision's `checked_date` and `approved_date`.
+// revision's `checked_date` and `approved_date`, and a cable type's `supplier` and `article_number`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -213,8 +213,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "c736d8f8c5b2473c424d47e0b0c494b5605472a603ab260eea22def340df1801",
-        snapshot: Some("3f0b51224146ea5d06462adc4fad9661d9780efccb22e2bf40e7c4da89de8a9a"),
+        records: "fa35cdfb9cc9e3d7b559c1da52157ea648ee402af913168c302800be4bb2f010",
+        snapshot: Some("6739e6c720c668b2f3f686a2181b00b584900272f8a2893ca81ffcfe5158cf0a"),
     },
 ];
 

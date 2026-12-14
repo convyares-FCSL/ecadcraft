@@ -72,3 +72,22 @@ fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
     page(&mut h, json!({"generated": "fuses"}));
     assert!(run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).is_err(), "a report page is generated");
 }
+
+#[test]
+fn a_cable_type_names_its_supplier_for_the_lists() {
+    let (mut h, _, _) = demo("lists-supplier");
+    // -W01's cable type gives it a supplier; a cable's own supplier wins over its type's.
+    run(
+        &mut h,
+        "setstyle",
+        json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"supplier": "Cable Shop", "article_number": "CS-4G15"}}),
+    )
+    .unwrap();
+    let d = doc(&mut h);
+    let w01 = d.cables_tagged("-W01")[0];
+    assert_eq!(ecad_electrical::cables::supplier_of(&d, w01), ("Cable Shop".into(), "CS-4G15".into()));
+    let rows = ecad_electrical::reports::cable_types::rows(&d);
+    assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
+    run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
+    assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");
+}

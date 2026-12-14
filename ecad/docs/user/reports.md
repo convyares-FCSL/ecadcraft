@@ -163,6 +163,11 @@ output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value"
 single fuse's is its description. When nothing is typed, the cell shows the devices the fuse feeds, worked out from
 the wiring and marked so: `(feeds -K01, -H01)`.
 
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
+the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part
+No** to the fuse, cable-type and cable lists: a fuse's are its device's supplier and article number; a cable's are its
+own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
+
 ### Cable list form
 
 The cable schedule shows each end as its devices with their location (the default), or as the location only with
