@@ -372,4 +372,13 @@ pub struct Representation {
     /// out of records) while every text takes its default.
     #[serde(default, skip_serializing_if = "TextPlaces::is_empty")]
     pub texts: TextPlaces,
+    /// A device symbol's description: what this drawn contact switches (`Kills supply 1`), printed beside its rows
+    /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<SymbolDescription>,
 }
+
+/// Most characters of a symbol's description.
+pub const MAX_DESCRIPTION: usize = 40;
+/// A symbol's description: one line of text.
+pub type SymbolDescription = crate::naming::text::Text<MAX_DESCRIPTION>;

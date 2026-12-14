@@ -114,6 +114,7 @@ fn every_op_ledger() -> Ledger {
     let rep_sym: ecad_model::RepresentationId = ids.fresh();
     let rep_sym_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(comp),
         page,
         form: Form::Symbol,
@@ -132,6 +133,7 @@ fn every_op_ledger() -> Ledger {
     let rep_wire: ecad_model::RepresentationId = ids.fresh();
     let rep_wire_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Route(route),
         page,
         form: Form::Drawn,

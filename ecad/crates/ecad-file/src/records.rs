@@ -294,6 +294,9 @@ pub struct Representation {
     /// A symbol's own text places: the model's strict type, left out while empty.
     #[serde(default, skip_serializing_if = "m::TextPlaces::is_empty")]
     pub texts: m::TextPlaces,
+    /// A device symbol's description (a contact's: what it switches); left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<m::SymbolDescription>,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -1269,6 +1272,7 @@ impl From<&m::Representation> for Representation {
             items: r.items.clone(),
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
             texts: r.texts.clone(),
+            description: r.description.clone(),
         }
     }
 }
@@ -1654,6 +1658,7 @@ impl From<Representation> for m::Representation {
             items: r.items,
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
             texts: r.texts,
+            description: r.description,
         }
     }
 }

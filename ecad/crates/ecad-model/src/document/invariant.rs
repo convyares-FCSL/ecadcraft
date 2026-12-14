@@ -27,7 +27,7 @@
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device; without connection points it shows that device's own definition (with them, any embedded definition) | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device; without connection points it shows that device's own definition (with them, any embedded definition); only a device's symbol has a description | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
 //! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
 //! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
@@ -876,6 +876,10 @@ impl Document {
                 }
             }
             Form::Footprint(at) => self.check_footprint(id, r, &at)?,
+        }
+        // A description says what a drawn device symbol is for (a contact: what it switches).
+        if r.description.is_some() && !(r.form == Form::Symbol && matches!(r.subject, Subject::Device(_))) {
+            return bad(format!("representation {id} has a description but is not a device's symbol"));
         }
         if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));

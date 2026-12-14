@@ -1004,6 +1004,7 @@ mod tests {
                 RepresentationId(7000 + id),
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(DeviceId(*id)),
                     page: pg,
                     form: Form::Symbol,

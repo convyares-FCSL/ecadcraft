@@ -1163,6 +1163,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         id: new_rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c),
             page: rep.page,
             form: Form::Symbol,
@@ -1256,6 +1257,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -1322,6 +1324,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,

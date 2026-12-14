@@ -44,6 +44,7 @@ fn worked_example_replays_and_undoes() {
     let (c1, r1) = (ids.fresh(), ids.fresh());
     let rep1 = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(c1),
         page: p1,
         form: Form::Drawn,
@@ -98,6 +99,7 @@ fn worked_example_replays_and_undoes() {
         id: r2,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c2),
             page: p1,
             form: Form::Drawn,
@@ -123,6 +125,7 @@ fn worked_example_replays_and_undoes() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Route(rt),
                     page: p1,
                     form: Form::Drawn,

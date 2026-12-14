@@ -39,6 +39,7 @@ fn item(face: Face, kind: PanelItemKind) -> PanelItem {
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
     Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(d),
         page: PAGE,
         form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),

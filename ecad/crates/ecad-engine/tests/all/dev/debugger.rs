@@ -464,3 +464,26 @@ fn an_additional_main_symbol_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("\"additional\""), "the record holds it");
 }
+
+/// A symbol's description in the debugger: the op's Readable view carries it, and the saved record holds it (Raw).
+#[test]
+fn a_symbol_description_reads_raw_and_readable() {
+    let d = TempDir::new("description");
+    let (mut h, _c1, _c2, _w) = small_project(48);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("description.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    let no: ecad_model::RepresentationId =
+        common::id(&h.run("place", json!({"symbol": "no", "at": [60, 80], "device": k.hex()})).unwrap(), "representation");
+    h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyRepresentation { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyRepresentation").unwrap();
+    assert_eq!(v.after.expect("after")["description"], json!("Stops the pump"));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("Stops the pump"), "the record holds it");
+}

@@ -259,6 +259,7 @@ pub fn plan_cell(
         id: representation,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(card),
             page,
             form: Form::Symbol,

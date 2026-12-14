@@ -91,6 +91,7 @@ fn panel_records_are_shown_raw_and_readable() {
                 id: fp,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(device),
                     page,
                     form: Form::Footprint(PanelPlacement {

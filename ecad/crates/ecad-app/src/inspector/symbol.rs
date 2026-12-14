@@ -48,6 +48,9 @@ const PLACES: [Option<ecad_model::Compass8>; 9] = {
 };
 
 /// A place's words: `Auto` (the symbol's default), `Above right`…
+/// The edit buffer of the symbol's description.
+const DESCRIPTION_EDIT: &str = "symbol.description";
+
 pub(crate) fn place_words(c: Option<ecad_model::Compass8>) -> &'static str {
     use ecad_model::Compass8 as C;
     match c {
@@ -98,6 +101,28 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         ui.label(w::rich(ui, format!("\u{b7} {}", d.standard), ui_type::SMALL, w::text_3()));
     });
     cx.insp.show_symbol_update(ui, cx.writable, out);
+    // What this drawing is for (a contact: what it switches); the contact table prints it beside its rows.
+    if let Some(rep) = d.rep {
+        let label = tr!("cables.editor.description");
+        let buf = cx.insp.edits.entry(DESCRIPTION_EDIT).or_insert_with(|| d.symbol_description.clone());
+        let writable = cx.writable;
+        let mut done = None;
+        w::row(ui, label, |ui| {
+            let r = ecad_widgets::control::TextEntry::new(buf, label)
+                .author_id("ecad.inspector.symbol.description")
+                .id(egui::Id::unique(("ecad.symbol.description", rep)))
+                .read_only(!writable)
+                .show(ui);
+            if r.lost_focus() && buf.trim() != d.symbol_description.trim() {
+                done = Some(buf.trim().to_string());
+            }
+        });
+        if let Some(text) = done {
+            cx.insp.edits.remove(DESCRIPTION_EDIT);
+            let text = if text.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
+            out.push(InspectorAction::RunLine(Ok(format!("contactdescription {}", serde_json::json!({"representation": rep.hex(), "text": text})))));
+        }
+    }
     // Placement.
     // Placement.
     w::section(ui, &mut folded, full, "placement", tr!("inspector.layout_tab.placement"), &d.place, false, |ui| {

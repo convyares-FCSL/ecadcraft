@@ -57,6 +57,8 @@ pub struct Row {
     pub at: Option<Pt>,
     /// Its place, or [`SPARE_PLACE`].
     pub place: String,
+    /// Its contact symbol's description, printed once beside that symbol's rows.
+    pub description: Option<String>,
 }
 
 impl Row {
@@ -90,6 +92,7 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
         page: Some(p.page),
         at: p.at,
         place: places.text(p.page, p.at),
+        description: p.description.clone(),
     };
     let mut out: Vec<Row> = Vec::new();
     match offer {
@@ -127,6 +130,7 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
                     page: None,
                     at: None,
                     place: SPARE_PLACE.into(),
+                    description: None,
                 });
             }
         }
@@ -326,7 +330,13 @@ pub enum TableShown {
 pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt) {
     let k = unit(doc);
     // The widest place text in the font and size it is drawn with (drawing units).
-    let widest = rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max);
+    let mut widest = widest_place(doc, rows, m);
+    // With descriptions: their column too.
+    let described =
+        rows.iter().filter_map(|r| r.description.as_deref()).map(|d| m.text_width(doc, ecad_model::look::TextKind::Table, d)).fold(0.0, f64::max);
+    if described > 0.0 {
+        widest += DESCRIPTION_GAP_MM * k + described;
+    }
     let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
     let height = 3.0 + ROW_PITCH_MM * rows.len() as f64 + if gap { GROUP_GAP_MM } else { 0.0 };
     (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + 12.0 * k + widest, top.y))
@@ -502,11 +512,13 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
     // Contact-table rows are table text.
     let h = look.text_style(doc, ecad_model::look::TextKind::Table).height;
     let mut y = -3.0;
+    let mut ys = Vec::with_capacity(rows.len());
     let mut last_power = rows.first().map(|r| r.power);
     for (i, r) in rows.iter().enumerate() {
         if last_power == Some(true) && !r.power {
             y -= GROUP_GAP_MM;
         }
+        ys.push(y);
         last_power = Some(r.power);
         let aci = match r.state {
             State::Drawn => None,
@@ -536,6 +548,28 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         push(text(5.0, &r.labels[1], HAlign::Left), aci, Some(i), false);
         push(text(12.0, &r.place, HAlign::Left), aci, Some(i), false);
         y -= ROW_PITCH_MM;
+    }
+    // Each contact's description once, right of the places, level with the middle of that symbol's rows.
+    let x = 12.0 + widest_place(doc, rows, look) / k + DESCRIPTION_GAP_MM;
+    let mut done: BTreeSet<RepresentationId> = BTreeSet::new();
+    for (i, r) in rows.iter().enumerate() {
+        let (Some(rep), Some(value)) = (r.rep, r.description.as_ref()) else { continue };
+        if !done.insert(rep) {
+            continue;
+        }
+        let mine: Vec<usize> = rows.iter().enumerate().filter(|(_, x)| x.rep == Some(rep)).map(|(j, _)| j).collect();
+        let middle = mine.get(mine.len() / 2).copied().unwrap_or(i);
+        let Some(y) = ys.get(middle).copied() else { continue };
+        let shape = Shape::Text {
+            kind: ecad_model::look::TextKind::Table,
+            at: at(x, y),
+            value: value.clone(),
+            height: h,
+            halign: HAlign::Left,
+            valign: VAlign::Middle,
+            rotation: 0.0,
+        };
+        push(shape, None, Some(middle), false);
     }
     parts
 }
@@ -750,4 +784,12 @@ pub(super) fn shown(doc: &Document, places: &mut Places<'_>, c: DeviceId, m: &dy
         out.entry(t.page).or_default().extend(t.parts);
     }
     out
+}
+
+/// Millimetres between the place column and the descriptions.
+pub const DESCRIPTION_GAP_MM: f64 = 3.0;
+
+/// The widest place text of `rows`, in the font and size it is drawn with (drawing units).
+fn widest_place(doc: &Document, rows: &[Row], m: &dyn Look) -> f64 {
+    rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max)
 }

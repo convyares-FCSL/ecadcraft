@@ -254,7 +254,7 @@ fn renamed_cable(k: CableId, cable: &Cable, tag: &str) -> Op {
 }
 
 fn drawn(subject: Subject, page: PageId, role: ecad_model::Role, items: Vec<ItemId>) -> Representation {
-    Representation { texts: Default::default(), subject, page, form: Form::Drawn, role, items, connection_points: BTreeMap::new() }
+    Representation { texts: Default::default(), description: None, subject, page, form: Form::Drawn, role, items, connection_points: BTreeMap::new() }
 }
 
 /// The ops of one route as `wire` records it: a route on `page` through
@@ -420,6 +420,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
