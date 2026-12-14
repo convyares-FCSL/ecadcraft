@@ -260,7 +260,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
         keys(&mut h, Modifiers::NONE, k);
         assert_eq!(running(&h).as_deref(), Some(want), "{k:?}");
     }
-    for k in [Key::P, Key::B] {
+    for k in [Key::P] {
         cancel(&mut h);
         keys(&mut h, Modifiers::NONE, k);
         assert!(running(&h).is_none(), "{k:?} starts nothing now");

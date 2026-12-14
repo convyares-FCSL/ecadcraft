@@ -5,6 +5,7 @@ pub(crate) mod fit_key;
 pub(crate) mod frame;
 pub(crate) mod home;
 pub(crate) mod host;
+pub(crate) mod keymap;
 pub(crate) mod layouts_and_hover;
 pub(crate) mod look;
 pub(crate) mod on_the_demo;
