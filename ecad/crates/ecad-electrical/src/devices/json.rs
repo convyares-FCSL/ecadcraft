@@ -211,7 +211,7 @@ pub struct DeviceSymbol {
     pub page_number: Option<usize>,
     /// What it is for the device.
     pub role: ecad_model::Role,
-    /// The starter symbol it was placed from.
+    /// The symbol it was placed from: a starter's key, or a project symbol's key (else its name).
     pub symbol: Option<String>,
     /// Its connection points' labels.
     pub connection_points: Vec<String>,
@@ -273,7 +273,11 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
                 page: r.page,
                 page_number: order.get(&r.page).copied(),
                 role: r.role,
-                symbol: rep_starter(doc, r).map(|s| s.key.to_string()),
+                // A starter by its key; a project symbol by its own key, else its name.
+                symbol: rep_starter(doc, r).map(|s| s.key.to_string()).or_else(|| {
+                    crate::devices::tags::rep_definition(doc, r)
+                        .map(|(d, _)| crate::symbols::project::registry_key(d).unwrap_or_else(|| d.name.to_string()))
+                }),
                 connection_points: labels,
                 context: crate::locations::rep_context(doc, r, &mut boxes).value,
                 location: crate::locations::rep_location(doc, c, r).value,
