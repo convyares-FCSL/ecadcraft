@@ -340,7 +340,7 @@ pub fn project_page_with(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
     colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), colours)
+    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), reports, colours)
 }
 
 /// [`project_page_with`] with the sheet frame's parts already worked out (the project keeps them
@@ -351,9 +351,9 @@ pub fn project_page_with(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_framed(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    colours: &'static ecad_model::palette::Sheet,
+    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_shown(doc, page, base, prev, fan, tol, frame, false, colours)
+    project_page_shown(doc, page, base, prev, fan, tol, frame, false, reports, colours)
 }
 
 /// [`project_page_with`] as the page window shows it: with Show Hidden Text, the project's pending
@@ -368,7 +368,7 @@ pub fn project_page_pending(
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let frame = crate::pages::generated::shown_parts(doc, page, reports, pending, sheet);
-    project_page_shown(doc, page, base, prev, fan, tol, &frame, hidden_text, colours)
+    project_page_shown(doc, page, base, prev, fan, tol, &frame, hidden_text, reports, colours)
 }
 
 /// [`project_page_framed`] with Show Hidden Text (see [`project_page_pending`]).
@@ -378,20 +378,22 @@ pub fn project_page_pending(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_shown(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    hidden_text: bool, colours: &'static ecad_model::palette::Sheet,
+    hidden_text: bool, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_kept(doc, page, base, prev, fan, tol, frame, hidden_text, None, colours)
+    project_page_kept(doc, page, base, prev, fan, tol, frame, hidden_text, reports, colours)
 }
 
-/// [`project_page_shown`] with the kept PLC model, when built.
+/// [`project_page_shown`] with the kept report models, when built: a PLC page's addresses and a panel layout page's
+/// cable entry read them.
 ///
 /// # Errors
 /// As [`project_page`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_kept(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    hidden_text: bool, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
+    hidden_text: bool, kept: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
+    let plc = kept.map(|o| &o.plc);
     let mut d = base.clone();
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
@@ -586,7 +588,7 @@ pub(crate) fn project_page_kept(
     }
     // A panel layout page: drawn from its records on every draw, never stored.
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
-    for part in crate::panel::draw::parts_on_page(doc, page, &draw) {
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw, kept) {
         let i = seen.entry(part.of).or_default();
         let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
         ents.push(crate::panel::draw::entity(&draw, &part, h, colours));
@@ -690,7 +692,11 @@ impl Project {
         if self.kept_reports().is_none() && ecad_electrical::plc::page_has_cells(self.ledger.document(), page) {
             self.reports();
         }
-        let plc = self.kept_reports().map(|o| &o.plc);
+        // A panel layout page lists the cables entering it from the kept cable rows.
+        if self.kept_reports().is_none() && crate::panel::draw::lists_cables(self.ledger.document(), page) {
+            self.reports();
+        }
+        let kept = self.kept_reports();
         project_page_kept(
             self.ledger.document(),
             page,
@@ -700,7 +706,7 @@ impl Project {
             self.tolerance,
             &parts,
             self.display.show_hidden_text,
-            plc,
+            kept,
             self.display.sheet,
         )
     }

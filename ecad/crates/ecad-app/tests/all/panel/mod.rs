@@ -11,3 +11,4 @@ mod scale_fits;
 mod strip;
 mod three_d_layout_card;
 mod underlay;
+mod views;

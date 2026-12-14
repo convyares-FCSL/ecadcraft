@@ -39,7 +39,7 @@ use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
 use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, PartFields, RailProfile, Size2};
-use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PanelItemId, RepresentationId, Role, Subject};
+use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItemId, RepresentationId, Role, Subject};
 
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 
@@ -96,9 +96,22 @@ pub fn enclosure_at(doc: &Document, location: LocationId) -> Option<EnclosureId>
     enclosures(doc).find(|(_, e)| e.location == location).map(|(id, _)| id)
 }
 
-/// The panel layout page of enclosure `e`, if it has one.
+/// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
 pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
-    doc.page_order().iter().copied().find(|p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
+    pages_of(doc, e).find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.is_overview()))
+}
+
+/// Every panel layout page of enclosure `e`, in book order: its overview and its detail views.
+pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> + '_ {
+    doc.page_order().iter().copied().filter(move |p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
+}
+
+/// The detail page of rail `rail` (a view cropped round it), if it has one.
+pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
+    let e = doc.panel_items().get(&rail)?.enclosure;
+    pages_of(doc, e).find(|p| {
+        matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.crop == ecad_model::objects::panel::Crop::Rail(rail))
+    })
 }
 
 /// A device placed on a panel layout page.

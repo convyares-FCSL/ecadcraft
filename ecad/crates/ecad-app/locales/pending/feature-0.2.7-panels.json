@@ -1,5 +1,6 @@
 {
   "en": {
+    "cmd.panelnote": "Panel item note",
     "shell.cards.pin": "Pin",
     "shell.cards.pin_name": "Pin {name}",
     "shell.cards.pinned_how": "Pinned: it stays open when another card opens. Click to unpin.",
@@ -47,6 +48,7 @@
     "help.guide.the_panels": "The panels"
   },
   "fr": {
+    "cmd.panelnote": "Note d'élément de tableau",
     "shell.cards.pin": "Épingler",
     "shell.cards.pin_name": "Épingler {name}",
     "shell.cards.pinned_how": "Épinglé : il reste ouvert quand une autre carte s'ouvre. Cliquez pour le libérer.",
@@ -94,6 +96,7 @@
     "help.guide.the_panels": "Les panneaux"
   },
   "de": {
+    "cmd.panelnote": "Notiz zum Schaltschrankelement",
     "shell.cards.pin": "Anheften",
     "shell.cards.pin_name": "{name} anheften",
     "shell.cards.pinned_how": "Angeheftet: bleibt offen, wenn eine andere Karte aufgeht. Klicken zum Lösen.",

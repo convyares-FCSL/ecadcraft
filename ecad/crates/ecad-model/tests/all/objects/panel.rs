@@ -221,14 +221,22 @@ fn an_enclosure_is_at_one_location_entry_of_its_own() {
     assert!(e.contains("does not list"), "{e}");
 }
 
-/// A panel layout page shows an existing enclosure, one page per enclosure; only its scale may change.
+/// A panel layout page shows an existing enclosure, one overview per enclosure and any number of well-formed views;
+/// only its scale and view may change.
 #[test]
-fn an_enclosure_has_one_panel_layout_page() {
+fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let mut f = fx(0x9a03);
     let (e, p, _) = with_panel(&mut f);
     let q: PageId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(e), index: 2 }]);
-    assert!(msg.contains("more than one panel layout page"), "{msg}");
+    assert!(msg.contains("more than one panel layout overview page"), "{msg}");
+    // A view of one face cropped round a rail is a page of its own; a crop of both faces is not well formed.
+    let view = |faces| ecad_model::objects::panel::PanelView { faces, crop: ecad_model::objects::panel::Crop::Rail(PanelItemId(77)) };
+    let detail = |faces| Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: view(faces) }, ..panel_page(e) };
+    let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: detail(ecad_model::objects::panel::ViewFaces::Both), index: 2 }]);
+    assert!(msg.contains("one face"), "{msg}");
+    let d: PageId = f.ids.fresh();
+    f.l.commit(Author::User, "detail", vec![Op::AddPage { id: d, page: detail(ecad_model::objects::panel::ViewFaces::Plate), index: 2 }]).unwrap();
     let gone: EnclosureId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(gone), index: 2 }]);
     assert!(msg.contains("missing enclosure"), "{msg}");

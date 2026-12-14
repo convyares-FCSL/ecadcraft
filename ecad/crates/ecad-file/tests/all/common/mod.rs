@@ -834,11 +834,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::AddPage {
             id: detail,
             page: Page {
-                kind: PageKind::PanelLayout {
-                    enclosure: e,
-                    scale: Scale::S2,
-                    view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail) },
-                },
+                kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail) } },
                 ..Page::titled("Panel +CP1 rail").unwrap()
             },
             index: index + 1,

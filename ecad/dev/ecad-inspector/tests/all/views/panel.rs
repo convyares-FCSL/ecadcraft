@@ -1,4 +1,4 @@
-//! An enclosure, its panel items, its panel layout page, a device's datasheet values and its footprint are shown
+//! An enclosure, its panel items (one with a note), its panel layout page and a rail's detail page, a device's datasheet values and its footprint are shown
 //! in the Readable view of their transactions, the Raw view is the stored bytes, and the snapshot holding them
 //! (their own `model:enclosure:` and `model:panel_item:` chunks) reads back.
 
@@ -24,6 +24,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(0x9a10);
     let (loc, e, page, rail, device, fp): (LocationId, EnclosureId, PageId, PanelItemId, DeviceId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    let detail: PageId = ids.fresh();
     let before = l.document().project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
@@ -47,7 +48,7 @@ fn panel_records_are_shown_raw_and_readable() {
                 item: PanelItem {
                     enclosure: e,
                     face: Face::Plate,
-                    note: None,
+                    note: Some(ecad_model::objects::panel::ItemNote::new("Motor starters").unwrap()),
                     kind: PanelItemKind::Rail {
                         from: FacePt::new(20.0, 600.0),
                         length: Mm(500.0),
@@ -56,6 +57,21 @@ fn panel_records_are_shown_raw_and_readable() {
                         part: Default::default(),
                     },
                 },
+            },
+            Op::AddPage {
+                id: detail,
+                page: Page {
+                    kind: PageKind::PanelLayout {
+                        enclosure: e,
+                        scale: Scale::S2,
+                        view: ecad_model::objects::panel::PanelView {
+                            faces: ecad_model::objects::panel::ViewFaces::Plate,
+                            crop: ecad_model::objects::panel::Crop::Rail(rail),
+                        },
+                    },
+                    ..Page::titled("Panel +CP1 rail").unwrap()
+                },
+                index: index + 1,
             },
             Op::CreateDevice {
                 id: device,
@@ -117,6 +133,9 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"size\":{\"height\":90,\"width\":45}",
         "\"footprint\":{\"at\"",
         "\"turn\":\"90\"",
+        "\"note\":\"Motor starters\"",
+        "\"faces\":\"plate\"",
+        "\"crop\":{\"rail\"",
         &rail.hex(),
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");

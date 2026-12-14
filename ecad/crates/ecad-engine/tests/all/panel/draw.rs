@@ -80,8 +80,7 @@ fn project() -> Document {
             part: Default::default(),
         };
         p.panel_items.insert(DUCT, item(Face::Plate, duct));
-        let fan =
-            PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) } };
+        let fan = PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) } };
         p.panel_items.insert(CUT, item(Face::Plate, fan));
         let dim = PanelItemKind::Dimension {
             a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
@@ -112,7 +111,7 @@ fn project() -> Document {
 }
 
 fn parts(doc: &Document) -> Vec<PanelPart> {
-    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER))
+    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), None)
 }
 
 fn texts(parts: &[PanelPart]) -> Vec<String> {

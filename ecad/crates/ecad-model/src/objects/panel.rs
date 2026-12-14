@@ -618,6 +618,7 @@ pub enum PanelItemKind {
 /// let rail = PanelItem {
 ///     enclosure: ecad_model::EnclosureId(1),
 ///     face: Face::Plate,
+///     note: None,
 ///     kind: PanelItemKind::Rail { from: FacePt::new(20.0, 600.0), length: Mm(500.0), axis: Axis::Horizontal, profile: RailProfile::Ts35x7_5, part: Default::default() },
 /// };
 /// assert!(rail.problem().is_none());
