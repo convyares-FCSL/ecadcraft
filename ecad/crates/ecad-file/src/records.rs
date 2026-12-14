@@ -465,6 +465,10 @@ pub struct Cable {
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
     pub cabinet_end: CableEnd,
+    #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
+    pub ends: m::CableEnds,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designation: Option<m::CableDesignation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1348,6 +1352,8 @@ impl From<&m::Cable> for Cable {
             load: c.load,
             protected_by: c.protected_by,
             cabinet_end: c.cabinet_end.into(),
+            ends: c.ends.clone(),
+            designation: c.designation.clone(),
         }
     }
 }
@@ -1712,6 +1718,8 @@ impl From<Cable> for m::Cable {
             load: c.load,
             protected_by: c.protected_by,
             cabinet_end: c.cabinet_end.into(),
+            ends: c.ends,
+            designation: c.designation,
         }
     }
 }

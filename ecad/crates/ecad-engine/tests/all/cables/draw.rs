@@ -1522,7 +1522,9 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     store_core_raw(&mut f.h, f.c1, 2, Some("   "));
     store_core_raw(&mut f.h, f.c1, 3, Some(""));
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "tag", "value": ""})).ok();
-    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(1000)})).unwrap();
+    // The longest designation a cable holds (a longer one is refused).
+    f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(ecad_model::document::doc::cable::MAX_DESIGNATION)})).unwrap();
+    assert!(f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(1000)})).is_err());
     f.h.run("wirenumber", json!({"wire": f.wires[1].hex(), "value": ""})).ok();
     f.h.run("wirenumber", json!({"wire": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
     f.h.check();

@@ -308,6 +308,14 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     // `Cable.description`, as a device's are.
     (Holder::Cable, TAG),
     (Holder::Cable, PropKey(crate::objects::devices::DESCRIPTION_KEY)),
+    // A cable's planned ends and its designation are `Cable.ends` and `Cable.designation`.
+    (Holder::Cable, PropKey("gland.from")),
+    (Holder::Cable, PropKey("gland.to")),
+    (Holder::Cable, PropKey("end.from.location")),
+    (Holder::Cable, PropKey("end.from.function")),
+    (Holder::Cable, PropKey("end.to.location")),
+    (Holder::Cable, PropKey("end.to.function")),
+    (Holder::Cable, PropKey(crate::document::doc::cable::DESIGNATION_KEY)),
 ];
 
 /// Key prefixes that became struct fields on one holder: the project's location and function
