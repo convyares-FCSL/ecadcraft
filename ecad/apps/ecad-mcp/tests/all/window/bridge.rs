@@ -856,11 +856,12 @@ impl Agent {
         let (tx, from) = channel::<String>();
         let done = std::thread::spawn(move || {
             let p = port.to_string();
-            let mut args = vec!["--connect".to_string(), p];
+            let mut args: Vec<String> =
+                ["--automation-read-root", ".", "--automation-write-root", ".", "--connect"].map(String::from).into_iter().chain([p]).collect();
             if write {
                 args.push("--write".into());
             }
-            let Ok(ecad_mcp::args::Invocation::Serve { project, create, options, connect: Some(port), launch }) =
+            let Ok(ecad_mcp::args::Invocation::Serve { project, create, options, connect: Some(port), launch, .. }) =
                 ecad_mcp::args::parse_args(args.iter().map(Into::into))
             else {
                 return;
