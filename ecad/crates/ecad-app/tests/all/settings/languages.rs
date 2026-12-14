@@ -382,13 +382,15 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
 
 /// Words that read the same in English and in `language`: names and words the language shares.
 const SAME_IN: [(&str, &[&str]); 2] = [
-    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K", "Info"]),
+    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K", "Info", "Ctrl", "Space"]),
     (
         "fr",
         &[
             "Ortho",
             "Position",
             "Ctrl K",
+            "Ctrl",
+            "Space",
             "Layout",
             "Text (T)",
             "Page",

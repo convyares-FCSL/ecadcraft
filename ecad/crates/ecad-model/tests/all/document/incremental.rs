@@ -142,6 +142,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
     ecad_model::PanelItem {
         enclosure: e,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: ecad_model::geometry::units::Mm(length),

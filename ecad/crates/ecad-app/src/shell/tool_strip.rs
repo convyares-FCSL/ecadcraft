@@ -30,7 +30,7 @@ use crate::commands::actions::{self, Action, ToolGroup};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::ui_type::TypeStyle;
 use ecad_widgets::tokens::{Icon, line, size, space};
-use eframe::egui::{self, Key, Rect, pos2, vec2};
+use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::shell::app::App;
 use crate::shell::{LeftTab, bar};
@@ -43,8 +43,8 @@ const LINK_H: f32 = 26.0;
 #[derive(Debug, Clone, Copy)]
 pub struct Group {
     pub group: ToolGroup,
-    /// Its key, if it keeps one.
-    pub key: Option<(char, Key)>,
+    /// The binding id of its key ([`crate::shell::keymap`]), if it keeps one.
+    pub bind: Option<&'static str>,
     pub icon: Icon,
     /// Its accessible label: with the key when it has one (`Wire (W)`), else `Terminal group`
     /// (its tools' own labels stay unique).
@@ -68,14 +68,27 @@ impl Group {
         self.group.tools()
     }
 
-    /// Its key's letter.
+    /// Its key's letter, when its first chord is a single letter.
     pub fn letter(&self) -> Option<char> {
-        self.key.map(|(c, _)| c)
+        let w = self.bind.and_then(crate::shell::keymap::first_words)?;
+        let mut cs = w.chars();
+        match (cs.next(), cs.next()) {
+            (Some(c), None) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Its accessible label: its name with its key as bound now, or the fixed label of a group without one.
+    pub fn shown_label(&self) -> String {
+        match self.bind.and_then(crate::shell::keymap::first_words) {
+            Some(k) => format!("{} ({k})", crate::text::label(self.group.name())),
+            None => crate::text::label(self.label).to_string(),
+        }
     }
 }
 
-const fn group(group: ToolGroup, key: Option<(char, Key)>, label: &'static str) -> Group {
-    Group { group, key, icon: group.icon(), label, key_starts: KeyStarts::LastUsed }
+const fn group(group: ToolGroup, bind: Option<&'static str>, label: &'static str) -> Group {
+    Group { group, bind, icon: group.icon(), label, key_starts: KeyStarts::LastUsed }
 }
 
 /// A group whose key always starts its first tool.
@@ -85,14 +98,14 @@ const fn first_on_key(g: Group) -> Group {
 
 /// Every group, in strip order: the schematic set, then the panel layout set's own groups.
 pub const GROUPS: [Group; 14] = [
-    group(ToolGroup::Select, Some(('V', Key::V)), "Select (V)"),
-    group(ToolGroup::Draw, Some(('D', Key::D)), "Draw (D)"),
-    group(ToolGroup::Text, Some(('T', Key::T)), "Text (T)"),
+    group(ToolGroup::Select, Some("tool.select"), "Select (V)"),
+    group(ToolGroup::Draw, Some("tool.draw"), "Draw (D)"),
+    group(ToolGroup::Text, Some("tool.text"), "Text (T)"),
     group(ToolGroup::Device, None, "Device group"),
     group(ToolGroup::TerminalBlock, None, "Terminal group"),
     group(ToolGroup::Plc, None, "PLC group"),
-    first_on_key(group(ToolGroup::Wire, Some(('W', Key::W)), "Wire (W)")),
-    group(ToolGroup::Cable, Some(('C', Key::C)), "Cable (C)"),
+    first_on_key(group(ToolGroup::Wire, Some("tool.wire"), "Wire (W)")),
+    group(ToolGroup::Cable, Some("tool.cable"), "Cable (C)"),
     group(ToolGroup::Location, None, "Location group"),
     group(ToolGroup::PanelDevice, None, "Panel device group"),
     group(ToolGroup::Rail, None, "Rail group"),
@@ -140,7 +153,7 @@ pub(crate) fn button_width(bar: f32) -> f32 {
 
 /// The flyout's accessible label for group `g`.
 pub fn flyout_label(g: &Group) -> String {
-    tr!("shell.tool_strip.label_tools", label = crate::text::label(g.label).to_string())
+    tr!("shell.tool_strip.label_tools", label = g.shown_label())
 }
 
 /// The panel button's accessible label for `tab`.
@@ -236,8 +249,8 @@ impl App {
 
     /// A group key (V D T W C), by the group's [`KeyStarts`]: its last-used tool, or the next one when the key was
     /// the last pressed and its tool still runs; or always its first tool, left running when it already is.
-    pub fn group_key(&mut self, letter: char) {
-        let Some(gi) = GROUPS.iter().position(|g| g.letter() == Some(letter)) else { return };
+    pub fn group_key(&mut self, bind: &str) {
+        let Some(gi) = GROUPS.iter().position(|g| g.bind == Some(bind)) else { return };
         let Some(g) = GROUPS.get(gi) else { return };
         let tools = g.tools();
         if tools.is_empty() {
@@ -404,9 +417,9 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
         };
         // The flyout is the group's hover (it names the tools), so the button has no tooltip;
         // Select, which has no flyout, names itself.
-        let mut resp = button(ui, r, g.icon, crate::text::label(g.group.name()), crate::text::label(g.label), look, !tools.is_empty());
+        let mut resp = button(ui, r, g.icon, crate::text::label(g.group.name()), &g.shown_label(), look, !tools.is_empty());
         if g.group == ToolGroup::Select {
-            resp = resp.on_hover_text(crate::text::label(g.label));
+            resp = resp.on_hover_text(g.shown_label());
         }
         if g.group != ToolGroup::Select {
             corner_mark(ui, r, look);
@@ -568,8 +581,8 @@ fn flyout_row(ui: &mut egui::Ui, r: Rect, a: &Action, current: bool, greyed: Opt
         bar::font(ui, ecad_widgets::tokens::ui_type::BODY),
         ecad_widgets::color(ink),
     );
-    if let Some(k) = a.key {
-        keycap_at(ui, pos2(r.right() - space::M, r.center().y), k.words());
+    if let Some(k) = a.key.and_then(|k| crate::shell::keymap::first_words(k.bind_id())) {
+        keycap_at(ui, pos2(r.right() - space::M, r.center().y), &k);
     }
     match greyed {
         Some(why) => resp.on_hover_text(why),
@@ -610,8 +623,8 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
             bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
             ecad_widgets::color(s.text_2),
         );
-        if let Some(k) = g.letter() {
-            keycap_at(ui, pos2(head.right() - space::M - space::XS, head.center().y), &k.to_string());
+        if let Some(k) = g.bind.and_then(crate::shell::keymap::first_words) {
+            keycap_at(ui, pos2(head.right() - space::M - space::XS, head.center().y), &k);
         }
         let mut y = head.bottom();
         for (i, a) in tools.iter().enumerate() {

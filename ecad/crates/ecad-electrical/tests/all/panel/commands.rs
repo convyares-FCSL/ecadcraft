@@ -62,6 +62,7 @@ mod items {
         let rail = PanelItem {
             enclosure: EnclosureId(0x20),
             face: Face::Plate,
+            note: None,
             kind: PanelItemKind::Rail {
                 from: FacePt::new(20.0, 600.0),
                 length: Mm(500.0),

@@ -51,13 +51,14 @@ fn enclosure(at: LocationId) -> Enclosure {
 }
 
 fn panel_page(e: EnclosureId) -> Page {
-    Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() }
+    Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel +CP1").unwrap() }
 }
 
 fn rail(e: EnclosureId, face: Face) -> PanelItem {
     PanelItem {
         enclosure: e,
         face,
+        note: None,
         kind: PanelItemKind::Rail {
             from: FacePt::new(20.0, 600.0),
             length: Mm(500.0),
@@ -113,6 +114,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
     let trunking = PanelItem {
         enclosure: e,
         face: Face::Plate,
+        note: None,
         kind: PanelItemKind::Trunking {
             from: FacePt::new(20.0, 500.0),
             length: Mm(640.0),
@@ -127,11 +129,13 @@ fn every_panel_op_is_undone_by_its_inverse() {
     let cut = PanelItem {
         enclosure: e,
         face: Face::Door,
-        kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) }, note: None },
+        note: None,
+        kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
     };
     let dim = PanelItem {
         enclosure: e,
         face: Face::Door,
+        note: None,
         kind: PanelItemKind::Dimension {
             a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
             b: Anchor::Item { item: c, point: ItemPoint::Centre },
@@ -146,7 +150,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
     }
     let fp_rep = footprint(f.k1, p, Face::Plate, Some(r));
     let page_before = f.l.document().pages()[&p].clone();
-    let page_after = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5 }, ..page_before.clone() };
+    let page_after = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5, view: Default::default() }, ..page_before.clone() };
     let device_before = f.l.document().devices()[&f.k1].clone();
     let device_after = Device {
         datasheet: Box::new(Datasheet {
@@ -217,25 +221,33 @@ fn an_enclosure_is_at_one_location_entry_of_its_own() {
     assert!(e.contains("does not list"), "{e}");
 }
 
-/// A panel layout page shows an existing enclosure, one page per enclosure; only its scale may change.
+/// A panel layout page shows an existing enclosure, one overview per enclosure and any number of well-formed views;
+/// only its scale and view may change.
 #[test]
-fn an_enclosure_has_one_panel_layout_page() {
+fn an_enclosure_has_one_panel_layout_overview_and_any_views() {
     let mut f = fx(0x9a03);
     let (e, p, _) = with_panel(&mut f);
     let q: PageId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(e), index: 2 }]);
-    assert!(msg.contains("more than one panel layout page"), "{msg}");
+    assert!(msg.contains("more than one panel layout overview page"), "{msg}");
+    // A view of one face cropped round a rail is a page of its own; a crop of both faces is not well formed.
+    let view = |faces| ecad_model::objects::panel::PanelView { faces, crop: ecad_model::objects::panel::Crop::Rail(PanelItemId(77)) };
+    let detail = |faces| Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: view(faces) }, ..panel_page(e) };
+    let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: detail(ecad_model::objects::panel::ViewFaces::Both), index: 2 }]);
+    assert!(msg.contains("one face"), "{msg}");
+    let d: PageId = f.ids.fresh();
+    f.l.commit(Author::User, "detail", vec![Op::AddPage { id: d, page: detail(ecad_model::objects::panel::ViewFaces::Plate), index: 2 }]).unwrap();
     let gone: EnclosureId = f.ids.fresh();
     let msg = err(&mut f.l, vec![Op::AddPage { id: q, page: panel_page(gone), index: 2 }]);
     assert!(msg.contains("missing enclosure"), "{msg}");
     // The page's enclosure is fixed; its scale is not.
     let page = f.l.document().pages()[&p].clone();
-    let other = Page { kind: PageKind::PanelLayout { enclosure: gone, scale: Scale::S4 }, ..page.clone() };
+    let other = Page { kind: PageKind::PanelLayout { enclosure: gone, scale: Scale::S4, view: Default::default() }, ..page.clone() };
     let msg = err(&mut f.l, vec![Op::ModifyPage { id: p, before: page.clone(), after: other }]);
     assert!(msg.contains("kind is set when it is made"), "{msg}");
     let schematic = Page { kind: PageKind::Schematic, ..page.clone() };
     assert!(f.l.commit(Author::User, "kind", vec![Op::ModifyPage { id: p, before: page.clone(), after: schematic }]).is_err());
-    let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S10 }, ..page.clone() };
+    let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S10, view: Default::default() }, ..page.clone() };
     f.l.commit(Author::User, "scale", vec![Op::ModifyPage { id: p, before: page, after: scaled }]).unwrap();
     // An enclosure cannot go while its page or items remain.
     let doc = f.l.document().clone();
@@ -294,21 +306,18 @@ fn datasheet_values_are_numbers_and_a_pitch_is_a_strips() {
 fn panel_records_are_read_strictly() {
     let e = EnclosureId(1);
     let r = PanelItemId(2);
-    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
+    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let cases: Vec<(String, PanelItem)> = vec![
         (
             format!(
-                r#"{{"enclosure":"{}","face":"door","kind":{{"cut_out":{{"at":{{"x":300.0,"y":400.0}},"shape":{{"round":{{"diameter":22.5}}}},"note":"Fan"}}}}}}"#,
+                r#"{{"enclosure":"{}","face":"door","kind":{{"cut_out":{{"at":{{"x":300.0,"y":400.0}},"shape":{{"round":{{"diameter":22.5}}}}}}}},"note":"Fan"}}"#,
                 e.hex()
             ),
             PanelItem {
                 enclosure: e,
                 face: Face::Door,
-                kind: PanelItemKind::CutOut {
-                    at: FacePt::new(300.0, 400.0),
-                    shape: CutOutShape::Round { diameter: Mm(22.5) },
-                    note: Some(ecad_model::objects::panel::CutOutNote::new("Fan").unwrap()),
-                },
+                note: Some(ecad_model::objects::panel::ItemNote::new("Fan").unwrap()),
+                kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
             },
         ),
         (
@@ -359,7 +368,7 @@ fn panel_records_are_read_strictly() {
     let text = serde_json::to_string(&Form::Footprint(placed)).unwrap();
     assert_eq!(text, r#"{"Footprint":{"face":"door","at":{"x":10.0,"y":20.0},"turn":"90"}}"#);
     assert!(serde_json::from_str::<Form>(&text.replace("\"90\"", "\"45\"")).is_err());
-    let page = PageKind::PanelLayout { enclosure: e, scale: Scale::S2_5 };
+    let page = PageKind::PanelLayout { enclosure: e, scale: Scale::S2_5, view: Default::default() };
     let text = serde_json::to_string(&page).unwrap();
     assert_eq!(text, format!(r#"{{"panel_layout":{{"enclosure":"{}","scale":"1:2.5"}}}}"#, e.hex()));
     assert!(serde_json::from_str::<PageKind>(&text.replace("1:2.5", "1:3")).is_err());
@@ -388,11 +397,11 @@ fn panel_ops_are_touched_and_diffed() {
 /// A panel layout page with no page type of its own takes the built-in `panel` type (rule 2: from its kind).
 #[test]
 fn a_panel_layout_page_is_of_type_panel() {
-    let kind = PageKind::PanelLayout { enclosure: EnclosureId(1), scale: Scale::S4 };
+    let kind = PageKind::PanelLayout { enclosure: EnclosureId(1), scale: Scale::S4, view: Default::default() };
     assert_eq!(ecad_model::document::sheet::derived_page_type(kind), "panel");
     assert_eq!(kind.enclosure(), Some(EnclosureId(1)));
     assert_eq!(kind.generated_kind(), None);
-    assert!(kind.same_kind(PageKind::PanelLayout { enclosure: EnclosureId(1), scale: Scale::S20 }));
-    assert!(!kind.same_kind(PageKind::PanelLayout { enclosure: EnclosureId(2), scale: Scale::S4 }));
+    assert!(kind.same_kind(PageKind::PanelLayout { enclosure: EnclosureId(1), scale: Scale::S20, view: Default::default() }));
+    assert!(!kind.same_kind(PageKind::PanelLayout { enclosure: EnclosureId(2), scale: Scale::S4, view: Default::default() }));
     assert_eq!(Scale::S2_5.n(), 2.5);
 }

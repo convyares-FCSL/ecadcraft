@@ -38,6 +38,30 @@ cut-out draws its cut-out under it.
 CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
 change to an enclosure, an item or a device's size redraws it at once.
 
+## Views
+
+An enclosure's first panel layout page is its **overview**: both faces, whole. Each rail can also have a **detail
+page**: its face cropped to a window round the rail and the devices on it, 15 mm past them, drawn at 1:2 (change
+the page's scale as on any panel layout page). `newpage {"location":"+CP1","rail":"<id>"}` adds it, titled with
+the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one. A device placed on a detail page
+goes on the overview, which holds the footprints; both pages draw it.
+
+- **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
+  detail page says which (`Rail 1 · detail: page 6`).
+- **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
+  each with its label. They are generated from the device's size and its connection points: a point above the
+  middle of its symbol goes on top, one below at the bottom. Nothing is stored, and no device has its own drawn
+  picture here: those come with its library.
+- **Notes.** A rail, trunking run, cut-out or dimension can have a note (one line, up to 80 characters):
+  `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
+  `note` sets the same note. Every view that shows the item prints its note in a column at the left of the faces,
+  level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap.
+- **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
+  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`).
+
+Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
+whole.
+
 ## Datasheet values
 
 A device's footprint comes from its datasheet values, set with `setprop` (see
@@ -58,7 +82,7 @@ same page and records nothing. The page type alone does not make one: `newpage {
 the new page list on Panel layout's locations.
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
-dimensions and page, in one transaction; the devices and their locations stay. A page with drawing on it
+dimensions and pages (its overview and detail pages), in one transaction; the devices and their locations stay. A page with drawing on it
 besides the layout (text, a line) is refused (`+CP1's panel layout page has drawing on it. Delete that first,
 then the enclosure.`) and writes nothing.
 

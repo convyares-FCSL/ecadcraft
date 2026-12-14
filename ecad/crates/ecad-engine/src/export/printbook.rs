@@ -213,7 +213,7 @@ pub fn build_in(
     let mut x = 0.0;
     for page in pages {
         let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        let d = printed_page(doc, *page, fan, tol, &parts, colour)?;
+        let d = printed_page(doc, *page, fan, tol, &parts, reports, colour)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -262,10 +262,12 @@ pub fn build_in(
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
-    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part], colour: bool,
+    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part], reports: Option<&ReportModels>,
+    colour: bool,
 ) -> Result<Drawing, ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
-    let (mut d, map) = project_page_framed(doc, page, &base_drawing(), &HandleMap::default(), fan, tol, parts, &ecad_model::palette::sheet::PAPER)?;
+    let (mut d, map) =
+        project_page_framed(doc, page, &base_drawing(), &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).

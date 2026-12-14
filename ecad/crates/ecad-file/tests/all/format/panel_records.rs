@@ -21,7 +21,7 @@ fn panel_records_come_back_from_the_snapshot_and_the_log() {
     if let PanelItemKind::Rail { length, .. } = &mut longer.kind {
         *length = Mm(520.0);
     }
-    let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5 }, ..page_v.clone() };
+    let scaled = Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S5, view: Default::default() }, ..page_v.clone() };
     f.ledger
         .commit(
             Author::User,

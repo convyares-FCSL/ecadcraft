@@ -8,7 +8,7 @@
 //! sheets, Agent access; for this computer Appearance and Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
 //! [`standards`] (every default with its origin and chain), [`agent`] (the
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
-//! [`later`] (Shortcuts: the keys, read only).
+//! [`later`] (Shortcuts: every key, changeable).
 
 pub mod agent;
 pub mod designations;
@@ -228,7 +228,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let ctx = ui.ctx().clone();
-    if crate::shell::keys::take_escape(&ctx) {
+    if !later::capturing(&ctx) && crate::shell::keys::take_escape(&ctx) {
         t.close_settings();
         return;
     }

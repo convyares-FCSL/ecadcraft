@@ -62,6 +62,10 @@ pub struct NewpageParams {
     /// location with no enclosure gets one of the standard's sizes in the same transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// With `location`: the detail page of this rail of its enclosure (the face cropped round the rail and its
+    /// devices, at 1:2), opened when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail: Option<ecad_model::PanelItemId>,
     /// A new top-level folder for the page, made in the same transaction (one undo removes both); not with
     /// `folder` or `after`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,6 +105,9 @@ impl Request for Newpage {
 
 impl Command for Newpage {
     fn run(params: NewpageParams, s: &mut Session) -> Result<NewpageReply, CmdError> {
+        if params.rail.is_some() && params.location.is_none() {
+            return Err(CmdError::input("`rail` is for a panel layout detail page; give its `location` too"));
+        }
         if let Some(location) = params.location.clone() {
             return panel_page(params, &location, s);
         }
@@ -146,7 +153,7 @@ fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<
     }
     let (page, number) = in_project(s, |p, pg, _| {
         let doc = p.ledger.document();
-        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref())? {
+        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref(), params.rail)? {
             panel_rules::PanelPage::Open(page) => Ok((page, ecad_model::document::book::Book::of(doc).number(doc, page))),
             panel_rules::PanelPage::New { mut ops, kind, page_type, title, scale } => {
                 let title = params.title.unwrap_or(title);

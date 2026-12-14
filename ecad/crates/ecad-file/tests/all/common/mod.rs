@@ -710,6 +710,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         PanelItemId,
         RepresentationId,
     ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    // A detail page of the rail: a view of the plate cropped round it.
+    let detail: PageId = f.ids.fresh();
     let part = || PartFields {
         part_number: Some("NSYS3D8625".parse().unwrap()),
         manufacturer: Some("Maker".parse().unwrap()),
@@ -823,7 +825,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             right: ecad_model::objects::power::SideFit::Free,
         };
     }
-    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     vec![
@@ -843,7 +845,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::ModifyEnclosure { id: e, before: enclosure, after: enclosure_entry },
         Op::AddPage {
             id: page,
-            page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
+            page: Page {
+                kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4, view: Default::default() },
+                ..Page::titled("Panel +CP1").unwrap()
+            },
             index,
         },
         // The cable-type list and the fuse list.
@@ -863,6 +868,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 part: part(),
             }),
         },
+        Op::AddPage {
+            id: detail,
+            page: Page {
+                kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S2, view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail) } },
+                ..Page::titled("Panel +CP1 rail").unwrap()
+            },
+            index: index + 1,
+        },
         Op::CreatePanelItem {
             id: duct,
             item: at(PanelItemKind::Trunking {
@@ -881,11 +894,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             item: PanelItem {
                 enclosure: e,
                 face: Face::Door,
-                kind: PanelItemKind::CutOut {
-                    at: FacePt::new(300.0, 400.0),
-                    shape: CutOutShape::Round { diameter: Mm(22.5) },
-                    note: Some(CutOutNote::new("Fan").unwrap()),
-                },
+                note: Some(ItemNote::new("Fan").unwrap()),
+                kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
             },
         },
         Op::CreatePanelItem {

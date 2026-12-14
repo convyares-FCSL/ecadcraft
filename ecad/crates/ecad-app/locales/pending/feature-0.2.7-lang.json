@@ -1,0 +1,38 @@
+{
+  "en": {
+    "keys.name.properties": "Collapse or expand Properties",
+    "keys.name.forward": "Forward",
+    "settings.shortcuts.group_window": "Window",
+    "settings.shortcuts.group_workspaces": "Workspaces",
+    "settings.shortcuts.group_tools": "Tools",
+    "settings.shortcuts.group_edit": "Editing",
+    "settings.shortcuts.where_kept": "Kept for this computer in keys.json in the settings folder; you can edit that file too",
+    "settings.shortcuts.press_a_key": "Press the new key… (Esc cancels)",
+    "settings.shortcuts.taken": "{key} is already used by {what}",
+    "settings.shortcuts.group_title_blocks": "Title block editor"
+  },
+  "fr": {
+    "keys.name.properties": "Replier ou déplier les propriétés",
+    "keys.name.forward": "Avancer",
+    "settings.shortcuts.group_window": "Fenêtre",
+    "settings.shortcuts.group_workspaces": "Espaces de travail",
+    "settings.shortcuts.group_tools": "Outils",
+    "settings.shortcuts.group_edit": "Édition",
+    "settings.shortcuts.where_kept": "Conservé pour cet ordinateur dans keys.json, dans le dossier des paramètres ; vous pouvez aussi modifier ce fichier",
+    "settings.shortcuts.press_a_key": "Appuyez sur la nouvelle touche… (Échap annule)",
+    "settings.shortcuts.taken": "{key} est déjà utilisée pour : {what}",
+    "settings.shortcuts.group_title_blocks": "Éditeur de cartouche"
+  },
+  "de": {
+    "keys.name.properties": "Eigenschaften ein- oder ausklappen",
+    "keys.name.forward": "Vor",
+    "settings.shortcuts.group_window": "Fenster",
+    "settings.shortcuts.group_workspaces": "Arbeitsbereiche",
+    "settings.shortcuts.group_tools": "Werkzeuge",
+    "settings.shortcuts.group_edit": "Bearbeiten",
+    "settings.shortcuts.where_kept": "Für diesen Rechner in keys.json im Einstellungsordner gespeichert; die Datei lässt sich auch von Hand ändern",
+    "settings.shortcuts.press_a_key": "Neue Taste drücken … (Esc bricht ab)",
+    "settings.shortcuts.taken": "{key} ist schon belegt mit: {what}",
+    "settings.shortcuts.group_title_blocks": "Schriftfeld-Editor"
+  }
+}

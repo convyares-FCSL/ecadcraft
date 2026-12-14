@@ -43,9 +43,12 @@ fn project() -> Document {
     doc.edit_parts(|p| {
         p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
-        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.pages.insert(
+            PAGE,
+            Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
+        );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {

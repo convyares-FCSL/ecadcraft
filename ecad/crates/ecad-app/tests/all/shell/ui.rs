@@ -207,7 +207,8 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     // The search field has the keyboard: the letters are typed, no tool starts.
     h.get_by_label(ribbon::SEARCH).click();
     h.run_steps(2);
-    for (letter, k) in tool_strip::GROUPS.iter().filter_map(|g| g.key) {
+    for (letter, k) in [('V', Key::V), ('D', Key::D), ('T', Key::T), ('W', Key::W), ('C', Key::C)] {
+        assert!(tool_strip::GROUPS.iter().any(|g| g.letter() == Some(letter)), "{letter} is a group key");
         h.event(Event::Text(letter.to_string()));
         h.key_press(k);
         h.run_steps(1);

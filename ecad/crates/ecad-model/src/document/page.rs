@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::naming::id::{DeviceId, EnclosureId};
 use crate::naming::text::Text;
-use crate::objects::panel::Scale;
+use crate::objects::panel::{PanelView, Scale};
 
 /// The old page property naming a terminal plan's one strip; now [`PageKind::TerminalStrip`]
 /// (a reserved key).
@@ -117,9 +117,15 @@ pub enum PageKind {
     /// The terminal plan of one terminal strip: a generated
     /// [`GenKind::TerminalBlocks`] page that shows only `strip`.
     TerminalStrip { strip: DeviceId },
-    /// The panel layout of one enclosure: its plate and door at `scale`. Positions on it are face
-    /// millimetres, so a new scale moves nothing stored.
-    PanelLayout { enclosure: EnclosureId, scale: Scale },
+    /// The panel layout of one enclosure: its `view` (plate and door, whole, unless it says otherwise) at `scale`.
+    /// Positions on it are face millimetres, so a new scale or view moves nothing stored. An enclosure may have
+    /// several pages: its overview and detail views.
+    PanelLayout {
+        enclosure: EnclosureId,
+        scale: Scale,
+        #[serde(default, skip_serializing_if = "PanelView::is_overview")]
+        view: PanelView,
+    },
 }
 
 impl PageKind {
@@ -154,8 +160,8 @@ impl PageKind {
         }
     }
 
-    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale may
-    /// differ (a `ModifyPage` may change only the scale).
+    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view may
+    /// differ (a `ModifyPage` may change only those).
     pub fn same_kind(self, other: PageKind) -> bool {
         match (self, other) {
             (PageKind::PanelLayout { enclosure: a, .. }, PageKind::PanelLayout { enclosure: b, .. }) => a == b,

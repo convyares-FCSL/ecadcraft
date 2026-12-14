@@ -436,7 +436,10 @@ impl App {
             if self.shell.state.own_right() {
                 self.shell.state.agent_over = true;
             } else {
-                self.open_inspector(RightTab::Agent);
+                // Opening the Agent panel is opening a panel: with Auto-collapse on, the Device card it opens in
+                // folds its unpinned neighbours, so the panel has the column's room.
+                self.shell.state.right_tab = RightTab::Agent;
+                self.open_card(crate::shell::cards::Card::Device);
             }
             self.shell.state.text_panel = false;
             self.developer.open = false;
