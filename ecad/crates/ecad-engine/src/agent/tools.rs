@@ -61,7 +61,11 @@ pub fn instructions(writes: bool, agent: &str, live: bool) -> String {
          Change it only with `execute` and an ECAD command (list_commands shows them with their parameters: \
          connectpoints, wire, place, setprop, connect, cablenew, newpage, ecaddelete, ...). `execute` with \
          `dry_run: true` answers what a command marked `dry_run` would record (its ops and what they change) and records \
-         nothing. Each change is one transaction recorded as `agent {agent}`, and `execute u` undoes it in one step. {mode}"
+         nothing. Each change is one transaction recorded as `agent {agent}`, and `execute u` undoes it in one step. {mode} \
+         Work in this order: (1) plan the devices and their tags first (a terminal strip is one device: every terminal of \
+         -X1 has the tag -X1, each placed terminal is its next position); (2) place them and wire them; (3) run `checks` \
+         and fix every error and warning before you finish. A command that leaves new Checks errors or warnings says so \
+         in its reply's `new_checks`."
     )
 }
 

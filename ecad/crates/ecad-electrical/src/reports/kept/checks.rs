@@ -96,6 +96,18 @@ impl ReportModels {
     pub fn strip_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
         for s in self.strips.strips.values() {
+            // A strip of one terminal: often each terminal given its own tag (-X1, -X2 …) where one strip was meant.
+            if s.drawn + s.drawn_pe == 1 {
+                let go = s.highest().and_then(|r| r.go);
+                out.push(Check {
+                    kind: Kind::StripOnePosition,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::Device(s.component),
+                    which: format!("{} has one terminal; a terminal placed with the same tag is the strip's next position", s.tag),
+                    fix: None,
+                });
+            }
             // Per type; with no type codes, the row for the whole strip.
             for (tc, offered) in s.over_offer() {
                 let legacy = s.offer.is_some_and(|o| o.counts.iter().skip(2).all(|n| *n == 0)) && s.types.iter().all(|t| t.ty.legacy());
