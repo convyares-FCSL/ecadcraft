@@ -120,6 +120,8 @@ pub struct CableInput {
     pub shield: Option<Option<String>>,
     pub maker: Option<Option<String>>,
     pub part_number: Option<Option<String>>,
+    pub supplier: Option<Option<String>>,
+    pub article_number: Option<Option<String>>,
     pub description: Option<Option<String>>,
     pub from: Option<EndInput>,
     pub to: Option<EndInput>,
@@ -141,6 +143,8 @@ impl CableInput {
         push(&mut v, CableField::Shield, &self.shield);
         push(&mut v, CableField::Maker, &self.maker);
         push(&mut v, CableField::PartNumber, &self.part_number);
+        push(&mut v, CableField::Supplier, &self.supplier);
+        push(&mut v, CableField::ArticleNumber, &self.article_number);
         push(&mut v, CableField::Description, &self.description);
         push(&mut v, CableField::Length, &self.length);
         for (side, end) in [(Side::From, &self.from), (Side::To, &self.to)] {
@@ -188,7 +192,12 @@ fn checked(
         CableField::Gland(_) if !cable::is_gland(&t) || ecad_model::naming::text::has_hidden(&t) => Err(bad(BadReason::NotAWord)),
         CableField::Gland(_) => Ok(Some(t)),
         CableField::Shield => <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord)),
-        CableField::Maker | CableField::PartNumber | CableField::Description | CableField::Type => {
+        CableField::Maker
+        | CableField::PartNumber
+        | CableField::Supplier
+        | CableField::ArticleNumber
+        | CableField::Description
+        | CableField::Type => {
             if t.chars().count() > MAX_TEXT {
                 return Err(bad(BadReason::TooLong(MAX_TEXT)));
             }
@@ -727,6 +736,12 @@ pub struct CablenewParams {
     /// The part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub part_number: Option<Option<TextOrNumber>>,
+    /// Who it is ordered from.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Option<TextOrNumber>>,
+    /// Its number at the supplier (Supplier Part No).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<Option<TextOrNumber>>,
     /// The description.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<TextOrNumber>>,
@@ -753,6 +768,8 @@ impl CablenewParams {
             CableField::Shield => p.shield = Some(Shield::ALL.iter().copied().find(|s| s.word() == text.trim())),
             CableField::Maker => p.maker = Some(v),
             CableField::PartNumber => p.part_number = Some(v),
+            CableField::Supplier => p.supplier = Some(v),
+            CableField::ArticleNumber => p.article_number = Some(v),
             CableField::Description => p.description = Some(v),
             CableField::Gland(s) => *p.end_mut(s) = end(EndParams { gland: Some(v), ..EndParams::default() }),
             CableField::EndLocation(s) => *p.end_mut(s) = end(EndParams { location: Some(v), ..EndParams::default() }),
@@ -886,6 +903,8 @@ impl From<CablenewParams> for CableInput {
             shield: p.shield.map(|s| s.map(|s| s.word().to_string())),
             maker: TextOrNumber::nullable_text(p.maker),
             part_number: TextOrNumber::nullable_text(p.part_number),
+            supplier: TextOrNumber::nullable_text(p.supplier),
+            article_number: TextOrNumber::nullable_text(p.article_number),
             description: TextOrNumber::nullable_text(p.description),
             from: p.from.map(EndInput::from),
             to: p.to.map(EndInput::from),

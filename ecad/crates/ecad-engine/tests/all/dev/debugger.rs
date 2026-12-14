@@ -465,6 +465,34 @@ fn an_additional_main_symbol_reads_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("\"additional\""), "the record holds it");
 }
 
+/// What a fuse supplies and a revision's checked date read in the ops' Readable view and are in the stored records.
+#[test]
+fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
+    let d = TempDir::new("serves");
+    let (mut h, _c1, _c2, _w) = small_project(48);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("serves.ecad")})).unwrap();
+    let bank = h.run("place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap()["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": bank, "key": "serves.1", "value": "Control circuit"})).unwrap();
+    h.run("revision", json!({"description": "First", "fields": {"checked_date": "2026-03-11"}})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    for (op, word) in [("ModifyDevice", "Control circuit"), ("ModifyProject", "2026-03-11")] {
+        let seq = panel
+            .log
+            .iter()
+            .rev()
+            .find(|t| t.ops.iter().map(op_view).any(|v| v.name == op && v.after.as_ref().is_some_and(|a| a.to_string().contains(word))))
+            .unwrap_or_else(|| panic!("{op} with {word}"))
+            .seq;
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        assert!(objects::printable(&rec.shown).contains(word), "{op}: the record holds it");
+    }
+}
+
 /// A symbol's description in the debugger: the op's Readable view carries it, and the saved record holds it (Raw).
 #[test]
 fn a_symbol_description_reads_raw_and_readable() {

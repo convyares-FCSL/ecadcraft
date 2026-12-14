@@ -69,6 +69,8 @@ pub enum CableField {
     Shield,
     Maker,
     PartNumber,
+    Supplier,
+    ArticleNumber,
     Description,
     EndLocation(Side),
     EndFunction(Side),
@@ -76,7 +78,7 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 15] = [
+    pub const ALL: [CableField; 17] = [
         CableField::Tag,
         CableField::CableType,
         CableField::Type,
@@ -84,6 +86,8 @@ impl CableField {
         CableField::Shield,
         CableField::Maker,
         CableField::PartNumber,
+        CableField::Supplier,
+        CableField::ArticleNumber,
         CableField::Description,
         CableField::Length,
         CableField::EndFunction(Side::From),
@@ -106,6 +110,8 @@ impl CableField {
             CableField::Gland(Side::To) => "gland.to",
             CableField::Shield => "shield",
             CableField::Maker => "maker",
+            CableField::Supplier => "supplier",
+            CableField::ArticleNumber => ecad_model::objects::devices::ARTICLE_KEY,
             CableField::PartNumber => "part_number",
             CableField::Description => "description",
             CableField::EndLocation(Side::From) => "end.from.location",
@@ -130,6 +136,8 @@ impl CableField {
             CableField::Length => "Length".into(),
             CableField::Shield => "Shield".into(),
             CableField::Maker => "Maker".into(),
+            CableField::Supplier => "Supplier".into(),
+            CableField::ArticleNumber => "Supplier Part No".into(),
             CableField::PartNumber => "Part number".into(),
             CableField::Description => "Description".into(),
             CableField::Gland(s) => format!("Gland, {}", s.words()),
@@ -217,7 +225,12 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
         CableField::Length => length_of(v).is_some(),
         CableField::Gland(_) => cable::is_gland(v),
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
-        CableField::Maker | CableField::PartNumber | CableField::Description | CableField::Type => text_ok(v, MAX_TEXT),
+        CableField::Maker
+        | CableField::PartNumber
+        | CableField::Supplier
+        | CableField::ArticleNumber
+        | CableField::Description
+        | CableField::Type => text_ok(v, MAX_TEXT),
         CableField::Cores => crate::cables::cores::parse_core_offer(v).is_ok(),
         CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
         CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
@@ -237,6 +250,8 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
         CableField::Gland(Side::To),
         CableField::Maker,
         CableField::PartNumber,
+        CableField::Supplier,
+        CableField::ArticleNumber,
         CableField::Description,
         CableField::EndLocation(Side::From),
         CableField::EndLocation(Side::To),
@@ -319,15 +334,23 @@ pub fn shield(doc: &Document, k: CableId) -> Option<(Shield, Source)> {
     cable::type_text(doc, &id, cable::TYPE_SHIELD).and_then(|w| <Shield as ecad_model::naming::words::Word>::parse(&w)).map(|s| (s, Source::Type))
 }
 
-/// Cable `k`'s maker, part number or description: its own, else its cable type's.
+/// Cable `k`'s maker, part number, supplier, article number or description: its own, else its cable type's.
 pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(String, Source)> {
     let type_key = match field {
         CableField::Maker => "maker",
         CableField::PartNumber => "part_number",
         CableField::Description => "description",
+        CableField::Supplier => "supplier",
+        CableField::ArticleNumber => "article_number",
         _ => return read(doc, k, field).map(|v| (v, Source::Here)),
     };
     own_or_type(doc, k, field, type_key)
+}
+
+/// Cable `k`'s supplier and its number there (Supplier Part No): its own, else its cable type's; empty when unknown.
+pub fn supplier_of(doc: &Document, k: CableId) -> (String, String) {
+    let v = |f: CableField| part_value(doc, k, f).map(|(v, _)| v).unwrap_or_default();
+    (v(CableField::Supplier), v(CableField::ArticleNumber))
 }
 
 /// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.

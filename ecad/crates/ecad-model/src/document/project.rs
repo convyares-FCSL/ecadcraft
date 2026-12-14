@@ -257,6 +257,12 @@ pub struct Revision {
     pub checked: Option<RevValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<RevValue>,
+    /// When it was checked (what a project may head "Validation date"), written `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_date: Option<chrono::NaiveDate>,
+    /// When it was approved (what a project may head "Verified on"), written `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_date: Option<chrono::NaiveDate>,
     /// The engineering change request it answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ecr: Option<RevValue>,

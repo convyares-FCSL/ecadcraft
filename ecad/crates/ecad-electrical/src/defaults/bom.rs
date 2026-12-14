@@ -89,6 +89,26 @@ pub(crate) static PAGE_COLUMN_LOCATION: Entry = entry("bom.page.column.location"
 
 /// `bom.page.column.function`: the ruled BOM page's Function column (off until the user adds it).
 pub(crate) static PAGE_COLUMN_FUNCTION: Entry = entry("bom.page.column.function", "BOM page Function column", Kind::Flag);
+
+/// `bom.lists.supplier`: Supplier and Supplier Part No columns on the fuse, cable-type and cable list pages (off until
+/// the user adds them).
+pub(crate) static LISTS_SUPPLIER: Entry = entry("bom.lists.supplier", "Supplier columns on the lists", Kind::Flag);
+
+/// Whether the fuse, cable-type and cable list pages show Supplier and Supplier Part No ([`LISTS_SUPPLIER`]).
+pub fn lists_supplier(doc: &ecad_model::Document) -> bool {
+    ecad_model::registry::resolve(doc, &LISTS_SUPPLIER, ecad_model::registry::Scope::project()).flag()
+}
+
 /// The BOM entries, in Standards order.
-pub(crate) static ENTRIES: &[&Entry] =
-    &[&COLUMN_ARTICLE, &COLUMN_RATING, &LINES, &ITEM_UNIT, &PAGE_FORM, &PAGE_GROUP, &PAGE_TAGS, &PAGE_COLUMN_LOCATION, &PAGE_COLUMN_FUNCTION];
+pub(crate) static ENTRIES: &[&Entry] = &[
+    &COLUMN_ARTICLE,
+    &COLUMN_RATING,
+    &LINES,
+    &ITEM_UNIT,
+    &PAGE_FORM,
+    &PAGE_GROUP,
+    &PAGE_TAGS,
+    &PAGE_COLUMN_LOCATION,
+    &PAGE_COLUMN_FUNCTION,
+    &LISTS_SUPPLIER,
+];

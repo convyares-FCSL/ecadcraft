@@ -47,7 +47,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 15] = [
+static FIELDS: [Field; 17] = [
     Field {
         key: "size",
         label: "Size",
@@ -77,6 +77,8 @@ static FIELDS: [Field; 15] = [
     Field { key: "part_number", label: "Part number", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "maker", label: "Maker", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier", label: "Supplier", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "article_number", label: "Supplier Part No", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     // The cable's defaults.
     Field {
         key: TYPE_CORES,
@@ -480,6 +482,8 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "part_number" => text(t.part_number.as_ref().map(|v| v.as_str())),
         "maker" => text(t.maker.as_ref().map(|v| v.as_str())),
         "description" => text(t.description.as_ref().map(|v| v.as_str())),
+        "supplier" => text(t.supplier.as_ref().map(|v| v.as_str())),
+        "article_number" => text(t.article_number.as_ref().map(|v| v.as_str())),
         TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_GLAND => text(t.gland.as_ref().map(|v| v.as_str())),
@@ -513,6 +517,8 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("part_number", None) => t.part_number = None,
         ("maker", None) => t.maker = None,
         ("description", None) => t.description = None,
+        ("supplier", None) => t.supplier = None,
+        ("article_number", None) => t.article_number = None,
         (TYPE_CORES, None) => t.cores = None,
         (TYPE_SHIELD, None) => t.shield = None,
         (TYPE_GLAND, None) => t.gland = None,
@@ -528,6 +534,8 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("part_number", Some(v)) => t.part_number = Some(text_of(key, v)?),
         ("maker", Some(v)) => t.maker = Some(text_of(key, v)?),
         ("description", Some(v)) => t.description = Some(text_of(key, v)?),
+        ("supplier", Some(v)) => t.supplier = Some(text_of(key, v)?),
+        ("article_number", Some(v)) => t.article_number = Some(text_of(key, v)?),
         (TYPE_CORES, Some(v)) => {
             t.cores = Some(crate::cables::cores::parse_core_offer(v)?);
         }

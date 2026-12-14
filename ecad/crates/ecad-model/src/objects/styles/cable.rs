@@ -240,6 +240,12 @@ pub struct CableType {
     pub maker: Option<Text<MAX_PART_TEXT>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<Text<MAX_PART_TEXT>>,
+    /// Who the cable is ordered from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Text<MAX_PART_TEXT>>,
+    /// The cable's number at its supplier (its article number).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<Text<MAX_PART_TEXT>>,
     /// The core offer a cable of this type gets when it has none of its own (`4G`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cores: Option<CoreOffer>,
@@ -274,6 +280,8 @@ impl CableType {
         put("part_number", self.part_number.as_ref().map(ToString::to_string));
         put("maker", self.maker.as_ref().map(ToString::to_string));
         put("description", self.description.as_ref().map(ToString::to_string));
+        put("supplier", self.supplier.as_ref().map(ToString::to_string));
+        put("article_number", self.article_number.as_ref().map(ToString::to_string));
         put("cores", self.cores.as_ref().map(ToString::to_string));
         put("shield", self.shield.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("gland", self.gland.as_ref().map(ToString::to_string));

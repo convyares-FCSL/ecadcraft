@@ -128,7 +128,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Fuses**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -150,6 +150,29 @@ history** (see [pages.md](pages.md)).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
+
+### Cable types and fuses
+
+**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, with its
+maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how many cables have it;
+cables with no type share a last row, `(no type)`.
+
+**Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
+of a fuse bank (`-F11:1`, `-F11:2` …), with what it supplies, its rating, part number and location. What a bank's
+output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` (null clears it); a
+single fuse's is its description. When nothing is typed, the cell shows the devices the fuse feeds, worked out from
+the wiring and marked so: `(feeds -K01, -H01)`.
+
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
+the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part
+No** to the fuse, cable-type and cable lists: a fuse's are its device's supplier and article number; a cable's are its
+own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
+
+### Cable list form
+
+The cable schedule shows each end as its devices with their location (the default), or as the location only with
+the cable's manufacturer and part number: Settings ▸ Standards ▸ Cables ▸ **Cable list ends**, or
+`setdefault {"key": "wiring.cable_list_ends", "value": "location"}`.
 
 ### BOM page form
 

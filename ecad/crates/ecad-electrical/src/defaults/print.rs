@@ -268,6 +268,67 @@ pub fn mono_of(doc: &ecad_model::Document, colour: Option<PrintColour>) -> bool 
     colour.map_or_else(|| mono(doc), |c| c == PrintColour::Mono)
 }
 
+ecad_model::word_enum! {
+    /// How a printed date reads: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy` MM/DD/YYYY.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum DateFormat {
+        #[default]
+        Iso,
+        Dmy,
+        Mdy,
+    }
+}
+
+/// How every printed date reads ([`DateFormat`]): the revisions page, the contents and the title block.
+pub static DATE_FORMAT: Entry = Entry {
+    key: "print.date_format",
+    label: "Printed dates",
+    group: "Print",
+
+    kind: Kind::Choice(<DateFormat as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `text` (a `YYYY-MM-DD` date) as the project prints dates ([`DATE_FORMAT`]); any other text as it is.
+pub fn date_text(doc: &ecad_model::Document, text: &str) -> String {
+    let Ok(d) = chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d") else { return text.to_string() };
+    let f: DateFormat = ecad_model::registry::resolve(doc, &DATE_FORMAT, ecad_model::registry::Scope::project()).choice().unwrap_or_default();
+    match f {
+        DateFormat::Iso => d.format("%Y-%m-%d").to_string(),
+        DateFormat::Dmy => d.format("%d/%m/%Y").to_string(),
+        DateFormat::Mdy => d.format("%m/%d/%Y").to_string(),
+    }
+}
+
+ecad_model::word_enum! {
+    /// Which revision the revisions page lists first.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum RevisionOrder {
+        #[default]
+        Newest,
+        Oldest,
+    }
+}
+
+/// Which revision the revisions page lists first ([`RevisionOrder`]).
+pub static REVISION_ORDER: Entry = Entry {
+    key: "revisions.page.order",
+    label: "Revisions page order",
+    group: "Revisions",
+
+    kind: Kind::Choice(<RevisionOrder as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`REVISION_ORDER`].
+pub fn revision_order(doc: &ecad_model::Document) -> RevisionOrder {
+    ecad_model::registry::resolve(doc, &REVISION_ORDER, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
+
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
@@ -278,6 +339,8 @@ pub static ENTRIES: &[&Entry] = &[
     &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
+    &REVISION_ORDER,
+    &DATE_FORMAT,
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,

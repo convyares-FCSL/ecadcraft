@@ -486,6 +486,19 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     }
     ops.extend(edits.ops());
     ops.extend(tail);
+    // The first wire to land on a continuation arrow that points at it turns the arrow to face away, in this
+    // transaction ([`crate::continuations::face_away`]).
+    for (end, t) in &attached {
+        let next = match end {
+            End::A => pts.get(1),
+            End::B => pts.len().checked_sub(2).and_then(|i| pts.get(i)),
+        };
+        if let Some(next) = next.copied()
+            && let Some((_, op)) = crate::continuations::face_away(doc, page, *t, next)
+        {
+            ops.push(op);
+        }
+    }
     Ok(WirePlan { ops, route: holder, item, created, joined: joined_ends, removed, attached, tees: landed, wire })
 }
 

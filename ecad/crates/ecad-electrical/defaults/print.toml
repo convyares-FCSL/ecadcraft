@@ -17,3 +17,5 @@
 "print.colour" = "mono"
 "tags.sub.separator" = "space"
 "tags.designation" = "prefixed"
+"revisions.page.order" = "newest"
+"print.date_format" = "iso"
