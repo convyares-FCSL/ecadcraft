@@ -190,6 +190,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "rail",
     "trunking",
     "cutout",
+    "panelnote",
     "dimension",
     "deletepanelitem",
     "placefootprint",

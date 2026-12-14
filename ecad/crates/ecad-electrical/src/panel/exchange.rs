@@ -352,12 +352,12 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
                 style: *style,
                 part: Part::of(part),
             }),
-            PanelItemKind::CutOut { at, shape, note } => cut_outs.push(ExchangeCutOut {
+            PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
                 id: item_text(*id),
                 face: item.face,
                 at: [at.x.0, at.y.0],
                 shape: ExchangeShape::of(shape),
-                note: text_of(note),
+                note: text_of(&item.note),
             }),
             PanelItemKind::Dimension { .. } => {}
         }

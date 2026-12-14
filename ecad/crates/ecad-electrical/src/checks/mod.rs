@@ -220,6 +220,8 @@ check_kinds! {
     SymbolMismatch = "symbol-mismatch", Warning, "Data differs from its symbol";
     /// A strip with more terminals drawn than it offers.
     TooManyTerminalBlocks = "too-many-terminal-blocks", Warning, "More terminals than the strip offers";
+    /// A terminal strip with one terminal drawn.
+    StripOnePosition = "strip-one-position", Warning, "Terminal strip with one terminal";
     /// Two terminals of one strip with one label.
     TerminalBlockTwice = "terminal-block-twice", Error, "Terminal drawn twice";
     /// A cable with more members than cores offered.
@@ -660,6 +662,7 @@ impl Check {
             | Kind::NoGland
             | Kind::CableBadValue
             | Kind::CableDrainUnshielded
+            | Kind::StripOnePosition
             | Kind::DefaultsDamaged
             | Kind::RailFull
             | Kind::RailOverlap

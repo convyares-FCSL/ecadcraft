@@ -315,6 +315,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let b = json!({"face": {"face": "plate", "point": "bottom-right"}});
         json!({"location": "+CP1", "a": a, "b": b, "offset": 15})
     }),
+    ("panelnote", |c, _| {
+        enclosure(c);
+        let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        json!({"item": rail["item"], "note": "Motor starters"})
+    }),
     ("deletepanelitem", |c, _| {
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));

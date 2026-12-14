@@ -68,7 +68,8 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)):
 - **Checks**: the checks about the page, the device and the symbol, each once.
 
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
-[Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel
+[Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
+panels on its side fold, so it has their room)
 ([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
 
 The project's checks are on Publish ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).

@@ -136,6 +136,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
+| Terminal strip with one terminal | `strip-one-position` | Warning |
 | Terminal drawn twice | `terminal-block-twice` | Error |
 | Terminal level drawn twice | `level-twice` | Error |
 | Terminal level with one clamp | `level-one-clamp` | Error |

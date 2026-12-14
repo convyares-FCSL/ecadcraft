@@ -1,0 +1,5 @@
+## Agents and checks
+
+- A terminal strip with only one terminal is a Checks warning (often each terminal given its own tag where one strip was meant).
+- An agent's command that leaves new Checks errors or warnings names them in its reply; the agent is told to fix every one before finishing.
+- `ecad-mcp` needs `--automation-read-root` and `--automation-write-root` and refuses a project outside them.

@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 
 use crate::common::free_port;
 
+/// `a` after the two automation roots every command line gives.
 fn args(a: &[&str]) -> Result<Invocation, String> {
-    parse_args(a.iter().map(OsString::from))
+    parse_args(["--automation-read-root", ".", "--automation-write-root", "."].iter().chain(a).map(OsString::from))
 }
 
 #[test]

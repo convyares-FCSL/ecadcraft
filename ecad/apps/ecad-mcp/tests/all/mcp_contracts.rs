@@ -621,8 +621,11 @@ fn an_oversized_or_non_utf8_line_is_answered_and_skipped() {
 
 // ---------- the stdio binary ----------
 
+/// The binary started with `args` after the two automation roots: the project's folder (the settings folder when
+/// no project is given).
 fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(roots(args, &settings.0))
         .args(args)
         .env(ecad_engine::cables::views::SETTINGS_ENV, &settings.0)
         .stdin(Stdio::piped())
@@ -645,6 +648,18 @@ fn session(args: &[&str], lines: &[Value]) -> (Vec<Value>, bool, String) {
     let replies: Vec<Value> = BufReader::new(child.stdout.take().unwrap()).lines().map(|l| serde_json::from_str(&l.unwrap()).unwrap()).collect();
     let out = child.wait_with_output().unwrap();
     (replies, out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// `--automation-read-root` and `--automation-write-root` at the folder of the `.ecad` among `args`, else `dir`.
+fn roots(args: &[&str], dir: &std::path::Path) -> Vec<String> {
+    let folder = args
+        .iter()
+        .find(|a| a.ends_with(".ecad"))
+        .and_then(|a| std::path::Path::new(a).parent().map(std::path::Path::to_path_buf))
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(|| dir.to_path_buf());
+    let f = folder.to_string_lossy().into_owned();
+    vec!["--automation-read-root".into(), f.clone(), "--automation-write-root".into(), f]
 }
 
 fn rpc(id: u64, method: &str, params: Value) -> Value {
@@ -694,6 +709,35 @@ fn stdio_usage_errors_exit_with_a_message() {
     assert!(!out.status.success(), "a missing project is an error, not a new project");
     let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--help").output().unwrap();
     assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--write"));
+}
+
+/// The server refuses to start without both automation roots, and refuses a project outside them (AGENTS.md
+/// rule 18): with writes, outside the write root.
+#[test]
+fn stdio_the_binary_needs_both_roots_and_a_project_inside_them() {
+    let dir = TempDir::new("roots");
+    let inside = dir.0.join("work");
+    let out_dir = dir.0.join("out");
+    std::fs::create_dir_all(&inside).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).args(args).stdin(Stdio::null()).output().unwrap();
+    let (i, o) = (inside.to_string_lossy().into_owned(), out_dir.to_string_lossy().into_owned());
+    for args in [&[][..], &["--automation-read-root", &i][..], &["--automation-write-root", &o][..]] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--automation-read-root"), "{args:?}");
+    }
+    // A project in the read root, created (a write): refused, nothing written.
+    let p = inside.join("p.ecad").to_string_lossy().into_owned();
+    let out = run(&["--automation-read-root", &i, "--automation-write-root", &o, "--create", &p]);
+    assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("outside the automation roots"));
+    assert!(!std::path::Path::new(&p).exists());
+    // In the write root it is created.
+    let p = out_dir.join("p.ecad").to_string_lossy().into_owned();
+    let out = run(&["--automation-read-root", &i, "--automation-write-root", &o, "--create", &p]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(std::path::Path::new(&p).exists());
 }
 
 // ---------- the transaction cap, the author and the writer lock ----------

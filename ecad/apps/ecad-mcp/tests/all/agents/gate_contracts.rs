@@ -628,7 +628,9 @@ fn rpc(id: u64, method: &str, params: Value) -> String {
 /// Run the binary with `args`, feed `input` (raw bytes), close stdin; return the reply lines, the
 /// exit code and stderr.
 fn run_binary(args: &[&str], input: &[u8], settings: &TempDir) -> (Vec<Value>, Option<i32>, String) {
+    let root = settings.0.to_string_lossy().into_owned();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(["--automation-read-root", &root, "--automation-write-root", &root])
         .args(args)
         .env(ecad_engine::cables::views::SETTINGS_ENV, &settings.0)
         .stdin(Stdio::piped())
@@ -753,7 +755,9 @@ fn stdio_a_backslash_path_and_a_second_server_on_a_held_file() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 
     // A first server holds the writer lock while a second one opens the file.
+    let root = dir.0.to_string_lossy().into_owned();
     let mut first = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
+        .args(["--automation-read-root", &root, "--automation-write-root", &root])
         .args(["--write", &path])
         .env(ecad_engine::cables::views::SETTINGS_ENV, &dir.0)
         .stdin(Stdio::piped())

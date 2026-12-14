@@ -1,3 +1,4 @@
+mod check_feedback;
 mod demo;
 mod gate_contracts;
 mod session_contracts;

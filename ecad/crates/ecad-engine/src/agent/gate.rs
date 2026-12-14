@@ -310,6 +310,10 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     if let Some(owned) = call.owned.as_deref() {
         check_own_step(s, p, &id, &params, owned)?;
     }
+    // A command that may change the project: the Checks errors and warnings before it, so its reply can name
+    // the ones it leaves (an agent does not otherwise read Checks back).
+    let writes = policy::offered(&id) == Some(policy::Offered::Write) && !policy::reads_only(&id, &params);
+    let checks_before = if writes { check_lines(s, p).ok() } else { None };
     // Fail closed: a call whose transactions cannot be counted does not run.
     let before = log_len(s, p)?;
     // What this call may still record, told to the project before it runs: a command that
@@ -361,12 +365,62 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         return Ok(v);
     }
     let txs: Vec<Value> = new.iter().map(tx_summary).collect();
+    let left: Vec<String> = match (checks_before, check_lines(s, p).ok()) {
+        (Some(was), Some(now)) => now.into_iter().filter(|l| !was.contains(l)).collect(),
+        _ => Vec::new(),
+    };
+    // Only a bounded few are named; the Checks list has them all.
+    let mut left = left;
+    if left.len() > MAX_NEW_CHECKS {
+        let more = left.len() - MAX_NEW_CHECKS;
+        left.truncate(MAX_NEW_CHECKS);
+        left.push(format!("+{more} more: run checks"));
+    }
     Ok(match v {
         Value::Object(mut o) => {
             o.insert("ecadTransactions".into(), Value::Array(txs));
+            if !left.is_empty() {
+                o.insert("new_checks".into(), json!(left));
+            }
             Value::Object(o)
         }
-        other => json!({ "result": other, "ecadTransactions": txs }),
+        other if left.is_empty() => json!({ "result": other, "ecadTransactions": txs }),
+        other => json!({ "result": other, "ecadTransactions": txs, "new_checks": left }),
+    })
+}
+
+/// The most new Checks rows one reply names.
+const MAX_NEW_CHECKS: usize = 20;
+
+/// The project's Checks errors and warnings, one line each (`Warning: -X1: Terminal strip with one position`), in
+/// list order, from the kept Checks list.
+fn check_lines(s: &mut Session, p: &ProjectHandle) -> Result<Vec<String>, ProjectError> {
+    p.configure(s, |proj| {
+        let shown = |c: &&ecad_electrical::checks::Check| {
+            matches!(c.severity(), ecad_electrical::checks::Severity::Error | ecad_electrical::checks::Severity::Warning)
+        };
+        // The kept list, and the rows the kept report models add (strips, PLC), as `checks` lists them.
+        let mut rows: Vec<ecad_electrical::checks::Check> = proj.checks().rows().filter(shown).cloned().collect();
+        rows.extend(proj.reports().checks().iter().filter(shown).cloned());
+        let doc = proj.ledger.document();
+        let mut out: Vec<String> = Vec::new();
+        for c in ecad_electrical::checks::sort(doc, rows) {
+            let r = c.row(doc);
+            // `Warning`, `Error`: the severity word, capitalised.
+            let mut sev = r.severity.clone();
+            if let Some(first) = sev.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            let line = if r.which.is_empty() || r.text.contains(&r.which) {
+                format!("{sev}: {}", r.text)
+            } else {
+                format!("{sev}: {}: {}", r.which, r.text)
+            };
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+        out
     })
 }
 
