@@ -58,6 +58,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   A clear straight run stays straight.
 - With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
   wire bends, or `via` points for `connectpoints`, set the run yourself.
+- The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
+  same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
+  or that you turned yourself, keeps its direction.
 
 ## Join, connect and disconnect
 
