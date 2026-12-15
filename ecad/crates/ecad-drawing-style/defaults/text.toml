@@ -34,8 +34,9 @@ weight = "bold"
 height = 1.8
 weight = "regular"
 
+# A symbol's description and rating: the reference pack's printed size.
 [styles.text.description]
-height = 2.0
+height = 2.4
 weight = "regular"
 
 [styles.text.part_number]

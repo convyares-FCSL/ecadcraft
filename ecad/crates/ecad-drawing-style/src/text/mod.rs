@@ -278,7 +278,7 @@ mod tests {
     const TABLE: [(TextKind, f64, Weight); 24] = [
         (TextKind::Tag, 2.0, Weight::Bold),
         (TextKind::PointLabel, 1.8, Weight::Regular),
-        (TextKind::Description, 2.0, Weight::Regular),
+        (TextKind::Description, 2.4, Weight::Regular),
         (TextKind::PartNumber, 1.5, Weight::Regular),
         (TextKind::ContinuationName, 1.5, Weight::Regular),
         (TextKind::Reference, 1.5, Weight::Regular),
