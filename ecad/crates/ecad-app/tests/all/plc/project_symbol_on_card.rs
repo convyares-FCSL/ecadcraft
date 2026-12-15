@@ -6,9 +6,8 @@ use serde_json::json;
 
 #[test]
 fn a_project_symbol_on_a_card_leaves_the_cards_frame_alone() {
-    let dir = std::env::temp_dir().join(format!("ecad-card-symbol-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-card-symbol-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -42,5 +41,4 @@ fn a_project_symbol_on_a_card_leaves_the_cards_frame_alone() {
         .find(|(_, r)| ecad_electrical::devices::tags::rep_starter(&d, r).is_some_and(|s| s.key == ecad_electrical::symbols::StarterKey::Plccm))
         .map(|(id, _)| id);
     assert_eq!(Some(runs[0].first_rep), body, "the frame is the card body's");
-    let _ = std::fs::remove_dir_all(&dir);
 }

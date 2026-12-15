@@ -288,10 +288,10 @@ fn the_page_well_opens_the_shown_pages_group_and_folds_the_others() {
 /// demo project with a page open in the well.
 #[test]
 fn screenshots_of_the_window_on_start_and_with_the_inspector() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     // The whole window, as the app's root `Ui` (the harness keeps an 8 px margin round its own).
@@ -330,7 +330,6 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-1.01-r2-right.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Opening a saved project from inside the running app, by clicks, from Project: the project

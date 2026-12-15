@@ -16,7 +16,7 @@ fn run(h: &mut H, id: &str, params: Value) -> Value {
 
 #[test]
 fn a_cpu_drawn_again_with_a_project_symbol_replies_with_its_own_points() {
-    let (mut h, _, _) = demo("additional-cpu");
+    let (_tmp, mut h, _) = demo("additional-cpu");
     run(
         &mut h,
         "symbolnew",

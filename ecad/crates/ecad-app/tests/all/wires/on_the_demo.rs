@@ -66,7 +66,7 @@ fn carries_l1(h: &mut H, wire: WireId) {
 /// Wire tool, Potential, `L1`, then -K09:A2 and -K10:A2: the wire carries L1 everywhere it is shown.
 #[test]
 fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
-    let (mut h, dir, _) = demo("m1");
+    let (_tmp, mut h, _) = demo("m1");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
@@ -74,14 +74,13 @@ fn a_potential_chosen_in_the_wire_tool_reaches_the_lists_and_the_sheet() {
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "one wire drawn: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool, Potential, `L1`, a free point then -K09:A1 (a line with a free end, no wire yet), then from that free
 /// end on to -K10:A1: the wire that forms carries L1.
 #[test]
 fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
-    let (mut h, dir, _) = demo("m1f");
+    let (_tmp, mut h, _) = demo("m1f");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     wire_tool_with_l1(&mut h);
@@ -95,7 +94,6 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1, "the wire forms: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     carries_l1(&mut h, new[0]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool: -K09:A2 to -K10:A2 (the next wire starts at -K10:A2; a double-click there drops that start), then
@@ -103,7 +101,7 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
 /// line there with an open end, and Esc with a line begun says it was dropped.
 #[test]
 fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
-    let (mut h, dir, _) = demo("b1");
+    let (_tmp, mut h, _) = demo("b1");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     let routes = doc(&mut h).routes().len();
@@ -126,7 +124,6 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
     assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
@@ -134,7 +131,7 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
 #[test]
 fn a_potential_is_picked_from_its_chip_while_drawing() {
     use egui_kittest::kittest::{NodeT, Queryable};
-    let (mut h, dir, _) = demo("b2chips");
+    let (_tmp, mut h, _) = demo("b2chips");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
@@ -171,14 +168,13 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
         .as_deref(),
         Some("24V")
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Power on the demo: the power supply -G01 feeds the 24 V side, so the coil -K01 and the lamp -H01 on page 2,
 /// reached over the demo's 24V and 0V continuations, are among its loads (through the branches it feeds).
 #[test]
 fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
-    let (mut h, dir, _) = demo("m2");
+    let (_tmp, mut h, _) = demo("m2");
     let (mut loads, mut todo, mut seen) = (Vec::new(), vec!["-G01".to_string()], Vec::new());
     while let Some(s) = todo.pop() {
         let r = h.state_mut().cad.run("power", json!({ "source": s })).unwrap();
@@ -195,7 +191,6 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
     for want in ["-K01", "-H01"] {
         assert!(loads.iter().any(|l| l.starts_with(want)), "{want} under -G01: {seen:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A line with a free end, drawn on page 2 of the demo with L1, is shown in Properties as a line: its potential, its two ends, and how it becomes a wire. Typing another
@@ -203,7 +198,7 @@ fn power_finds_the_loads_on_the_24v_side_of_the_demos_power_supply() {
 #[test]
 fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     use eframe::egui::{self, Key};
-    let (mut h, dir, _) = demo("b3line");
+    let (_tmp, mut h, _) = demo("b3line");
     let page2 = doc(&mut h).page_order()[1];
     h.state_mut().show_page(page2).unwrap();
     h.run_steps(3);
@@ -252,7 +247,6 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
         .as_deref(),
         Some("L2")
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The Wire tool draws square: from -K09:A2 (under the coil) to a point further across than up, the line leaves A2
@@ -261,7 +255,7 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
 #[test]
 fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     use ecad_model::Pt;
-    let (mut h, dir, _) = demo("b1ortho");
+    let (_tmp, mut h, _) = demo("b1ortho");
     coils_on_page_one(&mut h);
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(150.0, 135.0)]);
@@ -281,7 +275,6 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
     assert!(prompt(&h).starts_with("Specify next point or"), "back to the first point alone: {}", prompt(&h));
     clicks(&mut h, &[(140.0, 170.0), (140.0, 170.0)]);
     assert_eq!(line(&mut h, Pt::new(150.0, 145.0)), Some(vec![Pt::new(150.0, 145.0), Pt::new(150.0, 170.0), Pt::new(140.0, 170.0)]));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// One label rule on the demo's page 1: number, potential, size, colour; the potential left out when the number came
@@ -290,7 +283,7 @@ fn wires_are_drawn_orthogonally_with_the_corner_picked_by_the_mouse() {
 #[test]
 fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     use ecad_model::objects::wire::NumberKind;
-    let (mut h, dir, _) = demo("b3label");
+    let (_tmp, mut h, _) = demo("b3label");
     coils_on_page_one(&mut h);
     let page = doc(&mut h).page_order()[0];
     let label = |h: &mut H, w: WireId| {
@@ -318,14 +311,13 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
     assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Wire tool on the demo's page 1: a free point below and left of the power supply -G01, then its L point on top of its
 /// body. The wire goes round -G01, never through it, and the next wire starts at L; Enter ends the tool.
 #[test]
 fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts_there() {
-    let (mut h, dir, _) = demo("round");
+    let (_tmp, mut h, _) = demo("round");
     let d = doc(&mut h);
     let page = d.page_order()[0];
     let g01 = d.components_tagged("-G01")[0];
@@ -359,5 +351,4 @@ fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts
     assert!(prompt(&h).starts_with("Specify next point"), "the next wire starts at -G01:L: {}", prompt(&h));
     type_enter(&mut h, "");
     assert!(h.state().cad.session.running.is_none(), "Enter there ends the tool");
-    let _ = std::fs::remove_dir_all(&dir);
 }

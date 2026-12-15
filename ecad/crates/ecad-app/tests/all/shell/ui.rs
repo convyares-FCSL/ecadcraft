@@ -353,9 +353,9 @@ fn a_page_changed_elsewhere_gets_a_dot_without_a_rebuild_and_views_are_kept_per_
 /// exists; nothing is asserted about the pictures).
 #[test]
 fn screenshots_of_the_four_workspaces() {
+    let tmp = tempfile::Builder::new().prefix("ecad-038-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let dir = std::env::temp_dir().join(format!("ecad-038-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
@@ -405,7 +405,6 @@ fn screenshots_of_the_four_workspaces() {
     h.state_mut().set_cad_chrome(true);
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-developer.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------- keys, views and hover over hosted views

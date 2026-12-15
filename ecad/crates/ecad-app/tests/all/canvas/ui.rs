@@ -168,10 +168,10 @@ fn a_new_page_first_opens_with_its_sheet_fitted() {
 /// It registers the sheet font, as the app does at start, so run it on its own.
 #[test]
 fn screenshots_of_the_canvas() {
+    let tmp = tempfile::Builder::new().prefix("ecad-040-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-040-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()

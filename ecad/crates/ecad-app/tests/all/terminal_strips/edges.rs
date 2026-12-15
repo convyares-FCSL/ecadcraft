@@ -7,23 +7,20 @@ use ecad_model::{Document, Subject};
 use serde_json::{Value, json};
 
 /// The demo, built from the checked-in command list and opened.
-fn demo_app(tag: &str) -> (App, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ecad-terminal-edges-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+fn demo_app(tag: &str) -> (tempfile::TempDir, App) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-terminal-edges-{tag}-")).tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     let mut t = App::new(None).unwrap();
     t.close_project();
     t.open_project(&path).unwrap();
-    (t, dir)
+    (tmp, t)
 }
 
 /// The demo's document.
-fn demo_doc(tag: &str) -> (Document, std::path::PathBuf) {
-    let (mut t, dir) = demo_app(tag);
+fn demo_doc(tag: &str) -> Document {
+    let (_tmp, mut t) = demo_app(tag);
     let p = t.project().unwrap().clone();
-    let doc = p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
-    (doc, dir)
+    p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap()
 }
 
 /// The shortest distance from `c` to the segment `a`–`b`.
@@ -37,7 +34,7 @@ fn distance(c: Pt, a: Pt, b: Pt) -> f64 {
 
 #[test]
 fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
-    let (doc, dir) = demo_doc("x02");
+    let doc = demo_doc("x02");
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
@@ -66,7 +63,6 @@ fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 // What the demo's terminal strip plan, wire list and checks read: each wire under the clamp it lands on (`in` the first,
@@ -159,7 +155,7 @@ fn text(v: &Value) -> String {
 
 #[test]
 fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
-    let (mut t, dir) = demo_app("reads");
+    let (_tmp, mut t) = demo_app("reads");
     let mut run = |cmd: &str| t.cad.run(cmd, json!({})).unwrap_or_else(|e| panic!("{cmd}: {e}"));
     let plan = run("stripplan");
     let mut rows = Vec::new();
@@ -206,12 +202,11 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
         run("checks")["checks"].as_array().unwrap().iter().map(|c| format!("{} {}", text(&c["kind"]), text(&c["which"]))).collect();
     checks.sort();
     assert_eq!(checks, CHECKS, "the checks");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
-    let (mut t, dir) = demo_app("jumper");
+    let (_tmp, mut t) = demo_app("jumper");
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
     t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
@@ -241,5 +236,4 @@ fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
         assert!(touches, "the jumper bar reaches the circle at {centre:?}");
     }
     drop(t);
-    let _ = std::fs::remove_dir_all(dir);
 }

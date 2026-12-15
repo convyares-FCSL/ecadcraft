@@ -80,11 +80,11 @@ fn slots(h: &H) -> Slots {
 
 #[test]
 fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-tabs-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     assert_eq!(frame::tab_labels(), ["Devices", "Terminals", "PLC", "Wires", "Cables", "Power", "Reports"]);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-tabs-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Devices);
     // Each table is its workspace's ribbon tab: clicking the tab shows its view.
@@ -114,15 +114,14 @@ fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
     // The counts come from the models: the demo's wires and cables.
     let r = h.state().dialogs.reports.as_ref().unwrap();
     assert!(r.tab_counts[2] > 0 && r.tab_counts[3] > 0, "{:?}", r.tab_counts);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_selected_row_opens_the_right_panel_on_it() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-right-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-right-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Wires);
     h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
@@ -137,15 +136,14 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its ends, greyed until the cable manager");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-group-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-group-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Wires);
     let w = &h.state().dialogs.reports.as_ref().unwrap().wires;
@@ -157,17 +155,16 @@ fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
     // No Inside / Outside captions over the columns: neither side is always the panel or the field (Carl).
     assert!(t.table.bands.is_empty(), "no side bands: {:?}", t.table.bands.len());
     assert!(!ecad_app::terminal_strips::plan::columns().iter().any(|c| c.id == ecad_app::terminal_strips::plan::STRIP), "the strip is a group");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn the_plc_cards_are_drawn_at_their_token_sizes() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-plc-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_widgets::table::strip;
     assert_eq!((strip::TILE_WIDTH, strip::MARK, strip::MARK_GAP), (196.0, 13.0, 4.0));
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-plc-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Plc);
     let tile = h.get_by_id("ecad.plc.tile.1").rect();
@@ -177,19 +174,18 @@ fn the_plc_cards_are_drawn_at_their_token_sizes() {
     let card = &v.strip[1];
     assert!(!card.kind.is_empty(), "what the slot is, under its description: {card:?}");
     assert!(card.go.is_some(), "its mark goes to its page, or makes it: {card:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Boards 2.01–2.06 at 1920 × 1080 for the side-by-side (written only when `ECAD_TESTER_SHOTS`
 /// names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
 fn screenshots_of_each_project_tab_with_a_row_selected() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     let shot = |h: &H, name: &str| {
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
@@ -234,17 +230,16 @@ fn screenshots_of_each_project_tab_with_a_row_selected() {
     show(&mut h, ListsView::Reports);
     h.run_steps(10);
     shot(&h, "uiv3-E-2.06-ours.png");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// With an issued revision open (read-only), the right panel's device
 /// editor offers no edits; with none open it does.
 #[test]
 fn the_device_editor_is_read_only_while_a_revision_is_open() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-rev-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-rev-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     show(&mut h, ListsView::Devices);
     let c = doc(&mut h).components_tagged("-K01")[0];
@@ -255,17 +250,16 @@ fn the_device_editor_is_read_only_while_a_revision_is_open() {
     h.state_mut().panel.revision = Some("Rev A".into());
     h.run_steps(6);
     assert!(h.get_by_label("Tag field").accesskit_node().is_disabled(), "a revision is open: read only");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A field the project renames (Settings ▸ Checks) labels the device editor's box and heads the Wires tab's
 /// column by that name, and both go back to their own words when the name is removed.
 #[test]
 fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-names-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-names-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     let titles = |h: &mut H| -> Vec<String> {
         show(h, ListsView::Wires);
@@ -294,5 +288,4 @@ fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
     editor(&mut h);
     assert!(h.query_by_label("Description field").is_some(), "reset: its own word again");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
-    let _ = std::fs::remove_dir_all(&dir);
 }

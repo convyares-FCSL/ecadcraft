@@ -11,11 +11,9 @@ use serde_json::{Value, json};
 type H = Harness<'static, ecad_app::shell::app::App>;
 
 /// The demo, saved to a folder of its own and opened.
-fn demo(tag: &str) -> H {
-    let dir = std::env::temp_dir().join(format!("ecad-history-demo-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn demo(tag: &str) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-history-demo-{tag}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
@@ -24,7 +22,7 @@ fn demo(tag: &str) -> H {
     let order = doc(&mut h).page_order().to_vec();
     h.state_mut().show_page(order[0]).unwrap();
     h.run_steps(3);
-    h
+    (tmp, h)
 }
 
 /// The revision pill's accessible label: `Revision pill: Rev B C*`.
@@ -39,7 +37,7 @@ fn branch<'a>(rows: &'a Value, name: &str) -> &'a Value {
 
 #[test]
 fn the_revision_pill_names_the_newest_issued_revision() {
-    let mut h = demo("pill");
+    let (_tmp, mut h) = demo("pill");
     ok(&mut h, r#"revision {"description":"First issue","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     ok(&mut h, r#"revision {"description":"Sent for approval","drawn":"CVA"}"#);
@@ -58,7 +56,7 @@ fn the_revision_pill_names_the_newest_issued_revision() {
 
 #[test]
 fn a_branch_with_a_change_counts_its_steps_ahead() {
-    let mut h = demo("ahead");
+    let (_tmp, mut h) = demo("ahead");
     ok(&mut h, r#"revision {"description":"First issue","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     ok(&mut h, r#"branch {"name":"Option C"}"#);
@@ -88,7 +86,7 @@ fn a_branch_with_a_change_counts_its_steps_ahead() {
 
 #[test]
 fn a_checkpoint_is_called_a_checkpoint() {
-    let mut h = demo("checkpoint");
+    let (_tmp, mut h) = demo("checkpoint");
     ok(&mut h, r#"checkpoint {"name":"Before change"}"#);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -100,7 +98,7 @@ fn a_checkpoint_is_called_a_checkpoint() {
 
 #[test]
 fn an_undo_reads_as_an_undo_in_changes() {
-    let mut h = demo("undo");
+    let (_tmp, mut h) = demo("undo");
     ok(&mut h, r#"wire {"points":[[0,190],[30,190]]}"#);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();

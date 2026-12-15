@@ -42,7 +42,7 @@ fn rotations(d: &Document, c: DeviceId, page: PageId) -> Vec<i64> {
 
 #[test]
 fn a_card_built_in_three_steps_keeps_one_frame() {
-    let (mut h, _, _) = demo("plc-frame");
+    let (_tmp, mut h, _) = demo("plc-frame");
     let page = plc_page(&mut h);
     // Channels 0 and 1, then 3, then 2 placed by hand with no rotation given.
     let card = DeviceId(id(&run(&mut h, "plcchannels", json!({"type": "DI", "first": 0, "from": [95, 230], "to": [125, 230]})), "card"));
@@ -64,7 +64,7 @@ fn a_card_built_in_three_steps_keeps_one_frame() {
 
 #[test]
 fn a_card_named_by_its_slot_shows_it_in_its_name_block() {
-    let (mut h, _, _) = demo("plc-slot-name");
+    let (_tmp, mut h, _) = demo("plc-slot-name");
     let page = plc_page(&mut h);
     let card = DeviceId(id(&run(&mut h, "plcchannels", json!({"type": "DI", "from": [95, 230], "to": [165, 230]})), "card"));
     run(&mut h, "plcslot", json!({"card": card.hex(), "rack": "-A01", "slot": 2}));

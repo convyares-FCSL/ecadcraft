@@ -11,17 +11,15 @@ use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn demo(name: &str) -> (H, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ecad-topics-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn demo(name: &str) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-topics-{name}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    (h, dir)
+    (tmp, h)
 }
 
 fn focused(h: &H) -> Option<String> {
@@ -36,7 +34,7 @@ fn key(h: &mut H, k: Key) {
 
 #[test]
 fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
-    let (mut h, dir) = demo("keys");
+    let (_tmp, mut h) = demo("keys");
     h.state_mut().open_settings(Section::Checks);
     h.run_steps(3);
     // Only the open page's group is unfolded.
@@ -69,12 +67,11 @@ fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
     key(&mut h, Key::ArrowLeft);
     assert!(h.query_by_id(Section::Wires.name()).is_none(), "Content folded");
     assert_eq!(h.state().settings.section, Section::Terminals, "folding leaves the page open");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
-    let (mut h, dir) = demo("default");
+    let (_tmp, mut h) = demo("default");
     h.state_mut().open_settings(Section::Plc);
     h.run_steps(4);
     let key = "plc.spare.text";
@@ -108,7 +105,6 @@ fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
     assert_eq!(h.state().settings.section, Section::Standards);
     let focus = h.state().settings.standards.focus.and_then(|k| h.state().settings.standards.defaults.entry(k)).map(|e| e.key);
     assert_eq!(focus, Some(key));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A group a topic names that no default carries would leave that topic's defaults out without a word.
@@ -120,4 +116,58 @@ fn every_group_a_topic_names_has_defaults() {
             assert!(groups.contains(g), "{sec:?} names group {g:?}, which no default has");
         }
     }
+}
+
+/// Terminals and connectors' strip defaults: an entry left changed writes the project's default through `strippart` or
+/// `strip` (one transaction), Esc writes nothing and keeps Settings open, a refused value leaves the project as it was.
+#[test]
+fn terminals_sets_the_projects_strip_defaults() {
+    use ecad_app::settings::strip_defaults::{PART, SIZE};
+    use ecad_model::objects::devices::StripPart;
+    let (_dir, mut h) = demo("strips");
+    h.state_mut().open_settings(Section::Terminals);
+    h.run_steps(4);
+    let maker = format!("{PART}.end_stop.maker");
+    let pe_order = format!("{PART}.terminal_block_pe.order_code");
+    let bar = format!("{SIZE}.bar_length");
+    assert!(h.query_by_id(&pe_order).is_some(), "a terminal type's row");
+    let type_in = |h: &mut H, id: &str, text: &str| {
+        h.get_by_id(id).focus();
+        h.run_steps(1);
+        h.get_by_id(id).type_text(text);
+        h.run_steps(1);
+        key(h, Key::Enter);
+        h.run_steps(2);
+    };
+    let before = head(&mut h);
+    type_in(&mut h, &maker, "Acme");
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let strips = |h: &mut H| doc(h).settings().strips.clone();
+    assert_eq!(strips(&mut h).parts.get(&StripPart::EndStop).and_then(|l| l.maker().map(str::to_string)).as_deref(), Some("Acme"));
+    // Escape puts the text back and writes nothing.
+    h.get_by_id(&maker).focus();
+    h.run_steps(1);
+    h.get_by_id(&maker).type_text("x");
+    h.run_steps(1);
+    key(&mut h, Key::Escape);
+    assert!(h.state().shell.settings_open, "Esc in a box leaves the box, not Settings");
+    h.run_steps(2);
+    assert_eq!(head(&mut h), before + 1, "Escape writes nothing");
+    // The bar length: a value out of range is refused; a good one is set.
+    type_in(&mut h, &bar, "99");
+    assert_eq!(head(&mut h), before + 1, "refused");
+    assert_eq!(strips(&mut h).bar_length, None);
+    assert!(h.state().settings.strip_defaults.error().is_some(), "the refusal is shown");
+    h.get_by_id(&bar).focus();
+    h.run_steps(1);
+    key(&mut h, Key::End);
+    for _ in 0..2 {
+        key(&mut h, Key::Backspace);
+    }
+    h.get_by_id(&bar).type_text("12");
+    h.run_steps(1);
+    key(&mut h, Key::Enter);
+    h.run_steps(2);
+    assert_eq!(strips(&mut h).bar_length, Some(12));
+    assert_eq!(head(&mut h), before + 2);
 }

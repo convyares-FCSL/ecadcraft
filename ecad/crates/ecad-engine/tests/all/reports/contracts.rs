@@ -241,6 +241,8 @@ fn wire(h: &mut H, points: &[(f64, f64)]) -> WireId {
 /// Excel-safe.
 #[test]
 fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
+    let tmp = tempfile::Builder::new().prefix("ecad-024-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = H::new(0x24_05);
     h.cfg(|p| {
         p.reports();
@@ -288,7 +290,6 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(c["spare_text"], Value::Null, "flagged ?: {c}");
     same_as_built(&mut h);
     // CSV, Excel-safe.
-    let dir = std::env::temp_dir().join(format!("ecad-024-{}", std::process::id()));
     let path = dir.join("bom.csv");
     let r = h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     assert_eq!(r["rows"], 2);
@@ -297,7 +298,6 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     // A Unit column after Qty.
     assert!(text.contains(&format!("'+CP1,1,pcs,'{ta},")), "{text}");
     assert!(text.contains("\r\n"));
-    let _ = std::fs::remove_dir_all(&dir);
     // Nothing recorded by reading.
     let head = h.head();
     // By part, the first column lists the locations the part is in, keyed by what it shows.
@@ -1139,17 +1139,17 @@ fn removing_box_vertices_down_to_a_line() {
 /// and parse back to the same cells.
 #[test]
 fn bom_csv_survives_hostile_values_end_to_end() {
+    let tmp = tempfile::Builder::new().prefix("ecad-t024-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = H::new(0x24_7301);
     keep_models(&mut h);
     let k = place(&mut h, "coil", (100.0, 100.0));
     let nasty = "=HYPERLINK(\"x\",\"y\"), \"quoted\"\nnext";
     h.run("setprop", json!({"device": k.hex(), "key": "description", "value": nasty})).ok();
     h.run("partset", json!({"device": k.hex(), "made_by": {"company": "@evil", "part_number": "-1+2"}})).unwrap();
-    let dir = std::env::temp_dir().join(format!("ecad-t024-{}", std::process::id()));
     let path = dir.join("bom.csv");
     h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
     let rows = parse_csv(text.trim_start_matches('\u{feff}'));
     assert_eq!(rows.len(), 2, "{text:?}");
     for cell in &rows[1] {

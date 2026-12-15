@@ -16,9 +16,8 @@ fn overlap(a: &Box2, b: &Box2) -> bool {
 
 #[test]
 fn no_text_covers_another_or_the_title_block() {
-    let dir = std::env::temp_dir().join(format!("ecad-text-overlaps-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-text-overlaps-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut t = App::new(None).unwrap();
     t.close_project();

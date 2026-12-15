@@ -28,3 +28,5 @@ zstd = { workspace = true }
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

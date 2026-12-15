@@ -59,3 +59,5 @@ egui_kittest = "=0.37.0"
 flate2 = "1"
 # The tests name engine types beyond `ecad_engine::cad`; the library does not.
 cadcraft-engine = { path = "../../../crates/engine" }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

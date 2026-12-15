@@ -32,7 +32,8 @@ fn has(dxf: &str, t: &str) -> bool {
 
 #[test]
 fn the_revisions_page_takes_its_own_columns() {
-    let (mut h, dir, _) = demo("revisions-page");
+    let (tmp, mut h, _) = demo("revisions-page");
+    let dir = tmp.path().to_path_buf();
     let out = dir.join("dxf");
     run(&mut h, "projectprops", json!({"revision_columns": "rev, date, description, validated:Validated"}));
     run(&mut h, "projectprops", json!({"revision_page_columns": "rev, date, description, verified:Verified@25"}));
@@ -45,5 +46,4 @@ fn the_revisions_page_takes_its_own_columns() {
     assert!(!has(&dxf_of(&mut h, &out, "Revision"), "Verified"), "same drops the page's own columns");
     let e = h.state_mut().cad.run("projectprops", json!({"revision_page_columns": "date"})).unwrap_err().to_string();
     assert!(e.contains("Rev and Description"), "{e}");
-    let _ = std::fs::remove_dir_all(dir);
 }

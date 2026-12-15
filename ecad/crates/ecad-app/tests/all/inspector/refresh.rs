@@ -36,7 +36,7 @@ pub(crate) fn panel_left(h: &H) -> f32 {
 /// shows the same names as a fresh build of that selection in French.
 #[test]
 fn the_panel_follows_a_language_change() {
-    let (mut h, dir, _) = demo("refresh-lang");
+    let (_tmp, mut h, _) = demo("refresh-lang");
     let rep = coil(&mut h);
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
@@ -55,14 +55,13 @@ fn the_panel_follows_a_language_change() {
     h.state_mut().language_command("ui.language en");
     assert_ne!(fresh, english, "French differs from English here, so the check means something");
     assert_eq!(switched, fresh, "after the switch the panel is what a fresh build shows");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -K01's coil selected by a click, then its tag dragged by its grip to the right of the symbol: the tag's
 /// position box names the new place at once, as a fresh build of the same selection does.
 #[test]
 fn the_tag_position_reads_where_a_drag_put_it() {
-    let (mut h, dir, _) = demo("refresh-drag");
+    let (_tmp, mut h, _) = demo("refresh-drag");
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     let rep = coil(&mut h);
     let d = crate::pages::project_panel::doc(&mut h);
@@ -98,5 +97,4 @@ fn the_tag_position_reads_where_a_drag_put_it() {
     let fresh = position(&h);
     assert_ne!(dragged, before, "the drag moved the tag, and the box says so");
     assert_eq!(dragged, fresh, "what a fresh build reads");
-    let _ = std::fs::remove_dir_all(&dir);
 }

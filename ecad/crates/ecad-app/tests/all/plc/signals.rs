@@ -180,6 +180,8 @@ fn head_of(h: &mut H) -> u64 {
 
 #[test]
 fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in_the_row() {
+    let tmp = tempfile::Builder::new().prefix("ecad-056-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -188,8 +190,6 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     h.run_steps(4);
     // The import then visibly brings channel 2's tag back.
     ok(&mut h, r#"plcchannel {"card":"-A03","channel":2,"tag":null}"#);
-    let dir = std::env::temp_dir().join(format!("ecad-056-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("P56-tags.csv");
     std::fs::write(&file, TAGS).unwrap();
     // A file that is not a tag table is refused in the path row, in words, and writes nothing.
@@ -209,7 +209,6 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     take(&h, &deltas, "056-import-done.png");
     assert_eq!(head_of(&mut h), before + 1);
     assert!(view(&h).path_row.is_none(), "done: the row closes");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Open the path row with `a`, give it `path`, press its OK, and run what it asks.
@@ -306,14 +305,14 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
 
 #[test]
 fn export_tags_writes_the_rack_and_changes_nothing() {
+    let tmp = tempfile::Builder::new().prefix("ecad-056-x-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     p56(&mut h);
     show_plc(&mut h);
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
-    let dir = std::env::temp_dir().join(format!("ecad-056-x-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("out.csv");
     let before = head_of(&mut h);
     act(&mut h, ListAction::ExportTags);
@@ -327,7 +326,6 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     assert_eq!(head_of(&mut h), before, "export records nothing");
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

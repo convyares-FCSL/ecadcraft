@@ -9,9 +9,8 @@ use serde_json::json;
 
 #[test]
 fn deletepage_takes_a_drawn_demo_page_with_its_content_and_undo_restores_it() {
-    let dir = std::env::temp_dir().join(format!("ecad-delete-drawn-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-delete-drawn-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -54,5 +53,4 @@ fn deletepage_takes_a_drawn_demo_page_with_its_content_and_undo_restores_it() {
         let e = h.state_mut().cad.run("deletepage", json!({"page": layout})).unwrap_err();
         assert!(e.to_string().contains("goes with its enclosure"), "{e}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

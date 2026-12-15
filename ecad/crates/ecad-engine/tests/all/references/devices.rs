@@ -362,9 +362,8 @@ fn save_and_reopen_keep_contacts_and_mirror() {
     assert_eq!(x.h.doc().settings().contact_mirror, ecad_model::ContactMirror::Off);
     let e = x.h.run("projectprops", json!({"contact_mirror": "sideways"})).unwrap_err();
     assert!(e.contains("contact_mirror"), "{e}");
-    let dir = std::env::temp_dir().join(format!("ecad-025-{}-{}", std::process::id(), ecad_store::disk::unique()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("x.ecad").to_string_lossy().into_owned();
+    let tmp = tempfile::Builder::new().prefix("ecad-025-").tempdir().unwrap();
+    let path = tmp.path().join("x.ecad").to_string_lossy().into_owned();
     x.h.cfg(|p| p.storage.persistence = Persistence::File);
     x.h.run("saveas", json!({"path": path})).unwrap();
     let live = x.h.doc();
@@ -382,7 +381,6 @@ fn save_and_reopen_keep_contacts_and_mirror() {
         (ecad_electrical::references::devices::parse::Placement::Right, true)
     );
     drop(h2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Hostile values never panic: a long offer, too many poles, a bad offset, two heads, a

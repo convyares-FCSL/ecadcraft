@@ -511,12 +511,12 @@ fn checks_fixes_and_typed_search() {
 /// `pin_names` and `ignore.<check kind>` survive saving and opening, and still act after it.
 #[test]
 fn pin_names_and_ignore_keys_round_trip() {
+    let tmp = tempfile::Builder::new().prefix("ecad-044-roundtrip-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = H::new(4425);
     let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
     h.run("setprop", json!({"device": c.hex(), "key": "pin_names", "value": "A,B,C,D,E,F,G,H,J"})).unwrap();
     h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
-    let dir = std::env::temp_dir().join(format!("ecad-044-roundtrip-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("roundtrip.ecad").display().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
@@ -534,7 +534,6 @@ fn pin_names_and_ignore_keys_round_trip() {
     assert_eq!(connectors::pin_names(&doc, c), Some(["A", "B", "C", "D", "E", "F", "G", "H", "J"].map(String::from).to_vec()));
     assert!(connectors::ignores(&doc, c, ecad_electrical::checks::Kind::ConnectorFamily));
     drop(project);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A connector's part line goes under the half `part.<n>.half`

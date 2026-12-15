@@ -6,9 +6,8 @@ use crate::checks::ui::demo_file;
 
 #[test]
 fn a_numbered_scheme_from_zero_issues_0_then_1() {
-    let dir = std::env::temp_dir().join(format!("ecad-rev-zero-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-rev-zero-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -24,5 +23,4 @@ fn a_numbered_scheme_from_zero_issues_0_then_1() {
     let mut revs: Vec<String> = ecad_electrical::releases::revisions::issued(&d).iter().map(|r| r.rev().to_string()).collect();
     revs.reverse();
     assert_eq!(revs, ["0", "1"]);
-    let _ = std::fs::remove_dir_all(&dir);
 }

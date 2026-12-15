@@ -31,6 +31,11 @@ Which crate a test belongs to:
 - **Test modules say what they test**, never which brief or role they came from.
 - **Small projects** for engine tests come from `ecad_engine::dev::test_support::ProjectBuilder` (the
   `test-support` feature, on only for tests), which builds them with the same commands a person runs.
+- **Files go in a folder of their own.** A test that writes files takes
+  `tempfile::Builder::new().prefix("<name>-").tempdir()` (a helper returns the `TempDir` first: `let (_tmp, h) =
+  demo(…)`). Keep it until the project is closed (declared before the app or harness, so it is dropped after it):
+  it is then removed, also when the test fails. Never name a folder by process id: Windows reuses ids, and a
+  folder an earlier run left behind (its project, its journal) breaks the next run that gets the same id.
 - **Verify mode is on in tests.** Every crate turns on `ecad-model`'s `verify-invariants` through its
   dev-dependencies, so after every transaction the full invariant check runs and must agree with the scoped
   one. App builds, debug or release, take the fast path; `ECAD_VERIFY_INVARIANTS=1` turns it on at run time.

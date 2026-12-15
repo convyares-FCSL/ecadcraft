@@ -267,10 +267,10 @@ fn hovering_a_page_in_the_well_shows_its_preview() {
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
 fn screenshots_of_the_left_cards_and_the_well_preview() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3a-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3a-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
@@ -328,7 +328,6 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Auto-collapse goes by where a card sits, not which card it is: opening one folds the other unpinned cards in

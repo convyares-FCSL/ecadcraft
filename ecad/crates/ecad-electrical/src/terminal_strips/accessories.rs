@@ -28,7 +28,7 @@ pub const MAX_ITEMS: usize = ecad_model::objects::devices::MAX_PLACE_ITEMS;
 /// Most characters of a position label.
 pub const MAX_LABEL_CHARS: usize = 16;
 /// The jumper bar size when neither the strip nor the project sets one.
-pub(crate) const DEFAULT_BAR: usize = 10;
+pub const DEFAULT_BAR: usize = 10;
 
 /// An accessory placed on a strip; written as its word ([`Acc::key`]: `end_stop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

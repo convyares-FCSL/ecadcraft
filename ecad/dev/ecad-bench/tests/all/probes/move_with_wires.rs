@@ -49,14 +49,14 @@ fn diff(text: &mut String, before: &Document, after: &Document, page: PageId) {
 
 #[test]
 fn move_components_with_wires_on_the_kept_small_project() {
+    let tmp = tempfile::Builder::new().prefix("ecad-014-probe-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let (Some(path), Some(out)) = (std::env::var_os("ECAD_KEPT_PROJECT"), std::env::var_os("ECAD_MOVE_PROBE_OUT")) else {
         eprintln!("ECAD_KEPT_PROJECT / ECAD_MOVE_PROBE_OUT not set: probe skipped");
         return;
     };
     ecad_engine::install();
     // Work on a copy, so the kept project is left as it is.
-    let dir = std::env::temp_dir().join(format!("ecad-014-probe-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join("probe.ecad");
     std::fs::copy(&path, &copy).unwrap();
     let mut s = Session::empty();
@@ -267,5 +267,4 @@ fn move_components_with_wires_on_the_kept_small_project() {
     std::fs::write(out, text).unwrap();
     drop(project);
     drop(s);
-    let _ = std::fs::remove_dir_all(&dir);
 }

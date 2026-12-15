@@ -42,10 +42,9 @@ fn tagged(h: &mut H, t: &str) -> DeviceId {
     doc(h).devices().iter().find(|(_, c)| c.tag().is_some_and(|x| x == t)).map(|(k, _)| *k).unwrap()
 }
 
-fn open(dir_name: &str) -> (H, Deltas, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("{dir_name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn open(dir_name: &str) -> (tempfile::TempDir, H, Deltas) {
+    let tmp = tempfile::Builder::new().prefix(&format!("{dir_name}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
@@ -53,12 +52,12 @@ fn open(dir_name: &str) -> (H, Deltas, PathBuf) {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    (h, deltas, dir)
+    (tmp, h, deltas)
 }
 
 #[test]
 fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
-    let (mut h, deltas, dir) = open("ecad-026-ui");
+    let (_tmp, mut h, deltas) = open("ecad-026-ui");
     // Renumber… from the Numbering group: the dialog with its preview.
     h.state_mut().tool("ecad.renumber").unwrap();
     h.run_steps(3);
@@ -141,12 +140,11 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     assert_eq!(head(&mut h), before + 2, "Finalise, then the issue");
     assert!(!doc(&mut h).devices().values().any(|c| c.tag().is_some_and(|t| t.contains('?'))));
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn the_merge_dialog_offers_make_them_one_device() {
-    let (mut h, deltas, dir) = open("ecad-026-merge");
+    let (_tmp, mut h, deltas) = open("ecad-026-merge");
     ok(&mut h, r#"branch {"name":"Option E"}"#);
     ok(&mut h, r#"place {"symbol":"no","at":[300,300],"tag":"-K40"}"#);
     ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
@@ -166,5 +164,4 @@ fn the_merge_dialog_offers_make_them_one_device() {
     let n = doc(&mut h).devices().values().filter(|c| c.tag().is_some_and(|t| t == "-K40")).count();
     assert_eq!(n, 1, "one device");
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }

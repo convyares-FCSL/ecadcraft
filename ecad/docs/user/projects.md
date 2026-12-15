@@ -169,12 +169,16 @@ the revisions are in **Release ▸ Revisions** and in History.
   - **References and contacts:** the reference style, where contact tables go, and continuations;
   - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
     ([Wires](wires.md#wire-settings));
-  - **Terminals and connectors**, **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
+  - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
+    (maker, part number, supplier, order code, description; a strip's own field wins), the jumper bar length and
+    markers per card for a strip without its own ([Terminal strips](terminal-strips.md#accessories)); each box
+    writes when you leave it, Esc puts it back; then its defaults;
+  - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
   - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
     ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
-  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or
-  **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
+  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
+  first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
   each heading with its count of pages: **Project** (Project info, Standards, Agent access), **Drawing** (Sheet and
   frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
   Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:

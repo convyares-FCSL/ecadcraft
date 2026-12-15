@@ -10,17 +10,15 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn demo(tag: &str) -> H {
-    let dir = std::env::temp_dir().join(format!("ecad-checks-demo-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn demo(tag: &str) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-checks-demo-{tag}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h
+    (tmp, h)
 }
 
 fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
@@ -40,7 +38,7 @@ fn point_on(d: &ecad_model::Document, page: ecad_model::PageId, potential: bool)
 
 #[test]
 fn a_supply_line_ending_free_is_no_open_end_but_another_is() {
-    let mut h = demo("feed");
+    let (_tmp, mut h) = demo("feed");
     let d = doc(&mut h);
     let page = d
         .page_order()
@@ -67,7 +65,7 @@ fn a_supply_line_ending_free_is_no_open_end_but_another_is() {
 
 #[test]
 fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
-    let mut h = demo("core");
+    let (_tmp, mut h) = demo("core");
     let rows = checks(&mut h);
     let core = rows.iter().find(|c| c.kind == Kind::CoreOpen).expect("the demo's -W01 has a core not assigned");
     assert_eq!(core.severity(), Severity::Warning);

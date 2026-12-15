@@ -48,8 +48,8 @@ fn description(h: &mut H, c: ecad_model::DeviceId) -> Option<String> {
 
 #[test]
 fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
-    let dir = std::env::temp_dir().join(format!("ecad-020b-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-020b-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -98,7 +98,6 @@ fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
     save_shot(&h, &deltas, "020-undomerge.png");
     click(&mut h, "ecad.undomerge.ok");
     assert_eq!(description(&mut h, k1).as_deref(), Some("Main pump"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn exists(h: &H, label: &str) -> bool {
@@ -131,10 +130,9 @@ fn status(h: &mut H, name: &str) -> String {
     b["branches"].as_array().unwrap().iter().find(|x| x["name"] == json!(name)).map(|x| x["status"].as_str().unwrap().to_string()).unwrap_or_default()
 }
 
-fn opened(tag: &str) -> (H, PathBuf, ecad_model::DeviceId) {
-    let dir = std::env::temp_dir().join(format!("ecad-020b-tui-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn opened(tag: &str) -> (tempfile::TempDir, H, ecad_model::DeviceId) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-020b-tui-{tag}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     h.state_mut().close_project();
@@ -143,7 +141,7 @@ fn opened(tag: &str) -> (H, PathBuf, ecad_model::DeviceId) {
     h.run_steps(3);
     click(&mut h, panel::HISTORY_TAB);
     let k1 = doc(&mut h).devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-K01")).map(|(k, _)| *k).unwrap();
-    (h, dir, k1)
+    (tmp, h, k1)
 }
 
 fn setdesc(h: &mut H, k1: ecad_model::DeviceId, v: &str) {
@@ -152,7 +150,7 @@ fn setdesc(h: &mut H, k1: ecad_model::DeviceId, v: &str) {
 
 #[test]
 fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
-    let (mut h, dir, k1) = opened("merge");
+    let (_tmp, mut h, k1) = opened("merge");
     // On main the branch bar's merge buttons are not there (main merges into nothing).
     assert!(!exists(&h, "ecad.project.branch.merge"), "no Merge into on main");
     // user/history.md "Merge a branch into main": a branch, a change and a wire; Merge into main… in the branch bar.
@@ -219,12 +217,11 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     assert!(echoed(&h, "Updated \"Option D\" from main"), "{:?}", h.state().cad.session.log.last());
     let desc = doc(&mut h).devices().get(&k1).and_then(|c| c.get("description").map(str::to_string));
     assert_eq!(desc.as_deref(), Some("Main pump"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn quick_start_5j_keep_main_for_all_then_merge() {
-    let (mut h, dir, k1) = opened("allmain");
+    let (_tmp, mut h, k1) = opened("allmain");
     ok(&mut h, r#"branch {"name":"Option C"}"#);
     setdesc(&mut h, k1, "Branch pump");
     ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
@@ -248,12 +245,11 @@ fn quick_start_5j_keep_main_for_all_then_merge() {
     h.state_mut().save().unwrap();
     h.run_steps(2);
     assert_eq!(status(&mut h, "Option C"), "merged", "Keep main for all with Close branch ticked closes the branch");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn now_row_right_click_f2_rename_and_graph_paging() {
-    let (mut h, dir, _) = opened("menu");
+    let (_tmp, mut h, _) = opened("menu");
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     h.run_steps(3);
     // F2 on a branch with the History tab shown: the Rename dialog.
@@ -312,12 +308,11 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     let g = h.state().panel.history.graph().clone();
     eprintln!("paging after scroll: {} rows, more = {}", g.nodes.len(), g.more);
     assert!(g.nodes.len() > first, "scrolled to the end, the next 200 rows are read");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_versions_details_name_the_devices_it_added() {
-    let (mut h, dir, _) = opened("names");
+    let (_tmp, mut h, _) = opened("names");
     ok(&mut h, r#"checkpoint {"name":"Before"}"#);
     h.state_mut().save().unwrap();
     let placed = run(&mut h, "place", json!({"symbol": "coil", "at": [60, 150]}));
@@ -329,7 +324,6 @@ fn a_versions_details_name_the_devices_it_added() {
     eprintln!("pointinfo After: {info}");
     let s = info.to_string();
     assert!(s.contains(&format!("{tag} added")), "the summary names {tag}: {s}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The open menu's entry `label`: the branch bar's buttons say the same words.

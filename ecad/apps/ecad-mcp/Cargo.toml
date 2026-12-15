@@ -35,3 +35,5 @@ cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
 egui = { version = "0.37", default-features = false }
 # The bridge tests make an ECAD command panic (fault injection) and build cable ends with `apply_ops`.
 ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "fault-injection"] }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

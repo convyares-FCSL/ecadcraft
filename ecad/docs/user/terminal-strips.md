@@ -63,8 +63,8 @@ Select a terminal block or its strip:
   example, `3 drawn, 6 spare`. Drawing more than the offer gives the Checks row **More terminals than
   the strip offers**, with **Offer drawn**.
 - **PE part number**, **PE maker**, **Accessories placed**, and a part number and maker for each kind of
-  accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value
-  shows faint.
+  accessory, **markers per card** and **jumper bar size**. Where the strip has none, the project's value (Settings ▸
+  Terminals and connectors) shows faint.
 - **Numbering** says how its blocks number the wires through them: **pass_through** (one number on both clamps,
   the default) or **new_number** (the wires on each block's clamp 2, its bottom or right, take a number of
   their own from the potential's sequence; clamp 1 keeps the net's: `L1-01` on top, `L1-02` below). The
@@ -97,8 +97,8 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**.
 - Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel, or for every
-  strip of the project (`strippart {"project": true, "item": "end_stop", "part_number": "ES-1"}`). A field the
-  strip leaves blank takes the project's, one field at a time, and the Device panel marks it as inherited. The
+  strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
+  "part_number": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel marks it as inherited. The
   project's supplier, order code and description come with its part number only: a strip with a part number of
   its own takes none of them. An accessory without a part number is counted in Checks (**Strip accessories
   without a part number**) and left off the BOM.

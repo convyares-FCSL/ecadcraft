@@ -211,22 +211,22 @@ fn edit(rng: &mut Rng, st: &Page, s: &Session) -> Option<(&'static str, &'static
 
 /// The small project, written in the version 2 format the app opens, and opened from it.
 struct Opened {
-    dir: std::path::PathBuf,
     page: PageId,
     project: ProjectHandle,
     s: Session,
+    /// The folder of its own; last, so it is removed after the project is closed.
+    dir: tempfile::TempDir,
 }
 
 fn open_small(tag: &str) -> Opened {
     ecad_engine::install();
     let g = generate(tier("small").unwrap(), Variant::Lean).unwrap();
-    let dir = std::env::temp_dir().join(format!("ecad-014-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let v2 = dir.join("small-lean.ecad");
+    let dir = tempfile::Builder::new().prefix(&format!("ecad-014-{tag}-")).tempdir().unwrap();
+    let v2 = dir.path().join("small-lean.ecad");
     ecad_bench::container::write(&g, &v2).unwrap();
     let mut s = Session::empty();
     let (project, _) = ProjectHandle::open_file_in(&mut s, v2.to_str().unwrap(), 14, ecad_engine::cables::views::Settings::none()).unwrap();
-    Opened { dir, page: g.pages[0], project, s }
+    Opened { page: g.pages[0], project, s, dir }
 }
 
 /// The log's head and the document's text.
@@ -285,9 +285,6 @@ fn randomised_edits_on_the_small_project_are_recorded_or_change_nothing() {
     }
     // The project is still whole: the log replays to the live document.
     assert!(o.project.read(&mut o.s, |p, _| p.ledger.replay_matches().unwrap()).unwrap());
-    let dir = o.dir.clone();
-    drop(o);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Edits made one at a time, saved and reopened, give the document the edits left.
@@ -298,7 +295,7 @@ fn incremental_edits_saved_and_reopened_give_the_same_document() {
     print_seed(seed);
     let (_, _, accepted, _) = edit_randomly(&mut o, seed, 12, 8);
     assert!(accepted >= 8, "seed {seed:#x}: only {accepted} edits accepted");
-    let saved = o.dir.join("saved.ecad");
+    let saved = o.dir.path().join("saved.ecad");
     o.s.execute("saveas", &json!({"path": saved.to_string_lossy()})).unwrap();
     let live = o.project.read(&mut o.s, |p, _| serde_json::to_value(p.ledger.document()).unwrap()).unwrap();
     let mut s = Session::empty();
@@ -307,9 +304,6 @@ fn incremental_edits_saved_and_reopened_give_the_same_document() {
     assert!(live == read, "seed {seed:#x}: the reopened document differs from the one saved");
     drop(reopened);
     drop(s);
-    let dir = o.dir.clone();
-    drop(o);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `ECAD_DIFF_SEED` if set (decimal or `0x` hex), else [`SEED`].

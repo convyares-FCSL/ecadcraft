@@ -8,9 +8,8 @@ use serde_json::json;
 
 #[test]
 fn the_books_menu_offers_panel_layout_and_the_refusal_says_how() {
-    let dir = std::env::temp_dir().join(format!("ecad-panel-menu-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-panel-menu-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -25,5 +24,4 @@ fn the_books_menu_offers_panel_layout_and_the_refusal_says_how() {
     assert_eq!(pk.sub, Some(0), "its locations are open");
     let e = h.state_mut().cad.run("newpage", json!({"type": "panel"})).unwrap_err().to_string();
     assert!(e.contains("Panel layout…") && e.contains("+ Page"), "{e}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

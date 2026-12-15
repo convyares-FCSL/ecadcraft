@@ -10,7 +10,7 @@
 //! - With writes off the changing commands are refused; `cablereferences` and `cablegoto` run, record
 //!   nothing, and `cablegoto` only switches the open page.
 
-use std::path::PathBuf;
+use crate::mcp_contracts::TempDir;
 
 use cadcraft_engine::Session;
 use ecad_engine::agent::policy;
@@ -115,26 +115,6 @@ impl Direct {
     }
     fn doc(&mut self) -> Document {
         self.p.read(&mut self.s, |p, _| p.ledger.document().clone()).unwrap()
-    }
-}
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let p = std::env::temp_dir().join(format!("ecad-mcp-cables-{tag}-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
-    }
-    fn file(&self, name: &str) -> String {
-        self.0.join(name).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

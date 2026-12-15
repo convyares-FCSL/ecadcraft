@@ -168,7 +168,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
 }
 
 /// Whether a text box has the keyboard (its own Ctrl+Z undoes its text). A focused table or the drawing is not one.
-fn text_box_has_keyboard(ctx: &egui::Context) -> bool {
+pub(crate) fn text_box_has_keyboard(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
 }
 
