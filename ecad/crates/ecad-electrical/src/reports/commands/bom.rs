@@ -404,24 +404,18 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
             }
             ArticleTarget::Key(object, key, _) => (object, key),
         };
-        // A device's main article number is its main part's supplier order code: one `ModifyDevice`, first. The
-        // supplier is never filled in for it: a part with none is refused, naming partset.
+        // A device's main article number is its main part's supplier order code: one `ModifyDevice`, first (the
+        // supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
             && key == ARTICLE_KEY
             && let Some(d) = doc.devices().get(c)
         {
             let mut typed = d.clone();
             if let Some(m) = typed.main.as_deref_mut() {
-                match (after.as_deref(), m.bought_from.as_mut()) {
-                    (None, _) => m.bought_from = None,
-                    (Some(a), Some(b)) => b.part_number = part_text(ARTICLE_KEY, Some(a))?.ok_or(CmdError::input("`article_number` is empty"))?,
-                    (Some(_), None) => {
-                        return Err(CmdError::refused(format!(
-                            "{} has no supplier yet: set it with partset {{device, bought_from: {{company, part_number}}}}.",
-                            crate::devices::tags::tag_words(doc, *c)
-                        )));
-                    }
-                }
+                let code = part_text(ARTICLE_KEY, after.as_deref())?;
+                let mut b = m.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
+                b.part_number = code;
+                m.bought_from = (!b.is_blank()).then_some(b);
             }
             if typed != *d {
                 ops.insert(0, Op::ModifyDevice { id: *c, before: d.clone(), after: typed });

@@ -1,11 +1,14 @@
 //! Parts: what is bought for a device, a loose BOM item, a cable or a cable type, in one shape.
 //!
 //! # Semantics
+//! - Nothing is required to store but an object's identity: every field here may be blank while the design is
+//!   being built. Whether an item is complete is judged by Checks (the project's Required fields), never by the
+//!   data shape; a blank shows as `?` on the BOM so the gap is visible.
 //! - A [`PartRef`] is a company's code for an item: the manufacturer and its part number, or a supplier and its
-//!   order code. Both are always given.
-//! - A [`PartLine`] is one thing to buy: who makes it (`made_by`, required), who it is bought from when that is
-//!   decided (`bought_from`), what it is in words, how many and in what unit, and the pack size when it is bought
-//!   in packs (the quantity then counts packs).
+//!   order code (either may be blank; a user may type `generic`).
+//! - A [`PartLine`] is one thing to buy: who makes it (`made_by`), who it is bought from (`bought_from`), what it
+//!   is in words, how many and in what unit, and the pack size when it is bought in packs (the quantity then
+//!   counts packs).
 //! - A device has a main part (`None`: no part chosen yet, its own slot) and [`Accessory`] lines; an accessory may
 //!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
 //!   silently.
@@ -20,8 +23,17 @@ use crate::objects::loose_part::{ItemUnit, MAX_PACK, MAX_QTY_MILLI, Pack, Qty};
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartRef {
-    pub company: PartText,
-    pub part_number: PartText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company: Option<PartText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<PartText>,
+}
+
+impl PartRef {
+    /// Whether both are blank.
+    pub fn is_blank(&self) -> bool {
+        self.company.is_none() && self.part_number.is_none()
+    }
 }
 
 /// One thing to buy.
@@ -29,22 +41,25 @@ pub struct PartRef {
 /// # Example
 /// ```
 /// use ecad_model::objects::parts::{PartLine, PartRef};
-/// let made_by = PartRef { company: "Maker".parse().unwrap(), part_number: "CT-9A".parse().unwrap() };
+/// let made_by = PartRef { company: Some("Maker".parse().unwrap()), part_number: Some("CT-9A".parse().unwrap()) };
 /// let l = PartLine::one(made_by);
-/// assert_eq!(serde_json::to_string(&l).unwrap(), r#"{"made_by":{"company":"Maker","part_number":"CT-9A"},"quantity":"1"}"#);
+/// assert_eq!(serde_json::to_string(&l).unwrap(), r#"{"made_by":{"company":"Maker","part_number":"CT-9A"},"quantity":"1","unit":"pcs"}"#);
+/// assert!(serde_json::from_str::<PartLine>("{}").is_ok(), "every field may be blank");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartLine {
-    pub made_by: PartRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<PartRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bought_from: Option<PartRef>,
     /// What it is, in words (a device's main part may leave it to the device's description).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PartText>,
-    pub quantity: Qty,
-    #[serde(default, skip_serializing_if = "ItemUnit::is_pcs")]
-    pub unit: ItemUnit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<Qty>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<ItemUnit>,
     /// Pieces per pack, when it is bought in packs: `quantity` then counts packs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<Pack>,
@@ -53,20 +68,58 @@ pub struct PartLine {
 impl PartLine {
     /// One piece made by `made_by`.
     pub fn one(made_by: PartRef) -> PartLine {
-        PartLine { made_by, bought_from: None, description: None, quantity: Qty::ONE, unit: ItemUnit::Pcs, pack: None }
+        PartLine { made_by: Some(made_by), quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..PartLine::default() }
+    }
+
+    /// How many, for sums: its quantity, else one.
+    pub fn count(&self) -> Qty {
+        self.quantity.unwrap_or(Qty::ONE)
+    }
+
+    /// What it counts in, for sums: its unit, else pieces.
+    pub fn counted_in(&self) -> ItemUnit {
+        self.unit.unwrap_or_default()
+    }
+
+    /// The manufacturer, when given.
+    pub fn maker(&self) -> Option<&str> {
+        self.made_by.as_ref().and_then(|m| m.company.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The manufacturer part number, when given.
+    pub fn part_number(&self) -> Option<&str> {
+        self.made_by.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The supplier, when given.
+    pub fn supplier(&self) -> Option<&str> {
+        self.bought_from.as_ref().and_then(|m| m.company.as_ref()).map(|t| t.as_str())
+    }
+
+    /// The supplier order code (Supplier Part No), when given.
+    pub fn order_code(&self) -> Option<&str> {
+        self.bought_from.as_ref().and_then(|m| m.part_number.as_ref()).map(|t| t.as_str())
+    }
+
+    /// Whether every field is blank.
+    pub fn is_blank(&self) -> bool {
+        *self == PartLine::default()
     }
 
     /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too large
-    /// or not of pieces.
+    /// or not of pieces. (Blank fields are well formed: Checks judge completeness.)
     pub fn problem(&self) -> Option<String> {
-        if self.quantity.0 == 0 || self.quantity.0 > MAX_QTY_MILLI {
-            return Some(format!("quantity {} is out of range (more than 0, at most 9999)", self.quantity));
-        }
-        if self.unit == ItemUnit::Pcs && !self.quantity.whole() {
-            return Some(format!("quantity {} pieces is not whole", self.quantity));
+        let unit = self.counted_in();
+        if let Some(q) = self.quantity {
+            if q.0 == 0 || q.0 > MAX_QTY_MILLI {
+                return Some(format!("quantity {q} is out of range (more than 0, at most 9999)"));
+            }
+            if unit == ItemUnit::Pcs && !q.whole() {
+                return Some(format!("quantity {q} pieces is not whole"));
+            }
         }
         if let Some(p) = self.pack
-            && (p.get() > MAX_PACK || self.unit != ItemUnit::Pcs)
+            && (p.get() > MAX_PACK || unit != ItemUnit::Pcs)
         {
             return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
         }

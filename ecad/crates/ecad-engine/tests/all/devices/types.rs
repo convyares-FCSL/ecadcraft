@@ -136,8 +136,9 @@ fn text_fields_are_written_as_modify_device() {
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{}: {ops:?}", f.key());
     }
-    let e = h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap_err();
-    assert!(e.contains("partset"), "a maker with no part number to pair it with is refused: {e}");
+    // One field alone makes a part with the rest blank: completeness is a Check, not a refusal.
+    h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Other"})).unwrap();
+    assert_eq!((h.doc().devices()[&c].manufacturer(), h.doc().devices()[&c].part_number()), (Some("Other"), None));
     h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "v-part_number"}, "bought_from": {"company": "Shop", "part_number": "A-1"}})).unwrap();
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");

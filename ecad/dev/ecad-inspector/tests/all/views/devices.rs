@@ -61,12 +61,12 @@ fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     // Its main part: made by one company, bought from another.
     after.main = Some(Box::new(ecad_model::objects::parts::PartLine {
         bought_from: Some(ecad_model::objects::parts::PartRef {
-            company: "Example Supplies".parse().unwrap(),
-            part_number: "A-0400".parse().unwrap(),
+            company: Some("Example Supplies".parse().unwrap()),
+            part_number: Some("A-0400".parse().unwrap()),
         }),
         ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-            company: "Siemens".parse().unwrap(),
-            part_number: "3RT2016".parse().unwrap(),
+            company: Some("Siemens".parse().unwrap()),
+            part_number: Some("3RT2016".parse().unwrap()),
         })
     }));
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();

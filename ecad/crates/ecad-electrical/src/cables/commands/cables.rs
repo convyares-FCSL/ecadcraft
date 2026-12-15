@@ -347,13 +347,12 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
     cable
 }
 
-/// Moves cable `cable`'s part and run length out of the scratch properties into their fields. The part's other
-/// fields (description, pack) stay as they were in `before`; its ordered quantity, in metres, follows the run length
-/// until a quantity of its own is typed (a drum).
+/// Moves cable `cable`'s part and run length out of the scratch properties into their fields. Each half of a part
+/// may be blank (completeness is a Check); the part's other fields (description, pack) stay as they were in
+/// `before`; its ordered quantity, in metres, follows the run length until a quantity of its own is typed (a drum).
 ///
 /// # Errors
-/// A maker without a part number or the other way round, a supplier without its order code or the other way
-/// round, a supplier with no part: nothing is written.
+/// A company or code that is too long or holds a hidden character: nothing is written.
 fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Result<(), CmdError> {
     use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, PartText, SUPPLIER_KEY};
     use ecad_model::objects::loose_part::{ItemUnit, Qty};
@@ -361,35 +360,26 @@ fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Resul
     let mut take = |k: &str| cable.properties.remove(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let (maker, number, supplier, article) = (take(MAKER_KEY), take(PART_NUMBER_KEY), take(SUPPLIER_KEY), take(ARTICLE_KEY));
     let length = take(CableField::Length.key());
-    let metres = |t: &str| length_of(t).map(|m| Qty((m * 1000.0).round() as u64));
-    cable.length = length.as_deref().and_then(metres);
-    let text = |v: String| PartText::new(&v).map_err(|e| said(format!("A cable's part text is refused ({e}): one line of at most 64 characters.")));
-    let pair = |a: Option<String>, b: Option<String>, what: &str| -> Result<Option<PartRef>, CmdError> {
-        match (a, b) {
-            (Some(company), Some(part_number)) => Ok(Some(PartRef { company: text(company)?, part_number: text(part_number)? })),
-            (None, None) => Ok(None),
-            _ => Err(said(format!("A cable's {what} needs both its company and its code."))),
-        }
+    cable.length = length.as_deref().and_then(length_of).map(|m| Qty((m * 1000.0).round() as u64));
+    let text = |v: Option<String>| -> Result<Option<PartText>, CmdError> {
+        v.map(|v| PartText::new(&v).map_err(|e| said(format!("A cable's part text is refused ({e}): one line of at most 64 characters."))))
+            .transpose()
     };
-    let made_by = pair(maker, number, "part")?;
-    let bought_from = pair(supplier, article, "supplier")?;
-    cable.part = match made_by {
-        None if bought_from.is_some() => return Err(said("Name the cable's maker and part number before its supplier.".into())),
-        None => None,
-        Some(made_by) => {
-            let old = before.part.as_deref();
-            let mut line = old.cloned().unwrap_or_else(|| PartLine { unit: ItemUnit::Metres, ..PartLine::one(made_by.clone()) });
-            line.made_by = made_by;
-            line.bought_from = bought_from;
-            // The ordered length follows the run until one is typed.
-            let followed = old.is_none_or(|o| Some(o.quantity) == before.length);
-            if followed && let Some(l) = cable.length {
-                line.quantity = l;
-                line.unit = ItemUnit::Metres;
-            }
-            Some(Box::new(line))
-        }
+    let half = |company: Option<String>, part_number: Option<String>| -> Result<Option<PartRef>, CmdError> {
+        let r = PartRef { company: text(company)?, part_number: text(part_number)? };
+        Ok((!r.is_blank()).then_some(r))
     };
+    let old = before.part.as_deref();
+    let mut line = old.cloned().unwrap_or_else(|| PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() });
+    line.made_by = half(maker, number)?;
+    line.bought_from = half(supplier, article)?;
+    // The ordered length follows the run until one is typed.
+    let followed = old.is_none_or(|o| o.quantity == before.length);
+    if followed {
+        line.quantity = cable.length;
+    }
+    cable.part = (line.made_by.is_some() || line.bought_from.is_some() || old.is_some_and(|o| o.description.is_some() || o.pack.is_some()))
+        .then(|| Box::new(line));
     Ok(())
 }
 

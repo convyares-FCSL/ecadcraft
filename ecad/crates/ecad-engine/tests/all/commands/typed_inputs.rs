@@ -1108,8 +1108,8 @@ fn the_typed_cable_manager_commands_still_work() {
     let edit = h.run("cableedit", json!({"cable": "-W01", "set": {"maker": "Lapp", "length": null}})).unwrap_or_else(|e| json!(e));
     assert_eq!((&edit["cable"], &edit["written"], &edit["changed"]), (&k, &json!(true), &json!(["maker", "length"])), "{edit}");
     let doc = h.doc();
-    let cable = doc.cables().values().next().map(|c| c.properties.clone()).unwrap_or_default();
-    assert_eq!(cable.get("maker").map(String::as_str), Some("Lapp"), "{cable:?}");
+    let cable = doc.cables().values().next().cloned().unwrap_or_default();
+    assert_eq!(cable.get("maker"), Some("Lapp"), "the part's maker alone: {cable:?}");
     let gone = h.run("cableremove", json!({"cable": k})).unwrap_or_else(|e| json!(e));
     assert_eq!(gone["removed"], json!(true), "{gone}");
 }

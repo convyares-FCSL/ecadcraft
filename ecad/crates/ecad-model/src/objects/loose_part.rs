@@ -286,8 +286,8 @@ impl Bom for Device {
             article_number: own(self.article_number()),
             supplier: own(self.supplier()),
             pack: m.and_then(|m| m.pack),
-            qty: m.map_or(Qty::ONE, |m| m.quantity),
-            unit: m.map_or(ItemUnit::Pcs, |m| m.unit),
+            qty: m.map_or(Qty::ONE, |m| m.count()),
+            unit: m.map_or(ItemUnit::Pcs, |m| m.counted_in()),
         }]
     }
 }

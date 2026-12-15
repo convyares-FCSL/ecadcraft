@@ -30,8 +30,8 @@ fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
         tag: TagSlot::of_text(Some(tag), TagState::Fixed),
         main: part.map(|p| {
             Box::new(ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                company: PartText::new("Maker").unwrap(),
-                part_number: PartText::new(p).unwrap(),
+                company: Some(PartText::new("Maker").unwrap()),
+                part_number: Some(PartText::new(p).unwrap()),
             }))
         }),
         location: ecad_model::document::book::Place::manual(Some(LOC)),

@@ -304,12 +304,12 @@ pub(crate) fn fixture() -> Fixture {
                 device: Device {
                     main: Some(Box::new(ecad_model::objects::parts::PartLine {
                         bought_from: Some(ecad_model::objects::parts::PartRef {
-                            company: "Example Supplies".parse().unwrap(),
-                            part_number: "ES-1".parse().unwrap(),
+                            company: Some("Example Supplies".parse().unwrap()),
+                            part_number: Some("ES-1".parse().unwrap()),
                         }),
                         ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
-                            company: "Maker".parse().unwrap(),
-                            part_number: "CT-9A".parse().unwrap(),
+                            company: Some("Maker".parse().unwrap()),
+                            part_number: Some("CT-9A".parse().unwrap()),
                         })
                     })),
                     ..Device::default()

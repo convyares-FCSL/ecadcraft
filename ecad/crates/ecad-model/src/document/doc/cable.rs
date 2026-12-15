@@ -271,15 +271,14 @@ impl Cable {
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
         use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
-        let bought = self.part.as_ref().and_then(|p| p.bought_from.as_ref());
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
             // Its part's fields, by the words the lists use.
-            MAKER_KEY => self.part.as_ref().map(|p| p.made_by.company.as_str()),
-            PART_NUMBER_KEY => self.part.as_ref().map(|p| p.made_by.part_number.as_str()),
-            SUPPLIER_KEY => bought.map(|b| b.company.as_str()),
-            ARTICLE_KEY => bought.map(|b| b.part_number.as_str()),
+            MAKER_KEY => self.part.as_ref().and_then(|p| p.maker()),
+            PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
+            SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
+            ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
             _ => self.properties.get(key).map(String::as_str),
         }
     }

@@ -163,22 +163,22 @@ impl Device {
 
     /// Its main part's manufacturer part number.
     pub fn part_number(&self) -> Option<&str> {
-        self.main.as_ref().map(|m| m.made_by.part_number.as_str())
+        self.main.as_ref().and_then(|m| m.part_number())
     }
 
     /// Its main part's manufacturer.
     pub fn manufacturer(&self) -> Option<&str> {
-        self.main.as_ref().map(|m| m.made_by.company.as_str())
+        self.main.as_ref().and_then(|m| m.maker())
     }
 
     /// Who its main part is bought from.
     pub fn supplier(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.bought_from.as_ref()).map(|b| b.company.as_str())
+        self.main.as_ref().and_then(|m| m.supplier())
     }
 
     /// Its main part's supplier order code (Supplier Part No).
     pub fn article_number(&self) -> Option<&str> {
-        self.main.as_ref().and_then(|m| m.bought_from.as_ref()).map(|b| b.part_number.as_str())
+        self.main.as_ref().and_then(|m| m.order_code())
     }
 
     /// The text `setprop`'s key `key` names on this device: its tag, a text field

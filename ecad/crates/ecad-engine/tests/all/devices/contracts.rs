@@ -486,13 +486,9 @@ fn device_properties_renames_and_asks_before_merging() {
     f.h.s.input(Input::Pick(vec![h])).unwrap();
     assert!(f.h.s.log.iter().any(|l| l == "Tag: -K02"));
     assert!(prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function]"), "{}: {:?}", prompt(&f.h), f.h.s.log);
-    // A part needs its maker and part number together: the first is held until the second is typed.
     typed(&mut f.h, "Maker");
     typed(&mut f.h, "Acme");
-    assert!(f.h.s.log.iter().any(|l| l == "Now type the Part number: a part needs both."), "{:?}", f.h.s.log);
-    typed(&mut f.h, "Part");
-    typed(&mut f.h, "CT-9A");
-    assert!(f.h.s.log.iter().any(|l| l == "Part number of -K02 set to \"CT-9A\"."), "{:?}", f.h.s.log);
+    assert!(f.h.s.log.iter().any(|l| l == "Maker of -K02 set to \"Acme\"."), "{:?}", f.h.s.log);
     typed(&mut f.h, "Tag");
     assert_eq!(prompt(&f.h), "New tag <-K02>:");
     let head = f.h.head();
