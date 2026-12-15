@@ -279,7 +279,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
         let (l_wire, r_wire) = (&c.wire, &c.field_wire);
         let words = |wire: &String, pt: &String| match (wire.is_empty(), pt.is_empty()) {
             (_, true) if c.unused => tr!("cables.list.not_used_2").to_string(),
-            (_, true) => "open".to_string(),
+            (_, true) => crate::text::label("open").to_string(),
             (true, false) => pt.clone(),
             (false, false) => format!("{wire} \u{b7} {pt}"),
         };

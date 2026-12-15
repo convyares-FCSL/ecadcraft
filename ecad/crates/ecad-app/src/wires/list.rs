@@ -221,7 +221,7 @@ impl ReportColumns for WiresSource {
                 Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
             }
             STATUS if self.provisional(k) => Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional),
-            STATUS if self.rows.flag(k).is_some() => Cell::Badge(CHECK.into(), Tone::Warning),
+            STATUS if self.rows.flag(k).is_some() => Cell::Badge(crate::text::label(CHECK).into(), Tone::Warning),
             // Fine is a tick; anything else says what in words.
             STATUS => Cell::Badge("\u{2713}".into(), Tone::Ok),
             _ => Cell::Empty,

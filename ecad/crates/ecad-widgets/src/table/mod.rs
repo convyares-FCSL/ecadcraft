@@ -916,7 +916,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         }
                                     }
                                 } else {
-                                    let cell = src.cell(k, c.id);
+                                    let mut cell = src.cell(k, c.id);
+                                    // A choice's stored word is English; it is shown in the language shown.
+                                    if let (ColumnKind::Set(Editor::Choice(_)), Cell::Input(t)) = (&c.kind, &mut cell) {
+                                        *t = crate::i18n::t(ui.ctx(), t).to_string();
+                                    }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {
