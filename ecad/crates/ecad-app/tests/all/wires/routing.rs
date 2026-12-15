@@ -224,7 +224,7 @@ fn coil_over_terminal_row(h: &mut H) -> (ConnectionPointId, ConnectionPointId, P
 /// lands on the top of the middle terminal, with no more bends than the square run out of the coil and down onto it.
 #[test]
 fn a_wire_onto_a_terminal_in_a_row_comes_in_across_the_row() {
-    let (mut h, dir, _) = demo("route-row");
+    let (_tmp, mut h, _) = demo("route-row");
     let (a2, west, page) = coil_over_terminal_row(&mut h);
     let before = crate::pages::project_panel::doc(&mut h);
     h.state_mut().cad.session.execute("connectpoints", &json!({"from": a2.hex(), "to": west.hex()})).expect("connectpoints");
@@ -238,5 +238,4 @@ fn a_wire_onto_a_terminal_in_a_row_comes_in_across_the_row() {
     assert!((last.x - end.x).abs() < 1e-6 && last.y > end.y && end.y > row, "comes down onto the row from above: {path:?}");
     assert!(path.windows(2).all(|w| !((w[0].y - row).abs() < 1e-6 && (w[1].y - row).abs() < 1e-6)), "never along the row: {path:?}");
     assert!(n - 2 <= 2, "no more bends than out, across and down: {path:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
