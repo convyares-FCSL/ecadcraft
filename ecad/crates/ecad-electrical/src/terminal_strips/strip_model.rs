@@ -124,6 +124,7 @@ pub struct TypeCount {
     pub maker: Option<String>,
     /// Read at the level its part number came from.
     pub article_number: Option<String>,
+    pub supplier: Option<String>,
     pub description: String,
 }
 
@@ -228,6 +229,22 @@ impl StripData {
         )
     }
 
+    /// Which of its own fields it leaves blank (the Checks list's `required-blank` counts), in
+    /// [`BLANK_FIELDS`] order: its offer; a terminal manufacturer, part number, supplier or order code of any
+    /// type it has (on a strip on the BOM only: another strip buys nothing); a level of a multi-level position
+    /// with no label of its own.
+    pub fn blanks(&self) -> [bool; 6] {
+        let part = |f: fn(&TypeCount) -> bool| self.on_bom && self.types.iter().any(f);
+        [
+            self.offer.is_none(),
+            part(|t| t.maker.is_none()),
+            part(|t| t.part_number.is_none()),
+            part(|t| t.supplier.is_none()),
+            part(|t| t.article_number.is_none()),
+            self.rows.iter().any(|r| r.ty.multi() && !r.label_overridden),
+        ]
+    }
+
     /// The highest drawn terminal (by label), for the too-many-terminals go-to.
     pub fn highest(&self) -> Option<&BlockRow> {
         self.rows.iter().rev().find(|r| r.connection_point.is_some())
@@ -323,6 +340,12 @@ pub enum PlanItem<'a> {
     /// A position (its index in [`StripData::rows`]).
     Block(usize, &'a BlockRow),
 }
+
+/// The strip fields [`StripData::blanks`] reads, in its order.
+pub const BLANK_FIELDS: [ecad_model::objects::fields::FieldId; 6] = {
+    use ecad_model::objects::fields::FieldId as F;
+    [F::StripOffer, F::StripMaker, F::StripNumber, F::StripSupplier, F::StripOrderCode, F::StripLevelLabel]
+};
 
 /// The strips of a project (see the module's update map).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -559,6 +582,17 @@ impl Strips {
             *self.bom_rows.entry(d.location.clone()).or_default() += d.bom_rows;
         }
         self.strips.insert(c, d);
+    }
+
+    /// How many strips leave each of [`BLANK_FIELDS`] blank.
+    pub fn blank_counts(&self) -> [usize; 6] {
+        let mut n = [0; 6];
+        for d in self.strips.values() {
+            for (c, b) in n.iter_mut().zip(d.blanks()) {
+                *c += usize::from(b);
+            }
+        }
+        n
     }
 
     /// The strips sorted by tag naturally.
@@ -996,6 +1030,7 @@ fn type_parts(
     let part_number = clean(line.part_number());
     let maker = clean(line.maker());
     let article_number = clean(line.order_code());
+    let supplier = clean(line.supplier());
     let own_description = clean(line.description.as_ref().map(|d| d.as_str()))
         .or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
     let description = own_description.unwrap_or_else(|| {
@@ -1005,7 +1040,7 @@ fn type_parts(
         }
         e.map_or_else(|| ty.name.to_string(), |e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).text())
     });
-    TypeCount { ty, drawn, spare, part_number, maker, article_number, description }
+    TypeCount { ty, drawn, spare, part_number, maker, article_number, supplier, description }
 }
 
 impl StripData {

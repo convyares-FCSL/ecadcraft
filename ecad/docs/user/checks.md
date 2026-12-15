@@ -57,10 +57,21 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 `applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
 company's again. Copying a standard from another project brings its rules.
 
-Counted now: device, part line and accessory, item, enclosure, rail and trunking, wire, cable and page
-fields, and a strip accessory's part number. Other cable type, terminal strip, connector, PLC, and location and
-function fields have their setting
-but are not counted yet: `fieldrules` lists them, and Checks lists nothing for them.
+Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
+trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC cards and
+channels, and locations and functions. Some objects are counted in a particular way:
+
+- A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
+- A **terminal strip**'s terminal manufacturer, part number, supplier and order code count when any terminal
+  type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
+  of a multi-level position has no label of its own.
+- A **connector**'s location per half counts when a half has no location of its own and the connector has
+  none either.
+- A **PLC channel** with no data of its own leaves every channel field blank.
+
+A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
+(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+nothing; the screen says so.
 
 ## Severities
 
