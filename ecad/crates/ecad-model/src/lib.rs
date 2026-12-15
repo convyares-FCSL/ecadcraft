@@ -68,8 +68,8 @@ pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
-    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UnderlayId,
-    UserFieldId, WireId, hex_id,
+    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PotentialId, ProjectId, RepresentationId, RouteId, StandardId, TxId,
+    UnderlayId, UserFieldId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, LocationBox};

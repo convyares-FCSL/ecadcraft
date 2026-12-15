@@ -708,9 +708,10 @@ fn plan_tags(
         let mark = in_use_after.get(&p).copied().unwrap_or(0);
         // Always written, also when the number is the stored one: the reset carries the mark it replaces and a newer
         // generation ([`crate::HighMark`]).
-        let generation = before.numbering_high.get(&p).map_or(0, |m| m.generation).saturating_add(1);
+        let generation = before.numbering_high.iter().find(|(k, _)| k.as_str() == p).map_or(0, |(_, m)| m.generation).saturating_add(1);
         let was = high.get(&p).copied().unwrap_or(0);
-        after.numbering_high.insert(p, crate::HighMark { mark, was, generation });
+        let Ok(key) = crate::naming::text::Text::new(&p) else { continue };
+        after.numbering_high.insert(key, crate::HighMark { mark, was, generation });
     }
     if after != before {
         ops.push(Op::ModifyProject { before, after });
@@ -1057,7 +1058,7 @@ mod tests {
         assert_eq!(p.changes(), 3);
         // The high-water reset for K, last.
         assert!(
-            matches!(p.ops.last(), Some(Op::ModifyProject { after, .. }) if after.numbering_high.get("K").is_some_and(|m| m.mark == 4))
+            matches!(p.ops.last(), Some(Op::ModifyProject { after, .. }) if after.numbering_high.iter().any(|(p, m)| p.as_str() == "K" && m.mark == 4))
         );
         let mut high = HighWater::new();
         tag::note_ops(

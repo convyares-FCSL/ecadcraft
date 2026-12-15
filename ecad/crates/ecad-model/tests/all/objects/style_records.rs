@@ -10,7 +10,7 @@ use ecad_model::{Author, Ledger, Op, StyleCatalogue, StyleLayer, StyleRecord, St
 
 fn earth() -> WireType {
     WireType {
-        potential: Some(ecad_model::naming::text::Text::new("PE").unwrap()),
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("PE")),
         size: WireSize::parse("6"),
         colours: Colours::parse("GN/YE"),
         insulation: Some(Insulation::Pvc),

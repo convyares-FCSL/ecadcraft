@@ -55,23 +55,25 @@ fn a_potentials_kind_and_fed_by_are_written_by_wiresettings() {
 }
 
 #[test]
-fn renamepotential_moves_the_row_and_its_wires_in_one_undoable_transaction() {
+/// Wires name their potential by its row: renaming the row changes no wire, and the wire reads the new name.
+fn renamepotential_renames_the_row_and_changes_no_wire() {
     let mut c = writer(SEED);
     let w = c.wire_pp(json!({"points": [[200, 20], [260, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
+    let wire = ecad_model::WireId::parse(&w).unwrap();
+    let held = c.doc().wires()[&wire].potential;
     let before = c.log().len();
     let r = c.exec("renamepotential", json!({"from": "24V", "to": "24VDC"}));
-    assert_eq!(r["wires"], json!(1), "{r}");
+    assert_eq!(r["wires"], json!(0), "{r}");
     assert_eq!(r["merged"], json!(false), "{r}");
     let t = assert_one_by_agent(&mut c, before, "renamepotential");
-    assert!(t.ops.iter().any(|o| matches!(o, Op::SetProjectSettings { .. })), "{:?}", t.ops);
-    assert!(t.ops.iter().any(|o| matches!(o, Op::ModifyWire { id, .. } if id.hex() == w)), "{:?}", t.ops);
+    assert!(matches!(t.ops.as_slice(), [Op::SetProjectSettings { .. }]), "the row alone: {:?}", t.ops);
     let doc = c.doc();
-    assert!(doc.settings().wiring.potentials.iter().any(|p| p.name.as_str() == "24VDC"));
+    assert_eq!(doc.wires()[&wire].potential, held, "the wire is unchanged");
+    assert_eq!(held.map(|p| doc.settings().wiring.potential_name(p)).as_deref(), Some("24VDC"), "and reads the new name");
     assert!(!doc.settings().wiring.potentials.iter().any(|p| p.name.as_str() == "24V"));
     c.exec("undo", json!({"count": 1}));
     let doc = c.doc();
-    assert!(doc.settings().wiring.potentials.iter().any(|p| p.name.as_str() == "24V"), "one undo restores the row");
-    assert!(doc.wires().values().all(|x| x.potential.as_ref().is_none_or(|p| p.as_str() == "24V")), "and the wire");
+    assert_eq!(held.map(|p| doc.settings().wiring.potential_name(p)).as_deref(), Some("24V"), "one undo restores the name");
 }
 
 #[test]

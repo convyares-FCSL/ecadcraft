@@ -247,7 +247,8 @@ impl serde::Serialize for PartPlace {
 impl<'de> serde::Deserialize<'de> for PartPlace {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = <String as serde::Deserialize>::deserialize(d)?;
-        PartPlace::parse(&text).ok_or_else(|| <D::Error as serde::de::Error>::custom(format!("`{text}` is not socket, plug or a part role other than head")))
+        PartPlace::parse(&text)
+            .ok_or_else(|| <D::Error as serde::de::Error>::custom(format!("`{text}` is not socket, plug or a part role other than head")))
     }
 }
 

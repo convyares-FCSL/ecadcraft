@@ -128,13 +128,19 @@ fn merge_settings(
         });
         out.power.groups.extend(v);
     }
-    for name in names(sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.name.as_str()))) {
-        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.name.as_str() == name).cloned();
-        let id = |f: &str| format!("potential.{name}.{f}");
+    // The potentials by id (a renamed row is the same row; two branches adding the same new potential made the same
+    // id), the target's first, then the source's, then the ancestor's.
+    let mut seen = BTreeSet::new();
+    let ids: Vec<crate::naming::id::PotentialId> =
+        sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.id)).filter(|id| seen.insert(*id)).collect();
+    for pid in ids {
+        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.id == pid).cloned();
+        let name = [t, s, a].iter().find_map(|x| get(x).map(|p| p.name.as_str().to_string())).unwrap_or_default();
+        let id = |f: &str| format!("potential.{}.{f}", pid.hex());
         let v = match (get(a), get(t), get(s)) {
             (Some(a), Some(t), Some(s)) => {
                 let what = format!("Project settings · potential {name}");
-                Some(Merge3::merge3(&mut Fields::new(ctx, obj, &what, format!("potential.{name}.")), &a, &t, &s))
+                Some(Merge3::merge3(&mut Fields::new(ctx, obj, &what, format!("potential.{}.", pid.hex())), &a, &t, &s))
             }
             (a, t, s) => {
                 field(ctx, obj, &id("row"), format!("Project settings · potential {name}"), &a, &t, &s, &|x| opt_text(x, |_| "its row".into()))

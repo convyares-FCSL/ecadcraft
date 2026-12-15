@@ -99,8 +99,11 @@ pub struct Project {
     /// Each tag prefix's high-water reset (upper-case letters, `K`): written by a renumber, read by the next-tag
     /// numbers ([`crate::naming::tag::note_ops`]). Internal: never merged, never listed.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub numbering_high: std::collections::BTreeMap<String, HighMark>,
+    pub numbering_high: std::collections::BTreeMap<TagPrefix, HighMark>,
 }
+
+/// A tag prefix as the high-water marks key it: upper-case letters (`K`).
+pub type TagPrefix = crate::naming::text::Text<8>;
 
 /// One prefix's high-water reset: `mark` is the new mark, `was` the mark it replaced and `generation` one more than the
 /// reset it overwrites (the generation tells a reset, which raises it, from its undo, which lowers it, so an undone
@@ -141,7 +144,7 @@ impl Project {
             .or_else(|| revisions_problem(&self.revisions, &self.rev_scheme))
             .or_else(|| crate::objects::user::fields_problem(&self.user_fields))
             .or_else(|| {
-                let bad = |p: &String| p.is_empty() || p.len() > 8 || !p.bytes().all(|b| b.is_ascii_uppercase());
+                let bad = |p: &TagPrefix| !p.as_str().bytes().all(|b| b.is_ascii_uppercase());
                 let tall = |m: &HighMark| m.mark > crate::naming::tag::MAX_TAG_NUMBER || m.was > crate::naming::tag::MAX_TAG_NUMBER;
                 self.numbering_high
                     .iter()

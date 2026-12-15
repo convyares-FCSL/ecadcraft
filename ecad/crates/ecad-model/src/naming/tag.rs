@@ -376,7 +376,8 @@ pub fn note_ops(high: &mut HighWater, ops: &[crate::Op]) {
                 note_held(high, &after.tag);
             }
             crate::Op::ModifyProject { before, after } if before.numbering_high != after.numbering_high => {
-                let prefixes: std::collections::BTreeSet<&String> = before.numbering_high.keys().chain(after.numbering_high.keys()).collect();
+                let prefixes: std::collections::BTreeSet<&crate::document::project::TagPrefix> =
+                    before.numbering_high.keys().chain(after.numbering_high.keys()).collect();
                 for prefix in prefixes {
                     let (b, a) = (before.numbering_high.get(prefix), after.numbering_high.get(prefix));
                     if b == a {
@@ -385,14 +386,14 @@ pub fn note_ops(high: &mut HighWater, ops: &[crate::Op]) {
                     match (b, a) {
                         // A reset: nothing before, or a newer generation.
                         (None, Some(m)) => {
-                            high.insert(prefix.clone(), m.mark);
+                            high.insert(prefix.to_string(), m.mark);
                         }
                         (Some(mb), Some(ma)) if ma.generation >= mb.generation => {
-                            high.insert(prefix.clone(), ma.mark);
+                            high.insert(prefix.to_string(), ma.mark);
                         }
                         // An undone reset: back to at least the mark it replaced.
                         (Some(mb), _) => {
-                            let e = high.entry(prefix.clone()).or_insert(0);
+                            let e = high.entry(prefix.to_string()).or_insert(0);
                             *e = (*e).max(mb.was);
                         }
                         (None, None) => {}
@@ -726,7 +727,7 @@ mod tests {
         let at = |m: Option<(u64, u64, u64)>| {
             let mut p = crate::Project::default();
             if let Some((mark, was, generation)) = m {
-                p.numbering_high.insert("K".into(), crate::HighMark { mark, was, generation });
+                p.numbering_high.insert("K".parse().unwrap(), crate::HighMark { mark, was, generation });
             }
             p
         };

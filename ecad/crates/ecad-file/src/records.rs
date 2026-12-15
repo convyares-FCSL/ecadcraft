@@ -263,8 +263,8 @@ pub struct Route {
     pub points: Vec<Pt>,
     pub ends: [RouteEnd; 2],
     /// The potential chosen for a line with a free end; left out when there is none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "m::connectivity::wiring::read_potential_ref")]
+    pub potential: Option<m::PotentialId>,
 }
 
 /// What one end of a route lands on.
@@ -318,8 +318,8 @@ pub struct Wire {
     pub colours: Option<m::objects::wire::Colours>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<m::objects::wire::WireNumber>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub potential: Option<m::naming::text::Text<{ m::objects::wire::MAX_VALUE_CHARS }>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "m::connectivity::wiring::read_potential_ref")]
+    pub potential: Option<m::PotentialId>,
     #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
     pub rating: m::objects::wire::CircuitInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -630,6 +630,9 @@ pub enum Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
+    /// Absent in files written before the table had ids: the row then takes the id made from its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<m::PotentialId>,
     pub name: m::connectivity::wiring::PotentialName,
     /// Left out when the potential's numbers have no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -695,6 +698,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                 .potentials
                 .iter()
                 .map(|p| PotentialDef {
+                    id: Some(p.id),
                     name: p.name.clone(),
                     prefix: p.prefix.clone(),
                     numbered: p.numbered,
@@ -753,6 +757,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                 .potentials
                 .into_iter()
                 .map(|p| m::connectivity::wiring::PotentialDef {
+                    id: p.id.unwrap_or_else(|| m::connectivity::wiring::default_potential_id(p.name.as_str())),
                     name: p.name,
                     prefix: p.prefix,
                     numbered: p.numbered,
@@ -1293,7 +1298,7 @@ impl From<&m::Wire> for Wire {
             size: c.size,
             colours: c.colours.clone(),
             number: c.number.clone(),
-            potential: c.potential.clone(),
+            potential: c.potential,
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
@@ -1309,7 +1314,7 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential.clone() }
+        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential }
     }
 }
 

@@ -1127,8 +1127,9 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     assert!(t.ops.iter().any(|op| matches!(op, Op::AddRoute { .. })), "{:?}", t.ops);
     assert!(t.ops.iter().any(|op| matches!(op, Op::CreateWire { .. })), "{:?}", t.ops);
     let first = r["wire"].as_str().unwrap().to_string();
-    let wire_potential =
-        |c: &mut Client, w: &str| c.doc().wires().get(&ecad_model::WireId::parse(w).unwrap()).and_then(|x| x.potential_name().map(str::to_string));
+    let wire_potential = |c: &mut Client, w: &str| {
+        c.doc().wires().get(&ecad_model::WireId::parse(w).unwrap()).and_then(|x| x.potential).map(|p| c.doc().settings().wiring.potential_name(p))
+    };
     assert_eq!(wire_potential(&mut c, &first).as_deref(), Some("24V"));
 
     // A line ending on another line's interior lands there (a T), in its own transaction; no

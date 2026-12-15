@@ -920,7 +920,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
             let pot = wiring::net_potential(doc, net);
             (pot.name, pot.from_continuation, wiring::net_fixed(net))
         }
-        None => (wire.and_then(|x| x.potential_name().map(str::to_string)), false, wire.is_some_and(|x| x.number_fixed())),
+        None => (wire.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)), false, wire.is_some_and(|x| x.number_fixed())),
     };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
@@ -1023,7 +1023,7 @@ pub fn line_section(doc: &Document, r: ecad_model::RouteId) -> Section {
     let mut potential = Row::rw(
         ecad_model::connectivity::wiring::POTENTIAL_KEY,
         "Potential",
-        route.and_then(|x| x.potential.as_ref()).map(ToString::to_string).unwrap_or_default(),
+        route.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)).unwrap_or_default(),
     );
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     let end = |i: usize| match route.and_then(|x| x.ends.get(i)) {
