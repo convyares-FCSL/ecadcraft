@@ -621,6 +621,9 @@ pub struct ProjectSettings {
     /// while empty.
     #[serde(default, skip_serializing_if = "m::objects::devices::StripDefaults::is_empty")]
     pub strips: m::objects::devices::StripDefaults,
+    /// The project's required-field rules and display names, the model's strict record; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: m::objects::fields::FieldRules,
 }
 
 /// Where contact mirror tables go by default.
@@ -1081,6 +1084,13 @@ pub enum Op {
         before: Option<StandardHeader>,
         after: Option<StandardHeader>,
     },
+    /// One level's rule for a field (`null`: no rule); the model's strict records.
+    SetFieldRule {
+        at: m::objects::fields::RuleLevel,
+        field: m::objects::fields::FieldId,
+        before: Option<m::objects::fields::FieldRule>,
+        after: Option<m::objects::fields::FieldRule>,
+    },
     /// The project's own data, the model's strict record.
     ModifyProject {
         before: m::Project,
@@ -1490,6 +1500,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             },
             power: s.power.clone(),
             strips: s.strips.clone(),
+            fields: s.fields.clone(),
         }
     }
 }
@@ -1551,6 +1562,9 @@ impl From<&m::Op> for Op {
                 Op::SetStyle { layer: layer(*l), catalogue: *catalogue, id: id.clone(), before: before.clone(), after: after.clone() }
             }
             m::Op::SetStandard { before, after } => Op::SetStandard { before: before.clone(), after: after.clone() },
+            m::Op::SetFieldRule { at, field, before, after } => {
+                Op::SetFieldRule { at: *at, field: *field, before: before.clone(), after: after.clone() }
+            }
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
             m::Op::RemoveDeviceLink { id, link } => Op::RemoveDeviceLink { id: *id, link: *link },
@@ -1819,6 +1833,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             },
             power: s.power,
             strips: s.strips,
+            fields: s.fields,
         }
     }
 }
@@ -1876,6 +1891,7 @@ impl TryFrom<Op> for m::Op {
             Op::ModifyFolder { id, before, after } => m::Op::ModifyFolder { id, before: before.into(), after: after.into() },
             Op::SetStyle { layer: l, catalogue, id, before, after } => m::Op::SetStyle { layer: mlayer(l), catalogue, id, before, after },
             Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
+            Op::SetFieldRule { at, field, before, after } => m::Op::SetFieldRule { at, field, before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => m::Op::RemoveDeviceLink { id, link },

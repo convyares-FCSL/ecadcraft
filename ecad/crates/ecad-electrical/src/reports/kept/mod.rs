@@ -50,10 +50,6 @@ pub struct ReportModels {
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,
     inserts: BTreeMap<DeviceId, usize>,
-    lines_no_part: usize,
-    items_no_part: usize,
-    /// Items (loose parts) with no description.
-    items_no_description: usize,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
     wires: BTreeMap<WireId, WireRow>,
@@ -67,10 +63,8 @@ pub struct ReportModels {
     colour_style: ecad_model::geometry::colour::ColourWords,
     /// Location box checks by page.
     box_checks: BTreeMap<PageId, Vec<Check>>,
-    no_part_number: usize,
-    no_location: usize,
-    /// Devices with no function (one count row when some device has one).
-    no_function: usize,
+    /// Blank counts of the fields the Checks list's `required-blank` rows read, and the project's rules.
+    pub(crate) blanks: crate::required_fields::blanks::Blanks,
     /// The terminal strips.
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC racks and cards.
@@ -194,6 +188,9 @@ impl ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         o.build_id = BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         o.refresh_continuation(doc);
+        o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
+        o.blanks.set(ecad_model::objects::fields::FieldId::CableCores, o.cable_checks[2]);
+        o.blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, o.strips.acc_no_part);
         o
     }
 
@@ -243,6 +240,7 @@ impl ReportModels {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -275,6 +273,7 @@ impl ReportModels {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
@@ -349,4 +348,9 @@ impl ReportModels {
         n.numbers |= Self::moves_page_number(effect);
         n.placed.extend(Self::placed_page(effect));
     }
+}
+
+/// A wire row's blank number, type, size, colours and potential (the required-blank counts).
+fn wire_blanks(r: &WireRow) -> [bool; 5] {
+    [r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
 }

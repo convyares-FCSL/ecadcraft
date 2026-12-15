@@ -81,6 +81,9 @@ pub fn op_view(op: &Op) -> OpView {
             val(&json!({"layer": layer, "catalogue": catalogue, "id": id, "record": after})),
         ),
         Op::SetStandard { before, after } => (val(before), val(after)),
+        Op::SetFieldRule { at, field, before, after } => {
+            (val(&json!({"at": at, "field": field, "rule": before})), val(&json!({"at": at, "field": field, "rule": after})))
+        }
         Op::ModifyProject { before, after } => (val(before), val(after)),
         Op::AddDeviceLink { link, .. } => (None, val(link)),
         Op::RemoveDeviceLink { link, .. } => (val(link), None),
@@ -208,7 +211,7 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         // Folders are not among the debugger's objects yet.
         Op::AddFolder { .. } | Op::RemoveFolder { .. } | Op::ModifyFolder { .. } => {}
         // The standard and style records are project-wide, like the settings.
-        Op::SetStyle { .. } | Op::SetStandard { .. } => out.push(ObjectId::Settings),
+        Op::SetStyle { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } => out.push(ObjectId::Settings),
     }
     let mut seen = BTreeSet::new();
     out.retain(|i| seen.insert(*i));
@@ -318,7 +321,14 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
-        ObjectId::Settings => val(&doc.settings()),
+        // The project's settings, and its standard's field rules (the company's) when it has a standard.
+        ObjectId::Settings => {
+            let mut v = val(&doc.settings())?;
+            if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
+                o.insert("standard_fields".into(), val(&s.fields)?);
+            }
+            Some(v)
+        }
     }
 }
 

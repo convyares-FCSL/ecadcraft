@@ -112,6 +112,7 @@ impl Touch {
                     }
                 }
             }
+            Effect::FieldRule { .. } => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.table = true;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
 
+use ecad_model::objects::fields::RuleLevel;
 use ecad_model::objects::styles::{BasedOn, MAX_STYLES_PER_CATALOGUE, StyleName, is_name};
 use ecad_model::{Document, IdAllocator, ObjectRef, Op, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRef, Word};
 
@@ -340,7 +341,7 @@ pub(crate) struct StandardPlan {
     pub message: String,
 }
 
-/// The ops removing the standard: its values, its records, then its header (so undo restores
+/// The ops removing the standard: its values, its records, its field rules, then its header (so undo restores
 /// them).
 fn clear_standard(doc: &Document) -> Vec<Op> {
     let Some(s) = &doc.standard() else { return Vec::new() };
@@ -352,6 +353,9 @@ fn clear_standard(doc: &Document) -> Vec<Op> {
         for (id, r) in m {
             ops.push(Op::SetStyle { layer: StyleLayer::Standard, catalogue: *cat, id: id.clone(), before: Some(r.clone()), after: None });
         }
+    }
+    for (f, r) in &s.fields {
+        ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: Some(r.clone()), after: None });
     }
     ops.push(Op::SetStandard { before: Some(s.header.clone()), after: None });
     ops
@@ -416,6 +420,9 @@ pub(crate) fn plan_standard(
                 for (id, r) in m.iter().take(MAX_STYLES_PER_CATALOGUE) {
                     ops.push(Op::SetStyle { layer: StyleLayer::Standard, catalogue: *cat, id: id.clone(), before: None, after: Some(r.clone()) });
                 }
+            }
+            for (f, r) in &src.fields {
+                ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: None, after: Some(r.clone()) });
             }
             let label = format!("Copy standard {}", src.header.name);
             plan(ops, label, format!("Copied standard {} ({v} values, {n} styles). Your project values stay.", src.header.name))

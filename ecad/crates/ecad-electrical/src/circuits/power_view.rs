@@ -333,6 +333,7 @@ impl PowerScope {
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

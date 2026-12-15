@@ -509,6 +509,7 @@ impl CoverNote {
             | Effect::Settings { .. }
             | Effect::Folder { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -597,6 +598,7 @@ impl UsesNote {
             | Effect::Folder { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }

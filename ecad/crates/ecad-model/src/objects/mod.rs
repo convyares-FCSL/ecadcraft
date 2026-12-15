@@ -3,6 +3,7 @@
 
 pub mod aid;
 pub mod devices;
+pub mod fields;
 pub mod loose_part;
 pub mod panel;
 pub mod parts;

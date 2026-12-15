@@ -370,6 +370,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"}));
         json!({"key": "symbol.coil.prefix"})
     }),
+    ("fieldrule", |_, _| json!({"field": "part.order_code", "name": "Article No"})),
+    ("applyfielddefaults", |c, _| {
+        c.exec("fieldrule", json!({"field": "part.order_code", "required": "yes"}));
+        json!({})
+    }),
     ("renamefolder", |_, f| json!({"folder": f.folder, "name": "Power"})),
     ("renamepage", |_, f| json!({"page": f.page, "title": "Supply"})),
     ("renumberpages", |c, f| {

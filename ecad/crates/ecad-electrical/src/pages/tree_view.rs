@@ -64,6 +64,7 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::Version { .. }
             | Effect::Style { .. }
             | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

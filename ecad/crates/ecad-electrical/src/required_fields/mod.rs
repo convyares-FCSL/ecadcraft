@@ -1,0 +1,54 @@
+//! Required fields: which fields a complete object needs and the names fields are shown by, as the
+//! project resolves them (its own rules over its standard's over the built-in,
+//! [`ecad_model::objects::fields`]). Settings ▸ Checks and the `fieldrule` commands change them; the
+//! Checks list's `required-blank` rows, report headings, the CSV and panel labels read them.
+
+pub mod blanks;
+pub mod commands;
+
+use ecad_model::Document;
+use ecad_model::objects::fields::{self, FieldId, FieldRules, RuleSource};
+
+/// How a field is shown: its own label (an English key, translated where shown) or the name a
+/// level gave it (shown as typed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    Own(&'static str),
+    Named(String),
+}
+
+impl Shown {
+    /// The text, untranslated: the label's English or the given name.
+    pub fn text(&self) -> &str {
+        match self {
+            Shown::Own(l) => l,
+            Shown::Named(n) => n,
+        }
+    }
+}
+
+fn standard_rules(doc: &Document) -> Option<&FieldRules> {
+    doc.standard().map(|s| &s.fields)
+}
+
+/// Whether a complete object needs `field` in `doc`, and which level said so.
+pub fn required(doc: &Document, field: FieldId) -> (bool, RuleSource) {
+    fields::required(standard_rules(doc), &doc.settings().fields, field)
+}
+
+/// How `field` is shown in `doc`, and which level named it ([`RuleSource::Builtin`]: its own label).
+pub fn shown(doc: &Document, field: FieldId) -> (Shown, RuleSource) {
+    match fields::name(standard_rules(doc), &doc.settings().fields, field) {
+        Some((n, from)) => (Shown::Named(n.to_string()), from),
+        None => (Shown::Own(field.label()), RuleSource::Builtin),
+    }
+}
+
+/// The word of a source: `builtin`, `standard` or `project`.
+pub fn source_word(s: RuleSource) -> &'static str {
+    match s {
+        RuleSource::Builtin => "builtin",
+        RuleSource::Standard => "standard",
+        RuleSource::Project => "project",
+    }
+}

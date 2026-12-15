@@ -544,6 +544,42 @@ fn a_symbol_description_reads_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("Stops the pump"), "the record holds it");
 }
 
+/// Required-field rules in the debugger: the op's Readable view names the level and field, the saved records hold
+/// them (Raw), and the Settings object shows both stored places (the project's and the standard's).
+#[test]
+fn field_rules_read_raw_and_readable_at_both_levels() {
+    let d = TempDir::new("fieldrules");
+    let (mut h, _c1, _c2, _w) = small_project(49);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("fieldrules.ecad")})).unwrap();
+    h.run("standard", json!({"new": "House"})).unwrap();
+    h.run("fieldrule", json!({"field": "part.supplier", "level": "standard", "required": "yes"})).unwrap();
+    h.run("fieldrule", json!({"field": "part.order_code", "name": "Article No"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    for (at, field, holds) in [("standard", "part.supplier", r#""required":true"#), ("project", "part.order_code", "Article No")] {
+        let seq = panel
+            .log
+            .iter()
+            .rev()
+            .find(|t| t.ops.iter().map(op_view).any(|v| v.name == "SetFieldRule" && v.after.as_ref().is_some_and(|a| a["field"] == field)))
+            .expect(field)
+            .seq;
+        let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "SetFieldRule").unwrap();
+        let after = v.after.expect("after");
+        assert_eq!(after["at"], json!(at), "{after}");
+        assert!(after["rule"].to_string().contains(holds), "{after}");
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        assert!(objects::printable(&rec.shown).contains(field), "the record holds it");
+    }
+    let settings = objects::object_json(&snap.doc, ObjectId::Settings).unwrap();
+    assert_eq!(settings["fields"]["part.order_code"]["name"], json!("Article No"), "{settings}");
+    assert_eq!(settings["standard_fields"]["part.supplier"]["required"], json!(true), "{settings}");
+}
+
 /// A change-over in a contact offer: the op's Readable view names its kind, and the saved record holds it (Raw).
 #[test]
 fn a_change_over_offer_reads_raw_and_readable() {

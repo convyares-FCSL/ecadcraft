@@ -147,8 +147,10 @@ fn record_and_definition_hashes_are_pinned() {
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
-        // A revision cloud: a closed polyline whose segments bulge.
-        ("head", "41fa38ffabbc7e45dfaf1224214b2939767008f4aeb9f647228862c2d67ca48a"),
+        // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
+        // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
+        // cable's type as written with the cores it names; a wire's run length.
+        ("head", "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -179,7 +181,8 @@ fn record_and_definition_hashes_are_pinned() {
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
-// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults.
+// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
+// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -228,8 +231,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "41fa38ffabbc7e45dfaf1224214b2939767008f4aeb9f647228862c2d67ca48a",
-        snapshot: Some("4c3995e0e7be7208e79c753f00805b85ed68b9cb7e61d883730c91d4701bccff"),
+        records: "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad",
+        snapshot: Some("a1f26b351c5e7bf12cafec7bde319ad474999589134447024d19b635b8759858"),
     },
 ];
 

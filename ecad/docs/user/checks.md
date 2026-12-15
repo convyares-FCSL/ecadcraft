@@ -22,6 +22,32 @@ report page of several sheets the right sheet is shown.
 
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
+## Required fields
+
+Any field but an object's identity may be left blank while you work. Whether a complete object needs a
+field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`). A required field that
+objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
+the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
+not required lists nothing. The fields and their built-in choice are in
+[the field reference](../reference/fields.md).
+
+Each field may also be given the name it is shown by (a company may call Supplier part number
+"Article No"); the stored field keeps its own. The Checks rows use the name now; BOM and report
+headings, the CSV and panel labels do not use it yet.
+
+Both are kept at two levels: the company's, in the project's standard, and the project's own over
+them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the
+project's (`"level": "standard"` the company's, once the project has a standard; `"required": "inherit"`
+or `"name": ""` takes the level below's; `"reset": true` removes the level's rule).
+`fieldrules {}` lists every field as the project resolves it and which level said so.
+`applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
+company's again. Copying a standard from another project brings its rules.
+
+Counted now: device, part line and accessory, item, enclosure, rail and trunking, wire, cable and page
+fields, and a strip accessory's part number. Other cable type, terminal strip, connector, PLC, and location and
+function fields have their setting
+but are not counted yet: `fieldrules` lists them, and Checks lists nothing for them.
+
 ## Severities
 
 - **Error**: something is wrong and a release stops on it unless you accept it.
@@ -80,7 +106,6 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Function used by none of its symbols | `function-unused` | Warning | |
 | Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
 | Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
-| Devices without a function | `function-none` | Note, count | Shown once some function is set. |
 | Function or location no longer in the list | `designation-missing` | Warning | |
 | Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
@@ -88,7 +113,6 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
-| Devices without a location | `no-location` | Note, count | |
 | More contacts than the part offers | `too-many-contacts` | Warning | |
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
@@ -97,9 +121,6 @@ reply. "Count" rows show one line with a number rather than one line per place.
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Devices without a part number | `no-part-number` | Note, count | |
-| Items without a part number | `item-no-part-number` | Note, count | |
-| Items without a description | `item-no-description` | Note, count | An item may be stored with no description; this row names the gap. |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
@@ -145,7 +166,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |
-| Strip accessories without a part number | `no-accessory-part` | Note, count |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |
@@ -157,7 +177,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | --- | --- | --- |
 | More cores used than the cable offers | `too-many-cores` | Warning |
 | Core used by two wires | `core-twice` | Warning |
-| Cables without a core count | `no-core-count` | Note, count |
 | Cable reference with no other end | `orphan-reference` | Warning |
 | Cable core open at an end (mark it spare if it is one) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
