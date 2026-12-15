@@ -749,8 +749,8 @@ impl Scope {
                     }
                 }
                 for r in before.iter().chain(after.iter()) {
-                    if let Some(pot) = r.body.wire().and_then(|w| w.potential.as_ref()) {
-                        self.potentials.insert(pot.as_str().to_lowercase());
+                    if let Some(pot) = r.body.wire().and_then(|w| w.potential) {
+                        self.potentials.insert(doc.settings().wiring.potential_name(pot).to_lowercase());
                     }
                 }
                 if let Some(r) = ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "potential", None) {

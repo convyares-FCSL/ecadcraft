@@ -19,14 +19,16 @@ fn line(h: &mut H, points: &[(f64, f64)], potential: Option<&str>) -> RouteId {
     id(&h.run("wire", params).unwrap(), "route")
 }
 
-/// The potential stored on line `r`.
+/// The potential stored on line `r`, by its row's name.
 fn kept(h: &mut H, r: RouteId) -> Option<String> {
-    h.doc().routes().get(&r).and_then(|x| x.potential.as_ref()).map(ToString::to_string)
+    let d = h.doc();
+    d.routes().get(&r).and_then(|x| x.potential).map(|p| d.settings().wiring.potential_name(p))
 }
 
 /// The potentials the project's wires carry.
 fn wire_potentials(h: &mut H) -> Vec<Option<String>> {
-    h.doc().wires().values().map(|w| w.potential.as_ref().map(ToString::to_string)).collect()
+    let d = h.doc();
+    d.wires().values().map(|w| w.potential.map(|p| d.settings().wiring.potential_name(p))).collect()
 }
 
 #[test]

@@ -193,6 +193,19 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
                     }
                 });
             }
+            // A device's part override is a field too.
+            ObjectRef::Device(c) if designations::part_of_prop(&prop).is_some() => {
+                let part = designations::part_of_prop(&prop);
+                let (from_id, into_id) =
+                    (designations::raw(&from.key).map(ecad_model::LocationId), designations::raw(&into.key).map(ecad_model::LocationId));
+                crate::devices::edit_planned(doc, &mut ops, c, |d| {
+                    if let (Some(p), Some(f), Some(i)) = (part, from_id, into_id)
+                        && d.part_locations.get(&p) == Some(&f)
+                    {
+                        d.part_locations.insert(p, i);
+                    }
+                });
+            }
             _ => {
                 let before = property_of(doc, o, &prop);
                 if before.as_deref() == Some(from.key.as_str()) {

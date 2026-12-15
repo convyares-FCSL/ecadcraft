@@ -509,7 +509,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     let trim = |t: &Option<String>| t.as_deref().map(str::trim).map(str::to_string);
     let (name, rename, copy_of) = (trim(&edit.name), trim(&edit.rename), trim(&edit.copy_of));
     let layer = layer(doc, edit.layer)?;
-    let fields = fields(doc, cat, edit.fields)?;
+    let (fields, row) = potential_ids(doc, cat, fields(doc, cat, edit.fields)?)?;
     if edit.new {
         let name = name.filter(|n| is_name(n)).ok_or(CmdError::refused(STYLE_NEEDS_NAME))?;
         if !ecad_model::registry::styles::called(doc, cat, &name).is_empty() {
@@ -535,10 +535,12 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             }
         }
         copied.extend(fields.iter().cloned());
+        let (copied, copied_row) = potential_ids(doc, cat, copied)?;
         let rec = styles::with_fields(cat, None, Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;
         let op = Op::SetStyle { layer, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(rec) };
-        return Ok(StylePlan { ops: vec![op], id, label: format!("New {} {name}", cat.one.to_lowercase()) });
+        let ops = row.or(copied_row).into_iter().chain(std::iter::once(op)).collect();
+        return Ok(StylePlan { ops, id, label: format!("New {} {name}", cat.one.to_lowercase()) });
     }
     let id = target(doc, cat, edit.id.as_deref(), name.as_deref())?;
     let rename = rename.as_deref();
@@ -562,7 +564,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     } else {
         StyleLayer::Project
     };
-    let mut ops = Vec::new();
+    let mut ops: Vec<Op> = row.into_iter().collect();
     for l in [StyleLayer::Standard, StyleLayer::Project] {
         let f: Vec<(String, Option<String>)> = if l == layer { fields.clone() } else { Vec::new() };
         let n = rename.filter(|_| l == name_layer);
@@ -1225,6 +1227,34 @@ impl Generic for Promote {
         let answer = PromoteReply::Style { changed: true, id: id.text(), message: format!("{name} is in the standard now.") };
         Ok(Outcome::edit(format!("Promote {name}"), ops, answer))
     }
+}
+
+/// `fields` with a wire type's `potential` given as a name turned into its row's id, and the op adding that row when the
+/// table has none yet (a wire type names its potential by the row's id).
+///
+/// # Errors
+/// A name that does not read as a potential.
+fn potential_ids(
+    doc: &Document, cat: &Catalogue, fields: Vec<(String, Option<String>)>,
+) -> Result<(Vec<(String, Option<String>)>, Option<Op>), CmdError> {
+    if cat.catalogue != ecad_model::StyleCatalogue::Wire {
+        return Ok((fields, None));
+    }
+    let mut row = None;
+    let mut out = Vec::with_capacity(fields.len());
+    for (k, v) in fields {
+        match (k.as_str(), v.as_deref().map(str::trim).filter(|v| !v.is_empty())) {
+            // An id already (fields passed through once).
+            ("potential", Some(t)) if ecad_model::naming::id::hex_id(t).is_some() => out.push((k, v)),
+            ("potential", Some(name)) => {
+                let (id, op) = crate::wires::commands::potentials::potential_ref(doc, name)?;
+                row = row.or(op);
+                out.push((k, Some(id.hex())));
+            }
+            _ => out.push((k, v)),
+        }
+    }
+    Ok((out, row))
 }
 
 #[cfg(test)]

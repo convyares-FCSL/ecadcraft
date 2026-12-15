@@ -292,10 +292,10 @@ pub(crate) fn with_box_key(b: &LocationBox, a: Aspect, key: Option<&str>) -> Loc
 }
 
 /// Every key device `d` stores, with the property it is under: its own location and function,
-/// and its location overrides (`location.<type>`, still in its bag).
+/// and its location overrides (`location.<part>`, [`Device::part_locations`]).
 pub(crate) fn device_keys(d: &Device) -> Vec<(String, String)> {
     let own = Aspect::ALL.into_iter().filter_map(|a| device_key(d, a).map(|k| (a.property().to_string(), k)));
-    let overrides = d.properties.iter().filter(|(k, _)| Aspect::of_property(k).is_some()).map(|(k, v)| (k.clone(), v.clone()));
+    let overrides = d.part_locations.iter().map(|(p, id)| (format!("{LOCATION_KEY}.{}", p.word()), id.hex()));
     own.chain(overrides).collect()
 }
 
@@ -847,4 +847,10 @@ impl Uses {
         c.overrides = overrides.iter().filter(|x| !devices.contains(x)).count();
         c
     }
+}
+
+/// The part a location override property names (`location.socket`, `location.contact`): `None` for any other
+/// property, the device's own `location` included.
+pub(crate) fn part_of_prop(prop: &str) -> Option<ecad_model::PartPlace> {
+    prop.strip_prefix(LOCATION_KEY).and_then(|r| r.strip_prefix('.')).and_then(ecad_model::PartPlace::parse)
 }

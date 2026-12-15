@@ -1,10 +1,10 @@
-//! The potentials table's own edits: `renamepotential` (the row, every wire carrying it and the wire type
-//! that names it, in one transaction), and the rule `wiresettings` follows when a row goes.
+//! The potentials table's own edits: `renamepotential` (the row only: wires and wire types name it by its id; a merge
+//! into another row moves its wires and its wire type, in one transaction), and the rule `wiresettings` follows when a
+//! row goes.
 //!
 //! Excludes: the table's other columns, which `wiresettings` writes ([`super::nets`]).
 
 use ecad_model::connectivity::wiring;
-use ecad_model::naming::text::Text;
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::{Document, Op, ProjectSettings, Wire, WireId};
 use schemars::JsonSchema;
@@ -14,30 +14,25 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::styles::commands::styles::{FieldInput, StyleEdit, plan_style};
 
-/// The wires carrying potential `name` (case does not matter), in ID order.
-pub(crate) fn wires_on(doc: &Document, name: &str) -> Vec<WireId> {
-    doc.wires()
-        .iter()
-        .filter(|(_, w)| w.potential.as_ref().is_some_and(|p| p.as_str().eq_ignore_ascii_case(name.trim())))
-        .map(|(id, _)| *id)
-        .collect()
+/// The wires carrying potential `id`, in ID order.
+pub(crate) fn wires_on(doc: &Document, id: ecad_model::PotentialId) -> Vec<WireId> {
+    doc.wires().iter().filter(|(_, w)| w.potential == Some(id)).map(|(id, _)| *id).collect()
 }
 
 /// The ops moving the wires of potential `from` to `to`.
-fn move_wires(doc: &Document, from: &str, to: &str) -> Result<Vec<Op>, CmdError> {
-    let to = Text::new(to).map_err(|e| CmdError::refused(format!("Potential: {e}")))?;
+fn move_wires(doc: &Document, from: ecad_model::PotentialId, to: ecad_model::PotentialId) -> Result<Vec<Op>, CmdError> {
     Ok(wires_on(doc, from)
         .into_iter()
         .filter_map(|id| {
             let before = doc.wires().get(&id)?;
-            Some(Op::ModifyWire { id, before: before.clone(), after: Wire { potential: Some(to.clone()), ..before.clone() } })
+            Some(Op::ModifyWire { id, before: before.clone(), after: Wire { potential: Some(to), ..before.clone() } })
         })
         .collect())
 }
 
-/// The wire type that names potential `name`, if any.
-fn wire_type_of(doc: &Document, name: &str) -> Option<StyleRef> {
-    crate::styles::wire::WireDraws::new(doc).for_potential(name).cloned()
+/// The wire type that names potential `id`, if any.
+fn wire_type_of(doc: &Document, id: ecad_model::PotentialId) -> Option<StyleRef> {
+    crate::styles::wire::WireDraws::new(doc).for_potential(id).cloned()
 }
 
 /// The ops setting the potential that wire type `id` names (`None`: clearing it), and its name.
@@ -62,8 +57,9 @@ pub(crate) struct Renamed {
     pub merged: bool,
 }
 
-/// Rename potential `from` to `to`: its row, its wires and the wire type naming it. A `to` already in
-/// the table is a merge, refused unless `merge`: the row of `to` stays and the row of `from` goes.
+/// Rename potential `from` to `to`: its row only (wires and wire types name it by its id). A `to` already in the table
+/// is a merge, refused unless `merge`: the row of `to` stays, the row of `from` goes, and its wires and wire type move to
+/// `to`.
 ///
 /// # Errors
 /// No potential `from`, a name that does not read, or a merge not asked for.
@@ -97,20 +93,25 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         }
     }
     let mut ops = vec![Op::SetProjectSettings { before: settings.clone(), after }];
-    let wires = move_wires(doc, &old, to.as_str())?;
+    // A plain rename changes the row alone.
+    let Some(into) = into.and_then(|i| rows.get(i)).map(|p| p.id) else {
+        return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false });
+    };
+    let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
+    let wires = move_wires(doc, from_id, into)?;
     let count = wires.len();
     ops.extend(wires);
     let mut wire_type = None;
-    if let Some(id) = wire_type_of(doc, &old) {
+    if let Some(id) = wire_type_of(doc, from_id) {
         // One type per potential: on a merge into a potential that has its own, this one names none.
-        let keep = into.is_none() || wire_type_of(doc, to.as_str()).is_none();
-        let (more, name) = retype(doc, &id, keep.then_some(to.as_str()))?;
+        let keep = wire_type_of(doc, into).is_none();
+        let (more, name) = retype(doc, &id, keep.then(|| into.hex()).as_deref())?;
         if !more.is_empty() {
             wire_type = Some(name);
         }
         ops.extend(more);
     }
-    Ok(Renamed { ops, wires: count, wire_type, merged: into.is_some() })
+    Ok(Renamed { ops, wires: count, wire_type, merged: true })
 }
 
 /// What `wiresettings` adds when its table leaves rows out: the ops clearing the wire types that named
@@ -119,16 +120,16 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
 /// # Errors
 /// A row left out that wires still carry, in words.
 pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(Vec<Op>, Vec<String>), CmdError> {
-    let kept = |name: &str| after.wiring.potentials.iter().any(|p| p.name.as_str().eq_ignore_ascii_case(name));
+    let kept = |id: ecad_model::PotentialId| after.wiring.by_id(id).is_some();
     let mut ops = Vec::new();
     let mut types = Vec::new();
-    for gone in doc.settings().wiring.potentials.iter().filter(|p| !kept(p.name.as_str())) {
-        let on = wires_on(doc, gone.name.as_str()).len();
+    for gone in doc.settings().wiring.potentials.iter().filter(|p| !kept(p.id)) {
+        let on = wires_on(doc, gone.id).len();
         if on > 0 {
             let wires = if on == 1 { "1 wire".to_string() } else { format!("{on} wires") };
             return Err(CmdError::refused(format!("{} is on {wires}. Rename it into another potential, or set those wires first.", gone.name)));
         }
-        if let Some(id) = wire_type_of(doc, gone.name.as_str()) {
+        if let Some(id) = wire_type_of(doc, gone.id) {
             let (more, name) = retype(doc, &id, None)?;
             if !more.is_empty() {
                 types.push(name);
@@ -197,4 +198,25 @@ impl Generic for Renamepotential {
         };
         Ok(Outcome::edit_if_any(label, done.ops, reply))
     }
+}
+
+/// The potential named `name` (case does not matter): its row's id, and when the table has no such row yet the op
+/// adding one in the same transaction (its numbers prefixed `<name>-`, as a potential outside the table was numbered;
+/// its id made from the name, [`wiring::WiringSettings::new_potential_id`]).
+///
+/// # Errors
+/// A name that does not read as a potential.
+pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(ecad_model::PotentialId, Option<Op>), CmdError> {
+    let settings = doc.settings();
+    if let Some(p) = settings.wiring.potential(name) {
+        return Ok((p.id, None));
+    }
+    let pname = wiring::valid_value("potential", Some(name.trim()))
+        .map_err(|e| CmdError::refused(e.to_string()))?
+        .ok_or(CmdError::input("a potential needs a name"))?;
+    let id = settings.wiring.new_potential_id(pname.as_str());
+    let prefix = wiring::valid_value("prefix", Some(&format!("{pname}-"))).ok().flatten();
+    let mut after = settings.clone();
+    after.wiring.potentials.push(wiring::PotentialDef { id, name: pname, prefix, numbered: true, supply: None, kind: None, fed_by: None });
+    Ok((id, Some(Op::SetProjectSettings { before: settings.clone(), after })))
 }

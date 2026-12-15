@@ -243,7 +243,17 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                cable: Cable { cores: vec![drain], shield: Some(ecad_model::objects::styles::cable::Shield::Overall), ..Cable::default() },
+                // Its designation and its cabinet end's gland: typed fields.
+                cable: Cable {
+                    cores: vec![drain],
+                    shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
+                    designation: ecad_model::CableDesignation::new("Pump feed").ok(),
+                    ends: ecad_model::CableEnds {
+                        from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
+                        ..Default::default()
+                    },
+                    ..Cable::default()
+                },
             },
         ],
     );
@@ -764,6 +774,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let before = doc.project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A tag high-water mark, as a renumber writes it.
+    after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
     // no Z.
     after.rev_scheme = ecad_model::RevScheme::new(vec![
@@ -826,6 +838,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
     let other_before = doc.devices()[&other].clone();
     let mut other_after = other_before.clone();
+    // A part of it set apart at +CP1.
+    other_after.part_locations.insert(ecad_model::PartPlace::Role(ecad_model::PartRole::Contact), loc);
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
         supply_current: Some(Amps(0.2)),
         peak_limit: Some(Amps(3.0)),

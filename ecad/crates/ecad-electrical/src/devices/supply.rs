@@ -51,17 +51,17 @@ impl Fed {
 pub(crate) fn fed(doc: &Document, c: DeviceId) -> Option<Fed> {
     let conn = doc.connectivity();
     let wiring = &doc.settings().wiring;
-    let names: BTreeSet<&String> = doc
+    let names: BTreeSet<ecad_model::PotentialId> = doc
         .connection_points_of(c)
         .filter_map(|(t, _)| conn.net_of_connection_point(t))
         .filter_map(|n| conn.net(n))
-        .flat_map(|n| n.potentials.keys())
+        .flat_map(|n| n.potentials.keys().copied())
         .collect();
     let mut found: Option<Fed> = None;
-    for name in names {
-        let Some(supply) = wiring.potential(name).and_then(|p| p.supply) else { continue };
+    for id in names {
+        let Some(supply) = wiring.by_id(id).and_then(|p| p.supply) else { continue };
         match &found {
-            None => found = Some(Fed { potential: name.clone(), supply }),
+            None => found = Some(Fed { potential: wiring.potential_name(id), supply }),
             Some(f) if f.supply == supply => {}
             Some(_) => return None,
         }

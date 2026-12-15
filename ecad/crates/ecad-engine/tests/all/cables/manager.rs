@@ -371,9 +371,10 @@ fn swapping_ends_writes_from_and_to_and_undo_puts_them_back() {
 fn hostile_cable_values_are_ignored_and_reported() {
     let mut h = H::new(5911);
     let k = new_cable(&mut h, json!({}));
-    for (key, v) in [("length", "abc".to_string()), ("gland.to", "x".repeat(300)), ("end.from.location", "nokey".to_string())] {
-        h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
-    }
+    h.run("setprop", json!({"cable": k.hex(), "key": "length", "value": "abc"})).unwrap();
+    // A gland and a planned end are typed: a value they cannot hold is refused, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "gland.to", "value": "x".repeat(300)})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "end.from.location", "value": "nokey"})).is_err());
     // The shield is a typed field; no property can hold a word it does not read.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "lead"})).is_err());
     let doc = h.doc();
@@ -382,7 +383,7 @@ fn hostile_cable_values_are_ignored_and_reported() {
     assert!(cables::shield(&doc, k).is_none());
     assert!(cables::plan_words(&doc, k, Side::From).is_none());
     let rows = checks_of(&mut h, "cable-bad-value");
-    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(rows.len(), 1, "only the length can be stored out of bounds: {rows:?}");
     assert!(rows.iter().any(|r| r["text"].as_str().unwrap_or_default().contains("length \"abc\" is not a number of metres")), "{rows:?}");
 }
 
@@ -1116,14 +1117,15 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
         ("type", big.clone()),
         ("maker", big.clone()),
         ("part_number", "a\u{0000}b".to_string()),
-        ("gland.from", "\u{202e}M20".to_string()),
-        ("end.to.function", big.clone()),
         ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string()),
     ] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
     // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
+    // So are a gland and a planned end: hostile values are refused, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "gland.from", "value": "\u{202e}M20"})).is_err());
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "end.to.function", "value": big.clone()})).is_err());
     assert!(!h.doc().cables()[&k].properties.contains_key("shield"));
     let doc = h.doc();
     assert!(cables::read(&doc, k, CableField::Length).is_none());

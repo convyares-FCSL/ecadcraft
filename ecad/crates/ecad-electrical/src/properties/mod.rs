@@ -674,11 +674,12 @@ fn proposal(doc: &Document, a: crate::locations::designations::Aspect, symbol: O
 /// (plug)** for a connector; **Terminals in** for a device other than a strip with terminal
 /// symbols. An unset override shows the device's value faint, `(device)`.
 fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
-    let props = doc.devices().get(&c).map(|x| &x.properties);
+    let parts = doc.devices().get(&c).map(|x| &x.part_locations);
     let device = crate::locations::resolve(doc, c).value.unwrap_or_else(|| "?".into());
     let mut row = |key: &str, label: &str| {
-        let mut r = match props.and_then(|p| p.get(key)) {
-            Some(v) => Row::rw(key, label, crate::locations::designations::display(doc, key, v)),
+        let own = crate::locations::designations::part_of_prop(key).and_then(|p| parts.and_then(|m| m.get(&p)));
+        let mut r = match own {
+            Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
         (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
@@ -928,7 +929,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
             let pot = wiring::net_potential(doc, net);
             (pot.name, pot.from_continuation, wiring::net_fixed(net))
         }
-        None => (wire.and_then(|x| x.potential_name().map(str::to_string)), false, wire.is_some_and(|x| x.number_fixed())),
+        None => (wire.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)), false, wire.is_some_and(|x| x.number_fixed())),
     };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
@@ -1031,7 +1032,7 @@ pub fn line_section(doc: &Document, r: ecad_model::RouteId) -> Section {
     let mut potential = Row::rw(
         ecad_model::connectivity::wiring::POTENTIAL_KEY,
         "Potential",
-        route.and_then(|x| x.potential.as_ref()).map(ToString::to_string).unwrap_or_default(),
+        route.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)).unwrap_or_default(),
     );
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     let end = |i: usize| match route.and_then(|x| x.ends.get(i)) {

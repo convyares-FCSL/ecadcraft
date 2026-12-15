@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Aid, AidId, DeviceId, Document, IdAllocator, ObjectRef, Op};
+use ecad_model::{Aid, AidId, DeviceId, Document, IdAllocator, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -129,9 +129,19 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
             }
             continue;
         }
-        let before = comp.properties.get(prop).cloned();
-        if before != key {
-            out.ops.push(Op::SetProperty { object: ObjectRef::Device(*c), key: prop.to_string(), before, after: key.clone() });
+        // A part's override: the device's `part_locations`.
+        let Some(part) = designations::part_of_prop(prop) else { continue };
+        let mut after = comp.clone();
+        match key.as_deref().and_then(designations::raw).map(ecad_model::LocationId) {
+            Some(id) => {
+                after.part_locations.insert(part, id);
+            }
+            None => {
+                after.part_locations.remove(&part);
+            }
+        }
+        if after != *comp {
+            out.ops.push(Op::ModifyDevice { id: *c, before: comp.clone(), after });
             out.changed += 1;
         }
     }

@@ -118,7 +118,7 @@ fn connector_halves_have_their_own_locations() {
     // The `half.s.location` key routes to the override.
     h.run("setprop", json!({"device": x.hex(), "key": "half.s.location", "value": "+CP2"})).unwrap();
     let d = h.doc();
-    assert!(d.devices()[&x].properties.contains_key("location.socket"));
+    assert!(d.devices()[&x].part_locations.contains_key(&ecad_model::PartPlace::Socket));
     assert!(!d.devices()[&x].properties.contains_key("half.s.location"));
     // The head is the device.
     let e = h.run("setlocation", json!({"device": x.hex(), "type": "head", "value": "+CP3"})).unwrap_err();
@@ -523,7 +523,7 @@ fn a_merge_moves_every_user_and_undo_redo_are_exact() {
     let k1 = key(&after, Aspect::Location, "+CP1");
     assert!(designations::find(&after, Aspect::Location, "+CP01").is_none());
     assert_eq!(after.devices()[&u.k].value("location"), Some(k1.clone()));
-    assert_eq!(after.devices()[&u.x].properties.get("location.plug"), Some(&k1), "the override follows");
+    assert_eq!(after.devices()[&u.x].part_locations.get(&ecad_model::PartPlace::Plug).map(|i| i.hex()), Some(k1.clone()), "the override follows");
     assert_eq!(designations::box_key(after.aids()[&u.bx].as_box().unwrap(), Aspect::Location), Some(k1.clone()), "the box follows");
     assert_eq!(designations::page_key(&after.pages()[&u.p1], Aspect::Location), Some(k1.clone()), "the page follows");
     assert_eq!(designations::default_key(after.project(), Aspect::Location), Some(k1.clone()), "the project default follows");
@@ -573,7 +573,7 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     h.run("designationmerge", json!({"aspect": "location", "from": "+CP01", "into": "+CP1"})).unwrap();
     let d = h.doc();
     let k1 = key(&d, Aspect::Location, "+CP1");
-    assert_eq!(d.devices()[&u.x].properties.get("location.plug"), Some(&k1));
+    assert_eq!(d.devices()[&u.x].part_locations.get(&ecad_model::PartPlace::Plug).map(|i| i.hex()), Some(k1.clone()));
     assert_eq!(designations::default_key(d.project(), Aspect::Location), Some(k1.clone()));
     // A new device on +CP1, then undo both steps (a SetProperty and a CreateDevice undone).
     let q = place(h, "coil", (150.0, 150.0));

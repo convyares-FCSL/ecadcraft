@@ -6,7 +6,7 @@
 
 use ecad_mcp::{EcadMcp, Options};
 use ecad_model::document::sheet::Grid;
-use ecad_model::{Author, DeviceId, ObjectRef, Op, PageId};
+use ecad_model::{Author, DeviceId, Op, PageId};
 use serde_json::{Value, json};
 
 use crate::common::writer;
@@ -67,7 +67,7 @@ fn renumber_previews_and_applies_one_transaction_by_the_agent() {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Renumber devices");
     assert!(
-        last.ops.iter().any(|o| matches!(o, Op::SetProperty { object: ObjectRef::Project, key, .. } if key == "numbering.high.K")),
+        last.ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.numbering_high.keys().any(|p| p.as_str() == "K"))),
         "{:?}",
         last.ops
     );

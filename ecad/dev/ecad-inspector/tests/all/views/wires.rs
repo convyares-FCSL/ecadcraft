@@ -23,7 +23,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         net_order: 3,
         order_fixed: true,
         number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
-        potential: Text::new("24V").ok(),
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         ..Wire::new(net, conductor, a, b)
     };
     let point = |label: &str| ConnectionPoint {
@@ -460,7 +460,10 @@ fn a_routes_potential_is_shown_raw_and_readable() {
     let page: PageId = *l.document().page_order().first().unwrap();
     let mut ids = IdAllocator::seeded(91);
     let r: RouteId = ids.fresh();
-    let line = Route { potential: Text::new("L1").ok(), ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2]) };
+    let line = Route {
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("L1")),
+        ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2])
+    };
     l.commit(Author::User, "draw", vec![Op::AddRoute { id: r, route: line.clone() }]).unwrap();
     let cleared = Route { potential: None, ..line.clone() };
     l.commit(Author::User, "clear", vec![Op::ModifyRoute { id: r, before: line, after: cleared }]).unwrap();
@@ -478,7 +481,10 @@ fn a_routes_potential_is_shown_raw_and_readable() {
         let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
         assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row of {key}");
     }
-    for want in ["AddRoute", "ModifyRoute", "potential", "L1"] {
+    // The route names its potential by the row's id, as other references are shown; the row (with its name `L1`) is
+    // in the settings record.
+    let l1 = ecad_model::connectivity::wiring::default_potential_id("L1").hex();
+    for want in ["AddRoute", "ModifyRoute", "potential", l1.as_str()] {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
 }

@@ -141,8 +141,8 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier.
-        ("head", "cfadb74686c4097b2cfb4529b452a9fa3941b9ec3773b0e4d8def47e87dc57a0"),
+        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        ("head", "83ca8fb1957cac6de844f8f9c545a6672f15e5fee1871af90654c3613a884d58"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -168,8 +168,10 @@ fn record_and_definition_hashes_are_pinned() {
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
 // a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
-// `supplier` and `article_number`, a symbol's `description` and the offer's `co` pole kind
-// (a change-over with three labels) and a switching device's `contact_table_descriptions`.
+// `supplier` and `article_number`, and a symbol's `description`. Also typed: the project's tag high-water marks (`numbering_high`), a
+// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
+// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -218,8 +220,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "cfadb74686c4097b2cfb4529b452a9fa3941b9ec3773b0e4d8def47e87dc57a0",
-        snapshot: Some("fdd7a73d51ea13e6d17ae18e5b32d1926c009d25d6a338e195ee2ae5a01e4827"),
+        records: "83ca8fb1957cac6de844f8f9c545a6672f15e5fee1871af90654c3613a884d58",
+        snapshot: Some("063666e0ce8042860d990a2e53d212cceef5045554a706653ef44acb67f525c9"),
     },
 ];
 

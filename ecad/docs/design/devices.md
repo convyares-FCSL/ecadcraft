@@ -96,7 +96,7 @@ only the symbol's own page, so it never makes another page stale.
 
 ### Part of a device somewhere else
 
-A device may store an override of its location for one kind of symbol, `location.<role>`, meaning
+A device may store an override of its location for one kind of symbol (its `part_locations`, set as `location.<role>`), meaning
 "this part of the device is somewhere else": a connector's socket in the cabinet and its plug on the
 field cable (`location.socket`, `location.plug`), or a field motor's terminal blocks drawn in the
 cabinet. The head has no override (the head is the device). A strip's positions and levels always take
@@ -112,7 +112,7 @@ wire number, on any pages, and nothing else is joined.
 Why one device and not two: a tag is an identity, so two devices `-X10.S` and `-X10.P` would be two
 tags related only by their spelling, which renumbering, retagging and merging would have to keep in
 step. One device keeps one tag, one number and one reference group, and still gives a BOM row and a
-location per half (through the `location.socket` and `location.plug` overrides). The same dotted-key
+location per half (through its socket and plug part locations, set as `location.socket` and `location.plug`). The same dotted-key
 rule serves terminal block levels (see [`terminal-strips.md`](terminal-strips.md)), so connectivity
 needs no catalogue to read it.
 
