@@ -22,6 +22,7 @@ fn device_types_round_trip_as_their_words() -> Result<(), serde_json::Error> {
             "connector",
             "plc_rack",
             "plc_module",
+            "busbar",
             "general"
         ]
     );

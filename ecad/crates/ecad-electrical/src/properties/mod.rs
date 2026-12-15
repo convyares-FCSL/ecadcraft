@@ -447,7 +447,7 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         T::PlcModule(_) | T::General => true,
         T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
         T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
-        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) => false,
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::Busbar(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();

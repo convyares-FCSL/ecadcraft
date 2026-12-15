@@ -144,7 +144,8 @@ fn record_and_definition_hashes_are_pinned() {
         // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
-        ("head", "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a"),
+        // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
+        ("head", "7ecbfd1a7dfb6f900d60a17b7db51d4d3d176b839aa4eefdc5a5ae740aa7a42e"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -223,8 +224,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a",
-        snapshot: Some("b4cce604751bafdd6bc5efe9e31319c29dcf5f35706cfb15fdabc00a87ca81ea"),
+        records: "7ecbfd1a7dfb6f900d60a17b7db51d4d3d176b839aa4eefdc5a5ae740aa7a42e",
+        snapshot: Some("ff3e7fef532b842178b67d44f2a862b4957af11ddb2b9db2ab21806c7336871b"),
     },
 ];
 

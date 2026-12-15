@@ -55,6 +55,10 @@ impl WireColumn {
             (_, Some(l)) => Cell::ok(l.clone()),
             (None, None) => Cell::default(),
         };
+        // A busbar run is not a wire to cut: no number, size or colour is asked of it.
+        if r.busbar.is_some() && matches!(self, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::Category) {
+            return Cell::default();
+        }
         match self {
             WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
             WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),

@@ -167,6 +167,22 @@ which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
 the Checks row **Colour code not defined**. Prints are black by default, with the colour in the
 label; Print Book can print in colour ([Publish](publish.md)).
 
+## Busbars
+
+A **busbar** is a bought bar (a comb busbar over a row of breakers, an N or PE bar) that joins device
+terminals as **one conductor**. Nobody cuts a wire for it: it is ordered as one part and fitted.
+
+- **What it is:** a device of type *busbar*, with a tag (`-WB1`; the prefix `WB` is a tag setting like the
+  others), a pole count (1 to 4), a rated current and its part, as any device has.
+- **What goes in it:** the drawn runs it stands for. Each run is a line between terminals whose wire is
+  linked to the busbar; the terminals it joins are one net, as wires make them.
+- **What doesn't:** wire values. A busbar run has no wire number, size, colours or cut length, is not in the
+  wire list as a wire to cut and gets no wire label. The bar's own drawing (a comb symbol) and its length are
+  not worked out.
+
+Typed: `busbar {"wires": [id, …]}` makes the wires of those runs a new busbar (the next `-WB` tag, or
+`"tag"`); `"device": id` joins them to an existing busbar; `"device": null` turns them back into wires.
+
 ## Wire settings
 
 **Settings ▸ Pages and sheets ▸ Wires** holds the project's wire settings (a wire's own, its number, potential, size and

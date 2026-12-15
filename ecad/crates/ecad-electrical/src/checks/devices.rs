@@ -99,6 +99,13 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         };
         out.push(Check { kind: Kind::NoRating, page, at, object: Object::Device(c), said, fix: None });
     }
+    // A busbar is drawn by its runs: one with none is in the BOM but on no page.
+    if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_)))
+        && !doc.wires().values().any(|w| w.busbar == Some(c))
+    {
+        let which = format!("{} has no runs drawn", crate::devices::tags::tag_words(doc, c));
+        out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), which, fix: None });
+    }
     // A motor's rating against the supply typed on its potentials.
     if let Some(m) = crate::devices::supply::motor_of(doc, c)
         && let Some(fed) = crate::devices::supply::fed(doc, c)

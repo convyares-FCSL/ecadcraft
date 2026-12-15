@@ -208,6 +208,7 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
             | DeviceType::Indicator(_)
             | DeviceType::Connector(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => {}
         }
     }
@@ -250,6 +251,7 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
     }
 }

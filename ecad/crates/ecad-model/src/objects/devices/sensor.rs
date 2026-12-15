@@ -200,6 +200,7 @@ pub(super) static FIELDS: &[RatingField] = &[
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => Err(FieldError::NotHere),
         },
         reads: |v| put_after::<RatedVoltage>(super::marks::SUPPLY, &mut None, Some(v)).is_ok(),

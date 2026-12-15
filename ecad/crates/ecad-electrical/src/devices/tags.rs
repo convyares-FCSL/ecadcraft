@@ -284,6 +284,14 @@ pub fn cable_prefix(doc: &Document) -> String {
     doc.settings().cable_prefix.as_ref().map_or_else(|| "W".to_string(), |p| p.to_string())
 }
 
+/// The built-in prefix of busbar tags.
+pub const BUSBAR_PREFIX: &str = "WB";
+
+/// The prefix of new busbar tags: the project's `busbar_prefix`, else [`BUSBAR_PREFIX`].
+pub fn busbar_prefix(doc: &Document) -> String {
+    doc.settings().busbar_prefix.as_ref().map_or_else(|| BUSBAR_PREFIX.to_string(), |p| p.to_string())
+}
+
 /// The tag a new cable gets: `typed` as stored (normalised; `-W?` is the next
 /// provisional), else the next automatic one (`-W01`, or `-W?1` with provisional tags on).
 ///

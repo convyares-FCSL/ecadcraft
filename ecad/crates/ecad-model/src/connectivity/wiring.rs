@@ -584,8 +584,11 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
 }
 
 /// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
-/// net ([`units`]), when numbering per net; its own when numbering per conductor.
+/// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
+    if doc.wires.get(&c).is_some_and(|w| w.busbar.is_some()) {
+        return None;
+    }
     match doc.settings.wiring.number_by {
         NumberBy::Net => {
             let conn = doc.connectivity();
@@ -673,6 +676,10 @@ pub fn write_ops(doc: &Document, net: &NetData, number: &str, fixed: bool) -> Ve
     let mut ops = Vec::new();
     for c in &net.wires {
         let Some(cond) = doc.wires.get(c) else { continue };
+        // A busbar run is not a wire to cut: it carries no number.
+        if cond.busbar.is_some() {
+            continue;
+        }
         if cond.number.as_ref() != Some(&want) {
             let mut after = cond.clone();
             after.number = Some(want.clone());
@@ -728,7 +735,7 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 if before.potential != after.potential {
                     add(Node::Wire(*id), &mut potential);
                 }
-                if before.potential != after.potential || before.number != after.number {
+                if before.potential != after.potential || before.number != after.number || before.busbar != after.busbar {
                     add(Node::Wire(*id), &mut nets);
                 }
             }
@@ -1028,7 +1035,7 @@ pub struct Label {
 /// The label of conductor `c`, the same everywhere it is shown: its net's number (never dropped; `?` when it has
 /// none), its net's potential unless the number came from that potential's sequence ([`NumberKind::AutoFrom`]),
 /// then its own cross-section and colour (`11 24V 0.5 BU`, `24V-01 0.5 BU`). A cable core shows its number and
-/// potential only. The app labels with [`label_with`] and the wire's
+/// potential only. A busbar run has no label. The app labels with [`label_with`] and the wire's
 /// category (its colour and cross-section when the conductor has none of its own).
 pub fn label(doc: &Document, c: WireId) -> Option<Label> {
     let w = doc.wires.get(&c)?;
@@ -1039,6 +1046,10 @@ pub fn label(doc: &Document, c: WireId) -> Option<Label> {
 /// style) given by the caller, which resolves them (the wire category's).
 pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colour: Option<String>) -> Option<Label> {
     let cond = doc.wires.get(&c)?;
+    // A busbar run shows its busbar, not a wire label.
+    if cond.busbar.is_some() {
+        return None;
+    }
     let conn = doc.connectivity();
     let net = conn.net_of_conductor(c).and_then(|id| conn.net(id).map(|n| (id, n)));
     let number = wire_number(doc, c);

@@ -96,6 +96,7 @@ templates! {
     TEMPLATE_MOTOR: Motor, "motor", "motor";
     TEMPLATE_LOAD: Load, "load", "load";
     TEMPLATE_INDICATOR: Indicator, "indicator", "indicator";
+    TEMPLATE_BUSBAR: Busbar, "busbar", "busbar";
 }
 
 /// The template entry of `group`, when its devices have a rating line.

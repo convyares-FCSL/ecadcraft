@@ -686,15 +686,21 @@ pub(crate) fn tag_settings(
                 .ok_or_else(|| CmdError::refused(format!("`{padding_key}` must be a whole number from 1 to {}", tag::MAX_PADDING)))?,
         ),
     };
+    let mut busbar = None;
     let mut changes: Vec<(&'static str, Option<String>)> = Vec::new();
     for (k, v) in prefixes {
-        let symbol = crate::devices::json::starter(k)?;
         let prefix = match v {
             None => None,
             Some(t) => Some(crate::devices::valid_prefix(t).ok_or_else(|| {
                 CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", crate::devices::MAX_PREFIX_LETTERS))
             })?),
         };
+        // A busbar has no symbol: its prefix is a project setting of its own.
+        if k == crate::devices::commands::devices::BUSBAR_KEY {
+            busbar = Some(prefix);
+            continue;
+        }
+        let symbol = crate::devices::json::starter(k)?;
         changes.push((ecad_model::Word::word(symbol.key), prefix));
     }
     if let Some(n) = padding {
@@ -702,6 +708,9 @@ pub(crate) fn tag_settings(
     }
     for (k, v) in changes {
         crate::devices::set_starter_prefix(settings, k, v.as_deref());
+    }
+    if let Some(p) = busbar {
+        crate::devices::commands::devices::set_busbar_prefix(settings, p.as_deref());
     }
     Ok(())
 }
