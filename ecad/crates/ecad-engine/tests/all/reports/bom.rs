@@ -286,9 +286,10 @@ fn renumbering_a_strip_keeps_its_part_lines_for() {
 }
 
 /// Strip parts take article numbers at the level their part number comes from; `article` writes
-/// there; the project's never shows on a strip's own part.
+/// there; the project's never shows on a strip's own part number, and a strip part with no part number
+/// takes the project's order code with its other blank fields.
 #[test]
-fn strip_parts_take_article_numbers_from_their_own_level() {
+fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_blank() {
     let mut f = fixture(0x47_0e);
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     let part = |h: &mut H, p: Value| {
