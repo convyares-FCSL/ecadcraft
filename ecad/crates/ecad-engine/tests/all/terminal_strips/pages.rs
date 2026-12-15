@@ -64,9 +64,8 @@ fn fixture(seed: u64) -> G {
     let f = h.run("terminalblocks", json!({"strip": x1.hex(), "type": "FUSE", "level": "All", "from": [330, 200], "to": [350, 200]})).unwrap();
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
-    for (k, v) in [("terminal_blocks", "12+2PE+3LNPE+2FUSE"), ("jumper_bar.1", "1-4")] {
-        h.run("setprop", json!({"device": s, "key": k, "value": v})).unwrap();
-    }
+    h.run("strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"})).unwrap();
+    h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
     h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
@@ -185,8 +184,8 @@ fn one_cable_bar_and_one_box_per_cable() {
 fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
-    g.h.run("setprop", json!({"device": s, "key": "terminal_blocks", "value": "45"})).unwrap();
-    g.h.run("setprop", json!({"device": s, "key": "jumper_bar.2", "value": "30-45"})).unwrap();
+    g.h.run("strip", json!({"strip": s, "offer": "45"})).unwrap();
+    g.h.run("jumper", json!({"strip": s, "positions": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();
@@ -334,7 +333,7 @@ fn empty_and_hostile_states_draw_without_crashing() {
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic"})).unwrap(), "page");
     assert!(has(&parts(&mut h, page), ecad_electrical::terminal_strips::pages::NO_STRIPS));
     let mut g = fixture(0x46_0b);
-    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
+    g.h.run("strip", json!({"strip": g.x1.hex(), "offer": "999"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let n = ecad_electrical::pages::generated::sheets_of(&g.h.doc(), page, Some(&o));
@@ -363,7 +362,7 @@ fn paginate_keeps_blocks_whole() {
 #[test]
 fn a_style_switch_moves_the_total_on_the_shown_page() {
     let mut g = fixture(0x46_0c);
-    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "45"})).unwrap();
+    g.h.run("strip", json!({"strip": g.x1.hex(), "offer": "45"})).unwrap();
     // 20 mm columns: 18 a sheet, so the graphic page has more sheets than the table's two.
     g.h.run("setdefault", json!({"key": "strippage.pitch", "level": "project", "value": "20"})).unwrap();
     let plain: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");

@@ -810,12 +810,15 @@ fn continuation_rows(
 }
 
 /// Rows of a strip: Terminals offered, the read-only counts with
-/// **Show plan** (`showplan:<strip>`), and the PE terminals' part number and maker.
+/// **Show plan** (`showplan:<strip>`), its numbering, what is placed, and the part of each accessory and of each
+/// terminal type it uses (a field the strip leaves blank shows the project's, marked as inherited). The rows' keys
+/// are written by `strip` and `strippart` ([`crate::terminal_strips::parts::edit_line`]).
 fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
     use crate::terminal_strips;
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    let get = |k: &str| props.and_then(|p| p.get(k)).cloned().unwrap_or_default();
-    rows.push(Row::rw(terminal_strips::OFFER_KEY, "Terminals offered", get(terminal_strips::OFFER_KEY)));
+    use crate::terminal_strips::parts;
+    let strip = terminal_strips::strip_of(doc, c);
+    let offer = terminal_strips::offer_of(doc, c).map(|o| terminal_strips::terminal_blocks::counts_text(&o.counts)).unwrap_or_default();
+    rows.push(Row::rw(parts::OFFER_ROW, "Terminals offered", offer));
     // A terminal with a point on each side of its circle counts once.
     let mut edged: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
     let drawn = terminal_strips::drawn_connection_points(doc, c)
@@ -832,7 +835,7 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
     };
     rows.push(Row::ro("terminal_block_counts", "Terminals", value));
     // How its blocks number the wires through them.
-    if let Some(ecad_model::DeviceType::TerminalStrip(s)) = doc.devices().get(&c).map(|x| &x.device_type) {
+    if let Some(s) = strip {
         use ecad_model::naming::words::Word;
         let choice = |key: &str, label: &str, value: &str, words: &[&str]| Row {
             choices: words.iter().map(|w| (*w).to_string()).collect(),
@@ -845,62 +848,52 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
             <ecad_model::objects::devices::TerminalNumbering as Word>::WORDS,
         ));
     }
-    rows.push(Row::rw(terminal_strips::PE_PART_KEY, "PE part number", get(terminal_strips::PE_PART_KEY)));
-    rows.push(Row::rw(terminal_strips::PE_MAKER_KEY, "PE maker", get(terminal_strips::PE_MAKER_KEY)));
-    // What is placed, and the parts (the project's value shown
-    // faint where the strip has none).
-    rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(props)));
-    for item in crate::terminal_strips::accessories::PART_ITEMS {
-        let words = item.replace('_', " ");
-        for (field, label) in [("part_number", "part number"), ("maker", "maker")] {
-            rows.push(part_row(doc, props, &format!("{item}.{field}"), &format!("{words} {label}")));
+    rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(strip)));
+    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part).
+    for slot in parts::panel_slots(doc, c) {
+        let line = parts::resolved(doc, c, slot);
+        let inherited = parts::inherited(doc, c, slot);
+        let words = slot.words();
+        for (field, label, v) in [
+            (ecad_model::objects::parts::PartField::PartNumber, "part number", line.part_number()),
+            (ecad_model::objects::parts::PartField::Maker, "maker", line.maker()),
+        ] {
+            let mut label = format!("{words} {label}");
+            if let Some(f) = label.get_mut(0..1) {
+                f.make_ascii_uppercase();
+            }
+            let key = parts::part_row(slot, field);
+            rows.push(Row { inherited: inherited.contains(&field), ..Row::rw(&key, &label, v.unwrap_or_default().to_string()) });
         }
     }
-    rows.push(part_row(doc, props, crate::terminal_strips::accessories::PER_CARD_KEY, "markers per card"));
-    rows.push(part_row(doc, props, crate::terminal_strips::accessories::BAR_KEY, "jumper bar size"));
+    let defaults = &doc.settings().strips;
+    for (key, label, own, project) in [
+        (parts::MARKER_CARD_ROW, "Markers per card", strip.and_then(|s| s.marker_card), defaults.marker_card),
+        (parts::BAR_LENGTH_ROW, "Jumper bar length", strip.and_then(|s| s.bar_length), defaults.bar_length),
+    ] {
+        let shown = own.or(project).map(|n| n.to_string()).unwrap_or_default();
+        rows.push(Row { inherited: own.is_none() && project.is_some(), ..Row::rw(key, label, shown) });
+    }
     buttons.push(Button::ShowPlan(c));
 }
 
-/// A strip part row: its own value, else the project's shown faint.
-fn part_row(doc: &Document, props: Option<&ecad_model::Properties>, key: &str, label: &str) -> Row {
-    let own = props.and_then(|p| p.get(key)).cloned();
-    let mut label: String = label.to_string();
-    if let Some(f) = label.get_mut(0..1) {
-        f.make_ascii_uppercase();
-    }
-    match own {
-        Some(v) => Row::rw(key, &label, v),
-        None => {
-            let from = doc.display().get(&crate::terminal_strips::accessories::project_key(key)).cloned().unwrap_or_default();
-            Row { inherited: !from.is_empty(), ..Row::rw(key, &label, from) }
-        }
-    }
-}
-
 /// `start: end stop · after 4: partition · end: end plate, end stop · markers: 12`.
-fn placed_words(props: Option<&ecad_model::Properties>) -> String {
-    let Some(props) = props else { return String::new() };
+fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> String {
+    use ecad_model::naming::words::Word;
+    let Some(s) = strip else { return String::new() };
+    let items = |v: &[ecad_model::objects::devices::GapItem]| v.iter().map(|i| i.word().replace('_', " ")).collect::<Vec<_>>().join(", ");
     let mut parts = Vec::new();
-    let mut markers = 0;
-    for (k, v) in props
-        .range(crate::terminal_strips::accessories::ACC_PREFIX.to_string()..)
-        .take_while(|(k, _)| k.starts_with(crate::terminal_strips::accessories::ACC_PREFIX))
-    {
-        match crate::terminal_strips::accessories::spot_of(k) {
-            Some(crate::terminal_strips::accessories::Spot::On(_)) => markers += 1,
-            Some(s) => {
-                let at = match &s {
-                    crate::terminal_strips::accessories::Spot::Start => "start".to_string(),
-                    crate::terminal_strips::accessories::Spot::End => "end".to_string(),
-                    other => format!("after {}", other.gap()),
-                };
-                parts.push(format!("{at}: {}", v.replace(',', ", ").replace('_', " ")));
-            }
-            None => {}
-        }
+    if !s.accessories.start.is_empty() {
+        parts.push(format!("start: {}", items(&s.accessories.start)));
     }
-    if markers > 0 {
-        parts.push(format!("markers: {markers}"));
+    for (label, v) in &s.accessories.after {
+        parts.push(format!("after {label}: {}", items(v)));
+    }
+    if !s.accessories.end.is_empty() {
+        parts.push(format!("end: {}", items(&s.accessories.end)));
+    }
+    if !s.accessories.markers.is_empty() {
+        parts.push(format!("markers: {}", s.accessories.markers.len()));
     }
     if parts.is_empty() { "No accessories placed.".into() } else { parts.join(" \u{b7} ") }
 }
@@ -1221,6 +1214,13 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     {
         return line;
     }
+    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumper`.
+    if let Target::Devices(cs) = target
+        && let [c] = cs.as_slice()
+        && let Some(line) = crate::terminal_strips::parts::edit_line(*c, key, value)
+    {
+        return line;
+    }
     let v = value.map_or(serde_json::Value::Null, |s| serde_json::Value::String(s.to_string()));
     // A clash box's choice (`tag#swap`…), and Fixed `no` releasing the flag.
     if let Some(way) = key.strip_prefix("tag#") {
@@ -1285,17 +1285,24 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
 /// Properties ▸ Jumper bar: a jumper bar's section: its positions, part and the bars it needs (`bars`, from the
 /// strips' report model, when kept).
 pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usize>) -> Section {
-    let key = ecad_model::connectivity::jumper_bars::key(n);
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    let get = |k: &str| props.and_then(|p| p.get(k)).cloned().unwrap_or_default();
+    use crate::terminal_strips::parts::{self, Slot};
+    use ecad_model::objects::parts::PartField;
+    let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n)).map(|j| j.positions.text()).unwrap_or_default();
+    let slot = Slot::Jumper(n);
+    let line = parts::resolved(doc, c, slot);
+    let inherited = parts::inherited(doc, c, slot);
+    let part = |field: PartField, label: &str, v: Option<&str>| Row {
+        inherited: inherited.contains(&field),
+        ..Row::rw(&parts::part_row(slot, field), label, v.unwrap_or_default().to_string())
+    };
     let rows = vec![
-        Row::rw(&key, "Positions", get(&key)),
-        Row::rw(&format!("{key}.part_number"), "Part number", get(&format!("{key}.part_number"))),
-        Row::rw(&format!("{key}.maker"), "Maker", get(&format!("{key}.maker"))),
+        Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),
+        part(PartField::PartNumber, "Part number", line.part_number()),
+        part(PartField::Maker, "Maker", line.maker()),
         Row::ro("jumper_bar.bars", "Bars", bars.map_or_else(String::new, |b| b.to_string())),
     ];
     Section {
-        title: format!("ECAD \u{b7} JUMPER BAR {} {}", crate::devices::tags::tag_words(doc, c), get(&key)),
+        title: format!("ECAD \u{b7} JUMPER BAR {} {positions}", crate::devices::tags::tag_words(doc, c)),
         kind: SectionKind::JumperBar,
         target: Some(Target::Devices(vec![c])),
         rows,

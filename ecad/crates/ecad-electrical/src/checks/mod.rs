@@ -244,8 +244,6 @@ check_kinds! {
     JumperBarAcrossPartition = "jumper-bar-across-partition", Warning, "Jumper bar crosses a partition";
     /// A jumper bar naming positions the strip does not have.
     JumperBarOrphan = "jumper-bar-orphan", Warning, "Jumper bar names positions the strip lacks";
-    /// A `jumper_bar.<n>` key on a device that is not a terminal strip.
-    JumperBarOnNonStrip = "jumper-bar-on-non-strip", Warning, "Jumper bar on a device that is not a strip";
     /// A contact table the user placed overlaps the title block.
     TableOverTitle = "table-over-title", Warning, "Contact table over the title block";
     /// A generated page grew onto another page's number.
@@ -262,6 +260,8 @@ check_kinds! {
     PositionMixed = "position-mixed", Warning, "Position mixes terminal types";
     /// A jumper bar naming a level its position does not have.
     LevelMissing = "level-missing", Warning, "Jumper bar names a level the position lacks";
+    /// A strip whose offer or terminal parts name a terminal type the project's libraries do not have.
+    TerminalTypeUnknown = "terminal-type-unknown", Warning, "Strip names a terminal type no library has";
     /// Fuse terminals that are devices of their own (one count row).
     FuseDevice = "fuse-device", Info, "Fuse terminals that are devices of their own";
     /// Fuse positions with no rating (one count row).
@@ -528,8 +528,6 @@ pub enum Fix {
     JumperBarAcrossPartition(DeviceId, u16, u16),
     /// Jumper bar `n` names missing positions: **Drop missing positions** or **Delete jumper bar**.
     JumperBarOrphan(DeviceId, u16),
-    /// **Remove** a jumper bar key from a device that is not a strip.
-    JumperBarOnNonStrip(DeviceId),
     /// **Move table…** starts `mirrormove` for the device.
     MoveTable(DeviceId),
     /// **Make main symbol**: `mainsymbol` on this additional main symbol.

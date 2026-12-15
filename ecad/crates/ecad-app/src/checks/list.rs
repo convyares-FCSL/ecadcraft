@@ -66,9 +66,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::RenumberStrip(_) => crate::text::label(cp::RENUMBER_STRIP),
             Fix::SetCores(_) => crate::text::label(cp::SET_CORES),
             Fix::NextFreeCore(_) => crate::text::label(cp::NEXT_FREE_CORE),
-            Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => {
-                crate::text::label(cp::REMOVE)
-            }
+            Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) => crate::text::label(cp::REMOVE),
             Fix::MoveTable(_) => crate::text::label(cp::MOVE_TABLE),
             Fix::MainSymbol(_) => crate::text::label(cp::MAKE_MAIN_SYMBOL),
             Fix::RenumberPage(_) => crate::text::label(cp::RENUMBER_PAGE),

@@ -115,6 +115,9 @@ pub struct ProjectSettings {
     /// The project's diversity groups; left out of the file while empty.
     #[serde(skip_serializing_if = "crate::objects::power::PowerSettings::is_empty")]
     pub power: crate::objects::power::PowerSettings,
+    /// What every terminal strip's blank part fields, bar length and marker card take; left out of the file while empty.
+    #[serde(skip_serializing_if = "crate::objects::devices::StripDefaults::is_empty")]
+    pub strips: crate::objects::devices::StripDefaults,
 }
 
 crate::word_enum! {

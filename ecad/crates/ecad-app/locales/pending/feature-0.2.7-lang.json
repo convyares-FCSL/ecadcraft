@@ -340,7 +340,9 @@
     "checks.word.single_core_cables_spaced": "single-core cables, spaced",
     "checks.which.1_item_has_no_description": "1 item has no description",
     "checks.which.n_items_have_no_description": "{n} items have no description",
-    "checks.which.tag_has_no_runs_drawn": "{tag} has no runs drawn"
+    "checks.which.tag_has_no_runs_drawn": "{tag} has no runs drawn",
+    "checks.which.strip_1_offer_or_part_entry_names_a_terminal_type_no_lib": "{strip}: 1 offer or part entry names a terminal type no library has; write the offer again with `strip`",
+    "checks.which.strip_n_offer_or_part_entries_name_a_terminal_type_no_li": "{strip}: {n} offer or part entries name a terminal type no library has; write the offer again with `strip`"
   },
   "fr": {
     "keys.name.properties": "Replier ou déplier les propriétés",
@@ -683,7 +685,9 @@
     "checks.word.single_core_cables_spaced": "câbles unipolaires, espacés",
     "checks.which.1_item_has_no_description": "1 article sans désignation",
     "checks.which.n_items_have_no_description": "{n} articles sans désignation",
-    "checks.which.tag_has_no_runs_drawn": "{tag} n'a aucun tronçon dessiné"
+    "checks.which.tag_has_no_runs_drawn": "{tag} n'a aucun tronçon dessiné",
+    "checks.which.strip_1_offer_or_part_entry_names_a_terminal_type_no_lib": "{strip} : 1 entrée d'offre ou de pièce nomme un type de bornier absent des bibliothèques ; réécrire l'offre avec `strip`",
+    "checks.which.strip_n_offer_or_part_entries_name_a_terminal_type_no_li": "{strip} : {n} entrées d'offre ou de pièce nomment un type de bornier absent des bibliothèques ; réécrire l'offre avec `strip`"
   },
   "de": {
     "keys.name.properties": "Eigenschaften ein- oder ausklappen",
@@ -1026,6 +1030,8 @@
     "checks.word.single_core_cables_spaced": "einadrige Kabel, mit Abstand",
     "checks.which.1_item_has_no_description": "1 Position ohne Beschreibung",
     "checks.which.n_items_have_no_description": "{n} Positionen ohne Beschreibung",
-    "checks.which.tag_has_no_runs_drawn": "{tag} hat keine gezeichneten Abschnitte"
+    "checks.which.tag_has_no_runs_drawn": "{tag} hat keine gezeichneten Abschnitte",
+    "checks.which.strip_1_offer_or_part_entry_names_a_terminal_type_no_lib": "{strip}: 1 Angebots- oder Teileintrag nennt einen Klemmentyp, den keine Bibliothek hat; Angebot erneut mit `strip` schreiben",
+    "checks.which.strip_n_offer_or_part_entries_name_a_terminal_type_no_li": "{strip}: {n} Angebots- oder Teileinträge nennen einen Klemmentyp, den keine Bibliothek hat; Angebot erneut mit `strip` schreiben"
   }
 }

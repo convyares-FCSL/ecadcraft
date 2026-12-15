@@ -199,6 +199,24 @@ impl ReportModels {
                     fix: Some(Fix::LevelMissing(s.component, u16::try_from(*n).unwrap_or(u16::MAX))),
                 });
             }
+            if s.unknown_types > 0 {
+                let go = s.rows.iter().find(|r| r.go.is_some()).and_then(|r| r.go);
+                let n = s.unknown_types;
+                out.push(Check {
+                    kind: Kind::TerminalTypeUnknown,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::Device(s.component),
+                    said: if n == 1 {
+                        Sentence::new("{strip}: 1 offer or part entry names a terminal type no library has; write the offer again with `strip`")
+                    } else {
+                        Sentence::new("{strip}: {n} offer or part entries name a terminal type no library has; write the offer again with `strip`")
+                            .with("n", n)
+                    }
+                    .with("strip", s.tag.clone()),
+                    fix: None,
+                });
+            }
             out.extend(accessory_checks(s));
         }
         // Fuse terminals that are devices of their own, and fuse positions with no
@@ -220,17 +238,6 @@ impl ReportModels {
                 Sentence::new("{n} fuse positions have no rating").with("n", unrated)
             };
             out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
-        for c in &self.jumper_bars_off_strip {
-            let tag = self.devices.get(c).map_or_else(|| "?".to_string(), |d| d.tag.clone());
-            out.push(Check {
-                kind: Kind::JumperBarOnNonStrip,
-                page: None,
-                at: None,
-                object: Object::Device(*c),
-                said: Sentence::new("{tag} has jumper bar keys but is not a terminal strip").with("tag", tag),
-                fix: Some(Fix::JumperBarOnNonStrip(*c)),
-            });
         }
         if self.strips.acc_no_part > 0 {
             let n = self.strips.acc_no_part;
@@ -392,7 +399,6 @@ impl ReportModels {
             + self.strips.check_warnings
             + self.cable_checks[0]
             + self.cable_checks[1]
-            + self.jumper_bars_off_strip.len()
             + self.article_conflicts.len()
             + self.for_missing.len();
         (self.strips.check_errors, warnings, info)

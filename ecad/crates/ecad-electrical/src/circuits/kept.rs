@@ -85,10 +85,6 @@ impl Touch {
                 let key = key.raw;
                 if crate::symbols::rules::is_rating_key(key) || key == ecad_model::naming::tag::TAG_KEY {
                     self.devices.insert(*c);
-                } else if ecad_model::naming::keys::area_of(key) == ecad_model::naming::keys::Area::JumperBar {
-                    for (t, _) in doc.connection_points_of(*c) {
-                        net_of_connection_point(t, self);
-                    }
                 }
             }
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => {

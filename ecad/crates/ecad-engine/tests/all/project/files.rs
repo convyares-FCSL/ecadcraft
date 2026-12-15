@@ -243,7 +243,7 @@ fn strip_project(d: &TempDir, name: &str, seed: u64) -> (H, String, String) {
     }
     let v = h.run("terminalblocks", json!({"from": [30, 160], "to": [190, 160]})).unwrap();
     let strip = v["strip"].as_str().unwrap().to_string();
-    h.run("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "8+1PE"})).unwrap();
+    h.run("strip", json!({"strip": strip, "offer": "8+1PE"})).unwrap();
     h.run("saveas", json!({"path": d.path(name)})).unwrap();
     (h, d.path(&format!("{name}.ecad")), strip)
 }
@@ -262,13 +262,14 @@ fn reopen(h: &mut H, path: &str, seed: u64) -> H {
 fn accessories_and_links_survive_save_and_reopen() {
     let d = TempDir::new("acc-reopen");
     let (mut h, path, strip) = strip_project(&d, "acc", 0x30_a8);
-    h.run("projectprops", json!({"props": {"strip_end_stop_part_number": "ES-1", "strip_jumper_bar": "4"}})).unwrap();
+    h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"})).unwrap();
+    h.run("strip", json!({"project": true, "bar_length": 4})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "start", "items": ["end_stop", "strip_label"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "2", "add": ["partition"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": ["marker"]})).unwrap();
     h.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
     h.run("jumper", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
-    h.run("setprop", json!({"device": strip, "key": "jumper_bar.2.part_number", "value": "JB-BU"})).unwrap();
+    h.run("strippart", json!({"strip": strip, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
     h.run("qsave", Value::Null).unwrap();
     let (doc, log) = (h.doc(), h.p(|p| p.ledger.full_log().unwrap()));
     let plan = h.run("stripplan", json!({})).unwrap();

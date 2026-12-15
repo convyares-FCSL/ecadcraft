@@ -12,6 +12,7 @@ mod point_role_records;
 mod project_display;
 mod records;
 mod routes_and_positions;
+mod strip_records;
 mod styles;
 mod symbol_definitions;
 mod tag_marks;

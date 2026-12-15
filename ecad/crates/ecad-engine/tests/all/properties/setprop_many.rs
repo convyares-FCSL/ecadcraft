@@ -27,8 +27,6 @@ fn fixture(h: &mut H) -> (Vec<DeviceId>, DeviceId) {
 fn setprop_on_several_components_walks_the_single_component_rules() {
     let mut h = H::new(6001);
     let (conns, strip) = fixture(&mut h);
-    let label_key = "block_label.1.1";
-    let long_label = "L".repeat(30);
     // A pinned start is a PLC module's field.
     h.run("place", json!({"symbol": "plccpu", "at": [400, 40]})).unwrap();
     let cards: Vec<DeviceId> =
@@ -38,7 +36,6 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
         (conns.clone(), "pins", "abc", " 6 ", "6"),
         (cards, "plc.addr.start", "x1", "12", "12"),
         (vec![strip], "terminal_block.level.separator", "too-long", ":", ":"),
-        (vec![strip], label_key, &long_label, "Top", "Top"),
     ];
     for (cs, key, bad, good, stored) in cases {
         let single = h.run("setprop", json!({"device": cs[0].hex(), "key": key, "value": bad}));
@@ -110,13 +107,13 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("no-accessory-part", "Strip accessories without a part number", Severity::Info),
     ("jumper-bar-across-partition", "Jumper bar crosses a partition", Severity::Warning),
     ("jumper-bar-orphan", "Jumper bar names positions the strip lacks", Severity::Warning),
-    ("jumper-bar-on-non-strip", "Jumper bar on a device that is not a strip", Severity::Warning),
     ("table-over-title", "Contact table over the title block", Severity::Warning),
     ("continuation-clash", "Report pages run into another page's number", Severity::Warning),
     ("level-twice", "Terminal level drawn twice", Severity::Error),
     ("level-one-clamp", "Terminal level with one clamp", Severity::Error),
     ("position-mixed", "Position mixes terminal types", Severity::Warning),
     ("level-missing", "Jumper bar names a level the position lacks", Severity::Warning),
+    ("terminal-type-unknown", "Strip names a terminal type no library has", Severity::Warning),
     ("fuse-device", "Fuse terminals that are devices of their own", Severity::Info),
     ("no-fuse-rating", "Fuse positions without a rating", Severity::Info),
     ("unknown-colour", "Colour code not defined (drawn in ink); define it in Standards", Severity::Info),

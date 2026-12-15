@@ -42,7 +42,7 @@ bars, spare positions and the BOM all work by position. Keeping the position lab
 work per position unchanged; the label a person sees is derived. Why the dot in the key: it lets
 `ecad-model` tell a level from a plain point without knowing the catalogue.
 
-The **shown label** of a level is the strip property `block_label.<position>.<level>` when set, else
+The **shown label** of a level is the strip's own label for it (`TerminalStrip.level_labels`, by position and level) when set, else
 the position for a one-level type, else position + separator + level name (`1.L`). The separator and
 level names are registry defaults, resolved strip → project → built-in, so a house style can rename
 levels without touching any jumper bar (levels are stored as numbers).
@@ -80,20 +80,22 @@ a wire bridge is cut from wire, an internal bridge comes with the block.
 ## The jumper bar model: owned by the strip, never a conductor
 
 A jumper bar joins positions of one strip electrically: one net and one wire number, with **no
-wire**. It is stored as a strip property, one key per jumper bar:
+wire**. It is the strip's data (`TerminalStrip.jumper_bars`, by number), typed:
 
-- `jumper_bar.<n>` lists the positions: ranges `1-4` (every position from 1 to 4 in plan order) and
-  single labels `7, 9, 11` (a skip bar), stored in canonical form.
+- Its positions are items: one end (`7`) or a range of two ends (`1-4`: every position from 1 to 4 in plan
+  order); `7, 9, 11` is a skip bar. Each end is a position label with an optional level and clamp, stored as
+  fields, never as text to split.
 - An endpoint may name a level (`4.2`); a range whose two ends share a position joins levels of that
   position (`1.1-1.3`, a cross-level bar); any other range joins one level across positions
   (`1.2-8.2`).
-- `jumper_bar.<n>.part_number` and its maker and description give one bar its own part (a red bar
-  for 24 V, a blue one for 0 V); otherwise the strip's, then the project's part is used.
-- `<n>` is given when the bar is made (highest + 1 on the strip) and is never reused while the key
+- A bar may have its own part (a red bar for 24 V, a blue one for 0 V); each field it leaves blank takes the
+  strip's jumper part's, then the project's (`PartLine::over`).
+- `<n>` is given when the bar is made (highest + 1 on the strip) and is never reused while the bar
   exists, so it names the bar in selection, MCP and merges.
 
-`ecad-model`'s connectivity reads these keys (catalogue-free) and joins the connection points they
-name; unreadable values join nothing and are never an error there. A jumper bar edit touches the nets
+`ecad-model`'s connectivity reads the bars (catalogue-free) and joins the connection points they
+name. A malformed bar (a backwards range, a range of one end, levels that differ across positions) is refused
+when the file is read and when an edit is committed. A jumper bar edit touches the nets
 of every block in the bar before and after, so the wire numbering pass merges or splits wire numbers
 in the same transaction, and one undo undoes the bar and its numbers.
 
@@ -112,7 +114,7 @@ its jumper bar, saying so.
 **Made where you draw.** The Jumper tool (`jumper`) feels like drawing a wire: each pick adds the
 positions from the previous pick (or only the pick, with Skip), and a first pick on an existing bar
 extends it. The same `jumper` command takes typed positions too, so scripts and agents make the same
-property. Making bars only from a table was considered and rejected: the designer could not make or
+bar. Making bars only from a table was considered and rejected: the designer could not make or
 see a bar where they draw.
 
 **Bought in bars.** Per jumper bar, bars = ceil(span / bar length), where span counts positions in
@@ -121,10 +123,26 @@ then the built-in default.
 
 ## Accessories are placed, never inferred
 
-End stops, end plates, partitions, strip labels and markers are strip properties naming where they
-sit (`acc.start`, `acc.end`, `acc.after.<label>`, `acc.on.<label>`). Nothing is placed by a rule:
+End stops, end plates, partitions, strip labels and markers are the strip's data naming where they
+sit (`TerminalStrip.accessories`: the start, the end, the gap after a position label, and the positions with a
+marker). Nothing is placed by a rule:
 the designer decides, and the plan, the BOM and the strip pages read what they placed. Missing part
 data and odd placements are Checks rows; nothing is refused because of a check.
+
+## Strip parts are typed, with one inheritance rule
+
+What a strip buys besides its main part is typed data: `TerminalStrip.parts` (each accessory part, by
+`StripPart`), `terminal_parts` (each terminal type's part, by the type's library entry, `TerminalTypeRef`), and
+the sizes `bar_length` and `marker_card`. The project's defaults for every strip are `ProjectSettings.strips`
+(`StripDefaults`). A blank field of a strip's part takes the project's field (`PartLine::over`, the rule written
+once in `objects/parts.rs`), and the Device panel shows the fields that came from the default as inherited. The
+project's supplier, order code and description go with its part number only: another part number is another part.
+Feed-through's part is the strip's main part.
+
+A terminal type is named by its library entry (the same identity a symbol uses), not by a list of catalogue
+types compiled in: from 0.4.0 the base ships no terminals and they are imported. The commands refuse an entry the
+project's libraries do not have. The commands are `strippart` (a part, on a strip or the project) and `strip`
+(the offer and sizes); the old free-text keys are refused by `setprop` with the command to use.
 
 ## The terminal plan is derived
 

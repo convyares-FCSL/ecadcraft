@@ -60,7 +60,6 @@ fn areas_classify_by_first_word() {
         ("text.tag.height", Area::Text),
         ("strippage.columns", Area::StripPage),
         ("print.frame.style", Area::Print),
-        ("jumper_bar.3", Area::JumperBar),
         ("numbering.provisional", Area::Numbering),
         ("text", Area::Free),
         ("my_own_field", Area::Free),

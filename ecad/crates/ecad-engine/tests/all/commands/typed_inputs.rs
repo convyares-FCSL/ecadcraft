@@ -1565,11 +1565,11 @@ fn the_typed_accessory_commands_still_work() {
     let f = h.run("terminalblocks", json!({"from": [-10, 50], "to": [50, 50]})).unwrap_or(Value::Null);
     let strip = f["strip"].clone();
     let a = h.run("accessory", json!({"strip": strip, "at": "start", "add": ["end_stop"]})).unwrap_or_else(|e| json!(e));
-    assert_eq!((a["changed"].clone(), a["keys"][0]["items"].clone()), (json!(true), json!(["end_stop"])), "{a}");
+    assert_eq!((a["changed"].clone(), a["places"][0]["items"].clone()), (json!(true), json!(["end_stop"])), "{a}");
     let m = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": ["marker"]})).unwrap_or_else(|e| json!(e));
-    assert_eq!(m["keys"].as_array().map(Vec::len), Some(3), "{m}");
+    assert_eq!(m["places"].as_array().map(Vec::len), Some(3), "{m}");
     let none = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": null})).unwrap_or_else(|e| json!(e));
-    assert_eq!(none["keys"][0]["items"], json!([]), "{none}");
+    assert_eq!(none["places"][0]["items"], json!([]), "{none}");
     let l = h.run("jumper", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
     assert_eq!((l["jumper_bar"].clone(), l["changed"].clone()), (json!(1), json!(true)), "{l}");
     let e = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
@@ -1869,15 +1869,15 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("wire, junction or continuation", [&coil, &coil2], "caption", "Up"),
         ("contacts", [&coil, &coil2], "contacts", "??"),
         ("contact table", [&coil, &coil2], "mirror", "maybe"),
-        ("strip offer", [&strip, &strip2], "terminal_blocks", "lots"),
-        ("PE row part", [&coil, &coil2], "part_number.terminal_block_pe", &long),
+        ("strip data", [&strip, &strip2], "terminal_blocks", "lots"),
+        ("strip data", [&coil, &coil2], "part_number.terminal_block_pe", &long),
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
-        ("level label", [&strip, &strip2], "block_label.1", &long),
+        ("strip data", [&strip, &strip2], "block_label.1", &long),
         ("PLC module fields", [&card, &card2], "plc.addr.start", "x"),
         ("rating", [&coil, &coil2], "rating.1", "10A"),
         ("parts and items", [&coil, &coil2], "part.1.qty", "lots"),
-        ("strip accessories, or free text", [&strip, &strip2], "jumper_bar.1", "zz"),
+        ("strip data", [&strip, &strip2], "jumper_bar.1", "zz"),
     ];
     let doc = h.doc();
     for (what, [one, two], key, value) in rows {

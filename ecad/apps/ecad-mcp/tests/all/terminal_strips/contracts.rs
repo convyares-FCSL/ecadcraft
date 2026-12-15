@@ -5,7 +5,7 @@
 //! nothing.
 
 use ecad_engine::agent::policy;
-use ecad_model::{Author, ObjectRef, Op};
+use ecad_model::{Author, Op};
 use serde_json::{Value, json};
 
 use crate::common::writer;
@@ -59,10 +59,9 @@ fn terminal_strip_commands_through_execute() {
     assert_eq!(label, "Renumber terminal blocks");
     assert!(ops.iter().any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("5"))));
     // The offers.
-    c.exec("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "8+1PE"}));
-    assert!(
-        matches!(&last_by_agent(&mut c).1[..], [Op::SetProperty { object: ObjectRef::Device(_), key, after: Some(v), .. }] if key == "terminal_blocks" && v == "8+1PE")
-    );
+    c.exec("strip", json!({"strip": strip, "offer": "8+1PE"}));
+    let ops = last_by_agent(&mut c).1;
+    assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "offer"), "{ops:?}");
     c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "5G"}));
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::ModifyCable { after, .. }] if after.offer.as_ref().map(ToString::to_string).as_deref() == Some("5G"))
@@ -102,7 +101,7 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
         ("place", json!({"symbol": "terminal_block", "at": [0, 0]})),
         ("terminalblocks", json!({"from": [0, 0], "to": [10, 0]})),
         ("bridge", json!({"from": "00000000000000000000000000000001", "to": "00000000000000000000000000000002"})),
-        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "terminal_blocks", "value": "12"})),
+        ("strip", json!({"strip": "00000000000000000000000000000001", "offer": "12"})),
         ("setprop", json!({"cable": "00000000000000000000000000000001", "key": "cores", "value": "7G"})),
         ("setprop", json!({"device": "00000000000000000000000000000001", "key": "numbering", "value": "new_number"})),
         ("newpage", json!({"generated": "terminal_blocks"})),

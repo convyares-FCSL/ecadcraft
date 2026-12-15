@@ -66,12 +66,16 @@ impl StripAccessory {
             "r" | "remove" => {
                 let doc_items = read(s, |p, _| {
                     let doc = p.ledger.document();
-                    let key = if gap { format!("{}{at}", ecad_electrical::terminal_strips::accessories::AFTER_PREFIX) } else { format!("acc.{at}") };
-                    Ok(doc.devices().get(&c).and_then(|x| x.properties.get(&key)).cloned())
+                    use ecad_electrical::terminal_strips::accessories::Spot;
+                    let spot = match at.as_str() {
+                        "start" => Spot::Start,
+                        "end" => Spot::End,
+                        l => Spot::After(l.to_string()),
+                    };
+                    Ok(ecad_electrical::terminal_strips::strip_of(doc, c).map(|x| spot.items(x)).unwrap_or_default())
                 })
-                .ok()
-                .flatten();
-                match doc_items.and_then(|v| v.rsplit(',').next().map(str::to_string)) {
+                .unwrap_or_default();
+                match doc_items.last().map(|a| a.key()) {
                     Some(last) => json!({"strip": c.hex(), "at": at, "remove": [last]}),
                     None => json!({"strip": c.hex(), "at": at, "on": true, "items": null}),
                 }
@@ -210,9 +214,8 @@ impl Jumper {
                             let tag = ecad_electrical::devices::tags::tag_words(doc, c);
                             let order = ecad_electrical::terminal_strips::accessories::positions(doc, c);
                             let n = doc.devices().get(&c).and_then(|x| {
-                                ecad_model::connectivity::jumper_bars::of(&x.properties)
-                                    .into_iter()
-                                    .find(|(_, p)| p.select(&order).contains(&&label))
+                                ecad_model::connectivity::jumper_bars::of(x)
+                                    .find(|(_, j)| j.positions.select(&order).contains(&&label))
                                     .map(|(n, _)| n)
                             });
                             Ok((tag, n))
@@ -250,12 +253,7 @@ impl Jumper {
             }
             Input::Text(t) if self.strip.is_some() => {
                 let p = ecad_model::connectivity::jumper_bars::parse(&t).map_err(other)?;
-                for item in p.0 {
-                    match item {
-                        ecad_model::connectivity::jumper_bars::Item::One(l) => self.typed.push(l),
-                        ecad_model::connectivity::jumper_bars::Item::Range(a, b) => self.typed.push(format!("{a}-{b}")),
-                    }
-                }
+                self.typed.extend(p.0.iter().map(|item| item.text()));
                 Ok(Step::Continue)
             }
             Input::Text(t) => Err(crate::properties::forms::not_a_point(&t)),

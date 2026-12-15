@@ -23,11 +23,10 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
     let obj = |r: Option<&crate::terminal_strips::strip_model::BlockRow>| {
         r.and_then(|r| r.connection_point).map_or(Object::Device(s.component), Object::ConnectionPoint)
     };
-    for (i, (key, items)) in s.acc.orphans.iter().enumerate() {
-        let spot = crate::terminal_strips::accessories::spot_of(key);
-        let label = spot.as_ref().and_then(|x| x.label()).unwrap_or("?");
-        let words: Vec<&'static str> = items.iter().map(|a| a.words()).collect();
-        let on = spot.as_ref().is_some_and(|x| x.is_on());
+    for (i, (spot, items)) in s.acc.orphans.iter().enumerate() {
+        let label = spot.label().unwrap_or("?");
+        let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
+        let on = spot.is_on();
         out.push(Check {
             kind: Kind::AccessoryOrphan,
             page: last.map(|(p, _)| p),
@@ -88,13 +87,16 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
     use serde_json::json;
     match fix {
         Fix::AccessoryOrphan(c, i) => {
-            let Some((key, items)) = o.strips.get(c).and_then(|s| s.acc.orphans.get(usize::from(i))) else { return Vec::new() };
+            let Some((spot, items)) = o.strips.get(c).and_then(|s| s.acc.orphans.get(usize::from(i))) else { return Vec::new() };
+            let Some(label) = spot.label() else { return Vec::new() };
             let mut out = Vec::new();
-            if !key.starts_with(crate::terminal_strips::accessories::ON_PREFIX) {
+            if spot.is_on() {
+                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "on": true, "clear": [label]})));
+            } else {
                 let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
-                out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [key]})));
+                out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [label]})));
+                out.push(("Remove".to_string(), "accessory", json!({"strip": c.hex(), "clear": [label]})));
             }
-            out.push(("Remove".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": null})));
             out
         }
         Fix::JumperBarAcrossPartition(c, n, i) => {
@@ -104,12 +106,6 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
                 ("Remove partition".to_string(), "accessory", json!({"strip": c.hex(), "at": label, "remove": ["partition"]})),
             ]
         }
-        Fix::JumperBarOnNonStrip(c) => o
-            .jumper_bar_keys_off_strip(c)
-            .into_iter()
-            .take(1)
-            .map(|k| (format!("Remove {k}"), "setprop", json!({"device": c.hex(), "key": k, "value": null})))
-            .collect(),
         Fix::JumperBarOrphan(c, n) => vec![
             ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
             ("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
@@ -122,14 +118,20 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
         }
         Fix::LevelMissing(c, n) => {
             let Some(s) = o.strips.get(c) else { return Vec::new() };
-            let key = ecad_model::connectivity::jumper_bars::key(u32::from(n));
             let kept = s.level_missing.iter().find(|(m, _)| *m == u32::from(n)).map(|(_, items)| items.clone()).unwrap_or_default();
-            let after =
-                s.acc.jumper_bars.iter().find(|l| l.n == u32::from(n)).map(|l| crate::terminal_strips::accessories::drop_items(&l.text, &kept));
+            let after = s
+                .acc
+                .jumper_bars
+                .iter()
+                .find(|l| l.n == u32::from(n))
+                .and_then(|l| ecad_model::connectivity::jumper_bars::parse(&l.text).ok())
+                .map(|p| crate::terminal_strips::accessories::drop_items(&p, &kept));
             let mut out = Vec::new();
-            if let Some(v) = after {
-                let v = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-                out.push(("Drop missing levels".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": v})));
+            if let Some(v) = after
+                && !v.0.is_empty()
+            {
+                let at = json!({"strip": c.hex(), "n": n});
+                out.push(("Drop missing levels".to_string(), "jumper", json!({"jumper_bar": at, "positions": v.text()})));
             }
             out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out
