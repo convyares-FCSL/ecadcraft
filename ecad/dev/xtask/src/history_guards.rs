@@ -599,7 +599,8 @@ let e = "2026-11-12";
     /// The history and the open briefs are left out; every other `.md` under `docs/` is read.
     #[test]
     fn current_docs_leave_out_the_archive_and_briefs() {
-        let base = std::env::temp_dir().join(format!("xtask-docs-{}", std::process::id()));
+        let tmp = tempfile::Builder::new().prefix("xtask-docs-").tempdir().unwrap();
+        let base = tmp.path().to_path_buf();
         for d in ["user", "archive/briefs", "briefs"] {
             std::fs::create_dir_all(base.join(d)).unwrap();
         }
@@ -611,6 +612,5 @@ let e = "2026-11-12";
         let mut names: Vec<String> = found.iter().map(|p| p.strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/")).collect();
         names.sort();
         assert_eq!(names, ["README.md", "user/wires.md"]);
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

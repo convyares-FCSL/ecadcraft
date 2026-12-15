@@ -19,11 +19,9 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 }
 
 /// The demo opened, +CP1's overview page and the rail -K01 sits on.
-fn demo(tag: &str) -> (H, std::path::PathBuf, PageId, PanelItemId) {
-    let dir = std::env::temp_dir().join(format!("ecad-panel-views-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn demo(tag: &str) -> (tempfile::TempDir, H, PageId, PanelItemId) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-panel-views-{tag}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
@@ -33,7 +31,7 @@ fn demo(tag: &str) -> (H, std::path::PathBuf, PageId, PanelItemId) {
     let d = doc(&mut h);
     let k01 = d.components_tagged("-K01")[0];
     let rail = ecad_electrical::panel::footprint_of(&d, k01).and_then(|f| f.place.rail).expect("-K01 on a rail");
-    (h, dir, page, rail)
+    (tmp, h, page, rail)
 }
 
 fn parts(h: &mut H, page: PageId) -> Vec<PanelPart> {
@@ -80,21 +78,20 @@ fn detail(h: &mut H, rail: PanelItemId) -> (PageId, String) {
 /// page.
 #[test]
 fn the_overview_names_each_rails_detail_page() {
-    let (mut h, dir, overview, rail) = demo("names");
+    let (_tmp, mut h, overview, rail) = demo("names");
     assert!(!texts(&parts(&mut h, overview)).iter().any(|t| t.contains("detail: page")), "no detail page yet");
     let (page, number) = detail(&mut h, rail);
     assert_ne!(page, overview);
     let words = format!("detail: page {number}");
     assert!(texts(&parts(&mut h, overview)).iter().any(|t| t.contains(&words)), "the overview names it: {:?}", texts(&parts(&mut h, overview)));
     assert_eq!(detail(&mut h, rail).0, page, "the rail's page opens again, never a second one");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A rail's detail page draws only a window round the rail: fewer footprints than the overview, -K01's among them, all
 /// of its drawing inside the rail's surroundings; and -K01's front shows its terminals, which the overview does not.
 #[test]
 fn a_rail_detail_page_crops_round_its_rail() {
-    let (mut h, dir, overview, rail) = demo("crop");
+    let (_tmp, mut h, overview, rail) = demo("crop");
     let (page, _) = detail(&mut h, rail);
     let (all, cut) = (parts(&mut h, overview), parts(&mut h, page));
     let footprints = |p: &[PanelPart]| {
@@ -135,13 +132,12 @@ fn a_rail_detail_page_crops_round_its_rail() {
     };
     // In face millimetres (the two pages have their own scales).
     assert!(span(&cut) * face_mm(page, &d) < span(&all) * face_mm(overview, &d), "the plate is cut to the window");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A rail's note prints beside the view, left of the plate, with a leader to the rail; an empty note clears it.
 #[test]
 fn a_note_prints_beside_the_view_with_a_leader() {
-    let (mut h, dir, overview, rail) = demo("note");
+    let (_tmp, mut h, overview, rail) = demo("note");
     let before = parts(&mut h, overview);
     run(&mut h, "panelnote", json!({"item": rail.hex(), "note": "Motor starters and incoming"}));
     let after = parts(&mut h, overview);
@@ -167,13 +163,12 @@ fn a_note_prints_beside_the_view_with_a_leader() {
     assert!(leader, "a leader from the note to the rail's end");
     run(&mut h, "panelnote", json!({"item": rail.hex(), "note": ""}));
     assert!(!texts(&parts(&mut h, overview)).iter().any(|t| t.contains("Motor starters")), "cleared");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The overview lists each cable with an end at +CP1 under Cable entry.
 #[test]
 fn the_cable_entry_list_names_each_cable() {
-    let (mut h, dir, overview, _) = demo("entry");
+    let (_tmp, mut h, overview, _) = demo("entry");
     let d = doc(&mut h);
     let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let tags: Vec<String> = reports
@@ -188,7 +183,6 @@ fn the_cable_entry_list_names_each_cable() {
     for tag in &tags {
         assert!(t.iter().any(|x| x.starts_with(tag.as_str())), "{tag} is listed: {t:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `n` cables drawn from a device at +CP1 to one in the field: a pair of devices each, one wire, a slash across it.
@@ -228,7 +222,7 @@ fn many_cables(h: &mut H, n: usize) {
 #[test]
 fn the_cable_entry_list_keeps_clear_of_the_view() {
     use ecad_model::look::TextKind;
-    let (mut h, dir, overview, rail) = demo("entry-clear");
+    let (_tmp, mut h, overview, rail) = demo("entry-clear");
     many_cables(&mut h, 60);
     let (detail_page, _) = detail(&mut h, rail);
     let d = doc(&mut h);
@@ -278,14 +272,13 @@ fn the_cable_entry_list_keeps_clear_of_the_view() {
         }
         assert!(listed > 60, "page {page:?} lists every cable: {listed}; {tags:?} {:?}", texts(&p));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A rail's detail page names only its own rail: the other rails of the face, above and below the window, print no
 /// name there (on the overview each is named).
 #[test]
 fn a_rail_detail_page_names_only_its_rail() {
-    let (mut h, dir, overview, rail) = demo("own-rail");
+    let (_tmp, mut h, overview, rail) = demo("own-rail");
     // Two more rails on the plate, outside the rail's window (below it where there is room, else above).
     let d = doc(&mut h);
     let enclosure = d.panel_items()[&rail].enclosure;
@@ -313,5 +306,4 @@ fn a_rail_detail_page_names_only_its_rail() {
     for id in &others {
         assert!(!named(&cut, *id), "rail {id:?} is named on another rail's detail page: {:?}", texts(&cut));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -119,8 +119,8 @@ fn the_small_tier_has_its_documented_shape() {
 
 #[test]
 fn a_generated_project_opens_in_a_session_and_shows_every_page() {
-    let dir = std::env::temp_dir().join(format!("ecad-bench-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-bench-test-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let g = generate(TINY, Variant::Churned).unwrap();
     // Written straight in the version 2 format the app opens.
     let v2 = dir.join("tiny.ecad");
@@ -142,7 +142,6 @@ fn a_generated_project_opens_in_a_session_and_shows_every_page() {
     assert_eq!(s.docs.len(), 1);
     drop(project);
     drop(s);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

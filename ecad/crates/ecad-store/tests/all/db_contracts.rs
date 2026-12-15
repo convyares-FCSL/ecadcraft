@@ -8,11 +8,11 @@ use redb::TableDefinition;
 
 const T: TableDefinition<&str, &str> = TableDefinition::new("t");
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ecad-store-db-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("f.redb")
+/// A folder of its own for one test (removed when it is dropped) and the database file in it.
+fn temp(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new().prefix(&format!("ecad-store-db-{name}-")).tempdir().unwrap();
+    let path = dir.path().join("f.redb");
+    (dir, path)
 }
 
 fn put(db: &Database, k: &str, v: &str) {
@@ -23,7 +23,7 @@ fn put(db: &Database, k: &str, v: &str) {
 
 #[test]
 fn opening_for_writing_and_closing_without_a_write_leaves_the_file_untouched() {
-    let path = temp("untouched");
+    let (_dir, path) = temp("untouched");
     put(&Database::create(&path).unwrap(), "a", "1");
     let stamp = || (std::fs::read(&path).unwrap(), std::fs::metadata(&path).unwrap().modified().unwrap());
     let before = stamp();
@@ -45,5 +45,4 @@ fn opening_for_writing_and_closing_without_a_write_leaves_the_file_untouched() {
     let db = Database::open(&path, false).unwrap();
     assert_eq!(db.read().unwrap().open_table(T).unwrap().get("b").unwrap().map(|v| v.value().to_string()).as_deref(), Some("2"), "kept");
     drop(db);
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

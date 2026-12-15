@@ -34,10 +34,10 @@ fn window(w: f32, h: f32, deltas: Deltas) -> H {
 
 #[test]
 fn look_check_title_bar_tile_and_ribbon() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-1-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-1-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     for (w, hgt) in [(1920.0, 1080.0), (1536.0, 864.0)] {
         for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
@@ -69,19 +69,18 @@ fn look_check_title_bar_tile_and_ribbon() {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The six floating cards: at home with Browser and Page open; moved (Checks in the left column, History
 /// free over the page, Layout open); and mid-drag, Devices over the right column with its gap shown.
 #[test]
 fn look_check_cards() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-cards-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::cards::{Card, CardDrag, Column, Drop};
     use ecad_app::shell::state::{LeftTab, RightTab};
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-cards-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -134,19 +133,18 @@ fn look_check_cards() {
         Some(CardDrag { card: Card::Devices, pointer: eframe::egui::pos2(1700.0, 230.0), grab: eframe::egui::vec2(14.0, 16.0) });
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-3-dragging.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// History open on a project with two issued revisions, a branch merged back into main and a branch
 /// still open, so the card shows its graph.
 #[test]
 fn look_check_history_card() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-history-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use crate::canvas::mouse::ok;
     use ecad_app::shell::state::LeftTab;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-history-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -181,17 +179,16 @@ fn look_check_history_card() {
     h.get_by_label("History card menu").click();
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-cards-5-history-menu.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The Devices workspace's table, with a device's row selected and its Page card open.
 #[test]
 fn look_check_table_workspace() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-table-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::state::{RightTab, Workspace};
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-table-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -223,17 +220,16 @@ fn look_check_table_workspace() {
     h.state_mut().shell.structure.pick(0, 0);
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-devices-structure.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Each other table of the data workspaces, with the template the Devices table set.
 #[test]
 fn look_check_other_tables() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-tables-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::ListsView;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-tables-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -298,7 +294,6 @@ fn look_check_other_tables() {
             h.run_steps(3);
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The PLC workspace on a rack of six cards: the output card picked (its channels below, the card in
@@ -355,11 +350,11 @@ fn look_check_plc() {
 /// tab of each.
 #[test]
 fn look_check_other_screens() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-screens-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::{Tab, Workspace};
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-screens-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -378,17 +373,16 @@ fn look_check_other_screens() {
             let _ = shot(&h, &deltas, &out.join(name));
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Home with no project open, over an open project, and its New project dialog.
 #[test]
 fn look_check_home() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-home-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::state::Recent;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-home-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -436,17 +430,16 @@ fn look_check_home() {
     }
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-home-new-standard.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Calculations with a source picked (Power) and in its Heat mode.
 #[test]
 fn look_check_calculations() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-calc-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::{Tab, Workspace};
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-calc-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -480,18 +473,17 @@ fn look_check_calculations() {
     h.get_by_label_contains("ecad.project.power.heat.card").click();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-calc-heat-card.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Publish after the ribbon's PDF wrote the book (the result line at the right).
 #[test]
 fn look_check_publish_export() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-publish-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::{Tab, Workspace};
     use egui_kittest::kittest::Queryable;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-publish-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -507,18 +499,17 @@ fn look_check_publish_export() {
     let _ = shot(&h, &deltas, &out.join("look-publish-exported.png"));
     let pdfs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "pdf")).collect();
     println!("PDF files written by the ribbon button: {}", pdfs.len());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Wiring's Wires and Cables with a row picked (Properties shown).
 #[test]
 fn look_check_wiring() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-wiring-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::{Tab, Workspace};
     use egui_kittest::kittest::Queryable;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-wiring-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -548,17 +539,16 @@ fn look_check_wiring() {
     h.state_mut().settings.potentials.table.selection.set([6]);
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-wiring-potentials.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: the workspace switcher open under the tile.
 #[test]
 fn look_check_switcher() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-switcher-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use egui_kittest::kittest::Queryable;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-switcher-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -571,17 +561,16 @@ fn look_check_switcher() {
     }
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-switcher.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: the function keys (F12 Home, F10 Agent panel, F1 Help), said on the output.
 #[test]
 fn look_check_function_keys() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-keys-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     if crate::pages::project_panel::shots().is_none() {
         return;
     }
-    let dir = std::env::temp_dir().join(format!("ecad-look-keys-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas);
@@ -602,19 +591,18 @@ fn look_check_function_keys() {
     h.key_press(egui::Key::F1);
     h.run_steps(3);
     println!("keys: after F1, Home shown {} on {:?}", h.state().home_shown(), h.state().shell.home.view);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Panels' three tabs over an enclosure with rails, trunking, a cut-out, some devices placed and a
 /// drawing from 3D on a page of its own.
 #[test]
 fn look_check_panels() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-panels-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::{Tab, Workspace};
     use serde_json::json;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-panels-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -715,18 +703,17 @@ fn look_check_panels() {
     h.state_mut().shell.state.set_tab(Tab::ThreeD);
     h.run_steps(10);
     let _ = shot(&h, &deltas, &out.join("look-panels-from3d.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Library's three tabs, with a symbol picked on the first.
 #[test]
 fn look_check_library() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-library-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::library::browser::Tile;
     use ecad_app::shell::{Tab, Workspace};
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-library-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -745,17 +732,16 @@ fn look_check_library() {
         h.run_steps(10);
         let _ = shot(&h, &deltas, &out.join(format!("look-library-{name}.png")));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: every Settings section over an open project.
 #[test]
 fn look_check_settings() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-settings-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::settings::Section;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-settings-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -769,16 +755,15 @@ fn look_check_settings() {
         h.run_steps(10);
         let _ = shot(&h, &deltas, &out.join(format!("look-settings-{i:02}-{section:?}.png").to_lowercase()));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: Release > Revisions with the pending revision typed.
 #[test]
 fn look_check_revisions() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-revisions-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-revisions-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -797,18 +782,17 @@ fn look_check_revisions() {
     h.state_mut().shell.revisions.pick(0);
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-publish-revisions.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Look check: the demo's terminal plan grown onto 9 pages (400–408): the Book with its pages as page rows, and Publish
 /// with a tile per page, "All 9 pages" and the page range.
 #[test]
 fn look_check_report_pages() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-reports-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::shell::Workspace;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-look-reports-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = window(1920.0, 1080.0, deltas.clone());
@@ -837,5 +821,4 @@ fn look_check_report_pages() {
         h.run_steps(4);
     }
     let _ = shot(&h, &deltas, &out.join("look-reports-publish.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }

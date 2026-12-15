@@ -36,7 +36,8 @@ fn b64(s: &str) -> Vec<u8> {
 
 #[test]
 fn printbook_and_reports_refuse_every_file_parameter_in_every_mode() {
-    let dir = std::env::temp_dir().join(format!("ecad-t024-mcp-{}", std::process::id()));
+    let tmp = tempfile::Builder::new().prefix("ecad-t024-mcp-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let target = dir.join("x.pdf");
     for mut c in [writer(WRITER_SEED), reader()] {
         let before = c.log().len();
@@ -57,7 +58,6 @@ fn printbook_and_reports_refuse_every_file_parameter_in_every_mode() {
         assert_eq!(c.log().len(), before, "nothing recorded");
     }
     assert!(!target.exists(), "no file written");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -68,7 +68,8 @@ fn forms(text: &str) -> (Vec<String>, Vec<String>) {
 
 #[test]
 fn the_pack_grid_and_reference_form_reaches_every_reference() {
-    let (mut h, dir, _) = demo("pack-form");
+    let (tmp, mut h, _) = demo("pack-form");
+    let dir = tmp.path().to_path_buf();
     let out = dir.join("dxf");
     let (old, _) = forms(&everything(&mut h, &out));
     assert!(!old.is_empty(), "today's form prints first");
@@ -81,5 +82,4 @@ fn the_pack_grid_and_reference_form_reaches_every_reference() {
     let page = d.page_order()[0];
     let grid = ecad_model::document::sheet::Grid::of(&d, page);
     assert_eq!((grid.column_label(2), grid.row_label(5)), ("B".to_string(), "5".to_string()));
-    let _ = std::fs::remove_dir_all(dir);
 }

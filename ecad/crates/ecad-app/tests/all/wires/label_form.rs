@@ -36,7 +36,8 @@ fn meet(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
 
 #[test]
 fn inline_labels_sit_on_their_wires_clear_of_each_other() {
-    let (mut h, dir, _) = demo("label-inline");
+    let (tmp, mut h, _) = demo("label-inline");
+    let dir = tmp.path().to_path_buf();
     let d = doc(&mut h);
     let p2 = page(&d, 2);
     assert!(labels(&d, p2).iter().all(|l| l.shape == LabelShape::Above), "above is the default");
@@ -73,12 +74,11 @@ fn inline_labels_sit_on_their_wires_clear_of_each_other() {
     run(&mut h, "exportdxf", json!({"folder": out.to_string_lossy(), "scope": {"pages": "2"}}));
     let dxf: String = std::fs::read_dir(&out).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap_or_default()).collect();
     assert!(dxf.lines().any(|l| l.trim() == "WIPEOUT"), "the boxes print");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn bare_tags_leave_the_function_and_location_to_the_boxes() {
-    let (mut h, _, _) = demo("tags-bare");
+    let (_tmp, mut h, _) = demo("tags-bare");
     let tags = |h: &mut H| -> Vec<String> {
         let d = doc(h);
         d.page_order()
@@ -98,7 +98,7 @@ fn bare_tags_leave_the_function_and_location_to_the_boxes() {
 
 #[test]
 fn a_wire_type_draws_its_labels_its_own_way() {
-    let (mut h, _, _) = demo("label-type");
+    let (_tmp, mut h, _) = demo("label-type");
     // The L1 wire type draws inline; the project keeps above.
     run(&mut h, "setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}}));
     let d = doc(&mut h);

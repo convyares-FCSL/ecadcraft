@@ -45,7 +45,7 @@ fn rows(h: &mut H, kind: &str) -> usize {
 
 #[test]
 fn a_drawn_cable_takes_free_wires_on_another_page_and_a_second_slash_there() {
-    let (mut h, _, _) = demo("cable-pages");
+    let (_tmp, mut h, _) = demo("cable-pages");
     let k = CableId(id(&run(&mut h, "cablenew", json!({"tag": "-W70", "cores": "4G1.5"})).unwrap(), "cable"));
     // Drawn on one page with two of its four cores.
     page_with_lines(&mut h, &[100, 105]);
@@ -69,7 +69,7 @@ fn a_drawn_cable_takes_free_wires_on_another_page_and_a_second_slash_there() {
 
 #[test]
 fn a_drain_core_needs_a_screen() {
-    let (mut h, _, _) = demo("cable-drain");
+    let (_tmp, mut h, _) = demo("cable-drain");
     let k = CableId(id(&run(&mut h, "cablenew", json!({"tag": "-W71", "cores": "BK, WH, SLD"})).unwrap(), "cable"));
     let before = rows(&mut h, "cable-drain-unshielded");
     run(&mut h, "setprop", json!({"cable": k.hex(), "key": "drain.SLD", "value": "yes"})).unwrap();
@@ -87,7 +87,7 @@ fn a_drain_core_needs_a_screen() {
 #[test]
 fn a_screened_pair_cable_shows_its_screen_drain_twist_and_length() {
     use ecad_electrical::cables::layout::Role;
-    let (mut h, _, _) = demo("cable-marks");
+    let (_tmp, mut h, _) = demo("cable-marks");
     let page = page_with_lines(&mut h, &[100, 105, 115, 120, 130]);
     // Two pairs and a drain beyond them: the drain is named first, so the slash's fifth wire takes it.
     let k = CableId(id(&run(&mut h, "cablenew", json!({"tag": "-W72", "cores": "2x2x0.5", "length": 2})).unwrap(), "cable"));

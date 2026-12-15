@@ -25,9 +25,8 @@ fn click(h: &mut H, at: Pos2) {
 
 #[test]
 fn the_view_and_bottom_bar_toggles_turn_grid_snap_ortho_and_points_on_and_off() {
-    let dir = std::env::temp_dir().join(format!("ecad-toggles-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-toggles-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -76,5 +75,4 @@ fn the_view_and_bottom_bar_toggles_turn_grid_snap_ortho_and_points_on_and_off() 
     let at = button(&h, "Points", false);
     click(&mut h, at);
     assert!(st(&h).2 && shown(&mut h), "View ▸ Points shows them again");
-    let _ = std::fs::remove_dir_all(&dir);
 }

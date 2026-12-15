@@ -33,7 +33,7 @@ fn texts_by(d: &Document, c: DeviceId) -> Vec<String> {
 
 #[test]
 fn a_connector_of_the_demo_sensor_prints_with_its_device_everywhere() {
-    let (mut h, _, _) = demo("sub-part-prints");
+    let (_tmp, mut h, _) = demo("sub-part-prints");
     let d = doc(&mut h);
     let x = shown(&d, "-B01 X01").expect("the demo's sensor plug prints as -B01 X01");
     let b = shown(&d, "-B01").expect("the sensor");
@@ -65,7 +65,7 @@ fn a_connector_of_the_demo_sensor_prints_with_its_device_everywhere() {
 
 #[test]
 fn a_wire_to_the_sensor_plug_lands_on_the_strip_plan_by_its_printed_name() {
-    let (mut h, _, _) = demo("sub-part-strip");
+    let (_tmp, mut h, _) = demo("sub-part-strip");
     let d = doc(&mut h);
     let x = shown(&d, "-B01 X01").unwrap();
     let page = d.representations_of(ecad_model::Subject::Device(x)).map(|(_, r)| r.page).next().unwrap();
@@ -87,7 +87,7 @@ fn a_wire_to_the_sensor_plug_lands_on_the_strip_plan_by_its_printed_name() {
 
 #[test]
 fn deleting_the_sensor_takes_its_plug_and_undo_brings_both_back() {
-    let (mut h, _, _) = demo("sub-part-delete");
+    let (_tmp, mut h, _) = demo("sub-part-delete");
     let d = doc(&mut h);
     let (b, x) = (shown(&d, "-B01").unwrap(), shown(&d, "-B01 X01").unwrap());
     let r = run(&mut h, "devicedelete", json!({"device": b.hex()})).unwrap();
@@ -102,7 +102,7 @@ fn deleting_the_sensor_takes_its_plug_and_undo_brings_both_back() {
 
 #[test]
 fn a_sub_part_keeps_to_its_rules() {
-    let (mut h, _, _) = demo("sub-part-rules");
+    let (_tmp, mut h, _) = demo("sub-part-rules");
     let d = doc(&mut h);
     let (b, x) = (shown(&d, "-B01").unwrap(), shown(&d, "-B01 X01").unwrap());
     let refused = |h: &mut H, id: &str, p: Value| {
@@ -140,7 +140,7 @@ fn a_sub_part_keeps_to_its_rules() {
 
 #[test]
 fn a_card_named_by_its_slot_prints_as_its_station_and_slot() {
-    let (mut h, _, _) = demo("sub-part-card");
+    let (_tmp, mut h, _) = demo("sub-part-card");
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
     let rack = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();

@@ -23,9 +23,8 @@ fn clouds(h: &H) -> Vec<Vec<f64>> {
 
 #[test]
 fn a_revision_cloud_is_kept_on_a_demo_page() {
-    let dir = std::env::temp_dir().join(format!("ecad-revcloud-demo-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-revcloud-demo-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -75,5 +74,4 @@ fn a_revision_cloud_is_kept_on_a_demo_page() {
         })
         .collect();
     assert_eq!(kept, mirrored, "the project keeps the cloud as drawn");
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -9,25 +9,9 @@ use ecad_desktop::startup::{Adapter, Origin, StartupTiming, Step, auxv_clock_tic
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-/// A fresh temp folder, removed when dropped (also when an assertion fails).
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("ecad-startup-contracts-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        TempDir(dir)
-    }
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+/// A fresh folder of its own, removed when dropped (also when an assertion fails).
+fn temp_dir(tag: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("ecad-startup-contracts-{tag}-")).tempdir().unwrap()
 }
 
 #[test]
@@ -112,7 +96,7 @@ fn every_step_has_a_distinct_number_and_name() {
 
 #[test]
 fn the_json_file_holds_every_mark_and_the_adapter() {
-    let tmp = TempDir::new("json");
+    let tmp = temp_dir("json");
     let dir = tmp.path();
     let mut t = quiet(Some(Duration::from_millis(40)));
     for step in Step::ALL {
@@ -143,7 +127,7 @@ fn the_json_file_holds_every_mark_and_the_adapter() {
 
 #[test]
 fn the_json_file_never_replaces_an_earlier_one() {
-    let tmp = TempDir::new("names");
+    let tmp = temp_dir("names");
     let mut t = quiet(None);
     t.mark(Step::Main);
     let paths: Vec<PathBuf> = (0..3).map(|_| t.write_json(tmp.path()).unwrap()).collect();
@@ -157,7 +141,7 @@ fn the_json_file_never_replaces_an_earlier_one() {
 
 #[test]
 fn the_json_file_goes_to_the_snapshots_folder_or_else_the_temp_folder() {
-    let tmp = TempDir::new("folders");
+    let tmp = temp_dir("folders");
     let mut t = quiet(None);
     t.mark(Step::Main);
     // A snapshots folder that does not exist yet is created.
@@ -255,8 +239,8 @@ fn the_clock_rate_is_read_from_the_auxiliary_vector() {
 
 #[test]
 fn opening_a_saved_project_marks_the_shell_then_the_project() {
-    let dir = std::env::temp_dir().join(format!("ecad-startup-tester-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-startup-tester-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = dir.join("timed.ecad").to_string_lossy().into_owned();
     {
         let mut first = App::new(None).unwrap();

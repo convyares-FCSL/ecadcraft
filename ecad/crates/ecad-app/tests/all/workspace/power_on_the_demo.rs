@@ -30,9 +30,9 @@ fn tab(h: &mut H, label: &str) {
 
 #[test]
 fn heat_with_no_enclosure_sums_to_zero_watts() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-zero-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = harness(Deltas::default());
-    let dir = std::env::temp_dir().join(format!("ecad-power-zero-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     // The demo's one enclosure goes, so Heat has none.
     crate::pages::project_panel::ok(&mut h, r#"deleteenclosure {"location":"+CP1"}"#);
@@ -44,14 +44,13 @@ fn heat_with_no_enclosure_sums_to_zero_watts() {
     let counts: Vec<String> = p.counts().into_iter().map(|(t, _)| t).collect();
     assert!(counts.iter().any(|c| c == "0 W"), "{counts:?}");
     assert!(!counts.iter().any(|c| c.starts_with('-')), "{counts:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn feeds_name_each_load_by_its_tag() {
+    let tmp = tempfile::Builder::new().prefix("ecad-power-feeds-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = harness(Deltas::default());
-    let dir = std::env::temp_dir().join(format!("ecad-power-feeds-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     // The Book open on the left and the Devices tab's list never built, as in the hand test (the list is kept only
     // while the Devices tab shows).
     h.state_mut().set_left_tab(ecad_app::shell::state::LeftTab::Pages);
@@ -85,5 +84,4 @@ fn feeds_name_each_load_by_its_tag() {
         }
         assert!(!shown.iter().any(|s| s.contains("\u{b7}  \u{b7}")), "an empty part in a summary: {shown:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

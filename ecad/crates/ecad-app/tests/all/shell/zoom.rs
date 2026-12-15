@@ -22,9 +22,8 @@ fn zoom(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> f64 {
 
 #[test]
 fn plus_goes_to_the_next_step_and_a_typed_zoom_is_taken() {
-    let dir = std::env::temp_dir().join(format!("ecad-zoom-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-zoom-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -48,5 +47,4 @@ fn plus_goes_to_the_next_step_and_a_typed_zoom_is_taken() {
     h.key_press(Key::Enter);
     h.run_steps(3);
     assert!((zoom(&h) - 140.0).abs() < 0.5, "typed 140: {}", zoom(&h));
-    let _ = std::fs::remove_dir_all(&dir);
 }

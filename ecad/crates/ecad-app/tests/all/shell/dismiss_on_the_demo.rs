@@ -6,9 +6,8 @@ use egui_kittest::kittest::Queryable;
 
 #[test]
 fn dismiss_ends_the_running_place_tool() {
-    let dir = std::env::temp_dir().join(format!("ecad-dismiss-demo-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-dismiss-demo-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().set_cad_chrome(false);
@@ -29,5 +28,4 @@ fn dismiss_ends_the_running_place_tool() {
     h.run_steps(3);
     assert!(h.state().cad.session.running.is_none(), "Dismiss ended Place");
     assert_eq!(doc(&mut h).devices().len(), devices, "nothing placed");
-    let _ = std::fs::remove_dir_all(&dir);
 }

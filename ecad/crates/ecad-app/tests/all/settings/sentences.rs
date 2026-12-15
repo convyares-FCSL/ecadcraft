@@ -174,9 +174,8 @@ fn library_names_and_contact_words_are_messages_in_french_and_german() {
 /// same data as the English, and the English the row stores is what an edit writes back.
 #[test]
 fn properties_summaries_read_in_the_language_shown() {
-    let dir = std::env::temp_dir().join(format!("ecad-props-said-{}-{:?}", std::process::id(), std::thread::current().id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-props-said-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = crate::canvas::mouse::harness_with(None);
     h.state_mut().close_project();

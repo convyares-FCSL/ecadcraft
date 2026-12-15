@@ -13,7 +13,7 @@ use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, App>;
 
-fn demo(deltas: Deltas, size: egui::Vec2, tag: &str) -> H {
+fn demo(deltas: Deltas, size: egui::Vec2, tag: &str) -> (tempfile::TempDir, H) {
     let mut h = Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
         .with_size(size)
@@ -31,23 +31,21 @@ fn demo(deltas: Deltas, size: egui::Vec2, tag: &str) -> H {
             new_app(),
         );
     h.run_steps(5);
-    let dir = std::env::temp_dir().join(format!("ecad-paging-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-paging-{tag}-")).tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     h.state_mut().show_project_tab(ListsView::Devices);
     h.run_steps(6);
-    h
+    (tmp, h)
 }
 
 #[test]
 fn a_long_list_shows_pages_and_a_page_bar_until_the_setting_says_scroll() {
     let deltas: Deltas = std::sync::Arc::default();
-    let mut h = demo(deltas.clone(), vec2(1500.0, 520.0), "pages");
+    let (_tmp, mut h) = demo(deltas.clone(), vec2(1500.0, 520.0), "pages");
     assert!(h.query_by_label_contains("Page 1 of").is_some(), "the Devices list is longer than its room: a page bar");
     crate::pages::project_panel::take(&h, &deltas, "lang-lists-pages-1.png");
     h.event(egui::Event::PointerMoved(egui::pos2(700.0, 300.0)));

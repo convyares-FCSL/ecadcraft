@@ -143,9 +143,9 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
 /// list, the preview and the right panel are in the language shown, the CSV headings stay English.
 #[test]
 fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
+    let tmp = tempfile::Builder::new().prefix("ecad-languages-reports-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     const DEMO: &str = include_str!("../../../../../examples/demo/commands.jsonl");
-    let dir = std::env::temp_dir().join(format!("ecad-languages-reports-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
     let path = crate::checks::ui::demo_file(&dir);
     for language in ["fr", "de"] {
         let mut h = harness_with(None);
@@ -175,7 +175,6 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
         assert!(left.is_empty(), "English left on {language} Reports: {left:#?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -295,9 +294,8 @@ fn all_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) 
 /// The demo's surfaces a review reads in `language`: the Checks tab (the project's rows), a wire's Properties,
 /// -K01's Properties and Layout tab, and placing a coil; each with every word on it.
 fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSet<String>)> {
-    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-{language}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-lang-demo-{language}-")).tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().set_cad_chrome(false);
@@ -376,7 +374,6 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
     let _ = h.state_mut().submit_command("place");
     h.run_steps(4);
     out.push(("placing", all_words(&mut h)));
-    let _ = std::fs::remove_dir_all(&dir);
     out
 }
 
@@ -454,9 +451,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
 /// The project's own words on the demo: page titles, devices' descriptions, the generated pages' titles and the
 /// wires' category names.
 fn demo_data() -> Vec<String> {
-    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-data-{}-{:?}", std::process::id(), std::thread::current().id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-lang-demo-data-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -491,7 +487,7 @@ fn demo_data() -> Vec<String> {
         .collect();
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
     let built_in = ["Schematic sheet", "ecad-demo", "main", "Title", "Description"].map(String::from);
-    let data = pages
+    pages
         .chain(reports)
         .chain(built_in)
         .chain(descriptions)
@@ -500,9 +496,7 @@ fn demo_data() -> Vec<String> {
         .chain(wire_types)
         .chain(fields)
         .filter(|w| !w.is_empty())
-        .collect();
-    let _ = std::fs::remove_dir_all(&dir);
-    data
+        .collect()
 }
 
 type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
@@ -557,9 +551,8 @@ fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
 /// Every workspace with each of its tabs, and the left panels, on the demo project, with every word on them.
 fn workspace_surfaces(language: &str) -> Surfaces {
     use ecad_app::shell::{LeftTab, Workspace};
-    let dir = std::env::temp_dir().join(format!("ecad-lang-spaces-{language}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-lang-spaces-{language}-")).tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().set_cad_chrome(false);
@@ -643,7 +636,6 @@ fn workspace_surfaces(language: &str) -> Surfaces {
         h.run_steps(6);
         card_words(&mut h, &format!("plc card {i}"), &mut out);
     }
-    let _ = std::fs::remove_dir_all(&dir);
     out
 }
 
@@ -680,9 +672,8 @@ fn every_workspace_and_tab_in_german_and_french_leaves_no_english_words() {
 #[test]
 fn the_layout_tab_fits_its_longer_german_and_french_words() {
     for language in ["en", "de", "fr"] {
-        let dir = std::env::temp_dir().join(format!("ecad-layout-fit-{language}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-layout-fit-{language}-")).tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
@@ -717,7 +708,6 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
             .filter_map(|n| n.accesskit_node().label())
             .collect();
         assert!(past.is_empty(), "{language}: past the panel\x27s edge: {past:?}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -804,9 +794,8 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
     use ecad_app::shell::Workspace;
     let mut english = Vec::new();
     for language in ["en", "de", "fr"] {
-        let dir = std::env::temp_dir().join(format!("ecad-right-fit-{language}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-right-fit-{language}-")).tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
@@ -835,7 +824,6 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
             let panel = h.state().shell.slots.unwrap().right;
             problems.extend(card_problems(&mut h, panel, &prefix));
         }
-        let _ = std::fs::remove_dir_all(&dir);
         if language == "en" {
             english = problems;
             continue;
@@ -906,9 +894,8 @@ fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
     ecad_engine::export::printbook::install_io();
     let mut written: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::new();
     for language in ["en", "de", "fr"] {
-        let dir = std::env::temp_dir().join(format!("ecad-print-lang-{language}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-print-lang-{language}-")).tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
@@ -929,7 +916,6 @@ fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
         h.run_steps(3);
         h.state_mut().print_from_dialog().unwrap();
         written.push((language.to_string(), std::fs::read(&csv).unwrap(), std::fs::read(&pdf).unwrap()));
-        let _ = std::fs::remove_dir_all(&dir);
     }
     let (_, csv_en, pdf_en) = &written[0];
     assert!(shown_text(pdf_en).iter().map(|p| p.lines().count()).sum::<usize>() > 100, "the book shows text");
@@ -948,9 +934,8 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
     use ecad_app::shell::{ListsView, Workspace};
     let mut english = Vec::new();
     for language in ["en", "de", "fr"] {
-        let dir = std::env::temp_dir().join(format!("ecad-more-fit-{language}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-more-fit-{language}-")).tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
@@ -1008,7 +993,6 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
         }
         assert!(seen > 0, "{language}: the demo has a PLC card");
         assert!(item.is_some(), "{language}: the demo has a panel item");
-        let _ = std::fs::remove_dir_all(&dir);
         if language == "en" {
             english = problems;
             continue;
@@ -1026,9 +1010,8 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
 fn the_settings_pages_fit_their_words_in_every_language() {
     use ecad_app::settings::Section;
     for language in ["en", "de", "fr"] {
-        let dir = std::env::temp_dir().join(format!("ecad-settings-fit-{language}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-settings-fit-{language}-")).tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
         let path = crate::checks::ui::demo_file(&dir);
         let mut h = harness_with(None);
         h.state_mut().set_cad_chrome(false);
@@ -1061,7 +1044,6 @@ fn the_settings_pages_fit_their_words_in_every_language() {
                 );
             }
         }
-        let _ = std::fs::remove_dir_all(&dir);
         if language == "en" {
             assert!(problems.is_empty(), "en: {problems:#?}");
             continue;

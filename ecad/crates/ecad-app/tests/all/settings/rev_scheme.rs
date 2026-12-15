@@ -18,9 +18,8 @@ fn ok(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, line: &
 
 #[test]
 fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reissues() {
-    let dir = std::env::temp_dir().join(format!("ecad-rev-scheme-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-rev-scheme-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -63,7 +62,6 @@ fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reiss
     ok(&mut h, r#"wire {"points": [[10, 10], [60, 10]]}"#);
     open_release(&mut h);
     assert!(h.query_by_id("ecad.release.reissue").is_some(), "a change since Rev 1: Re-issue Rev 1");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Release ▸ Revisions ▸ Release, as the person opens it.

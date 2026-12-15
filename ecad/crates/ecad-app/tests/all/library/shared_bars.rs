@@ -112,8 +112,8 @@ fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
 /// Book's pages and the count follows.
 #[test]
 fn publish_ticks_choose_the_pages_print_book_prints() {
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3f-publish-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3f-publish-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = window(None);
     demo(&mut h, &dir);
     h.state_mut().set_workspace(Workspace::Release);
@@ -139,16 +139,15 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     // The ribbon's Tick all.
     click(&mut h, "Tick all");
     assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.scope), Some(ecad_app::reports::panel::ScopeKind::All));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Publish's DXF: the format button shows the DXF settings, and Export DXF writes one file per
 /// ticked sheet into the folder, through `exportdxf`.
 #[test]
 fn publish_exports_the_ticked_pages_as_dxf() {
+    let tmp = tempfile::Builder::new().prefix("ecad-publish-dxf-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use egui_kittest::kittest::Queryable;
-    let dir = std::env::temp_dir().join(format!("ecad-publish-dxf-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let mut h = window(None);
     demo(&mut h, &dir);
     h.state_mut().set_workspace(Workspace::Release);
@@ -196,7 +195,6 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     h.run_steps(2);
     assert!(!h.state().publish.dxf, "PDF chosen");
     assert!(h.state().publish.note.is_none() && h.state().dialogs.print_book.as_ref().is_some_and(|d| d.error.is_none()), "nothing left from DXF");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn run(h: &mut H, cmd: &str, params: Value) -> Value {
@@ -245,10 +243,10 @@ fn three_copies(h: &mut H) -> Vec<ecad_model::RepresentationId> {
 /// Boards 3.01–3.04, 4.01, 5.01 and 5.02 at 1920 × 1080, as `uiv3-F-<board>-ours.png`.
 #[test]
 fn screenshots_of_section_f() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3f-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3f-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = window(Some(deltas.clone()));
     let shot = |h: &H, board: &str| {
@@ -335,7 +333,6 @@ fn screenshots_of_section_f() {
     h.state_mut().open_settings(ecad_app::settings::Section::Standards);
     h.run_steps(4);
     shot(&h, "5.02");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Library ▸ Symbols' Place from a panel layout page: the symbol is placed in Draw on a schematic page, never on

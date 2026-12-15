@@ -107,10 +107,10 @@ fn a_new_projects_zones_are_numbered_across_and_lettered_down() {
 /// pictures).
 #[test]
 fn screenshots_of_both_themes_the_parts_list_and_compare() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3d-shots-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3d-shots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = Harness::builder()
@@ -182,7 +182,6 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     h.state_mut().open_compare();
     fit(&mut h);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.16-ours.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

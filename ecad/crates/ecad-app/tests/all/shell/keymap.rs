@@ -31,6 +31,8 @@ fn chord(w: &str) -> Chord {
 
 #[test]
 fn search_opens_on_ctrl_space_and_on_ctrl_k_and_follows_a_rebinding() {
+    let tmp = tempfile::Builder::new().prefix("ecad-keys-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     keymap::install(Keymap::default());
     let mut h = shell_harness();
     for m_key in [Key::Space, Key::K] {
@@ -40,7 +42,6 @@ fn search_opens_on_ctrl_space_and_on_ctrl_k_and_follows_a_rebinding() {
         assert!(!h.state().search.open, "and closes it");
     }
     // Rebound to F9 alone: F9 opens it and Ctrl+Space no longer does.
-    let dir = std::env::temp_dir().join(format!("ecad-keys-{}", std::process::id()));
     let settings = ecad_engine::cables::views::Settings::at(&dir);
     keymap::change(&settings, "search", Some(vec![chord("F9")])).expect("rebinds");
     press(&mut h, Modifiers::COMMAND, Key::Space);
@@ -52,7 +53,6 @@ fn search_opens_on_ctrl_space_and_on_ctrl_k_and_follows_a_rebinding() {
     assert_eq!(keymap::with(|k| k.chords("search")), vec![chord("F9")]);
     keymap::change(&settings, "search", None).expect("resets");
     assert_eq!(keymap::with(|k| k.chords("search")), vec![chord("Ctrl+Space"), chord("Ctrl+K")]);
-    let _ = std::fs::remove_dir_all(&dir);
     keymap::install(Keymap::default());
 }
 

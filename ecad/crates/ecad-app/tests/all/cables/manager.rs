@@ -69,10 +69,10 @@ fn shot(h: &H, deltas: &Deltas, name: &str) {
 /// one `cableedit`, and Ctrl+Z in the workspace takes it back.
 #[test]
 fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
+    let tmp = tempfile::Builder::new().prefix("ecad-cable-cell-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-cable-cell-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     let w01 = doc(&mut h).cables().iter().find(|(_, c)| c.tag() == Some("-W01")).map(|(id, _)| *id).expect("-W01");
     let row = h
@@ -100,17 +100,16 @@ fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
     h.run_steps(6);
     assert_eq!(doc(&mut h).cables()[&w01].properties.get("length"), was.as_ref(), "Ctrl+Z in the Cables workspace undoes it");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     // These steps look rows up by their text, whichever page they would be on: the list scrolls.
     h.state_mut().long_lists_command("ui.longlists scroll");
-    let dir = std::env::temp_dir().join(format!("ecad-059-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     let before = doc(&mut h).cables().len();
     // The ribbon's Add cable: a cable at once, selected, its details open, no dialog.
@@ -180,15 +179,14 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     ok(&mut h, "u");
     h.run_steps(4);
     assert!(doc(&mut h).cables().contains_key(&k));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059-rm-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
-    let dir = std::env::temp_dir().join(format!("ecad-059-rm-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     let d = doc(&mut h);
     let w01 = d.cables_tagged("-W01")[0];
@@ -216,17 +214,16 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 0;
     h.run_steps(2);
     shot(&h, &deltas, "059-remove-refused.png");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Assign in the drawing starts Cable slash with the cable picked; the
 /// right panel's Cable picker lists New cable, then the cables not drawn; Esc writes nothing.
 #[test]
 fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059-slash-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
-    let dir = std::env::temp_dir().join(format!("ecad-059-slash-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
     ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","type":"H07RN-F 4G1.5","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
     let d = doc(&mut h);
@@ -245,15 +242,15 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     h.run_steps(4);
     assert!(!h.state().slash_running());
     assert_eq!(doc(&mut h).cables().len(), head, "Esc writes nothing");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A command left running in Draw ends when the workspace shown has no page: after Assign starts the slash,
 /// Library ▸ Title blocks ▸ Duplicate works at once, with no "finish or cancel the current command first".
 #[test]
 fn leaving_the_page_ends_the_running_command() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-leave-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
-    let dir = demo_in_temp(&mut h, "leave");
+    demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
     let k = doc(&mut h).cables_tagged("-W05")[0];
     h.state_mut().assign_in_drawing(k);
@@ -265,7 +262,6 @@ fn leaving_the_page_ends_the_running_command() {
     h.get_by_id(&format!("{}.a3", ecad_app::title_blocks::inspector::DUPLICATE)).click();
     h.run_steps(4);
     assert!(h.state().library.tb.draft.is_some(), "Duplicate works at once");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A cable with a type keeps its type and its cores: the ribbon's Mark spare (Remove is greyed, saying so) sets the
@@ -274,8 +270,9 @@ fn leaving_the_page_ends_the_running_command() {
 fn mark_spare_keeps_a_typed_cable_and_its_type() {
     use eframe::egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-spare-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
-    let dir = demo_in_temp(&mut h, "spare");
+    demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let ty = ecad_model::registry::styles::rows(&doc(&mut h), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
     ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}","type":"H07RN-F 4G1.5"}}"#));
@@ -318,20 +315,16 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     assert_eq!(head(&mut h), n, "nothing written");
     let said = h.state().dialogs.reports.as_ref().unwrap().cables.core_refusal.clone().unwrap_or_default();
     assert!(said.contains("earth (PE)"), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn demo_in_temp(h: &mut H, tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ecad-059t-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+fn demo_in_temp(h: &mut H, dir: &std::path::Path) {
+    let path = crate::checks::ui::demo_file(dir);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
-    dir
 }
 
 fn last_label(h: &mut H) -> String {
@@ -360,8 +353,9 @@ fn one_exact(h: &mut H, label: &str, act: impl FnOnce(&mut H)) -> Document {
 
 #[test]
 fn plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-tx-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
-    let dir = demo_in_temp(&mut h, "tx");
+    demo_in_temp(&mut h, tmp.path());
     let before: Vec<CableId> = doc(&mut h).cables().keys().copied().collect();
     let after = one_exact(&mut h, "Create cable", |h| {
         h.get_by_label("Add cable").click();
@@ -383,13 +377,13 @@ fn plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.edit.error.is_some());
     let gone = one_exact(&mut h, "Remove cable", |h| h.state_mut().cable_ask(k, Ask::Remove));
     assert!(!gone.cables().contains_key(&k));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn removing_a_drawn_cable_writes_nothing_and_its_go_to_shows_the_page() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-rm-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
-    let dir = demo_in_temp(&mut h, "rm");
+    demo_in_temp(&mut h, tmp.path());
     let d = doc(&mut h);
     let w01 = d.cables_tagged("-W01")[0];
     let n = head(&mut h);
@@ -405,13 +399,13 @@ fn removing_a_drawn_cable_writes_nothing_and_its_go_to_shows_the_page() {
     h.run_steps(8);
     assert_eq!(h.state().panel.active, Some(page), "Go to shows the page it is drawn on");
     assert_eq!(head(&mut h), n, "Go to writes nothing");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-pick-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
-    let dir = demo_in_temp(&mut h, "pick");
+    demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);
     ok(&mut h, r#"cablenew {"tag":"-W07"}"#);
     let d = doc(&mut h);
@@ -435,7 +429,6 @@ fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
     h.run_steps(4);
     assert!(!h.state().slash_running());
     assert_eq!(head(&mut h), n, "Esc writes nothing");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The ribbon's Remove takes what the person last clicked: a core picked in Cores leaves the cable's offer
@@ -444,10 +437,11 @@ fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
 fn remove_takes_the_picked_core_and_keeps_the_cable() {
     use eframe::egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
+    let tmp = tempfile::Builder::new().prefix("ecad-059t-core-").tempdir().unwrap();
     let mut h = harness(Deltas::default());
     // Rows are looked up by their text, whichever page they would be on: the list scrolls.
     h.state_mut().long_lists_command("ui.longlists scroll");
-    let dir = demo_in_temp(&mut h, "core");
+    demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"cablenew {"tag":"-W07","cores":"BN,BK,GY"}"#);
     ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);
     let (w07, w08) = {
@@ -498,7 +492,6 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     core_row(&mut h, "-W08");
     remove(&mut h);
     assert!(!doc(&mut h).cables().contains_key(&w08), "the cable goes");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Assign for a cable planned from +CP1, whose only page with that location is its panel layout page: the slash

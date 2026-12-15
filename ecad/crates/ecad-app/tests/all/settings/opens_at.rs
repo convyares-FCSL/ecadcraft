@@ -8,9 +8,8 @@ use egui_kittest::kittest::Queryable;
 
 #[test]
 fn settings_opens_at_project_info_or_the_last_section() {
-    let dir = std::env::temp_dir().join(format!("ecad-settings-opens-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-settings-opens-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -40,5 +39,4 @@ fn settings_opens_at_project_info_or_the_last_section() {
     h.state_mut().close_project();
     h.run_steps(3);
     assert_eq!(reopen(&mut h), Section::Display, "Appearance with no project");
-    let _ = std::fs::remove_dir_all(&dir);
 }

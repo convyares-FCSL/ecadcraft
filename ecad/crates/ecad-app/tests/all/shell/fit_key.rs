@@ -8,9 +8,8 @@ use serde_json::json;
 
 #[test]
 fn the_fit_key_fits_the_sheet_wherever_the_pointer_is() {
-    let dir = std::env::temp_dir().join(format!("ecad-fit-key-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-fit-key-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().shell.state.cad_chrome = false;
@@ -47,5 +46,4 @@ fn the_fit_key_fits_the_sheet_wherever_the_pointer_is() {
         let now = (screen(&h, 0.0, 0.0), screen(&h, 100.0, 100.0));
         assert!((now.0 - fitted.0).length() < 0.5 && (now.1 - fitted.1).length() < 0.5, "{name}: {now:?} is not Fit's {fitted:?}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

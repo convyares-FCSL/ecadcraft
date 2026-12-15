@@ -40,6 +40,9 @@ rayon = "1.12"
 # Property tests (dev-dependency only): MIT OR Apache-2.0. Default features off: no fork or
 # timeout runner, failures persist in each crate's `proptest-regressions`.
 proptest = { version = "1", default-features = false, features = ["std"] }
+# A folder of its own for each test that writes files, removed when it is dropped, also when the
+# test fails (dev-dependency only): MIT OR Apache-2.0, already in the lock through craft-update.
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

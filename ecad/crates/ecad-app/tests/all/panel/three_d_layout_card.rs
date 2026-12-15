@@ -11,9 +11,9 @@ const SIZE: &str = "W x H x D (mm)";
 
 #[test]
 fn panels_3d_on_a_layout_page_shows_the_enclosure_on_every_card() {
+    let tmp = tempfile::Builder::new().prefix("ecad-3d-layout-card-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut h = harness(Deltas::default());
-    let dir = std::env::temp_dir().join(format!("ecad-3d-layout-card-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
     h.run_steps(3);
@@ -28,5 +28,4 @@ fn panels_3d_on_a_layout_page_shows_the_enclosure_on_every_card() {
         h.run_steps(6);
         assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the enclosure's form");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

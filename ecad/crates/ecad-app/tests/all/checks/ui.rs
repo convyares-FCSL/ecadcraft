@@ -38,8 +38,8 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     use serde_json::{Map, Value, json};
     const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
     let path = dir.join("demo.ecad").to_string_lossy().into_owned();
-    // The folder is named by process id, and a reused id finds what an earlier run left: a journal from
-    // that run's project would be refused on open with a notice that blocks every click and key.
+    // A folder that already holds a demo (a test that builds it twice in one folder) keeps that project's
+    // journal: it would be refused on open with a notice that blocks every click and key.
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with("demo.ecad") {
             let _ = std::fs::remove_file(entry.path());
@@ -94,8 +94,8 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
 
 #[test]
 fn the_demo_opens_without_a_notice_where_an_earlier_demo_was_built() {
-    let dir = std::env::temp_dir().join(format!("ecad-demo-again-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-demo-again-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     // An earlier run that ended with its demo open and edited leaves that project's journal beside it.
     let earlier = demo_file(&dir);
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
@@ -111,7 +111,6 @@ fn the_demo_opens_without_a_notice_where_an_earlier_demo_was_built() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     assert_eq!(h.state().notice(), None, "a notice would block every click and key in the tests that use the demo");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn page(h: &mut H, n: usize) -> PageId {
@@ -144,8 +143,8 @@ fn click(h: &mut H, label: &str) {
 
 #[test]
 fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
-    let dir = std::env::temp_dir().join(format!("ecad-022-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-022-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -396,5 +395,4 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));
-    let _ = std::fs::remove_dir_all(&dir);
 }

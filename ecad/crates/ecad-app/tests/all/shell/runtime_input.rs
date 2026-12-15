@@ -40,10 +40,9 @@ fn shell() -> H {
     h
 }
 
-fn temp(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ecad-runtime-input-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A folder of its own for one test, removed when it is dropped.
+fn temp(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("ecad-runtime-input-{name}-")).tempdir().unwrap()
 }
 
 /// The shell with the demo project (`cargo xtask demo`) open from `dir`, page 1 shown and fitted.
@@ -196,20 +195,19 @@ fn esc_closes_the_name_box_and_renumber_with_nothing_focused_and_from_a_text_fie
     esc_closes(&mut h, "the name box", "Page title", open_name_box, |h| h.state().dialogs.name_box.is_some());
 
     let dir = temp("renumber");
-    let mut h = demo(&dir);
+    let mut h = demo(dir.path());
     let open_renumber = |h: &mut H| {
         h.state_mut().tool("ecad.renumber").unwrap();
         h.run_steps(3);
     };
     esc_closes(&mut h, "Renumber", "ecad.renumber.start", open_renumber, |h| h.state().dialogs.renumber.is_some());
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn esc_closes_merge_into_main_with_nothing_focused_and_from_a_text_field() {
     let dir = temp("merge");
-    let mut h = demo(&dir);
+    let mut h = demo(dir.path());
     let ok = |h: &mut H, line: &str| {
         let e = h.state_mut().submit_command(line);
         assert!(e.is_none(), "{line}: {e:?}");
@@ -233,7 +231,6 @@ fn esc_closes_merge_into_main_with_nothing_focused_and_from_a_text_field() {
     h.run_steps(2);
     esc_closes(&mut h, "Merge into main…", &format!("ecad.merge.conflict.{id}.value"), open, |h| h.state().dialogs.merge.is_some());
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -298,7 +295,7 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
 fn the_picker_key_reopens_the_picker_after_a_click_on_the_page() {
     use ecad_app::shell::placing::Shown;
     let dir = temp("picker");
-    let mut h = demo(&dir);
+    let mut h = demo(dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Open);
@@ -323,7 +320,6 @@ fn the_picker_key_reopens_the_picker_after_a_click_on_the_page() {
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Esc in the Tag field `field` cancels the edit, records nothing and leaves Wire running; the command line hears
@@ -416,7 +412,7 @@ impl egui::DroppedFile for Dropped {
 #[test]
 fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     let dir = temp("drop");
-    let dxf = dir.join("dropped.dxf");
+    let dxf = dir.path().join("dropped.dxf");
     // ECAD's commands first: the CADCraft session below builds the command list, which takes no
     // extension commands after that, and under nextest this test runs alone in its process.
     ecad_engine::install();
@@ -441,7 +437,6 @@ fn a_dropped_drawing_and_ctrl_tab_leave_the_page_on_the_canvas() {
     keys(&mut h, Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
     assert_eq!(owned(&h), Some(page), "Ctrl+Shift+Tab keeps the page");
     drop(h);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -501,7 +496,7 @@ fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
 #[test]
 fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let dir = temp("close-button");
-    let mut h = demo(&dir);
+    let mut h = demo(dir.path());
     let file = std::path::PathBuf::from(h.state_mut().status().unwrap().file.path.clone().unwrap());
     h.state_mut().cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
     h.run_steps(2);
@@ -530,16 +525,14 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     assert!(!journal.exists(), "the project's recovery journal is deleted with the close: {}", journal.display());
     let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
     assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// With nothing unsaved the close button closes at once: nothing asks and nothing holds the window.
 #[test]
 fn the_close_button_with_nothing_unsaved_closes_at_once() {
     let dir = temp("close-saved");
-    let mut h = demo(&dir);
+    let mut h = demo(dir.path());
     press_close(&mut h);
     assert!(!sent(&h, &egui::ViewportCommand::CancelClose), "nothing holds the window");
     assert!(h.state().pending_close().is_none(), "nothing asks");
-    let _ = std::fs::remove_dir_all(&dir);
 }

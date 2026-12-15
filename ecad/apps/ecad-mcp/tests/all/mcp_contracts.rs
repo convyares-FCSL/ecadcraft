@@ -7,7 +7,6 @@
 //! hostile input; the binary over real stdio (run by CI on Linux and Windows).
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use crate::common::writer;
@@ -190,23 +189,18 @@ impl Direct {
     }
 }
 
-pub(crate) struct TempDir(PathBuf);
+/// A folder of its own for one test, removed when it is dropped (also when an assertion fails).
+pub(crate) struct TempDir(tempfile::TempDir);
 
 impl TempDir {
     pub(crate) fn new(tag: &str) -> Self {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let p = std::env::temp_dir().join(format!("ecad-mcp-{tag}-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&p).unwrap();
-        TempDir(p)
+        TempDir(tempfile::Builder::new().prefix(&format!("ecad-mcp-{tag}-")).tempdir().unwrap())
+    }
+    pub(crate) fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
     pub(crate) fn file(&self, name: &str) -> String {
-        self.0.join(name).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.path().join(name).to_string_lossy().into_owned()
     }
 }
 
@@ -626,9 +620,9 @@ fn an_oversized_or_non_utf8_line_is_answered_and_skipped() {
 /// no project is given).
 fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
-        .args(roots(args, &settings.0))
+        .args(roots(args, settings.path()))
         .args(args)
-        .env(ecad_engine::cables::views::SETTINGS_ENV, &settings.0)
+        .env(ecad_engine::cables::views::SETTINGS_ENV, settings.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -717,8 +711,8 @@ fn stdio_usage_errors_exit_with_a_message() {
 #[test]
 fn stdio_the_binary_needs_both_roots_and_a_project_inside_them() {
     let dir = TempDir::new("roots");
-    let inside = dir.0.join("work");
-    let out_dir = dir.0.join("out");
+    let inside = dir.path().join("work");
+    let out_dir = dir.path().join("out");
     std::fs::create_dir_all(&inside).unwrap();
     std::fs::create_dir_all(&out_dir).unwrap();
     let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).args(args).stdin(Stdio::null()).output().unwrap();
@@ -814,7 +808,7 @@ fn the_first_initialize_names_the_author_and_later_ones_do_not() {
 #[test]
 fn create_in_a_missing_folder_says_so() {
     let dir = TempDir::new("nofolder");
-    let path = dir.0.join("not-there").join("p.ecad");
+    let path = dir.path().join("not-there").join("p.ecad");
     let e = EcadMcp::create(&path.to_string_lossy(), Options { write: true, agent: None }).err().unwrap();
     assert!(e.contains("does not exist") && e.contains("not-there"), "{e}");
     assert!(!path.exists());

@@ -35,7 +35,8 @@ fn b64(s: &str) -> Vec<u8> {
 
 #[test]
 fn exportdxf_refuses_every_file_parameter_in_every_mode() {
-    let dir = std::env::temp_dir().join(format!("ecad-dxf-mcp-{}", std::process::id()));
+    let tmp = tempfile::Builder::new().prefix("ecad-dxf-mcp-").tempdir().unwrap();
+    let dir = tmp.path().join("dxf");
     for mut c in [writer(WRITER_SEED), reader()] {
         let before = c.log().len();
         for params in [

@@ -287,9 +287,8 @@ fn two_pages_with_the_same_name_get_two_files() {
 
 #[test]
 fn writing_is_all_or_nothing() {
-    let dir = std::env::temp_dir().join(format!("ecad-dxf-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-dxf-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let file = |name: &str| DxfFile { name: name.into(), page: PageId::from(1u128), number: "1".into(), sheet: 1, bytes: b"0\nEOF\n".to_vec() };
     // A folder in the place of the second file: nothing is written.
     std::fs::create_dir_all(dir.join("2 B.dxf")).unwrap();
@@ -321,14 +320,13 @@ fn writing_is_all_or_nothing() {
         let left = std::fs::read_dir(&dir).unwrap().count();
         assert_eq!(left, 2, "no temporary file is left");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn exporting_into_a_folder_records_nothing() {
+    let tmp = tempfile::Builder::new().prefix("ecad-dxf-folder-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let (mut h, _) = small(0x0D_0005);
-    let dir = std::env::temp_dir().join(format!("ecad-dxf-folder-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
     let before = h.head();
     let v = h.run("exportdxf", json!({"folder": dir.to_string_lossy()})).unwrap();
     assert_eq!(h.head(), before, "nothing recorded");
@@ -337,7 +335,6 @@ fn exporting_into_a_folder_records_nothing() {
     let path = f["path"].as_str().unwrap();
     assert!(std::path::Path::new(path).is_file(), "{path}");
     assert!(v["message"].as_str().unwrap().starts_with("Exported 1 page as DXF 2018 to"), "{v}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
