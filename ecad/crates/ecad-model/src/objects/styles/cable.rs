@@ -216,8 +216,6 @@ impl fmt::Display for CoreOffer {
 }
 /// The longest gland size.
 pub(crate) const MAX_GLAND: usize = 16;
-/// The longest part number, maker or description.
-pub(crate) const MAX_PART_TEXT: usize = 64;
 
 /// A cable type: what a standard or a project says about one. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -234,18 +232,9 @@ pub struct CableType {
     /// The scheme the cores' colours come from, by core count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub core_scheme: Option<CoreScheme>,
+    /// What a cable of this type is bought as: maker and part number, supplier and order code, description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<Text<MAX_PART_TEXT>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<Text<MAX_PART_TEXT>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<Text<MAX_PART_TEXT>>,
-    /// Who the cable is ordered from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supplier: Option<Text<MAX_PART_TEXT>>,
-    /// The cable's number at its supplier (its article number).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<Text<MAX_PART_TEXT>>,
+    pub part: Option<crate::objects::parts::PartLine>,
     /// The core offer a cable of this type gets when it has none of its own (`4G`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cores: Option<CoreOffer>,
@@ -277,11 +266,12 @@ impl CableType {
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("core_colours", self.core_colours.as_ref().map(ToString::to_string));
         put("core_scheme", self.core_scheme.map(|v| word(&|| crate::naming::words::Word::word(v))));
-        put("part_number", self.part_number.as_ref().map(ToString::to_string));
-        put("maker", self.maker.as_ref().map(ToString::to_string));
-        put("description", self.description.as_ref().map(ToString::to_string));
-        put("supplier", self.supplier.as_ref().map(ToString::to_string));
-        put("article_number", self.article_number.as_ref().map(ToString::to_string));
+        let part = self.part.as_ref();
+        put("part_number", part.and_then(|p| p.part_number()).map(str::to_string));
+        put("maker", part.and_then(|p| p.maker()).map(str::to_string));
+        put("description", part.and_then(|p| p.description.as_ref()).map(ToString::to_string));
+        put("supplier", part.and_then(|p| p.supplier()).map(str::to_string));
+        put("article_number", part.and_then(|p| p.order_code()).map(str::to_string));
         put("cores", self.cores.as_ref().map(ToString::to_string));
         put("shield", self.shield.map(|v| word(&|| crate::naming::words::Word::word(v))));
         put("gland", self.gland.as_ref().map(ToString::to_string));

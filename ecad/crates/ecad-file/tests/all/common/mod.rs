@@ -345,8 +345,14 @@ pub(crate) fn fixture() -> Fixture {
                 after: Some(ecad_model::objects::styles::StyleRecord::new(
                     "Supplied cable",
                     ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
-                        supplier: Some("Cable Shop".parse().unwrap()),
-                        article_number: Some("CS-1".parse().unwrap()),
+                        // Bought from a supplier, its maker not given yet.
+                        part: Some(ecad_model::objects::parts::PartLine {
+                            bought_from: Some(ecad_model::objects::parts::PartRef {
+                                company: Some("Cable Shop".parse().unwrap()),
+                                part_number: Some("CS-1".parse().unwrap()),
+                            }),
+                            ..Default::default()
+                        }),
                         ..Default::default()
                     }),
                 )),
