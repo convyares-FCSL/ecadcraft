@@ -145,7 +145,7 @@ impl ReportModels {
         if strips.note_devices(doc, &scope.devices) {
             self.checks_changed += 1;
         }
-        let acc_only = strips.touched_acc(&scope.strip_keys, &which);
+        let acc_only = strips.touched_acc(doc, &scope.strip_keys, scope.strip_defaults.as_ref(), &which);
         if which.is_empty() {
             strips.last_work = 0;
             strips.last_changed.clear();
@@ -438,27 +438,6 @@ impl ReportModels {
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
         self.remove_device(c);
         self.remove_entries(Owner::Device(c));
-        // A jumper bar key on a device that is not a strip.
-        let misplaced = crate::terminal_strips::strip_of(doc, c).is_none()
-            && doc
-                .devices()
-                .get(&c)
-                .is_some_and(|x| x.properties.keys().any(|k| ecad_model::connectivity::jumper_bars::jumper_bar_number(k).is_some()));
-        if misplaced {
-            let keys = doc
-                .devices()
-                .get(&c)
-                .map(|x| x.properties.keys().filter(|k| ecad_model::connectivity::jumper_bars::jumper_bar_number(k).is_some()).cloned().collect())
-                .unwrap_or_default();
-            self.jumper_bar_keys.insert(c, keys);
-            self.jumper_bars_off_strip.insert(c);
-        } else if self.jumper_bars_off_strip.remove(&c) {
-            self.jumper_bar_keys.remove(&c);
-            self.checks_changed += 1;
-        }
-        if misplaced {
-            self.checks_changed += 1;
-        }
         if !locations::is_device(doc, c) {
             return;
         }
@@ -612,6 +591,13 @@ impl ReportModels {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
             _ => cable,
         };
+        // A busbar run is part of its busbar: listed by it, with no wire to cut.
+        let busbar = doc.wires().get(&w).and_then(|x| x.busbar);
+        let cable = match busbar {
+            Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
+            None => cable,
+        };
+        let part = if busbar.is_some() { None } else { part };
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);
@@ -630,6 +616,7 @@ impl ReportModels {
                 cross_section_own,
                 part,
                 cable,
+                busbar,
                 page,
                 go: mid,
             },

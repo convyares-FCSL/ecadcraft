@@ -96,10 +96,12 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
   position and choose what goes after it, for example a partition.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**.
-- Part numbers: on the strip in the inspector, or for the whole project as project properties named
-  `strip_<item>_part_number` and `strip_<item>_maker` (for example `strip_end_stop_part_number`) in
-  **Settings ▸ Project info ▸ Other properties**. An accessory without a part number is counted in
-  Checks (**Strip accessories without a part number**) and left off the BOM.
+- Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel, or for every
+  strip of the project (`strippart {"project": true, "item": "end_stop", "part_number": "ES-1"}`). A field the
+  strip leaves blank takes the project's, one field at a time, and the Device panel marks it as inherited. The
+  project's supplier, order code and description come with its part number only: a strip with a part number of
+  its own takes none of them. An accessory without a part number is counted in Checks (**Strip accessories
+  without a part number**) and left off the BOM.
 
 ## Jumper bars
 
@@ -164,7 +166,7 @@ terminalblocks {"from": [x, y], "to": [x, y]}
 terminalblocks {"strip": "<id>", "type": "lnpe", "level": "N", "from": [x, y], "to": [x, y]}
 terminalblocks {"strip": "<id>", "pe": true, "from": [x, y], "to": [x, y]}
 bridge {"from": "<connection point id>", "to": "<connection point id>"}
-setprop {"device": "<strip id>", "key": "terminal_blocks", "value": "12+2PE"}
+strip {"strip": "<strip id>", "offer": "12+2PE"}
 setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
@@ -175,7 +177,10 @@ accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
 jumper {"connection_points": ["<id>", "<id>"]}
 jumper {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
 jumper {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
-setprop {"device": "<strip id>", "key": "jumper.bar", "value": "4"}
+strip {"strip": "<strip id>", "bar_length": 4, "marker_card": 10}
+strippart {"strip": "<strip id>", "item": "PE", "part_number": "PE-4", "maker": "Acme"}
+strippart {"strip": "<strip id>", "jumper_bar": 1, "part_number": "JB-10"}
+strippart {"project": true, "item": "partition", "part_number": "TP-1"}
 stripplan {}
 newpage {"generated": "terminal_blocks", "style": "graphic", "strip": "<strip id>"}
 renumber {"kind": "terminal_blocks", "preview": true}

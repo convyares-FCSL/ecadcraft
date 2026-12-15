@@ -14,7 +14,7 @@
 //!
 //! # Update map
 //! The lines of a page are part of its projection, which is redrawn when an op touches the page
-//! (`crate::project::pages_touched`): a strip property (`jumper_bar.<n>`) touches the strip's pages,
+//! (`crate::project::pages_touched`): a strip edit (its jumper bars, a `ModifyDevice`) touches the strip's pages,
 //! a terminal symbol's move its page; nothing else draws them.
 
 use std::collections::BTreeMap;
@@ -63,7 +63,7 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
     let mut out = Vec::new();
     for c in strips {
         let Some(comp) = doc.devices().get(&c) else { continue };
-        let found = jumper_bars::of(&comp.properties);
+        let found: Vec<(u32, &jumper_bars::Positions)> = jumper_bars::of(comp).map(|(n, j)| (n, &j.positions)).collect();
         if found.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
             continue;
         }
@@ -204,7 +204,7 @@ pub fn hover(doc: &Document, data: Option<&crate::terminal_strips::strip_model::
     let tag = crate::devices::tags::tag_words(doc, c);
     let Some(l) = data.and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)) else { return format!("{tag} jumper bar {n}") };
     let bars = if l.bars == 1 { "1 bar".to_string() } else { format!("{} bars", l.bars) };
-    let part = l.part_number.clone().map_or_else(String::new, |p| format!(" {p}"));
+    let part = l.part_number().map_or_else(String::new, |p| format!(" {p}"));
     // The level a jumper bar runs on (`level N`) when its strip has levels.
     let level = match (l.level, data) {
         (Some(n), Some(d)) => d.rows.iter().find(|r| r.level == n && r.ty.multi()).map(|r| format!("level {}, ", r.level_name)),

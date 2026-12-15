@@ -404,9 +404,23 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
     }
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut ops = Vec::new();
+    // A strip's slots (and the project's) change in one op per owner.
+    type Edits = Vec<(crate::terminal_strips::parts::Slot, ecad_model::objects::parts::PartLine)>;
+    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits)> = Vec::new();
     for t in &targets {
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {
+            ArticleTarget::Strip(owner, slot) => {
+                let mut line = crate::terminal_strips::parts::own(doc, *owner, *slot);
+                let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
+                b.part_number = part_text(ARTICLE_KEY, after.as_deref())?;
+                line.bought_from = (!b.is_blank()).then_some(b);
+                match slots.iter_mut().find(|(o, _)| o == owner) {
+                    Some((_, v)) => v.push((*slot, line)),
+                    None => slots.push((*owner, vec![(*slot, line)])),
+                }
+                continue;
+            }
             ArticleTarget::Item(id) => {
                 let Some(p) = doc.loose_parts().get(id) else { continue };
                 let mut typed = p.clone();
@@ -445,6 +459,9 @@ pub(crate) fn plan_article(doc: &Document, part_number: &str, maker: Option<&str
         if before != after {
             ops.push(Op::SetProperty { object: *object, key: key.clone(), before, after: after.clone() });
         }
+    }
+    for (owner, edits) in slots {
+        ops.extend(crate::terminal_strips::parts::set_ops(doc, owner, edits)?);
     }
     let parts: Vec<String> =
         [("line", "line", "lines"), ("device", "device", "devices"), ("item", "item", "items"), ("strip", "strip part", "strip parts")]

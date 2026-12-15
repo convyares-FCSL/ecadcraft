@@ -89,6 +89,9 @@ pub struct ProjectSettings {
     /// entry). `None` follows the built-in `W`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<crate::naming::prefix::TagPrefix>,
+    /// The prefix of new busbar tags, when the project chose one. `None` follows the built-in `WB`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub busbar_prefix: Option<crate::naming::prefix::TagPrefix>,
     /// How wires are numbered and what each potential defaults to. Left out of
     /// the file while it holds [`WiringSettings::default`](crate::connectivity::wiring::WiringSettings::default).
     pub wiring: crate::connectivity::wiring::WiringSettings,
@@ -112,6 +115,9 @@ pub struct ProjectSettings {
     /// The project's diversity groups; left out of the file while empty.
     #[serde(skip_serializing_if = "crate::objects::power::PowerSettings::is_empty")]
     pub power: crate::objects::power::PowerSettings,
+    /// What every terminal strip's blank part fields, bar length and marker card take; left out of the file while empty.
+    #[serde(skip_serializing_if = "crate::objects::devices::StripDefaults::is_empty")]
+    pub strips: crate::objects::devices::StripDefaults,
 }
 
 crate::word_enum! {

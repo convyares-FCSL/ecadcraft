@@ -33,6 +33,7 @@ crate::word_enum! {
         Connector,
         PlcRack,
         PlcModule,
+        Busbar,
         General,
     }
 }
@@ -128,6 +129,7 @@ impl DeviceGroup {
             DeviceGroup::Connector => CONNECTOR_FIELDS,
             DeviceGroup::PlcRack => PLC_RACK_FIELDS,
             DeviceGroup::PlcModule => PLC_MODULE_FIELDS,
+            DeviceGroup::Busbar => busbar::FIELDS,
             DeviceGroup::TerminalStrip | DeviceGroup::General => &[],
         }
     }
@@ -157,6 +159,7 @@ impl DeviceGroup {
             | DeviceGroup::Connector
             | DeviceGroup::PlcRack
             | DeviceGroup::PlcModule
+            | DeviceGroup::Busbar
             | DeviceGroup::General => false,
         }
     }
@@ -175,6 +178,7 @@ impl DeviceGroup {
             DeviceGroup::Connector => "Connector",
             DeviceGroup::PlcRack => "PLC station",
             DeviceGroup::PlcModule => "PLC module",
+            DeviceGroup::Busbar => "Busbar",
             DeviceGroup::General => "General",
         }
     }
@@ -219,6 +223,8 @@ pub enum DeviceType {
     PlcRack(PlcRack),
     /// K: an I/O, power or other module in a station.
     PlcModule(PlcModule),
+    /// WB: a busbar joining terminals as one conductor.
+    Busbar(Busbar),
     /// Everything else: no fields and no methods of its own.
     #[default]
     General,
@@ -239,6 +245,7 @@ impl DeviceType {
             DeviceType::Connector(_) => DeviceGroup::Connector,
             DeviceType::PlcRack(_) => DeviceGroup::PlcRack,
             DeviceType::PlcModule(_) => DeviceGroup::PlcModule,
+            DeviceType::Busbar(_) => DeviceGroup::Busbar,
             DeviceType::General => DeviceGroup::General,
         }
     }
@@ -258,6 +265,7 @@ impl DeviceType {
             DeviceGroup::Connector => DeviceType::Connector(Box::default()),
             DeviceGroup::PlcRack => DeviceType::PlcRack(PlcRack::default()),
             DeviceGroup::PlcModule => DeviceType::PlcModule(PlcModule::default()),
+            DeviceGroup::Busbar => DeviceType::Busbar(Busbar::default()),
             DeviceGroup::General => DeviceType::General,
         }
     }
@@ -271,7 +279,7 @@ impl DeviceType {
             DeviceType::Switching(s) => s.operator_kind() != OperatorKind::Manual,
             // A contact or a thermocouple has no supply: only a powered sensor is warned about.
             DeviceType::Sensor(s) => s.output.is_powered(),
-            DeviceType::PowerSupply(_) | DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) => true,
+            DeviceType::PowerSupply(_) | DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) | DeviceType::Busbar(_) => true,
             DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => {
                 false
             }
@@ -309,8 +317,14 @@ impl DeviceType {
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
-            // A strip's ratings are its fuse positions'.
-            DeviceType::TerminalStrip(_) => DeviceType::TerminalStrip(TerminalStrip::default()),
+            DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
+            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
+                fuses: Default::default(),
+                numbering: Default::default(),
+                numbering_at: Default::default(),
+                ..s.clone()
+            }),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -329,6 +343,7 @@ impl DeviceType {
             DeviceType::PowerSupply(p) => p.problem(),
             DeviceType::PlcRack(r) => r.problem(),
             DeviceType::PlcModule(m) => m.problem(),
+            DeviceType::Busbar(b) => b.problem(),
             DeviceType::General => None,
         }
     }
@@ -352,6 +367,7 @@ impl DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -370,6 +386,7 @@ impl DeviceType {
             | DeviceType::TerminalStrip(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -388,6 +405,7 @@ impl DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -438,6 +456,7 @@ macro_rules! rating_field {
     };
 }
 
+pub mod busbar;
 pub mod contacts;
 pub mod fields;
 pub mod indicator;
@@ -468,11 +487,16 @@ pub use motor::{DutyType, EfficiencyClass, InsulationClass, Motor, Phases, Start
 
 pub use load::Load;
 
+pub use busbar::Busbar;
+
 pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
 
-pub use terminal_strip::{PositionLabel, TerminalNumbering, TerminalStrip};
+pub use terminal_strip::{
+    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
+    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+};
 
 /// A connector: its family, pins and the part of each half.
 ///

@@ -545,6 +545,7 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
         | DeviceType::Connector(_)
         | DeviceType::PlcRack(_)
         | DeviceType::PlcModule(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => return None,
     };
     Some(if supply { PointRole::Supply } else { PointRole::Output })

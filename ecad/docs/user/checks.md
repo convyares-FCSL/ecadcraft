@@ -85,6 +85,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
+| Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
 | Devices without a location | `no-location` | Note, count | |
@@ -142,11 +143,11 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Terminal level with one clamp | `level-one-clamp` | Error |
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
+| Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |
 | Strip accessories without a part number | `no-accessory-part` | Note, count |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
-| Jumper bar on a device that is not a strip | `jumper-bar-on-non-strip` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |
 | Fuse positions without a rating | `no-fuse-rating` | Note |
 

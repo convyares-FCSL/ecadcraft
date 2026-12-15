@@ -285,6 +285,8 @@ pub enum App {
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
     ShowNet,
+    /// Make the selected lines' wires the runs of a new busbar (`busbar {wires}`).
+    MakeBusbar,
     /// Go to the cable's reference on another page.
     CableReference,
     /// Preview a cable reference's other end without leaving the page.
@@ -957,6 +959,7 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),
@@ -1094,6 +1097,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("pointrole", "None yet: commands and agents set a point's role"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
+    ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
+    ("strippart", "the Device panel's strip part rows run it on a strip; None yet for the project's defaults: commands and agents"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),

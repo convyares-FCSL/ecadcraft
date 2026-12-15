@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors, cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -399,6 +399,19 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
+    // A busbar and one run of it: a wire whose busbar is the busbar device.
+    let (bar, run, run_net, run_conductor): (DeviceId, WireId, NetId, ConductorId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let busbar = ecad_model::objects::devices::Busbar {
+        poles: Some(ecad_model::objects::devices::Poles::Three),
+        rated_current: Some(ecad_model::geometry::units::Amps(63.0)),
+    };
+    f.commit(
+        "Busbar",
+        vec![
+            Op::CreateDevice { id: bar, device: Device { device_type: DeviceType::Busbar(busbar), ..Device::default() } },
+            Op::CreateWire { id: run, wire: Wire { busbar: Some(bar), ..Wire::new(run_net, run_conductor, t2[1], t3[0]) } },
+        ],
+    );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -648,10 +661,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::TerminalStrip(TerminalStrip {
-                fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(),
-                ..TerminalStrip::default()
-            }),
+            DeviceType::TerminalStrip(TerminalStrip { fuses: [(PositionLabel::new("3").unwrap(), fuse())].into_iter().collect(), ..typed_strip() }),
         ),
         (
             f.ids.fresh(),
@@ -846,6 +856,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
     }
+    settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
@@ -878,6 +889,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         ..Default::default()
     };
     let mut settings_factor = settings.clone();
+    settings_factor.strips.bar_length = Some(8);
+    settings_factor.strips.parts.insert(ecad_model::objects::devices::StripPart::Partition, strip_part("TP-1"));
     settings_factor.power.groups.push(ecad_model::objects::power::DiversityGroup {
         name: "Lamps".parse().unwrap(),
         on: ecad_model::objects::power::OnAtOnce::Factor(Percent(70.0)),
@@ -1010,4 +1023,35 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             },
         },
     ]
+}
+
+/// A part line with only a part number.
+pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
+    ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
+}
+
+/// A terminal strip with each kind of typed data set: a jumper bar with its own part, accessories at the start and
+/// after a position, a marker, an accessory part, a terminal type's offer and part, both sizes and a level's label.
+pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
+    use ecad_model::connectivity::jumper_bars::{self, JumperBar};
+    use ecad_model::objects::devices::{GapItem, LevelLabel, PositionLabel, StripPart, TerminalStrip, TerminalTypeRef, TypeCount, TypePart};
+    let label = |t: &str| PositionLabel::new(t).unwrap();
+    let mut s = TerminalStrip::default();
+    let mut bar = JumperBar::of(jumper_bars::parse("1-4").unwrap());
+    bar.part = Some(strip_part("JB-1"));
+    s.jumper_bars.insert(1, bar);
+    s.accessories.start = vec![GapItem::EndStop];
+    s.accessories.after.insert(label("4"), vec![GapItem::Partition]);
+    s.accessories.markers.insert(label("2"));
+    s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
+        library: ecad_model::naming::id::LibraryId(0x11),
+        definition: ecad_model::naming::id::DefinitionId(0x22),
+    });
+    s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
+    s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
+    s.bar_length = Some(10);
+    s.marker_card = Some(10);
+    s.level_labels.insert(label("2"), [(1, LevelLabel::new("2L").unwrap())].into());
+    s
 }

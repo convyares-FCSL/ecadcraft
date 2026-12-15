@@ -10,7 +10,7 @@ use crate::shell::on_the_demo::{H, demo};
 /// The demo with -X02 at 120 blocks and its terminal plan as page 400, shown; the plan's page and sheet count.
 fn long_plan(h: &mut H) -> (PageId, usize) {
     let strip = doc(h).components_tagged("-X02")[0];
-    ok(h, &format!(r#"setprop {{"device": "{}", "key": "terminal_blocks", "value": "120"}}"#, strip.hex()));
+    ok(h, &format!(r#"strip {{"strip": "{}", "offer": "120"}}"#, strip.hex()));
     ok(h, r#"newpage {"generated": "terminal_blocks", "number": "400"}"#);
     h.run_steps(4);
     let page = *doc(h).page_order().iter().find(|p| ecad_model::document::book::stored_number(&doc(h), **p) == Some("400")).expect("page 400");

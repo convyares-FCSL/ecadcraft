@@ -142,6 +142,7 @@ impl CardType {
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
             | DeviceType::Connector(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }

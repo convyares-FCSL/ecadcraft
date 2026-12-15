@@ -10,35 +10,30 @@
 //!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
 //! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
 //!   level (lowest terminal ID) decides when they differ (`position-mixed`).
-//! - The **shown label** of level n of position p is the strip property `block_label.<p>.<n>`, else
-//!   `p` for a one-level type, else `p` + separator + level name (`1.L`). Separator and level names
-//!   are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project → built-in.
+//! - The **shown label** of level n of position p is the strip's own level label
+//!   (`TerminalStrip::level_labels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
+//!   Separator and level names are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project →
+//!   built-in.
 //! - Types, codes, level counts, bridges and geometry are what a part *is*: catalogue code here,
-//!   never defaults.
+//!   never defaults. A project names a type by its library entry, the identity of its whole-terminal starter
+//!   ([`type_ref`]); everything keyed by a position label moves with it in one place
+//!   (`TerminalStrip::relabelled`).
 //!
 //! Nothing here changes a project.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::jumper_bars::{level_of_key, natural_key};
+use ecad_model::objects::devices::{TerminalTypeRef, TypeCount};
 use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt, RepresentationId, Subject};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
 
-/// The strip property prefix of a level's own label: `block_label.<p>.<n>`.
-pub const LABEL_PREFIX: &str = "block_label.";
 /// The `setprop` key prefix of a fuse position's rating: `rating.<p>`. The rating is the
 /// strip's typed field ([`ecad_model::objects::devices::TerminalStrip::fuses`]), not a
 /// property.
 pub(crate) const RATING_PREFIX: &str = ecad_model::objects::devices::RATING_OF_PREFIX;
-/// Every strip property keyed by a position label: what renumbering and `terminalblocklabel`
-/// move with a position, in one list, so a prefix added later is never left behind. `acc.after.`
-/// and `acc.on.` are accessory placements, `block_label.` is a level label; `jumper_bar.` values name
-/// positions inside and are rewritten, not moved ([`crate::terminal_strips::accessories::renumber_ops`]). A fuse
-/// position's rating is the strip's field and moves with [`moved_fuses`].
-pub const POSITION_KEYED: &[&str] =
-    &[crate::terminal_strips::accessories::AFTER_PREFIX, crate::terminal_strips::accessories::ON_PREFIX, LABEL_PREFIX];
 
 /// Most characters of a position label (`terminalblocklabel {position}`).
 pub const MAX_POSITION_CHARS: usize = 16;
@@ -253,6 +248,16 @@ pub fn by_key_word(word: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.key_word() == word)
 }
 
+/// A type's library entry: the identity of its whole-terminal starter (what a project stores for it).
+pub fn type_ref(t: &BlockType) -> TerminalTypeRef {
+    TerminalTypeRef(crate::symbols::catalogue::starter(t.key).symbol())
+}
+
+/// The type a library entry names, when the catalogue has it.
+pub fn by_type_ref(r: TerminalTypeRef) -> Option<&'static BlockType> {
+    TYPES.iter().find(|t| type_ref(t) == r)
+}
+
 /// The type whose offer code is `code` (case-insensitive; empty: feed-through).
 pub(crate) fn by_offer(code: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.offer.eq_ignore_ascii_case(code))
@@ -352,56 +357,9 @@ pub fn level_name(doc: &Document, c: DeviceId, t: &BlockType, n: u32) -> String 
     level_names(doc, c, t).get(i).cloned().unwrap_or_else(|| n.to_string())
 }
 
-/// The key of a level's own label.
-pub fn label_key(position: &str, n: u32) -> String {
-    format!("{LABEL_PREFIX}{position}.{n}")
-}
-
 /// The key of a position's rating.
 pub(crate) fn rating_key(position: &str) -> String {
     format!("{RATING_PREFIX}{position}")
-}
-
-/// Whether strip `d` has a fuse position rating or a position's own numbering on a label `map` (old → new) moves.
-pub(crate) fn fuses_move(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> bool {
-    match &d.device_type {
-        ecad_model::DeviceType::TerminalStrip(s) => s.fuses.keys().chain(s.numbering_at.keys()).any(|l| map.contains_key(l.as_str())),
-        _ => false,
-    }
-}
-
-/// Strip `d` with its fuse position ratings and positions' own numbering relabelled by `map` (old → new), and a preview line
-/// per move (`rating rating.2 → rating.7`). A rating whose new label is no valid position label
-/// stays where it is, and says so.
-pub(crate) fn moved_fuses(d: &ecad_model::Device, map: &BTreeMap<String, String>) -> (ecad_model::Device, Vec<String>) {
-    let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type else { return (d.clone(), Vec::new()) };
-    let mut lines = Vec::new();
-    let mut fuses = BTreeMap::new();
-    for (l, f) in &s.fuses {
-        let label = match map.get(l.as_str()) {
-            Some(n) => match ecad_model::objects::devices::PositionLabel::new(n) {
-                Ok(nl) => {
-                    lines.push(format!("rating {} → {}", rating_key(l.as_str()), rating_key(nl.as_str())));
-                    nl
-                }
-                Err(_) => {
-                    let shown: String = n.chars().take(MAX_POSITION_CHARS).collect();
-                    lines.push(format!("rating {} stays: {shown} is no position label", rating_key(l.as_str())));
-                    l.clone()
-                }
-            },
-            None => l.clone(),
-        };
-        fuses.insert(label, f.clone());
-    }
-    // A position's own numbering moves with it.
-    let numbering_at = s
-        .numbering_at
-        .iter()
-        .map(|(l, n)| (map.get(l.as_str()).and_then(|x| ecad_model::objects::devices::PositionLabel::new(x).ok()).unwrap_or_else(|| l.clone()), *n))
-        .collect();
-    let strip = ecad_model::objects::devices::TerminalStrip { fuses, numbering_at, ..s.clone() };
-    (ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() }, lines)
 }
 
 /// The derived label of level `n` of position `p` of type `t` on strip `c` (no override).
@@ -418,28 +376,29 @@ pub fn shown_label(doc: &Document, t: ConnectionPointId) -> Option<String> {
     let p = term.label.as_ref()?.to_string();
     let (n, _) = level_of(doc, t);
     let c = term.device()?;
-    if let Some(v) = doc.devices().get(&c).and_then(|x| x.properties.get(&label_key(&p, n))) {
-        return Some(v.clone());
+    let strip = crate::terminal_strips::strip_of(doc, c);
+    if let Some(v) = strip.and_then(|s| s.level_label(&p, n)) {
+        return Some(v.to_string());
     }
     if !term.key.as_ref().is_some_and(|k| k.as_def().is_none()) {
         return Some(p);
     }
     // Only a strip's `.`-keys are levels; a connector pin (`.s`, `.p`) is named
     // by its half (`-X10.S:3`).
-    if crate::terminal_strips::strip_of(doc, c).is_none() {
+    if strip.is_none() {
         return Some(crate::connectors::pin_name(doc, t).unwrap_or(p));
     }
     Some(derived_label(doc, c, type_of_connection_point(doc, t), &p, n))
 }
 
-/// The ops removing strip `c`'s position-keyed properties that `dropped` terminals leave without
-/// a terminal (no silent data loss): `block_label.<p>.<n>` when level `n` of `p` has no
-/// terminal left, and the fuse rating of position `p` (the strip's field) when `p` has none; with
-/// a note for each.
+/// The op removing strip `c`'s position-keyed data that `dropped` terminals leave without a terminal (no silent data
+/// loss): a level's own label when that level of its position has no terminal left, and the fuse rating of a
+/// position when it has none; one `ModifyDevice`, with a note for each.
 pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[ConnectionPointId]) -> (Vec<ecad_model::Op>, Vec<String>) {
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    let Some(props) = doc.devices().get(&c).map(|x| &x.properties) else { return (ops, notes) };
-    if dropped.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
+    let Some(d) = doc.devices().get(&c) else { return (ops, notes) };
+    let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type else { return (ops, notes) };
+    if dropped.is_empty() {
         return (ops, notes);
     }
     let gone: BTreeSet<ConnectionPointId> = dropped.iter().copied().collect();
@@ -449,40 +408,31 @@ pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[Connectio
         .filter_map(|(t, x)| Some((x.label.as_ref().map(ToString::to_string)?, level_of(doc, t).0)))
         .collect();
     let tag = crate::devices::tags::tag_words(doc, c);
-    let remove = |key: String, ops: &mut Vec<ecad_model::Op>, notes: &mut Vec<String>| {
-        if let Some(v) = props.get(&key)
-            && !ops.iter().any(|o| matches!(o, ecad_model::Op::SetProperty { key: k, .. } if *k == key))
-        {
-            notes.push(format!("{tag}: {key} ({v}) removed with its terminal; U brings it back."));
-            ops.push(ecad_model::Op::SetProperty { object: ecad_model::ObjectRef::Device(c), key, before: Some(v.clone()), after: None });
-        }
-    };
+    let mut strip = s.clone();
     let mut gone_positions: BTreeSet<String> = BTreeSet::new();
     for t in dropped {
         let Some(p) = doc.connection_points().get(t).and_then(|x| x.label.as_ref().map(ToString::to_string)) else { continue };
         let n = level_of(doc, *t).0;
-        if !left.iter().any(|(l, m)| *l == p && *m == n) {
-            remove(label_key(&p, n), &mut ops, &mut notes);
+        if !left.iter().any(|(l, m)| *l == p && *m == n)
+            && let Some(m) = strip.level_labels.iter_mut().find(|(l, _)| l.as_str() == p).map(|(_, m)| m)
+            && let Some(v) = u8::try_from(n).ok().and_then(|k| m.remove(&k))
+        {
+            notes.push(format!("{tag}: the label {v} of {p} level {n} removed with its terminal; U brings it back."));
         }
         if !left.iter().any(|(l, _)| *l == p) {
             gone_positions.insert(p);
         }
     }
-    // A fuse position's rating is the strip's field; one `ModifyDevice`, first.
-    if let Some(d) = doc.devices().get(&c)
-        && let ecad_model::DeviceType::TerminalStrip(s) = &d.device_type
-    {
-        let mut strip = s.clone();
-        for (l, f) in &s.fuses {
-            if gone_positions.contains(l.as_str()) {
-                notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(l.as_str())));
-                strip.fuses.remove(l);
-            }
+    strip.level_labels.retain(|_, m| !m.is_empty());
+    for (l, f) in &s.fuses {
+        if gone_positions.contains(l.as_str()) {
+            notes.push(format!("{tag}: {} ({f}) removed with its terminal; U brings it back.", rating_key(l.as_str())));
+            strip.fuses.remove(l);
         }
-        if strip != *s {
-            let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() };
-            ops.insert(0, ecad_model::Op::ModifyDevice { id: c, before: d.clone(), after });
-        }
+    }
+    if strip != *s {
+        let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..d.clone() };
+        ops.push(ecad_model::Op::ModifyDevice { id: c, before: d.clone(), after });
     }
     (ops, notes)
 }
@@ -746,7 +696,24 @@ pub fn parse_counts(text: &str) -> Result<Counts, CmdError> {
     Ok(counts)
 }
 
-/// Counts as stored: `12+2PE+4x3`, in catalogue order; feed-through first and without a code.
+/// Counts as stored: one entry per type with positions, by its library entry, in catalogue order.
+pub fn count_entries(c: &Counts) -> Vec<TypeCount> {
+    TYPES.iter().zip(c.iter()).filter(|(_, n)| **n > 0).map(|(t, n)| TypeCount { terminal_type: type_ref(t), count: *n }).collect()
+}
+
+/// Stored counts read: the catalogue's types counted; an entry for a type the catalogue does not have counts
+/// nothing.
+pub fn counts_of(entries: &[TypeCount]) -> Counts {
+    let mut counts: Counts = [0; TYPE_COUNT];
+    for e in entries {
+        if let Some(c) = by_type_ref(e.terminal_type).and_then(|t| counts.get_mut(index_of(t))) {
+            *c = c.saturating_add(e.count);
+        }
+    }
+    counts
+}
+
+/// Counts as written: `12+2PE+4x3`, in catalogue order; feed-through first and without a code.
 pub fn counts_text(c: &Counts) -> String {
     let mut parts = Vec::new();
     for (t, n) in TYPES.iter().zip(c.iter()) {
@@ -841,17 +808,18 @@ pub(crate) fn jumper_bar_names_to_numbers(doc: &Document, c: DeviceId, text: &st
 /// When jumper bar value `text` on strip `c` names an end like `2.1` while a position labelled `2.1`
 /// exists: `Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.`
 pub(crate) fn dotted_position_words(doc: &Document, c: DeviceId, text: &str) -> Option<String> {
-    let p = ecad_model::connectivity::jumper_bars::parse(text).ok()?;
+    ecad_model::connectivity::jumper_bars::parse(text).ok()?;
     let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     let mut words = Vec::new();
-    for item in &p.0 {
-        let ends: Vec<&String> = match item {
-            ecad_model::connectivity::jumper_bars::Item::One(x) => vec![x],
-            ecad_model::connectivity::jumper_bars::Item::Range(a, b) => vec![a, b],
+    // The ends as written: the text read is typed, and keeps no trace of a level written as `.1`.
+    for item in text.split(',') {
+        let ends: Vec<&str> = match item.split_once('-') {
+            Some((a, b)) => vec![a.trim(), b.trim()],
+            None => vec![item.trim()],
         };
         for e in ends {
             let Ok((pos, Some((n, _)))) = ecad_model::connectivity::jumper_bars::split_level(e) else { continue };
-            if labels.contains(e.as_str()) {
+            if labels.contains(e) {
                 words.push(format!("{e} (position {pos}, level {n}); position {e} is written {}", jumper_bar_end(e, 1, None)));
             }
         }

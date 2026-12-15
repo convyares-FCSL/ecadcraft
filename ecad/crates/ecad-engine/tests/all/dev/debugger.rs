@@ -615,3 +615,27 @@ fn a_table_row_symbols_texts_read_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("contact_place"), "the record holds it");
 }
+
+/// A busbar in the debugger: the ops' Readable view names the busbar device and the run's link to it, and the saved
+/// record decodes and holds both (Raw).
+#[test]
+fn a_busbar_and_its_run_read_raw_and_readable() {
+    let d = TempDir::new("busbar");
+    let (mut h, _c1, _c2, w) = small_project(51);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("busbar.ecad")})).unwrap();
+    let bar: ecad_model::DeviceId = common::id(&h.run("busbar", json!({"wires": [w.hex()]})).unwrap(), "device");
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateDevice { .. }))).expect("the busbar").seq;
+    let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
+    let made = views.iter().find(|v| v.name == "CreateDevice").and_then(|v| v.after.clone()).expect("the device");
+    assert!(made.to_string().contains("\"busbar\""), "{made}");
+    let run = views.iter().find(|v| v.name == "ModifyWire").and_then(|v| v.after.clone()).expect("the run");
+    assert!(run.to_string().contains(&bar.hex()), "the run names its busbar: {run}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("busbar"), "the record holds it");
+}
