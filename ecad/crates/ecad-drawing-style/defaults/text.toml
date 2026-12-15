@@ -34,6 +34,7 @@ weight = "bold"
 height = 1.8
 weight = "regular"
 
+# A symbol's description and rating print the same size as its tag (about 2.75 mm on paper).
 [styles.text.description]
 height = 2.0
 weight = "regular"

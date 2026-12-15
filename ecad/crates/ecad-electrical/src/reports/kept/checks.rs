@@ -320,21 +320,6 @@ impl ReportModels {
                 fix: Some(Fix::DropMissingFor(*c, *n)),
             });
         }
-        for (c, keys) in &self.bad_part_keys {
-            let tag = self.devices.get(c).map_or_else(|| "?".to_string(), |d| d.tag.clone());
-            let main = self.devices.get(c).and_then(|d| d.goto);
-            let first = keys.first().cloned().unwrap_or_default();
-            let more = if keys.len() > 1 { format!(" (and {} more)", keys.len() - 1) } else { String::new() };
-            let which = format!("{tag} has {first}{more}, which ECAD does not read");
-            out.push(Check {
-                kind: Kind::BadPartKey,
-                page: main.map(|(_, p, _)| p),
-                at: main.and_then(|(_, _, a)| a),
-                object: Object::Device(*c),
-                which,
-                fix: None,
-            });
-        }
         out
     }
 
@@ -351,7 +336,6 @@ impl ReportModels {
             + usize::from(self.no_part_number > 0 || self.lines_no_part > 0)
             + usize::from(self.items_no_part > 0)
             + usize::from(self.fuse_gap_count() > 0)
-            + self.bad_part_keys.len()
             + usize::from(self.no_location > 0 && self.no_location < self.devices.len())
             + usize::from(self.no_function > 0 && self.no_function < self.devices.len())
             + usize::from(self.cable_checks[2] > 0);
