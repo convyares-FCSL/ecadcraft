@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::wiring::{self, Scheme};
 use ecad_model::geometry::colour::ColourWords;
-use ecad_model::naming::text::Text;
 use ecad_model::{
     ConnectionPointId, Document, End, IdAllocator, Ledger, NetData, NetKey, Noun, ObjectRef, Op, PageId, Placement, ProjectSettings, Pt, RouteEnd,
     RouteId, Style, StyleRef, Wire, WireId,
@@ -417,12 +416,20 @@ pub fn potential(doc: &Document, c: WireId, value: Option<&str>) -> Result<(Vec<
     }
     let conn = doc.connectivity();
     let wires: Vec<WireId> = conn.net_of_conductor(c).and_then(|id| conn.net(id)).map_or_else(|| vec![c], |n| n.wires.iter().copied().collect());
-    let value = value.map(Text::new).transpose().map_err(|e| CmdError::refused(format!("Potential: {e}")))?;
+    // The row of that name (added here when new).
     let mut ops = Vec::new();
+    let value = match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => {
+            let (id, row) = super::potentials::potential_ref(doc, v)?;
+            ops.extend(row);
+            Some(id)
+        }
+        None => None,
+    };
     for w in &wires {
         let Some(before) = doc.wires().get(w) else { continue };
         if before.potential != value {
-            let after = Wire { potential: value.clone(), ..before.clone() };
+            let after = Wire { potential: value, ..before.clone() };
             ops.push(Op::ModifyWire { id: *w, before: before.clone(), after });
         }
     }
@@ -441,12 +448,21 @@ pub fn line_potential(doc: &Document, r: ecad_model::RouteId, value: Option<&str
         let (ops, n) = potential(doc, w, value)?;
         return Ok((ops, n, Some(w)));
     }
-    let value = value.map(Text::new).transpose().map_err(|e| CmdError::refused(format!("Potential: {e}")))?;
+    let mut ops = Vec::new();
+    let value = match value.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => {
+            let (id, row) = super::potentials::potential_ref(doc, v)?;
+            ops.extend(row);
+            Some(id)
+        }
+        None => None,
+    };
     if route.potential == value {
         return Ok((Vec::new(), 0, None));
     }
     let after = ecad_model::Route { potential: value, ..route.clone() };
-    Ok((vec![Op::ModifyRoute { id: r, before: route.clone(), after }], 0, None))
+    ops.push(Op::ModifyRoute { id: r, before: route.clone(), after });
+    Ok((ops, 0, None))
 }
 
 /// The number wire `c` shows ([`wiring::wire_number`]: its net's, or its own numbering per
@@ -475,7 +491,7 @@ pub(crate) fn category_ops(doc: &Document, conductors: &[WireId], value: Option<
         if let Some(p) = &pot {
             let net_pot = conn.net_of_conductor(*c).and_then(|id| conn.net(id)).and_then(|n| wiring::net_potential(doc, n).name);
             match net_pot {
-                None => after.potential = Text::new(p).ok(),
+                None => after.potential = doc.settings().wiring.potential(p).map(|r| r.id),
                 Some(n) if !n.eq_ignore_ascii_case(p) => kept = Some(n),
                 Some(_) => {}
             }
@@ -625,7 +641,12 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             if let Some(problem) = r.supply.as_ref().and_then(|s| s.problem()) {
                 return Err(CmdError::refused(format!("{name}: {problem}")));
             }
+            // A row kept by name keeps its id; a new one takes one made from its name.
+            let mut table = w.clone();
+            table.potentials.extend(rows.iter().cloned());
+            let id = before.wiring.potential(name.as_str()).map_or_else(|| table.new_potential_id(name.as_str()), |p| p.id);
             rows.push(wiring::PotentialDef {
+                id,
                 supply: r.supply,
                 kind: r.kind,
                 fed_by: r.fed_by,

@@ -246,17 +246,12 @@ pub const KEYS: &[KeySpec] = &[
     KeySpec { key: LOCATION, area: Area::Designation, holders: &[Holder::Page, Holder::Project], value: ValueSpec::Ruled },
 ];
 
-/// A project's tag high-water reset for one prefix (`numbering.high.<P>`).
-pub const NUMBERING_HIGH: Family =
-    Family { pattern: "numbering.high.{}", area: Area::Numbering, holders: &[Holder::Project], value: ValueSpec::Ruled };
-
 /// The key families. One family per line.
 #[rustfmt::skip]
 pub const FAMILIES: &[Family] = &[
     Family { pattern: "text.{}.{}.style", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
     Family { pattern: "text.{}.{}.show", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
     Family { pattern: "jumper_bar.{}", area: Area::JumperBar, holders: &[Holder::Device], value: ValueSpec::Ruled },
-    NUMBERING_HIGH,
 ];
 
 /// Keys that became struct fields: a property bag holding one is a read error.
@@ -313,6 +308,14 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     // `Cable.description`, as a device's are.
     (Holder::Cable, TAG),
     (Holder::Cable, PropKey(crate::objects::devices::DESCRIPTION_KEY)),
+    // A cable's planned ends and its designation are `Cable.ends` and `Cable.designation`.
+    (Holder::Cable, PropKey("gland.from")),
+    (Holder::Cable, PropKey("gland.to")),
+    (Holder::Cable, PropKey("end.from.location")),
+    (Holder::Cable, PropKey("end.from.function")),
+    (Holder::Cable, PropKey("end.to.location")),
+    (Holder::Cable, PropKey("end.to.function")),
+    (Holder::Cable, PropKey(crate::document::doc::cable::DESIGNATION_KEY)),
 ];
 
 /// Key prefixes that became struct fields on one holder: the project's location and function

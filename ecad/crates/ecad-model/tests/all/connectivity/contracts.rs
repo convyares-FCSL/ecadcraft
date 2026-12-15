@@ -657,7 +657,7 @@ fn put(w: &mut Wire, key: &str, value: Option<&str>) {
                 n.kind = if value.is_some() { NumberKind::Fixed } else { NumberKind::Auto };
             }
         }
-        "potential" => w.potential = value.and_then(|v| Text::new(v).ok()),
+        "potential" => w.potential = value.map(ecad_model::connectivity::wiring::default_potential_id),
         other => panic!("no wire value {other}"),
     }
 }

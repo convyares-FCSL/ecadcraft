@@ -57,7 +57,11 @@ use crate::records;
 ///   there; a sub-part has no tag of its own. A wire type's `label_form` (`project`, `above` or `inline`, left out when not
 ///   set). A device's and an item's `supplier` (text, left out when none) and an item's `pack` (pieces per pack, 1 to
 ///   10000, left out when none; its quantity then counts packs). A representation's role `additional`: the device's
-///   main symbol drawn again (an additional main symbol).
+///   main symbol drawn again (an additional main symbol). A symbol representation's `description` (one line, at most
+///   40 characters, left out when none; only on a device's symbol): what that drawn contact switches. A contact offer's pole kind
+///   `co` (a change-over), with `changeover: [common, nc, no]` labels or a count. A switching device's
+///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
+///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

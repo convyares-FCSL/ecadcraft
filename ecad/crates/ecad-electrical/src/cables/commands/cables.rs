@@ -329,7 +329,7 @@ fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<
     }
 }
 
-/// `cable` with the shield, the core offer and the cable type moved from its properties (where the checked inputs
+/// `cable` with the shield, the core offer, the cable type, its planned ends and designation moved from its properties (where the checked inputs
 /// put them) to their fields: a field is cleared when the properties hold none.
 /// The tag's `state` is given, never read off the text.
 fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::TagState) -> ecad_model::Cable {
@@ -344,6 +344,19 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .remove(CableField::Description.key())
         .and_then(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()))
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
+    // The planned ends and the designation: their fields (the inputs are checked before).
+    cable.ends = ecad_model::CableEnds::default();
+    cable.designation = None;
+    let moved: Vec<(String, String)> = cable
+        .properties
+        .iter()
+        .filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.") || k.as_str() == ecad_model::document::doc::cable::DESIGNATION_KEY)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (k, v) in moved {
+        cable.properties.remove(&k);
+        let _ = cable.set_value(&k, Some(&v));
+    }
     cable
 }
 
@@ -472,6 +485,13 @@ pub(crate) fn edit_ops(
     after.extend(cab.offer.as_ref().map(|o| (CableField::Cores.key().to_string(), crate::cables::cores::offer_record(o))));
     after.extend(cab.tag().map(|t| (CableField::Tag.key().to_string(), t.to_string())));
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
+    // Its planned ends and designation, likewise.
+    for side in [Side::From, Side::To] {
+        for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side)] {
+            after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
+        }
+    }
+    after.extend(cab.designation.as_ref().map(|d| (ecad_model::document::doc::cable::DESIGNATION_KEY.to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();

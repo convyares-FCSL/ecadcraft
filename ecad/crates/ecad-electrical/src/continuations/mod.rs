@@ -186,6 +186,51 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
     Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction: direction(&pl)? })
 }
 
+// ---------------------------------------------------------------- a wire landing on an arrow
+
+/// The arrow at connection point `t` on `page` that a wire landing on `t` from `from` (the wire's next point) turns to
+/// face away from it, and the op that turns it half a turn about its point: only while the arrow has no wire yet, is
+/// at the rotation it was placed with (not mirrored, not turned: one rotated by hand is never turned) and points at
+/// `from`. The first wire to land on an arrow sets its direction; nothing turns it again. `None` otherwise.
+pub fn face_away(doc: &Document, page: PageId, t: ecad_model::ConnectionPointId, from: Pt) -> Option<(RepresentationId, Op)> {
+    let ecad_model::ConnectionPointOwner::Aid(c) = doc.connection_points().get(&t)?.owner else { return None };
+    let (rid, r) = doc.representations_of(Subject::Aid(c)).find(|(_, r)| r.page == page && r.form == Form::Symbol)?;
+    let a = arrow(doc, rid)?;
+    let item_id = *r.items.first()?;
+    let item = doc.items().get(&item_id)?;
+    let ecad_model::ItemKind::Symbol(inst) = &item.kind else { return None };
+    let pl = inst.placement;
+    if pl.mirror || pl.rotation.0 != 0.0 {
+        return None;
+    }
+    // Already wired: its direction is set.
+    if doc.routes_on(page).filter_map(|x| doc.routes().get(&x)).any(|x| x.ends.iter().any(|e| e.point() == Some(t))) {
+        return None;
+    }
+    let at = pl.origin;
+    let (dx, dy) = (from.x - at.x, from.y - at.y);
+    let toward = if dx.abs() > dy.abs() {
+        if dx > 0.0 { Direction::Right } else { Direction::Left }
+    } else if dy < 0.0 {
+        Direction::Down
+    } else {
+        Direction::Up
+    };
+    if a.direction != toward || (dx == 0.0 && dy == 0.0) {
+        return None;
+    }
+    let mut after = item.clone();
+    if let ecad_model::ItemKind::Symbol(i) = &mut after.kind {
+        i.placement.rotation = ecad_model::geometry::units::Radians(std::f64::consts::PI);
+    }
+    Some((rid, Op::ModifyItem { id: item_id, before: item.clone(), after }))
+}
+
+/// Box `b` half a turn about `at`: where an arrow's body lies once [`face_away`] turns it.
+pub fn turned_box(b: (Pt, Pt), at: Pt) -> (Pt, Pt) {
+    (Pt::new(2.0 * at.x - b.1.x, 2.0 * at.y - b.1.y), Pt::new(2.0 * at.x - b.0.x, 2.0 * at.y - b.0.y))
+}
+
 // ---------------------------------------------------------------- settings
 
 /// The `continuation` area's values for a project, resolved once per derivation.

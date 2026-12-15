@@ -43,6 +43,11 @@ pub struct Device {
     /// (typed, or a box drawn around it: kept when a box around it changes), proposed (from its
     /// page or a box), or unset. One field: the state holds the entry.
     pub location: crate::document::book::Place<crate::naming::id::LocationId>,
+    /// Where its parts are when not where it is: one location per part role or connector half (an override), set by
+    /// hand; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(show = crate::objects::role::part_locations_shown)]
+    pub part_locations: std::collections::BTreeMap<crate::objects::role::PartPlace, crate::naming::id::LocationId>,
     /// Its function (an entry of the project's list), as [`Device::location`].
     pub function: crate::document::book::Place<crate::naming::id::FunctionId>,
     /// The device it belongs to and its name there, for a sub-part (a connector on a sensor): it

@@ -48,14 +48,15 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> Vec<Check
     }
     if net.potentials.len() > 1 {
         let main = wiring::net_potential(doc, net).name;
-        let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential_name()).is_some_and(|p| Some(p) != main.as_deref()));
+        let w = &doc.settings().wiring;
+        let odd = net.wires.iter().find(|c| doc.wires().get(c).and_then(|x| x.potential).is_some_and(|p| Some(w.potential_name(p)) != main));
         let (p, a) = odd.map_or((page, at), |c| conductor_place(doc, *c, None));
         out.push(Check {
             kind: Kind::MixedPotentials,
             page: p,
             at: a,
             object: odd.map_or(object, |c| Object::Wire(*c)),
-            which: net.potentials.keys().cloned().collect::<Vec<_>>().join(", "),
+            which: net.potentials.keys().map(|p| w.potential_name(*p)).collect::<Vec<_>>().join(", "),
             fix: None,
         });
     }

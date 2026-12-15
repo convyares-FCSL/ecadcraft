@@ -11,12 +11,13 @@ const fn def_id(n: u128) -> DefinitionId {
 
 /// A catalogue entry of the [`Family::Basic`] family with no quiet points; [`Starter::of`],
 /// [`Starter::quiet_at`] and [`Starter::with_poles`] set the rest. A contact draws one pole, normally
-/// open when it makes.
+/// open when it makes; a change-over draws one change-over pole.
 pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&'static str], kind: Kind, id: DefinitionId) -> Starter {
     let poles: &'static [(PoleKind, bool)] = match kind {
         Kind::Contact { make: true } => &[(PoleKind::No, false)],
         Kind::Contact { make: false } => &[(PoleKind::Nc, false)],
-        Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } => &[],
+        Kind::ChangeOver => &[(PoleKind::Co, false)],
+        Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } => &[],
     };
     Starter { key, name, aliases, kind, id, family: Family::Basic, quiet: Quiet::None, poles }
 }

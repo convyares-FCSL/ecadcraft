@@ -242,3 +242,14 @@ pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
 pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
     v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
 }
+
+/// A wire's or route's potential by its name in the first state that has the row (`"24V"`), else `(none)`.
+pub(crate) fn potential(v: &Option<crate::naming::id::PotentialId>, docs: &[&Document]) -> String {
+    match v {
+        None => "(none)".into(),
+        Some(id) => {
+            let name = docs.iter().find_map(|d| d.settings().wiring.by_id(*id).map(|p| p.name.as_str().to_string()));
+            format!("\"{}\"", name.unwrap_or_else(|| "?".into()))
+        }
+    }
+}

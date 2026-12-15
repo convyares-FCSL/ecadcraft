@@ -137,8 +137,21 @@ pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, as
     // straight out joins that wire a step out (a junction).
     let (points, joins) = if via.is_empty() {
         let body = |t| crate::wires::placing::body_of(doc, page, t);
-        let o = crate::wires::router::Obstacles::of_page(doc, page);
-        let run = crate::wires::router::run(pa, pb, Pt::new(pb.x, pa.y), body(from), body(to), &o, true);
+        let mut o = crate::wires::router::Obstacles::of_page(doc, page);
+        // An arrow this wire turns to face away (the first wire to land on it): the run goes where its body will be.
+        let (mut bf, mut bt) = (body(from), body(to));
+        for (t, at, other, b) in [(from, pa, pb, &mut bf), (to, pb, pa, &mut bt)] {
+            if crate::continuations::face_away(doc, page, t, other).is_some()
+                && let Some(old) = *b
+            {
+                let new = crate::continuations::turned_box(old, at);
+                if let Some(x) = o.bodies.iter_mut().find(|x| **x == old) {
+                    *x = new;
+                }
+                *b = Some(new);
+            }
+        }
+        let run = crate::wires::router::run(pa, pb, Pt::new(pb.x, pa.y), bf, bt, &o, true);
         let joins = [!run.start.near(pa, 1e-9), !run.end.near(pb, 1e-9)];
         (std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect::<Vec<Pt>>(), joins)
     } else {

@@ -174,6 +174,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Tagsettings>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
+    Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),

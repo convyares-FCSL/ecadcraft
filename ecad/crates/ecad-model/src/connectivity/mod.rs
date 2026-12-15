@@ -99,12 +99,12 @@ pub struct NetKey(pub u64);
 pub(crate) struct Contribution {
     number: Option<String>,
     fixed: bool,
-    potential: Option<String>,
+    potential: Option<crate::naming::id::PotentialId>,
 }
 
 impl Contribution {
     pub(crate) fn of(wire: &Wire) -> Self {
-        Self { number: wire.number_text().map(str::to_string), fixed: wire.number_fixed(), potential: wire.potential_name().map(str::to_string) }
+        Self { number: wire.number_text().map(str::to_string), fixed: wire.number_fixed(), potential: wire.potential }
     }
 }
 
@@ -121,8 +121,8 @@ pub struct NetData {
     pub numbers: BTreeMap<String, u32>,
     /// Fixed wire number → how many of its conductors carry it fixed.
     pub fixed: BTreeMap<String, u32>,
-    /// Potential → how many of its conductors carry it.
-    pub potentials: BTreeMap<String, u32>,
+    /// Potential (a row of the table) → how many of its conductors carry it.
+    pub potentials: BTreeMap<crate::naming::id::PotentialId, u32>,
 }
 
 impl NetData {
@@ -431,8 +431,12 @@ impl Connectivity {
                 self.by_number.remove(n);
             }
         }
-        if let Some(p) = &con.potential {
-            step(&mut net.potentials, p);
+        if let Some(p) = con.potential {
+            let n = net.potentials.entry(p).or_insert(0);
+            *n = if up { n.saturating_add(1) } else { n.saturating_sub(1) };
+            if *n == 0 {
+                net.potentials.remove(&p);
+            }
         }
     }
 

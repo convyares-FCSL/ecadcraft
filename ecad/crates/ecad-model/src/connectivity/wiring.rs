@@ -94,9 +94,11 @@ impl Scheme {
 
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, from = "PotentialRow")]
 pub struct PotentialDef {
+    /// Its id: what wires, routes and wire types store ([`WiringSettings::new_potential_id`]). Renaming the row keeps it.
     #[merge(target)]
+    pub id: crate::naming::id::PotentialId,
     pub name: PotentialName,
     /// The number prefix; `None` numbers this potential's nets with no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,6 +118,39 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+}
+
+/// A row as read: one written before the table had ids has none, and takes the id made from its name
+/// ([`default_potential_id`]), which is what wires of that time read as their potential's too ([`read_potential_ref`]).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PotentialRow {
+    #[serde(default)]
+    id: Option<crate::naming::id::PotentialId>,
+    name: PotentialName,
+    #[serde(default)]
+    prefix: Option<NumberPrefix>,
+    numbered: bool,
+    #[serde(default)]
+    supply: Option<super::supply::Supply>,
+    #[serde(default)]
+    kind: Option<PotentialKind>,
+    #[serde(default)]
+    fed_by: Option<crate::DeviceId>,
+}
+
+impl From<PotentialRow> for PotentialDef {
+    fn from(r: PotentialRow) -> Self {
+        PotentialDef {
+            id: r.id.unwrap_or_else(|| default_potential_id(r.name.as_str())),
+            name: r.name,
+            prefix: r.prefix,
+            numbered: r.numbered,
+            supply: r.supply,
+            kind: r.kind,
+            fed_by: r.fed_by,
+        }
+    }
 }
 
 crate::word_enum! {
@@ -237,8 +272,25 @@ pub const COLOUR_STYLE_WORDS: &[&str] = <ColourWords as crate::naming::words::Wo
 /// The most digits a sequence is padded to.
 pub const MAX_DIGITS: u8 = 6;
 
+/// The id a default-table row named `name` has (a built-in wire type names its potential by it).
+pub fn default_potential_id(name: &str) -> crate::naming::id::PotentialId {
+    named_id(name, 0)
+}
+
+/// The id made from potential name `name` and `salt` (FNV-1a, 128 bits): [`WiringSettings::new_potential_id`].
+fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
+    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    let mut h = OFFSET;
+    for b in name.trim().bytes().chain(salt.to_le_bytes()) {
+        h ^= u128::from(b);
+        h = h.wrapping_mul(PRIME);
+    }
+    crate::naming::id::PotentialId(h)
+}
+
 fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
-    PotentialDef { name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
+    PotentialDef { id: named_id(name.as_str(), 0), name, prefix: Some(prefix), numbered, supply: None, kind: Some(kind), fed_by: None }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
@@ -273,6 +325,30 @@ impl Default for WiringSettings {
 }
 
 impl WiringSettings {
+    /// The row with id `id`.
+    pub fn by_id(&self, id: crate::naming::id::PotentialId) -> Option<&PotentialDef> {
+        self.potentials.iter().find(|p| p.id == id)
+    }
+
+    /// The name of the row with id `id`; `?` for an id no row has.
+    pub fn potential_name(&self, id: crate::naming::id::PotentialId) -> String {
+        self.by_id(id).map_or_else(|| "?".to_string(), |p| p.name.as_str().to_string())
+    }
+
+    /// The id a new row named `name` takes: made from the name (FNV-1a, 128 bits), so two branches that each add the
+    /// same potential make the same row and a merge keeps one; while an existing row (one renamed since) holds it, a
+    /// counter is mixed in. Stored once made: renaming the row keeps it.
+    pub fn new_potential_id(&self, name: &str) -> crate::naming::id::PotentialId {
+        let mut salt = 0u32;
+        loop {
+            let id = named_id(name, salt);
+            if self.by_id(id).is_none() {
+                return id;
+            }
+            salt = salt.wrapping_add(1);
+        }
+    }
+
     /// The label height the project chose, if it chose one in range ([`LABEL_HEIGHTS`]); `None`
     /// follows the built-in.
     pub fn label_height(&self) -> Option<f64> {
@@ -306,6 +382,8 @@ impl WiringSettings {
 pub struct NetPotential {
     /// The potential's name, `None` when the net has none.
     pub name: Option<String>,
+    /// Its row of the table, `None` when the net has none.
+    pub id: Option<crate::naming::id::PotentialId>,
     /// The name came from a continuation, not from the conductors.
     pub from_continuation: bool,
     /// The conductors carry more than one potential (Checks: mixed potentials).
@@ -321,7 +399,9 @@ pub struct NetPotential {
 pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
     let w = &doc.settings.wiring;
     let mixed = net.potentials.len() > 1;
-    let carried = net.potentials.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0))).map(|(k, _)| k.clone());
+    // The most carried; ties: the first by name.
+    let carried =
+        net.potentials.iter().map(|(id, n)| (w.potential_name(*id), *n)).max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(name, _)| name);
     let (name, from_continuation) = match carried {
         Some(n) => (Some(n), false),
         None => {
@@ -336,7 +416,7 @@ pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
         (Some(n), None) => format!("{n}-"),
         (None, None) => w.unclassified_prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
     };
-    NetPotential { numbered: row.is_none_or(|r| r.numbered), name, from_continuation, mixed, prefix }
+    NetPotential { numbered: row.is_none_or(|r| r.numbered), id: row.map(|r| r.id), name, from_continuation, mixed, prefix }
 }
 
 /// The number a net shows: its one fixed number; with two different fixed
@@ -1064,7 +1144,7 @@ pub fn joined_potentials(doc: &Document, net: &NetData) -> Vec<String> {
     let w = &doc.settings.wiring;
     let mut named: BTreeSet<String> = net.names.iter().filter_map(|k| w.potential(k).map(|p| p.name.to_string())).collect();
     for p in net.potentials.keys() {
-        if let Some(r) = w.potential(p)
+        if let Some(r) = w.by_id(*p)
             && !named.is_empty()
         {
             named.insert(r.name.to_string());
@@ -1076,6 +1156,19 @@ pub fn joined_potentials(doc: &Document, net: &NetData) -> Vec<String> {
 /// For tests and debugging: [`connectivity::split_number`] re-exported.
 pub fn sequence_of(number: &str) -> Option<(&str, u64)> {
     connectivity::split_number(number)
+}
+
+/// A stored potential reference read back: an id (32 hex digits), or a potential's name as files written before the
+/// table had ids stored it, read as the id a row of that name has ([`default_potential_id`]: rows read from those files
+/// take theirs the same way).
+pub fn read_potential_ref<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<crate::naming::id::PotentialId>, D::Error> {
+    let Some(t): Option<String> = serde::Deserialize::deserialize(d)? else { return Ok(None) };
+    if let Some(id) = crate::naming::id::hex_id(&t) {
+        return Ok(Some(crate::naming::id::PotentialId(id)));
+    }
+    // A name: one a potential may have (bounded, no hidden character).
+    let name = PotentialName::new(&t).map_err(|e| <D::Error as serde::de::Error>::custom(format!("potential {t:?}: {e}")))?;
+    Ok(Some(default_potential_id(name.as_str())))
 }
 
 #[cfg(test)]

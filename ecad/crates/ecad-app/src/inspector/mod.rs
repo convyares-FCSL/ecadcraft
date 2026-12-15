@@ -672,6 +672,8 @@ pub struct Inspector {
     pub folded: widgets::Folds,
     /// A click on Device's Connections link: open the Symbol level's list and scroll to it, next frame.
     pub scroll_to_connections: bool,
+    /// The selection is a contact table: the Symbol level shows the table's own settings.
+    pub table: bool,
     /// The selection the Page level last folded or opened for (it folds while something is selected).
     page_fold_for: Option<Option<What>>,
 }
@@ -944,9 +946,10 @@ fn sync(t: &mut App) {
         }
         let doc = p.ledger.document();
         let what = page.and_then(|pg| what_of(p, pg, &selection));
+        let table = page.is_some_and(|pg| table_selected(p, pg, &selection));
         // The open page's words, for the Page level whatever is selected.
         let words = page.map(|pg| details::page_words(doc, pg));
-        (count, Some((page, what, what.map(|w| rows_for(doc, w)), words)))
+        (count, Some((page, what, what.map(|w| rows_for(doc, w)), words, table)))
     });
     let Ok((count, fresh)) = built else { return };
     match fresh {
@@ -955,7 +958,8 @@ fn sync(t: &mut App) {
                 s.1 = count;
             }
         }
-        Some((page, what, rows, words)) => {
+        Some((page, what, rows, words, table)) => {
+            i.table = table;
             if what != i.what {
                 i.edits.clear();
                 i.errors.clear();
@@ -970,6 +974,18 @@ fn sync(t: &mut App) {
             i.seen = Some((serial, count, page, selection, language));
         }
     }
+}
+
+/// Whether the selection on `page` is a head's contact table and nothing else (its parts, one group).
+fn table_selected(p: &ecad_engine::Project, page: PageId, selection: &[ecad_engine::cad::Handle]) -> bool {
+    use ecad_electrical::references::devices::classify::{Class, class_in};
+    let doc = p.ledger.document();
+    let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return false };
+    !selection.is_empty()
+        && selection.iter().take(1024).all(|h| match map.get(*h) {
+            Some(Mapped::DeviceReference(r)) => class_in(doc, r).is_some_and(|(_, c)| c == Class::Head),
+            _ => false,
+        })
 }
 
 /// What the selection on `page` is, for the inspector: nothing selected is the page; one symbol

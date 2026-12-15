@@ -308,12 +308,10 @@ fn join_and(v: &[String]) -> String {
 }
 
 /// Whether a merge into `target` writes this project property: revision fields are never
-/// merged into the release line; an update brings them unchanged. The tag
-/// high-water resets (`numbering.high.<P>`) are internal and never merged: the
-/// target's stays, so its mark is never lowered, and the merge's own tag ops raise it to every
-/// tag brought in (no conflict row for them either).
+/// merged into the release line; an update brings them unchanged. (The tag high-water resets are the project's
+/// `numbering_high`, never merged: see `ecad_model::merge`.)
 fn keeps(update: bool) -> impl Fn(&str) -> bool {
-    move |k: &str| ecad_model::naming::keys::NUMBERING_HIGH.parse(k).is_none() && (update || !k.starts_with("rev."))
+    move |k: &str| update || !k.starts_with("rev.")
 }
 
 /// Plan the prepared merge with `choices` (nothing is written). The plan's ops are then tried

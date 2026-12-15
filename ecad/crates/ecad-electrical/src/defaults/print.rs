@@ -66,6 +66,13 @@ pub static CONTACT_TABLE_FALLBACK: Entry =
 pub static CONTACT_TABLE_CLEARANCE: Entry =
     entry("print.contact_table_clearance", "Contact table gap above the title block", Kind::Length { min: 0.0, max: 20.0 });
 
+/// Whether contact tables print their contacts' descriptions (a switching device may say otherwise).
+pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
+    "print.contact_table_descriptions",
+    "Contact table descriptions",
+    Kind::Choice(<ecad_model::objects::devices::TableDescriptions as ecad_model::Word>::WORDS),
+);
+
 /// Tags are written with a leading `-`.
 pub static TAG_DASH: Entry = Entry {
     key: ecad_model::naming::tag::DASH_KEY,
@@ -346,5 +353,6 @@ pub static ENTRIES: &[&Entry] = &[
     &MISSING_BOX_INSET,
     &CONTACT_TABLE_FALLBACK,
     &CONTACT_TABLE_CLEARANCE,
+    &CONTACT_TABLE_DESCRIPTIONS,
     &COLOUR,
 ];

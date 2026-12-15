@@ -694,7 +694,7 @@ fn wires(d: &Document) -> Vec<Value> {
                 "size": w.size.map(|s| s.to_string()),
                 "colours": w.colours.as_ref().map(ToString::to_string),
                 "fixed": w.number_fixed(),
-                "potential": w.potential_name(),
+                "potential": w.potential.map(|p| d.settings().wiring.potential_name(p)),
                 "rating": w.rating.values().into_iter().map(|(k, v)| format!("{k}: {v}")).chain(w.load.map(|a| format!("load: {a}"))).collect::<Vec<_>>(),
                 "protected_by": w.protected_by.map(|p| protected_name(d, p)),
                 "cable": cable.map(|c| c.0.clone()),

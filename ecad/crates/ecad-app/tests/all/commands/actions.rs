@@ -16,6 +16,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "wire",
     "connect",
     "connectpoints",
+    "contactdescription",
     "disconnect",
     "cableslash",
     "cableview",

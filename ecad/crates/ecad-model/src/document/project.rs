@@ -96,6 +96,24 @@ pub struct Project {
     /// Which revs the project has and what follows each. Fixed once anything is issued.
     #[serde(default, skip_serializing_if = "RevScheme::is_default")]
     pub rev_scheme: RevScheme,
+    /// Each tag prefix's high-water reset (upper-case letters, `K`): written by a renumber, read by the next-tag
+    /// numbers ([`crate::naming::tag::note_ops`]). Internal: never merged, never listed.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub numbering_high: std::collections::BTreeMap<TagPrefix, HighMark>,
+}
+
+/// A tag prefix as the high-water marks key it: upper-case letters (`K`).
+pub type TagPrefix = crate::naming::text::Text<8>;
+
+/// One prefix's high-water reset: `mark` is the new mark, `was` the mark it replaced and `generation` one more than the
+/// reset it overwrites (the generation tells a reset, which raises it, from its undo, which lowers it, so an undone
+/// reset never counts as a new one; it also makes every reset a change, even to the same mark).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HighMark {
+    pub mark: u64,
+    pub was: u64,
+    pub generation: u64,
 }
 
 /// The project-property key a `keep_project_key` filter (Restore, merge) is asked about for the
@@ -125,6 +143,14 @@ impl Project {
             .or_else(|| list_problem(&self.functions, '=', "function"))
             .or_else(|| revisions_problem(&self.revisions, &self.rev_scheme))
             .or_else(|| crate::objects::user::fields_problem(&self.user_fields))
+            .or_else(|| {
+                let bad = |p: &TagPrefix| !p.as_str().bytes().all(|b| b.is_ascii_uppercase());
+                let tall = |m: &HighMark| m.mark > crate::naming::tag::MAX_TAG_NUMBER || m.was > crate::naming::tag::MAX_TAG_NUMBER;
+                self.numbering_high
+                    .iter()
+                    .find(|(p, m)| bad(p) || tall(m))
+                    .map(|(p, _)| format!("a high-water mark's prefix is 1 to 8 upper-case letters and its numbers are tag numbers: {p}"))
+            })
     }
 
     /// The user field `id`, if the project defines it.

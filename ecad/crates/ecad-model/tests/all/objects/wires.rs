@@ -104,7 +104,7 @@ fn a_wire_is_strict_on_reading() {
         size: WireSize::parse("1.5"),
         colours: Colours::parse("BU"),
         number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
-        potential: Text::new("24V").ok(),
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         load: Some(Amps(2.0)),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };

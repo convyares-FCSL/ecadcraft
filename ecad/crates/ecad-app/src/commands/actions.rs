@@ -1094,6 +1094,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("pointrole", "None yet: commands and agents set a point's role"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
+    ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),

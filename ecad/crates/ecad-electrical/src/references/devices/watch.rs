@@ -95,7 +95,16 @@ impl Scope {
                 }
             }
             Effect::Page { .. } | Effect::Folder { .. } => {}
-            Effect::Definition { id, .. } => self.devices.extend(doc.components_using(*id)),
+            Effect::Definition { id, before, after } => {
+                // A contact table's base symbol of the project's own redraws every table.
+                let table = |d: &Option<&ecad_model::Definition>| {
+                    d.is_some_and(|d| d.defaults.key.as_ref().is_some_and(|k| crate::symbols::table_rows::is_table_key(k.as_str())))
+                };
+                if table(before) || table(after) {
+                    self.wide = true;
+                }
+                self.devices.extend(doc.components_using(*id));
+            }
             // The table text's size or the font sizes every table.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if table_text_key(key.raw) => {
                 self.wide = true;

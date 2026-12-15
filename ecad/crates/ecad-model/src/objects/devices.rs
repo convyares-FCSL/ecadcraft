@@ -451,7 +451,7 @@ pub mod reading;
 pub mod sensor;
 pub mod switching;
 pub(crate) mod terminal_strip;
-pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind};
+pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind, TableDescriptions};
 
 pub use power_supply::{PowerSupply, Psu, Transformer};
 

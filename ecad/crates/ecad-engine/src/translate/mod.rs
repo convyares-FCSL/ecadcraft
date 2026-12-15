@@ -52,6 +52,8 @@ pub(crate) struct Ctx<'a> {
 
 /// The History label of a symbol's tag or label moved on its own.
 pub(crate) const MOVE_TEXT: &str = "Move text";
+/// The label of a contact table dragged as one object.
+pub(crate) const MOVE_TABLE: &str = "Move contact table";
 
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
@@ -260,6 +262,39 @@ fn dragged_text(
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
+/// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
+/// the same distance. The head and that distance.
+fn dragged_table(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Pt)> {
+    use cadcraft_engine::doc::EntityKind as K;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
+        _ => None,
+    };
+    let doc = cx.ledger.document();
+    let mut found: Option<(RepresentationId, Pt)> = None;
+    for h in changed {
+        let (rid, _) = cx.map.device_reference_part(*h)?;
+        let head = ecad_electrical::references::devices::classify::class_in(doc, rid)
+            .is_some_and(|(_, c)| c == ecad_electrical::references::devices::classify::Class::Head);
+        if !head {
+            return None;
+        }
+        let (a, b) = (at(before, h)?, at(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        match found {
+            None => found = Some((rid, by)),
+            Some((r0, b0)) if r0 == rid && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
+        }
+    }
+    // The whole table, never one of its parts alone.
+    let whole = found.is_some_and(|(rid, _)| (0u32..).map_while(|i| cx.map.reference(rid, i)).count() == changed.len());
+    found.filter(|(_, by)| whole && by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let changed_tables = table_changes(cx.last, cx.now);
     if !changed_tables.is_empty() {
@@ -335,6 +370,28 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             t.summary = label;
             t.label = Some(MOVE_TEXT);
         }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // A contact table dragged as one object: it keeps that place (`mirrormove` at its new top).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((head, by)) = dragged_table(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let Some(Subject::Device(c)) = doc.representations().get(&head).map(|r| r.subject) else {
+            return Err(ProjectError::refused(ecad_electrical::references::devices::read::TABLE_DERIVED));
+        };
+        let dev = ecad_electrical::references::devices::classify::device(doc, c);
+        let mut places = ecad_electrical::references::devices::places::Places::new(doc);
+        let top = crate::references::draw::devices::table(doc, &mut places, &dev)
+            .map(|tb| tb.top)
+            .ok_or(ProjectError::refused(ecad_electrical::references::devices::read::TABLE_DERIVED))?;
+        let m = ecad_electrical::references::commands::devices::plan_mirrormove(doc, c, Some(Pt::new(top.x + by.x, top.y + by.y)), None)
+            .map_err(|e| ProjectError::refused(e.to_string()))?;
+        t.ops.extend(m.ops);
+        t.summary = m.message;
+        t.label = Some(MOVE_TABLE);
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
@@ -829,6 +886,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: r.texts.clone(),
+                description: r.description.clone(),
                 subject: Subject::Device(new_comp),
                 page: cx.page,
                 form: r.form,
@@ -883,6 +941,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,

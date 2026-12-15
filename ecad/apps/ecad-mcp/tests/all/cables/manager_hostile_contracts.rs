@@ -144,7 +144,7 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
     // Three cores placed, the type's fourth stored on no line.
     assert_eq!(doc.cables()[&ka].cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count(), 3);
     assert_eq!(doc.cables()[&ka].cores.len(), 4);
-    assert!(doc.cables()[&ka].properties.contains_key("end.from.location"));
+    assert!(doc.cables()[&ka].ends.from.location.is_some());
 }
 
 /// The Cable manager over MCP: + Cable, edits (glands from the type, overridden per end) and Remove

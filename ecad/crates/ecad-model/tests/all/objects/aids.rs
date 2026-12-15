@@ -18,6 +18,7 @@ fn aids_are_added_modified_removed_and_undone() {
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(Celsius(35.0)), ..LocationBox::default() });
     let rep = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Aid(a),
         page: p,
         form: Form::Drawn,

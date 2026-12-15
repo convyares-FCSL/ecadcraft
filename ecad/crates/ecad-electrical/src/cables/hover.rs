@@ -16,7 +16,7 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<HoverLine> {
         HoverLine::quiet(format!("id {}", k.hex())),
     ];
     for (key, label) in [("designation", "Designation"), ("type", "Type")] {
-        if let Some(v) = cable.and_then(|x| x.properties.get(key)) {
+        if let Some(v) = cable.and_then(|x| x.get(key)) {
             lines.push(format!("{label}: {}", super::words::shorten(v, 64)).into());
         }
     }

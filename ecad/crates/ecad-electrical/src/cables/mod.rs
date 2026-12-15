@@ -219,8 +219,8 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
     if field == CableField::Length {
         return c.length.map(|l| l.to_string());
     }
-    let v = c.get(field.key())?;
-    valid(doc, field, v).then(|| v.trim().to_string())
+    let v = c.value(field.key())?;
+    valid(doc, field, &v).then(|| v.trim().to_string())
 }
 
 /// Whether a stored value of `field` is within bounds.
@@ -265,8 +265,8 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
     checked
         .into_iter()
         .filter_map(|f| {
-            let v = c.get(f.key())?;
-            (!valid(doc, f, v)).then(|| (f, v.chars().take(24).filter(|c| !c.is_control()).collect()))
+            let v = c.value(f.key())?;
+            (!valid(doc, f, &v)).then(|| (f, v.chars().take(24).filter(|c| !c.is_control()).collect()))
         })
         .collect()
 }
@@ -291,7 +291,7 @@ pub fn not_drawn(doc: &Document) -> Vec<CableId> {
 pub fn planning(doc: &Document, key: &str) -> Vec<CableId> {
     let fields = [Side::From, Side::To].into_iter().flat_map(|s| [CableField::EndLocation(s), CableField::EndFunction(s)]);
     let fields: Vec<&str> = fields.map(CableField::key).collect();
-    doc.cables().iter().filter(|(_, c)| fields.iter().any(|f| c.properties.get(*f).is_some_and(|v| v.trim() == key))).map(|(k, _)| *k).collect()
+    doc.cables().iter().filter(|(_, c)| fields.iter().any(|f| c.value(f).is_some_and(|v| v == key))).map(|(k, _)| *k).collect()
 }
 
 /// Cable `k`'s planned code of `aspect` at `side` (`+CAB1`), when it names an entry.
@@ -300,8 +300,8 @@ pub fn planned(doc: &Document, k: CableId, side: Side, aspect: Aspect) -> Option
         Aspect::Location => CableField::EndLocation(side),
         Aspect::Function => CableField::EndFunction(side),
     };
-    let key = doc.cables().get(&k)?.properties.get(field.key())?;
-    designations::code_of(doc, aspect, key.trim())
+    let key = doc.cables().get(&k)?.value(field.key())?;
+    designations::code_of(doc, aspect, &key)
 }
 
 /// Cable `k`'s plan at `side` in words (`=PUMP +CAB1`), when it has one.

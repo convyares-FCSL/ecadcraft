@@ -113,6 +113,7 @@ impl Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
@@ -213,6 +214,7 @@ pub(crate) fn fixture() -> Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
@@ -241,7 +243,17 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                cable: Cable { cores: vec![drain], shield: Some(ecad_model::objects::styles::cable::Shield::Overall), ..Cable::default() },
+                // Its designation and its cabinet end's gland: typed fields.
+                cable: Cable {
+                    cores: vec![drain],
+                    shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
+                    designation: ecad_model::CableDesignation::new("Pump feed").ok(),
+                    ends: ecad_model::CableEnds {
+                        from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
+                        ..Default::default()
+                    },
+                    ..Cable::default()
+                },
             },
         ],
     );
@@ -359,7 +371,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
-    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.
     let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
     let (instance, main) = {
         let doc = f.ledger.document();
@@ -381,6 +393,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![extra_item],
                     connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
                     texts: Default::default(),
+                    description: Some("Kills supply 1".parse().unwrap()),
                     ..main
                 },
             },
@@ -416,6 +429,16 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
             ContactEntry {
                 poles: ContactPoles::Labels([ContactLabel::new("21").unwrap(), ContactLabel::new("22").unwrap()]),
                 kind: PoleKind::Nc,
+                power: false,
+            },
+            // A change-over with its three labels (common, NC side, NO side).
+            ContactEntry {
+                poles: ContactPoles::Changeover([
+                    ContactLabel::new("31").unwrap(),
+                    ContactLabel::new("32").unwrap(),
+                    ContactLabel::new("34").unwrap(),
+                ]),
+                kind: PoleKind::Co,
                 power: false,
             },
         ])
@@ -543,6 +566,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: None,
                 contacts: contacts(),
                 contact_table: Some(ContactTable::At { dx: 12.5, dy: -4.0 }),
+                contact_table_descriptions: Some(TableDescriptions::Hidden),
             }),
         ),
         (
@@ -556,6 +580,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: None,
                 contacts: contacts(),
                 contact_table: None,
+                contact_table_descriptions: None,
             }),
         ),
         (
@@ -569,6 +594,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: Some(Volts(690.0)),
                 contacts: contacts(),
                 contact_table: Some(ContactTable::Off),
+                contact_table_descriptions: None,
             }),
         ),
         (
@@ -770,6 +796,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let before = doc.project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A tag high-water mark, as a renumber writes it.
+    after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
     // no Z.
     after.rev_scheme = ecad_model::RevScheme::new(vec![
@@ -832,6 +860,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
     let other_before = doc.devices()[&other].clone();
     let mut other_after = other_before.clone();
+    // A part of it set apart at +CP1.
+    other_after.part_locations.insert(ecad_model::PartPlace::Role(ecad_model::PartRole::Contact), loc);
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
         supply_current: Some(Amps(0.2)),
         peak_limit: Some(Amps(3.0)),
@@ -961,6 +991,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             id: fp,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(placed),
                 page,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),

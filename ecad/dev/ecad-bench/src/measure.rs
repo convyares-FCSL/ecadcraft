@@ -423,7 +423,9 @@ fn rail_cut(runs: usize, wires: usize) -> Result<Vec<f64>, String> {
             },
         });
         let order = u16::try_from(i + 1).unwrap_or(u16::MAX);
-        let wire = Wire { potential: ecad_model::naming::text::Text::new("0V").ok(), net_order: order, ..Wire::new(net, k, hub, t) };
+        // The default table's 0V row.
+        let wire =
+            Wire { potential: Some(ecad_model::connectivity::wiring::default_potential_id("0V")), net_order: order, ..Wire::new(net, k, hub, t) };
         ops.push(Op::CreateWire { id: c, wire });
         leaves.push(c);
     }

@@ -54,12 +54,15 @@ pub(super) fn raw_class(doc: &Document, r: &Representation) -> Class {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawnPole {
     pub rep: RepresentationId,
-    pub labels: [String; 2],
+    /// Two labels, or three for a change-over (common, NC side, NO side).
+    pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
     pub page: PageId,
     /// Its symbol's anchor, when it can be located.
     pub at: Option<Pt>,
+    /// Its symbol's description (what that contact switches), printed beside its rows.
+    pub description: Option<String>,
 }
 
 /// A device as the reference rule sees it.
@@ -133,9 +136,22 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         let kinds = s.poles;
         let pts = crate::devices::merge::shown_connection_points(doc, c, r);
         let at = anchor(doc, r);
-        for (i, (kind, power)) in kinds.iter().enumerate() {
-            let label = |j: usize| pts.get(2 * i + j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t));
-            poles.push(DrawnPole { rep: rid, labels: [label(0), label(1)], kind: *kind, power: *power, page: r.page, at });
+        // Each pole takes its points in order: two, or three for a change-over (common, NC side, NO side).
+        let mut next = 0;
+        for (kind, power) in kinds {
+            let n = if *kind == PoleKind::Co { 3 } else { 2 };
+            let labels =
+                (next..next + n).map(|j| pts.get(j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t))).collect();
+            next += n;
+            poles.push(DrawnPole {
+                rep: rid,
+                labels,
+                kind: *kind,
+                power: *power,
+                page: r.page,
+                at,
+                description: r.description.as_ref().map(ToString::to_string),
+            });
         }
     }
     Device { component: c, head, children, poles }

@@ -121,3 +121,79 @@ fn a_second_wire_at_a_used_pin_joins_its_wire_by_a_junction() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A new page of the demo with a coil and, above it, a continuation arrow placed as placed by default (hanging below
+/// its point, so it points at the coil): the coil's A1, the arrow's point and its symbol, the page.
+fn coil_under_arrow(h: &mut H, rotation: f64) -> (ConnectionPointId, ConnectionPointId, ecad_model::RepresentationId, PageId) {
+    crate::pages::project_panel::ok(h, "newpage {}");
+    let s = &mut h.state_mut().cad.session;
+    let coil = s.execute("place", &json!({"symbol": "coil", "at": [100, 100]})).expect("the coil");
+    let arrow = s.execute("place", &json!({"symbol": "continuation", "at": [100, 150], "name": "TP1", "rotation": rotation})).expect("the arrow");
+    h.run_steps(3);
+    let d = crate::pages::project_panel::doc(h);
+    let page = *d.page_order().last().unwrap();
+    let c = ecad_model::DeviceId::parse(coil["device"].as_str().unwrap()).unwrap();
+    let a1 = d.connection_points_of(c).find(|(_, x)| x.label.as_ref().is_some_and(|l| *l == "A1")).map(|(t, _)| t).unwrap();
+    let rep = ecad_model::RepresentationId::parse(arrow["representation"].as_str().unwrap()).unwrap();
+    let point = arrow["connection_point"].as_str().and_then(ConnectionPointId::parse).unwrap();
+    (a1, point, rep, page)
+}
+
+fn direction(h: &mut H, rep: ecad_model::RepresentationId) -> ecad_electrical::continuations::Direction {
+    ecad_electrical::continuations::arrow(&crate::pages::project_panel::doc(h), rep).expect("the arrow").direction
+}
+
+/// The first wire to land on an arrow that points at it turns the arrow to face away, in the same transaction, and runs
+/// straight onto its point; one undo puts both back. With connectpoints and with the Wire tool's points alike.
+#[test]
+fn the_first_wire_onto_an_arrow_turns_it_away_and_runs_straight() {
+    use ecad_electrical::continuations::Direction;
+    let (mut h, dir, _) = demo("route-arrow");
+    let (a1, point, rep, page) = coil_under_arrow(&mut h, 0.0);
+    assert_eq!(direction(&mut h, rep), Direction::Down, "placed pointing at the coil below it");
+    let before = crate::pages::project_panel::doc(&mut h);
+    h.state_mut().cad.session.execute("connectpoints", &json!({"from": a1.hex(), "to": point.hex()})).expect("connectpoints");
+    h.run_steps(3);
+    let after = crate::pages::project_panel::doc(&mut h);
+    let route = after.routes_on(page).find(|r| !before.routes().contains_key(r)).expect("the wire");
+    assert_eq!(after.routes()[&route].points.len(), 2, "straight up onto the point: {:?}", after.routes()[&route].points);
+    assert_eq!(direction(&mut h, rep), Direction::Up, "turned to face away from its wire");
+    h.state_mut().cad.session.execute("undo", &json!({})).expect("undo");
+    h.run_steps(3);
+    assert_eq!(direction(&mut h, rep), Direction::Down, "one undo turns it back");
+    assert!(!crate::pages::project_panel::doc(&mut h).routes().contains_key(&route), "and takes the wire");
+    // The Wire tool's points: the same.
+    let d = crate::pages::project_panel::doc(&mut h);
+    let (pa, pb) = (
+        ecad_model::connectivity::derive::connection_point_position(&d, page, a1).unwrap(),
+        ecad_model::connectivity::derive::connection_point_position(&d, page, point).unwrap(),
+    );
+    h.state_mut().cad.session.execute("wire", &json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]})).expect("wire");
+    h.run_steps(3);
+    assert_eq!(direction(&mut h, rep), Direction::Up, "the Wire tool turns it too");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An arrow that already has a wire, or that was turned by hand, is never turned by the next wire.
+#[test]
+fn an_arrow_already_wired_or_turned_by_hand_keeps_its_direction() {
+    use ecad_electrical::continuations::Direction;
+    let (mut h, dir, _) = demo("route-arrow-kept");
+    // Turned by hand: a quarter turn, pointing sideways.
+    let (a1, point, rep, _) = coil_under_arrow(&mut h, 90.0);
+    let was = direction(&mut h, rep);
+    h.state_mut().cad.session.execute("connectpoints", &json!({"from": a1.hex(), "to": point.hex()})).expect("connectpoints");
+    h.run_steps(3);
+    assert_eq!(direction(&mut h, rep), was, "turned by hand: kept");
+    // Already wired: a wire from above leaves it pointing down; a second wire from the coil below does not turn it.
+    let (a1, point, rep, page) = coil_under_arrow(&mut h, 0.0);
+    let d = crate::pages::project_panel::doc(&mut h);
+    let pb = ecad_model::connectivity::derive::connection_point_position(&d, page, point).unwrap();
+    h.state_mut().cad.session.execute("wire", &json!({"points": [[pb.x, pb.y + 30.0], [pb.x, pb.y]]})).expect("wire from above");
+    h.run_steps(3);
+    assert_eq!(direction(&mut h, rep), Direction::Down, "a wire from above leaves it as it is");
+    h.state_mut().cad.session.execute("connectpoints", &json!({"from": a1.hex(), "to": point.hex()})).expect("connectpoints");
+    h.run_steps(3);
+    assert_eq!(direction(&mut h, rep), Direction::Down, "already wired: kept");
+    let _ = std::fs::remove_dir_all(&dir);
+}
