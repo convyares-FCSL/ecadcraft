@@ -21,7 +21,7 @@
 
 use std::cmp::Ordering;
 
-use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, PartFields, RailProfile, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, RailProfile, TrunkingStyle};
 use ecad_model::{Device, DeviceId, Document, EnclosureId, PanelItemId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -69,11 +69,11 @@ pub struct Part {
 }
 
 impl Part {
-    fn of(p: &PartFields) -> Part {
+    fn of(p: &ecad_model::objects::parts::PartLine) -> Part {
         Part {
-            part_number: p.part_number.as_ref().map(|t| t.as_str().to_string()),
-            manufacturer: p.manufacturer.as_ref().map(|t| t.as_str().to_string()),
-            article_number: p.article_number.as_ref().map(|t| t.as_str().to_string()),
+            part_number: p.part_number().map(str::to_string),
+            manufacturer: p.maker().map(str::to_string),
+            article_number: p.order_code().map(str::to_string),
         }
     }
 }

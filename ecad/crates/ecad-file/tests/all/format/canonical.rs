@@ -142,8 +142,9 @@ fn record_and_definition_hashes_are_pinned() {
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
         // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
-        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's.
-        ("head", "ad08077c75098b37a5d33423d2d59a116940fa72f0e73dd5c3cf5071e09ebd43"),
+        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
+        // an enclosure's and a rail's.
+        ("head", "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -169,7 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
 // a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
-// `supplier` and `article_number`, and a symbol's `description`. Also typed: the project's tag high-water marks (`numbering_high`), a
+// `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
+// and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`.
@@ -221,8 +223,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "ad08077c75098b37a5d33423d2d59a116940fa72f0e73dd5c3cf5071e09ebd43",
-        snapshot: Some("d57d612a42026fd7f529a7702efb77450f9c448e918ab3d9ec098cdee0b80732"),
+        records: "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a",
+        snapshot: Some("b4cce604751bafdd6bc5efe9e31319c29dcf5f35706cfb15fdabc00a87ca81ea"),
     },
 ];
 

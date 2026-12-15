@@ -279,9 +279,9 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
         let Some(v) = fields.get(key) else { continue };
         let t = v.as_deref().map(str::trim).filter(|t| !t.is_empty());
         match key {
+            // Blank clears it: an item's identity is its id (a missing description is a Checks row).
             "description" => {
-                let t = t.ok_or(CmdError::refused(ITEM_NEEDS_DESCRIPTION))?;
-                p.description = LooseDescription::new(t).map_err(|e| text_refusal(key, MAX_DESCRIPTION, e))?;
+                p.description = t.map(|t| LooseDescription::new(t).map_err(|e| text_refusal(key, MAX_DESCRIPTION, e))).transpose()?;
             }
             UNIT_KEY => p.part.unit = Some(if parse_unit(t.unwrap_or(""))? { ItemUnit::Metres } else { ItemUnit::Pcs }),
             QTY_KEY => p.part.quantity = Some(t.map_or(Ok(Qty::ONE), |t| parse_qty(t, p.unit() == ItemUnit::Metres).map(|q| Qty(q.0)))?),
@@ -350,17 +350,16 @@ pub(crate) fn plan_bomitem(doc: &Document, ids: &mut IdAllocator, change: ItemCh
             Ok(ItemPlan { ops, item, label: "Edit item", message })
         }
         ItemChange::Add(fields) => {
-            let description = match fields.get("description") {
-                Some(Some(d)) if !d.trim().is_empty() => {
-                    LooseDescription::new(d.trim()).map_err(|e| text_refusal("description", MAX_DESCRIPTION, e))?
-                }
-                _ => return Err(CmdError::refused(ITEM_NEEDS_DESCRIPTION)),
-            };
             let items = doc.loose_parts().len();
             if items >= MAX_ITEMS {
                 return Err(CmdError::refused(format!("This project has {items} items, the most a project holds.")));
             }
-            let mut part = LoosePart::new(description, Qty::ONE);
+            let mut part = LoosePart {
+                description: None,
+                part: ecad_model::objects::parts::PartLine { quantity: Some(Qty::ONE), unit: Some(ItemUnit::Pcs), ..Default::default() },
+                location: None,
+                function: None,
+            };
             if item_unit_metres(doc) {
                 part.part.unit = Some(ItemUnit::Metres);
             }

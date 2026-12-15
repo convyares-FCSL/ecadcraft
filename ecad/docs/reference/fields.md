@@ -52,6 +52,15 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Part (as above: manufacturer, part number, supplier, order code, quantity, unit, pack) | typed | manufacturer, part number, quantity, unit: yes |
 | Location, function | typed | no |
 
+## Enclosure, rail and trunking run
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Enclosure: its location entry; run: its id | identity | identity |
+| Part (manufacturer, part number, supplier, order code, description, pack) | typed | no |
+
+The BOM row's words come from the size or profile unless the part has its own description.
+
 ## Wire
 
 | Field | Kind | Required |

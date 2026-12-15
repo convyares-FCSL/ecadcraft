@@ -140,6 +140,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("connector-lone-pin", "Connector pins without a mate", Severity::Info),
     ("connector-over", "Connector pin beyond its pin count", Severity::Info),
     ("item-no-part-number", "Items without a part number", Severity::Info),
+    ("item-no-description", "Items without a description", Severity::Info),
     ("fuse-no-insert", "Fuses without an insert", Severity::Info),
     ("article-conflict", "One part number, two article numbers", Severity::Warning),
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
@@ -200,7 +201,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 107);
+    assert_eq!(PERSISTED_KINDS.len(), 108);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

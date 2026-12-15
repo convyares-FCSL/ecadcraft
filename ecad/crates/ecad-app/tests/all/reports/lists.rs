@@ -98,6 +98,40 @@ fn the_fuse_page_describes_each_output_in_a_description_column() {
     assert_eq!(cell(&cols, &rows, "-F20:1", "Description"), "PLC supply");
 }
 
+/// Rows of check `kind`.
+fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
+    run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
+    let (mut h, _, _) = demo("lists-blank-item");
+    assert!(rows_of(&mut h, "item-no-description").is_empty(), "the demo's items are described");
+    let item = run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
+    let rows = rows_of(&mut h, "item-no-description");
+    assert_eq!(rows.len(), 1, "one count row: {rows:?}");
+    assert!(rows[0].to_string().contains("1 item has no description"), "{rows:?}");
+    run(&mut h, "bomitem", json!({"item": item, "set": {"description": "Cable ties"}})).unwrap();
+    assert!(rows_of(&mut h, "item-no-description").is_empty(), "typed: the row goes");
+    // Blank clears it again; the item stays.
+    run(&mut h, "bomitem", json!({"item": item, "set": {"description": ""}})).unwrap();
+    assert_eq!(rows_of(&mut h, "item-no-description").len(), 1);
+    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description.is_none()).count(), 1);
+}
+
+#[test]
+fn an_enclosure_part_is_a_part_line_and_clears_by_half() {
+    let (mut h, _, _) = demo("lists-enclosure-part");
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "NSY-86", "maker": "Maker", "article_number": "S-1"})).unwrap();
+    let part = |h: &mut H| doc(h).enclosures().values().next().expect("the enclosure").part.clone();
+    let p = part(&mut h);
+    assert_eq!((p.maker(), p.part_number(), p.order_code()), (Some("Maker"), Some("NSY-86"), Some("S-1")));
+    // The supplier's code cleared: that half goes, the maker's stays.
+    run(&mut h, "enclosure", json!({"location": "+CP1", "article_number": ""})).unwrap();
+    let p = part(&mut h);
+    assert!(p.bought_from.is_none() && p.part_number() == Some("NSY-86"), "{p:?}");
+}
+
 #[test]
 fn a_revision_keeps_its_checked_date() {
     let (mut h, _, _) = demo("lists-revision");

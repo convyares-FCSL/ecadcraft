@@ -281,6 +281,11 @@ impl ReportModels {
             let which = if n == 1 { "1 item has no part number".to_string() } else { format!("{n} items have no part number") };
             out.push(Check { kind: Kind::ItemNoPartNumber, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
         }
+        let n = self.items_no_description;
+        if n > 0 {
+            let which = if n == 1 { "1 item has no description".to_string() } else { format!("{n} items have no description") };
+            out.push(Check { kind: Kind::ItemNoDescription, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
+        }
         let gaps = self.fuse_gap_count();
         if gaps > 0 {
             let which = if gaps == 1 { "1 fuse has no insert".to_string() } else { format!("{gaps} fuses have no insert") };
@@ -335,6 +340,7 @@ impl ReportModels {
             + usize::from(self.strips.acc_no_part > 0)
             + usize::from(self.no_part_number > 0 || self.lines_no_part > 0)
             + usize::from(self.items_no_part > 0)
+            + usize::from(self.items_no_description > 0)
             + usize::from(self.fuse_gap_count() > 0)
             + usize::from(self.no_location > 0 && self.no_location < self.devices.len())
             + usize::from(self.no_function > 0 && self.no_function < self.devices.len())

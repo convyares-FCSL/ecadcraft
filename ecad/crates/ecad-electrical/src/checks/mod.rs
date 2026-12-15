@@ -305,6 +305,8 @@ check_kinds! {
     ConnectorOver = "connector-over", Info, "Connector pin beyond its pin count";
     /// Items without a part number (one count row).
     ItemNoPartNumber = "item-no-part-number", Info, "Items without a part number", count;
+    /// Items with no description (one count row): an item may be stored blank.
+    ItemNoDescription = "item-no-description", Info, "Items without a description", count;
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
     /// One part number with two article numbers.

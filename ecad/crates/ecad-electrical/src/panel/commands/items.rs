@@ -8,17 +8,18 @@
 //!   transaction.
 
 use ecad_model::geometry::units::{Mm, Percent, number_text};
-use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, PartFields, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingStyle, read_mm};
 use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::enclosure::{location_of_code, part_text};
+use super::enclosure::{location_of_code, set_part};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 use crate::panel::checks::{code, run_numbers};
 use crate::panel::{enclosure_at, profile_text};
+use ecad_model::objects::parts::PartLine;
 
 /// The refusal of a trunking size that does not read.
 pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
@@ -146,16 +147,8 @@ fn point(p: [f64; 2]) -> FacePt {
     FacePt::new(p[0], p[1])
 }
 
-fn part(mut part: PartFields, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<PartFields, CmdError> {
-    if let Some(v) = number {
-        part.part_number = part_text(v)?;
-    }
-    if let Some(v) = maker {
-        part.manufacturer = part_text(v)?;
-    }
-    if let Some(v) = article {
-        part.article_number = part_text(v)?;
-    }
+fn part(mut part: PartLine, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<PartLine, CmdError> {
+    set_part(&mut part, number, maker, article)?;
     Ok(part)
 }
 
@@ -223,7 +216,7 @@ impl Generic for RailCmd {
         let (from0, length0, axis0, profile0, part0) = match t.before.as_ref().map(|b| &b.kind) {
             Some(PanelItemKind::Rail { from, length, axis, profile, part }) => (Some(*from), Some(*length), *axis, *profile, part.clone()),
             Some(_) => return Err(wrong_kind("rail")),
-            None => (None, None, Axis::default(), RailProfile::default(), PartFields::default()),
+            None => (None, None, Axis::default(), RailProfile::default(), PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
@@ -299,7 +292,7 @@ impl Generic for TrunkingCmd {
                 (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, *fill_limit, part.clone())
             }
             Some(_) => return Err(wrong_kind("trunking run")),
-            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartFields::default()),
+            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;

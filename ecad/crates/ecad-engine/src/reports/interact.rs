@@ -37,7 +37,8 @@ impl BomItem {
     fn take(&mut self, s: &mut Session, text: Option<String>) -> R<Step> {
         let t = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         match (self.step, t) {
-            (0, None) => return Err(other(ecad_electrical::reports::bom::ITEM_NEEDS_DESCRIPTION)),
+            // Left blank: the item is stored without one (a Checks row names it).
+            (0, None) => {}
             (0, Some(d)) => {
                 use ecad_model::objects::loose_part::{LooseDescription, MAX_DESCRIPTION};
                 LooseDescription::new(&d)
