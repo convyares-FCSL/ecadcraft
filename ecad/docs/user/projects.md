@@ -170,7 +170,7 @@ the revisions are in **Publish ▸ Revisions** and in History.
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or
   **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list: Project
-  info, Standards, Pages and sheets, Agent access; then, for this computer, Appearance and Shortcuts.
+  info, Standards, Pages and sheets, Checks ([required fields](checks.md#required-fields)), Agent access; then, for this computer, Appearance and Shortcuts.
   The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
 - Settings opens at **Project info** with a project open, or at the section used last if you choose that in

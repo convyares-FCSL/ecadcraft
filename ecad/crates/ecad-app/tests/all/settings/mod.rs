@@ -1,4 +1,5 @@
 pub(crate) mod catalogs;
+pub(crate) mod checks;
 pub(crate) mod functions_locations;
 pub(crate) mod languages;
 pub(crate) mod no_ids_on_screen;

@@ -5,12 +5,13 @@
 //! never touched while it is open; choosing a workspace in the top bar closes it too.
 //!
 //! The list: Back to Draw (Esc); for this project Project info, Standards, Pages and
-//! sheets, Agent access; for this computer Appearance and Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
+//! sheets, Checks ([`checks`]: required fields and the names fields are shown by), Agent access; for this computer Appearance and Shortcuts. Sections: [`project`] (Project info, and Pages and sheets with the text styles),
 //! [`standards`] (every default with its origin and chain), [`agent`] (the
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
 //! [`later`] (Shortcuts: every key, changeable).
 
 pub mod agent;
+pub mod checks;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
@@ -60,6 +61,8 @@ pub enum Section {
     Pages,
     /// Pages and sheets on its Text styles tab.
     TextStyles,
+    /// Checks: required fields and the names fields are shown by.
+    Checks,
     AgentAccess,
     /// Appearance.
     Display,
@@ -70,9 +73,10 @@ pub enum Section {
 
 impl Section {
     /// The list, in display order: for this project, then for this computer.
-    pub const ALL: [Section; 6] = [Section::Project, Section::Standards, Section::Pages, Section::AgentAccess, Section::Display, Section::Shortcuts];
+    pub const ALL: [Section; 7] =
+        [Section::Project, Section::Standards, Section::Pages, Section::Checks, Section::AgentAccess, Section::Display, Section::Shortcuts];
     /// How many of [`Section::ALL`] are for this project.
-    pub const PROJECT_COUNT: usize = 4;
+    pub const PROJECT_COUNT: usize = 5;
 
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
@@ -89,6 +93,7 @@ impl Section {
             Section::Standards => tr!("settings.standards"),
             Section::Project => tr!("settings.project_info"),
             Section::Pages | Section::TextStyles => tr!("settings.pages_and_sheets"),
+            Section::Checks => tr!("cables.list.checks"),
             Section::AgentAccess => tr!("developer.agent_access"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
             Section::Shortcuts => tr!("settings.shortcuts"),
@@ -102,6 +107,7 @@ impl Section {
             Section::Project => tr!("settings.what_the_project_is_and_who"),
             Section::Pages => crate::text::label(pages::ABOUT),
             Section::TextStyles => tr!("settings.the_sheet_and_its_grid_references"),
+            Section::Checks => tr!("settings.checks.about"),
             Section::AgentAccess => tr!("settings.whether_an_agent_may_read_this"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
@@ -115,6 +121,7 @@ impl Section {
             Section::Project => "settings.project",
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
+            Section::Checks => "settings.checks",
             Section::AgentAccess => "settings.agent_access",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
@@ -147,6 +154,8 @@ pub struct Settings {
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
+    /// Checks' field table.
+    pub checks: checks::ChecksView,
 }
 
 impl App {
@@ -320,12 +329,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
             Section::Pages | Section::TextStyles => project::pages(t, ui),
+            Section::Checks => checks::show(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
-            if matches!(sec, Section::Standards | Section::Project | Section::Pages) {
+            if matches!(sec, Section::Standards | Section::Project | Section::Pages | Section::Checks) {
                 section(t, ui);
             } else {
                 egui::ScrollArea::vertical().id_salt(("ecad.settings.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| section(t, ui));
@@ -412,6 +422,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         let count = match *sec {
             Section::Standards => Some(ecad_drawing_style::REGISTRY.entries().count()),
             Section::Pages => t.settings.pages.snapshot.as_ref().map(|s| s.rows.len()),
+            Section::Checks => t.settings.checks.snapshot.as_ref().map(|s| s.rows.iter().filter(|r| r.row.required).count()),
             _ => None,
         };
         if let Some(n) = count {

@@ -25,7 +25,17 @@ The Release dialog shows the same checks grouped for a release; see [releases.md
 ## Required fields
 
 Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`). A required field that
+field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+
+Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+(`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
+the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
+field the project changes, **Reset** (the company's value applies again). The chips over the table show
+all fields, the required ones, the renamed ones, or the ones this project changes; Find narrows them by
+name. Under the table are the type's identity fields, always needed, so they have no switch. At the top
+the company line names the standard and how many fields the project changes; **Apply company
+defaults…** asks first, then removes every project change in one step (undo brings them back). Each
+switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
 objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
 the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
 not required lists nothing. The fields and their built-in choice are in
