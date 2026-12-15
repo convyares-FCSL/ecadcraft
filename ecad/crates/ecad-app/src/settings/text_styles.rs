@@ -14,6 +14,10 @@ use eframe::egui::{self, RichText};
 use {ecad_model::look::Shown, ecad_model::look::TextKind};
 
 /// Entry widths: the project font, a kind's font, its height and its Shown choice.
+/// A font family in the menu: a button row and its gap, and the menu's width.
+const FAMILY_ROW_H: f32 = 26.0;
+const FAMILY_W: f32 = 220.0;
+const FAMILY_LIST_H: f32 = 240.0;
 const FONT_WIDTH: f32 = 200.0;
 const ROW_FONT_WIDTH: f32 = 110.0;
 const HEIGHT_WIDTH: f32 = 36.0;
@@ -238,13 +242,22 @@ impl TextSection {
                     .width(FONT_WIDTH)
                     .show(ui);
                 ui.menu_button("v", |ui| {
-                    egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                        for f in &self.families {
-                            if ui.button(f).clicked() {
-                                self.font.clone_from(f);
-                                ui.close();
-                            }
-                        }
+                    ui.allocate_ui(egui::vec2(FAMILY_W, FAMILY_LIST_H), |ui| {
+                        ecad_widgets::paging::list(
+                            ui,
+                            egui::Id::unique("settings.text.families"),
+                            self.families.len(),
+                            FAMILY_ROW_H,
+                            None,
+                            |ui, i| {
+                                if let Some(f) = self.families.get(i)
+                                    && ui.button(f).clicked()
+                                {
+                                    self.font.clone_from(f);
+                                    ui.close();
+                                }
+                            },
+                        );
                     });
                 });
             });

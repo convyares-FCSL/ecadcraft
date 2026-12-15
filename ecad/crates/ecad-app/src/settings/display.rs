@@ -28,6 +28,14 @@ pub(crate) fn is_settings_opens_command(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(SETTINGS_OPENS_COMMAND))
 }
 
+/// The command that sets how long lists are shown.
+pub(crate) const LONG_LISTS_COMMAND: &str = "ui.longlists";
+
+/// Whether `line` is the `ui.longlists` command.
+pub(crate) fn is_long_lists_command(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case(LONG_LISTS_COMMAND))
+}
+
 /// The commands that set Auto-collapse and pin a panel, and the Auto-collapse switch's stable id.
 pub(crate) const AUTO_COLLAPSE_COMMAND: &str = "ui.autocollapse";
 pub(crate) const PIN_COMMAND: &str = "ui.pin";
@@ -100,6 +108,21 @@ impl App {
             }
         }
         self.developer.reply = vec![tr!("settings.appearance.opens_reply", chosen = self.shell.state.settings_opens.name())];
+    }
+
+    /// `ui.longlists [pages|scroll]`: how a list longer than its room is shown, in every list, saved for this computer;
+    /// without a word, the reply says which is chosen.
+    pub fn long_lists_command(&mut self, line: &str) {
+        if let Some(w) = line.split_whitespace().nth(1) {
+            match crate::shell::state::LongLists::parse(w) {
+                Some(l) => self.shell.state.long_lists = l,
+                None => {
+                    self.developer.reply = vec![tr!("settings.appearance.lists_refused", other = format!("{w:?}"))];
+                    return;
+                }
+            }
+        }
+        self.developer.reply = vec![tr!("settings.appearance.lists_reply", chosen = self.shell.state.long_lists.name())];
     }
 
     /// `ui.language [auto|en|fr|de]`: the interface language, saved for this computer; without a
@@ -188,6 +211,27 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         && let Some(o) = choices.get(at)
     {
         t.settings_opens_command(&format!("{SETTINGS_OPENS_COMMAND} {}", o.word()));
+    }
+    ui.add_space(space::L);
+    // How a list longer than its room is shown, in every list.
+    let choices = crate::shell::state::LongLists::ALL;
+    let names: Vec<&str> = choices.iter().map(|l| l.name()).collect();
+    let mut at = choices.iter().position(|l| *l == t.shell.state.long_lists).unwrap_or(0);
+    let before = at;
+    card(
+        ui,
+        tr!("settings.appearance.lists_title"),
+        |_| {},
+        |ui| {
+            let label = tr!("settings.appearance.long_lists");
+            row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
+            ui.label(egui::RichText::new(tr!("settings.appearance.lists_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        },
+    );
+    if at != before
+        && let Some(l) = choices.get(at)
+    {
+        t.long_lists_command(&format!("{LONG_LISTS_COMMAND} {}", l.word()));
     }
     ui.add_space(space::L);
     // Auto-collapse: opening a panel or a section folds its unpinned neighbours.

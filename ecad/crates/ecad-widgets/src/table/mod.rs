@@ -616,11 +616,45 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         };
         let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let mut builder = egui_extras::TableBuilder::new(ui)
+        // Long lists: Pages shows the rows that fit and a page bar under them; Scroll one scrolling column.
+        let paging = crate::paging::LongLists::shown(ui.ctx()) == crate::paging::LongLists::Pages;
+        let all_rows = self.view.rows().len();
+        let head_guess = if self.bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
+        let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
+        let mut pager = crate::paging::Pager::new(
+            all_rows,
+            crate::paging::rows_that_fit(ui.available_height() - head_guess, size::ROW_TABLE),
+            crate::paging::page(ui.ctx(), self.id),
+        );
+        if paging {
+            if let Some(i) = jump {
+                pager.page = pager.page_of(i);
+            }
+            match crate::paging::page_keys(ui, ui.available_rect_before_wrap(), focused) {
+                1 => pager.page = (pager.page + 1).min(pager.pages - 1),
+                -1 => pager.page = pager.page.saturating_sub(1),
+                _ => {}
+            }
+            crate::paging::set_page(ui.ctx(), self.id, pager.page);
+        }
+        // Pages: the table has the room of its rows and the page bar keeps its place under it, whatever the last page holds.
+        let room = paging.then(|| Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), head_guess + pager.per as f32 * size::ROW_TABLE)));
+        let mut child = room.map(|r| {
+            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
+            c.set_clip_rect(r.intersect(ui.clip_rect()));
+            c.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            c
+        });
+        let table_ui: &mut Ui = match child.as_mut() {
+            Some(c) => c,
+            None => &mut *ui,
+        };
+        let mut builder = egui_extras::TableBuilder::new(table_ui)
             .id_salt((self.id, &hidden))
             .striped(false)
             .resizable(true)
-            .auto_shrink([false, false])
+            .auto_shrink([false, !paging])
+            .vscroll(!paging)
             .min_scrolled_height(0.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
         for (c, start) in cols.iter().zip(&starts) {
@@ -630,9 +664,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(true).clip(true),
             });
         }
-        if let Some(k) = self.scroll_to.take()
-            && let Some(i) = self.view.row_of(k)
-        {
+        if !paging && let Some(i) = jump {
             builder = builder.scroll_to_row(i, Some(egui::Align::Center));
         }
         let sort = self.view.sort();
@@ -729,7 +761,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         });
         self.chooser_button = button_at;
-        let rows = self.view.rows();
+        let shown = if paging { pager.rows(all_rows) } else { 0..all_rows };
+        let rows = &self.view.rows()[shown];
         let grouped = self.view.group_by().is_some();
         let mut drawn = 0usize;
         let mut clicked: Option<(K, Option<ColumnId>, bool, Modifiers)> = None;
@@ -940,6 +973,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             }
         });
         self.rows_drawn = drawn;
+        if let Some(r) = room {
+            ui.advance_cursor_after_rect(r);
+        }
+        if paging && pager.pages > 1 {
+            crate::paging::bar(ui, self.id, pager);
+        }
         if menu.is_some() {
             self.menu = menu;
         }

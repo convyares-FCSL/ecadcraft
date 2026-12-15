@@ -723,79 +723,68 @@ impl ProjectPanel {
         // The rows, virtualised: only the visible ones are laid out.
         let n = self.visible.len();
         let reveal = self.reveal.take().and_then(|pi| self.visible.iter().position(|v| *v == Vis::Page(pi)));
-        let mut area = egui::ScrollArea::vertical().id_salt("ecad.project.list").max_height(list_h).auto_shrink([false, false]);
-        if let Some(i) = reveal {
-            // Keep the revealed row inside the visible band (show_rows scrolls by offset).
-            let h = ui.available_height().max(rh);
-            let top = i as f32 * rh;
-            let state = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id("ecad.project.list"));
-            let now = state.map_or(0.0, |s| s.clamped_offset().y);
-            let want = if top < now {
-                top
-            } else if top + rh > now + h {
-                top + rh - h
-            } else {
-                now
-            };
-            area = area.vertical_scroll_offset(want.max(0.0));
-        }
         // Rows are exactly rh apart (the reveal and drag maths count on it).
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut drawn = 0;
         let drag_before = self.drag;
-        let list = area.show_rows(ui, rh, n, |ui, range| {
-            // Rows are as wide as the panel (the content never widens it).
-            ui.set_max_width(panel_rect.width());
-            let mut first_top: Option<f32> = None;
-            for vi in range.clone() {
-                let Some(vis) = self.visible.get(vi).copied() else { continue };
-                drawn += 1;
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), rh), Sense::click_and_drag());
-                first_top.get_or_insert(rect.top() - (vi - range.start) as f32 * rh);
-                match vis {
-                    Vis::Page(i) => {
-                        let Some(row) = self.rows.get(i).cloned() else { continue };
-                        let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
-                        let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
-                        self.row(ui, inner, resp, i, &row, writable, &mut out);
-                    }
-                    Vis::Folder(ti) => {
-                        if let Some(TreeRow::Folder { id, name, depth, pages, .. }) = self.tree.get(ti).cloned() {
-                            self.folder_row(ui, rect, resp, (id, &name, depth, pages), writable, &mut out);
+        let list_id = egui::Id::unique("ecad.project.list");
+        let list = ui
+            .allocate_ui(vec2(ui.available_width(), list_h), |ui| {
+                ecad_widgets::paging::rows(ui, list_id, n, rh, reveal, |ui, range| {
+                    // Rows are as wide as the panel (the content never widens it).
+                    ui.set_max_width(panel_rect.width());
+                    let mut first_top: Option<f32> = None;
+                    for vi in range.clone() {
+                        let Some(vis) = self.visible.get(vi).copied() else { continue };
+                        drawn += 1;
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), rh), Sense::click_and_drag());
+                        first_top.get_or_insert(rect.top() - vi as f32 * rh);
+                        match vis {
+                            Vis::Page(i) => {
+                                let Some(row) = self.rows.get(i).cloned() else { continue };
+                                let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
+                                let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
+                                self.row(ui, inner, resp, i, &row, writable, &mut out);
+                            }
+                            Vis::Folder(ti) => {
+                                if let Some(TreeRow::Folder { id, name, depth, pages, .. }) = self.tree.get(ti).cloned() {
+                                    self.folder_row(ui, rect, resp, (id, &name, depth, pages), writable, &mut out);
+                                }
+                            }
+                            Vis::Sheet(i, k) => {
+                                let Some(row) = self.rows.get(i).cloned() else { continue };
+                                let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
+                                let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
+                                self.sheet_row(ui, inner, resp, &row, k, &mut out);
+                            }
+                            Vis::Empty(_, depth) => {
+                                let x = rect.left() + depth as f32 * INDENT + INDENT + 4.0;
+                                ui.painter().text(
+                                    pos2(x, rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    "(empty)",
+                                    egui::TextStyle::Monospace.resolve(ui.style()),
+                                    t.text_faint,
+                                );
+                            }
                         }
                     }
-                    Vis::Sheet(i, k) => {
-                        let Some(row) = self.rows.get(i).cloned() else { continue };
-                        let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
-                        let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
-                        self.sheet_row(ui, inner, resp, &row, k, &mut out);
+                    // The insertion line of a drag in progress.
+                    if let (Some(d), Some(top)) = (self.drag, first_top)
+                        && let Some(g) = d.gap
+                    {
+                        let y = top + g as f32 * rh;
+                        let r = ui.max_rect();
+                        ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, t.accent));
                     }
-                    Vis::Empty(_, depth) => {
-                        let x = rect.left() + depth as f32 * INDENT + INDENT + 4.0;
-                        ui.painter().text(
-                            pos2(x, rect.center().y),
-                            egui::Align2::LEFT_CENTER,
-                            "(empty)",
-                            egui::TextStyle::Monospace.resolve(ui.style()),
-                            t.text_faint,
-                        );
-                    }
-                }
-            }
-            // The insertion line of a drag in progress.
-            if let (Some(d), Some(top)) = (self.drag, first_top)
-                && let Some(g) = d.gap
-            {
-                let y = top + g as f32 * rh;
-                let r = ui.max_rect();
-                ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, t.accent));
-            }
-            first_top
-        });
+                    first_top
+                })
+            })
+            .inner;
         self.rows_drawn = drawn;
         // The empty space under the rows: right-click for a new page or folder at the top level.
         if let Some(top) = list.inner {
-            let r = list.inner_rect;
+            let r = list.rect;
             let below = Rect::from_min_max(pos2(r.left(), (top + n as f32 * rh).max(r.top())), r.max);
             if below.height() > 4.0 {
                 let resp = ui.interact(below, egui::Id::unique("ecad.project.empty"), Sense::click());
@@ -815,7 +804,7 @@ impl ProjectPanel {
         // Dragging: where the row would land, auto-scroll near the edges, drop or cancel.
         if let Some(mut d) = self.drag {
             let pointer = ui.ctx().pointer_latest_pos();
-            let inside = pointer.filter(|p| list.inner_rect.contains(*p));
+            let inside = pointer.filter(|p| list.rect.contains(*p));
             d.gap = match (inside, list.inner) {
                 (Some(p), Some(top)) => Some((((p.y - top) / rh).round().max(0.0) as usize).min(n)),
                 _ => None,
@@ -837,9 +826,16 @@ impl ProjectPanel {
             };
             if let Some(p) = inside {
                 let edge = 24.0;
-                if p.y < list.inner_rect.top() + edge {
+                let (up, down) = (p.y < list.rect.top() + edge, p.y > list.rect.bottom() - edge);
+                if ecad_widgets::paging::LongLists::shown(ui.ctx()) == ecad_widgets::paging::LongLists::Pages {
+                    // Held at the edge, a drag turns the page.
+                    let pages = list.pager.pages;
+                    if up || down {
+                        ecad_widgets::paging::turn(ui.ctx(), list_id, if up { -1 } else { 1 }, pages, 0.7);
+                    }
+                } else if up {
                     ui.scroll_with_delta(vec2(0.0, rh));
-                } else if p.y > list.inner_rect.bottom() - edge {
+                } else if down {
                     ui.scroll_with_delta(vec2(0.0, -rh));
                 }
                 ui.ctx().request_repaint();
@@ -874,7 +870,7 @@ impl ProjectPanel {
             }
         }
 
-        self.footer(ui, panel_rect, writable, list.inner_rect.bottom(), &mut out);
+        self.footer(ui, panel_rect, writable, list.rect.bottom(), &mut out);
 
         // A click elsewhere (the drawing) disarms the panel.
         if ui.input(|i| i.pointer.any_pressed()) && ui.ctx().pointer_interact_pos().is_some_and(|p| !panel_rect.contains(p)) {

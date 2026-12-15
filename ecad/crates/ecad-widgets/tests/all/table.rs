@@ -763,3 +763,48 @@ fn collect_text(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
         _ => {}
     }
 }
+
+fn paged(mode: ecad_widgets::paging::LongLists, src: Demo) -> egui_kittest::Harness<'static, State> {
+    harness(
+        move |ui, s: &mut State| {
+            mode.install(ui.ctx());
+            let events = s.0.show(ui, &s.1);
+            s.2.extend(events);
+        },
+        (Table::new("demo", "Devices"), src, Vec::new()),
+    )
+}
+
+/// Long lists = Pages: a list longer than its room shows the rows that fit and a page bar; PageDown turns the page
+/// while the pointer is over it, and moving the selection past the page turns to the row's page.
+#[test]
+fn pages_show_the_rows_that_fit_and_turn_with_page_down_and_the_selection() {
+    use ecad_widgets::paging::LongLists;
+    let mut h = paged(LongLists::Pages, big(500));
+    assert!(h.query_by_label_contains("Page 1 of").is_some(), "the page bar says where it is");
+    let per = h.state().0.rows_drawn;
+    assert!(per > 5 && per < 40, "{per} rows on the page");
+    h.event(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    h.run_steps(2);
+    h.key_press(Key::PageDown);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Page 2 of").is_some(), "PageDown turns to page 2");
+    h.key_press(Key::PageUp);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Page 1 of").is_some(), "and PageUp back");
+    // A row far down is revealed: its page is shown.
+    h.state_mut().0.reveal(&[499]);
+    h.run_steps(3);
+    let last = format!("Page {} of {}", 500usize.div_ceil(per), 500usize.div_ceil(per));
+    assert!(h.query_by_label_contains(&last).is_some(), "the last row's page is shown: {last}");
+}
+
+/// Long lists = Scroll: one scrolling column, no page bar; and a list that fits has no bar in either mode.
+#[test]
+fn scroll_shows_no_page_bar_and_a_short_list_needs_none() {
+    use ecad_widgets::paging::LongLists;
+    let h = paged(LongLists::Scroll, big(500));
+    assert!(h.query_by_label_contains("Page 1 of").is_none());
+    let h = paged(LongLists::Pages, demo());
+    assert!(h.query_by_label_contains("Page 1 of").is_none());
+}

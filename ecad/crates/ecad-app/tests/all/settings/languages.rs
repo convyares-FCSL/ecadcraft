@@ -229,7 +229,7 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
         for c in &h.output().shapes {
             if let egui::Shape::Text(t) = &c.shape {
                 let r = t.galley.rect.translate(t.pos.to_vec2());
-                if panel.contains(r.center()) && r.top() > panel.bottom() - 100.0 {
+                if panel.contains(r.center()) && r.top() > panel.bottom() - 140.0 {
                     assert!(c.clip_rect.expand(0.5).contains_rect(r), "{language}: {:?} is cut ({r:?} in {:?})", t.galley.text(), c.clip_rect);
                     shown.push(t.galley.text().to_string());
                 }
