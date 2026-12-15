@@ -42,7 +42,7 @@ pub(crate) fn place_channel(
         let (card, card_tag, new) = match card {
             Some(c) => (c, ecad_electrical::devices::tags::tag_words(doc, c), false),
             None => {
-                let (c, t2) = new_card_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, t, new_tag, &mut ops)?;
+                let (c, t2) = new_card_ops(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, starter, def, new_tag, &mut ops)?;
                 (c, t2, true)
             }
         };

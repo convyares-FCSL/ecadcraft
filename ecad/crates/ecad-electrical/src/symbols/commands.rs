@@ -1291,7 +1291,8 @@ pub fn plan_place(
             let given = tag_high.given(ledger, tag, &prefix)?;
             let tag = given.shown();
             let c: DeviceId = ids.fresh();
-            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.to_string());
+            // A project's typed description for the symbol, if any; its name is no description.
+            let description = field_value(doc, &key, def, Field::Description);
             // The default rating is read by the group's reader; text it cannot
             // read (ambiguous since it was saved) is kept as the note, never guessed.
             let rating = field_value(doc, &key, def, Field::Rating);
@@ -1301,7 +1302,7 @@ pub fn plan_place(
                 id: c,
                 device: crate::devices::with_given(
                     Device {
-                        description: crate::devices::description_of(&description),
+                        description: description.as_deref().and_then(crate::devices::description_of),
                         rating_note,
                         definition: Some(def_id),
                         device_type: device_type.clone(),

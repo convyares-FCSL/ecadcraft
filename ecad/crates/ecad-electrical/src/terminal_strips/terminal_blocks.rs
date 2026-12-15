@@ -292,12 +292,7 @@ pub fn index_of(t: &BlockType) -> usize {
 /// A new terminal block's device, made from `starter` with definition `def` (no tag yet): its
 /// kind is seeded from the symbol it is made from, and stored from then on.
 pub fn new_block_device(starter: &crate::symbols::Starter, def: ecad_model::DefinitionId) -> ecad_model::Device {
-    ecad_model::Device {
-        description: crate::devices::description_of("Terminal"),
-        definition: Some(def),
-        device_type: starter.device_type(),
-        ..ecad_model::Device::default()
-    }
+    ecad_model::Device { definition: Some(def), device_type: starter.device_type(), ..ecad_model::Device::default() }
 }
 
 /// The type and level a starter draws: `terminal_block_lnpe.2` → (L/N/PE, level 2);

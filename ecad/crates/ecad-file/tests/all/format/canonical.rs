@@ -141,13 +141,13 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults.
-        ("head", "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9"),
+        ("head", "ad63dc6b7546bd25403d4c57463b6bfda6d4b52e8c744f32001317d796f03f84"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -227,8 +227,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9",
-        snapshot: Some("85e4a8add9aa7f3efa76e76abe1c57c0cc8a45885eed49a423c3505ccc6c6ab4"),
+        records: "ad63dc6b7546bd25403d4c57463b6bfda6d4b52e8c744f32001317d796f03f84",
+        snapshot: Some("a52c20d804e03ea193ae7b0caf5ea47d75547922a4186d22b997a63656927c24"),
     },
 ];
 

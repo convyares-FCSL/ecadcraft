@@ -8,7 +8,6 @@
 "connector.half.separator" = "."
 "connector.side.socket" = "S"
 "connector.side.plug" = "P"
-"connector.description" = "Connector"
 "connector.plain.socket.description" = "Socket, {n}-pin"
 "connector.plain.plug.description" = "Plug, {n}-pin"
 "connector.dsub.socket.description" = "D-sub socket, {n}-way"

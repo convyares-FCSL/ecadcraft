@@ -175,10 +175,11 @@ many cables have it; cables with no type share a last row, `(no type)`. When a c
 
 **Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
 of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its rating, part number and
-location. What a bank's output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value": "PLC
-supply"}` (null clears it); a single fuse's is its description. When nothing is typed, the cell shows the devices the
-fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty when the wiring reaches
-none.
+location. What a fuse supplies is typed: `setprop {"device": "-F01", "key": "serves", "value": "Panel lights"}` on a
+single fuse or fuse terminal, `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` on a bank's output
+(null clears it). The device's description says what the fuse is and is never read here. When nothing is typed, the
+cell shows the devices the fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty
+when the wiring reaches none.
 
 The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
 the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part

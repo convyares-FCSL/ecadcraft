@@ -45,7 +45,7 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
   9-way`, `D-sub plug, 9-way`).
 
 Settings ▸ Standards ▸ **Connectors** holds the separator between the tag and the half (`.`), the names
-of the socket and plug halves (`S`, `P`), the description of a new connector and of each family's
+of the socket and plug halves (`S`, `P`), the description of each family's
 halves, and the answers the maker offers first. Changing a half name changes every half tag, the hover,
 the wire report and the BOM at once.
 

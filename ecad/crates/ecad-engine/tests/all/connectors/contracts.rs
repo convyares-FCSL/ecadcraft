@@ -1554,7 +1554,6 @@ fn registry_area_and_description_defaults() {
         "connector.half.separator",
         "connector.side.socket",
         "connector.side.plug",
-        "connector.description",
         "connector.plain.socket.description",
         "connector.dsub.plug.description",
         "connector.m12.socket.description",
@@ -1584,7 +1583,7 @@ fn registry_area_and_description_defaults() {
     assert_eq!(side_labels(&d, y, ".p").len(), 6, "registry pins and halves");
     assert!(side_labels(&d, y, ".s").is_empty());
     let d = c.h.doc();
-    assert_eq!(d.devices()[&y].get("description"), Some("Connector"), "connector.description");
+    assert_eq!(d.devices()[&y].get("description"), None, "a new connector stores no description");
 }
 
 // ------------------------------------------------------------------------------- BOM

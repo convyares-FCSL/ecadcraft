@@ -389,9 +389,17 @@ pub(crate) fn plan_toposition(
     let typed = match &comp.device_type {
         ecad_model::DeviceType::Protection(
             ecad_model::objects::devices::Protection::Fuse(f) | ecad_model::objects::devices::Protection::FuseTerminalBlock(f),
-        ) if *f != ecad_model::objects::devices::Fuse::default() => Some(f),
+        ) if f.rating != ecad_model::objects::devices::Fuse::default() => Some(&f.rating),
         _ => None,
     };
+    // What the fuse supplies has no place on a strip position: it goes and is listed.
+    if let ecad_model::DeviceType::Protection(
+        ecad_model::objects::devices::Protection::Fuse(f) | ecad_model::objects::devices::Protection::FuseTerminalBlock(f),
+    ) = &comp.device_type
+        && f.serves.is_some()
+    {
+        lost.push("serves".to_string());
+    }
     let label = ecad_model::objects::devices::PositionLabel::new(&pos).ok();
     let sd = doc.devices().get(&strip);
     if let (Some(f), Some(label), Some(sd)) = (typed, label, sd)

@@ -32,7 +32,6 @@ use ecad_model::objects::devices::{Connector, ConnectorCheck, DeviceType, HalfPa
 
 use crate::CmdError;
 use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
-use crate::defaults::{self};
 use crate::locations::{BoxCache, Located};
 use crate::symbols::{self, Kind, PLUG_KEY, Side, Starter, StarterKey};
 use crate::terminal_strips::{self, connection_point_words};
@@ -669,7 +668,7 @@ pub fn symbol_ops(
 }
 
 /// Plan a new connector made by `starter` (its definition `def`): `CreateDevice` with its tag
-/// (`tag`, else the next automatic one), the registry description and `pins`.
+/// (`tag`, else the next automatic one), no description (lists show the symbol's name) and `pins`.
 ///
 /// # Errors
 /// No tag number left.
@@ -680,7 +679,6 @@ pub fn create_ops(
     let doc = ledger.document();
     let tag = high.given(ledger, tag, &crate::devices::prefix_for(doc, starter))?;
     let c: DeviceId = ids.fresh();
-    let description = ecad_model::registry::resolve(doc, &defaults::connectors::DESCRIPTION, Scope::project()).text();
     let mut device_type = starter.device_type();
     if let DeviceType::Connector(x) = &mut device_type {
         x.pins = pins.and_then(|n| u8::try_from(n).ok()).and_then(ecad_model::objects::devices::PinCount::new);
@@ -688,10 +686,7 @@ pub fn create_ops(
     }
     ops.push(Op::CreateDevice {
         id: c,
-        device: crate::devices::with_given(
-            Device { description: crate::devices::description_of(&description), definition: Some(def), device_type, ..Device::default() },
-            &tag,
-        )?,
+        device: crate::devices::with_given(Device { definition: Some(def), device_type, ..Device::default() }, &tag)?,
     });
     Ok((c, tag.shown()))
 }

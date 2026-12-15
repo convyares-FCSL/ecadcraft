@@ -86,6 +86,48 @@ fn a_fuse_says_what_it_supplies_typed_or_marked_as_worked_out() {
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.9", "value": "x"})).is_err());
 }
 
+/// Where terminal `label` of starter symbol `key` placed at `at` (no rotation) sits on the page.
+fn pin(key: &str, label: &str, at: [f64; 2]) -> [f64; 2] {
+    let s = ecad_electrical::symbols::catalogue::by_key(key).unwrap();
+    let t = s.definition().unwrap().connection_points.iter().find(|t| t.key == label).unwrap_or_else(|| panic!("{key} {label}"));
+    [at[0] + t.at.x, at[1] + t.at.y]
+}
+
+#[test]
+fn a_fuse_with_nothing_typed_names_the_loads_wired_after_it() {
+    let (mut h, _, _) = demo("lists-fuses-fed");
+    page(&mut h, json!({"title": "Fuses wired"}));
+    let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
+    run(&mut h, "place", json!({"symbol": "lamp", "at": [200, 120], "tag": "H20"})).unwrap();
+    let fuse = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fuse", "at": [300, 200], "tag": "F21"})).unwrap(), "device"));
+    run(&mut h, "place", json!({"symbol": "lamp", "at": [300, 120], "tag": "H21"})).unwrap();
+    // Output 2 of -F20 to -H20, and -F21's load side to -H21; nothing typed on either.
+    let (from, to) = (pin("fusebank4", "2", [100.0, 200.0]), pin("lamp", "X1", [200.0, 120.0]));
+    run(&mut h, "wire", json!({"points": [from, [from[0], 160.0], [to[0], 160.0], to]})).unwrap();
+    let (from, to) = (pin("fuse", "2", [300.0, 200.0]), pin("lamp", "X1", [300.0, 120.0]));
+    run(&mut h, "wire", json!({"points": [from, to]})).unwrap();
+    let rows = ecad_electrical::reports::fuses::rows(&doc(&mut h));
+    let two = rows.iter().find(|r| r.device == bank && r.fuse.ends_with(":2")).expect("-F20:2");
+    assert!(two.derived && two.supplies.contains("-H20"), "{two:?}");
+    let one = rows.iter().find(|r| r.device == fuse).expect("-F21");
+    assert!(one.derived && one.supplies.contains("-H21"), "{one:?}");
+}
+
+#[test]
+fn a_single_fuse_says_what_it_supplies_by_serves_never_by_its_description() {
+    let (mut h, _, _) = demo("lists-fuse-serves");
+    page(&mut h, json!({"title": "Fuse typed"}));
+    let fuse = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fuse", "at": [300, 200], "tag": "F22"})).unwrap(), "device"));
+    run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "description", "value": "Glass fuse"})).unwrap();
+    let row = |h: &mut H| ecad_electrical::reports::fuses::rows(&doc(h)).into_iter().find(|r| r.device == fuse).expect("-F22");
+    assert!(row(&mut h).supplies != "Glass fuse", "a description is what the fuse is, not what it supplies");
+    run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "serves", "value": "Panel lights"})).unwrap();
+    let typed = row(&mut h);
+    assert!(typed.supplies == "Panel lights" && !typed.derived, "{typed:?}");
+    run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "serves", "value": ""})).unwrap();
+    assert!(row(&mut h).supplies != "Panel lights", "an empty value clears it");
+}
+
 #[test]
 fn the_fuse_page_describes_each_output_in_a_description_column() {
     let (mut h, _, _) = demo("lists-fuse-page");
@@ -101,6 +143,25 @@ fn the_fuse_page_describes_each_output_in_a_description_column() {
 /// Rows of check `kind`.
 fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
     run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
+    let (mut h, _, _) = demo("lists-unseeded");
+    page(&mut h, json!({"title": "Unseeded"}));
+    let before = rows_of(&mut h, "no-part-number");
+    let lamp = DeviceId(id(&run(&mut h, "place", json!({"symbol": "lamp", "at": [200, 120], "tag": "H30"})).unwrap(), "device"));
+    let d = doc(&mut h);
+    assert!(d.devices()[&lamp].description.is_none(), "placing stores no description: the symbol's name is no typed data");
+    // Lists and hover still name it, from its symbol, when shown.
+    let shown = ecad_electrical::devices::tags::description(&d, lamp);
+    assert!(!shown.is_empty() && shown != "no description", "{shown}");
+    // A device with no part and no description keeps its BOM row, named the same way.
+    let bom = run(&mut h, "bom", json!({"limit": 5000})).unwrap()["rows"].as_array().cloned().unwrap_or_default();
+    let row = bom.iter().find(|r| r["tags"].as_str().unwrap_or_default().split([',', ' ']).any(|t| t.trim() == "-H30")).expect("-H30 row");
+    assert_eq!(row["description"].as_str(), Some(shown.as_str()), "{row}");
+    // Checks name the missing part.
+    assert_ne!(rows_of(&mut h, "no-part-number"), before, "the part-less device is counted");
 }
 
 #[test]
