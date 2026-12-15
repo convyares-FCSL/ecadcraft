@@ -197,3 +197,51 @@ fn an_arrow_already_wired_or_turned_by_hand_keeps_its_direction() {
     assert_eq!(direction(&mut h, rep), Direction::Down, "already wired: kept");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A new page of the demo with a row of three terminals at y 150 and a coil above and to the right of them, its A2 at
+/// the bottom: the coil's A2, the middle terminal's point on its left side (the side named), and the page.
+fn coil_over_terminal_row(h: &mut H) -> (ConnectionPointId, ConnectionPointId, PageId) {
+    crate::pages::project_panel::ok(h, "newpage {}");
+    let s = &mut h.state_mut().cad.session;
+    let coil = s.execute("place", &json!({"symbol": "coil", "at": [130, 200]})).expect("the coil");
+    let mut middle = serde_json::Value::Null;
+    for x in [100, 105, 110] {
+        let v = s.execute("place", &json!({"symbol": "terminal_block", "at": [x, 150]})).expect("a terminal");
+        if x == 105 {
+            middle = v;
+        }
+    }
+    h.run_steps(3);
+    let d = crate::pages::project_panel::doc(h);
+    let page = *d.page_order().last().unwrap();
+    let dev = |v: &serde_json::Value| ecad_model::DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
+    let a2 = d.connection_points_of(dev(&coil)).find(|(_, x)| x.label.as_ref().is_some_and(|l| *l == "A2")).map(|(t, _)| t).unwrap();
+    let west = d
+        .connection_points_of(dev(&middle))
+        .find(|(_, x)| x.key.as_ref().and_then(|k| k.edge()) == Some(ecad_model::geometry::point::Compass::W))
+        .map(|(t, _)| t)
+        .unwrap();
+    (a2, west, page)
+}
+
+/// A wire onto a terminal in a row comes in across the row, from the side the other end is on, whichever of the
+/// terminal's sides was named: it never runs along the row between the terminals. Coming in from above the row it
+/// lands on the top of the middle terminal, with no more bends than the square run out of the coil and down onto it.
+#[test]
+fn a_wire_onto_a_terminal_in_a_row_comes_in_across_the_row() {
+    let (mut h, dir, _) = demo("route-row");
+    let (a2, west, page) = coil_over_terminal_row(&mut h);
+    let before = crate::pages::project_panel::doc(&mut h);
+    h.state_mut().cad.session.execute("connectpoints", &json!({"from": a2.hex(), "to": west.hex()})).expect("connectpoints");
+    h.run_steps(3);
+    let after = crate::pages::project_panel::doc(&mut h);
+    let route = after.routes_on(page).find(|r| !before.routes().contains_key(r)).expect("the wire");
+    let path = after.routes()[&route].points.clone();
+    let row = 150.0;
+    let n = path.len();
+    let (last, end) = (path[n - 2], path[n - 1]);
+    assert!((last.x - end.x).abs() < 1e-6 && last.y > end.y && end.y > row, "comes down onto the row from above: {path:?}");
+    assert!(path.windows(2).all(|w| !((w[0].y - row).abs() < 1e-6 && (w[1].y - row).abs() < 1e-6)), "never along the row: {path:?}");
+    assert!(n - 2 <= 2, "no more bends than out, across and down: {path:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
