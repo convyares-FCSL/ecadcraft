@@ -4,5 +4,6 @@
 - Any field may be left blank while the design is being built; a blank shows as `?` on the BOM.
 - `partset` sets a device's main part; `setprop` still sets one field of it. Its answer names `partline` for a device's further part lines.
 - A cable's run length is typed metres; the length ordered follows it until another is typed.
+- A cable takes its part from its cable type field by field: a blank manufacturer or part number fills from the type; the type's supplier, supplier part number and description come only with the type's part number (the cable's own blank or the same). The cable's Properties show those fields as `inherited`, and `cablenew` and `cableedit` answer with them.
 - A loose item may be added with no description; Checks lists `item-no-description` until one is typed.
 - A new device stores no description; lists, the hover and the BOM show its symbol's name until one is typed, and a device with no part keeps its BOM row.

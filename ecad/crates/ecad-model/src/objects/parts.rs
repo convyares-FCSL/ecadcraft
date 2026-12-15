@@ -13,7 +13,7 @@
 //!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
 //!   silently.
 //! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
-//!   project's, a jumper bar's over its strip's jumper part), each blank field takes the default's field
+//!   project's, a jumper bar's over its strip's jumper part, a cable's over its cable type's), each blank field takes the default's field
 //!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
 //!   order code and description name the default's part, so a part takes them only with that part number (its own
 //!   blank or the same); another part number, or a default with none, gives none of them. The defaults are stored apart; nothing copies

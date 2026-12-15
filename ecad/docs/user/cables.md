@@ -179,6 +179,15 @@ are on the ribbon.
 **Cable types.** A cable's type gives its cores and size; a value typed on the cable wins over the
 type's. A type in use cannot be deleted. See [Styles](styles.md).
 
+**Part.** A cable takes its part from its cable type field by field, the way a strip's part takes the project's.
+A blank **Maker** or **Part number** fills from the type, shown `inherited`. The type's supplier, supplier part
+number and description describe the type's part, so they come only with its part number: when the cable has
+none of its own, or the same one. Type another part number and they stay blank until typed on the cable;
+the type's maker still fills. The cable stores only what is typed on it: the
+inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
+`cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
+(`maker`, `part_number`, `supplier`, `order_code`, `description`).
+
 **Reports ▸ Cables** has **Include not-drawn cables** (on by default). Typed:
 `cablelist {"include_not_drawn": false}`.
 
