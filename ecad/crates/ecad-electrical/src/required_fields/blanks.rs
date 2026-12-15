@@ -22,7 +22,8 @@ use crate::required_fields::{Shown, required, shown};
 /// Whether the Checks list counts blanks of `field` yet.
 pub fn counted(field: FieldId) -> bool {
     // A device with no rating is its own row per device (`no-rating`), so the rating field adds no count row.
-    let counted_type = matches!(field.object(), Object::Device | Object::Part | Object::Item | Object::PanelPart | Object::Wire | Object::Cable | Object::Page);
+    let counted_type =
+        matches!(field.object(), Object::Device | Object::Part | Object::Item | Object::PanelPart | Object::Wire | Object::Cable | Object::Page);
     field == FieldId::StripAccessoryNumber || (field != FieldId::DeviceRating && counted_type)
 }
 
