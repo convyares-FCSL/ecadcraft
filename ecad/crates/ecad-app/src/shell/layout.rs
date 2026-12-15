@@ -154,7 +154,7 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
         Workspace::Draw | Workspace::Panels => RIGHT_W,
         Workspace::Library if builder => RIGHT_W_BUILDER,
-        Workspace::Publish => RIGHT_W_PUBLISH,
+        Workspace::Release => RIGHT_W_PUBLISH,
         _ => RIGHT_W_WIDE,
     }
 }

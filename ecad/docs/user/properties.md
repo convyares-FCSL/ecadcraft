@@ -85,7 +85,7 @@ top left):
   value pairs), with a preview of the title block. **Save** writes, **Cancel** writes nothing.
 - **Pages and sheets** (Settings ▸ **Pages and sheets ▸ Project sheet and numbering**): the sheet, references, tags,
   revisions, numbering and wires (see [styles.md](styles.md)).
-- **Revisions** (Publish ▸ **Revisions**): see [releases.md](releases.md).
+- **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).
 
 ## User fields
 

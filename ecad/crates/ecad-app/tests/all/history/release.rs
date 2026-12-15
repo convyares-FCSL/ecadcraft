@@ -50,7 +50,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     let w01 = crate::pages::project_panel::doc(&mut h).cables_tagged("-W01")[0];
     ok(&mut h, &format!(r#"setprop {{"cable": "{}", "key": "unused.GNYE", "value": "yes"}}"#, w01.hex()));
 
-    // Publish ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
+    // Release ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
     // disabled until Description and Drawn are filled.
     h.state_mut().open_revisions_tab();
     h.run_steps(3);

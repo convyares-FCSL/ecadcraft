@@ -40,7 +40,7 @@ drawing engine uses them for (command list, polar tracking, dynamic input).
 
 ## New, open, save, close
 
-All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Publish**
+All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Release**
 and **Settings**.
 
 | Item | Does |
@@ -149,7 +149,7 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 ## Project info and project settings
 
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
-the revisions are in **Publish ▸ Revisions** and in History.
+the revisions are in **Release ▸ Revisions** and in History.
 
 - **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
@@ -165,7 +165,7 @@ the revisions are in **Publish ▸ Revisions** and in History.
     or per wire ([Wires](wires.md#wire-settings)).
 
   A second tab holds the text styles ([Styles](styles.md)).
-- **Settings ▸ Project info ▸ Revisions…** leaves Settings and goes to Publish ▸ Revisions
+- **Settings ▸ Project info ▸ Revisions…** leaves Settings and goes to Release ▸ Revisions
   ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or

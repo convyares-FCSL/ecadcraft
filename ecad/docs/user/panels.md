@@ -42,7 +42,7 @@ Typed: `ui.autocollapse on` or `off`; `ui.pin device on` (or `browser`, `devices
 ## Checks
 
 The **Checks** panel lists the checks about what you have selected. All the project's checks are on the
-**Checks** screen, Publish ▸ Checks, beside Output and Revisions. Click the
+**Checks** screen, Release ▸ Checks, beside Output and Revisions. Click the
 checks counter in the bottom bar to open it from anywhere. Group the checks by severity, message, object or
 page, show only errors, warnings or notes, filter them, use a check's fix button, or go to it on its page. See
 [Checks](checks.md).

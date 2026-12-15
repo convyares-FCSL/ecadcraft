@@ -60,9 +60,9 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Data", "Checks", "checks"),
     guide!("Panels", "Panel layout", "panel-layout"),
     guide!("Panels", "Panel layout in 3D", "panel-3d"),
-    guide!("Publish", "Publish", "publish"),
-    guide!("Publish", "Reports", "reports"),
-    guide!("Publish", "Releases", "releases"),
+    guide!("Release", "Publish", "publish"),
+    guide!("Release", "Reports", "reports"),
+    guide!("Release", "Releases", "releases"),
     guide!("Project", "Library", "library"),
     guide!("Project", "History", "history"),
     guide!("Project", "Saving", "saving"),
@@ -99,8 +99,8 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Panels, _) => "panel-layout",
         (Workspace::Calculations, _) => "power",
         (Workspace::Library, _) => "library",
-        (Workspace::Publish, Tab::Revisions) => "releases",
-        (Workspace::Publish, _) => "publish",
+        (Workspace::Release, Tab::Revisions) => "releases",
+        (Workspace::Release, _) => "publish",
     })
 }
 

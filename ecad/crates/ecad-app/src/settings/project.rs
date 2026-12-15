@@ -282,7 +282,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         });
     });
     if revisions {
-        // The revisions are Publish's own tab now.
+        // The revisions are Release's own tab now.
         t.open_revisions_tab();
     }
     if let Some(o) = out {

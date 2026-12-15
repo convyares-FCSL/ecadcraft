@@ -8,9 +8,9 @@ can send, with the PDF book and every list stamped with that revision.
 Revisions are issued on main only (see [history.md](history.md)), and the project must have been
 saved once: `Save the project first, so the revision is kept with it and the folder has a place.`
 
-## Publish ▸ Revisions
+## Release ▸ Revisions
 
-**Publish ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
+**Release ▸ Revisions** is the table of the project's revisions: the pending one first, marked `pending`,
 then every issued one, newest first (Rev, Date, Description, Drawn, Checked, Approved, State, Released
 to). The pending row's cells are typed in place, one undo step each; issued rows are read. **Properties**
 shows the picked revision: Identity, People, the project's own revision columns, and where it was
@@ -21,7 +21,7 @@ and **Open folder** for the picked issued revision, **History**, and **Compare**
 
 ## The Revisions window
 
-**Issue** in Publish ▸ Revisions opens it. The table lists every issued
+**Issue** in Release ▸ Revisions opens it. The table lists every issued
 revision (Rev, Date, Description, Drawn, Checked, Approved, **Folder**) and the pending one, whose
 fields you fill in place. Rev, Description and Drawn are needed: until they are filled, the issue
 buttons say `Fill in Rev, Description and Drawn first.`
@@ -61,7 +61,7 @@ Typed: `projectprops {"revision_pending":"draft"}`,
 
 ## Release
 
-Open the Release dialog from **Publish ▸ Revisions ▸ Release** in the ribbon, the History
+Open the Release dialog from **Release ▸ Revisions ▸ Release** in the ribbon, the History
 panel's **Release B…**, or the Revisions window's **Release Rev B…**. The dialog `RELEASE REV B`
 shows:
 
