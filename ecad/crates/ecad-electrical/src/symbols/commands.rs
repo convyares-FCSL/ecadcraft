@@ -1196,6 +1196,9 @@ pub struct PlacedProject {
     pub tag: String,
     /// Joined as an additional main symbol: the labels of the device's points it shows again.
     pub additional: Option<Vec<String>>,
+    /// The symbol's connection points (definition key, label, point), in definition order, as a built-in
+    /// symbol's placement gives them.
+    pub connection_points: Vec<(PointKey, String, ConnectionPointId)>,
 }
 
 /// Plan placing version `def_id` (`def`) at `pl` on `page`: a new device (`join: device`), or a
@@ -1230,10 +1233,12 @@ pub fn plan_place(
                 && crate::symbols::reps::main_symbol(doc, c).is_some();
             let mut cps = BTreeMap::new();
             let mut shared = Vec::new();
+            let mut placed = Vec::new();
             for td in &def.connection_points {
                 let label = td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string);
                 if let (true, Some(t)) = (additional, have.get(&label)) {
                     cps.insert(*t, td.at);
+                    placed.push((td.key.clone(), label.clone(), *t));
                     shared.push(label);
                     continue;
                 }
@@ -1254,6 +1259,7 @@ pub fn plan_place(
                     },
                 });
                 cps.insert(t, td.at);
+                placed.push((td.key.clone(), label, t));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
@@ -1277,6 +1283,7 @@ pub fn plan_place(
                 representation,
                 tag: crate::devices::tags::tag_words(doc, c),
                 additional: additional.then_some(shared),
+                connection_points: placed,
             })
         }
         (Join::Device, None) => {
@@ -1304,6 +1311,7 @@ pub fn plan_place(
                 )?,
             });
             let mut points = Vec::new();
+            let mut placed = Vec::new();
             for td in &def.connection_points {
                 let t: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
@@ -1321,6 +1329,7 @@ pub fn plan_place(
                     },
                 });
                 points.push((td.at, t));
+                placed.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), t));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
@@ -1338,7 +1347,7 @@ pub fn plan_place(
             });
             // Free line ends lying on its new points land on them.
             ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, points).0);
-            Ok(PlacedProject { ops, component: c, representation, tag, additional: None })
+            Ok(PlacedProject { ops, component: c, representation, tag, additional: None, connection_points: placed })
         }
     }
 }
