@@ -113,6 +113,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "terminalblocklabel",
     "toposition",
     "setdefault",
+    // Required fields (Settings ▸ Checks has no screen yet).
+    "fieldrules",
+    "fieldrule",
+    "applyfielddefaults",
     "canvassheet",
     // PLC racks, channels and the I/O list.
     "plcslot",

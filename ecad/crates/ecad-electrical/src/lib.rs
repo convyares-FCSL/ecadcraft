@@ -62,6 +62,7 @@ pub mod properties;
 pub mod references;
 pub mod releases;
 pub mod reports;
+pub mod required_fields;
 pub mod styles;
 pub mod symbols;
 pub mod terminal_strips;

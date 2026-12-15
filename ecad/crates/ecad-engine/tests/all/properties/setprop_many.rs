@@ -88,23 +88,19 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("provisional-wires", "Wire numbers provisional", Severity::Warning),
     ("location-unused", "Location used by none of its symbols", Severity::Warning),
     ("function-unused", "Function used by none of its symbols", Severity::Warning),
-    ("function-none", "Devices without a function", Severity::Info),
     ("designation-missing", "Function or location no longer in the list", Severity::Warning),
     ("designation-duplicate", "Two entries share a code", Severity::Warning),
     ("two-heads", "A device with two heads", Severity::Warning),
     ("box-crosses", "Location box outline crosses itself", Severity::Warning),
     ("boxes-overlap", "Location boxes overlap without nesting", Severity::Info),
-    ("no-part-number", "Devices without a part number", Severity::Info),
-    ("no-location", "Devices without a location", Severity::Info),
+    ("required-blank", "Required fields left blank", Severity::Info),
     ("too-many-contacts", "More contacts than the part offers", Severity::Warning),
     ("too-many-terminal-blocks", "More terminals than the strip offers", Severity::Warning),
     ("terminal-block-twice", "Terminal drawn twice", Severity::Error),
     ("too-many-cores", "More cores used than the cable offers", Severity::Warning),
     ("core-twice", "Core used by two wires", Severity::Warning),
-    ("no-core-count", "Cables without a core count", Severity::Info),
     ("orphan-reference", "Cable reference with no other end", Severity::Warning),
     ("accessory-orphan", "Accessory at a position the strip lacks", Severity::Warning),
-    ("no-accessory-part", "Strip accessories without a part number", Severity::Info),
     ("jumper-bar-across-partition", "Jumper bar crosses a partition", Severity::Warning),
     ("jumper-bar-orphan", "Jumper bar names positions the strip lacks", Severity::Warning),
     ("table-over-title", "Contact table over the title block", Severity::Warning),
@@ -136,8 +132,6 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("connector-size", "Connector halves of two sizes", Severity::Warning),
     ("connector-lone-pin", "Connector pins without a mate", Severity::Info),
     ("connector-over", "Connector pin beyond its pin count", Severity::Info),
-    ("item-no-part-number", "Items without a part number", Severity::Info),
-    ("item-no-description", "Items without a description", Severity::Info),
     ("fuse-no-insert", "Fuses without an insert", Severity::Info),
     ("article-conflict", "One part number, two article numbers", Severity::Warning),
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
@@ -198,7 +192,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 108);
+    assert_eq!(PERSISTED_KINDS.len(), 102);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

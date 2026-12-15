@@ -118,6 +118,9 @@ pub struct ProjectSettings {
     /// What every terminal strip's blank part fields, bar length and marker card take; left out of the file while empty.
     #[serde(skip_serializing_if = "crate::objects::devices::StripDefaults::is_empty")]
     pub strips: crate::objects::devices::StripDefaults,
+    /// The project's required-field rules and display names, over the standard's; left out of the file while empty.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub fields: crate::objects::fields::FieldRules,
 }
 
 crate::word_enum! {

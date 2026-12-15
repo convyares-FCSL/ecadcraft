@@ -145,11 +145,16 @@ fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
     run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
 }
 
+/// The required-blank row for items' descriptions, if any.
+fn items_undescribed(h: &mut H) -> Vec<Value> {
+    rows_of(h, "required-blank").into_iter().filter(|r| r.to_string().contains("item") && r.to_string().contains("no Description")).collect()
+}
+
 #[test]
 fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
     let (mut h, _, _) = demo("lists-unseeded");
     page(&mut h, json!({"title": "Unseeded"}));
-    let before = rows_of(&mut h, "no-part-number");
+    let before = rows_of(&mut h, "required-blank");
     let lamp = DeviceId(id(&run(&mut h, "place", json!({"symbol": "lamp", "at": [200, 120], "tag": "H30"})).unwrap(), "device"));
     let d = doc(&mut h);
     assert!(d.devices()[&lamp].description.is_none(), "placing stores no description: the symbol's name is no typed data");
@@ -161,22 +166,22 @@ fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
     let row = bom.iter().find(|r| r["tags"].as_str().unwrap_or_default().split([',', ' ']).any(|t| t.trim() == "-H30")).expect("-H30 row");
     assert_eq!(row["description"].as_str(), Some(shown.as_str()), "{row}");
     // Checks name the missing part.
-    assert_ne!(rows_of(&mut h, "no-part-number"), before, "the part-less device is counted");
+    assert_ne!(rows_of(&mut h, "required-blank"), before, "the part-less device is counted");
 }
 
 #[test]
 fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
     let (mut h, _, _) = demo("lists-blank-item");
-    assert!(rows_of(&mut h, "item-no-description").is_empty(), "the demo's items are described");
+    assert!(items_undescribed(&mut h).is_empty(), "the demo's items are described");
     let item = run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
-    let rows = rows_of(&mut h, "item-no-description");
+    let rows = items_undescribed(&mut h);
     assert_eq!(rows.len(), 1, "one count row: {rows:?}");
-    assert!(rows[0].to_string().contains("1 item has no description"), "{rows:?}");
+    assert!(rows[0].to_string().contains("1 item has no Description"), "{rows:?}");
     run(&mut h, "bomitem", json!({"item": item, "set": {"description": "Cable ties"}})).unwrap();
-    assert!(rows_of(&mut h, "item-no-description").is_empty(), "typed: the row goes");
+    assert!(items_undescribed(&mut h).is_empty(), "typed: the row goes");
     // Blank clears it again; the item stays.
     run(&mut h, "bomitem", json!({"item": item, "set": {"description": ""}})).unwrap();
-    assert_eq!(rows_of(&mut h, "item-no-description").len(), 1);
+    assert_eq!(items_undescribed(&mut h).len(), 1);
     assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description.is_none()).count(), 1);
 }
 

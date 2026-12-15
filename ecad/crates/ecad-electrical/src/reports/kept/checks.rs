@@ -67,31 +67,8 @@ impl ReportModels {
     pub fn checks(&self) -> Vec<Check> {
         let mut out: Vec<Check> = self.box_checks.values().flatten().cloned().collect();
         out.extend(self.continuation.iter().cloned());
-        let (n, l) = (self.no_part_number, self.lines_no_part);
-        if n > 0 || l > 0 {
-            let said = match (n, l) {
-                (1, 0) => Sentence::new("1 device has no part number"),
-                (_, 0) => Sentence::new("{n} devices have no part number"),
-                (0, 1) => Sentence::new("1 part line has no part number"),
-                (0, _) => Sentence::new("{l} part lines have no part number"),
-                _ => Sentence::new("{n} devices and {l} part lines have no part number"),
-            }
-            .with("n", n)
-            .with("l", l);
-            out.push(Check { kind: Kind::NoPartNumber, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
         out.extend(self.bom_checks());
-        let n = self.no_location;
-        if n > 0 && n < self.devices.len() {
-            let said = if n == 1 { Sentence::new("1 device has no location") } else { Sentence::new("{n} devices have no location").with("n", n) };
-            out.push(Check { kind: Kind::NoLocation, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
-        // `function-none`, as `location-none`.
-        let n = self.no_function;
-        if n > 0 && n < self.devices.len() {
-            let said = if n == 1 { Sentence::new("1 device has no function") } else { Sentence::new("{n} devices have no function").with("n", n) };
-            out.push(Check { kind: Kind::NoFunction, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
+        out.extend(self.required_checks());
         out.extend(self.strip_checks());
         out.extend(self.plc.checks());
         out
@@ -239,21 +216,11 @@ impl ReportModels {
             };
             out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
         }
-        if self.strips.acc_no_part > 0 {
-            let n = self.strips.acc_no_part;
-            let said = if n == 1 {
-                Sentence::new("1 strip accessory has no part number")
-            } else {
-                Sentence::new("{n} strip accessories have no part number").with("n", n)
-            };
-            out.push(Check { kind: Kind::NoAccessoryPart, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
-        let mut unknown = 0;
         for r in self.cables.values() {
             let tag = r.tag.clone().unwrap_or_else(|| "?".into());
             let Some(offer) = &r.count.offer else {
-                // `cable-not-drawn` covers a cable not drawn yet.
-                unknown += usize::from(r.drawn);
+                // No core count: a required-blank row (`cable.cores`, counted in `cable_checks`; a cable not drawn is
+                // `cable-not-drawn`'s).
                 for i in &r.count.twice {
                     out.push(self.core_twice(r, &tag, *i));
                 }
@@ -283,14 +250,6 @@ impl ReportModels {
                 out.push(self.core_twice(r, &tag, *i));
             }
         }
-        if unknown > 0 {
-            let said = if unknown == 1 {
-                Sentence::new("1 cable has no core count")
-            } else {
-                Sentence::new("{n} cables have no core count").with("n", unknown)
-            };
-            out.push(Check { kind: Kind::NoCoreCount, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowCables) });
-        }
         out
     }
 
@@ -312,16 +271,6 @@ impl ReportModels {
     /// The BOM rows of the Checks list, from the kept counts and sets.
     pub fn bom_checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
-        let n = self.items_no_part;
-        if n > 0 {
-            let said = if n == 1 { Sentence::new("1 item has no part number") } else { Sentence::new("{n} items have no part number").with("n", n) };
-            out.push(Check { kind: Kind::ItemNoPartNumber, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
-        let n = self.items_no_description;
-        if n > 0 {
-            let said = if n == 1 { Sentence::new("1 item has no description") } else { Sentence::new("{n} items have no description").with("n", n) };
-            out.push(Check { kind: Kind::ItemNoDescription, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
         let gaps = self.fuse_gap_count();
         if gaps > 0 {
             let said = if gaps == 1 { Sentence::new("1 fuse has no insert") } else { Sentence::new("{n} fuses have no insert").with("n", gaps) };
@@ -385,15 +334,7 @@ impl ReportModels {
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
-        let info = self.box_counts[1]
-            + usize::from(self.strips.acc_no_part > 0)
-            + usize::from(self.no_part_number > 0 || self.lines_no_part > 0)
-            + usize::from(self.items_no_part > 0)
-            + usize::from(self.items_no_description > 0)
-            + usize::from(self.fuse_gap_count() > 0)
-            + usize::from(self.no_location > 0 && self.no_location < self.devices.len())
-            + usize::from(self.no_function > 0 && self.no_function < self.devices.len())
-            + usize::from(self.cable_checks[2] > 0);
+        let info = self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings
@@ -404,8 +345,20 @@ impl ReportModels {
         (self.strips.check_errors, warnings, info)
     }
 
-    /// What the check rows depend on besides [`ReportModels::checks_changed`]: the three count rows.
-    pub fn checks_key(&self) -> (u64, usize, usize, usize, usize) {
-        (self.checks_changed, self.no_part_number, self.no_location, self.no_function, self.devices.len())
+    /// What the check rows depend on: [`ReportModels::checks_changed`] (the required-blank counts move it too).
+    pub fn checks_key(&self) -> u64 {
+        self.checks_changed
+    }
+
+    /// The required-blank rows: one per required field some object leaves blank.
+    pub fn required_checks(&self) -> Vec<Check> {
+        self.blanks
+            .rows()
+            .into_iter()
+            .map(|(f, said)| {
+                let fix = if f.object() == ecad_model::objects::fields::Object::Cable { Fix::ShowCables } else { Fix::ShowReports };
+                Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
+            })
+            .collect()
     }
 }

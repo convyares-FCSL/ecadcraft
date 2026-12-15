@@ -197,11 +197,20 @@ fn the_demo_nets_and_wire_numbers() {
             "Unconnected 4/C2 -M01:PE",
             // The panel's trunking: the demo's wires have no outer diameter.
             "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
-            // Counts: no function, no part number (-S01 among them), panel items with no part number, wires and
-            // cables with no rating data, loads with no current data, potentials with no supply typed.
-            "NoFunction  15 devices have no function",
-            "NoPartNumber  10 devices have no part number",
-            "ItemNoPartNumber  3 items have no part number",
+            // Counts: required fields left blank (one row per field), wires and cables with no rating data,
+            // loads with no current data, potentials with no supply typed.
+            "RequiredBlank  1 device has no Description",
+            "RequiredBlank  15 devices have no Function",
+            "RequiredBlank  10 parts have no Manufacturer",
+            "RequiredBlank  10 parts have no Manufacturer part number",
+            "RequiredBlank  6 parts have no Quantity",
+            "RequiredBlank  6 parts have no Unit",
+            "RequiredBlank  3 wires have no Size",
+            "RequiredBlank  3 wires have no Colours",
+            "RequiredBlank  1 cable has no Run length",
+            "RequiredBlank  1 cable has no Manufacturer",
+            "RequiredBlank  1 cable has no Manufacturer part number",
+            "RequiredBlank  1 cable has no End location",
             "RatingNoData  19 protected wires and cables have no rating data",
             "PowerNoLoadData  5 loads under sources have no current, power or supply current",
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",

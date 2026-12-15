@@ -87,9 +87,11 @@ fn terminal_strip_commands_through_execute() {
     assert_eq!(cores["spare"], json!(["4", "GNYE"]));
     let list = c.exec("cablelist", json!({}));
     assert_eq!(list["rows"][0]["spare_text"], "2 (4, GNYE)", "{list}");
-    let checks =
-        c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "too-many-cores", "core-twice", "no-core-count", "terminal-block-twice"]}));
+    let checks = c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "too-many-cores", "core-twice", "terminal-block-twice"]}));
     assert_eq!(checks["checks"], json!([]), "{checks}");
+    // The cable's cores are typed, so no required-blank row counts a cable with no cores.
+    let blanks = c.exec("checks", json!({"kinds": ["required-blank"]}));
+    assert!(blanks["checks"].as_array().unwrap().iter().all(|r| r["which"] != json!("1 cable has no Cores")), "{blanks}");
     assert_eq!(c.log().len(), n, "reads record nothing");
 }
 

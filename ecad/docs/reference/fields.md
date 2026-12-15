@@ -5,13 +5,18 @@ prints it in a fixed column) or a **user field** (a name the project declares, s
 whether a complete object needs it by default.
 
 Nothing but an object's identity is required to store: any other field may be blank while the design is being built.
-Whether an object is complete is a Check, set per field in **Required fields** (Settings ▸ Checks). The company's
-defaults are in the app settings and are copied into each new project; the project holds its own values in its file
-and may change any of them, and **Apply company defaults** pulls later changes on purpose. Each field may also take a
-**display name** there (a company may call Supplier Part No "Article No"); the name is used wherever the field shows,
-and the stored field keeps its own.
+Whether an object is complete is a Check, set per field in **Required fields** (Settings ▸ Checks, typed
+`fieldrule`; see [Checks](../user/checks.md#required-fields)). Each field may also take a **display name** there (a
+company may call Supplier Part No "Article No"); the stored field keeps its own. The name is used in the Checks
+list's words and in `fieldrules`; BOM and report headings, the CSV and panel labels do not use it yet.
 
-"Required" below is the proposed default: **yes** (a Check on in a new project), **no** (a Check offered, off), or
+Each field's rule (Required, display name, either or both) is kept at two levels: the company's, in the project's
+standard (`Standard.fields`), and the project's own over it, in its settings (`ProjectSettings.fields`); a level with
+no rule for a field takes the one below, down to the built-in below. **Apply company defaults** (`applyfielddefaults`)
+removes the project's rules in one step. Fields are named by a fixed word (`part.order_code`; `fieldrules` lists
+them).
+
+"Required" below is the built-in: **yes** (listed in Checks when blank), **no** (offered, off), or
 **identity** (always required, not a Check).
 
 ## Device
@@ -105,7 +110,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Strip tag | typed (identity) | identity |
 | Offer (positions and types) | typed | no |
 | Terminal part per type, PE part (manufacturer, part number, supplier, order code) | typed | manufacturer and part number: yes |
-| Accessories (end plates, markers, jumper bars) and their parts | typed | no |
+| Accessories (end plates, markers, jumper bars) and their parts | typed | accessory part number (`strip.accessory_part_number`): yes; others no |
 | Terminal: position label, level | typed | identity |
 | Terminal: label per level | typed | no |
 

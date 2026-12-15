@@ -83,7 +83,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert_eq!(rows[0]["severity"], json!("info"));
     assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
-    assert!(checks_of(&mut h, "no-core-count").is_empty());
+    assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
@@ -919,7 +919,7 @@ fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_shows_
     wires(&mut h, 2);
     let k = new_cable_json(&mut h, json!({"cores": "5G"}));
     assert!(checks_of(&mut h, "core-open").is_empty());
-    assert!(checks_of(&mut h, "no-core-count").is_empty());
+    assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
     let open = checks_of(&mut h, "core-open");
     let spare: Vec<&str> = open.iter().filter(|c| text(c).contains("not assigned")).filter_map(|c| c["which"].as_str()).collect();

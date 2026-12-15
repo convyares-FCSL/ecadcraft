@@ -311,7 +311,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
-        Effect::Standard { .. } => {}
+        Effect::Standard { .. } | Effect::FieldRule { .. } => {}
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -354,6 +354,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Folder { .. }
         | Effect::Style { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

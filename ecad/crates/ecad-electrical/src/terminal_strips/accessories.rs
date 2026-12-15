@@ -382,7 +382,7 @@ pub struct StripAcc {
     pub orphans: Vec<(Spot, Vec<Acc>)>,
     pub jumper_bars: Vec<JumperBarInfo>,
     pub bom: Vec<AccBom>,
-    /// Placed items with no part number (`no-accessory-part`).
+    /// Placed items with no part number (a `required-blank` row, `strip.accessory_part_number`).
     pub no_part: usize,
     /// Project registry keys this strip reads because it has no value of its own (the `inherits` index: level
     /// labels and type descriptions).

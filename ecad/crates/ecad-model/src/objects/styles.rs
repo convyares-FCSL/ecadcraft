@@ -450,12 +450,15 @@ pub struct Standard {
     /// Standard-layer style records.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub styles: StyleCatalogues,
+    /// The company's required-field rules and display names.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: crate::objects::fields::FieldRules,
 }
 
 impl Standard {
-    /// A standard with `header`, no values and no styles.
+    /// A standard with `header`, no values, no styles and no field rules.
     pub fn new(header: StandardHeader) -> Self {
-        Standard { header, values: Properties::new(), styles: StyleCatalogues::new() }
+        Standard { header, values: Properties::new(), styles: StyleCatalogues::new(), fields: BTreeMap::new() }
     }
 }
 

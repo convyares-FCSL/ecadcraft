@@ -286,9 +286,10 @@ fn renumbering_a_strip_keeps_its_part_lines_for() {
 }
 
 /// Strip parts take article numbers at the level their part number comes from; `article` writes
-/// there; the project's never shows on a strip's own part.
+/// there; the project's never shows on a strip's own part number, and a strip part with no part number
+/// takes the project's order code with its other blank fields.
 #[test]
-fn strip_parts_take_article_numbers_from_their_own_level() {
+fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_blank() {
     let mut f = fixture(0x47_0e);
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     let part = |h: &mut H, p: Value| {
@@ -308,7 +309,10 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     assert_eq!(tb["article_number"], "A-0200", "the strip's own terminal part: {tb}");
     assert_eq!(row(&rows, "EP-1")["article_number"], "A-0201", "the project's end plate");
     assert_eq!(row(&rows, "EP-2")["article_number"], "", "a strip's own end plate never shows the project's");
-    assert!(!rows.iter().any(|r| r["article_number"] == "A-0299"), "no project part number, no project article number");
+    // A terminal part with no part number takes every blank field of the project's, its order code too; a terminal
+    // part with a part number of its own never does.
+    let takes: Vec<&Value> = rows.iter().filter(|r| r["article_number"] == "A-0299").collect();
+    assert!(!takes.is_empty() && takes.iter().all(|r| r["part_number"].is_null()), "{takes:?}");
     same_as_built(&mut f.h);
     // The strip's own order code, a jumper bar's own part.
     part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));

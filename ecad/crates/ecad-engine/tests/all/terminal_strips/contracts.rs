@@ -345,17 +345,18 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     }
 }
 
-/// The core-twice and no-core-count rows, and their fixes' targets.
+/// The core-twice row and the required-blank row of a cable with no core count, and their fixes' targets.
 #[test]
 fn core_rows_of_the_checks_list() {
     let mut t = fixture(0x28_05);
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
-    assert!(rows.iter().all(|c| c.kind != Kind::NoCoreCount), "-W01 has a type");
+    let no_cores = |c: &&ecad_electrical::checks::Check| c.kind == Kind::RequiredBlank && c.which().ends_with("no Cores");
+    assert!(!rows.iter().any(|c| no_cores(&c)), "-W01 has a type");
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
-    let n: Vec<_> = rows.iter().filter(|c| c.kind == Kind::NoCoreCount).collect();
+    let n: Vec<_> = rows.iter().filter(no_cores).collect();
     assert_eq!(n.len(), 1);
-    assert_eq!(n[0].which(), "1 cable has no core count");
+    assert_eq!(n[0].which(), "1 cable has no Cores");
     assert_eq!(n[0].fix, Some(Fix::ShowCables));
     t.h.run("cablecore", json!({"cable": t.cable.hex(), "cores": ["1", "1", null, null]})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);

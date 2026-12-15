@@ -147,8 +147,9 @@ fn record_and_definition_hashes_are_pinned() {
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
-        // A revision cloud: a closed polyline whose segments bulge.
-        ("head", "020b2a53be9202210b5c5c405efe59783f07ed04cfe2bd73ecbadaf870cfe18c"),
+        // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
+        // settings.
+        ("head", "d6f4b1ba019a47ce07172133ef6d83b6197085cae41425d40a7d08d41548387f"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -179,7 +180,8 @@ fn record_and_definition_hashes_are_pinned() {
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
-// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults.
+// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
+// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -228,8 +230,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "020b2a53be9202210b5c5c405efe59783f07ed04cfe2bd73ecbadaf870cfe18c",
-        snapshot: Some("edadfa5504e6a38ece23608ba3f18db7c23836cbf8f303aed4c747f3c76c9d39"),
+        records: "d6f4b1ba019a47ce07172133ef6d83b6197085cae41425d40a7d08d41548387f",
+        snapshot: Some("d262829eec25c7e31f6a266f572129602415e7bc6b42d9ade9d2fb7e8abebfe8"),
     },
 ];
 

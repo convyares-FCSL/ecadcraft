@@ -162,8 +162,8 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert_eq!((m["qty"].clone(), m["description"].clone()), (json!(2), json!("Marker card \u{d7}10")), "{m}");
     f.h.run("strippart", json!({"project": true, "item": "marker", "part_number": null})).unwrap();
     assert!(f.bom_row("marker").is_none(), "markers only with a part number");
-    let checks = f.h.run("checks", json!({"kinds": ["no-accessory-part"]})).unwrap();
-    assert!(checks.to_string().contains("12 strip accessories have no part number"), "{checks}");
+    let checks = f.h.run("checks", json!({"kinds": ["required-blank"]})).unwrap();
+    assert!(checks.to_string().contains("12 strip accessories have no Accessory part number"), "{checks}");
     f.same_as_built();
 }
 
@@ -626,6 +626,11 @@ fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
 }
 
 /// Every Checks row of `kind` carries a fix or a go-to (an object it points at).
+/// The required-blank row of strip accessories without a part number.
+fn accessory_rows(h: &mut H) -> Vec<Value> {
+    checks_of(h, "required-blank").into_iter().filter(|r| r.to_string().contains("no Accessory part number")).collect()
+}
+
 fn rows_have_a_way_out(h: &mut H, kind: &str) {
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let mine: Vec<_> = rows.iter().filter(|c| c.kind.name() == kind).collect();
@@ -777,10 +782,10 @@ fn placing_accessories_plan_bom_undo_redo() {
     assert_eq!(bom_qty(&mut a.h, "MK-1"), 2, "ceil(12 / 10) cards");
     let card = &bom_rows(&mut a.h, "MK-1")[0];
     assert!(card["description"].as_str().unwrap_or("").to_lowercase().contains("card"), "{card}");
-    // Clearing the marker part: no marker row; no-accessory-part counts the 12 markers.
+    // Clearing the marker part: no marker row; the accessory part number's required-blank row counts the 12 markers.
     step(&mut a.h, "strippart", json!({"project": true, "item": "marker", "part_number": null}));
     assert!(bom_rows(&mut a.h, "MK-1").is_empty());
-    let rows = checks_of(&mut a.h, "no-accessory-part");
+    let rows = accessory_rows(&mut a.h);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].to_string().contains("12"), "{}", rows[0]);
     // `items: null` clears the partition.
@@ -909,9 +914,9 @@ fn orphans_and_their_fixes() {
     assert!(checks_of(&mut a.h, "jumper-bar-orphan").is_empty());
     // An accessory with no part number is counted (Info) with Show.
     a.h.run("accessory", json!({"strip": s, "at": "start", "items": ["strip_label"]})).unwrap();
-    let rows = checks_of(&mut a.h, "no-accessory-part");
+    let rows = accessory_rows(&mut a.h);
     assert_eq!(rows.len(), 1, "a strip label has no part number: {rows:?}");
-    rows_have_a_way_out(&mut a.h, "no-accessory-part");
+    rows_have_a_way_out(&mut a.h, "required-blank");
     same_as_built(&mut a.h);
     a.h.check();
 }

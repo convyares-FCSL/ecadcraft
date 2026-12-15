@@ -1201,7 +1201,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     // The 0V continuation has its partner now, so no lonely-continuation row; the list answers.
     let rows = checks["checks"].as_array().unwrap();
     assert!(rows.iter().all(|x| x["kind"] != json!("lonely-continuation")), "{checks}");
-    assert!(rows.iter().any(|x| x["kind"] == json!("no-part-number")), "{checks}");
+    assert!(rows.iter().any(|x| x["kind"] == json!("required-blank")), "{checks}");
 
     // Writes off: every wiring write is refused; nets, net and checks answer.
     let mut r = reader();
