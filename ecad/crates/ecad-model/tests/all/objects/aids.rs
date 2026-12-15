@@ -191,10 +191,10 @@ fn a_loose_part_is_well_formed_and_read_strictly() {
         assert_eq!(&serde_json::from_str::<LoosePart>(text).unwrap(), part, "{text}");
         assert_eq!(&serde_json::to_string(part).unwrap(), text);
     }
-    // Only its description is needed: a part left blank reads (completeness is a Check).
+    // Its description or part may be left blank: it reads (completeness is a Check).
     assert!(serde_json::from_str::<LoosePart>(r#"{"description":"DIN rail 35 mm"}"#).is_ok());
+    assert!(serde_json::from_str::<LoosePart>(r#"{"part":{"quantity":"2"}}"#).is_ok());
     for not_stored in [
-        r#"{"part":{"quantity":"2"}}"#,
         r#"{"description":"","part":{"quantity":"2"}}"#,
         r#"{"description":" DIN rail","part":{"quantity":"2"}}"#,
         r#"{"description":"DIN rail","part":{"quantity":2}}"#,
