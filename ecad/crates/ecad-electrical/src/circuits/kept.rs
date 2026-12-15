@@ -282,7 +282,7 @@ impl Kept {
             match i {
                 Issue::BundlingUnset => t.bundling_unset = t.bundling_unset.saturating_sub(1),
                 Issue::NoDevice(false) => t.no_device = t.no_device.saturating_sub(1),
-                Issue::NoData(_) => t.no_data = t.no_data.saturating_sub(1),
+                Issue::NoData => t.no_data = t.no_data.saturating_sub(1),
                 Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
                 Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
                 Issue::DeviceUnread(c, _) => {
@@ -304,7 +304,7 @@ impl Kept {
             match i {
                 Issue::BundlingUnset => t.bundling_unset += 1,
                 Issue::NoDevice(false) => t.no_device += 1,
-                Issue::NoData(_) => t.no_data += 1,
+                Issue::NoData => t.no_data += 1,
                 Issue::Assumed => t.assumed += 1,
                 Issue::NoCurrent => t.no_current += 1,
                 Issue::DeviceUnread(c, text) => self.unread.entry(*c).or_insert((0, text.clone())).0 += 1,
@@ -580,17 +580,19 @@ pub(super) fn table_issues(ctx: &Context) -> Vec<Issue> {
     let Some(t) = &ctx.table else { return Vec::new() };
     let mut v = Vec::new();
     if let Some(why) = &t.data.too_big {
-        v.push(Issue::NoTable(format!("Rating table '{}': {why}", t.name)));
+        v.push(Issue::TableBad(Sentence::new("Rating table '{table}': {why}").with("table", t.name.to_string()).with("why", why.clone())));
     }
     if t.data.bad_count > 0 {
         let first = t.data.bad.first().map(|(n, why)| format!("line {n}, {why}")).unwrap_or_default();
-        v.push(Issue::BadValue(
-            "rows",
-            format!("Rating table '{}': {} row{} not read (first: {first})", t.name, t.data.bad_count, if t.data.bad_count == 1 { "" } else { "s" }),
-        ));
+        let said = if t.data.bad_count == 1 {
+            Sentence::new("Rating table '{table}': 1 row not read (first: {first})")
+        } else {
+            Sentence::new("Rating table '{table}': {n} rows not read (first: {first})").with("n", t.data.bad_count)
+        };
+        v.push(Issue::TableBad(said.with("table", t.name.to_string()).with("first", first)));
     }
     if let Some(odd) = t.data.odd() {
-        v.push(Issue::NoData(format!("Rating table '{}': {odd}", t.name)));
+        v.push(Issue::TableOdd(Sentence::new("Rating table '{table}': {odd}").with("table", t.name.to_string()).with("odd", odd)));
     }
     v
 }

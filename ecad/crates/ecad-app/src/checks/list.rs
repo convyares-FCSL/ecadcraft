@@ -129,7 +129,7 @@ impl Default for ChecksSource {
 
 fn identity(r: &Row) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{:?}|{:?}|{:?}|{:?}|{}|{:?}", r.check.kind, r.check.page, r.check.at, r.check.object, r.check.which, r.check.fix).hash(&mut h);
+    format!("{:?}|{:?}|{:?}|{:?}|{}|{:?}", r.check.kind, r.check.page, r.check.at, r.check.object, r.check.which(), r.check.fix).hash(&mut h);
     r.locator.hash(&mut h);
     h.finish()
 }

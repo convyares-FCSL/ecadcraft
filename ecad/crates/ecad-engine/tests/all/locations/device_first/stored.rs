@@ -69,7 +69,7 @@ fn a_box_never_changes_a_stored_location() {
     assert_eq!(designations::code_of(&d, Aspect::Location, &stored).as_deref(), Some("+CP1"));
     // Neither the coil's page (no location) nor the box (+FIELD) is +CP1: Checks says so.
     let rows = ecad_engine::checks::all(&d, 1e-6);
-    assert!(rows.iter().any(|r| r.kind == Kind::LocationUnused && r.which.contains("-K01 is +CP1")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.kind == Kind::LocationUnused && r.which().contains("-K01 is +CP1")), "{rows:?}");
 }
 
 /// Function stored like location; prefixes `=F1-K01` and `=F1+CP1-K01`.
@@ -254,8 +254,8 @@ fn missing_and_duplicate_entries_are_listed() {
     assert_eq!(code(&d, k), None, "a v0.2.0 code shows ?");
     assert!(ecad_electrical::locations::resolve(&d, k).missing());
     let rows = ecad_engine::checks::all(&d, 1e-6);
-    assert!(rows.iter().any(|r| r.kind == Kind::DesignationMissing && r.which == "-K01's location is no longer in the list"), "{rows:?}");
-    assert!(rows.iter().any(|r| r.kind == Kind::DesignationDuplicate && r.which == "Two functions are called =F1"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.kind == Kind::DesignationMissing && r.which() == "-K01's location is no longer in the list"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.kind == Kind::DesignationDuplicate && r.which() == "Two functions are called =F1"), "{rows:?}");
 }
 
 /// `two-heads` names both places and points at the second.
@@ -274,7 +274,7 @@ fn two_heads_are_listed() {
     let rows = ecad_engine::checks::all(&d, 1e-6);
     let two: Vec<_> = rows.iter().filter(|r| r.kind == Kind::TwoHeads).collect();
     assert_eq!(two.len(), 1, "{rows:?}");
-    assert!(two[0].which.starts_with("-K01 has two coils ("), "{}", two[0].which);
+    assert!(two[0].which().starts_with("-K01 has two coils ("), "{}", two[0].which());
 }
 
 /// A rollback puts the designation use index back exactly as it was at the mark, after uses were added,
@@ -444,10 +444,10 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     assert!(d.devices()[&x].properties.keys().all(|k| !k.starts_with("half.")), "a half's keys are never in the bag");
     // Checks: the device's two values and the box.
     let rows = ecad_engine::checks::all(&d, 1e-6);
-    let missing: Vec<&str> = rows.iter().filter(|r| r.kind == Kind::DesignationMissing).map(|r| r.which.as_str()).collect();
-    assert!(missing.contains(&"-K01's location is no longer in the list"), "{missing:?}");
-    assert!(missing.contains(&"-K01's function is no longer in the list"), "{missing:?}");
-    assert!(missing.contains(&"A box's location is no longer in the list"), "{missing:?}");
+    let missing: Vec<String> = rows.iter().filter(|r| r.kind == Kind::DesignationMissing).map(|r| r.which()).collect();
+    assert!(missing.iter().any(|m| m == "-K01's location is no longer in the list"), "{missing:?}");
+    assert!(missing.iter().any(|m| m == "-K01's function is no longer in the list"), "{missing:?}");
+    assert!(missing.iter().any(|m| m == "A box's location is no longer in the list"), "{missing:?}");
     // The list's `missing` names every old value.
     let v = designations_now(&mut h);
     let lm: Vec<&str> = v["locations"]["missing"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
@@ -810,7 +810,7 @@ fn a_box_location_style_is_not_a_missing_location() {
     let d = h.doc();
     assert!(d.aids()[&bx].as_box().is_some_and(|b| b.style.is_some()), "the box stores its style");
     let rows = ecad_engine::checks::all(&d, 1e-6);
-    let missing: Vec<&str> = rows.iter().filter(|r| r.kind == Kind::DesignationMissing).map(|r| r.which.as_str()).collect();
+    let missing: Vec<String> = rows.iter().filter(|r| r.kind == Kind::DesignationMissing).map(|r| r.which()).collect();
     assert!(missing.is_empty(), "a style is not a location: {missing:?}");
     let v = designations_now(&mut h);
     assert_eq!(v["locations"]["missing"], json!([]), "{v}");

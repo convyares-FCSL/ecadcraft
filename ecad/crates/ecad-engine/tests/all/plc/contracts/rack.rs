@@ -180,7 +180,7 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     hand_made(&mut h, vec![op]);
     let rows = built_rows(&mut h, Kind::RackMissing);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].which, "-A03 names a rack that is not in the project");
+    assert_eq!(rows[0].which(), "-A03 names a rack that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
     h.cfg(|p| p.forget_reports());
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);

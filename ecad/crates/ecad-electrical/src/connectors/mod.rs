@@ -31,7 +31,7 @@ use ecad_model::Word;
 use ecad_model::objects::devices::{Connector, ConnectorCheck, DeviceType, HalfPart};
 
 use crate::CmdError;
-use crate::checks::{Check, Fix, Kind as CheckKind, Object};
+use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
 use crate::defaults::{self};
 use crate::locations::{BoxCache, Located};
 use crate::symbols::{self, Kind, PLUG_KEY, Side, Starter, StarterKey};
@@ -1000,7 +1000,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                     page,
                     at,
                     object: Object::ConnectionPoint(second),
-                    which: format!("{}:{name} is drawn twice", half_tag(doc, c, side)),
+                    said: Sentence::new("{pin} is drawn twice").with("pin", format!("{}:{name}", half_tag(doc, c, side))),
                     fix: Some(Fix::ConnectorNextPin(second)),
                 });
             }
@@ -1013,13 +1013,18 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
         let (fs, fp) = (family_of(s), family_of(p));
         let (page, at) = rep_at(doc, Some(*rp));
         if fs != fp && !ignores(doc, c, CheckKind::ConnectorFamily) {
-            let words = |f: Option<ConnectorFamily>, side: Side| format!("{} {}", f.map_or("Plain", ConnectorFamily::name), side.word());
+            let family = |f: Option<ConnectorFamily>| f.map_or(Fill::Word("Plain"), |f| Fill::Text(f.name().to_string()));
             out.push(Check {
                 kind: CheckKind::ConnectorFamily,
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{tag}'s halves differ: {}, {}", words(fs, Side::Socket), words(fp, Side::Plug)),
+                said: Sentence::new("{tag}'s halves differ: {socket_family} {socket}, {plug_family} {plug}")
+                    .with("tag", tag.clone())
+                    .with("socket_family", family(fs))
+                    .with("socket", Fill::Word(Side::Socket.word()))
+                    .with("plug_family", family(fp))
+                    .with("plug", Fill::Word(Side::Plug.word())),
                 fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorFamily)),
             });
         }
@@ -1032,7 +1037,11 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{} has {ns} pins, {} has {np}", half_tag(doc, c, Side::Socket), half_tag(doc, c, Side::Plug)),
+                said: Sentence::new("{socket} has {ns} pins, {plug} has {np}")
+                    .with("socket", half_tag(doc, c, Side::Socket))
+                    .with("plug", half_tag(doc, c, Side::Plug))
+                    .with("ns", ns)
+                    .with("np", np),
                 fix: Some(Fix::IgnoreConnector(c, CheckKind::ConnectorSize)),
             });
         }
@@ -1060,17 +1069,19 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
             let n = lone.len();
             let names: Vec<String> = lone.iter().take(8).map(|(w, _)| w.clone()).collect();
             let more = if n > 8 { ", …" } else { "" };
+            let pins = format!("{}{more}", names.join(", "));
             out.push(Check {
                 kind: CheckKind::ConnectorLonePin,
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!(
-                    "{tag}: {n} pin{} {} no mate ({}{more})",
-                    if n == 1 { "" } else { "s" },
-                    if n == 1 { "has" } else { "have" },
-                    names.join(", ")
-                ),
+                said: if n == 1 {
+                    Sentence::new("{tag}: 1 pin has no mate ({pins})")
+                } else {
+                    Sentence::new("{tag}: {n} pins have no mate ({pins})").with("n", n)
+                }
+                .with("tag", tag.clone())
+                .with("pins", pins),
                 fix: lacking.map(|side| Fix::PlaceMates(c, side)),
             });
         }
@@ -1086,7 +1097,7 @@ pub fn checks(doc: &Document, c: DeviceId) -> Vec<Check> {
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{tag} has pin {v} beyond its {n} pins"),
+                said: Sentence::new("{tag} has pin {v} beyond its {n} pins").with("tag", tag.clone()).with("v", v).with("n", n),
                 fix: u32::try_from(v).ok().map(|v| Fix::SetPins(c, v)),
             });
         }

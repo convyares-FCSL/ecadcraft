@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use cadcraft_ui_egui::i18n;
+use ecad_electrical::checks::{Sentence, Tongue};
 use serde_json::Value;
 
 /// One message.
@@ -270,6 +271,35 @@ pub fn sentence(english: &str, prefix: &str) -> Option<String> {
         let values: Vec<(&str, String)> = values.iter().map(|(n, v)| (n.as_str(), v.clone())).collect();
         Some(fill(by_id(id), &values))
     })
+}
+
+/// The ids of the sentences checks say, by their English template: the `checks.which.*` messages.
+fn which_ids() -> &'static HashMap<&'static str, &'static str> {
+    static IDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    IDS.get_or_init(|| messages("en").into_iter().filter(|(id, _)| id.starts_with("checks.which.")).map(|(id, english)| (english, id)).collect())
+}
+
+/// The language shown, for a [`Sentence`]'s words and the sentences inside it.
+struct Shown;
+
+impl Tongue for Shown {
+    fn word(&self, english: &str) -> String {
+        label(english).to_string()
+    }
+    fn said(&self, sentence: &Sentence) -> String {
+        said(sentence)
+    }
+}
+
+/// `sentence` in the language shown: the `checks.which.*` message whose English is its template, each placeholder
+/// filled with its value (a word translated); a sentence with no message of its own reads in English. A row that only
+/// names its subject reads as the name in every language.
+pub fn said(sentence: &Sentence) -> String {
+    let template = match which_ids().get(sentence.template()) {
+        Some(id) if !sentence.is_subject() => by_id(id),
+        _ => sentence.template(),
+    };
+    sentence.render(template, &Shown)
 }
 
 /// How many characters of template `t` are not placeholders.

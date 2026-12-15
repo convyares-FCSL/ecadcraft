@@ -48,6 +48,8 @@ pub(crate) mod devices;
 mod grid;
 pub mod kept;
 pub mod nets;
+mod sentence;
+pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub(crate) mod places;
 pub(crate) mod view;
 pub mod words_check;
@@ -613,8 +615,9 @@ pub struct Check {
     pub page: Option<PageId>,
     pub at: Option<Pt>,
     pub object: Object,
-    /// Which net, wire or point, in words (`24V-01`, `-W01 3`, `-M01:PE`).
-    pub which: String,
+    /// What the row says of its own, or only which net, wire or point it names (`24V-01`, `-W01 3`, `-M01:PE`):
+    /// English with its values, shown in the language chosen ([`Sentence`]).
+    pub said: Sentence,
     pub fix: Option<Fix>,
 }
 
@@ -632,14 +635,19 @@ impl Check {
         }
     }
 
+    /// What the row says or names, in English (CSV, the agent, refusals).
+    pub fn which(&self) -> String {
+        self.said.english()
+    }
+
     /// The row's text: its own sentence, or its kind's words.
     pub fn what(&self) -> String {
-        self.own_sentence().map_or_else(|| self.kind.words().to_string(), str::to_string)
+        self.own_sentence().map_or_else(|| self.kind.words().to_string(), Sentence::english)
     }
 
     /// The row's own sentence (`which`), for a kind whose row says one: a connector row names its connector
     /// (`-X10's halves differ: …`), a rating row says its values. `None` for a row whose text is its kind's words.
-    pub fn own_sentence(&self) -> Option<&str> {
+    pub fn own_sentence(&self) -> Option<&Sentence> {
         match self.kind {
             Kind::ConnectorPinTwice
             | Kind::ConnectorFamily
@@ -698,12 +706,12 @@ impl Check {
             | Kind::HeatNoLoss
             | Kind::UnderlayOutOfDate
             | Kind::UnderlayUnknownDevice
-                if !self.which.is_empty() =>
+                if !self.said.is_empty() =>
             {
-                Some(&self.which)
+                Some(&self.said)
             }
             // Every rating row says its own sentence.
-            k if crate::circuits::rows::is_rating_kind(k) && !self.which.is_empty() => Some(&self.which),
+            k if crate::circuits::rows::is_rating_kind(k) && !self.said.is_empty() => Some(&self.said),
             _ => None,
         }
     }
@@ -749,7 +757,7 @@ impl Check {
             at: self.at.map(Point),
             object,
             text: self.what(),
-            which: self.which.clone(),
+            which: self.which(),
             place: self.locator(doc),
             fix: match self.fix {
                 Some(Fix::Page(f)) => {

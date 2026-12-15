@@ -328,9 +328,23 @@ pub(super) fn noun(s: &Starter) -> &'static str {
     }
 }
 
-/// The noun of head representation `h`, for "already has a …" and "has two …s".
-pub(crate) fn head_noun(doc: &Document, h: RepresentationId) -> &'static str {
-    doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbol", noun)
+/// The plural of [`noun`].
+pub(super) fn noun_plural(s: &Starter) -> &'static str {
+    match s.key {
+        K::Coil => "coils",
+        K::Mcb1 | K::Mcb2 => "MCBs",
+        K::Fuse => "fuses",
+        K::Psu => "power supplies",
+        K::Lamp => "lamps",
+        K::Motor3 | K::Motor1 => "motors",
+        K::Trafo => "transformers",
+        _ => "head symbols",
+    }
+}
+
+/// The plural noun of head representation `h`, for "has two …".
+pub(crate) fn head_nouns(doc: &Document, h: RepresentationId) -> &'static str {
+    doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbols", noun_plural)
 }
 
 /// A device named by `t`: a hex ID (32 digits) of a device, else a tag.

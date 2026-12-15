@@ -109,9 +109,9 @@ fn a_report_meeting_the_next_page_warns_naming_both() {
     // The demo's own terminal plan grows with -X02 too and may meet its next page: the row about page 400.
     let clash = rows
         .iter()
-        .find(|r| r.check.kind == ecad_electrical::checks::Kind::ContinuationClash && r.check.which.contains("400"))
+        .find(|r| r.check.kind == ecad_electrical::checks::Kind::ContinuationClash && r.check.which().contains("400"))
         .expect("a clash row for page 400");
-    let words = clash.check.which.clone();
+    let words = clash.check.which();
     assert!(words.contains("Terminal") && words.contains("400") && words.contains("Field wiring") && words.contains("403"), "{words}");
     assert_eq!(clash.check.fix, Some(ecad_electrical::checks::Fix::RenumberPage(field)), "Renumber pages is the fix");
     assert_eq!(ecad_model::document::book::stored_number(&doc(&mut h), page), Some("400"), "nothing renumbered by itself");

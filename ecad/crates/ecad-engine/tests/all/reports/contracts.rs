@@ -165,9 +165,9 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     assert_eq!(loc(&h.doc(), x), (s("+CP9"), "device"));
     let checks = ecad_engine::checks::all(&h.doc(), 1e-6);
     // `m` (+JB1, now inside +JB2) is flagged too; this is `x`'s row.
-    let own: Vec<_> = checks.iter().filter(|c| c.kind == Kind::LocationUnused && c.which.contains("+CP9")).collect();
+    let own: Vec<_> = checks.iter().filter(|c| c.kind == Kind::LocationUnused && c.which().contains("+CP9")).collect();
     assert_eq!(own.len(), 1, "{checks:?}");
-    assert!(own[0].which.contains("is +CP9, but none of its symbols is in +CP9"), "{}", own[0].which);
+    assert!(own[0].which().contains("is +CP9, but none of its symbols is in +CP9"), "{}", own[0].which());
     assert_eq!(own[0].fix, Some(Fix::UseContext(x, ecad_electrical::locations::designations::Aspect::Location)));
     same_as_built(&mut h);
     h.run("setprop", json!({"device": x.hex(), "key": "location", "value": null})).unwrap();

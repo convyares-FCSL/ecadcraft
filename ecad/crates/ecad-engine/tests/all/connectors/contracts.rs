@@ -191,7 +191,7 @@ fn mismatched_halves_and_refusals() {
     h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let family = rows.iter().find(|r| r.kind.name() == "connector-family").expect("family row");
-    assert!(family.which.contains("D-sub socket") && family.which.contains("M12 plug"), "{}", family.which);
+    assert!(family.which().contains("D-sub socket") && family.which().contains("M12 plug"), "{}", family.which());
     assert!(rows.iter().any(|r| r.kind.name() == "connector-size"));
     // A half joined to a device that is not a connector.
     let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "device");

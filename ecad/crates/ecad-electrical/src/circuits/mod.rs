@@ -72,6 +72,7 @@ use ecad_model::objects::styles::wire::{ConductorClass, Material};
 use ecad_model::objects::wire::CircuitInputs;
 use ecad_model::{CableId, DeviceId, Document, NetKey, ObjectRef, Op, StyleRef, WireId, Word};
 
+use crate::checks::{Fill, Sentence};
 use crate::defaults;
 use crate::devices::ratings::dataset::{Dataset, Insulation};
 use crate::styles::{cable, ratingtable, wire};
@@ -279,14 +280,14 @@ pub enum Issue {
     },
     /// The panel or ambient is at or above θmax.
     TooHot {
-        place: String,
+        place: Fill,
         temp: f64,
         max: f64,
     },
     LoadOver,
     VoltDropOver,
     BundlingUnset,
-    /// `protected_by` names a device that is not there (read so from a file).
+    /// `protected_by` names a device that is not there (read so from a file): its ID.
     DeviceMissing(String),
     /// No device found (`true`: the trace stopped at its bound).
     NoDevice(bool),
@@ -294,16 +295,21 @@ pub enum Issue {
     /// A device whose rating does not read.
     DeviceUnread(DeviceId, String),
     NamedDevice(String),
-    NoData(String),
+    /// A subject with no rated current (counted project-wide; its row is the count's).
+    NoData,
     /// The basis is a rating table and none is chosen.
     NoTableChosen,
-    NoTable(String),
+    /// The rating table says why it cannot give a value; the sentence starts with `{who}`.
+    NoTable(Sentence),
+    /// The rating table itself has a bad row, or is too big (its own row in the list).
+    TableBad(Sentence),
+    /// The rating table has an odd pair (its own row in the list).
+    TableOdd(Sentence),
     Assumed,
     NoCurrent,
-    BadValue(&'static str, String),
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
     SupplyMixed(String),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
     /// voltage typed: `L1 of 400 V 3~`.
-    SupplyNoVoltage(String),
+    SupplyNoVoltage(String, Option<String>),
 }

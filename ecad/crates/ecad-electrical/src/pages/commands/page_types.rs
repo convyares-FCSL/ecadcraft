@@ -122,7 +122,7 @@ pub struct Renumbered {
 /// that folder and its sub-folders only. `reports` are the generated pages kept.
 pub(crate) fn plan_renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<FolderId>) -> Renumbered {
     let pages = renumber(doc, reports, scope);
-    let overlaps = overlaps(doc, reports).into_iter().map(|(a, b, n)| overlap_words(doc, a, b, n)).collect();
+    let overlaps = overlaps(doc, reports).into_iter().map(|(a, b, n)| overlap_sentence(doc, a, b, n).english()).collect();
     let ops = pages
         .iter()
         .filter_map(|(page, n)| {

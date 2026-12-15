@@ -317,7 +317,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let over: Vec<_> = rows.iter().filter(|c| c.kind == Kind::TooManyTerminalBlocks).collect();
     assert_eq!(over.len(), 1);
-    assert_eq!(over[0].which, "-X01: 5 terminals drawn, strip offers 3");
+    assert_eq!(over[0].which(), "-X01: 5 terminals drawn, strip offers 3");
     assert_eq!(over[0].fix, Some(Fix::OfferDrawn(x1)));
     same_as_built(&mut t.h);
 }
@@ -332,13 +332,13 @@ fn core_rows_of_the_checks_list() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let n: Vec<_> = rows.iter().filter(|c| c.kind == Kind::NoCoreCount).collect();
     assert_eq!(n.len(), 1);
-    assert_eq!(n[0].which, "1 cable has no core count");
+    assert_eq!(n[0].which(), "1 cable has no core count");
     assert_eq!(n[0].fix, Some(Fix::ShowCables));
     t.h.run("cablecore", json!({"cable": t.cable.hex(), "cores": ["1", "1", null, null]})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let twice: Vec<_> = rows.iter().filter(|c| c.kind == Kind::CoreTwice).collect();
     assert_eq!(twice.len(), 1);
-    assert_eq!(twice[0].which, "-W01: core 1 is used by two wires");
+    assert_eq!(twice[0].which(), "-W01: core 1 is used by two wires");
     assert_eq!(twice[0].fix, Some(Fix::NextFreeCore(t.wires[1])));
     assert_eq!(ecad_electrical::cables::cores::next_free_label(&t.h.doc(), t.cable).as_deref(), Some("2"));
     // The offer labels the two unlabelled cores 2 and 3 and stores 4 and 5 on no line; the core used
@@ -482,7 +482,7 @@ fn hostile_strip_and_core_input_is_refused_with_a_way_forward() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let twice: Vec<_> = rows.iter().filter(|c| c.kind == Kind::TerminalBlockTwice).collect();
     assert_eq!(twice.len(), 1, "{rows:?}");
-    assert_eq!(twice[0].which, "-X01:1 is drawn twice");
+    assert_eq!(twice[0].which(), "-X01:1 is drawn twice");
     assert_eq!(twice[0].fix, Some(Fix::RenumberStrip(x1)));
 }
 

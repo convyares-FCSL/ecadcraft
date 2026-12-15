@@ -115,7 +115,7 @@ fn wire(doc: &mut Document, w: u128, a: DeviceId, b: DeviceId, size: f64) {
 }
 
 fn kinds(doc: &Document) -> Vec<(Kind, String)> {
-    panel::checks::checks(doc).into_iter().map(|c| (c.kind, c.which)).collect()
+    panel::checks::checks(doc).into_iter().map(|c| (c.kind, c.which())).collect()
 }
 
 #[test]
