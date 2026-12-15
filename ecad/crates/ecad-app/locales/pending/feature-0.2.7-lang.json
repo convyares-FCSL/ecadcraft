@@ -9,7 +9,14 @@
     "settings.shortcuts.where_kept": "Kept for this computer in keys.json in the settings folder; you can edit that file too",
     "settings.shortcuts.press_a_key": "Press the new key… (Esc cancels)",
     "settings.shortcuts.taken": "{key} is already used by {what}",
-    "settings.shortcuts.group_title_blocks": "Title block editor"
+    "settings.shortcuts.group_title_blocks": "Title block editor",
+    "settings.appearance.lists_title": "Lists",
+    "settings.appearance.long_lists": "Long lists",
+    "settings.appearance.lists_scroll": "Scroll",
+    "settings.appearance.lists_note": "A list longer than its room shows pages with a page bar, or scrolls. PgUp and PgDn turn a page.",
+    "settings.appearance.lists_refused": "{other} is not a choice: use pages or scroll.",
+    "settings.appearance.lists_reply": "Long lists: {chosen}.",
+    "widgets.paging.page_of": "Page {page} of {pages}"
   },
   "fr": {
     "keys.name.properties": "Replier ou déplier les propriétés",
@@ -21,7 +28,14 @@
     "settings.shortcuts.where_kept": "Conservé pour cet ordinateur dans keys.json, dans le dossier des paramètres ; vous pouvez aussi modifier ce fichier",
     "settings.shortcuts.press_a_key": "Appuyez sur la nouvelle touche… (Échap annule)",
     "settings.shortcuts.taken": "{key} est déjà utilisée pour : {what}",
-    "settings.shortcuts.group_title_blocks": "Éditeur de cartouche"
+    "settings.shortcuts.group_title_blocks": "Éditeur de cartouche",
+    "settings.appearance.lists_title": "Listes",
+    "settings.appearance.long_lists": "Listes longues",
+    "settings.appearance.lists_scroll": "Défilement",
+    "settings.appearance.lists_note": "Une liste plus longue que sa place s’affiche en pages avec une barre de pages, ou défile. Page préc. et Page suiv. tournent une page.",
+    "settings.appearance.lists_refused": "{other} n’est pas un choix : utilisez pages ou scroll.",
+    "settings.appearance.lists_reply": "Listes longues : {chosen}.",
+    "widgets.paging.page_of": "Page {page} sur {pages}"
   },
   "de": {
     "keys.name.properties": "Eigenschaften ein- oder ausklappen",
@@ -33,6 +47,13 @@
     "settings.shortcuts.where_kept": "Für diesen Rechner in keys.json im Einstellungsordner gespeichert; die Datei lässt sich auch von Hand ändern",
     "settings.shortcuts.press_a_key": "Neue Taste drücken … (Esc bricht ab)",
     "settings.shortcuts.taken": "{key} ist schon belegt mit: {what}",
-    "settings.shortcuts.group_title_blocks": "Schriftfeld-Editor"
+    "settings.shortcuts.group_title_blocks": "Schriftfeld-Editor",
+    "settings.appearance.lists_title": "Listen",
+    "settings.appearance.long_lists": "Lange Listen",
+    "settings.appearance.lists_scroll": "Scrollen",
+    "settings.appearance.lists_note": "Eine Liste, die länger ist als ihr Platz, zeigt Seiten mit einer Seitenleiste oder scrollt. Bild auf und Bild ab blättern eine Seite.",
+    "settings.appearance.lists_refused": "{other} ist keine Auswahl: pages oder scroll verwenden.",
+    "settings.appearance.lists_reply": "Lange Listen: {chosen}.",
+    "widgets.paging.page_of": "Seite {page} von {pages}"
   }
 }

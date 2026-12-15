@@ -10,6 +10,9 @@ use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui::{self};
 use serde_json::json;
 
+/// One project file in the Open list: a button and its gap.
+const FILE_ROW_H: f32 = 32.0;
+
 impl App {
     /// The symbol search window: its rows and second step are read from the project
     /// only when the query, the pick or a device, page or setting changed (search.rs's update
@@ -346,12 +349,14 @@ impl App {
                     if names.is_empty() {
                         prim::note(ui, &tr!("shell.dialogs.no_ecad_files_in_folder", folder = folder.display().to_string()), Tone::Neutral);
                     } else {
-                        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                            for name in names {
-                                if action(ui, name, Kind::Quiet, &format!("ecad.file.pick.{name}"), None).clicked() {
+                        ui.allocate_ui(egui::vec2(ui.available_width(), 220.0), |ui| {
+                            ecad_widgets::paging::list(ui, egui::Id::unique("ecad.file.pick"), names.len(), FILE_ROW_H, None, |ui, i| {
+                                if let Some(name) = names.get(i)
+                                    && action(ui, name, Kind::Quiet, &format!("ecad.file.pick.{name}"), None).clicked()
+                                {
                                     picked = Some(name.clone());
                                 }
-                            }
+                            });
                         });
                     }
                 }
