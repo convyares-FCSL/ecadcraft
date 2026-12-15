@@ -304,6 +304,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Folder { .. }
         | Effect::Style { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
@@ -338,6 +339,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }

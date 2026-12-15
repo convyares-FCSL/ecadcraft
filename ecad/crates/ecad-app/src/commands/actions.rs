@@ -1089,6 +1089,10 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    // Settings ▸ Checks (Required fields) is not built yet.
+    ("fieldrules", "None yet: a read; commands and agents list the field rules"),
+    ("fieldrule", "None yet: commands and agents set a field's rule"),
+    ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),

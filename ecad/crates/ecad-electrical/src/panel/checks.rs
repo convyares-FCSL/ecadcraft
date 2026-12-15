@@ -138,6 +138,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Prop { .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
         | Effect::Style { .. }
         | Effect::LoosePart { .. } => true,
         Effect::Layer { .. }

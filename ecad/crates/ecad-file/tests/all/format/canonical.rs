@@ -146,8 +146,8 @@ fn record_and_definition_hashes_are_pinned() {
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
-        // labels) and the project's strip defaults.
-        ("head", "ad63dc6b7546bd25403d4c57463b6bfda6d4b52e8c744f32001317d796f03f84"),
+        // labels) and the project's strip defaults. A field rule in a standard and one in the project's settings.
+        ("head", "b44250717402188c5c8d32f1d40b2aa4b18f66734ec6e98bb34f4dc1d0b16b96"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -178,7 +178,8 @@ fn record_and_definition_hashes_are_pinned() {
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
-// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults.
+// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
+// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -227,8 +228,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "ad63dc6b7546bd25403d4c57463b6bfda6d4b52e8c744f32001317d796f03f84",
-        snapshot: Some("a52c20d804e03ea193ae7b0caf5ea47d75547922a4186d22b997a63656927c24"),
+        records: "b44250717402188c5c8d32f1d40b2aa4b18f66734ec6e98bb34f4dc1d0b16b96",
+        snapshot: Some("9464750adc8340dab572b95f195b7da5432f9dedf4e4bce1e3be4b94ede3893a"),
     },
 ];
 

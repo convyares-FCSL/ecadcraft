@@ -33,6 +33,7 @@ pub(crate) fn touches(effect: &Effect<'_>) -> bool {
 fn touches_own(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
+        Effect::FieldRule { .. } => false,
         // A potential's name is shown in the category-potential-twice row.
         Effect::Settings { before, after } => before.wiring.potentials != after.wiring.potentials,
         Effect::Prop { key, .. } => is_choice_key(key.raw),

@@ -308,7 +308,10 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     assert_eq!(tb["article_number"], "A-0200", "the strip's own terminal part: {tb}");
     assert_eq!(row(&rows, "EP-1")["article_number"], "A-0201", "the project's end plate");
     assert_eq!(row(&rows, "EP-2")["article_number"], "", "a strip's own end plate never shows the project's");
-    assert!(!rows.iter().any(|r| r["article_number"] == "A-0299"), "no project part number, no project article number");
+    // A terminal part with no part number takes every blank field of the project's, its order code too; a terminal
+    // part with a part number of its own never does.
+    let takes: Vec<&Value> = rows.iter().filter(|r| r["article_number"] == "A-0299").collect();
+    assert!(!takes.is_empty() && takes.iter().all(|r| r["part_number"].is_null()), "{takes:?}");
     same_as_built(&mut f.h);
     // The strip's own order code, a jumper bar's own part.
     part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));

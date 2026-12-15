@@ -164,6 +164,24 @@ impl ReportModels {
             self.checks_changed += 1;
         }
         self.strips = strips;
+        // The required-blank counts of the types this commit touched.
+        let touched = crate::required_fields::blanks::Touched {
+            devices: !scope.devices.is_empty(),
+            items: !scope.loose.is_empty(),
+            panel: !scope.enclosures.is_empty() || !scope.panel_items.is_empty(),
+            cables: !scope.cables.is_empty() || scope.styles,
+            pages: !scope.pages.is_empty(),
+            rules: scope.rules,
+        };
+        let wires_touched = !scope.wires.is_empty() || scope.all_wires;
+        let wires = wires_touched.then(|| self.wires.values().map(super::wire_blanks));
+        let mut blanks = std::mem::take(&mut self.blanks);
+        let mut changed = blanks.recount(doc, touched, wires);
+        changed |= blanks.set(ecad_model::objects::fields::FieldId::CableCores, self.cable_checks[2]);
+        self.blanks = blanks;
+        if changed {
+            self.checks_changed += 1;
+        }
         self.last_work = work;
         self.revision += 1;
     }
@@ -187,10 +205,7 @@ impl ReportModels {
 
     pub(super) fn remove_device(&mut self, c: DeviceId) {
         self.remove_connector(c);
-        let Some(old) = self.devices.remove(&c) else { return };
-        self.no_part_number -= usize::from(old.part_number.is_none());
-        self.no_location -= usize::from(old.location.value.is_none());
-        self.no_function -= usize::from(old.function.key.is_none());
+        self.devices.remove(&c);
     }
 
     /// Take every entry of `c` (a device, or an item) out of the rows and counts.
@@ -214,13 +229,6 @@ impl ReportModels {
                 }
             } else {
                 count_down(&mut self.loc_lines, &lk);
-                self.lines_no_part -= usize::from(e.part_number.is_none());
-            }
-            if e.is_item() {
-                self.items_no_part -= usize::from(e.part_number.is_none());
-            }
-            if matches!(e.owner, Owner::Loose(_)) {
-                self.items_no_description -= usize::from(e.description.is_none());
             }
             if e.is_item() || e.line > 0 {
                 self.checks_changed += 1;
@@ -277,13 +285,6 @@ impl ReportModels {
             group.insert(sort);
         } else {
             *self.loc_lines.entry(lk).or_default() += 1;
-            self.lines_no_part += usize::from(e.part_number.is_none());
-        }
-        if e.is_item() {
-            self.items_no_part += usize::from(e.part_number.is_none());
-        }
-        if matches!(e.owner, Owner::Loose(_)) {
-            self.items_no_description += usize::from(e.description.is_none());
         }
         if e.is_item() || e.line > 0 {
             self.checks_changed += 1;
@@ -484,9 +485,6 @@ impl ReportModels {
             subs: Vec::new(),
             missing: Vec::new(),
         });
-        self.no_part_number += usize::from(row.part_number.is_none());
-        self.no_location += usize::from(row.location.value.is_none());
-        self.no_function += usize::from(row.function.key.is_none());
         self.devices.insert(c, row);
         self.set_entries(doc, c, main);
     }

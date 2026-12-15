@@ -111,6 +111,7 @@ fn merge_settings(
         let mut x = x.clone();
         x.power = crate::objects::power::PowerSettings::default();
         x.wiring.potentials = Vec::new();
+        x.fields = crate::objects::fields::FieldRules::new();
         x
     };
     let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
@@ -147,6 +148,31 @@ fn merge_settings(
             }
         };
         out.wiring.potentials.extend(v);
+    }
+    out.fields = merge_field_rules(ctx, obj, "Project settings", &a.fields, &t.fields, &s.fields);
+    out
+}
+
+/// Merge one level's field rules: each field's rule on its own.
+fn merge_field_rules(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, level: &str, a: &crate::objects::fields::FieldRules, t: &crate::objects::fields::FieldRules,
+    s: &crate::objects::fields::FieldRules,
+) -> crate::objects::fields::FieldRules {
+    let mut out = crate::objects::fields::FieldRules::new();
+    let ids: BTreeSet<crate::objects::fields::FieldId> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
+    for f in ids {
+        let get = |x: &crate::objects::fields::FieldRules| x.get(&f).cloned();
+        let what = format!("{level} · field {}", f.word());
+        let v = field(ctx, obj, &format!("{}.field.{}", level.to_lowercase().replace(' ', "_"), f.word()), what, &get(a), &get(t), &get(s), &|r| {
+            opt_text(r, |r| {
+                let req = r.required.map(|b| if b { "required" } else { "not required" });
+                let name = r.name.as_ref().map(|n| format!("shown as {n}"));
+                [req.map(str::to_string), name].into_iter().flatten().collect::<Vec<_>>().join(", ")
+            })
+        });
+        if let Some(v) = v {
+            out.insert(f, v);
+        }
     }
     out
 }
@@ -641,7 +667,12 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
     }
     let std_styles = merge_style_layer(ctx, StyleLayer::Standard, std_cats(a, &no_cats), std_cats(t, &no_cats), std_cats(s, &no_cats));
     m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
-    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles });
+    let no_rules = crate::objects::fields::FieldRules::new();
+    fn std_rules<'d>(d: &'d Document, none: &'d crate::objects::fields::FieldRules) -> &'d crate::objects::fields::FieldRules {
+        d.standard.as_ref().map_or(none, |x| &x.fields)
+    }
+    let fields = merge_field_rules(ctx, obj, "Standard", std_rules(a, &no_rules), std_rules(t, &no_rules), std_rules(s, &no_rules));
+    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields });
 }
 
 /// A style record's name in texts: `Text style "Tag large"` (`Wire category "24 V DC"`).

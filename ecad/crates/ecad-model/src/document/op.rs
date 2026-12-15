@@ -344,6 +344,14 @@ pub enum Op {
         before: Option<StandardHeader>,
         after: Option<StandardHeader>,
     },
+    /// Set, change or remove one level's rule for a field (`None`: no rule). At the Standard level
+    /// the project must have a standard.
+    SetFieldRule {
+        at: crate::objects::fields::RuleLevel,
+        field: crate::objects::fields::FieldId,
+        before: Option<crate::objects::fields::FieldRule>,
+        after: Option<crate::objects::fields::FieldRule>,
+    },
 }
 
 fn pre(msg: String) -> ModelError {
@@ -466,6 +474,7 @@ impl Op {
             Op::ModifyFolder { id, before, after } => Op::ModifyFolder { id, before: after, after: before },
             Op::SetStyle { layer, catalogue, id, before, after } => Op::SetStyle { layer, catalogue, id, before: after, after: before },
             Op::SetStandard { before, after } => Op::SetStandard { before: after, after: before },
+            Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::ModifyProject { before, after } => Op::ModifyProject { before: after, after: before },
             Op::AddDeviceLink { id, link } => Op::RemoveDeviceLink { id, link },
             Op::RemoveDeviceLink { id, link } => Op::AddDeviceLink { id, link },
@@ -956,12 +965,35 @@ impl Op {
                     (None, Some(s)) => {
                         // Removing a standard that still holds values or styles could not be
                         // undone from the op alone: the command clears them first.
-                        if !s.values.is_empty() || !s.styles.is_empty() {
-                            return Err(pre("the standard still holds values or styles".into()));
+                        if !s.values.is_empty() || !s.styles.is_empty() || !s.fields.is_empty() {
+                            return Err(pre("the standard still holds values, styles or field rules".into()));
                         }
                         doc.standard = None;
                     }
                     (None, None) => {}
+                }
+            }
+            Op::SetFieldRule { at, field, before, after } => {
+                if after.as_ref().is_some_and(crate::objects::fields::FieldRule::is_empty) {
+                    return Err(pre(format!("an empty rule for {} is stored as none", field.word())));
+                }
+                let rules = match at {
+                    crate::objects::fields::RuleLevel::Project => &mut doc.settings.fields,
+                    crate::objects::fields::RuleLevel::Standard => match doc.standard.as_mut() {
+                        Some(s) => &mut s.fields,
+                        None => return Err(pre("the project has no standard to hold field rules".into())),
+                    },
+                };
+                if checked && rules.get(field) != before.as_ref() {
+                    return Err(pre(format!("the rule for {} differs from the recorded value", field.word())));
+                }
+                match after {
+                    Some(r) => {
+                        rules.insert(*field, r.clone());
+                    }
+                    None => {
+                        rules.remove(field);
+                    }
                 }
             }
         }
@@ -1034,6 +1066,7 @@ impl Op {
             Op::ModifyFolder { .. } => "ModifyFolder",
             Op::SetStyle { .. } => "SetStyle",
             Op::SetStandard { .. } => "SetStandard",
+            Op::SetFieldRule { .. } => "SetFieldRule",
             Op::ModifyProject { .. } => "ModifyProject",
             Op::AddDeviceLink { .. } => "AddDeviceLink",
             Op::RemoveDeviceLink { .. } => "RemoveDeviceLink",

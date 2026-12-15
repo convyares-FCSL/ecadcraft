@@ -412,6 +412,26 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateWire { id: run, wire: Wire { busbar: Some(bar), ..Wire::new(run_net, run_conductor, t2[1], t3[0]) } },
         ],
     );
+    // Required fields: the company's rule in a standard, the project's over it.
+    {
+        use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
+        let header = ecad_model::StandardHeader {
+            id: ecad_model::StandardId(0x5a1),
+            name: ecad_model::objects::styles::StyleName::new("House").unwrap(),
+            based_on: ecad_model::objects::styles::BasedOn::Iec,
+            origin: None,
+        };
+        let company = FieldRule { required: Some(true), name: None };
+        let project = FieldRule { required: Some(false), name: Some(FieldName::new("Article No").unwrap()) };
+        f.commit(
+            "Field rules",
+            vec![
+                Op::SetStandard { before: None, after: Some(header) },
+                Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::PartSupplier, before: None, after: Some(company) },
+                Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::PartOrderCode, before: None, after: Some(project) },
+            ],
+        );
+    }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

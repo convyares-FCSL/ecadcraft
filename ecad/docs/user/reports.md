@@ -73,7 +73,7 @@ Material that belongs to no device (trunking and DIN rail in metres, crimps, cab
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
 project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
-lists `item-no-description` until one is typed); Esc or **Cancel** closes the line. Its quantity,
+lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. Its quantity,
 unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`

@@ -192,8 +192,6 @@ check_kinds! {
     TiedLocations = "symbol-tied-locations", Error, "Symbol tied to multiple locations";
     /// The same for its function.
     TiedFunctions = "symbol-tied-functions", Error, "Symbol tied to multiple functions";
-    /// Devices without a function (one count row, when some function is set).
-    NoFunction = "function-none", Info, "Devices without a function";
     /// A stored function or location names no entry of the project's list.
     DesignationMissing = "designation-missing", Warning, "Function or location no longer in the list";
     /// Two entries of one aspect share a code (only a branch merge makes them).
@@ -208,10 +206,8 @@ check_kinds! {
     BoxCrosses = "box-crosses", Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Info, "Location boxes overlap without nesting";
-    /// Devices without a part number (one count row).
-    NoPartNumber = "no-part-number", Info, "Devices without a part number", count;
-    /// Devices without a location (one count row).
-    NoLocation = "no-location", Info, "Devices without a location", count;
+    /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
+    RequiredBlank = "required-blank", Info, "Required fields left blank", count;
     /// A device with more contacts of a kind drawn than its part offers.
     TooManyContacts = "too-many-contacts", Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
@@ -232,8 +228,6 @@ check_kinds! {
     TooManyCores = "too-many-cores", Warning, "More cores used than the cable offers";
     /// Two members of one cable with one core label.
     CoreTwice = "core-twice", Warning, "Core used by two wires";
-    /// Cables with no core count (one count row).
-    NoCoreCount = "no-core-count", Info, "Cables without a core count", count;
     /// A cable reference end with no other end.
     OrphanReference = "orphan-reference", Warning, "Cable reference with no other end";
     /// An accessory placed after or on a position the strip lacks.
@@ -307,10 +301,6 @@ check_kinds! {
     ConnectorLonePin = "connector-lone-pin", Info, "Connector pins without a mate";
     /// A connector pin numbered beyond its `pins`.
     ConnectorOver = "connector-over", Info, "Connector pin beyond its pin count";
-    /// Items without a part number (one count row).
-    ItemNoPartNumber = "item-no-part-number", Info, "Items without a part number", count;
-    /// Items with no description (one count row): an item may be stored blank.
-    ItemNoDescription = "item-no-description", Info, "Items without a description", count;
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
     /// One part number with two article numbers.
@@ -1213,7 +1203,7 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } => {}
+            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } => {}
         }
     }
 

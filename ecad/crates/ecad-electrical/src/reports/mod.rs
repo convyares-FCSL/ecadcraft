@@ -585,6 +585,8 @@ pub struct Scope {
     retagged: BTreeSet<DeviceId>,
     /// How sub-parts or slot-named cards print changed: every such row.
     all_named: bool,
+    /// A required-field rule or the standard changed: the required-blank rows read the rules again.
+    rules: bool,
 }
 
 impl Scope {
@@ -610,6 +612,7 @@ impl Scope {
             && !self.all_wires
             && self.retagged.is_empty()
             && !self.all_named
+            && !self.rules
     }
 
     /// A drawing aid made, removed or changed: a box's pages.
@@ -779,7 +782,8 @@ impl Scope {
                 self.cables.extend(crate::styles::cable::users(doc, id));
             }
             // Other style records and the standard header change no report row.
-            Effect::Style { .. } | Effect::Standard { .. } => {}
+            Effect::Standard { .. } | Effect::FieldRule { .. } => self.rules = true,
+            Effect::Style { .. } => {}
             Effect::ConnectionPoint { id, before, after } => {
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 // A relabelled terminal (Remove + Add of one ID) renames its wires' ends.
@@ -822,6 +826,7 @@ impl Scope {
                     }
                 }
                 self.sheet |= before.sheet != after.sheet;
+                self.rules |= before.fields != after.fields;
                 if before.strips != after.strips {
                     match &mut self.strip_defaults {
                         Some((_, a)) => *a = after.strips.clone(),

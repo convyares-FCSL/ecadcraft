@@ -676,7 +676,8 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         // A page type's sheet that is not its own pages' (handled above) or any other catalogue
         // (the frame, one added later) and a standard, which may come to carry sheets.
         Effect::Style { .. } => return Touch::All("a style catalogue a reference may read (frame, one added later)"), // all
-        Effect::Standard { .. } => return Touch::All("a standard may carry sheets and grids"),                        // all
+        Effect::FieldRule { .. } => {}
+        Effect::Standard { .. } => return Touch::All("a standard may carry sheets and grids"), // all
         // The sheet, length unit or reference style (the guard above passed the other fields).
         Effect::Settings { .. } => return Touch::All("the sheet, length unit or reference style is read by every reference"), // all
         Effect::Prop { object: ObjectRef::Cable(k), .. } => {

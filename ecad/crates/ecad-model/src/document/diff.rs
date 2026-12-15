@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::invariant::Touched;
 use crate::document::op::{ObjectRef, Op};
 use crate::naming::id::{FolderId, PageId};
+use crate::objects::fields::{FieldRules, RuleLevel};
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
 use crate::{Document, Properties, Wire};
 
@@ -388,6 +389,7 @@ fn styles(from: &Document, to: &Document, out: &mut Vec<Op>) {
     let contents = |out: &mut Vec<Op>| {
         props(ObjectRef::Standard, fs.map_or(&empty_props, |s| &s.values), ts.map_or(&empty_props, |s| &s.values), &all, out);
         style_records(StyleLayer::Standard, fs.map_or(&empty_cats, |s| &s.styles), ts.map_or(&empty_cats, |s| &s.styles), out);
+        field_rules(fs.map(|s| &s.fields), ts.map(|s| &s.fields), out);
     };
     match (fs, ts) {
         (Some(_), None) => {
@@ -402,6 +404,18 @@ fn styles(from: &Document, to: &Document, out: &mut Vec<Op>) {
         }
     }
     style_records(StyleLayer::Project, &from.styles, &to.styles, out);
+}
+
+/// The standard's field rules from `from` to `to` (`None`: no standard).
+fn field_rules(from: Option<&FieldRules>, to: Option<&FieldRules>, out: &mut Vec<Op>) {
+    let none = FieldRules::new();
+    let (f, t) = (from.unwrap_or(&none), to.unwrap_or(&none));
+    for id in f.keys().chain(t.keys()).copied().collect::<BTreeSet<_>>() {
+        let (b, a) = (f.get(&id).cloned(), t.get(&id).cloned());
+        if b != a {
+            out.push(Op::SetFieldRule { at: RuleLevel::Standard, field: id, before: b, after: a });
+        }
+    }
 }
 
 /// The objects `ops` name, by kind and ID (for counting what a restore changes).
@@ -438,6 +452,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
                 ObjectRef::Standard => ("standard", 0),
             },
             Op::SetStandard { .. } => ("standard", 0),
+            Op::SetFieldRule { .. } => ("field_rule", 0),
             Op::SetStyle { id, .. } => match id {
                 StyleRef::Own(n) => ("style", *n),
                 StyleRef::Builtin(w) => ("style", w.bytes().fold(0u128, |h, b| h.wrapping_mul(31).wrapping_add(u128::from(b)))),
