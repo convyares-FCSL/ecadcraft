@@ -5,8 +5,9 @@
 //! - `terminal_block.level.separator`: what goes between a position and a level name in a shown label
 //!   (`1.L`). Strip → project → built-in `.`; the word `none` is no separator (`1L`), which is how
 //!   `setprop … ""` on a strip or the project stores it.
-//! - `terminal_block.<code>.levels`: the level names of a multi-level type, comma-separated, exactly the
-//!   type's level count, each 1–6 characters. A value with the wrong count is absent.
+//! - `terminal_block.<code>.levels`: the level names of one deck of a multi-level type, comma-separated, exactly
+//!   the deck's level count, each 1–6 characters. A value with the wrong count is absent. On a type of more than
+//!   one deck a level is named by its deck number and that name (`1S`, `2-`).
 //! - `terminal_block.<code>.description`: a type's BOM description, project → built-in (its name).
 //!
 //! - `terminal_block.<key>.prefix`: the tag prefix of each starter:
@@ -128,6 +129,13 @@ prefixes! {
     TERMINAL_BLOCK_SENSOR_2 = TerminalBlockSensorL2 "terminal_block_sensor.2", "Sensor terminal, level +";
     TERMINAL_BLOCK_SENSOR_3 = TerminalBlockSensorL3 "terminal_block_sensor.3", "Sensor terminal, level -";
     TERMINAL_BLOCK_SENSOR = TerminalBlockSensor "terminal_block_sensor", "Sensor terminal";
+    TERMINAL_BLOCK_SENSOR2_1 = TerminalBlockSensor2L1 "terminal_block_sensor2.1", "Sensor terminal, two decks, level 1S";
+    TERMINAL_BLOCK_SENSOR2_2 = TerminalBlockSensor2L2 "terminal_block_sensor2.2", "Sensor terminal, two decks, level 1+";
+    TERMINAL_BLOCK_SENSOR2_3 = TerminalBlockSensor2L3 "terminal_block_sensor2.3", "Sensor terminal, two decks, level 1-";
+    TERMINAL_BLOCK_SENSOR2_4 = TerminalBlockSensor2L4 "terminal_block_sensor2.4", "Sensor terminal, two decks, level 2S";
+    TERMINAL_BLOCK_SENSOR2_5 = TerminalBlockSensor2L5 "terminal_block_sensor2.5", "Sensor terminal, two decks, level 2+";
+    TERMINAL_BLOCK_SENSOR2_6 = TerminalBlockSensor2L6 "terminal_block_sensor2.6", "Sensor terminal, two decks, level 2-";
+    TERMINAL_BLOCK_SENSOR2 = TerminalBlockSensor2 "terminal_block_sensor2", "Sensor terminal, two decks";
     TERMINAL_BLOCK_DISCONNECT = TerminalBlockDisconnect "terminal_block_disconnect", "Disconnect terminal";
     TERMINAL_BLOCK_FUSE = TerminalBlockFuse "terminal_block_fuse", "Fuse terminal (strip position)";
 }
@@ -163,6 +171,7 @@ levels! {
     LEVELS_TERMINAL_BLOCK3 = "terminal_block3", names3_ok, "Level names: three-level terminal";
     LEVELS_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", names3_ok, "Level names: L/N/PE terminal";
     LEVELS_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", names3_ok, "Level names: sensor terminal";
+    LEVELS_TERMINAL_BLOCK_SENSOR2 = "terminal_block_sensor2", names3_ok, "Level names: sensor terminal, two decks (each deck)";
 }
 
 macro_rules! descriptions {
@@ -190,12 +199,14 @@ macro_rules! descriptions {
 
         /// Every entry of this file, in the order `defaults` lists them.
         pub(crate) static ENTRIES: &[&Entry] = &[
-            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, $(&$name,)*
+            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, &LEVELS_TERMINAL_BLOCK_SENSOR2, $(&$name,)*
             &TERMINAL_BLOCK2_1, &TERMINAL_BLOCK2_2, &TERMINAL_BLOCK2,
             &TERMINAL_BLOCK2_BRIDGED_1, &TERMINAL_BLOCK2_BRIDGED_2, &TERMINAL_BLOCK2_BRIDGED,
             &TERMINAL_BLOCK3_1, &TERMINAL_BLOCK3_2, &TERMINAL_BLOCK3_3, &TERMINAL_BLOCK3,
             &TERMINAL_BLOCK_LNPE_1, &TERMINAL_BLOCK_LNPE_2, &TERMINAL_BLOCK_LNPE_3, &TERMINAL_BLOCK_LNPE,
             &TERMINAL_BLOCK_SENSOR_1, &TERMINAL_BLOCK_SENSOR_2, &TERMINAL_BLOCK_SENSOR_3, &TERMINAL_BLOCK_SENSOR,
+            &TERMINAL_BLOCK_SENSOR2_1, &TERMINAL_BLOCK_SENSOR2_2, &TERMINAL_BLOCK_SENSOR2_3,
+            &TERMINAL_BLOCK_SENSOR2_4, &TERMINAL_BLOCK_SENSOR2_5, &TERMINAL_BLOCK_SENSOR2_6, &TERMINAL_BLOCK_SENSOR2,
             &TERMINAL_BLOCK_DISCONNECT, &TERMINAL_BLOCK_FUSE,
         ];
     };
@@ -209,6 +220,7 @@ descriptions! {
     DESC_TERMINAL_BLOCK3 = "terminal_block3", "Three-level terminal";
     DESC_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", "L/N/PE terminal";
     DESC_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", "Sensor terminal";
+    DESC_TERMINAL_BLOCK_SENSOR2 = "terminal_block_sensor2", "Sensor terminal, two decks";
     DESC_TERMINAL_BLOCK_DISCONNECT = "terminal_block_disconnect", "Disconnect terminal";
     DESC_TERMINAL_BLOCK_FUSE = "terminal_block_fuse", "Fuse terminal";
 }

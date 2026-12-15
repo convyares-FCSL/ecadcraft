@@ -265,6 +265,19 @@ ecad_model::word_enum! {
         #[strum(serialize = "terminal_block_sensor.3")]
         TerminalBlockSensorL3,
         TerminalBlockSensor,
+        #[strum(serialize = "terminal_block_sensor2.1")]
+        TerminalBlockSensor2L1,
+        #[strum(serialize = "terminal_block_sensor2.2")]
+        TerminalBlockSensor2L2,
+        #[strum(serialize = "terminal_block_sensor2.3")]
+        TerminalBlockSensor2L3,
+        #[strum(serialize = "terminal_block_sensor2.4")]
+        TerminalBlockSensor2L4,
+        #[strum(serialize = "terminal_block_sensor2.5")]
+        TerminalBlockSensor2L5,
+        #[strum(serialize = "terminal_block_sensor2.6")]
+        TerminalBlockSensor2L6,
+        TerminalBlockSensor2,
         TerminalBlockDisconnect,
         TerminalBlockFuse,
         Plcim,
@@ -331,6 +344,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse => DeviceGroup::TerminalStrip,
             K::Socket2
@@ -494,6 +514,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse
             | K::Plcim

@@ -57,8 +57,12 @@ pub struct BlockType {
     pub name: &'static str,
     /// The words of the plan header (`three-level`).
     pub word: &'static str,
-    /// Built-in level names, one per level, top deck first.
+    /// Built-in level names of one deck, top first: on a type of one deck the level names, on a type of more the
+    /// role of each level in its deck (`S`, `+`, `-`).
     pub levels: &'static [&'static str],
+    /// How many decks repeat those levels, top deck first. With more than one, a level is named by its deck number
+    /// and its role (`1S`, `2-`): typed here, never read back from the name.
+    pub decks: u32,
     /// Levels joined inside the block, by level number (all their clamps are one net).
     pub bridges: &'static [&'static [u8]],
     /// Levels whose clamps are not joined: the block breaks the net between clamp 1 and clamp 2 (disconnect, fuse).
@@ -76,12 +80,26 @@ impl PartialEq for BlockType {
 impl BlockType {
     /// How many levels.
     pub fn count(&self) -> u32 {
-        u32::try_from(self.levels.len()).unwrap_or(1)
+        u32::try_from(self.levels.len()).unwrap_or(1).saturating_mul(self.decks.max(1))
     }
 
     /// Whether it has more than one level.
     pub fn multi(&self) -> bool {
-        self.levels.len() > 1
+        self.count() > 1
+    }
+
+    /// Every level's name, level 1 first, from the names of one deck (`roles`): the names themselves on a type of
+    /// one deck, else deck number and role, deck by deck (`1S`, `1+`, `1-`, `2S` …).
+    pub fn level_names_from(&self, roles: &[String]) -> Vec<String> {
+        if self.decks <= 1 {
+            return roles.to_vec();
+        }
+        (1..=self.decks).flat_map(|deck| roles.iter().map(move |r| format!("{deck}{r}"))).collect()
+    }
+
+    /// Every level's built-in name, level 1 first.
+    pub fn builtin_level_names(&self) -> Vec<String> {
+        self.level_names_from(&self.levels.iter().map(|x| x.to_string()).collect::<Vec<_>>())
     }
 
     /// The definition keys of level `n`: its two clamps (`.n.1`, `.n.2`).
@@ -136,6 +154,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Feed-through terminal",
         word: "feed-through",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -147,6 +166,7 @@ pub static TYPES: &[BlockType] = &[
         name: "PE terminal",
         word: "PE",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: Some(1),
@@ -158,6 +178,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Two-level terminal",
         word: "two-level",
         levels: &["1", "2"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -169,6 +190,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Two-level terminal, bridged",
         word: "two-level bridged",
         levels: &["1", "2"],
+        decks: 1,
         bridges: &[&[1, 2]],
         breaks: false,
         pe_level: None,
@@ -180,6 +202,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Three-level terminal",
         word: "three-level",
         levels: &["1", "2", "3"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -191,6 +214,7 @@ pub static TYPES: &[BlockType] = &[
         name: "L/N/PE terminal",
         word: "L/N/PE",
         levels: &["L", "N", "PE"],
+        decks: 1,
         bridges: NONE,
         breaks: false,
         pe_level: Some(3),
@@ -202,6 +226,26 @@ pub static TYPES: &[BlockType] = &[
         name: "Sensor terminal",
         word: "sensor",
         levels: &["S", "+", "-"],
+        decks: 1,
+        bridges: NONE,
+        breaks: false,
+        pe_level: None,
+    },
+    BlockType {
+        key: StarterKey::TerminalBlockSensor2,
+        level_starters: &[
+            StarterKey::TerminalBlockSensor2L1,
+            StarterKey::TerminalBlockSensor2L2,
+            StarterKey::TerminalBlockSensor2L3,
+            StarterKey::TerminalBlockSensor2L4,
+            StarterKey::TerminalBlockSensor2L5,
+            StarterKey::TerminalBlockSensor2L6,
+        ],
+        offer: "SEN2",
+        name: "Sensor terminal, two decks",
+        word: "two-deck sensor",
+        levels: &["S", "+", "-"],
+        decks: 2,
         bridges: NONE,
         breaks: false,
         pe_level: None,
@@ -213,6 +257,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Disconnect terminal",
         word: "disconnect",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: true,
         pe_level: None,
@@ -224,6 +269,7 @@ pub static TYPES: &[BlockType] = &[
         name: "Fuse terminal",
         word: "fuse",
         levels: &["1"],
+        decks: 1,
         bridges: NONE,
         breaks: true,
         pe_level: None,
@@ -231,7 +277,7 @@ pub static TYPES: &[BlockType] = &[
 ];
 
 /// How many types.
-pub(crate) const TYPE_COUNT: usize = 9;
+pub(crate) const TYPE_COUNT: usize = 10;
 
 /// The feed-through type.
 pub fn feedthrough() -> &'static BlockType {
@@ -264,7 +310,7 @@ pub(crate) fn by_offer(code: &str) -> Option<&'static BlockType> {
 }
 
 /// The words a prompt and the help list for the types, one per entry of [`TYPES`], in its order.
-pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "DIS", "FUSE"];
+pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "LNPE", "SEN", "SEN2", "DIS", "FUSE"];
 
 /// A type as a call names it ([`by_word`]).
 impl crate::commands::input::Words for &'static BlockType {
@@ -345,10 +391,10 @@ pub fn level_names(doc: &Document, c: DeviceId, t: &BlockType) -> Vec<String> {
         let v = ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::component(c)).text();
         let names: Vec<String> = v.split(',').map(|x| x.trim().to_string()).collect();
         if names.len() == t.levels.len() {
-            return names;
+            return t.level_names_from(&names);
         }
     }
-    t.levels.iter().map(|x| x.to_string()).collect()
+    t.builtin_level_names()
 }
 
 /// The name of level `n` of `t` on strip `c` (`N`).
