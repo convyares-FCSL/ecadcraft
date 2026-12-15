@@ -6,7 +6,7 @@
 //! - [`KEYS`]: a fixed key (`tag`, `number`), with its [`Area`], the objects that may hold it and the
 //!   shape of its value. It also holds each key not yet moved into a struct field; a key that moves is
 //!   taken out and added to [`RESERVED`].
-//! - [`FAMILIES`]: keys built from a pattern (`text.<kind>.style`, `jumper_bar.<n>`), one
+//! - [`FAMILIES`]: keys built from a pattern (`text.<kind>.style`), one
 //!   [`Family::build`] / [`Family::parse`] pair for all of them.
 //! - [`RESERVED`]: keys that became struct fields. A bag holding one is a read error.
 //!
@@ -76,8 +76,6 @@ crate::word_enum! {
         Numbering,
         /// The `=` function and `+` location codes stored on a page or the project.
         Designation,
-        /// A terminal strip's jumpers (`jumper_bar.<n>`).
-        JumperBar,
         /// Anything else: a person's own property.
         Free,
     }
@@ -251,7 +249,6 @@ pub const KEYS: &[KeySpec] = &[
 pub const FAMILIES: &[Family] = &[
     Family { pattern: "text.{}.{}.style", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
     Family { pattern: "text.{}.{}.show", area: Area::Text, holders: &[Holder::Project, Holder::Page, Holder::Device, Holder::Representation], value: ValueSpec::Ruled },
-    Family { pattern: "jumper_bar.{}", area: Area::JumperBar, holders: &[Holder::Device], value: ValueSpec::Ruled },
 ];
 
 /// Keys that became struct fields: a property bag holding one is a read error.
@@ -316,6 +313,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("end.to.location")),
     (Holder::Cable, PropKey("end.to.function")),
     (Holder::Cable, PropKey(crate::document::doc::cable::DESIGNATION_KEY)),
+    // A terminal strip's offer is `TerminalStrip.offer`.
+    (Holder::Device, PropKey("terminal_blocks")),
 ];
 
 /// Key prefixes that became struct fields on one holder: the project's location and function
@@ -335,6 +334,23 @@ pub const RESERVED_PREFIXES: &[(Holder, &str)] = &[
     (Holder::Cable, "unused."),
     // A cable's rating inputs are its fields.
     (Holder::Cable, "rating."),
+    // A terminal strip's jumper bars, accessories, level labels and parts are `TerminalStrip` fields; the project's
+    // strip defaults are `ProjectSettings.strips`.
+    (Holder::Device, "jumper_bar."),
+    (Holder::Device, "acc."),
+    (Holder::Device, "block_label."),
+    (Holder::Device, "end_stop."),
+    (Holder::Device, "end_plate."),
+    (Holder::Device, "end_plate_pe."),
+    (Holder::Device, "partition."),
+    (Holder::Device, "marker."),
+    (Holder::Device, "strip_label."),
+    (Holder::Device, "jumper."),
+    (Holder::Device, "part_number.terminal_block"),
+    (Holder::Device, "maker.terminal_block"),
+    (Holder::Device, "description.terminal_block"),
+    (Holder::Device, "article_number.terminal_block"),
+    (Holder::Project, "strip_"),
 ];
 
 /// Whether `key` became a struct field on `holder` ([`RESERVED`], [`RESERVED_ON`],

@@ -309,8 +309,13 @@ impl DeviceType {
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
             DeviceType::PowerSupply(p) => DeviceType::PowerSupply(p.unrated()),
-            // A strip's ratings are its fuse positions'.
-            DeviceType::TerminalStrip(_) => DeviceType::TerminalStrip(TerminalStrip::default()),
+            // A strip's ratings are its fuse positions'; its jumper bars, accessories, parts and offer stay.
+            DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(TerminalStrip {
+                fuses: Default::default(),
+                numbering: Default::default(),
+                numbering_at: Default::default(),
+                ..s.clone()
+            }),
             DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
         }
     }
@@ -472,7 +477,10 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
 
-pub use terminal_strip::{PositionLabel, TerminalNumbering, TerminalStrip};
+pub use terminal_strip::{
+    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults, StripPart,
+    TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+};
 
 /// A connector: its family, pins and the part of each half.
 ///
