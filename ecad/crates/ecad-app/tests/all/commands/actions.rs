@@ -78,6 +78,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "reports",
     "locationbox",
     "mainsymbol",
+    "busbar",
     "terminalblocks",
     "bridge",
     "stripplan",

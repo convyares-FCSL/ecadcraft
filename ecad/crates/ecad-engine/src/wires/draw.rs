@@ -75,6 +75,13 @@ pub(crate) fn style_routes(
         }
         // A line looks as the wire it stands for.
         let Some(c) = ecad_electrical::wires::routes::wire_of_route(doc, x) else { continue };
+        // A busbar run: heavy and short-dashed, whatever its wire type says.
+        if doc.wires().get(&c).is_some_and(|w| w.busbar.is_some()) {
+            let Some(e) = r.items.first().and_then(|i| item_handle(*i)).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
+            e.common.linetype = ecad_model::palette::wire::BUSBAR_LINETYPE.into();
+            e.common.lineweight = cadcraft_engine::doc::Lineweight::Mm100(ecad_model::palette::wire::BUSBAR_WEIGHT);
+            continue;
+        }
         let draw = draws.draw(doc, c);
         let weight = (draw.line_weight * 100.0).round().clamp(0.0, 211.0) as u16;
         if draw.line_type == "continuous" && weight == ecad_electrical::cables::words::WIRE_WEIGHT {

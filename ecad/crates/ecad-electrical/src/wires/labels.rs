@@ -220,6 +220,39 @@ fn candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
     out
 }
 
+/// The rule word of a busbar's tag: never thinned by the label rule.
+const BUSBAR_RULE: &str = "busbar";
+
+/// Per busbar, the index in `routes` of its first run on the page: the one starting furthest left, then highest.
+fn busbar_first_runs(doc: &Document, routes: &[(RepresentationId, WireId, Vec<Pt>)]) -> std::collections::BTreeMap<ecad_model::DeviceId, usize> {
+    let mut out: std::collections::BTreeMap<ecad_model::DeviceId, (usize, Pt)> = std::collections::BTreeMap::new();
+    for (i, (_, c, v)) in routes.iter().enumerate() {
+        let Some(bar) = doc.wires().get(c).and_then(|w| w.busbar) else { continue };
+        let Some(start) = v.iter().copied().min_by(|p, q| p.x.total_cmp(&q.x).then(q.y.total_cmp(&p.y))) else { continue };
+        let before = |p: Pt| start.x < p.x || (start.x == p.x && start.y > p.y);
+        if out.get(&bar).is_none_or(|(_, p)| before(*p)) {
+            out.insert(bar, (i, start));
+        }
+    }
+    out.into_iter().map(|(k, (i, _))| (k, i)).collect()
+}
+
+/// How far, in millimetres, a busbar's tag keeps from its run and from the line at its start (a feed wire).
+const BUSBAR_TAG_ROOM: f64 = 1.0;
+
+/// The places tried for a busbar's tag of width `w` on segment `a`-`b`: above the start of the segment first,
+/// then a wire label's places.
+fn busbar_candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
+    let theta = reading_angle(a, b);
+    let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
+    let start = if (b.x - a.x) * d.x + (b.y - a.y) * d.y >= 0.0 { a } else { b };
+    let along = w / 2.0 + BUSBAR_TAG_ROOM;
+    let off = gap(h) + BUSBAR_TAG_ROOM;
+    let mut out = vec![Pt::new(start.x + d.x * along + n.x * off, start.y + d.y * along + n.y * off)];
+    out.extend(candidates(a, b, w, h));
+    out
+}
+
 /// Every conductor label on `page` (one per route, of the wire it stands for ([`wire_of_route`]),
 /// on its longest segment) but
 /// those of the routes whose items are `hidden` (a cable drawn as a fan: its members' routes and
@@ -255,8 +288,30 @@ pub fn labels_measured(
     // colour and its label rule.
     let mut rules: Vec<String> = Vec::new();
     let mut forms: Vec<ecad_model::connectivity::wiring::LabelForm> = Vec::new();
+    // A busbar shows its tag once a page, above the start of its first run (left, then top), whatever the label rule.
+    let busbar_tags = busbar_first_runs(doc, &routes);
+    let mut busbar_chosen: Vec<usize> = Vec::new();
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
+        if let Some(c_bar) = doc.wires().get(c).and_then(|w| w.busbar) {
+            if busbar_tags.get(&c_bar) == Some(&i) {
+                let tag = crate::devices::tags::tag_words(doc, c_bar);
+                busbar_chosen.push(routes_in.len());
+                routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: tag.clone(), longest: a.dist(b) });
+                let label = ecad_model::connectivity::wiring::Label {
+                    text: tag.clone(),
+                    number: tag,
+                    size: None,
+                    colour: None,
+                    error: false,
+                    provisional: false,
+                };
+                texts.push((i, label));
+                rules.push(BUSBAR_RULE.to_string());
+                forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
+            }
+            continue;
+        }
         let draw = draws.draw(doc, *c);
         if draw.label_rule == "none" {
             continue;
@@ -278,7 +333,8 @@ pub fn labels_measured(
     // One pass per rule over the candidates that follow it (the project's rule for most).
     let mut chosen_ix: Vec<usize> = Vec::new();
     let project_rule = label_rule(doc);
-    for rule in rules.iter().collect::<std::collections::BTreeSet<_>>() {
+    chosen_ix.extend(busbar_chosen.iter().copied());
+    for rule in rules.iter().filter(|r| r.as_str() != BUSBAR_RULE).collect::<std::collections::BTreeSet<_>>() {
         let keep: Vec<usize> = (0..routes_in.len()).filter(|k| rules.get(*k) == Some(rule)).collect();
         let subset: Vec<LabelCandidate> = keep.iter().filter_map(|k| routes_in.get(*k).cloned()).collect();
         let r = match <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(rule) {
@@ -328,11 +384,17 @@ pub fn labels_measured(
     let mut out = Vec::new();
     for (i, label, form) in chosen {
         let Some((rid, c, v)) = routes.get(i) else { continue };
-        // A conductor's own wire label style (height, weight, colour, font).
-        let own = doc.wires().get(c).and_then(|x| {
-            let at = ecad_model::registry::Scope { conductor: Some(*c), ..ecad_model::registry::Scope::project() };
-            m.own_style(doc, ecad_model::look::TextKind::WireLabel, at, &x.display)
-        });
+        let is_bar = doc.wires().get(c).is_some_and(|x| x.busbar.is_some());
+        // A conductor's own wire label style (height, weight, colour, font); a busbar's tag is a device tag, in the tag style.
+        let own = if is_bar {
+            let tag = m.style_ref(doc, ecad_model::look::TextKind::Tag, ecad_model::registry::Scope::project());
+            Some(m.own_style_of(doc, &tag))
+        } else {
+            doc.wires().get(c).and_then(|x| {
+                let at = ecad_model::registry::Scope { conductor: Some(*c), ..ecad_model::registry::Scope::project() };
+                m.own_style(doc, ecad_model::look::TextKind::WireLabel, at, &x.display)
+            })
+        };
         let h = own.as_ref().map_or(h, |o| o.style.height);
         let Some((a, b)) = longest_segment(v) else { continue };
         let theta = reading_angle(a, b);
@@ -364,7 +426,11 @@ pub fn labels_measured(
             }
         };
         let tried: Vec<(Pt, Bbox)> = match &shape {
-            LabelShape::Above => candidates(a, b, w, h).into_iter().filter(|p| p.is_finite()).map(|p| (p, text_box(p, theta, w, h))).collect(),
+            LabelShape::Above => if is_bar { busbar_candidates(a, b, w, h) } else { candidates(a, b, w, h) }
+                .into_iter()
+                .filter(|p| p.is_finite())
+                .map(|p| (p, text_box(p, theta, w, h)))
+                .collect(),
             LabelShape::Inline(i) => inline_candidates(a, b).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect(),
         };
         // Both tests need the boxes to meet within the clearance, so looking only at what is filed

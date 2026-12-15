@@ -3,7 +3,7 @@
 //! # Semantics
 //! - [`Wire`] holds what a wire is in fields: its two ends, its size, its colours (an ordered list
 //!   of [`ConductorColour`]s, `GN/YE`), its wire number with its fixed flag, its potential, its
-//!   rating inputs ([`CircuitInputs`]), its load and its own wire type ([`StyleRef`]). Only display
+//!   rating inputs ([`CircuitInputs`]), its load, its own wire type ([`StyleRef`]) and the busbar it is a run of. Only display
 //!   choices (its label's text choices) stay in [`Wire::display`].
 //! - Every value is checked when it is made ([`WireSize::parse`], [`Colours::parse`],
 //!   [`CircuitInputs`]'s bounds) and again when it is read from a file: a stored value out of its
@@ -96,6 +96,10 @@ pub struct Wire {
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<ProtectedBy>,
+    /// The busbar this wire is a run of: the bar joins its ends, so it is not a wire to cut and has no wire
+    /// number. Left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar: Option<DeviceId>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -119,6 +123,7 @@ impl Wire {
             rating: CircuitInputs::default(),
             load: None,
             protected_by: None,
+            busbar: None,
             display: Properties::default(),
         }
     }
@@ -183,6 +188,7 @@ impl Wire {
         out.extend(self.colours.as_ref().map(|c| ("colours", c.to_string())));
         out.extend(self.rating.values());
         out.extend(self.load.map(|a| ("load", a.to_string())));
+        out.extend(self.busbar.map(|d| ("busbar", d.to_string())));
         out
     }
 }

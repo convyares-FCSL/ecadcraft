@@ -612,6 +612,13 @@ impl ReportModels {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
             _ => cable,
         };
+        // A busbar run is part of its busbar: listed by it, with no wire to cut.
+        let busbar = doc.wires().get(&w).and_then(|x| x.busbar);
+        let cable = match busbar {
+            Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
+            None => cable,
+        };
+        let part = if busbar.is_some() { None } else { part };
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.by_potential.entry(potential.as_deref().unwrap_or("").trim().to_lowercase()).or_default().insert(w);
@@ -630,6 +637,7 @@ impl ReportModels {
                 cross_section_own,
                 part,
                 cable,
+                busbar,
                 page,
                 go: mid,
             },

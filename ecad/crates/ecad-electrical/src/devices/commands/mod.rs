@@ -1,5 +1,6 @@
 //! This feature's commands.
 
+pub mod busbar;
 pub mod contact_description;
 pub mod device_links;
 pub mod devices;

@@ -329,6 +329,9 @@ pub struct Wire {
     pub load: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
+    /// The busbar the wire is a run of; left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar: Option<DeviceId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -581,6 +584,9 @@ pub struct ProjectSettings {
     /// The cable tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<m::naming::prefix::TagPrefix>,
+    /// The busbar tag prefix, written only when the project chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
     /// Wire numbering and potential defaults: left out at its default, so a
     /// project that never changes them is written exactly as before.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
@@ -1309,6 +1315,7 @@ impl From<&m::Wire> for Wire {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
+            busbar: c.busbar,
             display: c.display.clone(),
         }
     }
@@ -1449,6 +1456,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             tag_padding: s.tag_padding,
             tag_prefixes: s.tag_prefixes.clone(),
             cable_prefix: s.cable_prefix.clone(),
+            busbar_prefix: s.busbar_prefix.clone(),
             wiring: WiringSettings::from(&s.wiring),
             sheet: s.sheet.as_ref().map(SheetSpec::from),
             page_number_step: s.page_number_step,
@@ -1698,6 +1706,7 @@ impl From<Wire> for m::Wire {
             rating: c.rating,
             load: c.load,
             protected_by: c.protected_by,
+            busbar: c.busbar,
             display: c.display,
         }
     }
@@ -1770,6 +1779,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             tag_padding: s.tag_padding,
             tag_prefixes: s.tag_prefixes,
             cable_prefix: s.cable_prefix,
+            busbar_prefix: s.busbar_prefix,
             wiring: s.wiring.into(),
             sheet: s.sheet.map(Into::into),
             page_number_step: s.page_number_step,

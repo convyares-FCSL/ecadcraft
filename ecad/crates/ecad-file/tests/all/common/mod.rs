@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors, cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -397,6 +397,19 @@ pub(crate) fn fixture() -> Fixture {
                     ..main
                 },
             },
+        ],
+    );
+    // A busbar and one run of it: a wire whose busbar is the busbar device.
+    let (bar, run, run_net, run_conductor): (DeviceId, WireId, NetId, ConductorId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let busbar = ecad_model::objects::devices::Busbar {
+        poles: Some(ecad_model::objects::devices::Poles::Three),
+        rated_current: Some(ecad_model::geometry::units::Amps(63.0)),
+    };
+    f.commit(
+        "Busbar",
+        vec![
+            Op::CreateDevice { id: bar, device: Device { device_type: DeviceType::Busbar(busbar), ..Device::default() } },
+            Op::CreateWire { id: run, wire: Wire { busbar: Some(bar), ..Wire::new(run_net, run_conductor, t2[1], t3[0]) } },
         ],
     );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
@@ -837,6 +850,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
     }
+    settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
