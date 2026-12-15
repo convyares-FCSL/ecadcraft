@@ -532,14 +532,11 @@ pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut eg
 pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let s = ecad_widgets::SHELL;
     ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(SCOPE_PILL_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
-        ui.painter().text(
-            pos2(r.left(), r.center().y),
-            egui::Align2::LEFT_CENTER,
-            label,
-            bar::font(ui, ui_type::SMALL),
-            ecad_widgets::color(s.text_2),
-        );
+        // A longer label (another language) wraps onto more lines in its column, and the row grows to hold them.
+        let room = SCOPE_PILL_W - space::S;
+        let g = ui.painter().layout(label.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), room);
+        let (r, _) = ui.allocate_exact_size(vec2(SCOPE_PILL_W, g.size().y.max(ecad_widgets::tokens::size::CONTROL)), egui::Sense::hover());
+        ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, ecad_widgets::color(s.text_2));
         add(ui)
     })
     .inner

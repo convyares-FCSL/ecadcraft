@@ -385,6 +385,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "de",
         &[
+            "Auto",
             "Detail",
             "Status",
             "Potential",
@@ -409,6 +410,9 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "Horizontal",
+            "Vertical",
+            "Auto",
             "NO",
             "Code",
             "Logo",
@@ -600,9 +604,65 @@ fn workspace_surfaces(language: &str) -> Surfaces {
         h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
         h.run_steps(4);
         out.push((format!("right panel {prefix}"), all_words(&mut h)));
+        card_words(&mut h, &format!("right panel {prefix}"), &mut out);
+    }
+    // A cable, a panel layout item and the PLC cards, each with its cards.
+    use ecad_app::shell::ListsView;
+    h.state_mut().show_project_tab(ListsView::Cables);
+    h.run_steps(6);
+    let d = crate::canvas::mouse::doc(&mut h);
+    let cable = d.cables_tagged("-W01")[0];
+    let row = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == cable).unwrap();
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([row]);
+    h.state_mut().dialogs.reports.as_mut().unwrap().cables.details = true;
+    h.run_steps(8);
+    card_words(&mut h, "cable", &mut out);
+    h.state_mut().set_workspace(Workspace::Panels);
+    let d = crate::canvas::mouse::doc(&mut h);
+    if let Some((item, enclosure)) = d.panel_items().iter().next().map(|(i, it)| (*i, it.enclosure)) {
+        let page = ecad_electrical::panel::page_of(&d, enclosure).expect("the item's page");
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(4);
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let handles = p.read(&mut t.cad.session, |p, _| p.pages[&page].map.panel_handles(ecad_engine::panel::draw::PanelObject::Item(item))).unwrap();
+        h.state_mut().cad.session.set_selection(handles);
+        h.run_steps(5);
+        card_words(&mut h, "panel item", &mut out);
+    }
+    h.state_mut().set_workspace(Workspace::Draw);
+    for (i, key) in ["plccpu", "plcdi", "plcdq", "plcai"].iter().enumerate() {
+        h.state_mut().cad.run("place", serde_json::json!({"symbol": key, "at": [30 + 40 * i, 700]})).unwrap();
+    }
+    h.run_steps(3);
+    h.state_mut().show_list(ListsView::Plc);
+    h.run_steps(6);
+    let slots = h.state().dialogs.reports.as_ref().unwrap().io.strip.len();
+    for i in 1..slots.min(4) {
+        h.state_mut().dialogs.reports.as_mut().unwrap().io.select(i);
+        h.run_steps(6);
+        card_words(&mut h, &format!("plc card {i}"), &mut out);
     }
     let _ = std::fs::remove_dir_all(&dir);
     out
+}
+
+/// The words each of the four selection cards (Page, Device, Symbol, Checks) paints with the others closed, as surfaces
+/// named `what / card`; the cards are left as they were.
+fn card_words(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, what: &str, out: &mut Surfaces) {
+    use ecad_app::shell::cards::Card;
+    let was = Card::SELECTION.map(|c| h.state().shell.state.card_open.open[c.index()]);
+    for card in Card::SELECTION {
+        for c in Card::SELECTION {
+            h.state_mut().shell.state.card_open.open[c.index()] = c == card;
+        }
+        h.run_steps(4);
+        out.push((format!("{what} / {card:?} card"), all_words(h)));
+    }
+    for (c, open) in Card::SELECTION.into_iter().zip(was) {
+        h.state_mut().shell.state.card_open.open[c.index()] = open;
+    }
+    h.run_steps(2);
 }
 
 /// Every workspace, tab and left panel of the demo in German and French shows no English left.
@@ -664,15 +724,32 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
 /// What the right-hand panel paints that does not fit: a word cut by its clip, a word past the panel's edges, two
 /// words on top of each other.
 fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
-    fn texts(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<(String, egui::Rect, egui::Rect)>) {
+    // Shapes come in paint order: a word an opaque fill painted after it covers is hidden (the page under Settings, a card
+    // under another), so it is dropped.
+    enum Painted {
+        Text(String, egui::Rect, egui::Rect),
+        Fill(egui::Rect),
+    }
+    fn texts(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<Painted>) {
         match shape {
-            egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()), clip)),
+            egui::Shape::Text(t) => out.push(Painted::Text(t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()), clip)),
             egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, clip, out)),
+            egui::Shape::Rect(r) if r.fill.a() == 255 => out.push(Painted::Fill(r.rect.intersect(clip))),
             _ => {}
         }
     }
+    let mut painted = Vec::new();
+    h.output().shapes.iter().for_each(|c| texts(&c.shape, c.clip_rect, &mut painted));
     let mut all = Vec::new();
-    h.output().shapes.iter().for_each(|c| texts(&c.shape, c.clip_rect, &mut all));
+    for (i, x) in painted.iter().enumerate() {
+        if let Painted::Text(t, r, clip) = x
+            && r.intersects(*clip)
+            // Hidden when a later opaque fill covers more than a third of it (what sits under a panel or a card).
+            && !painted[i + 1..].iter().any(|y| matches!(y, Painted::Fill(f) if f.intersect(r.intersect(*clip)).area() > r.intersect(*clip).area() / 3.0))
+        {
+            all.push((t.clone(), *r, *clip));
+        }
+    }
     let inside: Vec<_> = all.into_iter().filter(|(t, r, _)| !t.trim().is_empty() && panel.contains(r.center())).collect();
     // A text field shows what is typed in it as far as it reaches, and scrolls the rest: its text is not cut by the layout.
     let fields: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect()).collect();
@@ -697,6 +774,26 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
         }
     }
     bad
+}
+
+/// What the right column paints that does not fit, with each of the four selection cards (Page, Device, Symbol, Checks)
+/// open on its own, so each has the whole column; the cards are left as they were.
+fn card_problems(h: &mut egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect, what: &str) -> Vec<String> {
+    use ecad_app::shell::cards::Card;
+    let was = Card::SELECTION.map(|c| h.state().shell.state.card_open.open[c.index()]);
+    let mut out = Vec::new();
+    for card in Card::SELECTION {
+        for c in Card::SELECTION {
+            h.state_mut().shell.state.card_open.open[c.index()] = c == card;
+        }
+        h.run_steps(4);
+        out.extend(unfitted(h, panel).into_iter().map(|p| format!("{what} / {card:?} card: {p}")));
+    }
+    for (c, open) in Card::SELECTION.into_iter().zip(was) {
+        h.state_mut().shell.state.card_open.open[c.index()] = open;
+    }
+    h.run_steps(2);
+    out
 }
 
 /// The right-hand panel for a device of each tag prefix, in German and French: no word cut, past the edge or over
@@ -735,7 +832,7 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
             h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
             h.run_steps(5);
             let panel = h.state().shell.slots.unwrap().right;
-            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("{prefix}: {p}")));
+            problems.extend(card_problems(&mut h, panel, &prefix));
         }
         let _ = std::fs::remove_dir_all(&dir);
         if language == "en" {
@@ -873,7 +970,7 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
         h.state_mut().dialogs.reports.as_mut().unwrap().cables.details = true;
         h.run_steps(8);
         let panel = h.state().shell.slots.unwrap().right;
-        problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("cable: {p}")));
+        problems.extend(card_problems(&mut h, panel, "cable"));
         // A panel layout item: the first rail or trunking run of the demo's panel page.
         h.state_mut().set_workspace(Workspace::Panels);
         let d = crate::canvas::mouse::doc(&mut h);
@@ -889,7 +986,7 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
             h.state_mut().cad.session.set_selection(handles);
             h.run_steps(5);
             let panel = h.state().shell.slots.unwrap().right;
-            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("panel item: {p}")));
+            problems.extend(card_problems(&mut h, panel, "panel item"));
         }
         // PLC cards (the demo has none: a CPU and three cards are placed): the Cards tab, each slot's card selected in turn.
         h.state_mut().set_workspace(Workspace::Draw);
@@ -905,7 +1002,7 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
             h.state_mut().dialogs.reports.as_mut().unwrap().io.select(i);
             h.run_steps(6);
             let panel = h.state().shell.slots.unwrap().right;
-            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("plc card {i}: {p}")));
+            problems.extend(card_problems(&mut h, panel, &format!("plc card {i}")));
             seen += 1;
         }
         assert!(seen > 0, "{language}: the demo has a PLC card");
@@ -917,6 +1014,68 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
         }
         let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
         problems.retain(|p| !english.iter().any(|e| words(e) == words(p)));
+        assert!(problems.is_empty(), "{language}: {problems:#?}");
+    }
+}
+
+/// Every page of Settings at three window widths, in English, German and French: no word cut sideways or over another.
+/// Standards is held to it in every language. The other pages have a few faults already in English at a laptop's width
+/// (the Pages tab's lists, the Project page's numbering rows) that are kept on the Later list: for them German and French
+/// must show no fault beyond what English shows. What sits under the panel (the Book's own words, partly hidden by it) is
+/// not counted.
+#[test]
+fn the_settings_pages_fit_their_words_in_every_language() {
+    use ecad_app::settings::Section;
+    let mut english = Vec::new();
+    for language in ["en", "de", "fr"] {
+        let dir = std::env::temp_dir().join(format!("ecad-settings-fit-{language}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::checks::ui::demo_file(&dir);
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        let mut problems = Vec::new();
+        for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0)] {
+            h.set_size(size);
+            for section in [
+                Section::Project,
+                Section::Standards,
+                Section::Pages,
+                Section::TextStyles,
+                Section::AgentAccess,
+                Section::Display,
+                Section::Shortcuts,
+            ] {
+                h.state_mut().open_settings(section);
+                h.run_steps(6);
+                let window = h.ctx.content_rect();
+                problems.extend(
+                    unfitted(&h, window)
+                        .into_iter()
+                        .filter(|p| !p.contains(&format!("{:?}", ecad_app::text::scope(language, || ecad_app::text::label("Find a page")))))
+                        .map(|p| format!("{} px, {section:?}: {p}", size.x)),
+                );
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        if language == "en" {
+            let standards: Vec<_> = problems.iter().filter(|p| p.contains("Standards:")).collect();
+            assert!(standards.is_empty(), "en: {standards:#?}");
+            english = problems;
+            continue;
+        }
+        // The same fault in another language reads other words: compare by page and size, and by what and where.
+        let place = |p: &str| p.split(':').next().unwrap_or_default().to_string();
+        let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
+        problems.retain(|p| {
+            !(english.iter().any(|e| words(e) == words(p)) || (!p.contains("Standards:") && english.iter().any(|e| place(e) == place(p))))
+        });
         assert!(problems.is_empty(), "{language}: {problems:#?}");
     }
 }
