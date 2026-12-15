@@ -183,15 +183,29 @@ impl RatedSubject {
 
     /// Its words in a row: the wire number (or `wire`), the cable tag.
     pub fn words(self, doc: &Document) -> String {
+        match self.fill(doc) {
+            crate::checks::Fill::Text(t) => t,
+            crate::checks::Fill::Word(w) => w.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// What a screen sentence puts for it: the wire number or cable tag as written, else the word `wire`, which the
+    /// catalog translates.
+    pub fn fill(self, doc: &Document) -> crate::checks::Fill {
+        use crate::checks::Fill;
         match self {
-            RatedSubject::Wire(c) => doc.wires().get(&c).and_then(|x| x.number_text()).map(str::to_string).unwrap_or_else(|| {
-                let conn = doc.connectivity();
-                conn.net_of_conductor(c)
-                    .and_then(|n| conn.net(n))
-                    .and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
-                    .unwrap_or_else(|| "wire".into())
-            }),
-            RatedSubject::Cable(k) => crate::cables::cable_title(doc, k),
+            RatedSubject::Wire(c) => doc
+                .wires()
+                .get(&c)
+                .and_then(|x| x.number_text())
+                .map(str::to_string)
+                .or_else(|| {
+                    let conn = doc.connectivity();
+                    conn.net_of_conductor(c).and_then(|n| conn.net(n)).and_then(|n| ecad_model::connectivity::wiring::net_number(doc, n))
+                })
+                .map_or(Fill::Word("wire"), Fill::Text),
+            RatedSubject::Cable(k) => Fill::Text(crate::cables::cable_title(doc, k)),
         }
     }
 }

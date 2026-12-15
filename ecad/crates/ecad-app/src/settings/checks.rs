@@ -37,6 +37,10 @@ const LIST_W: f32 = 240.0;
 const ROW_H: f32 = 28.0;
 /// The Shown as entry's width.
 const NAME_W: f32 = 220.0;
+/// The narrowest a Shown as box gets, and its share of the table's width below [`NAME_W`]: the row's other
+/// columns (the field's words, the switch, the origin badge, Reset) keep their room in every language.
+const NAME_MIN_W: f32 = 140.0;
+const NAME_SHARE: f32 = 0.28;
 
 /// The filter chips over the table.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -306,6 +310,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             find.is_empty() || crate::text::label(&r.row.label).to_lowercase().contains(&find) || r.row.shown_as.to_lowercase().contains(&find)
         })
         .collect();
+    let name_w = (ui.available_width() * NAME_SHARE).clamp(NAME_MIN_W, NAME_W);
     let grid = egui::Grid::new(TABLE).num_columns(5).spacing([space::XL, space::S]).striped(false).show(ui, |ui| {
         for h in [tr!("title_blocks.inspector.field"), tr!("settings.checks.required"), tr!("settings.checks.shown_as"), tr!("cables.list.from"), ""]
         {
@@ -315,7 +320,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         for r in &shown {
             let word = r.field.word();
             let label = crate::text::label(&r.row.label);
-            ui.horizontal(|ui| {
+            // The note sits under the field's words, so a long one in any language does not widen the row.
+            ui.vertical(|ui| {
                 ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text)));
                 // Rating has its own row per device (No rating); a field that always holds a value lists nothing.
                 let note = if r.field == FieldId::DeviceRating {
@@ -341,7 +347,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
                         .placeholder(label)
                         .char_limit(40)
                         .author_id(&format!("ecad.settings.checks.name.{word}"))
-                        .width(NAME_W)
+                        .width(name_w)
                         .show(ui)
                 })
                 .inner;

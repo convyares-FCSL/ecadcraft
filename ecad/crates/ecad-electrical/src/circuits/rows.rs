@@ -50,7 +50,7 @@ pub(super) fn place(doc: &Document, s: RatedSubject) -> (Option<ecad_model::Page
 pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     let s = r.subject;
     let (page, at, object) = place(doc, s);
-    let who = s.words(doc);
+    let who = s.fill(doc);
     let show = Some(Fix::ShowRating(s));
     let dev = r.device.as_ref();
     let i_n = dev.and_then(|d| d.amps);

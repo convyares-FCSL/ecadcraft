@@ -177,7 +177,7 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
     if !doc.wires().contains_key(&c) {
         return out;
     }
-    let which = conductor_words(doc, c);
+    let which = conductor_sentence(doc, c);
     // A colour code the app cannot draw is drawn in ink and listed as information.
     if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
         let (page, at) = conductor_place(doc, c, None);
@@ -186,7 +186,7 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
             page,
             at,
             object: Object::Wire(c),
-            said: Sentence::subject(format!("{which} {code}")),
+            said: Sentence::new("{which} {code}").with("which", which).with("code", code.to_string()),
             fix: None,
         });
     }

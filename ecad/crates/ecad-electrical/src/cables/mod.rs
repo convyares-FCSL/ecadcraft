@@ -147,6 +147,28 @@ impl CableField {
             CableField::EndFunction(s) => format!("Planned function, {}", s.words()),
         }
     }
+
+    /// The field's name in the middle of a sentence (`length`, `gland, field end`), as a value the catalog
+    /// translates when shown.
+    pub fn phrase(self) -> Fill {
+        let side = |s: Side| Fill::Word(s.words());
+        match self {
+            CableField::Tag => Fill::Word("tag"),
+            CableField::CableType => Fill::Word("cable type"),
+            CableField::Type => Fill::Word("type"),
+            CableField::Cores => Fill::Word("cores"),
+            CableField::Length => Fill::Word("length"),
+            CableField::Shield => Fill::Word("shield"),
+            CableField::Maker => Fill::Word("maker"),
+            CableField::Supplier => Fill::Word("supplier"),
+            CableField::ArticleNumber => Fill::Word("supplier part no"),
+            CableField::PartNumber => Fill::Word("part number"),
+            CableField::Description => Fill::Word("description"),
+            CableField::Gland(s) => Sentence::new("gland, {side}").with("side", side(s)).into(),
+            CableField::EndLocation(s) => Sentence::new("planned location, {side}").with("side", side(s)).into(),
+            CableField::EndFunction(s) => Sentence::new("planned function, {side}").with("side", side(s)).into(),
+        }
+    }
 }
 
 use ecad_model::objects::styles::cable::Shield;
@@ -543,10 +565,10 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     for (field, v) in bad_values(doc, k) {
         let what = match field {
             CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
-            _ => Sentence::new("{name}'s {field} {value} is not a value ECAD reads; it is ignored.").with("field", field.label().to_lowercase()),
+            _ => Sentence::new("{name}'s {field} {value} is not a value ECAD reads; it is ignored.").with("field", field.phrase()),
         }
         .with("name", name.clone())
-        .with("value", format!("{v:?}"));
+        .with("value", format!("\"{v}\""));
         out.push(Check {
             kind: Kind::CableBadValue,
             page: None,
