@@ -130,7 +130,7 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
     for p in r.prims {
         match &p {
             Primitive::Line { a, b } => items.push(BlockItem::Line { a: at(*a), b: at(*b), weight: LineWeight::Thin }),
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 let mut pts: Vec<Pt> = vertices.clone();
                 if *closed && let Some(first) = vertices.first() {
                     pts.push(*first);

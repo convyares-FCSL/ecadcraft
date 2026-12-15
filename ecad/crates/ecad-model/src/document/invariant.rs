@@ -720,6 +720,7 @@ impl Document {
         }
         match &item.kind {
             ItemKind::Primitive(p) if !p.is_finite() => bad(format!("item {id} has non-finite geometry")),
+            ItemKind::Primitive(p) if !p.bulges_fit() => bad(format!("item {id} has a bulge on a segment its polyline does not have")),
             ItemKind::Symbol(s) if !self.definitions.contains_key(&s.definition) => bad(format!("item {id} places a missing definition")),
             ItemKind::Symbol(s) if !s.placement.is_valid() => bad(format!("item {id} has an invalid placement")),
             _ => Ok(()),

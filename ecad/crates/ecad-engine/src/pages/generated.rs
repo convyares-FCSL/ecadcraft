@@ -47,7 +47,7 @@ impl Draw {
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
-        let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true });
+        let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
         self.out.push(Part { kind, weight: Some(weight), aci, layer: LAYER });
     }
     pub fn text(&mut self, at: (f64, f64), draw: TextDraw, value: &str, h: HAlign, aci: Option<u8>, room: Option<f64>) {

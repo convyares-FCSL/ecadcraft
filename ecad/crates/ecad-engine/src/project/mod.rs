@@ -177,9 +177,11 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
     let kind = match &part.shape {
         Shape::Path { points, closed: false } if points.len() == 2 => match points.as_slice() {
             [a, b] => kind_for_primitive(&Primitive::Line { a: *a, b: *b }),
-            _ => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: false }),
+            _ => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
         },
-        Shape::Path { points, closed } => kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: *closed }),
+        Shape::Path { points, closed } => {
+            kind_for_primitive(&Primitive::Polyline { vertices: points.clone(), closed: *closed, bulges: ecad_model::Bulges::STRAIGHT })
+        }
         Shape::Arc { center, radius, start, end } => {
             kind_for_primitive(&Primitive::Arc { center: *center, radius: *radius, start: *start, end: *end })
         }
@@ -492,7 +494,11 @@ pub(crate) fn project_page_kept(
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
         let mut e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
         if let Some(path) = bent.get(&id) {
-            e.kind = kind_for_primitive(&ecad_model::Primitive::Polyline { vertices: (*path).clone(), closed: false });
+            e.kind = kind_for_primitive(&ecad_model::Primitive::Polyline {
+                vertices: (*path).clone(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            });
         }
         ents.push(e);
         map.insert_item(id, h);
@@ -1148,7 +1154,11 @@ impl Project {
                 }
             }
             if any {
-                out.push(kind_for_primitive(&ecad_model::Primitive::Polyline { vertices: points, closed: false }));
+                out.push(kind_for_primitive(&ecad_model::Primitive::Polyline {
+                    vertices: points,
+                    closed: false,
+                    bulges: ecad_model::Bulges::STRAIGHT,
+                }));
             }
         }
         out

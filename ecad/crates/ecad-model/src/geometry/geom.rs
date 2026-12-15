@@ -83,11 +83,13 @@ pub fn nearest_on(prim: &Primitive, p: Pt) -> Option<Pt> {
     let best = |cands: Vec<Pt>| cands.into_iter().filter(|q| q.is_finite()).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p)));
     match prim {
         Primitive::Line { a, b } => best(vec![seg(*a, *b)]),
-        Primitive::Polyline { vertices, closed } => {
-            let mut cands: Vec<Pt> = vertices.windows(2).filter_map(|w| Some(seg(*w.first()?, *w.get(1)?))).collect();
-            if *closed && let (Some(a), Some(b)) = (vertices.last(), vertices.first()) {
-                cands.push(seg(*a, *b));
-            }
+        Primitive::Polyline { vertices, closed, bulges } => {
+            let mut cands: Vec<Pt> = segments(vertices, *closed)
+                .filter_map(|(i, a, b)| match bulge_arc(a, b, bulges.at(i)) {
+                    Some(arc) => nearest_on(&arc, p),
+                    None => Some(seg(a, b)),
+                })
+                .collect();
             if vertices.len() == 1 {
                 cands.extend(vertices.first().copied());
             }
@@ -133,7 +135,14 @@ pub fn extents(prims: &[Primitive]) -> Option<(Pt, Pt)> {
                 add(*a);
                 add(*b);
             }
-            Primitive::Polyline { vertices, .. } => vertices.iter().copied().for_each(&mut add),
+            Primitive::Polyline { vertices, closed, bulges } => {
+                vertices.iter().copied().for_each(&mut add);
+                for (i, a, b) in segments(vertices, *closed) {
+                    if let Some(Primitive::Arc { center, radius, start, end }) = bulge_arc(a, b, bulges.at(i)) {
+                        arc_extremes(center, radius, start, end).into_iter().for_each(&mut add);
+                    }
+                }
+            }
             Primitive::Arc { center, radius, .. } | Primitive::Circle { center, radius } => {
                 add(Pt::new(center.x - radius, center.y - radius));
                 add(Pt::new(center.x + radius, center.y + radius));
@@ -153,7 +162,9 @@ pub fn place(p: &Primitive, from: Pt, s: f64, to: Pt, k: f64) -> Primitive {
     let t = |q: Pt| Pt::new((to.x + (q.x - from.x) * s) * k, (to.y + (q.y - from.y) * s) * k);
     match p {
         Primitive::Line { a, b } => Primitive::Line { a: t(*a), b: t(*b) },
-        Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.iter().map(|v| t(*v)).collect(), closed: *closed },
+        Primitive::Polyline { vertices, closed, bulges } => {
+            Primitive::Polyline { vertices: vertices.iter().map(|v| t(*v)).collect(), closed: *closed, bulges: bulges.clone() }
+        }
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: t(*center), radius: radius * s * k, start: *start, end: *end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: t(*center), radius: radius * s * k },
         Primitive::Text { at, height, rotation, value, halign, valign } => {
@@ -167,11 +178,49 @@ pub fn place(p: &Primitive, from: Pt, s: f64, to: Pt, k: f64) -> Primitive {
 pub fn placed(prim: &Primitive, pl: &Placement) -> Option<Primitive> {
     Some(match prim {
         Primitive::Line { a, b } => Primitive::Line { a: pl.apply(*a), b: pl.apply(*b) },
-        Primitive::Polyline { vertices, closed } => {
-            Primitive::Polyline { vertices: vertices.iter().map(|v| pl.apply(*v)).collect(), closed: *closed }
-        }
+        Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline {
+            vertices: vertices.iter().map(|v| pl.apply(*v)).collect(),
+            closed: *closed,
+            bulges: if pl.mirror { bulges.mirrored() } else { bulges.clone() },
+        },
         Primitive::Circle { center, radius } => Primitive::Circle { center: pl.apply(*center), radius: *radius },
         Primitive::Point { at } => Primitive::Point { at: pl.apply(*at) },
         _ => return None,
     })
+}
+
+/// The segments of a polyline: the index of the vertex each starts at, and its two ends.
+pub fn segments(vertices: &[Pt], closed: bool) -> impl Iterator<Item = (usize, Pt, Pt)> + '_ {
+    let n = vertices.len();
+    let count = if closed && n >= 2 { n } else { n.saturating_sub(1) };
+    (0..count).filter_map(move |i| Some((i, *vertices.get(i)?, *vertices.get((i + 1) % n)?)))
+}
+
+/// The arc from `a` to `b` with `bulge` (see [`crate::Bulge`]), or `None` when the segment is straight.
+pub fn bulge_arc(a: Pt, b: Pt, bulge: f64) -> Option<Primitive> {
+    let chord = a.dist(b);
+    if bulge == 0.0 || !bulge.is_finite() || !(chord.is_finite() && chord > 0.0) {
+        return None;
+    }
+    // The sweep is 4·atan(bulge); the centre lies on the chord's perpendicular bisector.
+    let sweep = 4.0 * bulge.atan();
+    let radius = chord / (2.0 * (sweep / 2.0).sin()).abs();
+    let (mx, my) = ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let (ux, uy) = ((b.x - a.x) / chord, (b.y - a.y) / chord);
+    // Distance from the midpoint to the centre, to the left of travel for an anticlockwise arc under a half turn.
+    let off = radius * (sweep / 2.0).cos() * sweep.signum();
+    let center = Pt::new(mx - uy * off, my + ux * off);
+    let angle = |p: Pt| (p.y - center.y).atan2(p.x - center.x);
+    let (start, end) = if bulge > 0.0 { (angle(a), angle(b)) } else { (angle(b), angle(a)) };
+    Some(Primitive::Arc { center, radius, start, end })
+}
+
+/// The arc's ends and the points where it reaches furthest along each axis.
+fn arc_extremes(center: Pt, radius: f64, start: f64, end: f64) -> Vec<Pt> {
+    let tau = std::f64::consts::TAU;
+    let sweep = (end - start).rem_euclid(tau);
+    let at = |a: f64| Pt::new(center.x + radius * a.cos(), center.y + radius * a.sin());
+    let mut out = vec![at(start), at(end)];
+    out.extend((0..4).map(|k| f64::from(k) * tau / 4.0).filter(|a| (a - start).rem_euclid(tau) <= sweep).map(at));
+    out
 }

@@ -53,6 +53,13 @@ beside the cursor.
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
 
+## Revision clouds
+
+**Text ▸ Revision cloud** draws a cloud round a change: a rectangle by two corners, an outline point by point, a
+freehand line, or round an object you pick. The page keeps it as one closed polyline of arcs: it moves, copies,
+mirrors and erases as one object, and prints as drawn. The arc length it was drawn with is not kept, so editing it
+later changes the outline, not the arc size. Agents draw one with `revcloud` (see [MCP](../agents/mcp.md)).
+
 ## The wheel
 
 With no tool running, right-click an object on the page: its wheel opens round the cursor with a
