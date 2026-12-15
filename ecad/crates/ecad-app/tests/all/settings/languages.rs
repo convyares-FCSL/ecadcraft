@@ -1048,8 +1048,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            // Checks cuts its French origin badge at 1440 px: left out until that screen fits.
-            for section in Section::ALL.into_iter().filter(|s| *s != Section::Checks) {
+            for section in Section::ALL {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();
