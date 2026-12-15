@@ -115,3 +115,54 @@ fn a_renamed_field_heads_the_bom_its_csv_and_its_page_until_reset() {
     let (heads, _, page) = bom_headings(&mut h);
     assert!(heads.iter().any(|x| x == "Maker") && page.iter().any(|x| x == "Maker"), "reset: its own heading again");
 }
+
+/// The count a required-blank row gives (`7 parts have no X`: 7; `1 part has no X`: 1), or 0 when no row says `words`.
+fn count_of(rows: &[String], words: &[&str]) -> usize {
+    rows.iter().find(|w| words.iter().all(|x| w.contains(x))).and_then(|w| w.split_whitespace().next()?.parse().ok()).unwrap_or(0)
+}
+
+#[test]
+fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
+    use ecad_model::objects::fields::{FieldId, Object};
+    let (mut h, _, _) = demo("required-every-type");
+    run(&mut h, "newpage", json!({"title": "PLC"}));
+    run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]}));
+    let card = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]}))["device"].as_str().unwrap().to_string();
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
+    let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation];
+    for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
+        run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
+    }
+    let (kept, fresh) = rows(&mut h);
+    assert_eq!(kept, fresh);
+    // Each type with a blank says so in its own words.
+    for words in ["cable type", "terminal strip", "PLC card", "PLC channel", "location"] {
+        assert!(kept.iter().any(|w| w.contains(words)), "{words}: {kept:?}");
+    }
+    // A field that always holds a value lists nothing.
+    for f in FieldId::ALL.into_iter().filter(|f| ecad_electrical::required_fields::blanks::never_blank(*f)) {
+        assert!(!kept.iter().any(|w| w.ends_with(&format!("no {}", f.label()))), "{f:?}: {kept:?}");
+    }
+
+    // Typing a blank field on one object lowers its count by one, clearing one raises it, kept as a fresh build
+    // counts it.
+    let (w01_type, connector) = {
+        let d = doc(&mut h);
+        let connector = d.devices().iter().find(|(_, x)| x.device_type.as_connector().is_some()).map(|(k, _)| k.hex()).unwrap();
+        let w01 = d.cables_tagged("-W01")[0];
+        (ecad_model::registry::styles::name(&d, &ecad_electrical::styles::cable::CATALOGUE, d.cables()[&w01].cable_type.as_ref().unwrap()), connector)
+    };
+    let edits = [
+        ("plcchannel", json!({"card": card, "channel": 0, "text": "Door closed"}), ["PLC channel", "no Channel text"], -1),
+        ("designationedit", json!({"aspect": "location", "code": "+QA9", "description": "Field"}), ["location", "no Description"], -1),
+        ("setstyle", json!({"catalogue": "cable", "name": w01_type, "fields": {"outer_diameter": "9.5"}}), ["cable type", "no Outer diameter"], -1),
+        ("setprop", json!({"device": connector, "key": "pins", "value": ""}), ["connector", "no Size"], 1),
+    ];
+    for (id, p, words, by) in edits {
+        let before = count_of(&rows(&mut h).0, &words);
+        run(&mut h, id, p);
+        let (kept, fresh) = rows(&mut h);
+        assert_eq!(kept, fresh, "{id}");
+        assert_eq!(count_of(&kept, &words).cast_signed() - before.cast_signed(), by, "{id}: {kept:?}");
+    }
+}

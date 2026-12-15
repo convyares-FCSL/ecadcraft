@@ -234,10 +234,18 @@ pub fn columns(all: bool) -> Vec<Column> {
     ]
 }
 
+/// The channel columns that show a field, for its display name (Settings ▸ Checks).
+const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
+    use ecad_model::objects::fields::FieldId as F;
+    [(ADDRESS, F::ChannelAddress), (TAG, F::ChannelTag), (TEXT, F::ChannelText), (SAFE, F::ChannelSafeState)]
+};
+
 /// The I/O rows as a table source.
 #[derive(Debug)]
 pub struct IoSource {
     cols: Vec<Column>,
+    /// The fields the project renamed: the channel columns are headed by those names.
+    names: crate::reports::report::Names,
     keys: Vec<IoKey>,
     rows: HashMap<IoKey, Row>,
     by_card: BTreeMap<DeviceId, Vec<IoKey>>,
@@ -262,6 +270,7 @@ impl Default for IoSource {
     fn default() -> Self {
         Self {
             cols: columns(true),
+            names: Default::default(),
             keys: Vec::new(),
             rows: HashMap::new(),
             by_card: BTreeMap::new(),
@@ -340,7 +349,7 @@ impl IoSource {
     /// Show one card's rows (`Some`) or every card's.
     fn set_scope(&mut self, only: Option<DeviceId>) {
         self.only = only;
-        self.cols = columns(only.is_none());
+        self.cols = crate::reports::report::named_columns(columns(only.is_none()), &FIELDS, &self.names);
     }
 
     /// Row `k`.
@@ -816,13 +825,15 @@ impl IoView {
     /// the project can be written now.
     pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels, writable: bool) {
         let cards: Vec<DeviceId> = iolist::cards_in_order(&o.plc).into_iter().map(|c| c.id).collect();
-        if self.source.writable != writable {
+        // A changed display name heads the columns again: read everything again (rare).
+        if self.source.writable != writable || self.source.names != *o.field_names() {
             self.source.writable = writable;
             self.built = None;
         }
         if self.built != Some((serial, o.build_id)) {
             let only = self.source.only();
-            self.source = IoSource { writable, per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
+            self.source =
+                IoSource { writable, names: o.field_names().clone(), per_page: self.source.per_page, page: self.source.page, ..IoSource::default() };
             for card in iolist::cards_in_order(&o.plc) {
                 self.source.set_card(card.id, iolist::rows_of(doc, &o.plc, card));
                 self.source.signals.insert(card.id, signals_of(doc, card.id));

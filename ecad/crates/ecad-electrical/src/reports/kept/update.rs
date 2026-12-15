@@ -171,6 +171,7 @@ impl ReportModels {
             panel: !scope.enclosures.is_empty() || !scope.panel_items.is_empty(),
             cables: !scope.cables.is_empty() || scope.styles,
             pages: !scope.pages.is_empty(),
+            designations: scope.lists,
             rules: scope.rules,
         };
         let wires_touched = !scope.wires.is_empty() || scope.all_wires;
@@ -180,8 +181,7 @@ impl ReportModels {
             self.field_names = crate::required_fields::renamed(doc);
         }
         let mut changed = blanks.recount(doc, touched, &self.devices, wires);
-        changed |= blanks.set(ecad_model::objects::fields::FieldId::CableCores, self.cable_checks[2]);
-        changed |= blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, self.strips.acc_no_part);
+        changed |= blanks.set_kept(self.cable_checks[2], &self.strips);
         self.blanks = blanks;
         if changed {
             self.checks_changed += 1;

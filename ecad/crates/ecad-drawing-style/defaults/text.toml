@@ -120,6 +120,7 @@ weight = "regular"
 height = 1.5
 weight = "regular"
 
+# A terminal block's numbers print at the size the reference drawings print them (about 1.7 mm on paper).
 [styles.text.terminal_text]
-height = 1.0
+height = 1.2
 weight = "regular"

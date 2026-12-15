@@ -257,3 +257,42 @@ fn the_device_editor_is_read_only_while_a_revision_is_open() {
     assert!(h.get_by_label("Tag field").accesskit_node().is_disabled(), "a revision is open: read only");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A field the project renames (Settings ▸ Checks) labels the device editor's box and heads the Wires tab's
+/// column by that name, and both go back to their own words when the name is removed.
+#[test]
+fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness(deltas);
+    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-names-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    project(&mut h, &dir);
+    let titles = |h: &mut H| -> Vec<String> {
+        show(h, ListsView::Wires);
+        h.state().dialogs.reports.as_ref().unwrap().wires.source.columns().iter().map(|c| c.title.to_string()).collect()
+    };
+    let editor = |h: &mut H| {
+        show(h, ListsView::Devices);
+        let c = doc(h).components_tagged("-K01")[0];
+        h.state_mut().panel.devices.selected = Some(c);
+        h.state_mut().panel.devices.table.selection.set([c]);
+        h.run_steps(6);
+    };
+    editor(&mut h);
+    assert!(h.query_by_label("Description field").is_some(), "its own word first");
+    assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
+
+    ok(&mut h, r#"fieldrule {"field": "device.description", "name": "Benennung"}"#);
+    ok(&mut h, r#"fieldrule {"field": "wire.number", "name": "Ader-Nr"}"#);
+    editor(&mut h);
+    assert!(h.query_by_label("Benennung field").is_some() && h.query_by_label("Description field").is_none(), "the project's name");
+    let t = titles(&mut h);
+    assert!(t.iter().any(|t| t == "Ader-Nr") && !t.iter().any(|t| t == "Wire number"), "{t:?}");
+
+    ok(&mut h, r#"fieldrule {"field": "device.description", "reset": true}"#);
+    ok(&mut h, r#"fieldrule {"field": "wire.number", "reset": true}"#);
+    editor(&mut h);
+    assert!(h.query_by_label("Description field").is_some(), "reset: its own word again");
+    assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

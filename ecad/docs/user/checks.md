@@ -46,8 +46,11 @@ Each field may also be given the name it is shown by (a company may call Supplie
 label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
 Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
 Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
-wire's), the generated BOM and cable pages, and the device editor's Description, Maker, Part number,
-Location and Function. A name is shown as typed, in every language.
+wire's, also in the Wires tab), the PLC channel list's Address, Tag, Description and Safe columns (the tab,
+the I/O list page and its CSV), the generated BOM and cable pages, the device editor's Description, Maker,
+Part number, Location and Function, the cable editor's Cable type, Cores, Run length, Shield, End location
+and Gland, and a rail's or trunking run's Part number, Maker and Article number. A name is shown as typed,
+in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
 them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the
@@ -57,10 +60,21 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 `applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
 company's again. Copying a standard from another project brings its rules.
 
-Counted now: device, part line and accessory, item, enclosure, rail and trunking, wire, cable and page
-fields, and a strip accessory's part number. Other cable type, terminal strip, connector, PLC, and location and
-function fields have their setting
-but are not counted yet: `fieldrules` lists them, and Checks lists nothing for them.
+Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
+trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC cards and
+channels, and locations and functions. Some objects are counted in a particular way:
+
+- A **cable type** is counted once if any cable uses it; a type no cable uses buys nothing.
+- A **terminal strip**'s terminal manufacturer, part number, supplier and order code count when any terminal
+  type on it leaves them blank, and only for a strip on the BOM. Its label per level counts when any level
+  of a multi-level position has no label of its own.
+- A **connector**'s location per half counts when a half has no location of its own and the connector has
+  none either.
+- A **PLC channel** with no data of its own leaves every channel field blank.
+
+A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
+(plain unless another is chosen) and a PLC card's function always hold a value, so requiring them lists
+nothing; the screen says so.
 
 ## Severities
 

@@ -25,6 +25,27 @@ pub enum From {
 /// A dash, for a value not built yet.
 pub const DASH: &str = "\u{2014}";
 
+/// The fields the project shows by another name (Settings ▸ Checks), with that name.
+pub type Names = std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>;
+
+/// `cols` with each column `fields` pairs with a field the project renamed headed by that name, as typed; the
+/// others keep their own titles.
+pub fn named_columns(
+    mut cols: Vec<ecad_widgets::table::Column>, fields: &[(ColumnId, ecad_model::objects::fields::FieldId)], names: &Names,
+) -> Vec<ecad_widgets::table::Column> {
+    for c in &mut cols {
+        if let Some(n) = fields.iter().find(|(id, _)| *id == c.id).and_then(|(_, f)| names.get(f)) {
+            c.title = std::borrow::Cow::Owned(n.clone());
+        }
+    }
+    cols
+}
+
+/// A label for `field`: the name the project gives it, as typed, else `own` (already in the language shown).
+pub fn field_label<'a>(names: &'a Names, field: ecad_model::objects::fields::FieldId, own: &'a str) -> &'a str {
+    names.get(&field).map_or(own, String::as_str)
+}
+
 /// The rows of one report table, keyed by their index in it.
 #[derive(Debug, Default)]
 pub struct ReportRows {

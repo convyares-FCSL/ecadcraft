@@ -345,6 +345,11 @@ impl ReportModels {
         (self.strips.check_errors, warnings, info)
     }
 
+    /// The fields the project shows by another name (Settings ▸ Checks), with that name.
+    pub fn field_names(&self) -> &std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String> {
+        &self.field_names
+    }
+
     /// What the check rows depend on: [`ReportModels::checks_changed`] (the required-blank counts move it too).
     pub fn checks_key(&self) -> u64 {
         self.checks_changed
@@ -356,7 +361,14 @@ impl ReportModels {
             .rows()
             .into_iter()
             .map(|(f, said)| {
-                let fix = if f.object() == ecad_model::objects::fields::Object::Cable { Fix::ShowCables } else { Fix::ShowReports };
+                use ecad_model::objects::fields::Object as O;
+                // Where the objects are listed: cables, the cable types, the location and function lists, else the reports.
+                let fix = match f.object() {
+                    O::Cable => Fix::ShowCables,
+                    O::CableType => Fix::OpenStandards(ecad_model::StyleCatalogue::Cable),
+                    O::Designation => Fix::ShowDesignations,
+                    _ => Fix::ShowReports,
+                };
                 Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
             })
             .collect()

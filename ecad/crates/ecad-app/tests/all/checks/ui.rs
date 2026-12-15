@@ -38,7 +38,13 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     use serde_json::{Map, Value, json};
     const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
     let path = dir.join("demo.ecad").to_string_lossy().into_owned();
-    let _ = std::fs::remove_file(&path);
+    // The folder is named by process id, and a reused id finds what an earlier run left: a journal from
+    // that run's project would be refused on open with a notice that blocks every click and key.
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with("demo.ecad") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     ecad_engine::install();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();
@@ -84,6 +90,28 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     }
     t.save_as(&path).unwrap();
     path
+}
+
+#[test]
+fn the_demo_opens_without_a_notice_where_an_earlier_demo_was_built() {
+    let dir = std::env::temp_dir().join(format!("ecad-demo-again-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // An earlier run that ended with its demo open and edited leaves that project's journal beside it.
+    let earlier = demo_file(&dir);
+    let mut t = ecad_app::shell::app::App::new(None).unwrap();
+    t.close_project();
+    t.open_project(&earlier).unwrap();
+    t.cad.run("projectprops", serde_json::json!({ "location": "+CP2" })).unwrap();
+    drop(t);
+    assert!(std::path::Path::new(&format!("{earlier}.journal")).exists(), "the earlier run's journal stays");
+    let path = demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().notice(), None, "a notice would block every click and key in the tests that use the demo");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn page(h: &mut H, n: usize) -> PageId {
@@ -207,16 +235,18 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
-    // -M01:PE and the sump sensor -B01's three pins unconnected, the required fields the demo leaves blank (twelve
+    // -M01:PE and the sump sensor -B01's three pins unconnected, the required fields the demo leaves blank (eighteen
     // count rows: parts without a maker, part number, quantity or unit, devices without a function or a description,
-    // wires without a size or colours, -W01 without a run length, a maker, a part number or an end location), -K01's function row (it is
+    // wires without a size or colours, -W01 without a run length, a maker, a part number or an end location, its
+    // cable type without a maker, part number or core offer, strips without a terminal maker or part number, locations
+    // and functions without a description), -K01's function row (it is
     // =PUMP, which no page or box says), the open core (-W01's unwired GNYE core is an error until ticked Not used),
     // -W01's rating rows (its cable type makes it rated: no rating table chosen, and the project rows), the panel
     // trunking's fill. -W01 continues on page 4: no orphan reference, no loose
     // lines, every core landed at both ends. Seven `no-rating` rows, for the demo's devices with no typed rating (as
     // the MCP demo test lists). Six power rows: -Q03 has loads and no rated current, its loads have no current data,
     // and L1, L2, L3 and 24V have no supply typed.
-    assert_eq!(rows.len(), 34, "{rows:?}");
+    assert_eq!(rows.len(), 40, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 6, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

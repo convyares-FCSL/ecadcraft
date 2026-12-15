@@ -299,7 +299,7 @@ mod tests {
         (TextKind::Cover, 10.0, Weight::Regular),
         (TextKind::ChannelText, 1.5, Weight::Regular),
         (TextKind::Address, 1.5, Weight::Regular),
-        (TextKind::TerminalText, 1.0, Weight::Regular),
+        (TextKind::TerminalText, 1.2, Weight::Regular),
     ];
 
     #[test]

@@ -396,6 +396,7 @@ fn heading_field(kind: GenKind, heading: &str) -> Option<ecad_model::objects::fi
         (GenKind::Cables, "Manufacturer Part No") => Some(F::CableNumber),
         (GenKind::Cables, "Supplier") => Some(F::CableSupplier),
         (GenKind::Cables, "Supplier Part No") => Some(F::CableOrderCode),
+        (GenKind::IoList, h) => crate::plc::iolist::field_of(h),
         _ => None,
     }
 }
