@@ -409,6 +409,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "NO",
             "Code",
             "Logo",
             "Structure",
@@ -510,7 +511,8 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
     let mut left = Vec::new();
     for ((name, e), (_, g)) in en.iter().zip(shown) {
         for w in e.intersection(g) {
-            let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3;
+            // The contact words are upper case and short: `NO`, `NC`, `CO` are English left too.
+            let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3 || matches!(w.as_str(), "NO" | "NC" | "CO");
             let named = w.starts_with('-')
                 || w.starts_with('+')
                 || w.starts_with("Zoom")

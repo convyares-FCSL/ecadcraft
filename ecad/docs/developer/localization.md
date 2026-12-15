@@ -145,6 +145,12 @@ cell's yes and no, its accessible names) are messages too; the kit looks them up
 installs (`ecad_widgets::i18n`). A name the person gave (a renamed page type, a project's name) has no message, so
 it shows as written.
 
+The library's own names read the same way: each built-in symbol's name (`symbols.name.*`), each family of the browser's tree and
+the contact words `NO`, `NC` and `CO` (`contact.*`: French says `NF` for a normally closed contact, German `Schließer`,
+`Öffner` and `Wechsler`) are messages, drawn through `text::label` in the browser, the search and the references table.
+`settings::sentences::library_names_and_contact_words_are_messages_in_french_and_german` lists them; a symbol drawn in the
+project keeps the name it was given. Compass letters (`.edge.n`) are stored keys, never shown.
+
 ## Room for longer words
 
 French and German words are often longer than the English. The layout makes room rather than cut them: the tool
