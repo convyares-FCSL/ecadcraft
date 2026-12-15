@@ -83,7 +83,7 @@ pub struct Wire {
     #[merge(label = "wire number")]
     pub number: Option<WireNumber>,
     /// The potential its net carries (a row of the potentials table, `24V`), as the person chose it.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::connectivity::wiring::read_potential_ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
     /// Its rating inputs.

@@ -36,7 +36,7 @@ pub struct Route {
     pub ends: [RouteEnd; 2],
     /// The potential chosen for the line while it has a free end and carries no wire yet (`24V`), as the person
     /// chose it. The wire it becomes takes it, and it is cleared then.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::connectivity::wiring::read_potential_ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
 }

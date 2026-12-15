@@ -145,3 +145,52 @@ fn a_potential_row_with_a_colour_is_refused() {
         .collect();
     assert!(assemble(&set, bodies).is_err(), "an unknown `colour` key is a read error");
 }
+
+/// Pre-v1 there is no compatibility and no id is made from a name on read: a potentials-table row without an `id`
+/// is a read error that names the field, never a crash.
+#[test]
+fn a_potential_row_without_an_id_is_refused_naming_the_field() {
+    use ecad_file::chunks::{ModelMeta, PROJECT_KEY, assemble, build_full};
+    let rows = ecad_model::connectivity::wiring::default_potentials();
+    let first = format!(r#""id":"{}","#, rows[0].id.hex());
+    let mut doc = ecad_model::Document::default();
+    doc.edit_parts(|parts| parts.settings.wiring.potentials = rows);
+    let (set, chunks) = build_full(&doc, &ModelMeta::default()).unwrap();
+    let h = set.chunks[PROJECT_KEY];
+    let text = String::from_utf8(chunks.iter().find(|c| c.hash == h).unwrap().body.clone()).unwrap();
+    let old = text.replacen(&first, "", 1);
+    assert_ne!(old, text, "the row stores its id: {text}");
+    let bodies: Vec<(String, Vec<u8>)> = set
+        .chunks
+        .iter()
+        .map(|(k, h)| {
+            let b = if k == PROJECT_KEY { old.clone().into_bytes() } else { chunks.iter().find(|c| c.hash == *h).unwrap().body.clone() };
+            (k.clone(), b)
+        })
+        .collect();
+    let said = match assemble(&set, bodies) {
+        Ok(_) => panic!("a row without an id reads"),
+        Err(e) => e.to_string(),
+    };
+    assert!(said.contains("`id`"), "the error names the missing field: {said}");
+}
+
+/// A wire's potential stored as a name, not a row's id, is a read error in words.
+#[test]
+fn a_wire_potential_stored_as_a_name_is_refused() {
+    use ecad_file::records::Op as Rec;
+    use ecad_model::{ConductorId, ConnectionPointId, NetId, Wire, WireId};
+    let wire = Wire {
+        potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
+        ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
+    };
+    let v = serde_json::to_value(Rec::from(&Op::CreateWire { id: WireId(7), wire })).unwrap();
+    assert!(serde_json::from_value::<Rec>(v.clone()).is_ok());
+    let mut bad = v;
+    bad["CreateWire"]["wire"]["potential"] = serde_json::json!("24V");
+    let said = match serde_json::from_value::<Rec>(bad) {
+        Ok(_) => panic!("a potential stored as a name reads"),
+        Err(e) => e.to_string(),
+    };
+    assert!(said.contains("not an ID"), "{said}");
+}
