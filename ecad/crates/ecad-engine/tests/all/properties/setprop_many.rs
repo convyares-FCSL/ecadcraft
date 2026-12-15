@@ -143,7 +143,6 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("fuse-no-insert", "Fuses without an insert", Severity::Info),
     ("article-conflict", "One part number, two article numbers", Severity::Warning),
     ("part-for-missing", "Part line names a fuse or position the device lacks", Severity::Warning),
-    ("bad-part-key", "Part line or item value ECAD does not read", Severity::Info),
     ("style-unknown", "Style not found; drawn without it", Severity::Info),
     ("style-limits", "Style records past the limits are ignored", Severity::Info),
     ("category-unknown", "Wire category not found; drawn without one", Severity::Info),
@@ -201,7 +200,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 108);
+    assert_eq!(PERSISTED_KINDS.len(), 107);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

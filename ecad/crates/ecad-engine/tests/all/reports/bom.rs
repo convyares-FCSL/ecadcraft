@@ -650,7 +650,6 @@ fn an_item_value_that_does_not_parse_is_checked() {
     let rows = bom(&mut f.h, json!({}));
     let r = rows.iter().find(|r| r["description"] == "Cable tray").unwrap();
     assert_eq!((r["qty"].clone(), r["unit"].clone()), (json!(2), json!("pcs")));
-    assert!(checks(&mut f.h, "bad-part-key").is_empty());
     // Metres take the same quantity.
     f.h.s.execute("bomitem", &json!({"item": item.hex(), "set": {"unit": "m", "qty": "3.6"}})).unwrap();
     let rows = bom(&mut f.h, json!({}));

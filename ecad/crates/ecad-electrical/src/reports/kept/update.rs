@@ -244,9 +244,6 @@ impl ReportModels {
             }
         }
         let Owner::Device(c) = c else { return };
-        if self.bad_part_keys.remove(&c).is_some() {
-            self.checks_changed += 1;
-        }
         if self.fuse_gaps.remove(&c).is_some() | self.inserts.remove(&c).is_some() {
             self.checks_changed += 1;
         }
@@ -304,11 +301,7 @@ impl ReportModels {
     /// The entries of device `c` (its main part and part lines), and its fuse coverage.
     pub(super) fn set_entries(&mut self, doc: &Document, c: DeviceId, main: Option<Entry>) {
         let Some(comp) = doc.devices().get(&c) else { return };
-        let (lines, bad) = bom::lines(&crate::reports::accessories::as_keys(&comp.accessories));
-        if !bad.is_empty() {
-            self.bad_part_keys.insert(c, bad);
-            self.checks_changed += 1;
-        }
+        let (lines, _) = bom::lines(&crate::reports::accessories::as_keys(&comp.accessories));
         let (tag, location) = match self.devices.get(&c) {
             Some(d) => (d.tag.clone(), d.location.value.clone()),
             None => (String::new(), None),
