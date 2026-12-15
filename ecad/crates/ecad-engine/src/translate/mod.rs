@@ -232,7 +232,7 @@ pub(crate) fn landing(doc: &Document, page: PageId, r: RouteId, at: Pt, found: O
 pub(crate) fn drawn_as(p: &Primitive, points: &[Pt]) -> Primitive {
     match (p, points) {
         (Primitive::Line { .. }, [a, b]) => Primitive::Line { a: *a, b: *b },
-        _ => Primitive::Polyline { vertices: points.to_vec(), closed: false },
+        _ => Primitive::Polyline { vertices: points.to_vec(), closed: false, bulges: ecad_model::Bulges::STRAIGHT },
     }
 }
 

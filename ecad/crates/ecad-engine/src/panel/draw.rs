@@ -114,7 +114,13 @@ impl Pen<'_> {
     fn rect(&mut self, r: &Rect, weight: u16, linetype: &'static str, tone: Tone) {
         let corners = [FacePt::new(r.x0, r.y0), FacePt::new(r.x1, r.y0), FacePt::new(r.x1, r.y1), FacePt::new(r.x0, r.y1)];
         let Some(vertices) = corners.into_iter().map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
-        self.push(kind_for_primitive(&Primitive::Polyline { vertices, closed: true }), weight, linetype, tone, None);
+        self.push(
+            kind_for_primitive(&Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
+            weight,
+            linetype,
+            tone,
+            None,
+        );
     }
 
     fn circle(&mut self, c: FacePt, diameter: f64, weight: u16, linetype: &'static str, tone: Tone) {

@@ -64,7 +64,7 @@ pub fn at(o: Pt, u: Pt, v: Pt, a: f64, t: f64) -> Pt {
 pub fn path_of(prim: &Primitive) -> Option<Vec<Pt>> {
     match prim {
         Primitive::Line { a, b } => Some(vec![*a, *b]),
-        Primitive::Polyline { vertices, closed: false } if vertices.len() >= 2 => Some(vertices.clone()),
+        Primitive::Polyline { vertices, closed: false, .. } if vertices.len() >= 2 => Some(vertices.clone()),
         _ => None,
     }
 }

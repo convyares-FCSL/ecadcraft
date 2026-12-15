@@ -1698,6 +1698,7 @@ fn degenerate_reference_routes_fall_back_without_panic() {
             ecad_model::Primitive::Polyline {
                 vertices: vec![Pt::new(0.0, 5.0), Pt::new(1.7e308, 5.0), Pt::new(-1.7e308, 5.0), Pt::new(60.0, 5.0)],
                 closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
             },
             false,
         ),

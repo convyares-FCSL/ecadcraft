@@ -191,7 +191,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **slot** | One physical device of a node, at a numbered place: slot 0 is the CPU or bus coupler, slots 1 and up are the modules (a 16-way digital output, a 4-way 4 to 20 mA analogue input, a power or communication module). A slot has a part number and symbols like any device. Its type comes from its card body. |
 | **slot type** | DI, DQ, AI, AO, RTD, IOL, PS, PM, CM. |
 | **channel** | One function of a slot, usually one to four connections: one analogue input, a two-wire digital output, a nine-pin serial port. It has one or more **channel points**, one per **role**. |
-| **role** | What a channel point is: `in`, `out`, `+`, `-`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
+| **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |

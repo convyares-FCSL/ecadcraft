@@ -10,7 +10,8 @@
     "cmd.busbar": "Busbar",
     "checks.kind.busbar_not_drawn": "Busbar not drawn",
     "commands.actions.make_busbar": "Make busbar",
-    "shell.wheel.select_busbar_lines": "Select the lines of the busbar first."
+    "shell.wheel.select_busbar_lines": "Select the lines of the busbar first.",
+    "symbols.name.chtc": "PLC thermocouple channel"
   },
   "fr": {
     "cmd.mainsymbol": "Symbole principal",
@@ -23,7 +24,8 @@
     "cmd.busbar": "Jeu de barres",
     "checks.kind.busbar_not_drawn": "Jeu de barres non dessiné",
     "commands.actions.make_busbar": "Créer un jeu de barres",
-    "shell.wheel.select_busbar_lines": "Sélectionnez d'abord les lignes du jeu de barres."
+    "shell.wheel.select_busbar_lines": "Sélectionnez d'abord les lignes du jeu de barres.",
+    "symbols.name.chtc": "Voie thermocouple d'automate"
   },
   "de": {
     "cmd.mainsymbol": "Hauptsymbol",
@@ -36,6 +38,7 @@
     "cmd.busbar": "Sammelschiene",
     "checks.kind.busbar_not_drawn": "Sammelschiene nicht gezeichnet",
     "commands.actions.make_busbar": "Sammelschiene erstellen",
-    "shell.wheel.select_busbar_lines": "Wählen Sie zuerst die Linien der Sammelschiene."
+    "shell.wheel.select_busbar_lines": "Wählen Sie zuerst die Linien der Sammelschiene.",
+    "symbols.name.chtc": "SPS-Thermoelementkanal"
   }
 }

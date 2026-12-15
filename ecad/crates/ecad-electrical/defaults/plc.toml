@@ -37,6 +37,7 @@
 "plc.chai.prefix" = "A"
 "plc.chao.prefix" = "A"
 "plc.chrtd.prefix" = "A"
+"plc.chtc.prefix" = "A"
 "plc.chiol.prefix" = "A"
 "plc.frame.show" = "yes"
 "plc.page.title" = "{tag} {type} {channels}"

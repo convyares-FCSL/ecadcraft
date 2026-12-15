@@ -107,7 +107,7 @@ const SLASH_ROOM: f64 = 2.5;
 pub fn path_vertices(p: &Primitive) -> Option<Vec<Pt>> {
     match p {
         Primitive::Line { a, b } => Some(vec![*a, *b]),
-        Primitive::Polyline { vertices, closed: false } => Some(vertices.clone()),
+        Primitive::Polyline { vertices, closed: false, .. } => Some(vertices.clone()),
         _ => None,
     }
 }

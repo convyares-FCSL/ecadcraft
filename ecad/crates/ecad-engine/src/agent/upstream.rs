@@ -33,6 +33,8 @@ pub(crate) const UPSTREAM_COMMANDS: &[(&str, Offered)] = &[
     ("text", Offered::Write),
     ("mtext", Offered::Write),
     ("textedit", Offered::Write),
+    // Revision clouds, ordinary content of a revised drawing; the page keeps one as a bulged polyline.
+    ("revcloud", Offered::Write),
     // Editing what is on the page; ECAD moves what is attached or refuses what would break a meaning.
     ("move", Offered::Write),
     ("copy", Offered::Write),
@@ -162,7 +164,6 @@ mod tests {
         "ellipse.arc",
         "divide",
         "measure",
-        "revcloud",
         "revcloud.polygonal",
         "revcloud.freehand",
         "wipeout",

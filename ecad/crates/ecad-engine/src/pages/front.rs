@@ -131,8 +131,10 @@ fn symbol(d: &mut Draw, doc: &Document, def: DefinitionId, cell: R) {
                 let (a, b) = (map(a), map(b));
                 Primitive::Line { a: d.p(a.x, a.y), b: d.p(b.x, b.y) }
             }
-            Primitive::Polyline { vertices, closed } => {
-                Primitive::Polyline { vertices: vertices.iter().take(500).map(&map).map(|v| d.p(v.x, v.y)).collect(), closed: *closed }
+            Primitive::Polyline { vertices, closed, bulges } => {
+                // A uniform scale and shift: the arcs keep their bulges.
+                let vertices = vertices.iter().take(500).map(&map).map(|v| d.p(v.x, v.y)).collect();
+                Primitive::Polyline { vertices, closed: *closed, bulges: bulges.clone() }
             }
             Primitive::Arc { center, radius, start, end } => {
                 let c = map(center);

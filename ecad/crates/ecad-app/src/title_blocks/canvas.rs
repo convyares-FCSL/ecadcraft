@@ -404,7 +404,7 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
             Primitive::Line { a, b } => {
                 p.line_segment([q(a), q(b)], st);
             }
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 let pts: Vec<Pos2> = vertices.iter().map(q).collect();
                 p.add(if *closed { Shape::closed_line(pts, st) } else { Shape::line(pts, st) });
             }

@@ -34,17 +34,43 @@ A card's type is DI, DQ, AI, AO, RTD, IOL (IO-Link), PS, PM or CM. It can change
 only (their bodies' points are the same). A new card takes the project's channel count for its type
 (16 for DI and DQ, 4 for the others) when it is placed.
 
+## Channel points
+
+A channel's **points** are the terminals one channel has on the hardware, in the order its cell draws them.
+Which points a channel has is **its card type's data**, never worked out from the drawing: each card type
+lists its channel points, and may list other points for a signal its channels carry (the card's signal, in
+Properties). A cell draws exactly its card's points, 10 mm apart, and is 10 mm wide per point (20 mm at
+least). The built-in card types:
+
+| Card | Signal | Points |
+|---|---|---|
+| DI | any | `in` |
+| DQ | any | `out` |
+| AI | any | `U+` `U-` `Uv` `I+` |
+| AO | any | `+` `-` |
+| RTD | RTD | `I+` `S+` `S-` `I-` |
+| RTD | thermocouple | `+` `-` |
+| IOL | IO-Link | `L+` `C/Q` `L-` |
+
+`U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
+sense an RTD that `I+` and `I-` feed. A point's role is stored with it (its key, `.3.U+`); its pin comes from
+the card's pin layout, below. Not channel points: the card body's own supply (`L+`, `M`), the pins' numbers
+and a per-channel choice of signal (the card's signal decides for all its channels).
+
 ## Channels
 
-Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chiol`, or the compact `di` and
-`do`. Cells of one card on one line read as the card: they form one box (across a gap too, unless another card's
+Channels are drawn as cells: `chdi`, `chdq`, `chai`, `chao`, `chrtd`, `chtc` (thermocouple), `chiol`, or
+the compact `di` and `do`. Cells of one card on one line read as the card: they form one box (across a gap too, unless another card's
 cells sit in it), with the card's name
 block bottom left and its type (`DI 16`) bottom right. A card body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
 - **Channel…** (PLC group in the tool strip) places channels as a fence: a line across wires puts the
-  card's next channels on them, one per wire. Wires closer together than a cell is wide (20 mm for DI and
-  DQ) are refused before anything is written. The same tool draws a card's remaining channels as spares,
+  card's next channels on them. A cell with N points takes N consecutive wires crossed, one per point, when
+  they are 10 mm apart (its point pitch); otherwise each wire gets a cell of its own, landed on its signal
+  point (`C/Q` for IO-Link, else its first), or on the point named with `point`. Cells closer together than
+  a cell is wide (20 mm for DI and DQ, 40 mm for AI and RTD) are refused before anything is written, saying
+  both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a card's remaining channels as spares,
   continuing the line of its cells on the page, turned as they are, inside the same box.
 - Cells are turned 180° (the box above them) where their wires run down, so an output card's texts stay clear
   of its wires. A cell placed into a card without a rotation takes the rotation and line of that card's cells

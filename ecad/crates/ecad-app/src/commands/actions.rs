@@ -1144,6 +1144,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("agentaccess", "Settings ▸ Agent access"),
     ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
+    ("drawtable", "typed in the command window (no tool button yet); draws plain lines and texts"),
     ("devices", "a read; the Devices tab and Lists show it"),
     ("tagsettings", "Settings ▸ Pages and sheets"),
     ("nets", "a read for agents"),

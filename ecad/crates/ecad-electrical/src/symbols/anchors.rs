@@ -75,7 +75,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
             a(TextRole::Description, lo.x - ANCHOR_GAP, mid - 2.0 * ANCHOR_LINE, HAlign::Right, VAlign::Top),
         ],
         // A channel cell's texts in the cell's frame.
-        K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol => {
+        K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol => {
             let h = cell_shape(s.key).map_or(5.0, |(w, _)| w / 2.0);
             vec![
                 tag,

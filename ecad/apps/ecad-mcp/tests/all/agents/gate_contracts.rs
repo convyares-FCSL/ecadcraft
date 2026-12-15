@@ -435,6 +435,30 @@ fn raw_cadcraft_edits_through_mcp_match_the_json_forms() {
     }
 }
 
+/// A revision cloud drawn by an agent through MCP is the person's: the same transaction, recorded as one bulged polyline
+/// by the agent, and undone in one step.
+#[test]
+fn an_agents_revision_cloud_is_the_persons() {
+    let mut d = Direct::new();
+    let mut c = writer();
+    let p = json!({"p1": [10, 10], "p2": [70, 40], "arcLength": 6});
+    d.s.execute("revcloud", &p).unwrap();
+    c.exec("revcloud", p);
+    let (dl, ml) = (d.log(), c.log());
+    let (a, b) = (dl.last().unwrap(), ml.last().unwrap());
+    assert_eq!((&a.label, &a.ops), (&b.label, &b.ops), "the same transaction");
+    assert_eq!(b.author, Author::Agent(AGENT.into()));
+    let clouds = |doc: &Document| {
+        doc.items()
+            .values()
+            .filter(|i| matches!(&i.kind, ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { closed: true, bulges, .. }) if !bulges.is_straight()))
+            .count()
+    };
+    assert_eq!(clouds(&c.doc()), 1, "one cloud on the page");
+    c.exec("u", json!({}));
+    assert_eq!(clouds(&c.doc()), 0, "undone in one step");
+}
+
 /// Every command ECAD refuses on its pages is refused for a person, and refused by the agent gate
 /// before it runs through MCP (none is offered to agents); nothing is recorded.
 #[test]
