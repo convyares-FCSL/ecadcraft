@@ -588,7 +588,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 }
 
 /// The PLC card and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chiol"];
+pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
 
 /// The basic starters with their definition IDs and prefixes.
 const OLD: [(&str, u128, &str); 20] = [

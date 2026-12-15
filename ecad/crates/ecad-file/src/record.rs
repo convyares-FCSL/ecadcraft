@@ -68,7 +68,8 @@ use crate::records;
 ///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. What a fuse
 ///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
 ///   beside its `rating` (`{rating, serves}`). A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
-///   every segment is straight): its arc segments, as a revision cloud has.
+///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
+///   `.3.U+`) may be `U+`, `U-` or `Uv`: a voltage input, its return and a sensor supply.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

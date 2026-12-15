@@ -9,126 +9,9 @@ pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static 
     st(key, name, aliases, Kind::Channel(t), id).of(Family::Plc).quiet_at(Quiet::All)
 }
 
-/// A cell's width and its points (role, x) (the
-/// pack's pitch, 20 mm per single-point channel).
-pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, &'static [(&'static str, f64)])> {
-    Some(match key {
-        K::Chdi => (20.0, &[("in", 0.0)]),
-        K::Chdq => (20.0, &[("out", 0.0)]),
-        K::Chai | K::Chao => (20.0, &[("+", -5.0), ("-", 5.0)]),
-        K::Chrtd => (40.0, &[("I+", -15.0), ("S+", -5.0), ("S-", 5.0), ("I-", 15.0)]),
-        K::Chiol => (30.0, &[("L+", -10.0), ("C/Q", 0.0), ("L-", 10.0)]),
-        K::Coil
-        | K::No
-        | K::Nc
-        | K::Power3
-        | K::Mcb1
-        | K::Mcb2
-        | K::Isolator3
-        | K::Mcb3
-        | K::Mpcb3
-        | K::Overload3
-        | K::Fuse
-        | K::Psu
-        | K::Pbno
-        | K::Pbnc
-        | K::Sel
-        | K::Lamp
-        | K::Motor3
-        | K::Motor1
-        | K::Trafo
-        | K::TerminalBlock
-        | K::TerminalBlockPe
-        | K::Di
-        | K::Do
-        | K::Continuation
-        | K::Co
-        | K::Swco
-        | K::Power4
-        | K::Rcbo2
-        | K::Rcd2
-        | K::Rcd4
-        | K::Ssrin
-        | K::Ssrout
-        | K::FuseTerminalBlock
-        | K::Fusebank4
-        | K::Fusebank6
-        | K::Fusebank8
-        | K::Fusebank10
-        | K::Fusebank12
-        | K::Prox3
-        | K::Floatno
-        | K::Floatnc
-        | K::Rollerno
-        | K::Rollernc
-        | K::Interlocknc
-        | K::Interlockno
-        | K::Valve
-        | K::Valve2
-        | K::Tc
-        | K::Heater
-        | K::Socket2
-        | K::Socket3
-        | K::Socket4
-        | K::Socket6
-        | K::Socket8
-        | K::Socket12
-        | K::Plug2
-        | K::Plug3
-        | K::Plug4
-        | K::Plug6
-        | K::Plug8
-        | K::Plug12
-        | K::Dsub9s
-        | K::Dsub15s
-        | K::Dsub25s
-        | K::Dsub9p
-        | K::Dsub15p
-        | K::Dsub25p
-        | K::M12s4
-        | K::M12s5
-        | K::M12s8
-        | K::M12p4
-        | K::M12p5
-        | K::M12p8
-        | K::Rj45
-        | K::Usba
-        | K::Usbb
-        | K::Pinpair
-        | K::Pins
-        | K::Pinp
-        | K::Plccpu
-        | K::Plcps
-        | K::Plcdi
-        | K::Plcdq
-        | K::Plcai
-        | K::Plcao
-        | K::Plcrtd
-        | K::Plciol
-        | K::TerminalBlock2L1
-        | K::TerminalBlock2L2
-        | K::TerminalBlock2
-        | K::TerminalBlock2BridgedL1
-        | K::TerminalBlock2BridgedL2
-        | K::TerminalBlock2Bridged
-        | K::TerminalBlock3L1
-        | K::TerminalBlock3L2
-        | K::TerminalBlock3L3
-        | K::TerminalBlock3
-        | K::TerminalBlockLnpeL1
-        | K::TerminalBlockLnpeL2
-        | K::TerminalBlockLnpeL3
-        | K::TerminalBlockLnpe
-        | K::TerminalBlockSensorL1
-        | K::TerminalBlockSensorL2
-        | K::TerminalBlockSensorL3
-        | K::TerminalBlockSensor
-        | K::TerminalBlockDisconnect
-        | K::TerminalBlockFuse
-        | K::Plcim
-        | K::Plcpm
-        | K::Plccm => return None,
-    })
+/// A cell's width and its points (role, x): its card type's data ([`crate::plc::points::cell_shape`]).
+pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ecad_model::ChannelRole, f64)>)> {
+    crate::plc::points::cell_shape(key)
 }
 
 /// The line of a cell's points: its top edge, local y.
@@ -158,7 +41,7 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
     if points.len() > 1 {
         for (role, x) in points {
             // Under the pin label, which sits right of the point, 2.5 under the edge.
-            g.push(text((*x + 1.0, CELL_TOP - 6.5), ROLE_H, role));
+            g.push(text((x + 1.0, CELL_TOP - 6.5), ROLE_H, role.word()));
         }
     }
     // The marks: new drawings for ECAD (rules: mm, no arcs).
@@ -173,6 +56,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         K::Chao => g.extend([out(1.5), tilde]),
         // A small resistor with a slash.
         K::Chrtd => g.extend([rect((-2.0, c - 1.0), (2.0, c + 1.0)), line((-2.5, c - 1.5), (2.5, c + 1.5))]),
+        // Two conductors joined at a point: the measuring junction.
+        K::Chtc => g.extend([line((-2.5, c + 1.5), (0.0, c - 0.5)), line((2.5, c + 1.5), (0.0, c - 0.5)), line((0.0, c - 0.5), (0.0, c - 1.5))]),
         // A small diamond.
         K::Chiol => g.push(poly(&[(0.0, c + 1.5), (1.5, c), (0.0, c - 1.5), (-1.5, c)], true)),
         K::Coil

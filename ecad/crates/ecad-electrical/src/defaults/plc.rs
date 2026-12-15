@@ -249,6 +249,7 @@ prefixes! {
     CHAI = Chai "chai", "PLC analogue input channel";
     CHAO = Chao "chao", "PLC analogue output channel";
     CHRTD = Chrtd "chrtd", "PLC RTD channel";
+    CHTC = Chtc "chtc", "PLC thermocouple channel";
     CHIOL = Chiol "chiol", "PLC IO-Link port";
 }
 
@@ -485,6 +486,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CHAI,
     &CHAO,
     &CHRTD,
+    &CHTC,
     &CHIOL,
     &FRAME_SHOW,
     &PAGE_TITLE,

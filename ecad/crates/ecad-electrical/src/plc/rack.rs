@@ -150,36 +150,22 @@ impl CardType {
         }
     }
 
-    /// The roles of one channel, in the cell's order; empty for a type without
-    /// channels.
-    pub fn roles(self) -> &'static [ChannelRole] {
-        use ChannelRole as R;
-        match self {
-            CardType::Di => &[R::In],
-            CardType::Dq => &[R::Out],
-            CardType::Ai | CardType::Ao => &[R::Plus, R::Minus],
-            CardType::Rtd => &[R::CurrentPlus, R::SensePlus, R::SenseMinus, R::CurrentMinus],
-            CardType::Iol => &[R::SupplyPlus, R::Cq, R::SupplyMinus],
-            _ => &[],
-        }
+    /// The points of one channel for the type's own signal, in the cell's order: its data
+    /// ([`crate::plc::points`]); empty for a type without channels. A card's are
+    /// [`crate::plc::points::card_points`], which also reads its signal.
+    pub fn points(self) -> &'static [ChannelRole] {
+        crate::plc::points::table().of(self, None)
     }
 
-    /// Its channel cell's starter; `None` for a type without channels.
+    /// Its channel cell's starter for the type's own signal; `None` for a type without channels.
+    /// A card's is [`crate::plc::points::cell_of_card`].
     pub fn cell(self) -> Option<StarterKey> {
-        match self {
-            CardType::Di => Some(StarterKey::Chdi),
-            CardType::Dq => Some(StarterKey::Chdq),
-            CardType::Ai => Some(StarterKey::Chai),
-            CardType::Ao => Some(StarterKey::Chao),
-            CardType::Rtd => Some(StarterKey::Chrtd),
-            CardType::Iol => Some(StarterKey::Chiol),
-            _ => None,
-        }
+        crate::plc::points::cell_for(self, None)
     }
 
     /// Whether it has channels.
     pub fn has_channels(self) -> bool {
-        !self.roles().is_empty()
+        !self.points().is_empty()
     }
 
     /// The registry entry of its built-in channel count (`plc.<type>.channels`).

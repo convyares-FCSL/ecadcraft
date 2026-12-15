@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors (a busbar run among them), cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), PLC channel points, cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -431,6 +431,34 @@ pub(crate) fn fixture() -> Fixture {
             item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges }) },
         }],
     );
+    // An analogue input card's channel 0, with the voltage input, its return and the sensor supply.
+    let ai: DeviceId = f.ids.fresh();
+    let module = ecad_model::objects::plc::PlcModule::new(ecad_model::objects::plc::ModuleFunction::AnalogIn(
+        ecad_model::objects::plc::ChannelGroup::new(ecad_model::objects::plc::Signal::Voltage0To10, 1),
+    ));
+    let mut ops = vec![Op::CreateDevice { id: ai, device: Device { device_type: DeviceType::PlcModule(module), ..Device::default() } }];
+    for (n, role) in [
+        ecad_model::ChannelRole::VoltagePlus,
+        ecad_model::ChannelRole::VoltageMinus,
+        ecad_model::ChannelRole::SensorSupply,
+        ecad_model::ChannelRole::CurrentPlus,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ops.push(Op::AddConnectionPoint {
+            id: f.ids.fresh(),
+            connection_point: ConnectionPoint {
+                owner: ai.into(),
+                label: Some((n + 1).to_string().parse().unwrap()),
+                key: Some(ecad_model::PointKey::Channel { index: 0, role }),
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
+        });
+    }
+    f.commit("AI channel points", ops);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

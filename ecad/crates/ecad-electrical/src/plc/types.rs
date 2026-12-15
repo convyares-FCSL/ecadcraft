@@ -6,7 +6,8 @@
 //!   `plcim` a station with a coupler; `plcdi` → `DigitalIn`, `plcdq` → `DigitalOut`, `plcai` →
 //!   `AnalogIn`, `plcao` → `AnalogOut`, `plcrtd` → `AnalogIn` with the RTD signal, `plciol` →
 //!   `Communication::IoLinkMaster` (its ports its channels), `plcps` and `plcpm` → `System`
-//!   (power supply, power feed), `plccm` → `Communication::Link`. The channel symbols declare their card's.
+//!   (power supply, power feed), `plccm` → `Communication::Link`. The channel symbols declare their card's;
+//!   `chtc` an RTD card's with the thermocouple signal.
 //! - A new module's channel count is the project's `plc.<type>.channels` at the moment it is made
 //!   ([`new_type`]); from then on the count is the module's own.
 //! - [`CardType::of_type`] reads the stored type; nothing is worked out from a symbol.
@@ -69,7 +70,7 @@ fn card_of_starter(key: K) -> Option<CardType> {
         K::Plcdq | K::Do | K::Chdq => CardType::Dq,
         K::Plcai | K::Chai => CardType::Ai,
         K::Plcao | K::Chao => CardType::Ao,
-        K::Plcrtd | K::Chrtd => CardType::Rtd,
+        K::Plcrtd | K::Chrtd | K::Chtc => CardType::Rtd,
         K::Plciol | K::Chiol => CardType::Iol,
         K::Plcps => CardType::Ps,
         K::Plcpm => CardType::Pm,
@@ -80,10 +81,15 @@ fn card_of_starter(key: K) -> Option<CardType> {
 
 /// What a device starter `key` begins is, with its data.
 pub(crate) fn starter_type(key: K) -> DeviceType {
-    match card_of_starter(key) {
-        Some(t) => of_card(t),
-        None => DeviceType::of_group(key.device_group()),
+    let Some(t) = card_of_starter(key) else { return DeviceType::of_group(key.device_group()) };
+    let mut d = of_card(t);
+    // A cell declaring a signal (`chtc`) begins a card whose channels carry it.
+    if let (Some((_, Some(signal))), DeviceType::PlcModule(m)) = (crate::plc::points::cell_of(key), &mut d) {
+        for g in m.function.groups_mut() {
+            g.signal = signal;
+        }
     }
+    d
 }
 
 /// The type a new device declared `declared` is made with in `doc`: a module's channel count is

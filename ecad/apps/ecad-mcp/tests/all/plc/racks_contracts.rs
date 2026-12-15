@@ -118,7 +118,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
     let ops = assert_one_by_agent(c, n, "plcchannel").ops;
     assert!(sets_key(&ops, "plc.ch.1.text") && sets_key(&ops, "plc.ch.1.address"), "{ops:?}");
     let n = c.log().len();
-    c.exec("plcchannel", json!({"card": ai, "channel": 2, "pins": {"+": "21"}}));
+    c.exec("plcchannel", json!({"card": ai, "channel": 2, "pins": {"U+": "21"}}));
     assert_one_by_agent(c, n, "plcchannel pins");
     for (what, p) in [
         ("plcaddress style", json!({"rack": rack, "style": "iec"})),

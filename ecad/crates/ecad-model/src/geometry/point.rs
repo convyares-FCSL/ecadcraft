@@ -29,6 +29,15 @@ crate::word_enum! {
         Plus,
         #[strum(serialize = "-")]
         Minus,
+        /// A voltage input.
+        #[strum(serialize = "U+")]
+        VoltagePlus,
+        /// A voltage input's return.
+        #[strum(serialize = "U-")]
+        VoltageMinus,
+        /// A sensor supply.
+        #[strum(serialize = "Uv")]
+        SensorSupply,
         #[strum(serialize = "I+")]
         CurrentPlus,
         #[strum(serialize = "S+")]

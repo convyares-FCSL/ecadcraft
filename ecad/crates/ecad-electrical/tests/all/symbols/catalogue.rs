@@ -142,6 +142,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("chao", 0x0000_ecad_0018_5ea1_0000_0000_0001_040f),
     ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
     ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
+    ("chtc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0412),
 ];
 
 #[test]
@@ -189,8 +190,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 20 basic symbols (with the continuation and the PE terminal block), the families'
     // 18 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
-    // and channel cells (6).
-    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
+    // and channel cells (7).
+    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -278,9 +279,10 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("plccm", 20.0, 10.0, "P1/P2"),
     ("chdi", 20.0, 19.0, ".in"),
     ("chdq", 20.0, 19.0, ".out"),
-    ("chai", 20.0, 20.5, ".+/.-"),
+    ("chai", 40.0, 20.5, ".U+/.U-/.Uv/.I+"),
     ("chao", 20.0, 20.5, ".+/.-"),
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
+    ("chtc", 20.0, 19.0, ".+/.-"),
     ("chiol", 30.0, 19.0, ".L+/.C/Q/.L-"),
     // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
@@ -422,7 +424,7 @@ fn search_table() {
         keys("plc"),
         [
             "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chiol"
+            "chao", "chrtd", "chtc", "chiol"
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
