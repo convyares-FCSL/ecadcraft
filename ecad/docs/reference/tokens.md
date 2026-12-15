@@ -194,7 +194,7 @@ Tool icons echo the schematic.
 | `icon.workspace_draw` | Draw workspace | A page with a wire on it |
 | `icon.workspace_lists` | Lists workspace | Rows with bullets |
 | `icon.workspace_library` | Library workspace | Shelves of symbols |
-| `icon.workspace_publish` | Publish workspace | A printer with a sheet coming out |
+| `icon.workspace_release` | Release workspace | A printer with a sheet coming out |
 | `icon.search` | Search | A lens |
 | `icon.checks` | Checks | A tick in a ring |
 | `icon.agent` | Agent | A ring with two eyes |

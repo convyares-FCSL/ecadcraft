@@ -136,7 +136,7 @@ fn the_painter_reads_the_project_only_when_its_key_moves() {
 #[test]
 fn nothing_is_painted_while_lists_library_or_publish_hide_the_page() {
     let mut h = harness();
-    for w in [Workspace::Library, Workspace::Publish] {
+    for w in [Workspace::Library, Workspace::Release] {
         h.state_mut().shell.state.workspace = w;
         h.run_steps(3);
         assert!(h.state().shell.page_rect.is_none());

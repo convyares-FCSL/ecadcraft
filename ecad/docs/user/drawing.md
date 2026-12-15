@@ -137,7 +137,7 @@ connection point follows it.
 
 | Key | Does |
 | --- | --- |
-| Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Publish) |
+| Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
 | Ctrl+Space, Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |

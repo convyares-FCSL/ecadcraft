@@ -1,4 +1,4 @@
-//! Publish ▸ Revisions: the project's revisions as one table on the backdrop, newest first. The first row is the
+//! Release ▸ Revisions: the project's revisions as one table on the backdrop, newest first. The first row is the
 //! pending revision: its cells are typed here and written with `revision`, one undo step each. Issued rows
 //! are read. Release, Reopen, Open folder and Issue are the ribbon's; Properties shows the picked revision.
 //!
@@ -67,7 +67,7 @@ impl TableSource for Rows {
     }
 }
 
-/// Publish ▸ Revisions' state.
+/// Release ▸ Revisions' state.
 #[derive(Debug)]
 pub struct RevisionsView {
     rows: Rows,
@@ -131,10 +131,10 @@ impl RevisionsView {
 }
 
 impl App {
-    /// Whether Publish ▸ Revisions is shown.
+    /// Whether Release ▸ Revisions is shown.
     pub fn revisions_shown(&self) -> bool {
         self.project_open()
-            && self.shell.state.workspace == crate::shell::Workspace::Publish
+            && self.shell.state.workspace == crate::shell::Workspace::Release
             && self.shell.state.tab() == crate::shell::Tab::Revisions
     }
 
@@ -145,11 +145,11 @@ impl App {
         }
     }
 
-    /// Go to Publish ▸ Revisions (leaving Settings and Home).
+    /// Go to Release ▸ Revisions (leaving Settings and Home).
     pub fn open_revisions_tab(&mut self) {
         self.close_settings();
         self.set_home(false);
-        self.set_workspace(crate::shell::Workspace::Publish);
+        self.set_workspace(crate::shell::Workspace::Release);
         self.shell.state.set_tab(crate::shell::Tab::Revisions);
     }
 
@@ -226,7 +226,7 @@ impl App {
         }
     }
 
-    /// Publish ▸ Revisions: the table, as one panel on the backdrop.
+    /// Release ▸ Revisions: the table, as one panel on the backdrop.
     pub(crate) fn revisions_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         if !self.project_open() {
             return;

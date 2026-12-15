@@ -87,7 +87,7 @@ fn the_left_starts_closed_the_right_open_and_the_nine_workspaces_are_named() {
     assert!(s.card_open.auto_collapse, "Auto-collapse on");
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
-    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Publish"]);
+    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Release"]);
     // A window too narrow for the canvas folds the inspector and closes the left card (both float over
     // the canvas, so a wider one keeps them).
     let mut o = s.clone();
@@ -163,7 +163,7 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
     // The bottom bar's checks counter opens the Checks screen.
     h.get_by_label_contains(title_bar::CHECKS_PILL).click();
     h.run_steps(3);
-    assert!(h.state().checks_shown() && h.state().shell_state().workspace == Workspace::Publish);
+    assert!(h.state().checks_shown() && h.state().shell_state().workspace == Workspace::Release);
 }
 
 #[test]

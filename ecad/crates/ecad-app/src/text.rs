@@ -259,20 +259,6 @@ fn fill(text: &str, values: &[(&str, String)]) -> String {
     out
 }
 
-/// `english`, a sentence written in English by Core (a Checks row's words), in the language shown: the first
-/// message under `prefix` whose English, read as a pattern with each `{name}` standing for any non-empty text,
-/// matches it whole, filled with what each `{name}` stood for. `None` when no message matches.
-pub fn sentence(english: &str, prefix: &str) -> Option<String> {
-    let mut templates: Vec<(&str, &str)> = messages("en").into_iter().filter(|(id, _)| id.starts_with(prefix)).collect();
-    // The most literal text first, so a longer sentence wins over one it starts with.
-    templates.sort_by_key(|(id, t)| (std::cmp::Reverse(literal_len(t)), *id));
-    templates.into_iter().find_map(|(id, t)| {
-        let values = captures(t, english)?;
-        let values: Vec<(&str, String)> = values.iter().map(|(n, v)| (n.as_str(), v.clone())).collect();
-        Some(fill(by_id(id), &values))
-    })
-}
-
 /// The ids of the sentences checks say, by their English template: the `checks.which.*` messages.
 fn which_ids() -> &'static HashMap<&'static str, &'static str> {
     static IDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
@@ -306,60 +292,6 @@ pub fn said(sentence: &Sentence) -> String {
 /// message with that English.
 pub fn template_id(template: &str) -> Option<&'static str> {
     which_ids().get(template).copied().or_else(|| id_of(template))
-}
-
-/// How many characters of template `t` are not placeholders.
-fn literal_len(t: &str) -> usize {
-    split_template(t).iter().filter_map(|p| p.strip_prefix('\0').is_none().then_some(p.len())).sum()
-}
-
-/// Template `t` as its literal parts and placeholders (a placeholder's name is marked by a leading NUL).
-fn split_template(t: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = t;
-    while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open..].find('}').map(|c| open + c) else { break };
-        out.push(rest[..open].to_string());
-        out.push(format!("\0{}", &rest[open + 1..close]));
-        rest = &rest[close + 1..];
-    }
-    out.push(rest.to_string());
-    out
-}
-
-/// What each placeholder of template `t` stands for in `s`, when `t` matches `s` whole.
-fn captures(t: &str, s: &str) -> Option<Vec<(String, String)>> {
-    let parts = split_template(t);
-    let mut values = Vec::new();
-    let mut at = 0;
-    let mut pending: Option<String> = None;
-    for (i, p) in parts.iter().enumerate() {
-        if let Some(name) = p.strip_prefix('\0') {
-            pending = Some(name.to_string());
-            continue;
-        }
-        let last = i + 1 == parts.len();
-        match pending.take() {
-            None => {
-                if !s[at..].starts_with(p.as_str()) {
-                    return None;
-                }
-                at += p.len();
-            }
-            Some(name) => {
-                // The placeholder runs to this literal: the last one to the end, any other to its first next match.
-                let found = if last {
-                    s.len().checked_sub(p.len()).filter(|e| *e > at && s[*e..] == **p)
-                } else {
-                    s[at..].find(p.as_str()).map(|f| at + f).filter(|e| *e > at)
-                };
-                let end = found?;
-                values.push((name, s[at..end].to_string()));
-                at = end + p.len();
-            }
-        }
-    }
-    (at == s.len()).then_some(values)
 }
 
 /// What the catalog tests read: every language's messages as (id, text) pairs, a plural as its forms

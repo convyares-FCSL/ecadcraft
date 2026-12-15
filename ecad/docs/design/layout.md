@@ -232,7 +232,7 @@ Only `lib.rs` at the root. Lines are `wc -l` of each folder.
 | `references/` | reference style and rows | 93 |
 | `checks/` | Checks tab and list | 575 |
 | `reports/` | report lists and windows | 1,524 |
-| `publish/` | the Publish workspace | 644 |
+| `publish/` | Release ▸ Publish | 644 |
 | `title_blocks/` | the title-block editor | 2,987 |
 | `library/` | the symbol library and search | 4,705 |
 | `history/` | History tab, merge dialog, release dialog | 1,951 |

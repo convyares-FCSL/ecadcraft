@@ -763,10 +763,11 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
             bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
         }
     }
-    for (i, (a, ra, _)) in inside.iter().enumerate() {
-        for (b, rb, _) in &inside[i + 1..] {
-            // The glyphs' own box (not the line's height), so lines one under the other do not count.
-            let (ia, ib) = (ra.shrink2(egui::vec2(0.0, 2.0)), rb.shrink2(egui::vec2(0.0, 2.0)));
+    for (i, (a, ra, ca)) in inside.iter().enumerate() {
+        for (b, rb, cb) in &inside[i + 1..] {
+            // What a scroll area or a clip leaves out is not on screen to overlap. The glyphs' own box (not the line's height), so
+            // lines one under the other do not count.
+            let (ia, ib) = (ra.intersect(*ca).shrink2(egui::vec2(0.0, 2.0)), rb.intersect(*cb).shrink2(egui::vec2(0.0, 2.0)));
             let hit = ia.intersect(ib);
             if hit.width() > 2.0 && hit.height() > 2.0 {
                 bad.push(format!("{a:?} and {b:?} overlap ({ra:?}, {rb:?})"));
@@ -1018,15 +1019,12 @@ fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_w
     }
 }
 
-/// Every page of Settings at three window widths, in English, German and French: no word cut sideways or over another.
-/// Standards is held to it in every language. The other pages have a few faults already in English at a laptop's width
-/// (the Pages tab's lists, the Project page's numbering rows) that are kept on the Later list: for them German and French
-/// must show no fault beyond what English shows. What sits under the panel (the Book's own words, partly hidden by it) is
+/// Every page of Settings at four window widths (the smallest is a common 1366 px laptop), in English, German and French:
+/// no word cut sideways or over another. What sits under the panel (the Book's own words, partly hidden by it) is
 /// not counted.
 #[test]
 fn the_settings_pages_fit_their_words_in_every_language() {
     use ecad_app::settings::Section;
-    let mut english = Vec::new();
     for language in ["en", "de", "fr"] {
         let dir = std::env::temp_dir().join(format!("ecad-settings-fit-{language}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1041,7 +1039,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         h.state_mut().open_project(&path).unwrap();
         h.run_steps(3);
         let mut problems = Vec::new();
-        for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0)] {
+        for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
             for section in [
                 Section::Project,
@@ -1065,17 +1063,9 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         }
         let _ = std::fs::remove_dir_all(&dir);
         if language == "en" {
-            let standards: Vec<_> = problems.iter().filter(|p| p.contains("Standards:")).collect();
-            assert!(standards.is_empty(), "en: {standards:#?}");
-            english = problems;
+            assert!(problems.is_empty(), "en: {problems:#?}");
             continue;
         }
-        // The same fault in another language reads other words: compare by page and size, and by what and where.
-        let place = |p: &str| p.split(':').next().unwrap_or_default().to_string();
-        let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
-        problems.retain(|p| {
-            !(english.iter().any(|e| words(e) == words(p)) || (!p.contains("Standards:") && english.iter().any(|e| place(e) == place(p))))
-        });
         assert!(problems.is_empty(), "{language}: {problems:#?}");
     }
 }

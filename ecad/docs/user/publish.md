@@ -5,9 +5,9 @@ sheet with its frame and title block, in book order. The same pages can be expor
 file per page, for another CAD program. Printing and exporting read the project and record
 nothing. To issue a revision with its PDF and lists, use a release ([releases.md](releases.md)).
 
-## The Publish workspace
+## Release ▸ Publish
 
-Press **Publish** in the top bar (Ctrl+4).
+Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
 
 - **Ribbon ▸ Output**: **Tick all** ticks every page again; **Release** opens the Release dialog for the
   pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as

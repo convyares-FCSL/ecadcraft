@@ -424,7 +424,7 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
 fn the_demo_exports_with_project_names_in_its_export_folder() {
     ecad_engine::export::printbook::install_io();
     let (mut h, dir, _) = demo("out");
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(4);
     let export = dir.join("export");
     let pdf = h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()).unwrap_or_default();
@@ -522,7 +522,7 @@ fn save_as_saves_the_demo_where_the_dialog_chose() {
 #[test]
 fn choose_fills_the_demo_dxf_folder() {
     let (mut h, dir, _) = demo("choose");
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(4);
     let chosen = dir.join("for the customer");
     std::fs::create_dir_all(&chosen).unwrap();

@@ -1,6 +1,6 @@
 //! A check as a card, as the Checks card lists the checks about what is selected: its mark, what was found
 //! and where (a click goes to it), its fix buttons (the first primary) and a go-to arrow. The project's checks are
-//! the Checks screen (Publish ▸ Checks).
+//! the Checks screen (Release ▸ Checks).
 
 use ecad_electrical::checks::Severity;
 use ecad_text_macros::tr;
@@ -109,7 +109,7 @@ pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
 
 /// The Checks card: the checks about what is selected, grouped Page (the open page's own), Device (the selected
 /// device's, or one of its connection points not on the selected symbol) and Symbol (a connection point drawn on the
-/// selected symbol), each finding once. The project's checks are the Checks screen (Publish ▸ Checks).
+/// selected symbol), each finding once. The project's checks are the Checks screen (Release ▸ Checks).
 pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, page: Option<ecad_model::PageId>) {
     use crate::inspector::{LEVEL_DEVICE, LEVEL_PAGE, LEVEL_SYMBOL, device};
     let checks = cx.checks;

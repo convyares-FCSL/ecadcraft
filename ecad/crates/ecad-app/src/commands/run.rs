@@ -572,11 +572,11 @@ impl App {
             A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);
-                self.publish_view(shell::PublishTab::PrintBook);
+                self.release_view(shell::ReleaseTab::Publish);
             }
             A::Release => {
                 self.open_release(None);
-                self.publish_view(shell::PublishTab::Release);
+                self.release_view(shell::ReleaseTab::Revisions);
             }
             A::NewGenerated(kind) => {
                 let folder = self.panel.target_folder();

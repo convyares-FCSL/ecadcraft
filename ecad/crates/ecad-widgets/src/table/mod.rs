@@ -672,7 +672,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
                 Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
-                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(true).clip(true),
+                // The room left, whatever it is now: a width kept from a wider window would run it past the table.
+                Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).resizable(false).clip(true),
             });
         }
         if !paging && let Some(i) = jump {

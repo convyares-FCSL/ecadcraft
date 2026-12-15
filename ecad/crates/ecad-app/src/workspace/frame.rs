@@ -1,5 +1,5 @@
 //! The data workspaces' tables (Devices, Terminals, PLC, Wiring's Wires and Cables, Calculations'
-//! Power and Publish ▸ Reports), the workspace's ribbon tab picking the table: each a full-width table
+//! Power and Release ▸ Reports), the workspace's ribbon tab picking the table: each a full-width table
 //! under one head (its name and count at the left; filter, Import, Export and "Open beside the page"
 //! at the right) and over one foot (what the colours mean, and the table's counts). The right panel shows only the
 //! selected item ([`crate::workspace::detail`]).

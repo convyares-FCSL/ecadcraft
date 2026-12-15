@@ -7,25 +7,31 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 
 From the left:
 
-- **The project name.** Its menu: New project, Open project…, Save, Save As…, Close project; Settings,
-  Standards ([Projects](projects.md)).
-- **The workspaces**, **Draw**, **Project**, **Library** and **Publish** (Ctrl+1 to Ctrl+4).
-- **Search** (Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an action
-  runs it on the selection or starts its tool.
-- At the right: the agent icon, whose colour and mark say the state of agent access; click it to
-  open or close the Agent panel ([Agent access](agent-access.md)). Then **Share** (does nothing yet),
-  the light and dark switch, help and the account (both come later).
+- **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
+  project, Open project…, Save, Save As…, Close project; Release, Settings ([Projects](projects.md)). Then **Save**,
+  **Undo** and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
+- **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
+  action runs it on the selection or starts its tool.
+- At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
+  close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
+  whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
+  **About ECAD** (both on Home), **Report a bug** (greyed, not built yet) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
-## The four workspaces
+## The workspaces
+
+The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 go to the workspaces in its
+order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Library** and
+**Release**. Each line in the switcher says what the workspace is for and names its tabs.
 
 | Workspace | Shows |
 | --- | --- |
 | **Draw** | The page, with the tool strip and the panels |
-| **Project** | Lists of the whole project, one tab each ([below](#the-project-workspace)) |
+| **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-project-workspace)) |
+| **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
-| **Publish** | Output sets, the pages to print, and PDF export ([Publish](publish.md)) |
+| **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 
-Library and Publish ▸ Output keep their own right column. In Project, Library and Publish the bottom bar keeps only
+Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
 ## The panels: Browser, Devices, History and Properties
@@ -51,8 +57,8 @@ remembered. See [The panels](panels.md).
   ([History](history.md)).
 
 An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
-another. The **?** at the top right opens Help (F1) and names the build: the version and the commit it is built
-at (`v0.2.6 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
+another. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
+at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
@@ -72,7 +78,7 @@ With nothing selected for a panel it says so in one line (`No device selected`).
 panels on its side fold, so it has their room)
 ([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
 
-The project's checks are on Publish ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
+The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
 ## The bottom bar
 
@@ -116,7 +122,7 @@ tints the changed cells for a moment.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
 [Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The project's
-checks are Publish ▸ Checks; a row's "1 check" opens it, filtered to that item.
+checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item.
 
 ## Settings
 
@@ -132,7 +138,7 @@ default. A project always opens on **Draw**, whichever workspace was shown last.
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
-- **Share**, help, accounts and floating panels are not built yet.
+- **Report a bug** and accounts are not built yet.
 - Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
 - Dropping a "Not on a page yet" device onto the sheet is not available yet.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.

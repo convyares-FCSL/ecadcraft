@@ -1,4 +1,4 @@
-//! The Publish workspace (pick, order, print settings). Publish has no
+//! Release ▸ Publish (pick, order, print settings). Publish has no
 //! history; released revisions live in Draw's History panel.
 //!
 //! - **Left: output sets.** Today's single print is **Full booklet**; Panel builder pack,

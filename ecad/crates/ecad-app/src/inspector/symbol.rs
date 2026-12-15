@@ -285,7 +285,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             Some(0) => tr!("inspector.layout_tab.under_the_coil").to_string(),
             Some(1) => tr!("inspector.layout_tab.right_of_the_coil").to_string(),
             Some(2) => tr!("inspector.layout_tab.hidden").to_string(),
-            _ => crate::text::sentence(&row.value, "properties.value.").unwrap_or_else(|| row.value.clone()),
+            _ => row.said(&row.value).map_or_else(|| row.value.clone(), crate::text::said),
         };
         let writable = cx.sh.writable && row.editable;
         w::section(ui, &mut folded, full, "contacts", tr!("inspector.layout_tab.contact_table"), &summary, false, |ui| {

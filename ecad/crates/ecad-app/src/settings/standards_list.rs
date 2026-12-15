@@ -86,6 +86,8 @@ fn row(doc: &Document, entry: &'static Entry) -> Row {
 /// they need.
 pub(crate) const NARROW: f32 = 640.0;
 pub(crate) const NARROWER: f32 = 480.0;
+/// The Setting column's first width when the table is that narrow.
+const SETTING_NARROW_W: f32 = 150.0;
 
 /// The defaults as a table source. Keys are the registry's order.
 #[derive(Debug)]
@@ -111,7 +113,12 @@ impl Default for DefaultsSource {
         Self {
             cols_narrow: [
                 cols.iter().filter(|c| c.id != KEY).cloned().collect(),
-                cols.iter().filter(|c| c.id != KEY && c.id != GROUP).cloned().collect(),
+                // Setting and Value alone share what is left of a short window beside the detail.
+                cols.iter()
+                    .filter(|c| c.id != KEY && c.id != GROUP)
+                    .cloned()
+                    .map(|c| if c.id == SETTING { Column { width: Width::Initial(SETTING_NARROW_W), ..c } } else { c })
+                    .collect(),
             ],
             cols,
             narrow: 0,

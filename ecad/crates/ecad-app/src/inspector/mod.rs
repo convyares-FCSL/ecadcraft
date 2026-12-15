@@ -16,7 +16,7 @@
 //! for a choice), with Reset when it is overridden here; a value read from further out is grey text that goes to
 //! where it is set. While Place Symbol runs the card describes the device about to be placed instead
 //! ([`placing_view`]): its next tag, its symbol and what the click changes. The project's checks are the Checks
-//! screen (Publish ▸ Checks), not this card.
+//! screen (Release ▸ Checks), not this card.
 //!
 //! Every titled section folds to a one-line summary and has a pin ([`widgets::section`]); with Auto-collapse on,
 //! opening one folds the card's other unpinned sections ([`widgets::Folds`]). Grey text is read from the drawing;

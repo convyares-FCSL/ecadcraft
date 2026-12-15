@@ -9,7 +9,7 @@ stored.
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
   `No problems`. Click it to open the Checks screen from anywhere.
-- **The Checks screen** (Publish ▸ **Checks**, beside Output and Revisions): every check in the project as a
+- **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some

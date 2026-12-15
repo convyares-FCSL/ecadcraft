@@ -127,7 +127,7 @@ pub enum RevisionRun {
     Reopen,
     /// Open the picked revision's release folder.
     OpenFolder,
-    /// Go to Publish's Revisions tab.
+    /// Go to Release's Revisions tab.
     Tab,
 }
 
@@ -624,8 +624,8 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Plc, Tab::Cards) => PLC,
         (Workspace::Calculations, Tab::Power) => POWER,
         (Workspace::Calculations, Tab::Heat) => HEAT,
-        (Workspace::Publish, Tab::Output) => OUTPUT,
-        (Workspace::Publish, Tab::Revisions) => REVISIONS,
+        (Workspace::Release, Tab::Publish) => OUTPUT,
+        (Workspace::Release, Tab::Revisions) => REVISIONS,
         (Workspace::Library, Tab::Parts) => LIBRARY_PARTS,
         (Workspace::Library, Tab::TitleBlocks) => TITLE_BLOCKS,
         (Workspace::Library, _) => LIBRARY,

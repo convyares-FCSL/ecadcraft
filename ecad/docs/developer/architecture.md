@@ -289,7 +289,7 @@ the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Sa
 
 The user's guide is [`../user/panels.md`](../user/panels.md); the code is `ecad-app/src/inspector/` (the Page,
 Device, Symbol and Checks cards), `ecad-app/src/shell/cards.rs` (the cards, their docks, pins and Auto-collapse)
-and Publish ▸ Checks (`checks/`).
+and Release ▸ Checks (`checks/`).
 
 - **Left finds, right describes, by default.** The panels are Book (the pages), Devices, History, and Page,
   Device, Symbol and Checks (what is selected). Book, Devices and History find things and take you there; they
@@ -369,7 +369,7 @@ The selected symbol: this one drawing of the device.
 
 ### Checks
 
-- **Project checks are a screen, not a panel.** Publish ▸ **Checks**, beside Output and Revisions (it follows
+- **Project checks are a screen, not a panel.** Release ▸ **Checks**, beside Output and Revisions (it follows
   their names if they are renamed): every check in the project as a table, grouped by severity, message, object
   or page, filtered by severity (Errors, Warnings, Notes), by kind (Show) and by text, each row with its fix and
   a go-to that opens the page with the place ringed. The bottom bar's counter opens it from anywhere. The Release
