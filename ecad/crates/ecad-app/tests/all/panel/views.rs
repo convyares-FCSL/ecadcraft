@@ -190,3 +190,93 @@ fn the_cable_entry_list_names_each_cable() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `n` cables drawn from a device at +CP1 to one in the field: a pair of devices each, one wire, a slash across it.
+fn many_cables(h: &mut H, n: usize) {
+    let page = run(h, "newpage", json!({"title": "Field wiring"}))["page"].as_str().and_then(PageId::parse).unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    for i in 0..n {
+        let x = 15.0 + 6.0 * i as f64;
+        let a = run(h, "place", json!({"at": [x, 250], "rotation": 90}))["device"].as_str().unwrap().to_string();
+        let b = run(h, "place", json!({"at": [x, 100], "rotation": 90}))["device"].as_str().unwrap().to_string();
+        run(h, "setlocation", json!({"device": a, "value": "+CP1"}));
+        run(h, "setlocation", json!({"device": b, "value": "+FIELD"}));
+        let d = doc(h);
+        let tp = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        let pos = |c: &str| {
+            let id = ecad_model::DeviceId::parse(c).unwrap();
+            let (rid, _) = d.representations_of(ecad_model::Subject::Device(id)).next().unwrap();
+            tp.iter()
+                .filter(|(_, r, _)| *r == rid)
+                .map(|t| t.2)
+                .fold(None, |m: Option<ecad_model::Pt>, p| match m {
+                    Some(q) if (q.y - 175.0).abs() <= (p.y - 175.0).abs() => Some(q),
+                    _ => Some(p),
+                })
+                .unwrap()
+        };
+        let (pa, pb) = (pos(&a), pos(&b));
+        run(h, "wire", json!({"points": [[pa.x, pa.y], [pa.x, 175.0], [pb.x, 175.0], [pb.x, pb.y]]}));
+        run(h, "cableslash", json!({"from": [pa.x - 1.0, 180.0], "to": [pa.x + 1.0, 180.0]}));
+    }
+}
+
+/// The cable-entry list sits in its own area on the overview and on a rail's detail page, with as many cables as a
+/// large panel has: every row inside the drawing area (the frame, above the title block), none over the lines the
+/// view draws.
+#[test]
+fn the_cable_entry_list_keeps_clear_of_the_view() {
+    use ecad_model::look::TextKind;
+    let (mut h, dir, overview, rail) = demo("entry-clear");
+    many_cables(&mut h, 60);
+    let (detail_page, _) = detail(&mut h, rail);
+    let d = doc(&mut h);
+    let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let tags: Vec<String> = reports
+        .cables()
+        .into_iter()
+        .filter(|r| r.from_location.as_deref() == Some("+CP1") || r.to_location.as_deref() == Some("+CP1"))
+        .filter_map(|r| r.tag.clone())
+        .collect();
+    for page in [overview, detail_page] {
+        let p = parts(&mut h, page);
+        // The view: every line and polyline drawn (faces, rails, footprints, dimensions).
+        let (mut lo, mut hi) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY));
+        for (x, y) in p.iter().flat_map(|x| points(std::slice::from_ref(x), x.of)) {
+            lo = (lo.0.min(x), lo.1.min(y));
+            hi = (hi.0.max(x), hi.1.max(y));
+        }
+        let mut listed = 0;
+        for part in &p {
+            let EntityKind::Text(t) = &part.kind else { continue };
+            if t.value != "Cable entry" && !tags.iter().any(|tag| t.value.starts_with(tag.as_str())) {
+                continue;
+            }
+            listed += 1;
+            let w = ecad_engine::styles::draw::text_width(&d, TextKind::Description, &t.value);
+            let x = t.align_pt.map_or(t.insert.x, |a| a.x);
+            let y = t.align_pt.map_or(t.insert.y, |a| a.y);
+            let (x0, x1) = match t.halign {
+                cadcraft_engine::doc::HAlign::Right => (x - w, x),
+                cadcraft_engine::doc::HAlign::Center => (x - w / 2.0, x + w / 2.0),
+                _ => (x, x + w),
+            };
+            let (y0, y1) = match t.valign {
+                cadcraft_engine::doc::VAlign::Top => (y - t.height, y),
+                cadcraft_engine::doc::VAlign::Middle => (y - t.height / 2.0, y + t.height / 2.0),
+                _ => (y, y + t.height),
+            };
+            let (al, ab, ar, at) = ecad_electrical::panel::layout::drawing_area(&d, page);
+            assert!(
+                x0 >= al - 1e-6 && x1 <= ar + 1e-6 && y0 >= ab - 1e-6 && y1 <= at + 1e-6,
+                "page {page:?}: '{}' ({x0:.1}..{x1:.1}, {y0:.1}..{y1:.1}) is outside the drawing area ({al:.1}, {ab:.1})..({ar:.1}, {at:.1})",
+                t.value
+            );
+            let overlaps = x0 < hi.0 && x1 > lo.0 && y0 < hi.1 && y1 > lo.1;
+            assert!(!overlaps, "page {page:?}: '{}' ({x0:.1}..{x1:.1}, {y0:.1}..{y1:.1}) overlaps the view ({lo:?}..{hi:?})", t.value);
+        }
+        assert!(listed > 60, "page {page:?} lists every cable: {listed}; {tags:?} {:?}", texts(&p));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

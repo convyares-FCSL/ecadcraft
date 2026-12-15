@@ -57,7 +57,9 @@ goes on the overview, which holds the footprints; both pages draw it.
   `note` sets the same note. Every view that shows the item prints its note in a column at the left of the faces,
   level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
-  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`).
+  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The list
+  stays inside the frame, above the title block: a list too tall to sit beside the view starts at the foot of the
+  drawing area, and one taller than the drawing area goes on in further columns to the left.
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
 whole.
