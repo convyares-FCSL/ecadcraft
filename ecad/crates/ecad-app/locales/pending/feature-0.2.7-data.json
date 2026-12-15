@@ -11,7 +11,14 @@
     "checks.kind.busbar_not_drawn": "Busbar not drawn",
     "commands.actions.make_busbar": "Make busbar",
     "shell.wheel.select_busbar_lines": "Select the lines of the busbar first.",
-    "symbols.name.chtc": "PLC thermocouple channel"
+    "symbols.name.chtc": "PLC thermocouple channel",
+    "symbols.name.terminal_block_sensor2": "Sensor terminal, two decks",
+    "symbols.name.terminal_block_sensor2_1": "Sensor terminal, two decks, level 1S",
+    "symbols.name.terminal_block_sensor2_2": "Sensor terminal, two decks, level 1+",
+    "symbols.name.terminal_block_sensor2_3": "Sensor terminal, two decks, level 1-",
+    "symbols.name.terminal_block_sensor2_4": "Sensor terminal, two decks, level 2S",
+    "symbols.name.terminal_block_sensor2_5": "Sensor terminal, two decks, level 2+",
+    "symbols.name.terminal_block_sensor2_6": "Sensor terminal, two decks, level 2-"
   },
   "fr": {
     "cmd.mainsymbol": "Symbole principal",
@@ -25,7 +32,14 @@
     "checks.kind.busbar_not_drawn": "Jeu de barres non dessiné",
     "commands.actions.make_busbar": "Créer un jeu de barres",
     "shell.wheel.select_busbar_lines": "Sélectionnez d'abord les lignes du jeu de barres.",
-    "symbols.name.chtc": "Voie thermocouple d'automate"
+    "symbols.name.chtc": "Voie thermocouple d'automate",
+    "symbols.name.terminal_block_sensor2": "Borne capteur, deux étages",
+    "symbols.name.terminal_block_sensor2_1": "Borne capteur, deux étages, étage 1S",
+    "symbols.name.terminal_block_sensor2_2": "Borne capteur, deux étages, étage 1+",
+    "symbols.name.terminal_block_sensor2_3": "Borne capteur, deux étages, étage 1-",
+    "symbols.name.terminal_block_sensor2_4": "Borne capteur, deux étages, étage 2S",
+    "symbols.name.terminal_block_sensor2_5": "Borne capteur, deux étages, étage 2+",
+    "symbols.name.terminal_block_sensor2_6": "Borne capteur, deux étages, étage 2-"
   },
   "de": {
     "cmd.mainsymbol": "Hauptsymbol",
@@ -39,6 +53,13 @@
     "checks.kind.busbar_not_drawn": "Sammelschiene nicht gezeichnet",
     "commands.actions.make_busbar": "Sammelschiene erstellen",
     "shell.wheel.select_busbar_lines": "Wählen Sie zuerst die Linien der Sammelschiene.",
-    "symbols.name.chtc": "SPS-Thermoelementkanal"
+    "symbols.name.chtc": "SPS-Thermoelementkanal",
+    "symbols.name.terminal_block_sensor2": "Sensorklemme, zweistöckig",
+    "symbols.name.terminal_block_sensor2_1": "Sensorklemme, zweistöckig, Etage 1S",
+    "symbols.name.terminal_block_sensor2_2": "Sensorklemme, zweistöckig, Etage 1+",
+    "symbols.name.terminal_block_sensor2_3": "Sensorklemme, zweistöckig, Etage 1-",
+    "symbols.name.terminal_block_sensor2_4": "Sensorklemme, zweistöckig, Etage 2S",
+    "symbols.name.terminal_block_sensor2_5": "Sensorklemme, zweistöckig, Etage 2+",
+    "symbols.name.terminal_block_sensor2_6": "Sensorklemme, zweistöckig, Etage 2-"
   }
 }

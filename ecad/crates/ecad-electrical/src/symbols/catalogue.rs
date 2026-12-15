@@ -242,6 +242,13 @@ pub const STARTERS: &[Starter] = &[
     lvl(K::TerminalBlockSensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
     lvl(K::TerminalBlockSensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
     lvl(K::TerminalBlockSensor, "Sensor terminal", SENSOR, mt(18)),
+    lvl(K::TerminalBlockSensor2L1, "Sensor terminal, two decks, level 1S", SENSOR2, mt(21)),
+    lvl(K::TerminalBlockSensor2L2, "Sensor terminal, two decks, level 1+", SENSOR2, mt(22)),
+    lvl(K::TerminalBlockSensor2L3, "Sensor terminal, two decks, level 1-", SENSOR2, mt(23)),
+    lvl(K::TerminalBlockSensor2L4, "Sensor terminal, two decks, level 2S", SENSOR2, mt(24)),
+    lvl(K::TerminalBlockSensor2L5, "Sensor terminal, two decks, level 2+", SENSOR2, mt(25)),
+    lvl(K::TerminalBlockSensor2L6, "Sensor terminal, two decks, level 2-", SENSOR2, mt(26)),
+    lvl(K::TerminalBlockSensor2, "Sensor terminal, two decks", SENSOR2, mt(27)),
     lvl(K::TerminalBlockDisconnect, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
     lvl(K::TerminalBlockFuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
     // ---- A head module (a rack of its own), a power module and a
@@ -264,6 +271,7 @@ const TWO: &[&str] = &["two-level", "double-deck", "stacked", "terminal"];
 const THREE: &[&str] = &["three-level", "stacked", "terminal"];
 const LNPE: &[&str] = &["installation terminal", "l/n/pe", "stacked", "terminal"];
 const SENSOR: &[&str] = &["sensor terminal", "three-level", "stacked", "terminal"];
+const SENSOR2: &[&str] = &["sensor terminal", "two-deck", "double-deck", "six-level", "stacked", "terminal"];
 
 /// Multi-level terminal starters: `0x500 + n`.
 const fn mt(n: u128) -> DefinitionId {
