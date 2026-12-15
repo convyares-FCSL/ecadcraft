@@ -119,12 +119,12 @@ fn every_group_a_topic_names_has_defaults() {
 }
 
 /// Terminals and connectors' strip defaults: an entry left changed writes the project's default through `strippart` or
-/// `strip` (one transaction), a blank one clears it, a refused value leaves the project as it was and says why.
+/// `strip` (one transaction), Esc writes nothing and keeps Settings open, a refused value leaves the project as it was.
 #[test]
 fn terminals_sets_the_projects_strip_defaults() {
     use ecad_app::settings::strip_defaults::{PART, SIZE};
     use ecad_model::objects::devices::StripPart;
-    let (mut h, dir) = demo("strips");
+    let (_dir, mut h) = demo("strips");
     h.state_mut().open_settings(Section::Terminals);
     h.run_steps(4);
     let maker = format!("{PART}.end_stop.maker");
@@ -170,5 +170,4 @@ fn terminals_sets_the_projects_strip_defaults() {
     h.run_steps(2);
     assert_eq!(strips(&mut h).bar_length, Some(12));
     assert_eq!(head(&mut h), before + 2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
