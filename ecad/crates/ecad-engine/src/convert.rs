@@ -249,7 +249,7 @@ fn without_cloud_props(e: &Entity) -> Entity {
 
 /// Refusal of a CADCraft `table` on an ECAD page.
 pub const TABLE_REFUSED: &str =
-    "Tables can't be placed on ECAD pages yet. Draw it with lines and text, or add a generated page for lists (New Page ▸ Generated).";
+    "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page ▸ Generated).";
 
 /// Why an entity of `kind` cannot be placed on an ECAD page: each kind has its
 /// own plural phrase, never a name with `s` added ("hatchs", "object of this kinds").

@@ -2,6 +2,7 @@
   "en": {
     "cmd.strip": "Strip Settings",
     "cmd.strippart": "Strip Part",
+    "cmd.drawtable": "Draw Table",
     "checks.kind.terminal_type_unknown": "Strip names a terminal type no library has",
     "cmd.panelnote": "Panel item note",
     "shell.cards.pin": "Pin",
