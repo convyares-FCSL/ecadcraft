@@ -143,3 +143,28 @@ fn a_sentence_reads_through_its_message_in_the_language_shown() {
     let net = Sentence::subject("24V-01");
     assert_eq!(text::scope("de", || text::said(&net)), "24V-01");
 }
+
+/// The library's own names (each built-in symbol, each family of the tree) and the contact words (`NO`, `NC`, `CO`)
+/// are messages in French and German, so the browser, the search and the references table read them in the language
+/// shown.
+#[test]
+fn library_names_and_contact_words_are_messages_in_french_and_german() {
+    let (fr, de) = (text::messages("fr"), text::messages("de"));
+    let mut names: Vec<String> = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string()).collect();
+    names.extend(ecad_app::library::browser::FAMILIES.iter().map(|(_, n)| n.to_string()));
+    names.extend(["NO", "NC", "CO"].map(String::from));
+    let mut problems = Vec::new();
+    for n in names {
+        match text::id_of(&n) {
+            None => problems.push(format!("no message with the English {n:?}")),
+            Some(id) => {
+                for (language, all) in [("fr", &fr), ("de", &de)] {
+                    if !all.iter().any(|(i, _)| *i == id) {
+                        problems.push(format!("{id} has no {language} text ({n:?})"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
