@@ -100,7 +100,7 @@ pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representati
     let values = box_values(doc, c)?;
     let item = *r.items.first()?;
     let vertices = match &doc.items().get(&item)?.kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) => vertices.clone(),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => vertices.clone(),
         _ => return None,
     };
     if vertices.len() < 3 || vertices.iter().any(|v| !v.is_finite()) {
@@ -670,7 +670,10 @@ pub(crate) fn plan_box_with(
     let rep: RepresentationId = ids.fresh();
     let style = box_style_for(layer, &values);
     ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) } });
+    ops.push(Op::AddItem {
+        id: item,
+        item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }) },
+    });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {
@@ -706,7 +709,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
         return Err(CmdError::refused(format!("That outline belongs to {who}; draw a box instead.")));
     }
     let vertices = match &it.kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) => vertices.clone(),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => vertices.clone(),
         _ => return Err(CmdError::refused(NOT_CLOSED)),
     };
     check_outline(&vertices)?;
@@ -798,7 +801,7 @@ pub fn reshape_refusal(doc: &Document, id: ItemId, after: &Item) -> Option<Strin
     if r.role != ecad_model::Role::LocationBox || box_values(doc, c).is_none() {
         return None;
     }
-    let ok = matches!(&after.kind, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true }) if vertices.len() >= 3);
+    let ok = matches!(&after.kind, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) if vertices.len() >= 3);
     if ok {
         return None;
     }
@@ -880,7 +883,7 @@ pub fn outline_at(doc: &Document, page: ecad_model::PageId, at: ecad_model::Pt, 
         .iter()
         .filter(|(_, i)| i.page == page)
         .filter_map(|(id, i)| match &i.kind {
-            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, closed }) => {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, closed, .. }) => {
                 let n = vertices.len();
                 let segs = if *closed { n } else { n.saturating_sub(1) };
                 let d = (0..segs)

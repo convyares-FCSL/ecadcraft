@@ -24,7 +24,7 @@ use std::collections::BTreeSet;
 pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
 ) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
-    let t = cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
+    cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let named = match &params.channel {
@@ -60,7 +60,7 @@ pub(crate) fn place_channel(
                 None => 0,
             };
             let mut used = BTreeSet::new();
-            let pins = pins_for(doc, None, t, n, index, &roles, &mut used);
+            let pins = pins_for(doc, None, n, index, &roles, &mut used);
             Join { index, pins: roles.into_iter().zip(pins).collect() }
         } else {
             join(doc, card, starter, named, &BTreeSet::new(), &BTreeSet::new())?
@@ -247,8 +247,7 @@ impl Command for Plcchannels {
             }
             p.apply_edit(pg, "plcchannels", "Place channels", plan.ops)?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(plan.starter), device: c });
-            let k = plan.placed.len();
-            let wires = if k == 1 { "1 wire".to_string() } else { format!("{k} wires") };
+            let wires = if plan.wires == 1 { "1 wire".to_string() } else { format!("{} wires", plan.wires) };
             let mut first_pins: Vec<String> = plan.pins.clone();
             first_pins.sort_by_key(|x| x.parse::<u64>().unwrap_or(u64::MAX));
             let message = format!("Placed {tag} {} on {wires} ({}).", channels_words(first, &plan.placed), pins_words(&first_pins));

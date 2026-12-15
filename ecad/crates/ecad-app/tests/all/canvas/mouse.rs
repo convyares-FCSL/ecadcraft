@@ -281,7 +281,7 @@ fn r6(v: f64) -> f64 {
 fn prim(p: &Primitive) -> String {
     match p {
         Primitive::Line { a, b } => format!("line {},{} {},{}", r6(a.x), r6(a.y), r6(b.x), r6(b.y)),
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let v: Vec<String> = vertices.iter().map(|v| format!("{},{}", r6(v.x), r6(v.y))).collect();
             format!("polyline {v:?} closed {closed}")
         }

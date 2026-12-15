@@ -1,0 +1,29 @@
+# PLC card types' channel points: the built-in card types' data, read as typed records
+# (`crate::plc::points`), so a misspelt card, signal or role fails the `card_points_data_reads` test
+# instead of being ignored.
+#
+# [<card>] is a card type by its code (`di`, `ai`, `rtd`). `points` are one channel's points, in the
+# order its cell draws them (left to right, 10 mm apart); each is a channel point role (`in`, `U+`, `I+`, `C/Q`).
+# [<card>.signals] gives other points for a signal the card's channels carry (`thermocouple`); a signal
+# not listed takes the card's `points`. A card type not listed has no channels.
+
+[di]
+points = ["in"]
+
+[dq]
+points = ["out"]
+
+[ai]
+points = ["U+", "U-", "Uv", "I+"]
+
+[ao]
+points = ["+", "-"]
+
+[rtd]
+points = ["I+", "S+", "S-", "I-"]
+
+[rtd.signals]
+thermocouple = ["+", "-"]
+
+[iol]
+points = ["L+", "C/Q", "L-"]

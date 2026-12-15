@@ -79,7 +79,12 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
         .into_iter()
         .map(|p| match p {
             Primitive::Line { a, b } => Primitive::Line { a: m(a), b: m(b) },
-            Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline {
+                vertices: vertices.into_iter().map(m).collect(),
+                closed,
+                // A fit that flips one axis is a mirror: the arcs turn the other way.
+                bulges: if f.sx * f.sy < 0.0 { bulges.mirrored() } else { bulges },
+            },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius: radius * k },
             Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius: radius * k, start, end },
             Primitive::Text { at, height, rotation, value, halign, valign } => {

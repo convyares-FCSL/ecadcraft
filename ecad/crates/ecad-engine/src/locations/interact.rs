@@ -296,7 +296,7 @@ impl Interactive for LocationBox {
         if v.len() < 2 {
             return Vec::new();
         }
-        vec![kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true })]
+        vec![kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT })]
     }
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let v = self.outline(Some(pt(cursor)));

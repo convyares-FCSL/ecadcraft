@@ -153,7 +153,11 @@ impl Generated {
 fn coil() -> Definition {
     let r = [(-5.0, -10.0), (5.0, -10.0), (5.0, 10.0), (-5.0, 10.0)];
     Definition {
-        graphics: vec![Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true }],
+        graphics: vec![Primitive::Polyline {
+            vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(),
+            closed: true,
+            bulges: ecad_model::Bulges::STRAIGHT,
+        }],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),
@@ -266,7 +270,11 @@ pub fn route_ops(ids: &mut IdAllocator, page: PageId, style: &Style, vertices: V
         Op::AddRoute { id: r, route: Route::new(page, vertices.clone(), ends) },
         Op::AddItem {
             id: item,
-            item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: false }) },
+            item: Item {
+                page,
+                style: style.clone(),
+                kind: ItemKind::Primitive(Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+            },
         },
         Op::LinkRepresentation { id: rep, rep: drawn(Subject::Route(r), page, ecad_model::Role::Route, vec![item]) },
     ];

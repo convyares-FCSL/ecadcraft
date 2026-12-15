@@ -189,6 +189,7 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
+    ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
     ("ecaddelete", |_, f| json!({"device": f.contact})),
     ("finalise", |c, _| {
         c.exec("numbering", json!({"provisional": true}));

@@ -34,7 +34,11 @@ pub fn is_builtin_coil(d: &Definition, coil: &Definition) -> bool {
 pub fn builtin_coil() -> Result<Definition, CmdError> {
     let r = [(-2.5, -5.0), (2.5, -5.0), (2.5, 5.0), (-2.5, 5.0)];
     let mut d = Definition {
-        graphics: vec![Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true }],
+        graphics: vec![Primitive::Polyline {
+            vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(),
+            closed: true,
+            bulges: ecad_model::Bulges::STRAIGHT,
+        }],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),

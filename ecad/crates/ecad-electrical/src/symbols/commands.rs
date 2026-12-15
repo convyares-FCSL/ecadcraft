@@ -975,7 +975,7 @@ pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
     let m = |q: Pt| Pt::new(q.x - o.x, q.y - o.y);
     match p.clone() {
         Primitive::Line { a, b } => Primitive::Line { a: m(a), b: m(b) },
-        Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed },
+        Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed, bulges },
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius, start, end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius },
         Primitive::Text { at, height, rotation, value, halign, valign } => Primitive::Text { at: m(at), height, rotation, value, halign, valign },

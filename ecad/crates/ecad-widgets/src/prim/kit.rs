@@ -245,9 +245,14 @@ const MARK: f32 = size::ICON;
 /// Lay out a mark and its label in one control-high row; returns the row, the mark and the
 /// response.
 fn marked(ui: &mut Ui, label: &str, enabled: bool) -> (Rect, Rect, Response, std::sync::Arc<egui::Galley>) {
-    let g = galley(ui, label, ui_type::BODY);
+    let mut g = galley(ui, label, ui_type::BODY);
+    // A label wider than the room (a longer word in another language) wraps onto more lines, and the row grows.
+    let room = ui.available_width() - MARK - space::S;
+    if g.size().x > room && room > 0.0 {
+        g = ui.painter().layout(label.to_string(), crate::fonts::font(ui.ctx(), ui_type::BODY), egui::Color32::PLACEHOLDER, room);
+    }
     let w = MARK + if label.is_empty() { 0.0 } else { space::S + g.size().x };
-    let (rect, r) = ui.allocate_exact_size(vec2(w, size::CONTROL), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, r) = ui.allocate_exact_size(vec2(w, g.size().y.max(size::CONTROL)), if enabled { Sense::click() } else { Sense::hover() });
     let mark = Rect::from_center_size(pos2(rect.left() + MARK / 2.0, rect.center().y), vec2(MARK, MARK));
     (rect, mark, r, g)
 }

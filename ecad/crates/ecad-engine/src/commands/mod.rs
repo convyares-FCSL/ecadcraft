@@ -78,6 +78,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<connect::Disconnect>().interactive(crate::properties::forms::connect::disconnect),
     Entry::of::<ecad_electrical::wires::commands::connect_points::Connectpoints>(),
     Entry::of::<ecad_electrical::pages::commands::project::Project>(),
+    Entry::of::<ecad_electrical::pages::commands::table::Drawtable>(),
     Entry::of::<default::Setdefault>(),
     Entry::of::<default::Defaults>(),
     Entry::of::<ecad_electrical::required_fields::commands::Fieldrules>(),

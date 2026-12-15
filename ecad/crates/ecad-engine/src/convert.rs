@@ -11,7 +11,7 @@ use cadcraft_engine::doc::{
 use cadcraft_engine::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::Radians;
 use ecad_model::{
-    Color, DefinitionId, Document, Item, ItemKind, LayerId, PageId, Placement, Primitive, Pt, Style, SymbolInstance, TextHAlign, TextVAlign,
+    Bulges, Color, DefinitionId, Document, Item, ItemKind, LayerId, PageId, Placement, Primitive, Pt, Style, SymbolInstance, TextHAlign, TextVAlign,
 };
 
 /// Layer that carries terminal markers in projected drawings. Reserved: users' edits on it are refused.
@@ -71,8 +71,12 @@ pub(crate) fn common_for(style: &Style, layer_name: &str) -> Common {
 pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
     match p {
         Primitive::Line { a, b } => EntityKind::Line(Line { a: v3(*a), b: v3(*b) }),
-        Primitive::Polyline { vertices, closed } => EntityKind::LwPolyline(LwPolyline {
-            vertices: vertices.iter().map(|p| PolyVertex { p: Vec2::new(p.x, p.y), bulge: 0.0, start_width: 0.0, end_width: 0.0 }).collect(),
+        Primitive::Polyline { vertices, closed, bulges } => EntityKind::LwPolyline(LwPolyline {
+            vertices: vertices
+                .iter()
+                .enumerate()
+                .map(|(i, p)| PolyVertex { p: Vec2::new(p.x, p.y), bulge: bulges.at(i), start_width: 0.0, end_width: 0.0 })
+                .collect(),
             closed: *closed,
             const_width: 0.0,
             elevation: 0.0,
@@ -169,7 +173,14 @@ pub fn marker_position(e: &Entity) -> Option<Pt> {
 pub(crate) fn primitive_from(kind: &EntityKind) -> Option<Primitive> {
     Some(match kind {
         EntityKind::Line(l) => Primitive::Line { a: pt(l.a), b: pt(l.b) },
-        EntityKind::LwPolyline(p) => Primitive::Polyline { vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(), closed: p.closed },
+        EntityKind::LwPolyline(p) => Primitive::Polyline {
+            vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(),
+            closed: p.closed,
+            // An open polyline's last vertex starts no segment, so its bulge is not kept (the round trip refuses one).
+            bulges: Bulges::from_values(
+                p.vertices.iter().take(if p.closed { p.vertices.len() } else { p.vertices.len().saturating_sub(1) }).map(|v| v.bulge),
+            ),
+        },
         EntityKind::Arc(a) => Primitive::Arc { center: pt(a.center), radius: a.radius, start: a.start, end: a.end },
         EntityKind::Circle(c) => Primitive::Circle { center: pt(c.center), radius: c.radius },
         EntityKind::Text(t) => {
@@ -219,9 +230,26 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
     }
 }
 
+/// The xdata application a revision cloud carries (its arc length and style, for editing it again as a cloud).
+const CLOUD_PROPS: &str = "RevcloudProps";
+
+/// `e` without a revision cloud's own xdata. A page records the cloud's outline (its bulged polyline); the arc
+/// length it was drawn with is not kept, as nothing printed depends on it.
+fn without_cloud_props(e: &Entity) -> Entity {
+    let mut e = e.clone();
+    let mut keep = true;
+    e.common.xdata.retain(|t| {
+        if t.code == 1001 {
+            keep = !t.value.trim().eq_ignore_ascii_case(CLOUD_PROPS);
+        }
+        keep
+    });
+    e
+}
+
 /// Refusal of a CADCraft `table` on an ECAD page.
 pub const TABLE_REFUSED: &str =
-    "Tables can't be placed on ECAD pages yet. Draw it with lines and text, or add a generated page for lists (New Page ▸ Generated).";
+    "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page ▸ Generated).";
 
 /// Why an entity of `kind` cannot be placed on an ECAD page: each kind has its
 /// own plural phrase, never a name with `s` added ("hatchs", "object of this kinds").
@@ -272,7 +300,7 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, Proje
     };
     let item = Item { page, style, kind };
     match entity_for(doc, &item, e.handle) {
-        Some(back) if back == *e => Ok(item),
+        Some(back) if back == without_cloud_props(e) => Ok(item),
         _ => Err(ProjectError::refused(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind)))),
     }
 }

@@ -275,6 +275,7 @@ ecad_model::word_enum! {
         Chai,
         Chao,
         Chrtd,
+        Chtc,
         Chiol,
     }
 }
@@ -379,6 +380,7 @@ impl StarterKey {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => DeviceGroup::PlcModule,
             K::Continuation => DeviceGroup::General,
         }
@@ -502,6 +504,7 @@ impl StarterKey {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => None,
         }
     }

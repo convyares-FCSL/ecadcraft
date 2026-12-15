@@ -12,7 +12,7 @@ pub(super) fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 }
 
 pub(super) fn poly(v: &[(f64, f64)], closed: bool) -> Primitive {
-    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed }
+    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed, bulges: ecad_model::Bulges::STRAIGHT }
 }
 
 pub(super) fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
@@ -33,7 +33,7 @@ fn shifted(prims: Vec<Primitive>, dx: f64) -> Vec<Primitive> {
         .into_iter()
         .map(|g| match g {
             Primitive::Line { a, b } => Primitive::Line { a: m(&a), b: m(&b) },
-            Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed, bulges },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(&center), radius },
             other @ (Primitive::Arc { .. } | Primitive::Text { .. } | Primitive::Point { .. }) => other,
         })
@@ -257,6 +257,7 @@ impl Connector {
             | K::Chai
             | K::Chao
             | K::Chrtd
+            | K::Chtc
             | K::Chiol => return None,
         })
     }
@@ -692,7 +693,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm => {
             card_body(&[(-5.0, 25.0), (5.0, 25.0)])
         }
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol) => cell_graphics(k),
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_graphics(k),
         // ---- Connector pins: a cup and a pin, no body.
         K::Pinpair => {
             let mut g = socket_pin();
@@ -840,17 +841,14 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Plccm => vec![t("P1", -5.0, -25.0), t("P2", 5.0, -25.0)],
         // A cell's points are keyed by role; the pin is the
         // label given when it joins a card.
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chiol) => cell_shape(k)
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_shape(k)
             .map(|(_, pts)| {
                 pts.iter()
-                    .filter_map(|(role, x)| {
-                        let role = ecad_model::ChannelRole::exact(role)?;
-                        Some(ConnectionPointDef {
-                            key: PointKey::Role(role),
-                            label: ecad_model::PointLabel::new(role.word()).ok(),
-                            at: p(*x, 5.0),
-                            accepts: Default::default(),
-                        })
+                    .map(|(role, x)| ConnectionPointDef {
+                        key: PointKey::Role(*role),
+                        label: ecad_model::PointLabel::new(role.word()).ok(),
+                        at: p(*x, 5.0),
+                        accepts: Default::default(),
                     })
                     .collect()
             })

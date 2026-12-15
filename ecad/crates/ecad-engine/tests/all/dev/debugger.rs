@@ -675,3 +675,28 @@ fn a_busbar_and_its_run_read_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("busbar"), "the record holds it");
 }
+
+/// An AI channel's points (`U+`, `U-`, `Uv`, `I+`) read in the inspector's Raw and Readable views,
+/// and the stored record holds their roles.
+#[test]
+fn an_ai_channels_points_read_raw_and_readable() {
+    let d = TempDir::new("ai_points");
+    let (mut h, _c1, _c2, _w) = small_project(52);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("ai.ecad")})).unwrap();
+    h.run("place", json!({"symbol": "chai", "at": [300, 100]})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::AddConnectionPoint { .. }))).expect("the cell").seq;
+    let points: Vec<String> =
+        panel.tx(seq).ops.iter().map(op_view).filter(|v| v.name == "AddConnectionPoint").filter_map(|v| v.after.map(|a| a.to_string())).collect();
+    for role in [".0.U+", ".0.U-", ".0.Uv", ".0.I+"] {
+        assert!(points.iter().any(|p| p.contains(role)), "{role} in {points:?}");
+    }
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    let shown = objects::printable(&rec.shown);
+    assert!(shown.contains(".0.Uv"), "the record holds the roles");
+}

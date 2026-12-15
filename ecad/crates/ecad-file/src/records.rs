@@ -124,6 +124,9 @@ pub enum Primitive {
     Polyline {
         vertices: Vec<Pt>,
         closed: bool,
+        /// The arc segments, by the vertex each starts at; left out while every segment is straight.
+        #[serde(default, skip_serializing_if = "m::Bulges::is_straight")]
+        bulges: m::Bulges,
     },
     Arc {
         center: Pt,
@@ -1222,8 +1225,8 @@ impl From<&m::Primitive> for Primitive {
     fn from(p: &m::Primitive) -> Self {
         match p {
             m::Primitive::Line { a, b } => Primitive::Line { a: pt(*a), b: pt(*b) },
-            m::Primitive::Polyline { vertices, closed } => {
-                Primitive::Polyline { vertices: vertices.iter().copied().map(pt).collect(), closed: *closed }
+            m::Primitive::Polyline { vertices, closed, bulges } => {
+                Primitive::Polyline { vertices: vertices.iter().copied().map(pt).collect(), closed: *closed, bulges: bulges.clone() }
             }
             m::Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: pt(*center), radius: *radius, start: *start, end: *end },
             m::Primitive::Circle { center, radius } => Primitive::Circle { center: pt(*center), radius: *radius },
@@ -1623,7 +1626,9 @@ impl From<Primitive> for m::Primitive {
     fn from(p: Primitive) -> Self {
         match p {
             Primitive::Line { a, b } => m::Primitive::Line { a: mpt(a), b: mpt(b) },
-            Primitive::Polyline { vertices, closed } => m::Primitive::Polyline { vertices: vertices.into_iter().map(mpt).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => {
+                m::Primitive::Polyline { vertices: vertices.into_iter().map(mpt).collect(), closed, bulges }
+            }
             Primitive::Arc { center, radius, start, end } => m::Primitive::Arc { center: mpt(center), radius, start, end },
             Primitive::Circle { center, radius } => m::Primitive::Circle { center: mpt(center), radius },
             Primitive::Text { at, height, rotation, value, halign, valign } => {

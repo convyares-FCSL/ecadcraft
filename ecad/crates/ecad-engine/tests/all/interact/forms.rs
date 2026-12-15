@@ -621,7 +621,11 @@ fn a_click_lands_on_the_outline_nearest_the_cursor() {
     let line = Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(10.0, 0.0) };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&line, Pt::new(4.0, 1.0)), Some(Pt::new(4.0, 0.0)));
     assert_eq!(ecad_model::geometry::geom::nearest_on(&line, Pt::new(-4.0, 1.0)), Some(Pt::new(0.0, 0.0)));
-    let square = Primitive::Polyline { vertices: vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)], closed: true };
+    let square = Primitive::Polyline {
+        vertices: vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)],
+        closed: true,
+        bulges: ecad_model::Bulges::STRAIGHT,
+    };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&square, Pt::new(-1.0, 5.0)), Some(Pt::new(0.0, 5.0)), "the closing side");
     let circle = Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 5.0 };
     assert_eq!(ecad_model::geometry::geom::nearest_on(&circle, Pt::new(0.0, 7.0)), Some(Pt::new(0.0, 5.0)));

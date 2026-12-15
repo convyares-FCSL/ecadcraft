@@ -76,8 +76,24 @@ impl<'a> Segmented<'a> {
         let s = crate::SHELL;
         let enabled = !self.read_only && ui.is_enabled();
         let inset = space::XXS;
-        let bold: Vec<_> = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS)).collect();
-        let mut widths: Vec<f32> = bold.iter().map(|g| g.size().x + 2.0 * space::L).collect();
+        // Longer words (another language) take less padding, then a smaller type, so the segments fit the room they have
+        // instead of widening the panel.
+        let (mut pad, mut scale) = (space::L, 1.0_f32);
+        if !self.fill && !self.items.is_empty() {
+            let avail = ui.available_width();
+            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum();
+            let n = self.items.len() as f32;
+            if words + 2.0 * pad * n + 2.0 * inset > avail && avail > 0.0 {
+                pad = space::XS;
+                if words + 2.0 * pad * n + 2.0 * inset > avail {
+                    scale = ((avail - 2.0 * inset - 2.0 * pad * n) / words).clamp(0.6, 1.0);
+                }
+            }
+        }
+        let emphasis = ui_type::TypeStyle { size: ui_type::BODY_EMPHASIS.size * scale, ..ui_type::BODY_EMPHASIS };
+        let regular = ui_type::TypeStyle { size: ui_type::BODY.size * scale, ..ui_type::BODY };
+        let bold: Vec<_> = self.items.iter().map(|t| galley(ui, t, emphasis)).collect();
+        let mut widths: Vec<f32> = bold.iter().map(|g| g.size().x + 2.0 * pad).collect();
         let total = if self.fill {
             let avail = ui.available_width().max(2.0 * inset);
             let each = (avail - 2.0 * inset) / widths.len().max(1) as f32;
@@ -141,7 +157,7 @@ impl<'a> Segmented<'a> {
                     (true, false) | (false, true) => s.text_2,
                     (false, false) => s.text_3,
                 };
-                let g = if on { g } else { galley(ui, text, ui_type::BODY) };
+                let g = if on { g } else { galley(ui, text, regular) };
                 p.galley(seg.center() - g.size() / 2.0, g, color(ink));
             }
         }

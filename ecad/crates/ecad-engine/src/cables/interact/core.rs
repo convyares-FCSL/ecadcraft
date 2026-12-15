@@ -132,7 +132,7 @@ impl Interactive for CableCore {
         });
         match route {
             Ok(Some(points)) => {
-                let prim = Primitive::Polyline { vertices: points, closed: false };
+                let prim = Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT };
                 vec![preview_entity(s, crate::convert::kind_for_primitive(&prim), ATTACHED_ACI)]
             }
             _ => Vec::new(),

@@ -672,7 +672,7 @@ fn table_and_hatch_are_refused_in_clean_words() {
     let e = refused(&mut h, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
     assert_eq!(
         e,
-        "Tables can't be placed on ECAD pages yet. Draw it with lines and text, or add a generated page for lists (New Page \u{25b8} Generated)."
+        "Tables can't be placed on ECAD pages. Draw one as lines and text with DRAWTABLE, or add a generated page for lists (New Page \u{25b8} Generated)."
     );
     let e = refused(&mut h, "hatch", json!({"points": [[0, 40], [10, 40], [10, 50]]}));
     assert!(e.contains("Hatches can't be placed on ECAD pages yet."), "{e}");

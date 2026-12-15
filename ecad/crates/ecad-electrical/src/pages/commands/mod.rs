@@ -6,3 +6,4 @@ pub mod page_types;
 pub mod project;
 pub mod props;
 pub mod sheets;
+pub mod table;

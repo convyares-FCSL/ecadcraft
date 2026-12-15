@@ -20,6 +20,7 @@ pub(crate) mod exchange;
 pub mod iolist;
 pub mod kept;
 pub mod overview;
+pub mod points;
 pub mod rack;
 pub mod sheets;
 pub mod signals;
