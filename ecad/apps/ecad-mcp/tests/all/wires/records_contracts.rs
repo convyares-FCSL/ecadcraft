@@ -213,7 +213,7 @@ fn a_cables_values_set_through_mcp_record_one_modify_cable() {
         after
     };
     let after = step(&mut c, "cableedit", json!({"cable": k, "set": {"length": 12}}));
-    assert_eq!(after.properties.get("length").map(String::as_str), Some("12"));
+    assert_eq!(after.length.map(|l| l.to_string()).as_deref(), Some("12"));
     // The offer stores the cores it offers, on no line yet.
     let after = step(&mut c, "setprop", json!({"cable": k, "key": "cores", "value": "4G"}));
     assert_eq!(after.cores.iter().filter(|m| m.position == CorePosition::Unplaced).count(), 4, "{:?}", after.cores);

@@ -32,9 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConductorId, ConnectionPointId, IdAllocator, NetId, RouteId, WireId};
-use crate::naming::text::Text;
 use crate::objects::route::RouteEnd;
-use crate::objects::wire::MAX_VALUE_CHARS;
 use crate::{Cable, Core, CorePosition, Document, Wire};
 
 /// How a new point joins its net.
@@ -495,12 +493,12 @@ impl<'a> Rewrite<'a> {
 
     /// The potential chosen for a line of net `c` while it had a free end (the first such line, by ID), and the ops
     /// clearing it on every line of `c` that keeps one: the net carries a wire now, so its wires hold the potential.
-    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<Text<MAX_VALUE_CHARS>> {
+    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<crate::naming::id::PotentialId> {
         let mut handed = None;
         for r in &c.routes {
             let Some(route) = self.doc.routes.get(r) else { continue };
-            let Some(p) = &route.potential else { continue };
-            handed.get_or_insert_with(|| p.clone());
+            let Some(p) = route.potential else { continue };
+            handed.get_or_insert(p);
             modifies.push(Op::ModifyRoute {
                 id: *r,
                 before: route.clone(),
@@ -814,7 +812,7 @@ impl<'a> Rewrite<'a> {
             {
                 for op in new {
                     if let Op::CreateWire { wire, .. } = op {
-                        wire.potential = Some(p.clone());
+                        wire.potential = Some(p);
                     }
                 }
             }

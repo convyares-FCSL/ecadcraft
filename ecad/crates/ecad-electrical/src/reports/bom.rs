@@ -555,17 +555,17 @@ pub struct PartSetRow {
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
-    let (lines, _) = lines(&comp.properties);
+    let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
     if lines.is_empty() {
         return Vec::new();
     }
     let mut out = vec![PartSetRow {
         n: 0,
         qty: "1".into(),
-        maker: clean(comp.manufacturer.as_ref()),
-        part_number: clean(comp.part_number.as_ref()),
+        maker: clean(comp.manufacturer()),
+        part_number: clean(comp.part_number()),
         description: clean(comp.description.as_ref()),
-        article_number: clean(comp.article_number.as_ref()),
+        article_number: clean(comp.article_number()),
         note: None,
     }];
     for l in lines {
@@ -831,8 +831,8 @@ pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Opt
 
 /// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's code from the list).
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
-    let unit = if item.unit == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
-    let (d, q) = (item.description.as_str(), item.qty);
+    let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
+    let (d, q) = (item.description.as_str(), item.qty());
     match item.location.map(|l| crate::locations::designations::display(doc, "location", &l.hex())) {
         Some(l) => format!("{d}, {q}{unit} in {l}"),
         None => format!("{d}, {q}{unit}"),
@@ -870,8 +870,8 @@ impl ArticleTarget {
 pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
-        let maker_ok = maker.is_none_or(|m| same(p.manufacturer.as_ref(), m));
-        if same(p.part_number.as_ref(), pn) && maker_ok {
+        let maker_ok = maker.is_none_or(|m| same(p.part.maker(), m));
+        if same(p.part.part_number(), pn) && maker_ok {
             out.push(ArticleTarget::Item(*id));
         }
     }
@@ -882,7 +882,7 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
         }
         let maker_ok = |k: &str| maker.is_none_or(|m| same(comp.get(k), m));
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
-        if same(comp.part_number.as_ref(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
+        if same(comp.part_number(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
             out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
         }
         if strip {

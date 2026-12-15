@@ -560,7 +560,11 @@ fn part_lines_go_under_their_half() {
     let plug = at(&|r: &Value| r["tags"].as_str().is_some_and(|t| t == format!("{tag}.P"))).unwrap_or_else(|| panic!("{nested:?}"));
     let crimp = at(&|r: &Value| r["part_number"] == "CRIMP-1").unwrap_or_else(|| panic!("{nested:?}"));
     assert_eq!(crimp, plug + 1, "the line follows the plug half's row: {nested:?}");
-    assert_eq!(h.p(|p| p.ledger.document().devices()[&c].properties.get("part.1.half").cloned()).as_deref(), Some("p"));
+    assert_eq!(
+        h.p(|p| ecad_electrical::reports::accessories::as_keys(&p.ledger.document().devices()[&c].accessories).get("part.1.half").cloned())
+            .as_deref(),
+        Some("p")
+    );
 }
 
 // ------------------------------------------------------------------------------- helpers
@@ -1596,7 +1600,7 @@ fn bom_one_row_per_drawn_half() {
     let (_x2, _) = with_x02(&mut c);
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.part_number", "value": "SKT-4"}));
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.maker", "value": "Acme"}));
-    step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "part_number", "value": "WHOLE"}));
+    step(&mut c.h, "partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "WHOLE"}}));
     let sr = bom_rows(&mut c.h, "-X01.S");
     let pr = bom_rows(&mut c.h, "-X01.P");
     assert_eq!((sr.len(), pr.len()), (1, 1), "{sr:?} {pr:?}");

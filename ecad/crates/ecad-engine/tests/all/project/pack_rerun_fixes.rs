@@ -101,10 +101,12 @@ fn bug_2_place_names_a_new_project_symbol_device_by_its_typed_tag() {
     // Without a tag: the next free number, as before.
     let b = placed(&mut h, json!({"symbol": "s1", "at": [120, 100]}));
     assert_ne!(tag(&h.doc(), b), "-B07");
-    // A tag a device holds is that device, as for built-in symbols: this symbol would join it, and
-    // its points 1 and 2 are taken there.
-    let e = h.run("place", json!({"symbol": "s1", "at": [140, 100], "tag": "b7"})).unwrap_err();
-    assert!(e.contains("-B07 already has a connection point"), "{e}");
+    // A tag a device holds is that device, as for built-in symbols: this symbol joins it as an
+    // additional main symbol, showing its points 1 and 2 again (no new points).
+    let before = h.doc().connection_points_of(a).count();
+    let r = h.run("place", json!({"symbol": "s1", "at": [140, 100], "tag": "b7"})).unwrap();
+    assert_eq!((id::<DeviceId>(&r, "device"), r["additional"].as_bool()), (a, Some(true)));
+    assert_eq!(h.doc().connection_points_of(a).count(), before);
     // `tag` and `device` together are refused.
     assert!(h.run("place", json!({"symbol": "s1", "at": [160, 100], "tag": "B9", "device": a.hex()})).is_err());
 }

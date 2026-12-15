@@ -14,6 +14,9 @@
 "print.missing_box_inset" = 0.5
 "print.contact_table_fallback" = "right_then_lift"
 "print.contact_table_clearance" = 2.0
+"print.contact_table_descriptions" = "shown"
 "print.colour" = "mono"
 "tags.sub.separator" = "space"
 "tags.designation" = "prefixed"
+"revisions.page.order" = "newest"
+"print.date_format" = "iso"

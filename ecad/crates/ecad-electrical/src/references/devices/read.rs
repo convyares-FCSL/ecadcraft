@@ -75,7 +75,7 @@ pub fn references(doc: &Document, idx: &RefIndex, groups: &BTreeSet<Group>) -> V
                 // A device reference is listed once per pole: a table row per pole, and a
                 // contact's text for each of its poles.
                 let poles = |rep: RepresentationId| -> Vec<String> {
-                    dev.iter().flat_map(|d| d.poles.iter()).filter(|p| p.rep == rep).map(|p| format!("{}/{}", p.labels[0], p.labels[1])).collect()
+                    dev.iter().flat_map(|d| d.poles.iter()).filter(|p| p.rep == rep).map(|p| p.labels.join("/")).collect()
                 };
                 match (g, idx.member(s).map(|(_, c)| c)) {
                     (Group::Cable(_), _) => out.push(r(RefKind::Cable, None, cable_texts.get(&s).cloned().unwrap_or_default())),
@@ -304,6 +304,9 @@ pub struct ContactRow {
     pub representation: Option<RepresentationId>,
     /// Its place (none for a spare row).
     pub place: Option<String>,
+    /// Its contact's description (what it switches), when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// A pole's group in the table.
@@ -359,6 +362,7 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
             state: r.state,
             representation: r.rep,
             place: (r.state != State::Spare).then(|| r.place.clone()),
+            description: r.description.clone(),
         })
         .collect();
     Ok(ContactsReply {
@@ -492,16 +496,27 @@ pub fn row_lines(doc: &Document, c: DeviceId, i: usize, m: &dyn Look) -> Option<
     let r = t.rows.get(i)?;
     let tag = crate::devices::tags::tag_words(doc, c);
     let what = if r.power { "power" } else { "auxiliary" };
-    Some(vec![
-        match (r.state, r.page) {
-            (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind.upper()),
-            (s, Some(p)) => {
-                let over = if s == State::Over { " (beyond the part's offer)" } else { "" };
-                format!("{tag} {} {}, {what}, {} {}{over}", r.label_pair(), r.kind.upper(), crate::references::cables::page_words(doc, p), r.place)
+    Some(
+        vec![
+            match (r.state, r.page) {
+                (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind.upper()),
+                (s, Some(p)) => {
+                    let over = if s == State::Over { " (beyond the part's offer)" } else { "" };
+                    format!(
+                        "{tag} {} {}, {what}, {} {}{over}",
+                        r.label_pair(),
+                        r.kind.upper(),
+                        crate::references::cables::page_words(doc, p),
+                        r.place
+                    )
+                }
             }
-        }
-        .into(),
-    ])
+            .into(),
+        ]
+        .into_iter()
+        .chain(r.description.as_ref().map(|d| d.clone().into()))
+        .collect(),
+    )
 }
 
 /// The Checks rows of device `c`: one `too-many-contacts` warning per kind drawn

@@ -324,7 +324,7 @@ fn nothing_is_lost_silently() {
     assert!(f["message"].as_str().unwrap().contains("no longer carry wire number 24V-07"), "{f}");
     // toposition lists what goes with the device.
     let dev: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [200, 100]})).unwrap(), "device");
-    h.run("setprop", json!({"device": dev.hex(), "key": "part_number", "value": "FT-4"})).unwrap();
+    h.run("partset", json!({"device": dev.hex(), "made_by": {"company": "Maker", "part_number": "FT-4"}})).unwrap();
     let v = h.run("toposition", json!({"device": dev.hex(), "strip": x1.hex()})).unwrap();
     let lost: Vec<&str> = v["lost"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(lost.contains(&"part_number") && lost.contains(&"tag"), "{v}");
@@ -913,7 +913,7 @@ fn old_one_level_strip_reads_the_same() {
     let v = h.run("terminalblocks", json!({"from": [90, 200], "to": [140, 200]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     let t = ids(&v);
-    h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "FT-1"})).unwrap();
+    h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
     h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-4"})).unwrap();
     let d = h.doc();
     assert!(t.iter().all(|x| d.connection_points()[x].key.as_ref().is_none_or(|k| k.level().is_none())), "one-level terminals keep old keys");
@@ -1113,7 +1113,8 @@ fn offer_type_codes_spares_and_bom() {
     // `-X03`: one feed-through drawn.
     let v = m.h.run("terminalblocks", json!({"from": [95, 200], "to": [105, 200]})).unwrap();
     let x3: DeviceId = id(&v, "strip");
-    for (k, part) in [("part_number", "FT-1"), ("part_number.terminal_block_pe", "PE-1"), ("part_number.terminal_block3", "X3-1")] {
+    m.h.run("partset", json!({"device": x3.hex(), "made_by": {"company": "Maker", "part_number": "FT-1"}})).unwrap();
+    for (k, part) in [("part_number.terminal_block_pe", "PE-1"), ("part_number.terminal_block3", "X3-1")] {
         m.h.run("setprop", json!({"device": x3.hex(), "key": k, "value": part})).unwrap();
     }
     step(&mut m.h, "setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2PE+4x3"}));

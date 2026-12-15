@@ -95,7 +95,7 @@ fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert_eq!(doc(&mut h).cables()[&w01].properties.get("length").map(String::as_str), Some("25"), "the typed length");
+    assert_eq!(doc(&mut h).cables()[&w01].length.map(|l| l.to_string()).as_deref(), Some("25"), "the typed length");
     assert_eq!(head(&mut h), n + 1, "one cableedit");
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::Z);
     h.run_steps(6);
@@ -137,7 +137,7 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"));
+    assert_eq!(doc(&mut h).cables()[&k].length.map(|l| l.to_string()).as_deref(), Some("12"));
     // The Cores box is in Identity (typed here, else the type's). A bad value is refused: nothing written, the words shown.
     assert!(h.query_by_id("ecad.project.detail.cable.cores").is_some());
     let n = h.get_by_id("ecad.project.detail.cable.length");
@@ -148,7 +148,7 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert_eq!(doc(&mut h).cables()[&k].properties.get("length").map(String::as_str), Some("12"), "the length is kept");
+    assert_eq!(doc(&mut h).cables()[&k].length.map(|l| l.to_string()).as_deref(), Some("12"), "the length is kept");
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.edit.error.is_some(), "the refusal is shown");
     // A planned end and a shield, through the commands the boxes run.
     ok(

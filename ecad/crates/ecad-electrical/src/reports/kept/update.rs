@@ -304,7 +304,7 @@ impl ReportModels {
     /// The entries of device `c` (its main part and part lines), and its fuse coverage.
     pub(super) fn set_entries(&mut self, doc: &Document, c: DeviceId, main: Option<Entry>) {
         let Some(comp) = doc.devices().get(&c) else { return };
-        let (lines, bad) = bom::lines(&comp.properties);
+        let (lines, bad) = bom::lines(&crate::reports::accessories::as_keys(&comp.accessories));
         if !bad.is_empty() {
             self.bad_part_keys.insert(c, bad);
             self.checks_changed += 1;
@@ -471,9 +471,9 @@ impl ReportModels {
             component: c,
             tag: crate::devices::tags::tag_shown_of(doc, c).unwrap_or_default(),
             description: clean(comp.description.as_ref().map(|t| t.as_str())),
-            maker: clean(comp.manufacturer.as_ref().map(|t| t.as_str())),
-            part_number: clean(comp.part_number.as_ref().map(|t| t.as_str())),
-            article_number: clean(comp.article_number.as_ref().map(|t| t.as_str())),
+            maker: clean(comp.manufacturer()),
+            part_number: clean(comp.part_number()),
+            article_number: clean(comp.article_number()),
             location,
             function: locations::resolve_function(doc, c),
             goto,
@@ -496,7 +496,7 @@ impl ReportModels {
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),
-            supplier: clean(comp.supplier.as_ref().map(|t| t.as_str())),
+            supplier: clean(comp.supplier()),
             pack: None,
             ratings: comp.device_type.rating_parts(),
             qty: Qty::ONE,
@@ -727,7 +727,7 @@ impl ReportModels {
                 location_reason: reason,
                 maker: p("maker"),
                 part_number: p("part_number"),
-                length: p("length"),
+                length: cab.length.map(|l| l.to_string()),
                 designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).

@@ -21,7 +21,10 @@ fn the_offer_grammar() {
     for bad in ["3X", "", "+", "0NO", "NO", "/14 NO", "33NO+", "1NO++1NC"] {
         assert!(parse_offer(bad).is_err(), "{bad:?}");
     }
-    assert_eq!(parse_offer("3X").unwrap_err().to_string(), "\"3X\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.");
+    assert_eq!(
+        parse_offer("3X").unwrap_err().to_string(),
+        "\"3X\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO."
+    );
     assert!(parse_offer("32NO").is_ok());
     assert!(parse_offer("33NO").is_err());
     assert!(parse_offer("30NO+3NC").is_err());
@@ -54,4 +57,14 @@ fn natural_order() {
     let mut v = vec!["13", "2", "A10", "A2", "1"];
     v.sort_by_key(|s| natural_key(s));
     assert_eq!(v, ["1", "2", "13", "A2", "A10"]);
+}
+
+#[test]
+fn change_over_offers_read_and_number_with_three_labels() {
+    let labels = |t: &str| parse_offer(t).unwrap().iter().map(|p| p.labels.join("/")).collect::<Vec<_>>();
+    assert_eq!(labels("1NO+2CO"), ["13/14", "21/22/24", "31/32/34"]);
+    assert_eq!(labels("11/12/14 CO"), ["11/12/14"]);
+    for bad in ["11/12 CO", "11/12/14 NO", "1/2/3 P"] {
+        assert!(parse_offer(bad).is_err(), "{bad}");
+    }
 }

@@ -76,6 +76,7 @@ mod items {
             p.panel_items.insert(RAIL, rail);
             let r = Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(DeviceId(0x50)),
                 page: PageId(0x30),
                 form: Form::Footprint(place),

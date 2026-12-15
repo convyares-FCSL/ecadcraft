@@ -27,8 +27,15 @@ pub fn takes_contacts(doc: &Document, c: DeviceId) -> bool {
     head.is_none_or(|s| matches!(s.key.device_group(), G::Switching | G::Protection | G::Sensor))
 }
 
+/// Whether starter `s` joins device `c` as an additional main symbol: it is a head and `c` has its
+/// head already.
+pub fn joins_as_additional(doc: &Document, c: DeviceId, s: &Starter) -> bool {
+    matches!(s.kind, Kind::Fixed { exclusive: true }) && crate::symbols::reps::head(doc, c).is_some()
+}
+
 /// The labels a symbol `s` gets when it joins `c`, in its definition's terminal order; `extra`
-/// are labels already given in the same transaction.
+/// are labels already given in the same transaction. An additional main symbol
+/// ([`joins_as_additional`]) keeps its own labels, those the device has naming the same points.
 ///
 /// # Errors
 /// The joining refusals.
@@ -64,11 +71,12 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             s.name.to_lowercase()
         ))),
         Kind::Fixed { exclusive } => {
-            // The device's head by type, whichever symbol was placed first.
-            if exclusive && let Some(h) = crate::symbols::reps::head(doc, c) {
-                return Err(CmdError::refused(format!("{who} already has a {}.", head_noun(doc, h))));
-            }
             let labels = s.labels();
+            // A head joining a device that has its head is an additional main symbol: a label
+            // the device has is that same point, shown again.
+            if exclusive && crate::symbols::reps::head(doc, c).is_some() {
+                return Ok(labels);
+            }
             if let Some(l) = labels.iter().find(|l| used.contains(*l)) {
                 return Err(CmdError::refused(format!("{who} already has connection point {l}.")));
             }
@@ -100,6 +108,8 @@ pub struct Placed {
     pub definition: DefinitionId,
     pub tag: String,
     pub joined: bool,
+    /// Joined as an additional main symbol: the labels of the device's points it shows again.
+    pub additional: Option<Vec<String>>,
     /// (definition key, label, terminal), in definition order.
     pub connection_points: Vec<(PointKey, String, ConnectionPointId)>,
 }
@@ -157,6 +167,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -181,6 +192,7 @@ pub fn plan_place(
                 definition,
                 tag: t.shown(),
                 joined: false,
+                additional: None,
                 connection_points,
             })
         }
@@ -189,6 +201,13 @@ pub fn plan_place(
                 return Err(CmdError::NotFound(Noun::Device));
             }
             let labels = join_labels(doc, c, s, &BTreeSet::new())?;
+            let additional = joins_as_additional(doc, c, s);
+            // An additional main symbol shows the device's point of a label it has.
+            let have: BTreeMap<String, ConnectionPointId> = if additional {
+                doc.connection_points_of(c).filter_map(|(t, p)| p.label.as_ref().map(|l| (l.to_string(), t))).collect()
+            } else {
+                BTreeMap::new()
+            };
             // A terminal drawn with a point on each side of its circle: its points share its one label and keep their
             // sides.
             let edged = !def.connection_points.is_empty() && def.connection_points.iter().all(|td| td.key.edge().is_some());
@@ -196,8 +215,15 @@ pub fn plan_place(
                 (true, Some(one)) => def.connection_points.iter().map(|td| (td, one)).collect(),
                 _ => def.connection_points.iter().zip(&labels).collect(),
             };
+            let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
             for (td, label) in pairs {
+                if let Some(tid) = have.get(label.as_str()) {
+                    shared.push(label.to_string());
+                    cps.insert(*tid, td.at);
+                    connection_points.push((td.key.clone(), label.to_string(), *tid));
+                    continue;
+                }
                 let tid: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
                     id: tid,
@@ -218,17 +244,19 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
-                    role: ecad_model::Role::Part(s.part_role()),
+                    role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { s.part_role() }),
                     items: vec![item],
                     connection_points: cps.clone(),
                 },
             });
             // A PLC card's body is its symbol (a card a channel cell made had the
             // cell's), so its points are its symbol's.
-            if crate::plc::rack::CardType::of_symbol(s).is_some()
+            if !additional
+                && crate::plc::rack::CardType::of_symbol(s).is_some()
                 && let Some(d) = doc.devices().get(&c)
                 && matches!(d.device_type, ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::PlcRack(_))
                 && d.definition != Some(definition)
@@ -245,13 +273,14 @@ pub fn plan_place(
             let t = tag_words(doc, c);
             Ok(Placed {
                 ops,
-                label: format!("Add symbol to {t}"),
+                label: if additional { format!("Add main symbol to {t}") } else { format!("Add symbol to {t}") },
                 component: c,
                 representation,
                 item,
                 definition,
                 tag: t,
                 joined: true,
+                additional: additional.then_some(shared),
                 connection_points,
             })
         }
@@ -313,4 +342,13 @@ pub fn plan_unplaced(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
     let t = high.given(ledger, None, &prefix_for(doc, s))?;
     let (c, _) = new_device_ops(doc, ids, s, definition, &t, false, &mut ops)?;
     Ok((c, t.shown(), ops))
+}
+
+/// What to tell the person when a symbol joined device `tag` as an additional main symbol showing the device's
+/// points `shared` again.
+pub fn additional_words(tag: &str, shared: &[String]) -> String {
+    match shared {
+        [] => format!("Added an additional main symbol of {tag}."),
+        _ => format!("Added an additional main symbol of {tag}; it shows {tag}:{} again, the same points.", shared.join(", ")),
+    }
 }

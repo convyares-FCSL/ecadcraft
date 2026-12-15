@@ -255,7 +255,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
         let under = if size.placeholder {
             Some(("size?".to_string(), TextKind::PartNumber, Tone::Missing))
         } else {
-            device.and_then(|d| d.part_number.as_ref()).map(|p| (p.as_str().to_string(), TextKind::PartNumber, Tone::Ink))
+            device.and_then(|d| d.part_number()).map(|p| (p.to_string(), TextKind::PartNumber, Tone::Ink))
         };
         let c = r.centre();
         match under {

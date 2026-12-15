@@ -656,6 +656,7 @@ pub fn symbol_ops(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c),
             page,
             form: Form::Symbol,

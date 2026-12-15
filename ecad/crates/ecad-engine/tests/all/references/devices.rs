@@ -212,7 +212,7 @@ fn the_offer_spares_join_labels_and_too_many() {
     // An unreadable offer is refused; nothing changes.
     let head = x.h.head();
     let e = x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3X"})).unwrap_err();
-    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.");
+    assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.");
     assert_eq!(x.h.head(), head);
     index_matches(&mut x.h);
 }
@@ -407,11 +407,11 @@ fn hostile_values() {
     }
     assert!(x.h.project.apply_ops(&mut x.h.s, "hostile", vec![Op::ModifyDevice { id: x.k1, before, after: far }]).is_err());
     assert_eq!(rows(&mut x.h, x.k1).len(), 5);
-    // A second head is refused by Place (a file may still hold one; the index takes the lower
-    // ID as the head, see `reference::device`).
+    // A second head placed is an additional main symbol, no second head (a file may still hold one; the index
+    // takes the lower ID as the head, see `reference::device`).
     x.h.activate(x.p105);
-    let e = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap_err();
-    assert!(e.contains("already has a coil"), "{e}");
+    let r = x.h.run("place", json!({"symbol": "coil", "at": [10, 10], "device": x.k1.hex()})).unwrap();
+    assert_eq!(r["additional"], true, "{r}");
     index_matches(&mut x.h);
     let groups: BTreeSet<Group> = x.h.p(|p| p.reference().groups().collect());
     assert!(groups.contains(&Group::Device(x.k1)) && groups.contains(&Group::Device(x.q1)));
@@ -999,7 +999,8 @@ fn counts_orphans_and_duplicate_tags() {
 
 // ------------------------------------------------------------------ translate.rs
 
-/// Texts and tables are refused alone (move, rotate, mirror, erase, copy); they follow
+/// Texts and tables are refused alone (rotate, mirror, erase, copy, a table part moved on its own); a whole table
+/// moves as one object (`contact_description`); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {
@@ -1010,7 +1011,6 @@ fn parts_follow_their_owner_and_are_refused_alone() {
     assert!(table.len() > 10, "{table:?}");
     let head = x.h.head();
     for (cmd, v) in [
-        ("move", json!({"handles": table, "delta": [5, 0]})),
         ("rotate", json!({"handles": table, "base": [75, 146], "angle": 90})),
         ("mirror", json!({"handles": table, "p1": [80, 0], "p2": [80, 10], "erase": true})),
         ("erase", json!({"handles": table})),

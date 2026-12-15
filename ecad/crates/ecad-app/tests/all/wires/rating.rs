@@ -61,7 +61,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
         .wires()
         .iter()
         .find(|(_, c)| {
-            c.potential_name() == Some("L1")
+            c.potential.map(|p| d.settings().wiring.potential_name(p)).as_deref() == Some("L1")
                 && c.ends.iter().any(|t| d.connection_points().get(t).is_some_and(|x| x.device() == Some(q11) && x.label.as_deref() == Some("2")))
         })
         .map(|(id, _)| *id)

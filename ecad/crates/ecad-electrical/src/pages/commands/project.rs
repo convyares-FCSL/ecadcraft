@@ -87,6 +87,11 @@ pub enum ProjectPageKind {
     /// The I/O list.
     #[serde(rename = "iolist")]
     IoList,
+    /// The cable types used.
+    #[serde(rename = "cable-types")]
+    CableTypes,
+    /// The fuse list.
+    Fuses,
     /// An enclosure's panel layout page (`newpage {location}` makes it).
     #[serde(rename = "panel")]
     PanelLayout,
@@ -108,6 +113,8 @@ impl ProjectPageKind {
                 GenKind::Cables => ProjectPageKind::Cables,
                 GenKind::PlcRack => ProjectPageKind::PlcRack,
                 GenKind::IoList => ProjectPageKind::IoList,
+                GenKind::CableTypes => ProjectPageKind::CableTypes,
+                GenKind::Fuses => ProjectPageKind::Fuses,
             },
         }
     }

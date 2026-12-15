@@ -259,7 +259,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
             }
         }
     }
-    let part = c.defaults.join == Some(ecad_model::Join::Part);
+    // A contact table's base symbol (`contact_no`…) is no device's: it needs no prefix.
+    let table = c.key().is_some_and(symbols::table_rows::is_table_key);
+    let part = table || c.defaults.join == Some(ecad_model::Join::Part);
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
             push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
@@ -287,7 +289,8 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
         push(ProblemItem::Other, "At most 8 aliases.".to_string());
     }
-    if c.points.is_empty() {
+    // A table's base symbol connects nothing.
+    if c.points.is_empty() && !table {
         push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
@@ -1163,6 +1166,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         id: new_rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(c),
             page: rep.page,
             form: Form::Symbol,
@@ -1190,6 +1194,8 @@ pub struct PlacedProject {
     pub component: DeviceId,
     pub representation: RepresentationId,
     pub tag: String,
+    /// Joined as an additional main symbol: the labels of the device's points it shows again.
+    pub additional: Option<Vec<String>>,
 }
 
 /// Plan placing version `def_id` (`def`) at `pl` on `page`: a new device (`join: device`), or a
@@ -1216,11 +1222,22 @@ pub fn plan_place(
                 return Err(CmdError::NotFound(Noun::Device));
             }
             // Unlabelled points count by their key.
-            let have: BTreeSet<String> = doc.connection_points_of(c).map(|(t, _)| crate::devices::merge::label_of(doc, t)).collect();
+            let have: BTreeMap<String, ConnectionPointId> =
+                doc.connection_points_of(c).map(|(t, _)| (crate::devices::merge::label_of(doc, t), t)).collect();
+            // A main symbol joining a device that has its main symbol is an additional one: a label the
+            // device has is that same point, shown again.
+            let additional = (def.part_role == ecad_model::PartRole::Head || symbols::project::join_of(def) == Join::Device)
+                && crate::symbols::reps::main_symbol(doc, c).is_some();
             let mut cps = BTreeMap::new();
+            let mut shared = Vec::new();
             for td in &def.connection_points {
                 let label = td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string);
-                if have.contains(&label) {
+                if let (true, Some(t)) = (additional, have.get(&label)) {
+                    cps.insert(*t, td.at);
+                    shared.push(label);
+                    continue;
+                }
+                if have.contains_key(&label) {
                     return Err(CmdError::refused(format!("{} already has a connection point {label}.", crate::devices::tags::tag_words(doc, c))));
                 }
                 let t: ConnectionPointId = ids.fresh();
@@ -1243,17 +1260,24 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
-                    role: ecad_model::Role::Part(def.part_role),
+                    role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { def.part_role }),
                     items: vec![item],
                     connection_points: cps.clone(),
                 },
             });
             // Free line ends lying on its new points land on them.
             ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, cps.iter().map(|(t, at)| (*at, *t))).0);
-            Ok(PlacedProject { ops, component: c, representation, tag: crate::devices::tags::tag_words(doc, c) })
+            Ok(PlacedProject {
+                ops,
+                component: c,
+                representation,
+                tag: crate::devices::tags::tag_words(doc, c),
+                additional: additional.then_some(shared),
+            })
         }
         (Join::Device, None) => {
             let prefix = field_value(doc, &key, def, Field::Prefix).unwrap_or_else(|| "X".into());
@@ -1303,6 +1327,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -1313,7 +1338,7 @@ pub fn plan_place(
             });
             // Free line ends lying on its new points land on them.
             ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, points).0);
-            Ok(PlacedProject { ops, component: c, representation, tag })
+            Ok(PlacedProject { ops, component: c, representation, tag, additional: None })
         }
     }
 }

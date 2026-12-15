@@ -268,6 +268,7 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Cable(k),
                 page,
                 form: Form::Drawn,

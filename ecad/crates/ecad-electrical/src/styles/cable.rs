@@ -47,7 +47,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 15] = [
+static FIELDS: [Field; 17] = [
     Field {
         key: "size",
         label: "Size",
@@ -77,6 +77,8 @@ static FIELDS: [Field; 15] = [
     Field { key: "part_number", label: "Part number", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "maker", label: "Maker", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "supplier", label: "Supplier", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: "article_number", label: "Supplier Part No", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     // The cable's defaults.
     Field {
         key: TYPE_CORES,
@@ -477,9 +479,11 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         CORE_COLOURS => t.core_colours.as_ref().map(Value::CoreColours),
         CORE_SCHEME => t.core_scheme.map(|v| Value::Choice(v.word())),
-        "part_number" => text(t.part_number.as_ref().map(|v| v.as_str())),
-        "maker" => text(t.maker.as_ref().map(|v| v.as_str())),
-        "description" => text(t.description.as_ref().map(|v| v.as_str())),
+        "part_number" => text(t.part.as_ref().and_then(|p| p.part_number())),
+        "maker" => text(t.part.as_ref().and_then(|p| p.maker())),
+        "description" => text(t.part.as_ref().and_then(|p| p.description.as_ref()).map(|v| v.as_str())),
+        "supplier" => text(t.part.as_ref().and_then(|p| p.supplier())),
+        "article_number" => text(t.part.as_ref().and_then(|p| p.order_code())),
         TYPE_CORES => t.cores.as_ref().map(Value::CoreOffer),
         TYPE_SHIELD => t.shield.map(|v| Value::Choice(v.word())),
         TYPE_GLAND => text(t.gland.as_ref().map(|v| v.as_str())),
@@ -500,6 +504,35 @@ fn text_of<const N: usize>(key: &str, v: &str) -> Result<ecad_model::naming::tex
 pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdError> {
     let bad = |what: &str| CmdError::refused(format!("{key} takes {what}, not {:?}.", value.unwrap_or_default()));
     let number = |v: &str| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| bad("a number"));
+    // The part's fields, one at a time (any may be blank: completeness is a Check).
+    if matches!(key, "part_number" | "maker" | "description" | "supplier" | "article_number") {
+        let v = value.map(str::trim).filter(|v| !v.is_empty()).map(|v| text_of::<64>(key, v)).transpose()?;
+        let mut part = t.part.take().unwrap_or_default();
+        let blank = || ecad_model::objects::parts::PartRef { company: None, part_number: None };
+        match key {
+            "description" => part.description = v,
+            "maker" | "part_number" => {
+                let mut r = part.made_by.take().unwrap_or_else(blank);
+                if key == "maker" {
+                    r.company = v
+                } else {
+                    r.part_number = v
+                }
+                part.made_by = (!r.is_blank()).then_some(r);
+            }
+            _ => {
+                let mut r = part.bought_from.take().unwrap_or_else(blank);
+                if key == "supplier" {
+                    r.company = v
+                } else {
+                    r.part_number = v
+                }
+                part.bought_from = (!r.is_blank()).then_some(r);
+            }
+        }
+        t.part = (!part.is_blank()).then_some(part);
+        return Ok(());
+    }
     let r = &mut t.rating;
     match (key, value) {
         ("size", None) => t.size = None,
@@ -510,9 +543,6 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("rated_at", None) => r.rated_at = None,
         (CORE_COLOURS, None) => t.core_colours = None,
         (CORE_SCHEME, None) => t.core_scheme = None,
-        ("part_number", None) => t.part_number = None,
-        ("maker", None) => t.maker = None,
-        ("description", None) => t.description = None,
         (TYPE_CORES, None) => t.cores = None,
         (TYPE_SHIELD, None) => t.shield = None,
         (TYPE_GLAND, None) => t.gland = None,
@@ -525,9 +555,6 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("rated_at", Some(v)) => r.rated_at = Some(Celsius(number(v)?)),
         (CORE_COLOURS, Some(v)) => t.core_colours = Some(CoreColours::parse(v).ok_or_else(|| bad("a list of core colours"))?),
         (CORE_SCHEME, Some(v)) => t.core_scheme = Some(Word::parse(v).ok_or_else(|| bad(&<CoreScheme as Word>::WORDS.join(", ")))?),
-        ("part_number", Some(v)) => t.part_number = Some(text_of(key, v)?),
-        ("maker", Some(v)) => t.maker = Some(text_of(key, v)?),
-        ("description", Some(v)) => t.description = Some(text_of(key, v)?),
         (TYPE_CORES, Some(v)) => {
             t.cores = Some(crate::cables::cores::parse_core_offer(v)?);
         }

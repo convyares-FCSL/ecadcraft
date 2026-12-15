@@ -140,8 +140,10 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item.
-        ("head", "1dd439d0a437672938fcd67948218fd952d63273eca8bde6c08ea3b1b43fd6b7"),
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's.
+        ("head", "ad08077c75098b37a5d33423d2d59a116940fa72f0e73dd5c3cf5071e09ebd43"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -164,8 +166,13 @@ fn record_and_definition_hashes_are_pinned() {
 // terminal's points on the sides of its circle. Version 9: typed core offers. Version 10: a datasheet size's depth
 // and the revision scheme. Version 11: a symbol's text places and terminal clamps.
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
-// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail)
-// and a panel item's `note` (a cut-out's note moved there from its kind).
+// `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
+// a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
+// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
+// `supplier` and `article_number`, and a symbol's `description`. Also typed: the project's tag high-water marks (`numbering_high`), a
+// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
+// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -214,8 +221,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "1dd439d0a437672938fcd67948218fd952d63273eca8bde6c08ea3b1b43fd6b7",
-        snapshot: Some("eb37c006ff175b0f53db12de7a265dce5a5a70fbb0bdbbdbbf89666e4b421296"),
+        records: "ad08077c75098b37a5d33423d2d59a116940fa72f0e73dd5c3cf5071e09ebd43",
+        snapshot: Some("d57d612a42026fd7f529a7702efb77450f9c448e918ab3d9ec098cdee0b80732"),
     },
 ];
 

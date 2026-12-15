@@ -32,7 +32,10 @@ or ID:
 - **terminal block**: a strip position or level;
 - **channel**: a PLC channel cell;
 - **half** and **pin**: a connector half and its pins;
-- **other**: anything else (a symbol with no starter kind).
+- **other**: anything else (a symbol with no starter kind);
+- **additional**: the device's main symbol drawn again elsewhere (a heater's sensor drawn apart, an earth bar at
+  another point). It is set when a main symbol joins a device that already has one, so which drawing is the
+  **main symbol** (the head, else the first `other` symbol) is stored, never read from book order.
 
 The relations between a device's symbols are derived within the device, never stored: a contact's
 **parent** is the head; a head's **children** are its contacts, poles and channels; **siblings** are
@@ -45,8 +48,8 @@ layout view adds a variant and a source, not a new model.
 
 **The head.** The head is the head as soon as it exists, whichever symbol was placed first. Ties go by
 drawing order (book position, then the sheet's zones, then top-left, then ID), which is stable under
-random IDs. Placing a second head on a device is refused; only a merge can make one, and the Checks
-list shows it (`two-heads`). A device is numbered at its head, else at its first symbol in drawing
+random IDs. Placing a second head on a device makes it an additional main symbol (`mainsymbol` swaps them);
+only a merge can make two heads, and the Checks list shows it (`two-heads`). A device is numbered at its head, else at its first symbol in drawing
 order, so symbols can be placed in any order before numbering.
 
 ## Location and function are stored on the device
@@ -93,7 +96,7 @@ only the symbol's own page, so it never makes another page stale.
 
 ### Part of a device somewhere else
 
-A device may store an override of its location for one kind of symbol, `location.<role>`, meaning
+A device may store an override of its location for one kind of symbol (its `part_locations`, set as `location.<role>`), meaning
 "this part of the device is somewhere else": a connector's socket in the cabinet and its plug on the
 field cable (`location.socket`, `location.plug`), or a field motor's terminal blocks drawn in the
 cabinet. The head has no override (the head is the device). A strip's positions and levels always take
@@ -109,7 +112,7 @@ wire number, on any pages, and nothing else is joined.
 Why one device and not two: a tag is an identity, so two devices `-X10.S` and `-X10.P` would be two
 tags related only by their spelling, which renumbering, retagging and merging would have to keep in
 step. One device keeps one tag, one number and one reference group, and still gives a BOM row and a
-location per half (through the `location.socket` and `location.plug` overrides). The same dotted-key
+location per half (through its socket and plug part locations, set as `location.socket` and `location.plug`). The same dotted-key
 rule serves terminal block levels (see [`terminal-strips.md`](terminal-strips.md)), so connectivity
 needs no catalogue to read it.
 

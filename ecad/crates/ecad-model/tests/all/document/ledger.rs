@@ -77,6 +77,7 @@ fn every_op_inverts_to_the_previous_state() {
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(comp),
                 page: f.page,
                 form: ecad_model::Form::Drawn,
@@ -139,6 +140,7 @@ fn an_item_belongs_to_at_most_one_representation() {
     let (c1, c2) = (f.ids.fresh(), f.ids.fresh());
     let rep = |subject| Representation {
         texts: Default::default(),
+        description: None,
         subject,
         page: f.page,
         form: ecad_model::Form::Drawn,
@@ -346,6 +348,7 @@ fn a_symbol_must_show_its_components_own_definition() {
             id: r,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(c),
                 page: f.page,
                 form: ecad_model::Form::Symbol,

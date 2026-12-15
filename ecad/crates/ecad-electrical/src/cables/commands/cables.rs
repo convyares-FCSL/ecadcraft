@@ -120,12 +120,25 @@ pub struct CableInput {
     pub shield: Option<Option<String>>,
     pub maker: Option<Option<String>>,
     pub part_number: Option<Option<String>>,
+    pub supplier: Option<Option<String>>,
+    pub article_number: Option<Option<String>>,
     pub description: Option<Option<String>>,
     pub from: Option<EndInput>,
     pub to: Option<EndInput>,
 }
 
 impl CableInput {
+    /// The slot of a part field or the length (`setprop` on a cable gives one of these).
+    pub fn slot(&mut self, f: CableField) -> &mut Option<Option<String>> {
+        match f {
+            CableField::Maker => &mut self.maker,
+            CableField::PartNumber => &mut self.part_number,
+            CableField::Supplier => &mut self.supplier,
+            CableField::ArticleNumber => &mut self.article_number,
+            _ => &mut self.length,
+        }
+    }
+
     /// Every given field with its value (`None`: null), in [`CableField::ALL`] order.
     fn entries(&self) -> Vec<(CableField, Option<&str>)> {
         let mut v: Vec<(CableField, Option<&str>)> = Vec::new();
@@ -141,6 +154,8 @@ impl CableInput {
         push(&mut v, CableField::Shield, &self.shield);
         push(&mut v, CableField::Maker, &self.maker);
         push(&mut v, CableField::PartNumber, &self.part_number);
+        push(&mut v, CableField::Supplier, &self.supplier);
+        push(&mut v, CableField::ArticleNumber, &self.article_number);
         push(&mut v, CableField::Description, &self.description);
         push(&mut v, CableField::Length, &self.length);
         for (side, end) in [(Side::From, &self.from), (Side::To, &self.to)] {
@@ -188,7 +203,12 @@ fn checked(
         CableField::Gland(_) if !cable::is_gland(&t) || ecad_model::naming::text::has_hidden(&t) => Err(bad(BadReason::NotAWord)),
         CableField::Gland(_) => Ok(Some(t)),
         CableField::Shield => <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord)),
-        CableField::Maker | CableField::PartNumber | CableField::Description | CableField::Type => {
+        CableField::Maker
+        | CableField::PartNumber
+        | CableField::Supplier
+        | CableField::ArticleNumber
+        | CableField::Description
+        | CableField::Type => {
             if t.chars().count() > MAX_TEXT {
                 return Err(bad(BadReason::TooLong(MAX_TEXT)));
             }
@@ -309,7 +329,7 @@ fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<
     }
 }
 
-/// `cable` with the shield, the core offer and the cable type moved from its properties (where the checked inputs
+/// `cable` with the shield, the core offer, the cable type, its planned ends and designation moved from its properties (where the checked inputs
 /// put them) to their fields: a field is cleared when the properties hold none.
 /// The tag's `state` is given, never read off the text.
 fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::TagState) -> ecad_model::Cable {
@@ -324,7 +344,69 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .remove(CableField::Description.key())
         .and_then(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()))
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
+    // The planned ends and the designation: their fields (the inputs are checked before).
+    cable.ends = ecad_model::CableEnds::default();
+    cable.designation = None;
+    let moved: Vec<(String, String)> = cable
+        .properties
+        .iter()
+        .filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.") || k.as_str() == ecad_model::document::doc::cable::DESIGNATION_KEY)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (k, v) in moved {
+        cable.properties.remove(&k);
+        let _ = cable.set_value(&k, Some(&v));
+    }
     cable
+}
+
+/// Moves cable `cable`'s part and run length out of the scratch properties into their fields. Each half of a part
+/// may be blank (completeness is a Check); the part's other fields (description, pack) stay as they were in
+/// `before`; its ordered quantity, in metres, follows the run length until a quantity of its own is typed (a drum).
+///
+/// # Errors
+/// A company or code that is too long or holds a hidden character: nothing is written.
+fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Result<(), CmdError> {
+    use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, PartText, SUPPLIER_KEY};
+    use ecad_model::objects::loose_part::{ItemUnit, Qty};
+    use ecad_model::objects::parts::{PartLine, PartRef};
+    let mut take = |k: &str| cable.properties.remove(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let (maker, number, supplier, article) = (take(MAKER_KEY), take(PART_NUMBER_KEY), take(SUPPLIER_KEY), take(ARTICLE_KEY));
+    let length = take(CableField::Length.key());
+    cable.length = length.as_deref().and_then(length_of).map(|m| Qty((m * 1000.0).round() as u64));
+    let text = |v: Option<String>| -> Result<Option<PartText>, CmdError> {
+        v.map(|v| PartText::new(&v).map_err(|e| said(format!("A cable's part text is refused ({e}): one line of at most 64 characters."))))
+            .transpose()
+    };
+    let half = |company: Option<String>, part_number: Option<String>| -> Result<Option<PartRef>, CmdError> {
+        let r = PartRef { company: text(company)?, part_number: text(part_number)? };
+        Ok((!r.is_blank()).then_some(r))
+    };
+    let old = before.part.as_deref();
+    let mut line = old.cloned().unwrap_or_else(|| PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() });
+    line.made_by = half(maker, number)?;
+    line.bought_from = half(supplier, article)?;
+    // The ordered length follows the run until one is typed.
+    let followed = old.is_none_or(|o| o.quantity == before.length);
+    if followed {
+        line.quantity = cable.length;
+    }
+    cable.part = (line.made_by.is_some() || line.bought_from.is_some() || old.is_some_and(|o| o.description.is_some() || o.pack.is_some()))
+        .then(|| Box::new(line));
+    Ok(())
+}
+
+/// The part fields of `cab` as scratch properties, for an edit to change them ([`take_part`] reads them back).
+fn put_part(after: &mut ecad_model::Properties, cab: &ecad_model::Cable) {
+    use ecad_model::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
+    for k in [MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY, ARTICLE_KEY] {
+        if let Some(v) = cab.get(k) {
+            after.insert(k.to_string(), v.to_string());
+        }
+    }
+    if let Some(l) = cab.length {
+        after.insert(CableField::Length.key().to_string(), l.to_string());
+    }
 }
 
 /// A planned `cablenew`.
@@ -377,6 +459,7 @@ pub fn plan_new(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, fiel
     props.insert(CableField::Tag.key().to_string(), tag.text.clone());
     let id: CableId = ids.fresh();
     let mut cable = take_fields(ecad_model::Cable { properties: props, ..ecad_model::Cable::default() }, tag.state);
+    take_part(&mut cable, &ecad_model::Cable::default())?;
     let tag = tag.shown();
     crate::styles::cable::sync_offered_cores(doc, &ecad_model::Cable::default(), &mut cable);
     ops.push(Op::CreateCable { id, cable });
@@ -395,12 +478,20 @@ pub(crate) fn edit_ops(
     let mut ops = Vec::new();
     let mut pending = designations::Pending::default();
     let mut after = cab.properties.clone();
-    // The typed fields are read back from the properties at the end (`take_fields`).
+    put_part(&mut after, cab);
+    // The typed fields are read back from the properties at the end (`take_fields`, `take_part`).
     after.extend(cab.cable_type.as_ref().map(|t| (CableField::CableType.key().to_string(), t.text())));
     after.extend(cab.shield.map(|s| (CableField::Shield.key().to_string(), s.word().to_string())));
     after.extend(cab.offer.as_ref().map(|o| (CableField::Cores.key().to_string(), crate::cables::cores::offer_record(o))));
     after.extend(cab.tag().map(|t| (CableField::Tag.key().to_string(), t.to_string())));
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
+    // Its planned ends and designation, likewise.
+    for side in [Side::From, Side::To] {
+        for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side)] {
+            after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
+        }
+    }
+    after.extend(cab.designation.as_ref().map(|d| (ecad_model::document::doc::cable::DESIGNATION_KEY.to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();
@@ -467,6 +558,7 @@ pub(crate) fn edit_ops(
     // Never fewer cores than those in use.
     check_offer(doc, k, &take_fields(ecad_model::Cable { properties: after.clone(), ..cab.clone() }, state))?;
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
+    take_part(&mut cable, cab)?;
     if swap_ends {
         cable.cabinet_end = cab.cabinet_end.other();
     }
@@ -727,6 +819,12 @@ pub struct CablenewParams {
     /// The part number.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub part_number: Option<Option<TextOrNumber>>,
+    /// Who it is ordered from.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplier: Option<Option<TextOrNumber>>,
+    /// Its number at the supplier (Supplier Part No).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<Option<TextOrNumber>>,
     /// The description.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<TextOrNumber>>,
@@ -753,6 +851,8 @@ impl CablenewParams {
             CableField::Shield => p.shield = Some(Shield::ALL.iter().copied().find(|s| s.word() == text.trim())),
             CableField::Maker => p.maker = Some(v),
             CableField::PartNumber => p.part_number = Some(v),
+            CableField::Supplier => p.supplier = Some(v),
+            CableField::ArticleNumber => p.article_number = Some(v),
             CableField::Description => p.description = Some(v),
             CableField::Gland(s) => *p.end_mut(s) = end(EndParams { gland: Some(v), ..EndParams::default() }),
             CableField::EndLocation(s) => *p.end_mut(s) = end(EndParams { location: Some(v), ..EndParams::default() }),
@@ -886,6 +986,8 @@ impl From<CablenewParams> for CableInput {
             shield: p.shield.map(|s| s.map(|s| s.word().to_string())),
             maker: TextOrNumber::nullable_text(p.maker),
             part_number: TextOrNumber::nullable_text(p.part_number),
+            supplier: TextOrNumber::nullable_text(p.supplier),
+            article_number: TextOrNumber::nullable_text(p.article_number),
             description: TextOrNumber::nullable_text(p.description),
             from: p.from.map(EndInput::from),
             to: p.to.map(EndInput::from),

@@ -23,6 +23,9 @@ pub const FIELDS: [&str; 7] = ["rev", "date", "description", "drawn", "checked",
 /// The six fields the Revisions and release dialogs always show, before the project's own columns
 /// (`ecr` is one of those columns when the project shows it).
 pub const SIX: [&str; 6] = ["rev", "date", "description", "drawn", "checked", "approved"];
+/// The dates of the checker's and the approver's signature, `YYYY-MM-DD` like `date`. A project's column list names
+/// them (`checked_date:Validation date`); they are no custom fields.
+pub const ROLE_DATES: [&str; 2] = ["checked_date", "approved_date"];
 /// The old key prefix of revision properties (reserved on the project).
 pub const PREFIX: &str = ecad_model::document::project::REVISIONS_KEY;
 /// The field set by issuing.
@@ -83,7 +86,12 @@ impl Revision {
             n,
             rev_value: r.rev,
             fields,
-            extra: r.custom.iter().map(|(k, v)| (k.as_str().to_string(), v.to_string())).collect(),
+            extra: r
+                .custom
+                .iter()
+                .map(|(k, v)| (k.as_str().to_string(), v.to_string()))
+                .chain(ROLE_DATES.iter().zip([r.checked_date, r.approved_date]).filter_map(|(f, d)| Some(((*f).to_string(), d?.to_string()))))
+                .collect(),
             issued: r.issued,
             released: r.released.as_ref().map(ToString::to_string),
         }
@@ -115,8 +123,13 @@ pub fn with_field(project: &Project, n: u32, field: &str, value: Option<&str>) -
             .transpose()?;
     } else if field == "rev" {
         row.rev = value.map(|v| scheme.parse(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?;
-    } else if field == "date" {
-        row.date = value.map(|v| ecad_model::document::project::parse_date(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?;
+    } else if field == "date" || ROLE_DATES.contains(&field) {
+        let date = value.map(|v| ecad_model::document::project::parse_date(v).map_err(|e| CmdError::refused(e.to_string()))).transpose()?;
+        match field {
+            "date" => row.date = date,
+            "checked_date" => row.checked_date = date,
+            _ => row.approved_date = date,
+        }
     } else if let Some(f) = RevField::parse(field) {
         row.set_text(f, value.map(text).transpose()?);
     } else {

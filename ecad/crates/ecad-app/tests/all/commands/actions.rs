@@ -16,6 +16,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "wire",
     "connect",
     "connectpoints",
+    "contactdescription",
     "disconnect",
     "cableslash",
     "cableview",
@@ -76,6 +77,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "exportdxf",
     "reports",
     "locationbox",
+    "mainsymbol",
     "terminalblocks",
     "bridge",
     "stripplan",
@@ -118,6 +120,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "iolist",
     // Parts and the bill of materials.
     "partline",
+    "partset",
     "bomitem",
     "article",
     // PLC pages.

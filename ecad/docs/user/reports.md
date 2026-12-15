@@ -33,7 +33,17 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 
 ## The BOM
 
+Every part has one shape: who makes it (manufacturer and manufacturer part number), who it is bought from (supplier
+and supplier part number), what it is, how many, in what unit, and the pack size. A device has a main part and
+accessories; a loose item, a cable and a cable type each have one. Any field may be blank while the design is being
+built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
+[Fields](../reference/fields.md)).
+
 - Devices are listed with their quantity, tags, description, maker and part number.
+- A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
+  "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
+  clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
+  `part_number`, `supplier`, `article_number`).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
@@ -46,9 +56,10 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
-memory card, fuse inserts. Each is a **part line** with a part number, maker, description, supplier, article
-number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
-serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
+memory card, fuse inserts. Each is an **accessory** (a part line) with a part number, maker, description, supplier,
+supplier part number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+serves, such as `1-2`: its quantity is per fuse). An accessory may come from another maker than the device's main
+part. Line `n` is the device's `n`th accessory: removing one closes the gap. The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
@@ -128,7 +139,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Fuses**, **PLC racks** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -150,6 +161,29 @@ history** (see [pages.md](pages.md)).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
 the reply adds `sheet` and `sheets`; it records nothing).
+
+### Cable types and fuses
+
+**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, with its
+maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how many cables have it;
+cables with no type share a last row, `(no type)`.
+
+**Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
+of a fuse bank (`-F11:1`, `-F11:2` …), with what it supplies, its rating, part number and location. What a bank's
+output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` (null clears it); a
+single fuse's is its description. When nothing is typed, the cell shows the devices the fuse feeds, worked out from
+the wiring and marked so: `(feeds -K01, -H01)`.
+
+The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
+the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part
+No** to the fuse, cable-type and cable lists: a fuse's are its device's supplier and article number; a cable's are its
+own `supplier` and `article_number` (`cableedit {"cable": "-W01", "set": {"supplier": "…"}}`), else its cable type's.
+
+### Cable list form
+
+The cable schedule shows each end as its devices with their location (the default), or as the location only with
+the cable's manufacturer and part number: Settings ▸ Standards ▸ Cables ▸ **Cable list ends**, or
+`setdefault {"key": "wiring.cable_list_ends", "value": "location"}`.
 
 ### BOM page form
 

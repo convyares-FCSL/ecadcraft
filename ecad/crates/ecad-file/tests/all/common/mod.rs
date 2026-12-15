@@ -113,6 +113,7 @@ impl Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
@@ -213,6 +214,7 @@ pub(crate) fn fixture() -> Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
@@ -241,7 +243,17 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                cable: Cable { cores: vec![drain], shield: Some(ecad_model::objects::styles::cable::Shield::Overall), ..Cable::default() },
+                // Its designation and its cabinet end's gland: typed fields.
+                cable: Cable {
+                    cores: vec![drain],
+                    shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
+                    designation: ecad_model::CableDesignation::new("Pump feed").ok(),
+                    ends: ecad_model::CableEnds {
+                        from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
+                        ..Default::default()
+                    },
+                    ..Cable::default()
+                },
             },
         ],
     );
@@ -293,12 +305,28 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
-    packed.supplier = Some("Example Supplies".parse().unwrap());
-    packed.pack = ecad_model::objects::loose_part::Pack::new(100);
+    packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
+    packed.part.pack = ecad_model::objects::loose_part::Pack::new(100);
     f.commit(
         "Supplier",
         vec![
-            Op::CreateDevice { id: supplied, device: Device { supplier: Some(Box::new("Example Supplies".parse().unwrap())), ..Device::default() } },
+            // A main part made by one company and bought from another.
+            Op::CreateDevice {
+                id: supplied,
+                device: Device {
+                    main: Some(Box::new(ecad_model::objects::parts::PartLine {
+                        bought_from: Some(ecad_model::objects::parts::PartRef {
+                            company: Some("Example Supplies".parse().unwrap()),
+                            part_number: Some("ES-1".parse().unwrap()),
+                        }),
+                        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                            company: Some("Maker".parse().unwrap()),
+                            part_number: Some("CT-9A".parse().unwrap()),
+                        })
+                    })),
+                    ..Device::default()
+                },
+            },
             Op::CreateLoosePart { id: item, part: packed },
         ],
     );
@@ -312,13 +340,64 @@ pub(crate) fn fixture() -> Fixture {
     );
     f.commit(
         "Wire type",
-        vec![Op::SetStyle {
-            layer: ecad_model::objects::styles::StyleLayer::Project,
-            catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
-            id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
-            before: None,
-            after: Some(inline),
-        }],
+        vec![
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Wire,
+                id: ecad_model::objects::styles::StyleRef::Own(0x1abe1),
+                before: None,
+                after: Some(inline),
+            },
+            // With it, a cable type ordered from a supplier.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Cable,
+                id: ecad_model::objects::styles::StyleRef::Own(0xcab1e),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "Supplied cable",
+                    ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
+                        // Bought from a supplier, its maker not given yet.
+                        part: Some(ecad_model::objects::parts::PartLine {
+                            bought_from: Some(ecad_model::objects::parts::PartRef {
+                                company: Some("Cable Shop".parse().unwrap()),
+                                part_number: Some("CS-1".parse().unwrap()),
+                            }),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }),
+                )),
+            },
+        ],
+    );
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.
+    let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
+    let (instance, main) = {
+        let doc = f.ledger.document();
+        let (_, r) = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).expect("c1's symbol");
+        (doc.items()[&r.items[0]].clone(), r.clone())
+    };
+    let mut drawn = instance.clone();
+    if let ItemKind::Symbol(s) = &mut drawn.kind {
+        s.placement.origin = Pt::new(100.0, 60.0);
+    }
+    f.commit(
+        "Additional main symbol",
+        vec![
+            Op::AddItem { id: extra_item, item: drawn },
+            Op::LinkRepresentation {
+                id: extra_rep,
+                rep: Representation {
+                    role: ecad_model::Role::Part(ecad_model::PartRole::Additional),
+                    items: vec![extra_item],
+                    connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
+                    texts: Default::default(),
+                    description: Some("Kills supply 1".parse().unwrap()),
+                    ..main
+                },
+            },
+        ],
     );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
@@ -350,6 +429,16 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
             ContactEntry {
                 poles: ContactPoles::Labels([ContactLabel::new("21").unwrap(), ContactLabel::new("22").unwrap()]),
                 kind: PoleKind::Nc,
+                power: false,
+            },
+            // A change-over with its three labels (common, NC side, NO side).
+            ContactEntry {
+                poles: ContactPoles::Changeover([
+                    ContactLabel::new("31").unwrap(),
+                    ContactLabel::new("32").unwrap(),
+                    ContactLabel::new("34").unwrap(),
+                ]),
+                kind: PoleKind::Co,
                 power: false,
             },
         ])
@@ -443,7 +532,12 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Protection(Protection::FuseBank(FuseBank { ways: 2, outputs: [(1, fuse()), (2, fuse())].into_iter().collect() })),
+            DeviceType::Protection(Protection::FuseBank(FuseBank {
+                ways: 2,
+                outputs: [(1, fuse()), (2, fuse())].into_iter().collect(),
+                // What output 1 supplies.
+                serves: [(1, "PLC supply".parse().unwrap())].into_iter().collect(),
+            })),
         ),
         (
             f.ids.fresh(),
@@ -472,6 +566,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: None,
                 contacts: contacts(),
                 contact_table: Some(ContactTable::At { dx: 12.5, dy: -4.0 }),
+                contact_table_descriptions: Some(TableDescriptions::Hidden),
             }),
         ),
         (
@@ -485,6 +580,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: None,
                 contacts: contacts(),
                 contact_table: None,
+                contact_table_descriptions: None,
             }),
         ),
         (
@@ -498,6 +594,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: Some(Volts(690.0)),
                 contacts: contacts(),
                 contact_table: Some(ContactTable::Off),
+                contact_table_descriptions: None,
             }),
         ),
         (
@@ -699,6 +796,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let before = doc.project().clone();
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A tag high-water mark, as a renumber writes it.
+    after.numbering_high.insert("K".parse().unwrap(), ecad_model::HighMark { mark: 5, was: 3, generation: 1 });
     // A scheme of two stages, with an issued revision in the second: P01 …, then letters with a dash first and
     // no Z.
     after.rev_scheme = ecad_model::RevScheme::new(vec![
@@ -709,7 +808,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ])
     .unwrap();
-    after.revisions = vec![ecad_model::Revision { rev: Some(ecad_model::Rev { stage: 1, n: 1 }), issued: true, ..Default::default() }];
+    // Issued, with its checker's and approver's dates.
+    after.revisions = vec![ecad_model::Revision {
+        rev: Some(ecad_model::Rev { stage: 1, n: 1 }),
+        issued: true,
+        checked_date: ecad_model::document::project::parse_date("2026-03-11").ok(),
+        approved_date: ecad_model::document::project::parse_date("2026-03-12").ok(),
+        ..Default::default()
+    }];
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
@@ -754,6 +860,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
     let other_before = doc.devices()[&other].clone();
     let mut other_after = other_before.clone();
+    // A part of it set apart at +CP1.
+    other_after.part_locations.insert(ecad_model::PartPlace::Role(ecad_model::PartRole::Contact), loc);
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
         supply_current: Some(Amps(0.2)),
         peak_limit: Some(Amps(3.0)),
@@ -798,6 +906,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     }
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
     let index = doc.page_order().len();
+    let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     vec![
         Op::ModifyProject { before, after },
         Op::SetProjectSettings { before: settings_before, after: settings.clone() },
@@ -821,6 +930,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             },
             index,
         },
+        // The cable-type list and the fuse list.
+        Op::AddPage {
+            id: cable_types,
+            page: Page { kind: PageKind::Generated(GenKind::CableTypes), ..Page::titled("Cable types").unwrap() },
+            index: index + 1,
+        },
+        Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
         Op::CreatePanelItem {
             id: rail,
             item: at(PanelItemKind::Rail {
@@ -875,6 +991,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             id: fp,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(placed),
                 page,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),

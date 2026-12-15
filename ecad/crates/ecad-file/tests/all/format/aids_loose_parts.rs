@@ -37,15 +37,17 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
     let dir = TempDir::new("072f-loose");
     let mut f = fixture();
     let (a, b, gone): (LoosePartId, LoosePartId, LoosePartId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
-    let rail = LoosePart {
-        part_number: Some(PartText::new("NS 35/7,5").unwrap()),
-        manufacturer: Some(PartText::new("Phoenix").unwrap()),
-        article_number: Some(PartText::new("0801733").unwrap()),
-        unit: ItemUnit::Metres,
+    let mut rail = LoosePart {
         location: Some(LocationId(0xc1)),
         function: Some(FunctionId(0xf1)),
         ..LoosePart::new(Description::new("DIN rail").unwrap(), Qty(1500))
     };
+    rail.part.made_by = Some(ecad_model::objects::parts::PartRef {
+        company: Some(PartText::new("Phoenix").unwrap()),
+        part_number: Some(PartText::new("NS 35/7,5").unwrap()),
+    });
+    rail.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some(PartText::new("0801733").unwrap()) });
+    rail.part.unit = Some(ItemUnit::Metres);
     let ties = LoosePart::new(Description::new("Cable ties").unwrap(), Qty(100_000));
     let before = f.ledger.document().loose_parts().len();
     f.ledger
@@ -59,7 +61,8 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
             ],
         )
         .unwrap();
-    let longer = LoosePart { qty: Qty(2250), ..rail.clone() };
+    let mut longer = rail.clone();
+    longer.part.quantity = Some(Qty(2250));
     f.ledger
         .commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail, after: longer }, Op::DeleteLoosePart { id: gone, part: ties }])
         .unwrap();

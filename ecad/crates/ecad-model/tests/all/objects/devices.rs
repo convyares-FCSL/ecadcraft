@@ -101,6 +101,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
             id: rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(fx.k1),
                 page: fx.page,
                 form: ecad_model::Form::Symbol,

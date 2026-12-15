@@ -703,7 +703,7 @@ pub(super) fn volt_drop_of(
     doc: &Document, ctx: &Context, circuit: Option<&dyn Circuit>, inp: &CircuitInputs, cores: &super::supply::Cores, sh: &Sheet, size: Option<f64>,
     system: &str, load: Option<&Load>, device: Option<&Device>, issues: &mut Vec<Issue>,
 ) -> Option<VoltDrop> {
-    let metres = circuit.and_then(|c| c.length()).and_then(crate::devices::ratings::parse::length_m)?;
+    let metres = circuit.and_then(|c| c.length())?;
     let (amps, why) = match (load, device.and_then(|d| d.amps.map(|a| (a, d.tag.clone())))) {
         (Some(l), _) => (l.amps, if l.from == LoadFrom::Typed { "typed".to_string() } else { "from Power".to_string() }),
         (None, Some((a, tag))) => (a, format!("{tag} rating")),

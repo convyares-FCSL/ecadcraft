@@ -58,6 +58,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   A clear straight run stays straight.
 - With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
   wire bends, or `via` points for `connectpoints`, set the run yourself.
+- The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
+  same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
+  or that you turned yourself, keeps its direction.
 
 ## Join, connect and disconnect
 
@@ -120,10 +123,12 @@ Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
 set those wires first.` A wire type naming a row that goes is cleared in the same step.
 
-`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential, every wire carrying it and the
-wire type that names it, in one undo step; the reply says how many wires changed. Continuation arrows
-named after the old potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name
-already in the table merges the two, and is refused unless `"merge": true`: the existing row stays.
+`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
+types name a row by its id, so none of them changes: they read the new name. Continuation arrows named after the old
+potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name already in
+the table merges the two, and is refused unless `"merge": true`: the existing row stays, and the wires and wire type of
+the other move to it (the reply says how many wires). A potential typed that the table has no row for gets its row in
+the same step.
 
 ## Wire numbers
 

@@ -173,9 +173,10 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
         return Err(CmdError::refused(why));
     }
     // One category per potential.
-    if let Some(p) = r.body.wire().and_then(|w| w.potential.as_ref()).map(|p| p.as_str())
-        && let Some(other) = wire::WireDraws::new(doc).for_potential(p).filter(|o| *o != id)
+    if let Some(pid) = r.body.wire().and_then(|w| w.potential)
+        && let Some(other) = wire::WireDraws::new(doc).for_potential(pid).filter(|o| *o != id)
     {
+        let p = doc.settings().wiring.potential_name(pid);
         return Err(CmdError::refused(format!("{} is already the default for {p}; clear it there first.", name(doc, &wire::CATALOGUE, other))));
     }
     let held = ms::layer_of(doc, layer).and_then(|c| c.get(&cat.catalogue));

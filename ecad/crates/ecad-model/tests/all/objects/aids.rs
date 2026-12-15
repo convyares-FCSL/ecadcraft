@@ -18,6 +18,7 @@ fn aids_are_added_modified_removed_and_undone() {
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(Celsius(35.0)), ..LocationBox::default() });
     let rep = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Aid(a),
         page: p,
         form: Form::Drawn,
@@ -128,7 +129,7 @@ fn loose_parts_are_added_modified_removed_and_undone() {
     assert!(l.document().devices().is_empty(), "a loose part is not a device");
 
     let mut cut = rail("3.6");
-    cut.unit = ItemUnit::Metres;
+    cut.part.unit = Some(ItemUnit::Metres);
     cut.location = Some(LocationId(0xc1));
     l.commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail("2"), after: cut.clone() }]).unwrap();
     assert_eq!(l.document().loose_parts().get(&a), Some(&cut));
@@ -165,44 +166,46 @@ fn a_loose_part_is_well_formed_and_read_strictly() {
     let mut l = Ledger::new(0x72fb);
     let a: LoosePartId = ids.fresh();
     // Pieces are whole; a quantity is more than 0 and at most 9999.
-    for bad in [LoosePart { qty: Qty(3600), ..rail("1") }, LoosePart { qty: Qty(0), ..rail("1") }, LoosePart { qty: Qty(10_000_000), ..rail("1") }] {
+    let with = |q: u64, unit: ItemUnit| {
+        let mut p = rail("1");
+        p.part.quantity = Some(Qty(q));
+        p.part.unit = Some(unit);
+        p
+    };
+    for bad in [with(3600, ItemUnit::Pcs), with(0, ItemUnit::Pcs), with(10_000_000, ItemUnit::Pcs)] {
         assert!(l.commit(Author::User, "bad", vec![Op::CreateLoosePart { id: a, part: bad.clone() }]).is_err(), "{bad:?} is refused");
     }
-    let metres = LoosePart { qty: Qty(3600), unit: ItemUnit::Metres, ..rail("1") };
+    let metres = with(3600, ItemUnit::Metres);
     l.commit(Author::User, "ok", vec![Op::CreateLoosePart { id: a, part: metres.clone() }]).unwrap();
     assert!(
-        l.commit(
-            Author::User,
-            "bad",
-            vec![Op::ModifyLoosePart { id: a, before: metres.clone(), after: LoosePart { unit: ItemUnit::Pcs, ..metres } }]
-        )
-        .is_err(),
+        l.commit(Author::User, "bad", vec![Op::ModifyLoosePart { id: a, before: metres.clone(), after: with(3600, ItemUnit::Pcs) }]).is_err(),
         "3.6 pieces"
     );
 
-    let located = LoosePart { location: Some(LocationId(0xc1)), unit: ItemUnit::Metres, qty: Qty(750), ..rail("1") };
+    let located = LoosePart { location: Some(LocationId(0xc1)), ..with(750, ItemUnit::Metres) };
     let loc = format!("{:032x}", 0xc1);
-    let located_text = format!(r#"{{"description":"DIN rail 35 mm","qty":"0.75","unit":"m","location":"{loc}"}}"#);
-    let cases: Vec<(String, LoosePart)> = vec![(r#"{"description":"DIN rail 35 mm","qty":"2"}"#.to_string(), rail("2")), (located_text, located)];
+    let located_text = format!(r#"{{"description":"DIN rail 35 mm","part":{{"quantity":"0.75","unit":"m"}},"location":"{loc}"}}"#);
+    let cases: Vec<(String, LoosePart)> =
+        vec![(r#"{"description":"DIN rail 35 mm","part":{"quantity":"2","unit":"pcs"}}"#.to_string(), rail("2")), (located_text, located)];
     for (text, part) in &cases {
         assert_eq!(&serde_json::from_str::<LoosePart>(text).unwrap(), part, "{text}");
         assert_eq!(&serde_json::to_string(part).unwrap(), text);
     }
+    // Only its description is needed: a part left blank reads (completeness is a Check).
+    assert!(serde_json::from_str::<LoosePart>(r#"{"description":"DIN rail 35 mm"}"#).is_ok());
     for not_stored in [
-        r#"{"qty":"2"}"#,
-        r#"{"description":"DIN rail 35 mm"}"#,
-        r#"{"description":"","qty":"2"}"#,
-        r#"{"description":" DIN rail","qty":"2"}"#,
-        r#"{"description":"DIN rail","qty":2}"#,
-        r#"{"description":"DIN rail","qty":"0"}"#,
-        r#"{"description":"DIN rail","qty":"-1"}"#,
-        r#"{"description":"DIN rail","qty":"2.50"}"#,
-        r#"{"description":"DIN rail","qty":" 2"}"#,
-        r#"{"description":"DIN rail","qty":"1e3"}"#,
-        r#"{"description":"DIN rail","qty":"10000"}"#,
-        r#"{"description":"DIN rail","qty":"2","unit":"metres"}"#,
-        r#"{"description":"DIN rail","qty":"2","kind":"bom_item"}"#,
-        r#"{"description":"DIN rail","qty":"2","location":"+CP1"}"#,
+        r#"{"part":{"quantity":"2"}}"#,
+        r#"{"description":"","part":{"quantity":"2"}}"#,
+        r#"{"description":" DIN rail","part":{"quantity":"2"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":2}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"0"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"-1"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"2.50"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":" 2"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"1e3"}}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"2","unit":"metres"}}"#,
+        r#"{"description":"DIN rail","qty":"2"}"#,
+        r#"{"description":"DIN rail","part":{"quantity":"2"},"location":"+CP1"}"#,
     ] {
         assert!(serde_json::from_str::<LoosePart>(not_stored).is_err(), "{not_stored} is a read error");
     }

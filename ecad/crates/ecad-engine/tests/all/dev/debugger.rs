@@ -413,7 +413,7 @@ fn an_item_supplier_and_pack_read_raw() {
     let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateLoosePart { .. }))).expect("the item").seq;
     let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "CreateLoosePart").unwrap();
     let after = v.after.expect("after").to_string();
-    assert!(after.contains("\"supplier\":\"Example Supplies\"") && after.contains("\"pack\":100"), "{after}");
+    assert!(after.contains("\"bought_from\":{\"company\":\"Example Supplies\"}") && after.contains("\"pack\":100"), "{after}");
     let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("\"pack\""), "the record holds it");
@@ -439,4 +439,151 @@ fn a_drain_core_reads_raw() {
     let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("drain"), "the record holds it");
+}
+
+/// An additional main symbol in the debugger: the op's Readable view names its role, and the saved record
+/// decodes and holds it (Raw).
+#[test]
+fn an_additional_main_symbol_reads_raw_and_readable() {
+    let d = TempDir::new("additional");
+    let (mut h, _c1, _c2, _w) = small_project(47);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("additional.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    let r = h.run("place", json!({"symbol": "coil", "at": [60, 80], "device": k.hex()})).unwrap();
+    assert_eq!(r["additional"], true, "{r}");
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::LinkRepresentation { .. }))).expect("the place").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "LinkRepresentation").unwrap();
+    let after = v.after.expect("after");
+    assert_eq!(after["role"], json!("additional"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("\"additional\""), "the record holds it");
+}
+
+/// What a fuse supplies and a revision's checked date read in the ops' Readable view and are in the stored records.
+#[test]
+fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
+    let d = TempDir::new("serves");
+    let (mut h, _c1, _c2, _w) = small_project(48);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("serves.ecad")})).unwrap();
+    let bank = h.run("place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap()["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": bank, "key": "serves.1", "value": "Control circuit"})).unwrap();
+    h.run("revision", json!({"description": "First", "fields": {"checked_date": "2026-03-11"}})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    for (op, word) in [("ModifyDevice", "Control circuit"), ("ModifyProject", "2026-03-11")] {
+        let seq = panel
+            .log
+            .iter()
+            .rev()
+            .find(|t| t.ops.iter().map(op_view).any(|v| v.name == op && v.after.as_ref().is_some_and(|a| a.to_string().contains(word))))
+            .unwrap_or_else(|| panic!("{op} with {word}"))
+            .seq;
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        assert!(objects::printable(&rec.shown).contains(word), "{op}: the record holds it");
+    }
+}
+
+/// A symbol's description in the debugger: the op's Readable view carries it, and the saved record holds it (Raw).
+#[test]
+fn a_symbol_description_reads_raw_and_readable() {
+    let d = TempDir::new("description");
+    let (mut h, _c1, _c2, _w) = small_project(48);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("description.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    let no: ecad_model::RepresentationId =
+        common::id(&h.run("place", json!({"symbol": "no", "at": [60, 80], "device": k.hex()})).unwrap(), "representation");
+    h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyRepresentation { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyRepresentation").unwrap();
+    assert_eq!(v.after.expect("after")["description"], json!("Stops the pump"));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("Stops the pump"), "the record holds it");
+}
+
+/// A change-over in a contact offer: the op's Readable view names its kind, and the saved record holds it (Raw).
+#[test]
+fn a_change_over_offer_reads_raw_and_readable() {
+    let d = TempDir::new("changeover");
+    let (mut h, _c1, _c2, _w) = small_project(49);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("changeover.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "11/12/14 CO"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyDevice { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyDevice").unwrap();
+    let after = v.after.expect("after").to_string();
+    assert!(after.contains("\"co\"") && after.contains("\"changeover\""), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("changeover"), "the record holds it");
+}
+
+/// A contact table hiding its descriptions: the op's Readable view carries the choice, and the saved record holds it.
+#[test]
+fn a_hidden_description_choice_reads_raw_and_readable() {
+    let d = TempDir::new("tabledesc");
+    let (mut h, _c1, _c2, _w) = small_project(50);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("tabledesc.ecad")})).unwrap();
+    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyDevice { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyDevice").unwrap();
+    assert!(v.after.expect("after").to_string().contains("\"contact_table_descriptions\":\"hidden\""));
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("contact_table_descriptions"), "the record holds it");
+}
+
+/// A contact table row symbol of the project's own: the op's Readable view names its row texts, and the saved
+/// record holds them (Raw).
+#[test]
+fn a_table_row_symbols_texts_read_raw_and_readable() {
+    let d = TempDir::new("tablerow");
+    let (mut h, _c1, _c2, _w) = small_project(51);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("tablerow.ecad")})).unwrap();
+    h.run(
+        "symbolnew",
+        json!({
+            "name": "Our NO row", "key": "contact_no",
+            "graphics": [{"kind": "line", "a": [-4, 0], "b": [4, 0]}],
+            "slots": [{"text": "contact_label.1", "at": [-5, 0]}, {"text": "contact_place", "at": [20, 0]}],
+        }),
+    )
+    .unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.last().expect("the symbol").seq;
+    let after: String = panel.tx(seq).ops.iter().map(op_view).filter_map(|v| v.after.map(|a| a.to_string())).collect();
+    assert!(after.contains("contact_label.1") && after.contains("contact_place"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("contact_place"), "the record holds it");
 }

@@ -258,6 +258,8 @@ pub enum IdOf {
     Cable,
     /// `{"source": representation id}` (a reference's go-to).
     Source,
+    /// `{"representation": id}`: the symbol itself.
+    Representation,
     /// `{"wires": [id]}`.
     Conductors,
     /// Whichever of component, conductor or cable the object is (`ecaddelete`).
@@ -947,6 +949,14 @@ pub const ACTIONS: &[Action] = &[
     search_only("component.convert", "convertcomponent", Params::Selected, "Make component", Icon::Devices, &["convert to component"]),
     search_only("component.addpoint", "addconnectionpoint", Params::Start, "Add connection point", Icon::Connect, &["terminal", "pin"]),
     search_only("device.mirrortable", "mirrormove", Params::Start, "Move contact table", Icon::Move, &["mirror table", "cross reference"]),
+    search_only(
+        "device.mainsymbol",
+        "mainsymbol",
+        Params::Id(IdOf::Representation),
+        "Make main symbol",
+        Icon::Devices,
+        &["main symbol", "additional main symbol"],
+    ),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),
@@ -1083,6 +1093,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("renamepotential", "Settings \u{25b8} Pages and sheets \u{25b8} Potentials: editing a name runs it"),
     ("pointrole", "None yet: commands and agents set a point's role"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
+    ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
+    ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),

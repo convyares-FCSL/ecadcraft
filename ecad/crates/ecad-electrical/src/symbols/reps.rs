@@ -60,6 +60,7 @@ pub fn part_words(p: PartRole) -> &'static str {
         PartRole::Half => "Connector half",
         PartRole::Pin => "Connector pin",
         PartRole::Other => "Other",
+        PartRole::Additional => "Additional main symbol",
     }
 }
 
@@ -138,6 +139,17 @@ pub fn heads(doc: &Document, c: DeviceId) -> Vec<RepresentationId> {
 /// placed after its contacts is the head as soon as it exists.
 pub fn head(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
     heads(doc, c).into_iter().next()
+}
+
+/// Device `c`'s main symbol: its head, else its first symbol (in book order) with no part of its own
+/// ([`PartRole::Other`]: a project symbol that makes a device). Never an additional main symbol.
+pub fn main_symbol(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    head(doc, c).or_else(|| of_device(doc, c, View::Schematic, |r| rep_type(doc, r) == PartRole::Other).into_iter().next())
+}
+
+/// Device `c`'s additional main symbols, in book order.
+pub fn additional(doc: &Document, c: DeviceId) -> Vec<RepresentationId> {
+    of_device(doc, c, View::Schematic, |r| rep_type(doc, r) == PartRole::Additional)
 }
 
 /// The parent of `rid`: its device's head in the same view, when `rid` is a contact, pole or

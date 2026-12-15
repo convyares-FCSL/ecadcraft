@@ -31,7 +31,6 @@ pub mod designations;
 use std::collections::BTreeMap;
 
 use crate::CmdError;
-use ecad_model::document::book::LOCATION_KEY;
 use ecad_model::{
     Aid, AidId, Color, DeviceId, Document, Form, IdAllocator, Item, ItemId, ItemKind, Layer, LayerId, LocationBox, Op, PageId, Primitive, Pt,
     Representation, RepresentationId, Style, Subject,
@@ -485,22 +484,21 @@ pub fn resolve_function(doc: &Document, c: DeviceId) -> Located {
     resolve_in(doc, c, Aspect::Function)
 }
 
-/// The override property of representation `r`: `location.socket` or
-/// `location.plug` for a connector half or pin (a pin pair uses the socket's), else
-/// `location.<type>`; `None` for a head.
-pub(crate) fn override_key(doc: &Document, r: &Representation) -> Option<String> {
+/// The part of its device representation `r` is, for a location override: the socket or plug for a connector half or
+/// pin (a pin pair uses the socket's), else its part role; `None` for a head.
+pub(crate) fn override_part(doc: &Document, r: &Representation) -> Option<ecad_model::PartPlace> {
     use crate::symbols::Side;
     if let Some(side) = crate::connectors::rep_side(doc, r) {
-        return Some(format!("{LOCATION_KEY}.{}", if side == Side::Plug { "plug" } else { "socket" }));
+        return Some(if side == Side::Plug { ecad_model::PartPlace::Plug } else { ecad_model::PartPlace::Socket });
     }
     let t = crate::symbols::reps::rep_type(doc, r);
-    (t != ecad_model::PartRole::Head).then(|| format!("{LOCATION_KEY}.{}", ecad_model::Word::word(t)))
+    (t != ecad_model::PartRole::Head).then_some(ecad_model::PartPlace::Role(t))
 }
 
 /// Whether `t` may name an override: a type word other than `head`, or
 /// `socket` / `plug`.
 pub(crate) fn override_type_ok(t: &str) -> bool {
-    matches!(t, "socket" | "plug") || <ecad_model::PartRole as ecad_model::Word>::parse(t).is_some_and(|x| x != ecad_model::PartRole::Head)
+    ecad_model::PartPlace::parse(t).is_some()
 }
 
 /// Representation `r`'s location, first match wins: a strip's own (a strip has
@@ -509,19 +507,18 @@ pub fn rep_location(doc: &Document, c: DeviceId, r: &Representation) -> Located 
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         return resolve(doc, c);
     }
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    if let Some(k) = override_key(doc, r).and_then(|key| props.and_then(|p| p.get(&key))) {
-        return Located::of(doc, Aspect::Location, k, Source::Override);
+    let own = doc.devices().get(&c).zip(override_part(doc, r)).and_then(|(d, p)| d.part_locations.get(&p));
+    if let Some(id) = own {
+        return Located::of(doc, Aspect::Location, &id.hex(), Source::Override);
     }
     resolve(doc, c)
 }
 
-/// The location of half `side` of connector `c`: `location.socket` /
-/// `location.plug`, else the connector's.
+/// The location of half `side` of connector `c`: its socket or plug override, else the connector's.
 pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) -> Located {
-    let key = format!("{LOCATION_KEY}.{}", if side == crate::symbols::Side::Plug { "plug" } else { "socket" });
-    match doc.devices().get(&c).and_then(|x| x.properties.get(&key)) {
-        Some(k) => Located::of(doc, Aspect::Location, k, Source::Override),
+    let part = if side == crate::symbols::Side::Plug { ecad_model::PartPlace::Plug } else { ecad_model::PartPlace::Socket };
+    match doc.devices().get(&c).and_then(|x| x.part_locations.get(&part)) {
+        Some(id) => Located::of(doc, Aspect::Location, &id.hex(), Source::Override),
         None => resolve(doc, c),
     }
 }
@@ -678,6 +675,7 @@ pub(crate) fn plan_box_with(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page,
             form: Form::Drawn,
@@ -728,6 +726,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page: it.page,
             form: Form::Drawn,

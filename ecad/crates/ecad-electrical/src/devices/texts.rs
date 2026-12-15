@@ -514,6 +514,8 @@ fn slot_texts(
             other @ (SlotText::Maker | SlotText::ArticleNumber | SlotText::Function | SlotText::Location | SlotText::PointRating(_)) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
+            // A contact table row's texts: only the table fills them.
+            SlotText::ContactLabel(_) | SlotText::ContactPlace => continue,
         };
         let Some(value) = value else { continue };
         let style = m.text_style(doc, kind);

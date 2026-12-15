@@ -19,8 +19,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConnectionPointId, PageId, RouteId};
-use crate::naming::text::Text;
-use crate::objects::wire::MAX_VALUE_CHARS;
 
 /// Most points of one route.
 pub const MAX_POINTS: usize = 4096;
@@ -38,9 +36,9 @@ pub struct Route {
     pub ends: [RouteEnd; 2],
     /// The potential chosen for the line while it has a free end and carries no wire yet (`24V`), as the person
     /// chose it. The wire it becomes takes it, and it is cleared then.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(show = crate::merge::shown::quoted)]
-    pub potential: Option<Text<MAX_VALUE_CHARS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::connectivity::wiring::read_potential_ref")]
+    #[merge(show = crate::merge::shown::potential)]
+    pub potential: Option<crate::naming::id::PotentialId>,
 }
 
 /// What one end of a route lands on.

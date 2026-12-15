@@ -163,6 +163,7 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
     let mut d = doc(vec![(1, psu(Some(5.0))), (10, lamp)]);
     d.edit_parts(|parts| {
         parts.settings.wiring.potentials.push(PotentialDef {
+            id: ecad_model::connectivity::wiring::default_potential_id("TEST1"),
             name: "TEST1".parse().unwrap(),
             prefix: None,
             numbered: true,

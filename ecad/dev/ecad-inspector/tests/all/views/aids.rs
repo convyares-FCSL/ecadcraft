@@ -132,6 +132,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Aid(a),
                     page,
                     form: Form::Drawn,
@@ -191,6 +192,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Aid(a),
                     page,
                     form: Form::Drawn,
@@ -261,7 +263,9 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     let a: LoosePartId = ids.fresh();
     let rail = LoosePart::new(Description::new("DIN rail").unwrap(), Qty(2000));
     l.commit(Author::User, "loose part", vec![Op::CreateLoosePart { id: a, part: rail.clone() }]).unwrap();
-    let cut = LoosePart { qty: Qty(3600), unit: ItemUnit::Metres, location: Some(LocationId(0xc1)), ..rail.clone() };
+    let mut cut = LoosePart { location: Some(LocationId(0xc1)), ..rail.clone() };
+    cut.part.quantity = Some(Qty(3600));
+    cut.part.unit = Some(ItemUnit::Metres);
     l.commit(Author::User, "edit", vec![Op::ModifyLoosePart { id: a, before: rail, after: cut }]).unwrap();
     let path = written(&dir, &l);
 
@@ -279,10 +283,10 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     let text =
         |key: &str| ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}))["ok"]["decoded"].to_string();
     let (edit, made) = (text(&keys[0]), text(&keys[1]));
-    for want in ["ModifyLoosePart", "DIN rail", "qty", "3.6", "unit", "location", &a.hex()] {
+    for want in ["ModifyLoosePart", "DIN rail", "quantity", "3.6", "unit", "location", &a.hex()] {
         assert!(edit.contains(want), "{want} in the edit: {edit}");
     }
-    for want in ["CreateLoosePart", "DIN rail", "qty", &a.hex()] {
+    for want in ["CreateLoosePart", "DIN rail", "quantity", &a.hex()] {
         assert!(made.contains(want), "{want} in the making: {made}");
     }
     // Raw: exactly the stored bytes of each row.

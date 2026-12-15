@@ -4,6 +4,7 @@ mod connect_mode_contracts;
 mod line_potential_contracts;
 mod nets_contracts;
 mod point_role_contracts;
+mod potential_ids_contracts;
 mod potentials_contracts;
 mod records_contracts;
 mod type_contracts;

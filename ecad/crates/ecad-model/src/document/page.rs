@@ -47,6 +47,11 @@ crate::word_enum! {
         /// The I/O list.
         #[strum(serialize = "iolist")]
         IoList,
+        /// The cable types used: maker, part number, used length and number of cables per type.
+        #[strum(serialize = "cable-types")]
+        CableTypes,
+        /// Every fuse, a bank's outputs one by one, with what each supplies.
+        Fuses,
     }
 }
 
@@ -54,7 +59,13 @@ impl GenKind {
     /// Whether its content comes from the report models (built for it on first show).
     pub fn needs_reports(self) -> bool {
         match self {
-            GenKind::BomLocation | GenKind::TerminalBlocks | GenKind::Cables | GenKind::PlcRack | GenKind::IoList => true,
+            GenKind::BomLocation
+            | GenKind::TerminalBlocks
+            | GenKind::Cables
+            | GenKind::PlcRack
+            | GenKind::IoList
+            | GenKind::CableTypes
+            | GenKind::Fuses => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -64,7 +75,13 @@ impl GenKind {
     pub(crate) fn is_front(self) -> bool {
         match self {
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => true,
-            GenKind::BomLocation | GenKind::TerminalBlocks | GenKind::Cables | GenKind::PlcRack | GenKind::IoList => false,
+            GenKind::BomLocation
+            | GenKind::TerminalBlocks
+            | GenKind::Cables
+            | GenKind::PlcRack
+            | GenKind::IoList
+            | GenKind::CableTypes
+            | GenKind::Fuses => false,
         }
     }
 
@@ -80,6 +97,8 @@ impl GenKind {
             GenKind::Cables => "Cable schedule",
             GenKind::PlcRack => "PLC racks",
             GenKind::IoList => "I/O list",
+            GenKind::CableTypes => "Cable types",
+            GenKind::Fuses => "Fuses",
         }
     }
 }

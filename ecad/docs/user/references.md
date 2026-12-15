@@ -45,18 +45,41 @@ contact, beside its lower connection point. The head shows a **contact table** u
 pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
 
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
-  their own labels, `13/14 NO, 21/22 NC`. Poles the part offers that nobody has drawn yet show as grey
+  their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
+  it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
   than the part offers**. Text that does not read is refused under the field:
-  `"3X" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.`
+  `"3X" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.`
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
   and numbering ▸ References ▸ Contact tables**.
-- To put the table somewhere else, use **Move contact table** (search with Ctrl+K), pick the head, then
-  click the new place. The table moves with its head after that.
+- The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
+  as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
+  texts on its own cannot be moved. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
+
+### What a table is drawn with
+
+A contact table is built from four base symbols in the library: a **header** (`contact_header`) and one row
+symbol per kind of contact, `contact_no`, `contact_nc` and `contact_co`. Each row symbol says where the row's
+labels (`contact_label.1` to `.3`), its place (`contact_place`) and its description go with its text slots. A
+project symbol with one of those keys replaces the built-in one, so a company's own header or rows change
+the look of every table in the project. They need no tag prefix and no connection point.
+
+### Contact descriptions
+
+A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
+it in the Symbol card's **Description** (one line, at most 40 characters; clear it to remove it). The
+contact table prints it once to the right of the places, level with that contact's row (a three-pole
+contact: its middle row). It belongs to that drawn contact: it moves and copies with it, and goes when
+the contact is deleted. Spare rows have none. Hovering the row shows it, and `contacts` lists it as each
+row's `description`.
+
+A table can hide its descriptions (`setprop {"device": …, "key": "contact_descriptions", "value": "hidden"}`,
+`shown`, or null for the project's); the project default is **Contact table descriptions** in Settings
+(`print.contact_table_descriptions`).
 
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
@@ -67,6 +90,7 @@ Command window:
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
 mirrormove {"device": "<device id>", "at": [x, y]}
+contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
 references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}

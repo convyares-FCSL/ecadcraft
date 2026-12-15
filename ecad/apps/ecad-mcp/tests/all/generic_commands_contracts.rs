@@ -198,12 +198,21 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
+    ("contactdescription", |c, f| {
+        let no = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        json!({"representation": no["representation"], "text": "Stops the pump"})
+    }),
+    ("mainsymbol", |c, f| {
+        let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
+        json!({"representation": again["representation"]})
+    }),
     ("mirrormove", |c, f| {
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"device": f.coil, "at": [75, 45]})
     }),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("partset", |_, f| json!({"device": f.coil, "made_by": {"company": "Generic", "part_number": "CT-9A"}})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");

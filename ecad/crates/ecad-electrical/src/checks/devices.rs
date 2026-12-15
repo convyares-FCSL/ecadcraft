@@ -219,6 +219,20 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             fix: None,
         });
     }
+    // Additional main symbols left without their main one: offer to make the first the main one.
+    if let Some(first) = crate::symbols::reps::additional(doc, c).first()
+        && crate::symbols::reps::main_symbol(doc, c).is_none()
+        && let Some(r) = doc.representations().get(first)
+    {
+        out.push(Check {
+            kind: Kind::AdditionalAlone,
+            page: Some(r.page),
+            at: crate::references::devices::classify::anchor(doc, r),
+            object: Object::Device(c),
+            which: format!("{who} has additional main symbols but no main symbol"),
+            fix: Some(Fix::MainSymbol(*first)),
+        });
+    }
 }
 
 /// The rows of the project's list: two entries of one aspect sharing a code.

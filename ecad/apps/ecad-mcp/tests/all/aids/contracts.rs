@@ -143,7 +143,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     let (id, part) = made.unwrap_or_else(|| panic!("one CreateLoosePart: {ops:?}"));
     assert_eq!(id, item);
     assert_eq!(
-        (part.description.as_str(), part.qty.to_string(), part.unit),
+        (part.description.as_str(), part.qty().to_string(), part.unit()),
         ("DIN rail 35x7.5", "1.5".to_string(), ecad_model::objects::loose_part::ItemUnit::Metres)
     );
     assert!(part.location.is_some(), "the typed location is an entry of the list");
@@ -154,7 +154,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     assert_eq!(author, Author::Agent(AGENT.into()));
     match ops.as_slice() {
         [Op::ModifyLoosePart { after, .. }] => {
-            assert_eq!((after.part_number.as_ref().map(|t| t.as_str()), after.qty.to_string()), (Some("DR-35"), "2".to_string()))
+            assert_eq!((after.part.part_number(), after.qty().to_string()), (Some("DR-35"), "2".to_string()))
         }
         other => panic!("one ModifyLoosePart: {other:?}"),
     }

@@ -376,3 +376,38 @@ fn opening_a_section_folds_the_others_unless_pinned() {
     assert!(open(&h, "ecad.props.device.description"), "pinned: stays open");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The handles of `rep`'s contact table on its page.
+fn table_handles(h: &mut H, rep: RepresentationId) -> Vec<ecad_engine::cad::Handle> {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| {
+        let page = p.ledger.document().representations()[&rep].page;
+        (0u32..).map_while(|i| p.pages[&page].map.reference(rep, i)).collect::<Vec<_>>()
+    })
+    .unwrap()
+}
+
+#[test]
+fn the_contact_table_selected_shows_its_own_settings_in_the_symbol_card() {
+    let (mut h, dir, _one) = harness(None);
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
+    h.run_steps(2);
+    select_coil(&mut h, RightTab::Device);
+    only(&mut h, Card::Symbol);
+    let rep = coil(&mut h);
+    let parts = table_handles(&mut h, rep);
+    assert!(parts.len() > 2, "-K01 draws a table");
+    h.state_mut().cad.session.set_selection(parts);
+    h.run_steps(5);
+    assert!(h.state().settings.inspector.table, "the selection is the table");
+    // Its own settings, not the coil's placement or texts.
+    assert!(h.query_by_id("ecad.inspector.table.offset_x").is_some() && h.query_by_id("ecad.inspector.table.offset_y").is_some());
+    assert!(h.query_by_id("ecad.inspector.text.tag.show").is_none(), "no symbol texts for a table");
+    // Hidden descriptions, set on the device.
+    h.get_by_id("ecad.inspector.table.descriptions.hidden").click();
+    h.run_steps(4);
+    let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
+    assert!(!ecad_electrical::references::devices::parse::descriptions_shown(&doc(&mut h), k1));
+    let _ = std::fs::remove_dir_all(&dir);
+}

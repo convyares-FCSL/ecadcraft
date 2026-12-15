@@ -563,6 +563,9 @@ pub(crate) fn project_page_kept(
     }
     // Device cross-references: texts under contacts and tables under heads, derived
     // on every draw of the page, never stored.
+    // A head's contact table is one object: its parts are one selectable group, so a click picks the whole table and
+    // a drag moves it (`translate`).
+    let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
     for part in crate::references::draw::devices::parts_on_page(doc, page) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         let mut e = device_reference_entity(&draw, &part, h);
@@ -570,6 +573,14 @@ pub(crate) fn project_page_kept(
         crate::continuations::draw::colour(doc, &part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
+        if ecad_electrical::references::devices::classify::class_in(doc, part.rep)
+            .is_some_and(|(_, c)| c == ecad_electrical::references::devices::classify::Class::Head)
+        {
+            tables.entry(part.rep).or_default().push(h);
+        }
+    }
+    for (rid, members) in tables.into_iter().filter(|(_, m)| m.len() > 1) {
+        groups.push(Group { name: format!("{ECAD_PREFIX}table{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
     // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {

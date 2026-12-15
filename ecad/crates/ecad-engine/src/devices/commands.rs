@@ -288,6 +288,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             symbol: starter.key.to_string(),
             tag: plan.tag.clone(),
             joined: plan.joined,
+            additional: plan.additional.is_some(),
             offer_slot,
             pages,
             connection_points,
@@ -297,6 +298,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             message: None,
             proposed,
         };
+        if let Some(shared) = &plan.additional {
+            placed.message = Some(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
+        }
         if let Some((t, (r, slot))) = card_slot {
             let message = format!("Placed {} ({}) in {} slot {slot}.", plan.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
             placed.rack = Some(r);
@@ -372,6 +376,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             id: r,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(c),
                 page,
                 form: Form::Symbol,

@@ -37,7 +37,7 @@ pub mod registry;
 pub use crate::connectivity::{Connectivity, NetData, NetKey, Node};
 pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
-pub use crate::document::doc::cable::{Cable, CableEnd, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
+pub use crate::document::doc::cable::{Cable, CableDesignation, CableEnd, CableEnds, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
 pub use crate::document::doc::definition::{
     Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
 };
@@ -46,8 +46,8 @@ pub use crate::document::doc::device::{
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
-    Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page, Primitive,
-    Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
+    Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page,
+    Primitive, Representation, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces};
@@ -57,7 +57,7 @@ pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, Histo
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, Function, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
+    CustomField, Function, HighMark, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{
     LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,
@@ -68,14 +68,14 @@ pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
-    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UnderlayId,
-    UserFieldId, WireId, hex_id,
+    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PotentialId, ProjectId, RepresentationId, RouteId, StandardId, TxId,
+    UnderlayId, UserFieldId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
-pub use crate::objects::role::{PartRole, Role};
+pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 pub use crate::objects::underlay::{DrawingMap, Underlay};

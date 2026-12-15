@@ -163,7 +163,14 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
     clicks(&mut h, &[(180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
-    assert_eq!(doc(&mut h).wires()[&new[0]].potential.as_ref().map(ToString::to_string).as_deref(), Some("24V"));
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.wires()[&new[0]].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("24V")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -203,7 +210,14 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     // A line in free space on page 2, with L1.
     let r = h.state_mut().cad.run("wire", json!({"points": [[160, 100], [180, 100]], "potential": "L1"})).unwrap();
     let r = ecad_model::RouteId::parse(r["route"].as_str().unwrap()).unwrap();
-    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L1"));
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.routes()[&r].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("L1")
+    );
     let handle = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -230,7 +244,14 @@ fn a_free_line_shows_its_potential_in_properties_and_takes_another() {
     h.key_press(Key::Enter);
     h.run_steps(4);
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
-    assert_eq!(doc(&mut h).routes()[&r].potential.as_ref().map(ToString::to_string).as_deref(), Some("L2"));
+    assert_eq!(
+        {
+            let d = doc(&mut h);
+            d.routes()[&r].potential.map(|p| d.settings().wiring.potential_name(p))
+        }
+        .as_deref(),
+        Some("L2")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

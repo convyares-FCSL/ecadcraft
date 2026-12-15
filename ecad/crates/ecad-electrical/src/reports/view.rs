@@ -134,7 +134,9 @@ impl<'i> DerivedView<Inputs<'i>> for ReportsView {
             Some(GenKind::BomLocation) => o.revision != revision,
             // Either style, by its own kept change set.
             Some(GenKind::TerminalBlocks) => generated::connection_points_rewritten(doc, p, o),
-            Some(GenKind::Cables) => o.last_cables_changed,
+            Some(GenKind::Cables | GenKind::CableTypes) => o.last_cables_changed,
+            // The fuse list follows the devices, as the BOM does.
+            Some(GenKind::Fuses) => o.revision != revision,
             // The I/O list when a card's rows changed.
             Some(GenKind::IoList) => !o.plc.rows_changed.is_empty(),
             // The rack sheet when a card or rack changed.
