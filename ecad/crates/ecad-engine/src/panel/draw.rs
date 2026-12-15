@@ -434,14 +434,22 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
-/// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail.
+/// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail. A rail's
+/// detail page names only its rail.
 fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
     let book = ecad_model::document::book::Book::of(doc);
     for (id, name) in ecad_electrical::panel::checks::run_numbers(doc, e) {
         let Some(it) = doc.panel_items().get(&id).filter(|it| it.is_rail()) else { continue };
         let Some(r) = item_rect(&it.kind) else { continue };
         let Some(at) = l.to_page(it.face, FacePt::new(r.x0, r.y1)) else { continue };
-        if l.window.is_some_and(|w| r.x0 < w.lo.x.0 || r.y1 > w.hi.y.0) {
+        // A rail's detail page names only its rail; a view cropped to a rectangle, each rail whose name's corner
+        // lies in it.
+        let shown = match (l.window, l.view.crop) {
+            (None, _) => true,
+            (Some(_), ecad_model::objects::panel::Crop::Rail(rail)) => rail == id,
+            (Some(w), _) => w.face == it.face && r.x0 >= w.lo.x.0 && r.x0 <= w.hi.x.0 && r.y1 >= w.lo.y.0 && r.y1 <= w.hi.y.0,
+        };
+        if !shown {
             continue;
         }
         let words = match ecad_electrical::panel::detail_page_of(doc, id).filter(|_| l.window.is_none()) {

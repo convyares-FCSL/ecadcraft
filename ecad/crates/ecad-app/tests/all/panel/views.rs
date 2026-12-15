@@ -280,3 +280,38 @@ fn the_cable_entry_list_keeps_clear_of_the_view() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A rail's detail page names only its own rail: the other rails of the face, above and below the window, print no
+/// name there (on the overview each is named).
+#[test]
+fn a_rail_detail_page_names_only_its_rail() {
+    let (mut h, dir, overview, rail) = demo("own-rail");
+    // Two more rails on the plate, outside the rail's window (below it where there is room, else above).
+    let d = doc(&mut h);
+    let enclosure = d.panel_items()[&rail].enclosure;
+    let enc = &d.enclosures()[&enclosure];
+    let w = ecad_electrical::panel::layout::rail_window(&d, enc, rail).expect("the rail's window");
+    let height = enc.face(ecad_model::objects::panel::Face::Plate).unwrap().height.0;
+    let ys: Vec<f64> = [w.lo.y.0 - 60.0, w.lo.y.0 - 160.0, w.hi.y.0 + 60.0, w.hi.y.0 + 160.0]
+        .into_iter()
+        .filter(|y| *y > 20.0 && *y < height - 20.0)
+        .take(2)
+        .collect();
+    assert_eq!(ys.len(), 2, "room for two more rails on +CP1's plate");
+    for y in ys {
+        run(&mut h, "rail", json!({"location": "+CP1", "from": [w.lo.x.0 + 20.0, y], "length": 300}));
+    }
+    let (page, _) = detail(&mut h, rail);
+    let d = doc(&mut h);
+    let others: Vec<PanelItemId> =
+        d.panel_items().iter().filter(|(id, it)| **id != rail && it.enclosure == enclosure && it.is_rail()).map(|(id, _)| *id).collect();
+    assert_eq!(others.len(), 2, "+CP1 has three rails");
+    let named = |p: &[PanelPart], id: PanelItemId| p.iter().any(|x| x.of == PanelObject::Item(id) && matches!(x.kind, EntityKind::Text(_)));
+    let (all, cut) = (parts(&mut h, overview), parts(&mut h, page));
+    assert!(others.iter().all(|id| named(&all, *id)), "the overview names every rail");
+    assert!(named(&cut, rail), "the detail page names its rail: {:?}", texts(&cut));
+    for id in &others {
+        assert!(!named(&cut, *id), "rail {id:?} is named on another rail's detail page: {:?}", texts(&cut));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

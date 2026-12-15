@@ -47,7 +47,7 @@ the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one.
 goes on the overview, which holds the footprints; both pages draw it.
 
 - **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
-  detail page says which (`Rail 1 · detail: page 6`).
+  detail page says which (`Rail 1 · detail: page 6`). A detail page names only its own rail.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. Nothing is stored, and no device has its own drawn
