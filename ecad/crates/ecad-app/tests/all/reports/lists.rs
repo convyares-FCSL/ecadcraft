@@ -217,11 +217,11 @@ fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
 #[test]
 fn a_cable_type_names_its_supplier_for_the_lists() {
     let (mut h, _, _) = demo("lists-supplier");
-    // -W01's cable type gives it a supplier (with the type's part number); a cable's own supplier wins over its type's.
+    // -W01's cable type gives it a supplier; a cable's own supplier wins over its type's.
     run(
         &mut h,
         "setstyle",
-        json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"part_number": "CM-4G15", "supplier": "Cable Shop", "article_number": "CS-4G15"}}),
+        json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"supplier": "Cable Shop", "article_number": "CS-4G15"}}),
     )
     .unwrap();
     let d = doc(&mut h);

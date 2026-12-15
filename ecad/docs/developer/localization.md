@@ -163,7 +163,14 @@ form label made of one word wider than the label column steps down a type size s
 word, and a table column starts at least as wide as its heading. Don't shorten the English, and don't
 abbreviate a translation to fit. `settings::languages` checks it: the Layout tab's slot names fit their column, and the
 right-hand panel for a device of each tag prefix, in German and French, paints no word cut by its clip, past the panel's
-edge or over another word, beyond what the English panel does too (a project's own long text).
+edge or over another word, beyond what the English panel does too (a project's own long text); the same for a cable's
+details, a panel layout item and the PLC cards of a rack. A checkbox or radio label wraps onto more lines, a segmented
+control takes less padding and then a smaller type, and the Rating rows' labels wrap, so none of them widens the panel.
+A text field is not counted: it scrolls what is typed in it.
+
+What is written to a file or printed does not depend on the UI language: the CSV of a report and the Print Book PDF are
+Core's English with an English or a German UI (`settings::languages`, which compares what each PDF page draws). The
+screen's headings follow the UI language; a project drawing-language setting is for 0.2.8.
 
 ## Translations and the review sheet
 

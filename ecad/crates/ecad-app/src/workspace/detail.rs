@@ -590,7 +590,9 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         let options: Vec<&str> = names.iter().map(String::as_str).collect();
         let w_all = ui.available_width();
         ui.horizontal(|ui| {
-            ui.allocate_ui(vec2((w_all - space::XL - space::XS).max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
+            // The selector and the book button share the width exactly: one more pixel and the row widens the panel.
+            let room = w_all - ecad_widgets::tokens::size::ICON_BUTTON - ui.spacing().item_spacing.x;
+            ui.allocate_ui(vec2(room.max(0.0), ecad_widgets::tokens::size::CONTROL), |ui| {
                 Select::new(&mut store.picked, &options, tr!("cables.editor.part")).author_id("ecad.project.detail.part").show(ui);
             });
             let l = &parts.lines[store.picked.min(parts.lines.len() - 1)];
