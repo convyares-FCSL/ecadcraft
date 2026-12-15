@@ -19,7 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::panel::fill::Fill;
 use ecad_engine::cad::Handle;
 use ecad_model::Word;
-use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, PartFields, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, RailProfile, Scale, TrunkingStyle};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::{PageId, PanelItemId};
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::space;
@@ -155,10 +156,6 @@ fn num(v: f64) -> String {
     if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
 }
 
-fn part_text(t: &Option<ecad_model::objects::devices::PartText>) -> String {
-    t.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default()
-}
-
 /// What the tab asked for: a command and its JSON form.
 type Do = (&'static str, Value);
 
@@ -234,14 +231,14 @@ impl Ed<'_> {
     }
 
     /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
-    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartFields) -> Option<(&'static str, String)> {
+    fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine) -> Option<(&'static str, String)> {
         let mut out = None;
         for (label, field, value) in [
-            (tr!("cables.editor.part_number"), "part_number", &part.part_number),
-            (tr!("cables.editor.maker"), "maker", &part.manufacturer),
-            (tr!("library.draft.article_number"), "article_number", &part.article_number),
+            (tr!("cables.editor.part_number"), "part_number", part.part_number()),
+            (tr!("cables.editor.maker"), "maker", part.maker()),
+            (tr!("library.draft.article_number"), "article_number", part.order_code()),
         ] {
-            let current = part_text(value);
+            let current = value.unwrap_or_default().to_string();
             if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
                 out = Some((field, t));
             }

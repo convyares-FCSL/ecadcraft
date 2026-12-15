@@ -345,8 +345,8 @@ impl CardSize {
             typed: format!("{}x{}x{}", n(e.size.width), n(e.size.height), n(e.size.depth)),
             plate: format!("{}x{}", n(e.plate.width), n(e.plate.height)),
             door: e.door.map_or_else(|| "none".to_string(), |d| format!("{}x{}", n(d.width), n(d.height))),
-            maker: e.part.manufacturer.as_ref().map(|t| t.to_string()).unwrap_or_default(),
-            part_number: e.part.part_number.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+            maker: e.part.maker().map(ToString::to_string).unwrap_or_default(),
+            part_number: e.part.part_number().map(ToString::to_string).unwrap_or_default(),
             stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),
         }
     }

@@ -243,7 +243,8 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
             r.export = None;
         }
     }
-    // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step.
+    // + Item: the new item's description is typed here; Enter or Add adds it (`bomitem`), one step. Left blank, the
+    // item is added without one (Checks names it).
     if let Some(text) = r.item.as_mut() {
         let (mut go, mut cancel) = (false, false);
         ui.horizontal(|ui| {
@@ -264,9 +265,10 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
                 || ui.input(|i| i.key_pressed(egui::Key::Escape));
         });
         let description = text.trim().to_string();
-        let adding = go && !description.is_empty();
+        let adding = go;
         if adding {
-            out = Some(crate::reports::panel::Out::Run(format!("bomitem {}", serde_json::json!({"description": description}))));
+            let params = if description.is_empty() { serde_json::json!({}) } else { serde_json::json!({"description": description}) };
+            out = Some(crate::reports::panel::Out::Run(format!("bomitem {params}")));
         }
         if cancel || adding {
             r.item = None;

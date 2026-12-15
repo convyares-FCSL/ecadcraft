@@ -787,10 +787,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     // A detail page of the rail: a view of the plate cropped round it.
     let detail: PageId = f.ids.fresh();
-    let part = || PartFields {
-        part_number: Some("NSYS3D8625".parse().unwrap()),
-        manufacturer: Some("Maker".parse().unwrap()),
-        article_number: Some("A-1".parse().unwrap()),
+    let part = || ecad_model::objects::parts::PartLine {
+        made_by: Some(ecad_model::objects::parts::PartRef {
+            company: Some("Maker".parse().unwrap()),
+            part_number: Some("NSYS3D8625".parse().unwrap()),
+        }),
+        bought_from: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }),
+        ..Default::default()
     };
     let doc = f.ledger.document();
     let before = doc.project().clone();

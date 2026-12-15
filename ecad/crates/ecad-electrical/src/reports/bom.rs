@@ -60,7 +60,6 @@ pub(crate) const MAX_SUB_CHARS: usize = 12;
 pub(crate) const MAX_COMPONENTS: usize = crate::commands::input::MAX_HANDLES;
 
 /// Refusals, in words.
-pub const ITEM_NEEDS_DESCRIPTION: &str = "An item needs a description.";
 pub(crate) const PARTLINE_FOR_DEVICES: &str = "partline is for devices and strips.";
 
 /// One field of a part line.
@@ -833,7 +832,7 @@ pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Opt
 /// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's code from the list).
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
     let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
-    let (d, q) = (item.description.as_str(), item.qty());
+    let (d, q) = (item.description.as_ref().map_or("(no description)", |d| d.as_str()), item.qty());
     match item.location.map(|l| crate::locations::designations::display(doc, "location", &l.hex())) {
         Some(l) => format!("{d}, {q}{unit} in {l}"),
         None => format!("{d}, {q}{unit}"),

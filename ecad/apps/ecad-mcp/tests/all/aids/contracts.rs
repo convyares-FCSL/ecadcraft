@@ -143,7 +143,7 @@ fn bom_items_through_mcp_are_loose_parts() {
     let (id, part) = made.unwrap_or_else(|| panic!("one CreateLoosePart: {ops:?}"));
     assert_eq!(id, item);
     assert_eq!(
-        (part.description.as_str(), part.qty().to_string(), part.unit()),
+        (part.description.as_ref().map_or("", |d| d.as_str()), part.qty().to_string(), part.unit()),
         ("DIN rail 35x7.5", "1.5".to_string(), ecad_model::objects::loose_part::ItemUnit::Metres)
     );
     assert!(part.location.is_some(), "the typed location is an entry of the list");

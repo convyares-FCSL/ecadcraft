@@ -337,7 +337,9 @@
     "checks.word.in_ducts_in_the_ground": "in ducts in the ground",
     "checks.word.direct_in_the_ground": "direct in the ground",
     "checks.word.single_core_cables_on_a_tray_touching": "single-core cables on a tray, touching",
-    "checks.word.single_core_cables_spaced": "single-core cables, spaced"
+    "checks.word.single_core_cables_spaced": "single-core cables, spaced",
+    "checks.which.1_item_has_no_description": "1 item has no description",
+    "checks.which.n_items_have_no_description": "{n} items have no description"
   },
   "fr": {
     "keys.name.properties": "Replier ou déplier les propriétés",
@@ -677,7 +679,9 @@
     "checks.word.in_ducts_in_the_ground": "en conduits enterrés",
     "checks.word.direct_in_the_ground": "directement enterré",
     "checks.word.single_core_cables_on_a_tray_touching": "câbles unipolaires sur chemin de câbles, jointifs",
-    "checks.word.single_core_cables_spaced": "câbles unipolaires, espacés"
+    "checks.word.single_core_cables_spaced": "câbles unipolaires, espacés",
+    "checks.which.1_item_has_no_description": "1 article sans désignation",
+    "checks.which.n_items_have_no_description": "{n} articles sans désignation"
   },
   "de": {
     "keys.name.properties": "Eigenschaften ein- oder ausklappen",
@@ -1017,6 +1021,8 @@
     "checks.word.in_ducts_in_the_ground": "in Rohren im Erdreich",
     "checks.word.direct_in_the_ground": "direkt im Erdreich",
     "checks.word.single_core_cables_on_a_tray_touching": "einadrige Kabel auf einer Rinne, aneinanderliegend",
-    "checks.word.single_core_cables_spaced": "einadrige Kabel, mit Abstand"
+    "checks.word.single_core_cables_spaced": "einadrige Kabel, mit Abstand",
+    "checks.which.1_item_has_no_description": "1 Position ohne Beschreibung",
+    "checks.which.n_items_have_no_description": "{n} Positionen ohne Beschreibung"
   }
 }

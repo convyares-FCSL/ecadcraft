@@ -209,17 +209,17 @@ fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
 /// One row per loose part whose part number a drawn run or an enclosure also carries.
 fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
     use ecad_model::objects::loose_part::Bom;
-    let low = |t: Option<&ecad_model::objects::devices::PartText>| t.map(|t| t.as_str().trim().to_lowercase()).filter(|t| !t.is_empty());
+    let low = |t: Option<&str>| t.map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty());
     let mut drawn: Vec<(String, Object, Sentence, Option<ecad_model::PageId>)> = Vec::new();
     for (e, enc) in doc.enclosures() {
         let cp = code(doc, enc);
         let page = page_of(doc, *e);
-        if let Some(pn) = low(enc.part.part_number.as_ref()) {
+        if let Some(pn) = low(enc.part.part_number()) {
             drawn.push((pn, Object::Enclosure(*e), Sentence::new("{code}'s enclosure").with("code", cp.clone()), page));
         }
         let names = run_names(doc, *e);
         for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == *e) {
-            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.part_number.as_ref())) else { continue };
+            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.part_number())) else { continue };
             let name = names.iter().find(|(i, _)| i == id).map_or_else(|| Sentence::new("a run"), |(_, n)| n.lower());
             drawn.push((pn, Object::PanelItem(*id), Sentence::new("{run} on {code}").with("run", name).with("code", cp.clone()), page));
         }

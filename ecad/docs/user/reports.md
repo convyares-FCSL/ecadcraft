@@ -43,7 +43,9 @@ built: a blank shows as `?` on the BOM, so the gap is visible, and whether a par
 - A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
   "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
-  `part_number`, `supplier`, `article_number`).
+  `part_number`, `supplier`, `article_number`). A device has one main part, so a second `partset` edits the same
+  line; its answer counts the device's accessories and names `partline`, which adds another line
+  ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
@@ -70,7 +72,8 @@ Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
 project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
-item is and press Enter (or **Add**) to add it, one step; Esc or **Cancel** closes the line. Its quantity,
+item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
+lists `item-no-description` until one is typed); Esc or **Cancel** closes the line. Its quantity,
 unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
@@ -82,7 +85,8 @@ Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
 An enclosure and the rails and trunking runs drawn on its panel layout page are on the BOM by
 themselves, as items at the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
-`Trunking 60 × 80 slotted`). Runs of one part add up, to the millimetre; runs with no part number add up
+`Trunking 60 × 80 slotted`). Their part is a part line like an item's: the part number and maker are the
+manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
@@ -164,15 +168,17 @@ the reply adds `sheet` and `sheets`; it records nothing).
 
 ### Cable types and fuses
 
-**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, with its
-maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how many cables have it;
-cables with no type share a last row, `(no type)`.
+**Cable types** (`newpage {"generated": "cable-types"}`) lists each cable type the project's cables take, by its name,
+with its description, maker, part number, the used length (the sum of its cables' typed lengths, in metres) and how
+many cables have it; cables with no type share a last row, `(no type)`. When a cable of the row has no typed length
+(`cableedit {"cable": "-W01", "set": {"length": 12}}`), the used length is missing (`?`), not a sum that leaves it out.
 
 **Fuses** (`newpage {"generated": "fuses"}`) lists every fuse: a single fuse or fuse terminal (`-F01`), and each output
-of a fuse bank (`-F11:1`, `-F11:2` …), with what it supplies, its rating, part number and location. What a bank's
-output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value": "PLC supply"}` (null clears it); a
-single fuse's is its description. When nothing is typed, the cell shows the devices the fuse feeds, worked out from
-the wiring and marked so: `(feeds -K01, -H01)`.
+of a fuse bank (`-F11:1`, `-F11:2` …), with its **Description** (what it supplies), its rating, part number and
+location. What a bank's output supplies is typed: `setprop {"device": "-F11", "key": "serves.1", "value": "PLC
+supply"}` (null clears it); a single fuse's is its description. When nothing is typed, the cell shows the devices the
+fuse feeds, worked out from the wiring and marked so: `(feeds -K01, -H01)`, and stays empty when the wiring reaches
+none.
 
 The three lists name the part as the BOM page does: **Manufacturer** and **Manufacturer Part No**. **Supplier columns on
 the lists** (Settings ▸ Standards ▸ BOM, `bom.lists.supplier`, off by default) adds **Supplier** and **Supplier Part
