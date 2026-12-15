@@ -36,8 +36,7 @@ pub(crate) fn route_place(doc: &Document, r: RouteId, end: Option<End>) -> (Opti
 
 /// A route's sentence: the words of the wire it stands for, else `a wire with no connection point`.
 pub(super) fn route_sentence(doc: &Document, r: RouteId) -> Sentence {
-    wires::routes::wire_of_route(doc, r)
-        .map_or_else(|| Sentence::new("a wire with no connection point"), |w| Sentence::subject(conductor_words(doc, w)))
+    wires::routes::wire_of_route(doc, r).map_or_else(|| Sentence::new("a wire with no connection point"), |w| conductor_sentence(doc, w))
 }
 
 /// Where a connection point is shown first (book order).
@@ -53,17 +52,16 @@ pub(super) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (O
     (None, None)
 }
 
-/// A conductor's words: its cable and core, or its net's number.
-pub(super) fn conductor_words(doc: &Document, c: WireId) -> String {
+/// A conductor's sentence: its cable and core, or its net's number.
+pub(super) fn conductor_sentence(doc: &Document, c: WireId) -> Sentence {
     if let Some(k) = doc.cables_of(c).first() {
-        let core = doc
-            .cables()
-            .get(k)
-            .and_then(|x| x.cores.iter().find(|m| m.wire() == Some(c)))
-            .and_then(|m| m.label_str().map(str::to_string))
-            .unwrap_or_default();
-        return format!("{} {core}", crate::references::cables::cable_words(doc, *k)).trim().to_string();
+        let core = doc.cables().get(k).and_then(|x| x.cores.iter().find(|m| m.wire() == Some(c))).and_then(|m| m.label_str().map(str::to_string));
+        let tag = crate::cables::cable_title(doc, *k);
+        return match core.filter(|c| !c.is_empty()) {
+            Some(core) => Sentence::new("Cable {tag} {core}").with("tag", tag).with("core", core),
+            None => Sentence::new("Cable {tag}").with("tag", tag),
+        };
     }
     let conn = doc.connectivity();
-    conn.net_of_conductor(c).and_then(|id| conn.net(id)).map(|n| net_words(doc, n)).unwrap_or_default()
+    Sentence::subject(conn.net_of_conductor(c).and_then(|id| conn.net(id)).map(|n| net_words(doc, n)).unwrap_or_default())
 }

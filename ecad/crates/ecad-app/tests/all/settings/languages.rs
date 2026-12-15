@@ -512,6 +512,14 @@ fn demo_data() -> Vec<String> {
     data
 }
 
+/// A dotted lower-case message id such as `publish.range`: what a missing translation leaves as a name.
+fn is_author_id(w: &str) -> bool {
+    w.contains('.')
+        && !w.ends_with(".pdf")
+        && w.split('.')
+            .all(|p| p.starts_with(|c: char| c.is_ascii_lowercase()) && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+}
+
 type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
 
 /// The words of `shown` that are the same as in the English run `en` of the same surface and are not the project's
@@ -521,6 +529,8 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
     let data = demo_data();
     let mut left = Vec::new();
     for ((name, e), (_, g)) in en.iter().zip(shown) {
+        // An author id (`publish.range`) used as a name is never a word in any language.
+        left.extend(g.iter().filter(|w| is_author_id(w)).map(|w| format!("{name}: raw id {w}")));
         for w in e.intersection(g) {
             // The contact words are upper case and short: `NO`, `NC`, `CO` are English left too.
             let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3 || matches!(w.as_str(), "NO" | "NC" | "CO");
