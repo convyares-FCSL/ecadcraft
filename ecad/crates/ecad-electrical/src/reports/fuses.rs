@@ -4,10 +4,11 @@
 //! # Semantics
 //! - A row is a fuse: a single fuse or fuse terminal (`-F01`), or one output of a fuse bank (`-F11:2`).
 //! - What a fuse supplies (the page's **Description** column, as a drawing pack names it) is typed data: a bank
-//!   output's stored `serves` text (`setprop serves.<n>`), a single fuse's description. With none typed, the cell
-//!   shows the devices the fuse feeds, from the load tree, written
+//!   output's stored `serves` text (`setprop serves.<n>`), a single fuse's or fuse terminal's (`setprop serves`).
+//!   With none typed, the cell shows the devices the fuse feeds, from the load tree, written
 //!   `(feeds -K01, -H01)`: the brackets and the word mark it as worked out, so a printed list never passes it off
-//!   as typed text.
+//!   as typed text. The device's description says what the fuse is, never what it supplies, so the list never
+//!   reads it.
 //! - Rows are in tag order, a bank's outputs in output order.
 
 use ecad_model::objects::devices::protection::{FuseBank, Protection, Serves};
@@ -16,6 +17,8 @@ use ecad_model::{DeviceId, DeviceType, Document, ObjectRef, Op};
 use crate::circuits::load_tree::{LoadTree, SourceKey};
 use crate::error::CmdError;
 
+/// The `setprop` key of what a single fuse or fuse terminal supplies.
+pub const SERVES_KEY: &str = "serves";
 /// The `setprop` key prefix of what a bank output supplies: `serves.<n>`.
 pub const SERVES_PREFIX: &str = "serves.";
 /// Most devices a worked-out Description cell names.
@@ -94,7 +97,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                 }
             }
             DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => {
-                let typed = d.description.as_ref().map(ToString::to_string).filter(|t| !t.trim().is_empty());
+                let typed = f.serves.as_ref().map(ToString::to_string);
                 let (supplies, derived) = match typed {
                     Some(t) => (t, false),
                     None => (fed(None), true),
@@ -104,7 +107,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     fuse: tag.clone(),
                     derived: derived && !supplies.is_empty(),
                     supplies,
-                    rating: f.to_string(),
+                    rating: f.rating.to_string(),
                     part_number,
                     supplier,
                     supplier_part,
@@ -132,22 +135,20 @@ fn feeds(doc: &Document, tree: &LoadTree, key: &SourceKey) -> String {
     format!("(feeds {}{more})", tags.join(", "))
 }
 
-/// `setprop {device, key: "serves.<n>", value}`: what output `n` of fuse bank `o` supplies (null or empty clears it).
+/// Whether `key` is a `setprop` key of what a fuse supplies: `serves` or `serves.<n>`.
+pub(crate) fn is_serves_key(key: &str) -> bool {
+    key == SERVES_KEY || key.starts_with(SERVES_PREFIX)
+}
+
+/// `setprop {device, key: "serves", value}` on a single fuse or fuse terminal, `"serves.<n>"` on output `n` of a
+/// fuse bank: what it supplies (null or empty clears it).
 ///
 /// # Errors
-/// Not a fuse bank; `n` not one of its outputs; text past [`ecad_model::objects::devices::protection::MAX_SERVES`]
-/// characters.
+/// Not a fuse; `serves` on a bank or `serves.<n>` on a single fuse; `n` not one of the bank's outputs; text past
+/// [`ecad_model::objects::devices::protection::MAX_SERVES`] characters.
 pub(crate) fn serves_record(doc: &Document, o: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
     let ObjectRef::Device(c) = o else { return Err(CmdError::NotFound(ecad_model::Noun::Device)) };
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
-    let DeviceType::Protection(Protection::FuseBank(b)) = &d.device_type else {
-        return Err(CmdError::refused("Only a fuse bank's outputs say what they supply; a single fuse uses its description."));
-    };
-    let n = key
-        .strip_prefix(SERVES_PREFIX)
-        .and_then(|n| n.trim().parse::<u8>().ok())
-        .filter(|n| (1..=b.ways).contains(n))
-        .ok_or_else(|| CmdError::refused(format!("serves.<n> names an output of the bank, 1 to {}.", b.ways)))?;
     let text = typed.map(str::trim).filter(|t| !t.is_empty());
     let value = match text {
         Some(t) => Some(Serves::new(t).map_err(|_| {
@@ -158,6 +159,35 @@ pub(crate) fn serves_record(doc: &Document, o: ObjectRef, key: &str, typed: Opti
         })?),
         None => None,
     };
+    let protection = match &d.device_type {
+        DeviceType::Protection(Protection::FuseBank(b)) => bank_serves(b, key, value)?.map(Protection::FuseBank),
+        DeviceType::Protection(p @ (Protection::Fuse(f) | Protection::FuseTerminalBlock(f))) => {
+            if key != SERVES_KEY {
+                return Err(CmdError::refused("A single fuse says what it supplies with serves; serves.<n> names a fuse bank's output."));
+            }
+            (f.serves != value).then(|| {
+                let mut p = p.clone();
+                if let Protection::Fuse(f) | Protection::FuseTerminalBlock(f) = &mut p {
+                    f.serves = value;
+                }
+                p
+            })
+        }
+        _ => return Err(CmdError::refused("Only a fuse, a fuse terminal or a fuse bank's output says what it supplies.")),
+    };
+    let Some(protection) = protection else { return Ok(None) };
+    let mut after = d.clone();
+    after.device_type = DeviceType::Protection(protection);
+    Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// Bank `b` with output `serves.<n>` set to `value`; `None` when nothing changes.
+fn bank_serves(b: &FuseBank, key: &str, value: Option<Serves>) -> Result<Option<FuseBank>, CmdError> {
+    let n = key
+        .strip_prefix(SERVES_PREFIX)
+        .and_then(|n| n.trim().parse::<u8>().ok())
+        .filter(|n| (1..=b.ways).contains(n))
+        .ok_or_else(|| CmdError::refused(format!("serves.<n> names an output of the bank, 1 to {}.", b.ways)))?;
     let mut bank: FuseBank = b.clone();
     match value {
         Some(v) => {
@@ -167,10 +197,5 @@ pub(crate) fn serves_record(doc: &Document, o: ObjectRef, key: &str, typed: Opti
             bank.serves.remove(&n);
         }
     }
-    if bank == *b {
-        return Ok(None);
-    }
-    let mut after = d.clone();
-    after.device_type = DeviceType::Protection(Protection::FuseBank(bank));
-    Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after }))
+    Ok((bank != *b).then_some(bank))
 }

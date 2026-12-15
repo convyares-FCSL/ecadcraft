@@ -197,14 +197,21 @@ pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a 
     Some((doc.definitions().get(&inst.definition)?, inst.placement))
 }
 
-/// A device's description: its `description`, else its first symbol's name, else `no description`.
+/// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.
 pub fn description(doc: &Document, c: DeviceId) -> String {
     if let Some(d) = doc.devices().get(&c).and_then(|x| x.description.as_ref()) {
         return d.to_string();
     }
-    doc.representations_of(Subject::Device(c))
-        .find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| d.name.to_string()))
-        .unwrap_or_else(|| "no description".into())
+    symbol_name(doc, c).unwrap_or_else(|| "no description".into())
+}
+
+/// The name of `c`'s own symbol (the definition it was made from; a built-in symbol by its catalogue name), else of
+/// the first symbol it is drawn with: what a device with no description is shown as, worked out when shown and
+/// never stored.
+pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
+    let named = |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| d.name.to_string(), |s| s.name.to_string());
+    let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
+    own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }
 
 /// 1-based page numbers a device is drawn on, in page order, each once.

@@ -117,7 +117,10 @@ function, location…), **Parts**, **Where it is drawn** (a click goes to that s
 **Show row** opens its row in Project ▸ Devices. Fields are in [Properties](properties.md);
 function and location, and how boxes propose them, are in [Locations](locations.md).
 
-Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
+Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`. A new device has no
+description: its symbol's name is not typed data. Until one is typed, the device lists, the hover and the BOM
+show its symbol's name, and nothing is drawn for it on the page. A device with no part keeps its BOM row and is
+counted by the Checks row **Devices without a part number**.
 
 ## Find and list devices
 

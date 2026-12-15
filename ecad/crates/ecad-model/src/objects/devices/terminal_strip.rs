@@ -19,7 +19,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::objects::devices::protection::{Fuse, Protection};
+use crate::objects::devices::protection::{Fuse, Protection, SingleFuse};
 
 /// Most characters of a position label that holds a fuse rating (`terminalblocklabel`'s bound).
 pub(crate) const MAX_POSITION: usize = 16;
@@ -96,7 +96,7 @@ impl TerminalStrip {
             if *f == Fuse::default() {
                 return Some(format!("fuse position {p} holds a rating with no value"));
             }
-            if let Some(m) = Protection::Fuse(f.clone()).problem() {
+            if let Some(m) = Protection::Fuse(SingleFuse { rating: f.clone(), serves: None }).problem() {
                 return Some(format!("fuse position {p}: {m}"));
             }
         }

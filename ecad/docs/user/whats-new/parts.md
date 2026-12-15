@@ -5,3 +5,4 @@
 - `partset` sets a device's main part; `setprop` still sets one field of it. Its answer names `partline` for a device's further part lines.
 - A cable's run length is typed metres; the length ordered follows it until another is typed.
 - A loose item may be added with no description; Checks lists `item-no-description` until one is typed.
+- A new device stores no description; lists, the hover and the BOM show its symbol's name until one is typed, and a device with no part keeps its BOM row.

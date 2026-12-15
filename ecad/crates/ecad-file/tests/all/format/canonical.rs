@@ -141,10 +141,10 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
-        ("head", "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a"),
+        ("head", "4db936e7e54d0cfe262d6916b8c998aeb40d96a6fe14717aaf7e4d96cea48f39"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -223,8 +223,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "eecad5c4a0ff5870776524f782eb0b09c7e657f6ef38a8d9233ff7ab1fa8639a",
-        snapshot: Some("b4cce604751bafdd6bc5efe9e31319c29dcf5f35706cfb15fdabc00a87ca81ea"),
+        records: "4db936e7e54d0cfe262d6916b8c998aeb40d96a6fe14717aaf7e4d96cea48f39",
+        snapshot: Some("7da48dd3e502f5b32d7e9ae189e3ded5c861f50aec9c69a6c9551bf9cebd1c57"),
     },
 ];
 

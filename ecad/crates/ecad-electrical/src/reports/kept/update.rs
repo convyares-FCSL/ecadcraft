@@ -491,7 +491,8 @@ impl ReportModels {
             line: 0,
             tag: row.tag.clone(),
             location: row.location.value.clone(),
-            description: row.description.clone(),
+            // With no description typed, the row is named by its symbol, worked out here and never stored.
+            description: row.description.clone().or_else(|| crate::devices::tags::symbol_name(doc, c)),
             maker: row.maker.clone(),
             part_number: row.part_number.clone(),
             article_number: row.article_number.clone(),

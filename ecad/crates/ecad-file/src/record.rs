@@ -61,7 +61,9 @@ use crate::records;
 ///   40 characters, left out when none; only on a device's symbol): what that drawn contact switches. A contact offer's pole kind
 ///   `co` (a change-over), with `changeover: [common, nc, no]` labels or a count. A switching device's
 ///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
-///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place).
+///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place). What a fuse
+///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
+///   beside its `rating` (`{rating, serves}`).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

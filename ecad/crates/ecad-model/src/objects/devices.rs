@@ -457,7 +457,7 @@ pub use power_supply::{PowerSupply, Psu, Transformer};
 
 pub use protection::{
     Breaker, CurrentRange, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType,
-    TripClass, TripCurve,
+    SingleFuse, TripClass, TripCurve,
 };
 
 pub use switching::{Control, Operator, OperatorKind, Switching};

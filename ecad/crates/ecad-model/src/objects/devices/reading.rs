@@ -198,8 +198,8 @@ pub enum FuseReadError {
 /// # Errors
 /// [`FuseReadError`]: what [`read`] asks or refuses, or that the text is no fuse rating.
 pub fn read_fuse(text: &str) -> Result<Fuse, FuseReadError> {
-    match read(&DeviceType::Protection(Protection::Fuse(Fuse::default())), text) {
-        Reading::Rating(DeviceType::Protection(Protection::Fuse(f))) if f != Fuse::default() => Ok(f),
+    match read(&DeviceType::Protection(Protection::Fuse(super::SingleFuse::default())), text) {
+        Reading::Rating(DeviceType::Protection(Protection::Fuse(f))) if f.rating != Fuse::default() => Ok(f.rating),
         Reading::Ask(q) => Err(FuseReadError::Ask(q)),
         Reading::Refused(m) => Err(FuseReadError::Refused(m)),
         Reading::Rating(_) | Reading::NotARating => Err(FuseReadError::NotAFuse),
@@ -375,7 +375,7 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
     const AMPS: &str = "the rated current, for example 16 A";
     const RANGE: &str = "the current setting range, for example 2.5–4 A";
     match t {
-        DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rated_current.is_none().then_some(AMPS),
+        DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rating.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Mcb(b)) if b.curve.is_none() => Some(CURVE),
         DeviceType::Protection(Protection::Mcb(b)) => b.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Rcbo(b)) if b.curve.is_none() => Some(CURVE),

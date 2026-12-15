@@ -19,7 +19,7 @@ and the stored field keeps its own.
 | Field | Kind | Required |
 | --- | --- | --- |
 | Tag | typed (identity) | identity |
-| Description | typed | yes |
+| Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
 | Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
 | Type text | typed (a strip's type notation reads it) | no |

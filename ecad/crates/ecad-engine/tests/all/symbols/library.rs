@@ -65,7 +65,7 @@ fn new_keys() -> Vec<&'static symbols::Starter> {
 }
 
 #[test]
-fn every_new_symbol_places_with_its_prefix_labels_and_description() {
+fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description() {
     // A fresh project per symbol: the harness checks the whole page after each command, so one
     // page of every symbol would leave the fast set.
     for s in new_keys() {
@@ -74,16 +74,15 @@ fn every_new_symbol_places_with_its_prefix_labels_and_description() {
         assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
-        // A connector's description is the registry's `Connector` (each half's BOM description is its
-        // own); a pin's label is its pin name.
+        // No description is stored: a symbol's name is no typed data (each connector half's BOM description is
+        // its own); a pin's label is its pin name.
+        assert_eq!(prop(&mut h, c, "description"), None, "{}", s.key);
         if let symbols::Kind::ConnectorHalf { .. } = s.kind {
-            assert_eq!(prop(&mut h, c, "description").as_deref(), Some("Connector"), "{}", s.key);
             if !matches!(s.key.word(), "pinpair" | "pins" | "pinp") {
                 assert_eq!(labels(&r), s.labels(), "{}", s.key);
             }
         } else {
             assert_eq!(labels(&r), s.labels(), "{}", s.key);
-            assert_eq!(prop(&mut h, c, "description").as_deref(), Some(s.name), "{}", s.key);
         }
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 1, "{}: embedded on first use", s.key);

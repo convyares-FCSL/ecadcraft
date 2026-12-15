@@ -53,9 +53,9 @@ pub(crate) const MAX_OUTPUT: u8 = 99;
 #[serde(rename_all = "snake_case")]
 pub enum Protection {
     /// A fuse.
-    Fuse(Fuse),
+    Fuse(SingleFuse),
     /// A fuse terminal: a fuse in a DIN-rail terminal housing, set by the `fuse_terminal_block` starter.
-    FuseTerminalBlock(Fuse),
+    FuseTerminalBlock(SingleFuse),
     /// A miniature circuit breaker.
     Mcb(Breaker),
     /// A residual current device (no overcurrent protection).
@@ -72,7 +72,7 @@ pub enum Protection {
 
 impl Default for Protection {
     fn default() -> Protection {
-        Protection::Fuse(Fuse::default())
+        Protection::Fuse(SingleFuse::default())
     }
 }
 
@@ -107,8 +107,8 @@ impl ProtectionKind {
     /// A device of this kind with nothing rated.
     pub fn empty(self) -> Protection {
         match self {
-            ProtectionKind::Fuse => Protection::Fuse(Fuse::default()),
-            ProtectionKind::FuseTerminalBlock => Protection::FuseTerminalBlock(Fuse::default()),
+            ProtectionKind::Fuse => Protection::Fuse(SingleFuse::default()),
+            ProtectionKind::FuseTerminalBlock => Protection::FuseTerminalBlock(SingleFuse::default()),
             ProtectionKind::Mcb => Protection::Mcb(Breaker::default()),
             ProtectionKind::Rcd => Protection::Rcd(Rcd::default()),
             ProtectionKind::Rcbo => Protection::Rcbo(Rcbo::default()),
@@ -123,7 +123,7 @@ impl Protection {
     /// A fuse terminal's fuse, when it is a fuse terminal (the `fuse_terminal_block` starter).
     pub fn as_fuse_terminal_block(&self) -> Option<&Fuse> {
         match self {
-            Protection::FuseTerminalBlock(f) => Some(f),
+            Protection::FuseTerminalBlock(f) => Some(&f.rating),
             Protection::Fuse(_)
             | Protection::Mcb(_)
             | Protection::Rcd(_)
@@ -165,6 +165,9 @@ impl Protection {
             // What each fuse supplies is no rating.
             o.serves = b.serves.clone();
         }
+        if let (Protection::Fuse(f) | Protection::FuseTerminalBlock(f), Protection::Fuse(o) | Protection::FuseTerminalBlock(o)) = (self, &mut out) {
+            o.serves = f.serves.clone();
+        }
         out
     }
 
@@ -198,7 +201,7 @@ impl Protection {
         match (self, output) {
             (Protection::FuseBank(b), Some(n)) => b.outputs.get(&n).and_then(|f| f.rated_current),
             (Protection::FuseBank(_), None) => None,
-            (Protection::Fuse(f) | Protection::FuseTerminalBlock(f), _) => f.rated_current,
+            (Protection::Fuse(f) | Protection::FuseTerminalBlock(f), _) => f.rating.rated_current,
             (Protection::Mcb(b), _) => b.rated_current,
             (Protection::Rcd(r), _) => r.rated_current,
             (Protection::Rcbo(r), _) => r.rated_current,
@@ -218,7 +221,7 @@ impl Protection {
         let range = |r: Option<CurrentRange>| r.is_some_and(|r| amps(Some(r.low)) || amps(Some(r.high)) || r.low.0 >= r.high.0);
         let fuse = |f: &Fuse| amps(f.rated_current) || ka(f.breaking) || volts(f.rated_voltage);
         let bad = match self {
-            Protection::Fuse(f) | Protection::FuseTerminalBlock(f) => fuse(f),
+            Protection::Fuse(f) | Protection::FuseTerminalBlock(f) => fuse(&f.rating),
             Protection::Mcb(b) => amps(b.rated_current) || ka(b.breaking) || volts(b.rated_voltage),
             Protection::Rcd(r) => amps(r.rated_current) || ma(r.residual) || ka(r.conditional_short_circuit) || volts(r.rated_voltage),
             Protection::Rcbo(r) => amps(r.rated_current) || ka(r.breaking) || ma(r.residual) || volts(r.rated_voltage),
@@ -302,6 +305,26 @@ impl fmt::Display for Fuse {
             ],
         )
     }
+}
+
+/// A single fuse or fuse terminal: its rating, and what it supplies.
+///
+/// # Semantics
+/// - `rating`: the same rating a fuse bank's output or a terminal strip's fuse position has.
+/// - `serves`: what the fuse supplies, as typed (`PLC supply`), kept apart from its rating so typing the rating
+///   keeps it. The fuse list reads it first, then the loads the fuse feeds; never the device's description, which
+///   says what the fuse is.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SingleFuse {
+    #[serde(default, skip_serializing_if = "is_unrated_fuse")]
+    pub rating: Fuse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serves: Option<Serves>,
+}
+
+fn is_unrated_fuse(f: &Fuse) -> bool {
+    *f == Fuse::default()
 }
 
 /// An MCB's rating: `curve B, 16 A, 6 kA, 2P`.
@@ -698,7 +721,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         "Rated current",
         Plate,
         Amps,
-        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rated_current,
+        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rating.rated_current,
         DeviceType::Protection(Protection::Mcb(x)) => x.rated_current,
         DeviceType::Protection(Protection::Rcd(x)) => x.rated_current,
         DeviceType::Protection(Protection::Rcbo(x)) => x.rated_current
@@ -725,14 +748,14 @@ pub(super) static FIELDS: &[RatingField] = &[
         "Fuse class",
         Plate,
         FuseClass,
-        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.class
+        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rating.class
     ),
     rating_field!(
         "size",
         "Fuse size",
         Plate,
         FuseSize,
-        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.size
+        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rating.size
     ),
     rating_field!(
         "residual",
@@ -757,7 +780,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         "Breaking capacity",
         Plate,
         KiloAmps,
-        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.breaking,
+        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rating.breaking,
         DeviceType::Protection(Protection::Mcb(x)) => x.breaking,
         DeviceType::Protection(Protection::Rcbo(x)) => x.breaking,
         DeviceType::Protection(Protection::MotorBreaker(x)) => x.breaking
@@ -785,7 +808,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         "Rated voltage",
         Plate,
         RatedVoltage,
-        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rated_voltage,
+        DeviceType::Protection(Protection::Fuse(x) | Protection::FuseTerminalBlock(x)) => x.rating.rated_voltage,
         DeviceType::Protection(Protection::Mcb(x)) => x.rated_voltage,
         DeviceType::Protection(Protection::Rcd(x)) => x.rated_voltage,
         DeviceType::Protection(Protection::Rcbo(x)) => x.rated_voltage

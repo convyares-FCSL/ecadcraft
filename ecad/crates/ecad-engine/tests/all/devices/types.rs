@@ -130,7 +130,7 @@ fn text_fields_are_written_as_modify_device() {
     let mut h = H::new(7202);
     let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device");
     let placed = h.doc().devices()[&c].clone();
-    assert_eq!(placed.text(TextField::Description), Some("Contactor / relay coil"), "placing writes the symbol's name as the description");
+    assert_eq!(placed.text(TextField::Description), None, "placing stores no description: the symbol's name is shown, not stored");
     for f in TextField::ALL {
         h.run("setprop", json!({"device": c.hex(), "key": f.key(), "value": format!("v-{}", f.key())})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
