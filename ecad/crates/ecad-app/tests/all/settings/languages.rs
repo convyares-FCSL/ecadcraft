@@ -660,3 +660,87 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// What the right-hand panel paints that does not fit: a word cut by its clip, a word past the panel's edges, two
+/// words on top of each other.
+fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
+    fn texts(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<(String, egui::Rect, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()), clip)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, clip, out)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    h.output().shapes.iter().for_each(|c| texts(&c.shape, c.clip_rect, &mut all));
+    let inside: Vec<_> = all.into_iter().filter(|(t, r, _)| !t.trim().is_empty() && panel.contains(r.center())).collect();
+    let mut bad = Vec::new();
+    for (t, r, clip) in &inside {
+        if !clip.expand(0.5).contains_rect(*r) {
+            bad.push(format!("{t:?} is cut ({r:?} in {clip:?})"));
+        } else if r.right() > panel.right() + 0.5 || r.left() < panel.left() - 0.5 {
+            bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
+        }
+    }
+    for (i, (a, ra, _)) in inside.iter().enumerate() {
+        for (b, rb, _) in &inside[i + 1..] {
+            // The glyphs' own box (not the line's height), so lines one under the other do not count.
+            let (ia, ib) = (ra.shrink2(egui::vec2(0.0, 2.0)), rb.shrink2(egui::vec2(0.0, 2.0)));
+            let hit = ia.intersect(ib);
+            if hit.width() > 2.0 && hit.height() > 2.0 {
+                bad.push(format!("{a:?} and {b:?} overlap ({ra:?}, {rb:?})"));
+            }
+        }
+    }
+    bad
+}
+
+/// The right-hand panel for a device of each tag prefix, in German and French: no word cut, past the edge or over
+/// another, beyond what the English panel does too (a project's own long text is not the language's doing).
+#[test]
+fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
+    use ecad_app::shell::Workspace;
+    let mut english = Vec::new();
+    for language in ["en", "de", "fr"] {
+        let dir = std::env::temp_dir().join(format!("ecad-right-fit-{language}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::checks::ui::demo_file(&dir);
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        h.state_mut().set_workspace(Workspace::Draw);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let mut seen = std::collections::BTreeSet::new();
+        let mut problems = Vec::new();
+        for (id, x) in d.devices() {
+            let Some(tag) = x.tag.tag() else { continue };
+            let prefix: String = tag.chars().take_while(|c| !c.is_ascii_digit()).collect();
+            if !seen.insert(prefix.clone()) {
+                continue;
+            }
+            let Some(rep) = d.representations_of(ecad_model::Subject::Device(*id)).map(|(r, _)| r).next() else { continue };
+            if h.state_mut().goto_symbols(&[rep]).is_err() {
+                continue;
+            }
+            h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+            h.run_steps(5);
+            let panel = h.state().shell.slots.unwrap().right;
+            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("{prefix}: {p}")));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        if language == "en" {
+            english = problems;
+            continue;
+        }
+        // The words, not the places: a text is the same text in every language.
+        let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
+        problems.retain(|p| !english.iter().any(|e| words(e) == words(p)));
+        assert!(problems.is_empty(), "{language}: {problems:#?}");
+    }
+}
