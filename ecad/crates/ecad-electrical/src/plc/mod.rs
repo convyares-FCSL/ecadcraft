@@ -384,6 +384,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
+        says: Vec::new(),
     };
     if ty.is_rack() {
         let (first, n) = rack::slot_range(doc, c);
@@ -628,6 +629,7 @@ pub(crate) fn channel_rows(
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
+        says: Vec::new(),
     };
     rows.push(row(format!("plc.channel#{i}"), "Channel", (i + first).to_string(), false, false));
     let own = edit::module_of(doc, c).and_then(|m| m.channel(i));
