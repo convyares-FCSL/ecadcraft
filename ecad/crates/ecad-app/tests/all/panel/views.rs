@@ -216,11 +216,13 @@ fn many_cables(h: &mut H, n: usize) {
     }
 }
 
-/// The cable-entry list sits in its own area on the overview and on a rail's detail page, with as many cables as a
-/// large panel has: every row inside the drawing area (the frame, above the title block), none over the lines the
-/// view draws.
+/// The cable-entry list keeps to its box beside the view on the overview and on a rail's detail page, with as many
+/// cables as a large panel has: every row inside the drawing area (the frame, above the title block), none over the
+/// lines the view draws, none below the view's foot (a rail's detail view is a band across the page: the list must not
+/// run down the rest of it), and every cable either listed or counted on a last line that names the cable schedule's
+/// page.
 #[test]
-fn the_cable_entry_list_keeps_clear_of_the_view() {
+fn the_cable_entry_list_keeps_to_its_box_beside_the_view() {
     use ecad_model::look::TextKind;
     let (_tmp, mut h, overview, rail) = demo("entry-clear");
     many_cables(&mut h, 60);
@@ -241,13 +243,21 @@ fn the_cable_entry_list_keeps_clear_of_the_view() {
             lo = (lo.0.min(x), lo.1.min(y));
             hi = (hi.0.max(x), hi.1.max(y));
         }
-        let mut listed = 0;
+        let (_, enc) = ecad_electrical::panel::enclosures(&d).find(|(_, e)| ecad_electrical::panel::checks::code(&d, e) == "+CP1").unwrap();
+        let (foot, _) = ecad_electrical::panel::layout::layout(&d, page, enc).and_then(|l| l.shown_rect(enc)).unwrap();
+        let (mut listed, mut counted) = (0, 0);
         for part in &p {
             let EntityKind::Text(t) = &part.kind else { continue };
-            if t.value != "Cable entry" && !tags.iter().any(|tag| t.value.starts_with(tag.as_str())) {
+            let row = tags.iter().any(|tag| t.value.starts_with(tag.as_str()));
+            let more = t.value.strip_prefix("and ").and_then(|r| r.split_once(" more")).and_then(|(n, _)| n.parse::<usize>().ok());
+            if t.value != "Cable entry" && !row && more.is_none() {
                 continue;
             }
-            listed += 1;
+            listed += usize::from(row);
+            if let Some(n) = more {
+                counted += n;
+                assert!(t.value.contains("Cable schedule, page"), "page {page:?}: the last line names where the rest are: {}", t.value);
+            }
             let w = ecad_engine::styles::draw::text_width(&d, TextKind::Description, &t.value);
             let x = t.align_pt.map_or(t.insert.x, |a| a.x);
             let y = t.align_pt.map_or(t.insert.y, |a| a.y);
@@ -269,8 +279,9 @@ fn the_cable_entry_list_keeps_clear_of_the_view() {
             );
             let overlaps = x0 < hi.0 && x1 > lo.0 && y0 < hi.1 && y1 > lo.1;
             assert!(!overlaps, "page {page:?}: '{}' ({x0:.1}..{x1:.1}, {y0:.1}..{y1:.1}) overlaps the view ({lo:?}..{hi:?})", t.value);
+            assert!(y0 >= foot.y - 1e-6, "page {page:?}: '{}' at {y0:.1} runs below the view's foot {:.1}", t.value, foot.y);
         }
-        assert!(listed > 60, "page {page:?} lists every cable: {listed}; {tags:?} {:?}", texts(&p));
+        assert_eq!(listed + counted, tags.len(), "page {page:?}: every cable listed or counted; {:?}", texts(&p));
     }
 }
 

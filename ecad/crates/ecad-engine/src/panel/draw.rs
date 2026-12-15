@@ -507,10 +507,12 @@ fn notes(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out:
     }
 }
 
-/// The cables with an end at the enclosure's location, at the foot of the side column: `Cable entry`, then one line
-/// each (tag, type, gland, the far end). The list stays in the page's drawing area: it starts at the foot of the view when it fits above it, else at the foot of the drawing area, and a
-/// list too long for the area's height goes on in further columns to the left. Returns the list's top (the floor the
-/// notes keep to).
+/// The cables with an end at the enclosure's location, in the side column beside the view: `Cable entry`, then one line
+/// each (tag, type, gland, the far end). The list keeps to its box: from the view's foot up to the top of the drawing
+/// area, left of the view to the drawing area's left edge. Rows too many for one column go on in further columns to the
+/// left, all as wide as the widest row; rows too many for the box end in one line counting the rest and naming the
+/// cable schedule's page (`and 12 more: Cable schedule, page 08`). Returns the list's top (the floor the notes keep
+/// to).
 #[allow(clippy::too_many_arguments)]
 fn cable_entry(
     doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>,
@@ -548,25 +550,48 @@ fn cable_entry(
     }
     let height = draw.style(TextKind::Description).height;
     let line = height + l.paper(NOTE_LINE);
-    let (bottom, ceiling) = (l.paper(l.area.1), l.paper(l.area.3));
-    // How many rows a column holds from `base` up, with the heading above them, below the ceiling.
-    let holds = |base: f64| (((ceiling - base - height) / line).floor() as usize).saturating_sub(1).max(1);
-    let base = if holds(lo.y) >= rows.len() { lo.y } else { bottom };
-    let per = holds(base);
+    let (left, ceiling) = (l.paper(l.area.0), l.paper(l.area.3));
+    // The box's floor is the view's foot: below it the list would run down the rest of the page.
+    let base = lo.y;
+    // How many rows a column holds from the floor up, with the heading above them, below the ceiling.
+    let per = (((ceiling - base - height) / line).floor().max(0.0) as usize).saturating_sub(1).max(1);
     let gap = l.paper(4.0);
+    let schedule = doc
+        .page_order()
+        .iter()
+        .find(|p| doc.pages().get(p).is_some_and(|pg| pg.kind.generated_kind() == Some(ecad_model::GenKind::Cables)))
+        .map(|p| format!(": Cable schedule, page {}", ecad_model::document::book::page_number(doc, *p)))
+        .unwrap_or_default();
+    let more = |n: usize| format!("and {n} more{schedule}");
+    // Every column as wide as the widest row, or the last line when it is wider.
+    let widest = rows
+        .iter()
+        .map(String::as_str)
+        .chain(std::iter::once(more(rows.len()).as_str()))
+        .map(|r| crate::styles::draw::text_width(doc, TextKind::Description, r))
+        .fold(0.0, f64::max);
+    // The columns that fit between the view and the drawing area's left edge (the first always shows).
+    let columns = (((right - left + gap) / (widest + gap)).floor().max(1.0)) as usize;
+    let room = per * columns;
+    let total = rows.len();
+    let mut shown = rows;
+    if total > room {
+        shown.truncate(room - 1);
+        shown.push(more(total - shown.len()));
+    }
+    // Every column starts under the heading, at one top.
+    let top = base + line * shown.len().min(per) as f64;
     let mut column_right = right;
-    for (c, column) in rows.chunks(per).enumerate() {
-        let top = base + line * column.len() as f64;
+    for (c, column) in shown.chunks(per).enumerate() {
         if c == 0 {
             page_text(out, draw, of, Pt::new(right, top + line), "Cable entry", TextKind::Description, HAlign::Right, VAlign::Bottom);
         }
         for (i, row) in column.iter().enumerate() {
             page_text(out, draw, of, Pt::new(column_right, top - line * i as f64), row, TextKind::Description, HAlign::Right, VAlign::Top);
         }
-        let widest = column.iter().map(|r| crate::styles::draw::text_width(doc, TextKind::Description, r)).fold(0.0, f64::max);
         column_right -= widest + gap;
     }
-    base + line * (rows.len().min(per) as f64 + 2.0)
+    base + line * (shown.len().min(per) as f64 + 2.0)
 }
 
 /// A device front drawn from its size and its connection points: its terminals along the top and bottom edges, each
