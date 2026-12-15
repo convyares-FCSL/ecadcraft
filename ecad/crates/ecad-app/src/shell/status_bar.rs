@@ -3,7 +3,7 @@
 //! view at the right. Every group sits in its own bordered pill.
 //!
 //! - Status: the save state and time; the revision, "Rev C D*" (opens History); the checks
-//!   counter (opens the Checks screen, Publish ▸ Checks).
+//!   counter (opens the Checks screen, Release ▸ Checks).
 //! - The page well, 880 px, centred: the page shown (number, "/ 09", title) at its centre between
 //!   `« ‹` and `› »`, a divider either side; the groups before and the pages before the one shown
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +

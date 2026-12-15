@@ -1,5 +1,13 @@
 {
   "en": {
+    "shell.workspace.release": "Release",
+    "shell.workspace.release_purpose": "Publish PDF and DXF, issue revisions, the project's checks",
+    "shell.title_bar.keyboard_shortcuts": "Keyboard shortcuts",
+    "widgets.tokens.icon.release_workspace": "Release workspace",
+    "commands.actions.release_and_lists_reports": "Release and Lists ▸ Reports",
+    "commands.actions.release_publish_print_book": "Release ▸ Publish ▸ Print Book",
+    "commands.actions.release_publish_dxf": "Release ▸ Publish ▸ DXF",
+    "commands.actions.release_revisions_release": "Release ▸ Revisions ▸ Release",
     "cmd.strip": "Strip Settings",
     "cmd.strippart": "Strip Part",
     "cmd.drawtable": "Draw Table",
@@ -52,6 +60,14 @@
     "help.guide.the_panels": "The panels"
   },
   "fr": {
+    "shell.workspace.release": "Diffusion",
+    "shell.workspace.release_purpose": "Publier en PDF et DXF, diffuser les révisions, les contrôles du projet",
+    "shell.title_bar.keyboard_shortcuts": "Raccourcis clavier",
+    "widgets.tokens.icon.release_workspace": "Espace de travail Diffusion",
+    "commands.actions.release_and_lists_reports": "Diffusion et Listes ▸ Rapports",
+    "commands.actions.release_publish_print_book": "Diffusion ▸ Publier ▸ Livre d'impression",
+    "commands.actions.release_publish_dxf": "Diffusion ▸ Publier ▸ DXF",
+    "commands.actions.release_revisions_release": "Diffusion ▸ Révisions ▸ Diffusion",
     "cmd.panelnote": "Note d'élément de tableau",
     "shell.cards.pin": "Épingler",
     "shell.cards.pin_name": "Épingler {name}",
@@ -100,6 +116,14 @@
     "help.guide.the_panels": "Les panneaux"
   },
   "de": {
+    "shell.workspace.release": "Freigabe",
+    "shell.workspace.release_purpose": "PDF und DXF veröffentlichen, Revisionen freigeben, die Prüfungen des Projekts",
+    "shell.title_bar.keyboard_shortcuts": "Tastenkürzel",
+    "widgets.tokens.icon.release_workspace": "Arbeitsbereich Freigabe",
+    "commands.actions.release_and_lists_reports": "Freigabe und Listen ▸ Berichte",
+    "commands.actions.release_publish_print_book": "Freigabe ▸ Veröffentlichen ▸ Druckbuch",
+    "commands.actions.release_publish_dxf": "Freigabe ▸ Veröffentlichen ▸ DXF",
+    "commands.actions.release_revisions_release": "Freigabe ▸ Revisionen ▸ Freigabe",
     "cmd.panelnote": "Notiz zum Schaltschrankelement",
     "shell.cards.pin": "Anheften",
     "shell.cards.pin_name": "{name} anheften",

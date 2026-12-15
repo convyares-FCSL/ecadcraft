@@ -193,7 +193,7 @@ pub struct App {
     pub ribbon: crate::shell::ribbon::RibbonState,
     /// The Library workspace (the browser, or the symbol builder).
     pub library: library::Library,
-    /// The Publish workspace.
+    /// The Release workspace.
     pub publish: publish::Publish,
     /// The ECAD section of CADCraft's Properties palette, shared with its closure.
     pub props: crate::settings::sheets::Shared,

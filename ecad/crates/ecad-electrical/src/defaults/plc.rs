@@ -1,8 +1,11 @@
 //! Defaults (PLC racks and cards): area `plc`, group "PLC". Owned by
 //!
 //! # Semantics
-//! - Rack entries (`plc.slots`, `plc.slot.first`) may be overridden on the rack device (object
-//!   level), card entries (`plc.text.caption.show`) on the card device.
+//! - A rack's slots, first slot and first input/output byte, and a card's first channel, pin layout
+//!   and bytes a channel, are project defaults here; a rack or card that sets its own holds it in a
+//!   typed field ([`ecad_model::objects::plc::PlcRack`], [`ecad_model::objects::plc::PlcModule`]),
+//!   never in its property bag. Card display entries (`plc.text.caption.show`) may be overridden on
+//!   the card device (object level).
 //! - `plc.<type>.channels`: how many channels a new card of that type gets; from then on the count
 //!   is the module's own.
 //! - `plc.address.style`: the project's; a station may store its own.
@@ -22,25 +25,8 @@ use ecad_model::ProjectSettings;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Value};
 
-ecad_model::word_enum! {
-    /// The number of a card's first channel.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum ChannelFirst {
-        #[strum(serialize = "0")]
-        Zero,
-        #[strum(serialize = "1")]
-        One,
-    }
-}
-ecad_model::word_enum! {
-    /// How a card's connection points are named.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum PlcPins {
-        Role,
-        Channel,
-    }
-}
 use ecad_model::objects::plc::AddressStyle;
+pub use ecad_model::objects::plc::{FirstNumber, PinLayout};
 ecad_model::word_enum! {
     /// How a card is drawn on its page.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +47,16 @@ ecad_model::word_enum! {
     }
 }
 
+/// The keys of the entries a rack or card may also hold in a typed field of its own.
+pub const SLOTS_KEY: &str = "plc.slots";
+pub const SLOT_FIRST_KEY: &str = "plc.slot.first";
+pub const CHANNEL_FIRST_KEY: &str = "plc.channel.first";
+pub const PINS_KEY: &str = "plc.pins";
+pub const START_INPUT_KEY: &str = "plc.address.start.input";
+pub const START_OUTPUT_KEY: &str = "plc.address.start.output";
+pub const ANALOG_BYTES_KEY: &str = "plc.address.analog.bytes";
+pub const IOL_BYTES_KEY: &str = "plc.address.iol.bytes";
+
 const GROUP: &str = "PLC";
 /// A standard (reserved), the project and the object (rack or card) may override.
 const SPO: &[Level] = &[Level::Standard, Level::Project, Level::Object];
@@ -68,24 +64,24 @@ const SPO: &[Level] = &[Level::Standard, Level::Project, Level::Object];
 const SP: &[Level] = &[Level::Standard, Level::Project];
 
 pub static SLOTS: Entry = Entry {
-    key: "plc.slots",
+    key: SLOTS_KEY,
     label: "Slots in a rack",
     group: GROUP,
 
     kind: Kind::Number { min: 1.0, max: 999.0 },
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
 pub static SLOT_FIRST: Entry = Entry {
-    key: "plc.slot.first",
+    key: SLOT_FIRST_KEY,
     label: "Number of a rack's first slot",
     group: GROUP,
 
-    kind: Kind::Choice(<ChannelFirst as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<FirstNumber as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
@@ -254,24 +250,24 @@ prefixes! {
 }
 
 pub static CHANNEL_FIRST: Entry = Entry {
-    key: "plc.channel.first",
+    key: CHANNEL_FIRST_KEY,
     label: "Number of a card's first channel",
     group: GROUP,
 
-    kind: Kind::Choice(<ChannelFirst as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<FirstNumber as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
 pub static PINS: Entry = Entry {
-    key: "plc.pins",
+    key: PINS_KEY,
     label: "Pin layout of a card",
     group: GROUP,
 
-    kind: Kind::Choice(<PlcPins as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<PinLayout as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
@@ -287,46 +283,46 @@ pub static ADDRESS_STYLE: Entry = Entry {
 };
 
 pub static START_INPUT: Entry = Entry {
-    key: "plc.address.start.input",
+    key: START_INPUT_KEY,
     label: "First input byte of a rack",
     group: GROUP,
 
     kind: Kind::Number { min: 0.0, max: 65535.0 },
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
 pub static START_OUTPUT: Entry = Entry {
-    key: "plc.address.start.output",
+    key: START_OUTPUT_KEY,
     label: "First output byte of a rack",
     group: GROUP,
 
     kind: Kind::Number { min: 0.0, max: 65535.0 },
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
 pub static ANALOG_BYTES: Entry = Entry {
-    key: "plc.address.analog.bytes",
+    key: ANALOG_BYTES_KEY,
     label: "Bytes per analogue channel",
     group: GROUP,
 
     kind: Kind::Number { min: 1.0, max: 16.0 },
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 
 pub static IOL_BYTES: Entry = Entry {
-    key: "plc.address.iol.bytes",
+    key: IOL_BYTES_KEY,
     label: "Bytes per IO-Link port",
     group: GROUP,
 
     kind: Kind::Number { min: 1.0, max: 32.0 },
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SPO,
+    levels: SP,
     project: ProjectSource::Property,
 };
 

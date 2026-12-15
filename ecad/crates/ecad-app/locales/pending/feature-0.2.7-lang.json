@@ -1,5 +1,6 @@
 {
   "en": {
+    "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Collapse or expand Properties",
     "keys.name.forward": "Forward",
     "settings.shortcuts.group_window": "Window",
@@ -376,6 +377,7 @@
     "plc.words.base_protocol": "{base}, {protocol}"
   },
   "fr": {
+    "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Replier ou déplier les propriétés",
     "keys.name.forward": "Avancer",
     "settings.shortcuts.group_window": "Fenêtre",
@@ -752,6 +754,7 @@
     "plc.words.base_protocol": "{base}, {protocol}"
   },
   "de": {
+    "properties.value.net_summary": "{wires} · {points} · {pages}",
     "keys.name.properties": "Eigenschaften ein- oder ausklappen",
     "keys.name.forward": "Vor",
     "settings.shortcuts.group_window": "Fenster",

@@ -179,7 +179,7 @@ fn analogue_pins_follow_the_role_or_channel_layout() {
     let want = [(".0.I+", "13"), (".0.U+", "1"), (".0.U-", "5"), (".0.Uv", "9"), (".1.I+", "14"), (".1.U+", "2"), (".1.U-", "6"), (".1.Uv", "10")];
     assert_eq!(points(&mut h, ai), want.map(|(k, l)| (k.to_string(), l.to_string())));
     let ai2 = placed(&mut h, "plcai", 400.0, 400.0);
-    h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": ai2.hex(), "value": "channel"})).unwrap();
+    h.run("setprop", json!({"device": ai2.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
     for x in [300.0, 340.0] {
         place(&mut h, "chai", x, 250.0, json!({"device": ai2.hex()})).unwrap();
     }
@@ -305,7 +305,7 @@ fn registry_switches_change_the_texts() {
     h.run("setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"})).unwrap();
     assert!(texts(&mut h, di, |o| o == TextOf::ChannelText { rotated: false }).contains(&("Pump 1 running".into(), true)));
     // An object value changes its card only.
-    h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": di.hex(), "value": "1"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
     let changed = h.cfg(|p| p.reports().plc.last_changed.clone());
     assert!(changed.contains(&di) && changed.len() <= 2, "an object value changes its card only ({changed:?})");
     let nums = texts(&mut h, di, |o| o == TextOf::ChannelNo);
@@ -537,7 +537,7 @@ fn ai_pins_role_layout() {
 fn ai_pins_channel_layout_and_never_rewritten() {
     let (mut p, c) = with_cards(0x7045_1e002);
     let a05 = c["-A05"];
-    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "channel"})).unwrap();
+    p.h.run("setprop", json!({"device": a05.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()})).unwrap();
     p.h.run("place", json!({"symbol": "chai", "at": [140, 200], "device": a05.hex()})).unwrap();
@@ -547,7 +547,7 @@ fn ai_pins_channel_layout_and_never_rewritten() {
         [Some("1".to_string()), Some("2".to_string()), Some("5".to_string()), Some("6".to_string())]
     );
     let before = channel_points(&d, a05);
-    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "role"})).unwrap();
+    p.h.run("setprop", json!({"device": a05.hex(), "key": "plc.pins", "value": "role"})).unwrap();
     p.h.run("setprop", json!({"device": a05.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     assert_eq!(channel_points(&p.h.doc(), a05), before, "drawn pins stay");
 }
@@ -840,7 +840,7 @@ fn channel_first_changes_no_connection_point() {
     let (mut p, c) = with_cards(0x7045_6e002);
     fence_inputs(&mut p, c["-A03"]);
     let before = channel_points(&p.h.doc(), c["-A03"]);
-    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": c["-A03"].hex(), "value": "1"})).unwrap();
+    p.h.run("setprop", json!({"device": c["-A03"].hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
     assert_eq!(channel_points(&p.h.doc(), c["-A03"]), before, "keys are 0-based for good");
     // The shown number at the named-channel prompt follows: `channel: 1` is index 0 (taken).
     refused(

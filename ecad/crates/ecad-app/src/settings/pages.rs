@@ -50,6 +50,8 @@ pub const ROW_H: f32 = 58.0;
 pub(crate) const THUMB: egui::Vec2 = vec2(52.0, 36.0);
 /// The right panel's width.
 pub(crate) const PANEL_W: f32 = 400.0;
+/// The least the right panel is, in a window too narrow for the table beside the full panel.
+const PANEL_MIN_W: f32 = 340.0;
 
 /// One page type as the table shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -297,7 +299,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     }
     // Below the tabs.
     let full = Rect::from_min_max(pos2(ui.max_rect().left(), ui.cursor().top()), ui.max_rect().max);
-    let right = Rect::from_min_max(pos2(full.right() - PANEL_W, full.top()), full.max);
+    let right = Rect::from_min_max(pos2(full.right() - (full.width() * 0.38).clamp(PANEL_MIN_W, PANEL_W), full.top()), full.max);
     let left = Rect::from_min_max(full.min, pos2(right.left() - space::XL, full.bottom()));
     let mut todo = Vec::new();
     // The table at the top; the project's own rows under it take what is left (their Save stays
@@ -429,13 +431,22 @@ fn act(t: &mut App, d: Do) {
     }
 }
 
-/// The table's column lefts, as shares of its width after the thumbnail (without its
-/// Numbers column).
+/// The table's columns: their shares of its width after the thumbnail at wide widths (Type, Sheet, Frame, Title block,
+/// Zones, Pages), and the least each needs for its words and its drop-down chip.
 const COLS: [(&str, f32); 6] = [("Type", 0.0), ("Sheet", 0.38), ("Frame", 0.53), ("Title block", 0.65), ("Zones", 0.8), ("Pages", 0.92)];
+const COL_MIN: [f32; 6] = [90.0, 106.0, 66.0, 96.0, 52.0, 40.0];
 
+/// The left of column `i` (6 is the right end) in a row `r`: the shares of the width, but no column under its least; when
+/// the room is short the columns above their least give up what is missing in proportion to what they have over it.
 fn col(r: Rect, i: usize) -> f32 {
     let x0 = r.left() + THUMB.x + 2.0 * space::XL;
-    x0 + (r.right() - x0) * COLS.get(i).map_or(0.0, |c| c.1)
+    let room = (r.right() - x0).max(0.0);
+    let share = |k: usize| (COLS.get(k + 1).map_or(1.0, |c| c.1) - COLS[k].1) * room;
+    let wide: Vec<f32> = (0..6).map(|k| share(k).max(COL_MIN[k])).collect();
+    let over: f32 = wide.iter().zip(COL_MIN).map(|(w, m)| w - m).sum();
+    let missing = (wide.iter().sum::<f32>() - room).max(0.0);
+    let keep = if over > 0.0 { 1.0 - (missing / over).min(1.0) } else { 0.0 };
+    x0 + (0..i.min(6)).map(|k| COL_MIN[k] + (wide[k] - COL_MIN[k]) * keep).sum::<f32>()
 }
 
 fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: &mut Vec<Do>) {
@@ -495,24 +506,19 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         let nx = col(r, 0);
         let has_sub = !row.subtitle.is_empty();
         let ny = if has_sub { y - 8.0 } else { y };
-        let g = p.text(
-            pos2(nx, ny),
-            egui::Align2::LEFT_CENTER,
-            crate::text::label(&row.name),
-            bar::font(ui, ui_type::BODY_EMPHASIS),
-            ecad_widgets::color(s.text),
-        );
+        // Both end in an ellipsis where the column is short; the dot after the name keeps its room.
+        let room = col(r, 1) - nx - space::L;
+        let dot = if row.overridden { 12.0 } else { 0.0 };
+        let name =
+            ecad_widgets::table::cells::fitted(ui, crate::text::label(&row.name), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text), room - dot);
+        let g = Rect::from_min_size(pos2(nx, ny - name.size().y / 2.0), name.size());
+        p.galley(g.min, name, ecad_widgets::color(s.text));
         if row.overridden {
             p.circle_filled(pos2(g.right() + 6.0, ny), 3.0, ecad_widgets::color(s.accent));
         }
         if has_sub {
-            p.text(
-                pos2(nx, y + 9.0),
-                egui::Align2::LEFT_CENTER,
-                crate::text::label(row.subtitle),
-                bar::font(ui, ui_type::SMALL),
-                ecad_widgets::color(s.text_3),
-            );
+            let sub = ecad_widgets::table::cells::fitted(ui, crate::text::label(row.subtitle), ui_type::SMALL, ecad_widgets::color(s.text_3), room);
+            p.galley(pos2(nx, y + 9.0 - sub.size().y / 2.0), sub, ecad_widgets::color(s.text_3));
         }
         // Sheet: a drop-down chip.
         let sheet_r = Rect::from_min_size(
@@ -581,8 +587,10 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         {
             todo.push(Do::Add(sel));
         }
-        ui.add_space(space::M);
-        ui.label(egui::RichText::new(crate::text::label(LIBRARY_NOTE)).color(ecad_widgets::color(s.text_3)));
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(THUMB.x + 2.0 * space::XL);
+        ui.vertical(|ui| ecad_widgets::prim::note(ui, crate::text::label(LIBRARY_NOTE), ecad_widgets::prim::Tone::Neutral));
     });
     if let Some(e) = &t.settings.pages.error {
         ui.label(egui::RichText::new(e).small().color(ecad_widgets::color(s.error)));

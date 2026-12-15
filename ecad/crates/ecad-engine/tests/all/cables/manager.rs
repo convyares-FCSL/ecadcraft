@@ -167,12 +167,12 @@ fn a_cable_type_fills_type_only_when_empty_or_its_own() {
     let b = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth B", "fields": {"cores": "7G", "size": "2.5"}})).unwrap();
     let k = new_cable(&mut h, json!({}));
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("4G1.5"));
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("4G1.5"));
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": b["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("7G2.5"), "came from the old type");
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("7G2.5"), "came from the old type");
     h.run("cableedit", json!({"cable": k.hex(), "set": {"type": "Hand typed"}})).unwrap();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("Hand typed"), "a hand-typed type stays");
+    assert_eq!(h.doc().cables()[&k].get("type"), Some("Hand typed"), "a hand-typed type stays");
     // The cable type's cores are the offer.
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.0).as_deref(), Some("4G"));
@@ -629,8 +629,8 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     );
     let k = new_cable_json(&mut h, json!({"cable_type": ty, "length": 12.5}));
     let doc = h.doc();
-    let props = &doc.cables()[&k].properties;
-    assert!(props.get("type").is_some(), "the type's notation fills `type`: {props:?}");
+    let cab = &doc.cables()[&k];
+    assert!(cab.get("type").is_some(), "the type's notation fills `type`: {:?}", cab.type_text);
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("4G".to_string(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Synthmaker".into(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("SYN-0004".into(), Source::Type)));
@@ -650,7 +650,7 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Othermaker".into(), Source::Here)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("OTH-7".into(), Source::Here)));
     assert_eq!(cables::shield(&doc, k).map(|s| s.1), Some(Source::Here));
-    assert_eq!(doc.cables()[&k].properties.get("type").map(String::as_str), Some("Hand 7G1.5"));
+    assert_eq!(doc.cables()[&k].get("type"), Some("Hand 7G1.5"));
     // null clears back to the type's value.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "maker": null}})).unwrap();
     let doc = h.doc();
@@ -1109,9 +1109,11 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
     let mut h = H::new(59_704);
     let k = new_cable_json(&mut h, json!({}));
     let big = "x".repeat(100_000);
-    for (key, v) in [("cores", "4X1.5".to_string()), ("type", big.clone()), ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string())] {
+    for (key, v) in [("cores", "4X1.5".to_string()), ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string())] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
+    // Its type as written is a typed field: text too long for it is refused, never stored.
+    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": big.clone()})).is_err());
     // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
     // A part's maker and number, a gland and a planned end are typed: hostile values are refused, never stored.

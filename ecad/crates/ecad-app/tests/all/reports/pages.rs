@@ -168,7 +168,7 @@ fn each_sheet_of_the_demo_report_is_a_book_row() {
 fn publish_has_a_tile_per_page_of_the_demo_report() {
     let (mut h, dir, _) = demo("publish");
     let (page, sheets) = long_plan(&mut h);
-    h.state_mut().set_workspace(ecad_app::shell::Workspace::Publish);
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(6);
     let tile = |k: usize| {
         if k == 0 { format!("{}.{}", ecad_app::publish::PAGE, page.hex()) } else { format!("{}.{}.{}", ecad_app::publish::PAGE, page.hex(), k + 1) }

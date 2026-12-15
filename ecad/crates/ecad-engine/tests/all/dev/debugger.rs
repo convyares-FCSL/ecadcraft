@@ -700,3 +700,41 @@ fn an_ai_channels_points_read_raw_and_readable() {
     let shown = objects::printable(&rec.shown);
     assert!(shown.contains(".0.Uv"), "the record holds the roles");
 }
+
+/// A PLC rack's own slots and a card's own pin layout, a cable's type as written with the cores its notation
+/// names, and a wire's run length read in the inspector's Raw and Readable views as typed fields, and the stored
+/// records hold them.
+#[test]
+fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
+    let d = TempDir::new("typed_values");
+    let (mut h, _c1, _c2, w) = small_project(53);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("typed.ecad")})).unwrap();
+    let rack: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "device");
+    let card: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
+    h.run("setprop", json!({"device": rack.hex(), "key": "plc.slots", "value": "12"})).unwrap();
+    h.run("setprop", json!({"device": card.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
+    h.run("cablenew", json!({"type": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"wire": w.hex(), "key": "length", "value": "12.5"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let store = snap.store_arc().expect("a version 2 file");
+    for (field, op) in [
+        ("\"slots\":12", "ModifyDevice"),
+        ("\"pins\":\"channel\"", "ModifyDevice"),
+        ("\"type_cores\"", "CreateCable"),
+        ("\"length\":\"12.5\"", "ModifyWire"),
+    ] {
+        let found = panel.log.iter().rev().find_map(|t| {
+            let raw = panel.tx(t.seq).ops.iter().map(op_view).filter(|v| v.name == op).find_map(|v| v.after.map(|a| a.to_string()));
+            raw.filter(|a| a.contains(field)).map(|_| t.seq)
+        });
+        let seq = found.unwrap_or_else(|| panic!("{field} in a {op}"));
+        let rec = read_row(&store, seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        let field_name = field.split(':').next().unwrap_or(field).trim_matches('"');
+        assert!(objects::printable(&rec.shown).contains(field_name), "the record holds {field_name}");
+    }
+}

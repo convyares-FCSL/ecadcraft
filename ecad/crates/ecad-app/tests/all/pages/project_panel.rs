@@ -295,7 +295,7 @@ pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
     h.run_steps(2);
 }
 
-/// The Revisions dialog, from Publish ▸ Revisions' Issue on the ribbon.
+/// The Revisions dialog, from Release ▸ Revisions' Issue on the ribbon.
 pub(crate) fn revisions(h: &mut Harness<'static, App>) {
     use egui_kittest::kittest::NodeT;
     h.state_mut().open_revisions_tab();

@@ -293,6 +293,16 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Project, PropKey("site")),
     (Holder::Project, PropKey("status")),
     (Holder::Project, PropKey("cover.notes")),
+    // A PLC station's own slots, first slot and first bytes, and a module's own first channel, pin layout and
+    // bytes a channel, are `PlcRack` and `PlcModule` fields (the project's defaults keep these keys).
+    (Holder::Device, PropKey("plc.slots")),
+    (Holder::Device, PropKey("plc.slot.first")),
+    (Holder::Device, PropKey("plc.address.start.input")),
+    (Holder::Device, PropKey("plc.address.start.output")),
+    (Holder::Device, PropKey("plc.channel.first")),
+    (Holder::Device, PropKey("plc.pins")),
+    (Holder::Device, PropKey("plc.address.analog.bytes")),
+    (Holder::Device, PropKey("plc.address.iol.bytes")),
     // A wire's own type is `Wire.wire_type`.
     (Holder::Wire, PropKey(crate::connectivity::wiring::WIRE_CATEGORY)),
     // A cable's type is `Cable.cable_type`.
@@ -313,6 +323,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("end.to.location")),
     (Holder::Cable, PropKey("end.to.function")),
     (Holder::Cable, PropKey(crate::document::doc::cable::DESIGNATION_KEY)),
+    // A cable's type as written is `Cable.type_text` (its notation's cores `Cable.type_cores`).
+    (Holder::Cable, PropKey(crate::document::doc::cable::TYPE_KEY)),
     // A terminal strip's offer is `TerminalStrip.offer`.
     (Holder::Device, PropKey("terminal_blocks")),
 ];

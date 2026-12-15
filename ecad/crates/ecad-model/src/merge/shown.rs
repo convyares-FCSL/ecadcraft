@@ -25,7 +25,7 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply);
+as_written!(NetId, u16, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {

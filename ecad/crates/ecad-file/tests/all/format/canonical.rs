@@ -148,8 +148,9 @@ fn record_and_definition_hashes_are_pinned() {
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
-        // settings.
-        ("head", "d6f4b1ba019a47ce07172133ef6d83b6197085cae41425d40a7d08d41548387f"),
+        // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
+        // cable's type as written with the cores it names; a wire's run length.
+        ("head", "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -230,8 +231,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "d6f4b1ba019a47ce07172133ef6d83b6197085cae41425d40a7d08d41548387f",
-        snapshot: Some("d262829eec25c7e31f6a266f572129602415e7bc6b42d9ade9d2fb7e8abebfe8"),
+        records: "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad",
+        snapshot: Some("a1f26b351c5e7bf12cafec7bde319ad474999589134447024d19b635b8759858"),
     },
 ];
 

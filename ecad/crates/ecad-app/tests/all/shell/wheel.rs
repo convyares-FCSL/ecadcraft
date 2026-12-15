@@ -170,7 +170,7 @@ fn a_greyed_slot_says_why_releasing_outside_cancels_and_no_wheel_over_hosted_vie
     pointer(&mut h, at + vec2(400.0, 0.0), PointerButton::Secondary, false);
     assert!(h.state().wheel_target().is_none());
     // Lists, Library and Publish hide the page: it does not answer.
-    for w in [Workspace::Devices, Workspace::Library, Workspace::Publish] {
+    for w in [Workspace::Devices, Workspace::Library, Workspace::Release] {
         h.state_mut().set_workspace(w);
         h.run_steps(4);
         pointer(&mut h, at, PointerButton::Secondary, true);

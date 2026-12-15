@@ -116,7 +116,7 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = window(None);
     demo(&mut h, &dir);
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(4);
     let slots = h.state().shell.slots.expect("laid out");
     assert_eq!(slots.rail.width(), 0.0, "no inspector rail in Publish");
@@ -151,7 +151,7 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = window(None);
     demo(&mut h, &dir);
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(4);
     assert!(h.query_by_id(ecad_app::publish::DXF_FOLDER).is_none(), "PDF first");
     click(&mut h, ecad_app::publish::FORMAT_DXF);
@@ -322,7 +322,7 @@ fn screenshots_of_section_f() {
     let _ = symbols::catalogue::STARTERS.len();
 
     // Publish.
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     h.run_steps(6);
     shot(&h, "4.01");
 

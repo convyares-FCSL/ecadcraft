@@ -39,8 +39,8 @@ pub enum Workspace {
     Wiring,
     /// Power and heat.
     Calculations,
-    /// Output, reports and revisions.
-    Publish,
+    /// Publishing (PDF, DXF), revisions and the project's checks.
+    Release,
     Library,
 }
 
@@ -49,19 +49,19 @@ pub enum Workspace {
 pub enum WorkspaceGroup {
     Design,
     Data,
-    Output,
+    Release,
     Library,
 }
 
 impl WorkspaceGroup {
-    pub const ALL: [WorkspaceGroup; 4] = [WorkspaceGroup::Design, WorkspaceGroup::Data, WorkspaceGroup::Output, WorkspaceGroup::Library];
+    pub const ALL: [WorkspaceGroup; 4] = [WorkspaceGroup::Design, WorkspaceGroup::Data, WorkspaceGroup::Release, WorkspaceGroup::Library];
 
     /// Its heading in the switcher.
     pub fn label(self) -> &'static str {
         match self {
             WorkspaceGroup::Design => tr!("shell.workspace.group_design"),
             WorkspaceGroup::Data => tr!("shell.workspace.group_data"),
-            WorkspaceGroup::Output => tr!("reports.detail.output"),
+            WorkspaceGroup::Release => tr!("shell.workspace.release"),
             WorkspaceGroup::Library => tr!("shell.state.library"),
         }
     }
@@ -78,7 +78,7 @@ impl Workspace {
         Workspace::Panels,
         Workspace::Calculations,
         Workspace::Library,
-        Workspace::Publish,
+        Workspace::Release,
     ];
 
     /// Its name on the tile and in the switcher.
@@ -91,7 +91,7 @@ impl Workspace {
             Workspace::Plc => crate::text::label(crate::shell::LISTS_PLC),
             Workspace::Wiring => tr!("commands.tools.wiring"),
             Workspace::Calculations => tr!("shell.workspace.calculations"),
-            Workspace::Publish => tr!("shell.state.publish"),
+            Workspace::Release => tr!("shell.workspace.release"),
             Workspace::Library => tr!("shell.state.library"),
         }
     }
@@ -106,7 +106,7 @@ impl Workspace {
             Workspace::Plc => tr!("shell.switcher.plc_purpose"),
             Workspace::Wiring => tr!("shell.workspace.wiring_purpose"),
             Workspace::Calculations => tr!("shell.workspace.calculations_purpose"),
-            Workspace::Publish => tr!("shell.switcher.publish_purpose"),
+            Workspace::Release => tr!("shell.workspace.release_purpose"),
             Workspace::Library => tr!("shell.workspace.library_purpose"),
         }
     }
@@ -116,7 +116,7 @@ impl Workspace {
         match self {
             Workspace::Draw | Workspace::Panels => WorkspaceGroup::Design,
             Workspace::Devices | Workspace::Terminals | Workspace::Plc | Workspace::Wiring | Workspace::Calculations => WorkspaceGroup::Data,
-            Workspace::Publish => WorkspaceGroup::Output,
+            Workspace::Release => WorkspaceGroup::Release,
             Workspace::Library => WorkspaceGroup::Library,
         }
     }
@@ -132,7 +132,7 @@ impl Workspace {
             Workspace::Plc => Icon::Plc,
             Workspace::Wiring => Icon::WireBend,
             Workspace::Calculations => Icon::Power,
-            Workspace::Publish => Icon::WorkspacePublish,
+            Workspace::Release => Icon::WorkspaceRelease,
             Workspace::Library => Icon::WorkspaceLibrary,
         }
     }
@@ -156,7 +156,7 @@ impl Workspace {
             Workspace::Plc => &[Tab::Cards, Tab::Network, Tab::View],
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Potentials, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
-            Workspace::Publish => &[Tab::Output, Tab::Revisions, Tab::Checks, Tab::View],
+            Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::View],
         }
     }
@@ -200,8 +200,8 @@ pub enum Tab {
     Potentials,
     Power,
     Heat,
-    Output,
-    /// Publish ▸ Checks: every check in the project.
+    Publish,
+    /// Release ▸ Checks: every check in the project.
     Checks,
     /// Devices' parts list: one row per part with its quantity (the BOM).
     PartsList,
@@ -233,7 +233,7 @@ impl Tab {
             Tab::Potentials => tr!("shell.workspace.potentials"),
             Tab::Power => crate::text::label(crate::shell::LISTS_POWER),
             Tab::Heat => tr!("shell.workspace.heat"),
-            Tab::Output => tr!("reports.detail.output"),
+            Tab::Publish => tr!("shell.state.publish"),
             Tab::Checks => tr!("cables.list.checks"),
             Tab::PartsList => tr!("reports.list.parts_list"),
             Tab::Revisions => tr!("inspector.page.revisions"),
@@ -499,7 +499,7 @@ impl ShellState {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
             Workspace::Library => self.builder,
             // Publish \u{25b8} Output has its own settings column; Revisions and Checks are tables with Properties.
-            Workspace::Publish => !matches!(self.tab(), Tab::Revisions | Tab::Checks),
+            Workspace::Release => !matches!(self.tab(), Tab::Revisions | Tab::Checks),
             _ => false,
         }
     }

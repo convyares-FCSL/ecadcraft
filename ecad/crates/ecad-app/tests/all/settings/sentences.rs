@@ -168,3 +168,32 @@ fn library_names_and_contact_words_are_messages_in_french_and_german() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
 }
+
+/// A Properties row that summarises (a net's wires, points and pages; a wire's potential from a continuation; a
+/// contact table taken from the project) says so as a sentence, so the summary reads in the language shown from the
+/// same data as the English, and the English the row stores is what an edit writes back.
+#[test]
+fn properties_summaries_read_in_the_language_shown() {
+    let dir = std::env::temp_dir().join(format!("ecad-props-said-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut h = crate::canvas::mouse::harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(2);
+    let d = crate::canvas::mouse::doc(&mut h);
+    let mut seen = 0;
+    for w in d.wires().keys() {
+        let section = ecad_electrical::properties::wire_section(&d, *w);
+        let Some(net) = section.rows.iter().find(|r| r.key == "net") else { continue };
+        let said = net.said(&net.value).expect("the net row says what its value is");
+        assert_eq!(said.english(), net.value);
+        let (fr, de) = (text::scope("fr", || text::said(said)), text::scope("de", || text::said(said)));
+        assert!(fr != net.value && de != net.value && fr != de, "{} / {fr} / {de}", net.value);
+        assert!(!fr.contains("wire") && !fr.contains("connection point") && !de.contains("wire") && !de.contains("connection point"), "{fr} / {de}");
+        seen += 1;
+    }
+    assert!(seen > 0, "the demo has nets");
+}

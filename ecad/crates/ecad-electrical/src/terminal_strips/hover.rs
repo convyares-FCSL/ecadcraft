@@ -96,7 +96,7 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
 pub(crate) fn cable_hover(doc: &Document, k: CableId) -> Option<String> {
     let cab = doc.cables().get(&k)?;
     let count = count_cores(crate::styles::cable::offer(doc, k), &cab.cores);
-    let named = cab.properties.get("type").cloned().or_else(|| count.offer_text.clone())?;
+    let named = cab.get(ecad_model::document::doc::cable::TYPE_KEY).map(str::to_string).or_else(|| count.offer_text.clone())?;
     count.offer.as_ref()?;
     let spare = if count.spare.is_empty() { "0 spare".to_string() } else { format!("{} spare ({})", count.spare.len(), count.spare.join(", ")) };
     let over = if count.over.is_empty() { String::new() } else { format!(", {} over", count.over.len()) };

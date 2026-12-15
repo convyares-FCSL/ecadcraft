@@ -27,8 +27,8 @@ pub enum Icon {
     WorkspaceLists,
     /// Library workspace: shelves of symbols.
     WorkspaceLibrary,
-    /// Publish workspace: a printer with a sheet coming out.
-    WorkspacePublish,
+    /// Release workspace: a printer with a sheet coming out.
+    WorkspaceRelease,
     // Shell.
     /// Search: a lens.
     Search,
@@ -197,7 +197,7 @@ impl Icon {
         Icon::WorkspaceDraw,
         Icon::WorkspaceLists,
         Icon::WorkspaceLibrary,
-        Icon::WorkspacePublish,
+        Icon::WorkspaceRelease,
         Icon::Search,
         Icon::Checks,
         Icon::Agent,
@@ -288,7 +288,7 @@ impl Icon {
             Icon::WorkspaceDraw => "Draw workspace",
             Icon::WorkspaceLists => "Lists workspace",
             Icon::WorkspaceLibrary => "Library workspace",
-            Icon::WorkspacePublish => "Publish workspace",
+            Icon::WorkspaceRelease => "Release workspace",
             Icon::Search => "Search",
             Icon::Checks => "Checks",
             Icon::Agent => "Agent",

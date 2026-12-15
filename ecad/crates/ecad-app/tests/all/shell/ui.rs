@@ -41,7 +41,7 @@ fn the_companion_keeps_360_px_a_half_or_closes() {
 
 #[test]
 fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
-    let mut s = ShellState { workspace: Workspace::Publish, cad_chrome: true, ..ShellState::default() };
+    let mut s = ShellState { workspace: Workspace::Release, cad_chrome: true, ..ShellState::default() };
     s.card_open.open[ecad_app::shell::cards::Card::Devices.index()] = true;
     s.card_open.pinned[ecad_app::shell::cards::Card::History.index()] = true;
     s.card_open.auto_collapse = false;
@@ -136,7 +136,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices ▸ the Device list");
     ctrl_workspace(&mut h, Workspace::Library);
     assert!(h.query_by_id(ecad_app::library::browser::SEARCH).is_some(), "Library ▸ the browser");
-    ctrl_workspace(&mut h, Workspace::Publish);
+    ctrl_workspace(&mut h, Workspace::Release);
     assert!(h.state().dialogs.print_book.is_some());
     ctrl_workspace(&mut h, Workspace::Draw);
 
@@ -243,7 +243,7 @@ fn nothing_from_the_old_panels_is_lost() {
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
     // (Settings is also the title bar's gear: the menu brings one more of it.)
-    let publish = ecad_app::shell::Workspace::Publish.label();
+    let publish = ecad_app::shell::Workspace::Release.label();
     let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
     let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, title_bar::FILE_MENU);
@@ -258,7 +258,7 @@ fn nothing_from_the_old_panels_is_lost() {
     h.run_steps(2);
     // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
     // the inspector's tab).
-    // Reports and Print Book are the Project and Publish workspaces.
+    // Reports and Print Book are the Project and Release workspaces.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
@@ -379,7 +379,7 @@ fn screenshots_of_the_four_workspaces() {
     h.run_steps(3);
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
-    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Devices, "devices"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
+    for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Devices, "devices"), (Workspace::Library, "library"), (Workspace::Release, "publish")] {
         h.state_mut().set_workspace(w);
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));

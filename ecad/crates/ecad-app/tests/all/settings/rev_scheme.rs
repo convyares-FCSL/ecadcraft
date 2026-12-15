@@ -66,7 +66,7 @@ fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reiss
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Publish ▸ Revisions ▸ Release, as the person opens it.
+/// Release ▸ Revisions ▸ Release, as the person opens it.
 fn open_release(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>) {
     h.state_mut().open_revisions_tab();
     h.run_steps(3);

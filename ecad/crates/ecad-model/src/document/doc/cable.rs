@@ -190,6 +190,8 @@ impl Core {
 pub const CABLE_TYPE_KEY: &str = "cable_type";
 /// A cable's designation, its field [`Cable::designation`].
 pub const DESIGNATION_KEY: &str = "designation";
+/// A cable's type as the person wrote it, its field [`Cable::type_text`].
+pub const TYPE_KEY: &str = "type";
 
 /// A cable groups existing conductors.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
@@ -243,6 +245,16 @@ pub struct Cable {
     /// Its designation, as the cable list shows it (one line).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designation: Option<CableDesignation>,
+    /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
+    /// never read for meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_text: Option<CableTypeText>,
+    /// The cores and cross-section [`Cable::type_text`]'s notation names (`7G1.5`), read once by the command
+    /// that wrote the text; `None` when it names none. The last source of its offer: after its own
+    /// [`Cable::offer`] and its cable type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "cores from the type")]
+    pub type_cores: Option<crate::objects::styles::cable::CoreOffer>,
 }
 
 /// Most characters of a cable end's gland (`M20`, `M25 EMC`).
@@ -253,6 +265,10 @@ pub const MAX_DESIGNATION: usize = 100;
 pub type Gland = crate::naming::text::Text<MAX_GLAND>;
 /// A cable's designation, one line.
 pub type CableDesignation = crate::naming::text::Text<MAX_DESIGNATION>;
+/// Most characters of a cable's type as written.
+pub const MAX_TYPE_TEXT: usize = 64;
+/// A cable's type as written, one line.
+pub type CableTypeText = crate::naming::text::Text<MAX_TYPE_TEXT>;
 
 /// What one end of a cable is planned to be.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -365,6 +381,7 @@ impl Cable {
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
             ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
             DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
+            TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
             k if end_key(k).is_some_and(|(_, f)| f == "gland") => {
                 end_key(k).and_then(|(s, _)| self.ends.end(s)).and_then(|e| e.gland.as_ref()).map(|g| g.as_str())
             }
@@ -402,6 +419,9 @@ impl Cable {
             }
             DESIGNATION_KEY => {
                 self.designation = trimmed.map(CableDesignation::new).transpose()?;
+            }
+            TYPE_KEY => {
+                self.type_text = trimmed.map(CableTypeText::new).transpose()?;
             }
             k if end_key(k).is_some() => {
                 let Some((side, field)) = end_key(k) else { return Ok(()) };

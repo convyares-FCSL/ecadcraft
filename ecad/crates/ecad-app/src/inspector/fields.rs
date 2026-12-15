@@ -20,7 +20,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let writable = sh.writable && row.editable && target.is_some();
     if !writable {
         // The fixed English Core gives (a page at the top level, `none`, `auto`) is shown in the language shown.
-        let value = read_value(&row.value);
+        let value = read_value(row, &row.value);
         let r = w::read(ui, label, &value, &name);
         r.on_hover_text(if sh.writable {
             tr!("inspector.fields.read_from_the_drawing")
@@ -36,10 +36,10 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         let id = ui.make_persistent_id((&name, format!("{target:?}")));
         let menu = !row.choices.is_empty();
         // One of a list shows its words in the language shown, and writes the list's own word back.
-        let word = |v: &str| if menu { read_value(v) } else { shown_value(v) };
+        let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
         let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
         let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
-        let inherited = read_value(&row.value);
+        let inherited = read_value(row, &row.value);
         let placeholder = if row.varies || row.inherited { inherited.as_str() } else { "" };
         // One of a list as well as typed: the chevron sits inside the box, at its right.
         let (r, chevron) = if menu {
@@ -81,7 +81,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
                 }
                 None => {
                     for v in &row.choices {
-                        if ui.button(read_value(v)).clicked() {
+                        if ui.button(read_value(row, v)).clicked() {
                             commit = Some(v.clone());
                             ui.close();
                         }
@@ -108,7 +108,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
         sh.typing = None;
     }
     // A choice (and the project's own sheet), shown in the language shown, is written as Core words it.
-    let commit = commit.map(|v| row.choices.iter().find(|c| read_value(c) == v && **c != v).cloned().unwrap_or(v));
+    let commit = commit.map(|v| row.choices.iter().find(|c| read_value(row, c) == v && **c != v).cloned().unwrap_or(v));
     if let (Some(v), Some(tg)) = (commit, target) {
         let value = if v.trim().is_empty() { None } else { Some(v) };
         sh.edits.push((tg.clone(), row.key.clone(), value));
@@ -140,16 +140,17 @@ pub(crate) fn shown_value(v: &str) -> String {
     }
 }
 
-/// A value only read or chosen from a list (never typed over), in the language shown: [`shown_value`], else each
-/// `·` part as a `properties.value.*` sentence or a message carries it in English (`none`, `auto`, `3 wires`).
-fn read_value(v: &str) -> String {
+/// A value or choice of `row` only read or chosen from a list (never typed over), in the language shown: the
+/// sentence the row says it is, else [`shown_value`], else the message that carries it in English (`none`, `auto`).
+fn read_value(row: &Row, v: &str) -> String {
+    if let Some(said) = row.said(v) {
+        return crate::text::said(said);
+    }
     let shown = shown_value(v);
     if shown != v {
         return shown;
     }
-    // A summary of parts (`3 wires · 4 connection points · pages 2 4`) part by part.
-    let part = |p: &str| crate::text::sentence(p, "properties.value.").unwrap_or_else(|| crate::text::label(p).to_string());
-    v.split(" \u{b7} ").map(part).collect::<Vec<_>>().join(" \u{b7} ")
+    crate::text::label(v).to_string()
 }
 
 /// A taken tag offers Swap first, then the same device, then the next

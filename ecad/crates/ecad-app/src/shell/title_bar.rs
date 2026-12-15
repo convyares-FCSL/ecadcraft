@@ -2,8 +2,8 @@
 //!
 //! - Left: the ECAD mark, Home (it shows [`crate::shell::home`]), the File menu, Save, Undo and Redo.
 //! - Then the project and the page shown, `project › page`.
-//! - Right: the agent icon (it opens and closes the Agent panel), Settings, Help, Report a bug, the
-//!   version, and the window's minimize, maximize and close when ECAD draws the window frame
+//! - Right: the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
+//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a bug greyed, the version), and the window's minimize, maximize and close when ECAD draws the window frame
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
 //! The free area of the bar moves the window, and a double click on it maximizes or restores it.
@@ -25,7 +25,7 @@ const FILE: &str = "File";
 /// The gear's name.
 pub const PREFERENCES: &str = "Settings";
 pub const HOME: &str = "Home";
-/// The bottom bar's checks counter (opens the Checks screen, Publish ▸ Checks).
+/// The bottom bar's checks counter (opens the Checks screen, Release ▸ Checks).
 pub const CHECKS_PILL: &str = "Checks pill";
 /// The bottom bar's revision (opens History).
 pub(crate) const REVISION_PILL: &str = "Revision pill";
@@ -54,8 +54,19 @@ const BUTTON: f32 = 28.0;
 const CAPTION_W: f32 = 46.0;
 /// The room the search field takes in the title bar.
 const SEARCH_ROOM: f32 = 320.0;
-/// The Report a bug chip's height.
-const CHIP_H: f32 = 24.0;
+
+/// What the Help menu opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HelpPick {
+    /// The user guides, read on Home.
+    Guides,
+    /// Settings ▸ Shortcuts.
+    Shortcuts,
+    /// Home ▸ What's new.
+    WhatsNew,
+    /// Home ▸ About ECAD.
+    About,
+}
 
 /// Draw the title bar in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
@@ -102,7 +113,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let menu = bar::hit(ui, file, crate::text::label(FILE_MENU), false, false, true);
     ui.painter().text(file.center(), egui::Align2::CENTER_CENTER, file_text, bar::font(ui, ui_type::BODY), bar::ink(false, false, true));
     let mut ask_new = false;
-    let mut publish = false;
+    let mut release = false;
     egui::Popup::menu(&menu).show(|ui| {
         if ui.button(crate::text::label(NEW)).clicked() {
             ask_new = true;
@@ -119,8 +130,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
         item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
-        if ui.add_enabled(open, egui::Button::new(Workspace::Publish.label())).clicked() {
-            publish = true;
+        if ui.add_enabled(open, egui::Button::new(Workspace::Release.label())).clicked() {
+            release = true;
             ui.close();
         }
         if ui.button(crate::text::label(crate::shell::SETTINGS)).clicked() {
@@ -150,26 +161,30 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     bar::vline(ui, x, rect.top(), rect.bottom());
     x += space::L;
 
-    // Right, from the window's edge: the window buttons, Report a bug, Help (its menu says the version),
-    // Settings, the agent icon.
+    // Right, from the window's edge: the window buttons, Help (its menu: the guides, the keys, what's new,
+    // About, Report a bug, the version), Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
         right = window_buttons(ui, rect);
     }
     right -= space::M;
-    let bug_text = crate::text::label(REPORT_BUG);
-    let bug_w = bar::text_width(ui, bug_text, ui_type::SMALL) + size::ICON + 3.0 * space::S;
-    let bug = Rect::from_min_size(pos2(right - bug_w, y - CHIP_H / 2.0), vec2(bug_w, CHIP_H));
-    report_bug(ui, bug, bug_text);
-    right = bug.left() - space::S;
     let help = square(right - BUTTON, BUTTON);
     let help_menu = bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.title_bar.help_f1"));
-    let mut help_clicked = false;
+    let mut help_pick = None;
     egui::Popup::menu(&help_menu).show(|ui| {
-        if ui.button(tr!("shell.title_bar.help_f1")).clicked() {
-            help_clicked = true;
-            ui.close();
-        }
+        let mut item = |ui: &mut egui::Ui, label: &str, pick: HelpPick| {
+            if ui.button(label).clicked() {
+                help_pick = Some(pick);
+                ui.close();
+            }
+        };
+        item(ui, tr!("shell.title_bar.help_f1"), HelpPick::Guides);
+        item(ui, tr!("shell.title_bar.keyboard_shortcuts"), HelpPick::Shortcuts);
+        item(ui, tr!("shell.home.whats_new"), HelpPick::WhatsNew);
+        ui.separator();
+        item(ui, tr!("shell.home.about"), HelpPick::About);
+        ui.add_enabled(false, egui::Button::new(crate::text::label(REPORT_BUG)))
+            .on_disabled_hover_text(not_in_release(tr!("shell.title_bar.report_bug_why")));
         ui.separator();
         // The build this is, read only.
         ui.label(quiet_line(ui, &build_line()));
@@ -234,12 +249,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if ask_new {
         t.ask_new_project();
     }
-    if help_clicked {
-        t.open_help();
+    match help_pick {
+        Some(HelpPick::Guides) => t.open_help(),
+        Some(HelpPick::Shortcuts) => t.open_settings(crate::settings::Section::Shortcuts),
+        Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
+        Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
+        None => {}
     }
-    if publish {
+    if release {
         t.set_home(false);
-        t.set_workspace(Workspace::Publish);
+        t.set_workspace(Workspace::Release);
     }
     if settings {
         t.open_settings_where_chosen();
@@ -287,24 +306,6 @@ fn project_and_page(ui: &egui::Ui, x: f32, y: f32, room: f32, project: &str, pag
     let galley = ui.painter().layout_job(job);
     let at = pos2(x, y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ecad_widgets::color(s.text));
-}
-
-/// The Report a bug chip: drawn in its place, greyed, with its reason.
-fn report_bug(ui: &mut egui::Ui, rect: Rect, text: &str) {
-    let s = ecad_widgets::SHELL;
-    let r = ui.interact(rect, egui::Id::unique("ecad.title_bar.report_bug"), egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, text));
-    r.on_hover_text(not_in_release(tr!("shell.title_bar.report_bug_why")));
-    ui.painter().rect(
-        rect,
-        ecad_widgets::style::corner(radius::BUTTON),
-        egui::Color32::TRANSPARENT,
-        egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
-        egui::StrokeKind::Inside,
-    );
-    let icon = Rect::from_center_size(pos2(rect.left() + space::S + size::ICON / 2.0, rect.center().y), vec2(size::ICON, size::ICON));
-    ecad_widgets::icons::paint(ui.painter(), icon, Icon::Bug, ecad_widgets::color(s.text_3));
-    bar::text_at(ui, icon.right() + space::S, rect.center().y, text, ui_type::SMALL, ecad_widgets::color(s.text_3));
 }
 
 /// Minimize, maximize (or restore) and close at the bar's right end; returns their left edge.
