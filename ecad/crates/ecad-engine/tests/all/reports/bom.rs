@@ -200,7 +200,7 @@ fn one_line_on_four_devices_is_one_row() {
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["qty"], 4);
     // Remove takes every key of the line.
     f.h.run("partline", json!({"device": f.k[3].hex(), "line": 1, "remove": true})).unwrap();
-    assert!(f.h.doc().devices()[&f.k[3]].properties.keys().all(|k| !k.starts_with("part.")));
+    assert!(f.h.doc().devices()[&f.k[3]].accessories.is_empty());
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["tags"], "-K03, -K04, -K05");
     same_as_built(&mut f.h);
     // A device's own part merges with another device's line of that part.
@@ -272,7 +272,7 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
 fn renumbering_a_strip_keeps_its_part_lines_for() {
     let mut f = fixture(0x47_0a);
     f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "FU-6T", "description": "Fuse 6A T 5x20", "for": "1, 5-6"}})).unwrap();
-    let for_of = |h: &mut H| h.doc().devices()[&f.x05].properties.get("part.1.for").cloned();
+    let for_of = |h: &mut H| ecad_electrical::reports::accessories::as_keys(&h.doc().devices()[&f.x05].accessories).get("part.1.for").cloned();
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "start": 3, "preview": true})).unwrap();
     assert!(pv["accessories"].to_string().contains("-X05: part line 1 for 1, 5-6 \u{2192} 3, 7-8"), "{pv}");
     let head = f.h.head();
@@ -439,7 +439,7 @@ fn kits_and_the_nested_layout() {
     assert_eq!(v["lines"], json!([1, 2]));
     let label = f.h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).unwrap();
     assert_eq!(label, "Add kit Starter set");
-    let props = f.h.doc().devices()[&f.k[0]].properties.clone();
+    let props = ecad_electrical::reports::accessories::as_keys(&f.h.doc().devices()[&f.k[0]].accessories);
     assert_eq!(props.get("part.2.kit").map(String::as_str), Some("Starter set"));
     // The other contactors take the same suppressor line, so flat merges it.
     f.h.run("partline", json!({"devices": hexes(&f.k[1..]), "add": {"part_number": "SUP-1", "maker": "Generic", "description": "Suppressor"}}))
@@ -463,38 +463,24 @@ fn kits_and_the_nested_layout() {
     same_as_built(&mut f.h);
 }
 
-/// A `for` name the device stopped having is kept, counted 0, checked and removed by the fix;
-/// unread `part.` keys from a file made elsewhere are listed.
+/// A `for` name the device stopped having is kept, counted 0, checked and removed by the fix.
 #[test]
-fn missing_for_names_and_bad_keys_are_checked() {
+fn missing_for_names_are_checked_and_fixed() {
     let mut f = fixture(0x47_09);
     f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "1,7,8"}})).unwrap();
-    // A file made elsewhere: a name the bank lacks, and keys ECAD does not read.
+    // A file made elsewhere: a name the bank lacks.
     f.h.cfg(|p| {
         let c = f.f01;
-        let ops = vec![
-            ecad_model::Op::SetProperty {
-                object: ecad_model::ObjectRef::Device(c),
-                key: "part.1.for".into(),
-                before: Some("1,7,8".into()),
-                after: Some("1,9".into()),
-            },
-            ecad_model::Op::SetProperty {
-                object: ecad_model::ObjectRef::Device(c),
-                key: "part.100.maker".into(),
-                before: None,
-                after: Some("X".into()),
-            },
-        ];
-        p.ledger.commit(ecad_model::Author::User, "a file made elsewhere", ops).unwrap();
+        let before = p.ledger.document().devices()[&c].clone();
+        let mut after = before.clone();
+        after.accessories[0].applies_to = vec!["1".parse().unwrap(), "9".parse().unwrap()];
+        p.ledger.commit(ecad_model::Author::User, "a file made elsewhere", vec![ecad_model::Op::ModifyDevice { id: c, before, after }]).unwrap();
     });
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "FU-5T")["qty"], 1);
     let c = checks(&mut f.h, "part-for-missing");
     assert_eq!(c.len(), 1, "{c:?}");
     assert_eq!(c[0]["which"], "-F01 line 1 names fuse 9, which -F01 does not have");
-    let c = checks(&mut f.h, "bad-part-key");
-    assert_eq!(c[0]["which"], "-F01 has part.100.maker, which ECAD does not read");
     let fixes = f.h.cfg(|p| {
         let o = p.reports();
         let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::PartForMissing).and_then(|c| c.fix).unwrap();
@@ -502,7 +488,10 @@ fn missing_for_names_and_bad_keys_are_checked() {
     });
     assert_eq!(fixes[0].0, "Remove 9");
     f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
-    assert_eq!(f.h.doc().devices()[&f.f01].properties.get("part.1.for").map(String::as_str), Some("1"));
+    assert_eq!(
+        ecad_electrical::reports::accessories::as_keys(&f.h.doc().devices()[&f.f01].accessories).get("part.1.for").map(String::as_str),
+        Some("1")
+    );
     assert!(checks(&mut f.h, "part-for-missing").is_empty());
 }
 

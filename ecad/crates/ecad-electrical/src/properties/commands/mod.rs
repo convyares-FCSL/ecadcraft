@@ -139,7 +139,10 @@ pub static PROP_RULES: &[PropRule] = &[
     PropRule {
         what: "parts and items",
         claims: |_, o, k| component(o).is_some() && crate::reports::bom::is_bom_key(k),
-        build: Build::Value(bom_value),
+        build: Build::Record(|doc, o, k, v| match component(o) {
+            Some(c) => crate::reports::accessories::key_record(doc, c, k, v),
+            None => Err(CmdError::NotFound(ecad_model::Noun::Device)),
+        }),
     },
     PropRule { what: "strip accessories, or free text", claims: |_, o, _| is_component(o), build: Build::Value(accessory_value) },
     FREE_TEXT,
@@ -264,15 +267,6 @@ fn rating_value(
     doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
 ) -> Result<Option<String>, CmdError> {
     crate::symbols::rules::setprop_rule(doc, o, key, value)
-}
-
-fn bom_value(
-    doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, value: Option<&str>,
-) -> Result<Option<String>, CmdError> {
-    match component(o) {
-        Some(c) => crate::reports::bom::setprop_rule(doc, c, key, value),
-        None => Ok(value.map(str::to_string)),
-    }
 }
 
 fn accessory_value(

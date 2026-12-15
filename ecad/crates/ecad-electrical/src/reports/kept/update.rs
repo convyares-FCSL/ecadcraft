@@ -304,7 +304,7 @@ impl ReportModels {
     /// The entries of device `c` (its main part and part lines), and its fuse coverage.
     pub(super) fn set_entries(&mut self, doc: &Document, c: DeviceId, main: Option<Entry>) {
         let Some(comp) = doc.devices().get(&c) else { return };
-        let (lines, bad) = bom::lines(&comp.properties);
+        let (lines, bad) = bom::lines(&crate::reports::accessories::as_keys(&comp.accessories));
         if !bad.is_empty() {
             self.bad_part_keys.insert(c, bad);
             self.checks_changed += 1;

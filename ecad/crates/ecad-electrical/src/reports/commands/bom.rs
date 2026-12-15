@@ -704,7 +704,10 @@ impl Generic for Partline {
         };
         let doc = cx.doc;
         let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
-        let plan = plan_partline(doc, &cs, change)?;
+        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
+        let scratch = crate::reports::accessories::keyed(doc, Some(&cs));
+        let mut plan = plan_partline(&scratch, &cs, change)?;
+        plan.ops = crate::reports::accessories::fold(doc, &scratch, plan.ops)?;
         if plan.ops.is_empty() {
             return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));
         }
@@ -801,7 +804,10 @@ impl Generic for Article {
 
     fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
         let value = p.article_number.flatten().map(|t| t.text());
-        let plan = plan_article(cx.doc, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        // The part-line rules read numbered keys: planned on the keyed copy, read back into accessories.
+        let scratch = crate::reports::accessories::keyed(cx.doc, None);
+        let mut plan = plan_article(&scratch, &p.part_number, p.maker.as_deref(), value.as_deref())?;
+        plan.ops = crate::reports::accessories::fold(cx.doc, &scratch, plan.ops)?;
         let changed = !plan.ops.is_empty();
         let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set article number", plan.ops, answer)))

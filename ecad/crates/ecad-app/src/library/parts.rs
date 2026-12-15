@@ -134,7 +134,7 @@ impl PartsView {
                 without += 1;
             }
             // Its further part lines (accessories, a kit's pieces).
-            for l in bom::lines(&d.properties).0 {
+            for l in bom::lines(&ecad_electrical::reports::accessories::as_keys(&d.accessories)).0 {
                 add(l.maker, l.part_number, l.description, &tag, String::new());
             }
         }

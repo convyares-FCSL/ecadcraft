@@ -555,7 +555,7 @@ pub struct PartSetRow {
 /// shown).
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
-    let (lines, _) = lines(&comp.properties);
+    let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
     if lines.is_empty() {
         return Vec::new();
     }

@@ -807,7 +807,10 @@ fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Re
     // Accessories and jumper bars follow their relabelled terminal blocks.
     let (mut acc_ops, mut acc_lines) = crate::terminal_strips::accessories::renumber_ops(doc, &plan.ops);
     // A strip's part lines keep naming the positions they serve.
-    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(doc, &plan.ops);
+    // (planned on the keyed copy, read back into accessories).
+    let scratch = crate::reports::accessories::keyed(doc, None);
+    let (for_ops, for_lines) = crate::reports::bom::renumber_for_ops(&scratch, &plan.ops);
+    let for_ops = crate::reports::accessories::fold(doc, &scratch, for_ops)?;
     acc_ops.extend(for_ops);
     acc_lines.extend(for_lines);
     if how.preview {

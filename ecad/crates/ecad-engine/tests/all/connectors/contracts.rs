@@ -560,7 +560,11 @@ fn part_lines_go_under_their_half() {
     let plug = at(&|r: &Value| r["tags"].as_str().is_some_and(|t| t == format!("{tag}.P"))).unwrap_or_else(|| panic!("{nested:?}"));
     let crimp = at(&|r: &Value| r["part_number"] == "CRIMP-1").unwrap_or_else(|| panic!("{nested:?}"));
     assert_eq!(crimp, plug + 1, "the line follows the plug half's row: {nested:?}");
-    assert_eq!(h.p(|p| p.ledger.document().devices()[&c].properties.get("part.1.half").cloned()).as_deref(), Some("p"));
+    assert_eq!(
+        h.p(|p| ecad_electrical::reports::accessories::as_keys(&p.ledger.document().devices()[&c].accessories).get("part.1.half").cloned())
+            .as_deref(),
+        Some("p")
+    );
 }
 
 // ------------------------------------------------------------------------------- helpers

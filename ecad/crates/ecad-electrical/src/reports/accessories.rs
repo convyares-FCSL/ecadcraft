@@ -1,0 +1,192 @@
+//! A device's accessories ([`ecad_model::objects::parts::Accessory`]) and the part-line rules.
+//!
+//! The rules for adding, editing and removing part lines (`partline`, `setprop part.<n>.<field>`, `article`) are
+//! written over a line's fields by number (`part.<n>.<field>`). Those numbered keys are never stored: the commands
+//! run on a scratch copy of the document where each device's accessories are written out as them ([`keyed`]), and
+//! what they would set is read back into typed accessories, one `ModifyDevice` per device ([`fold`]). Line `n` is
+//! the device's `n`th accessory.
+
+use std::collections::BTreeMap;
+
+use ecad_model::objects::parts::{Accessory, Half, PartLine, PartRef, SubName};
+use ecad_model::{DeviceId, Document, ObjectRef, Op, Properties};
+
+use crate::error::CmdError;
+use crate::reports::bom::{Field, PART_PREFIX, lines, part_key};
+
+fn text<const N: usize>(v: Option<&str>) -> Result<Option<ecad_model::naming::text::Text<N>>, CmdError> {
+    v.map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| {
+            ecad_model::naming::text::Text::new(v)
+                .map_err(|e| CmdError::refused(format!("A part line's text is refused ({e}): one line of at most {N} characters.")))
+        })
+        .transpose()
+}
+
+/// `accessories` as numbered part-line keys (line `n` is the `n`th).
+pub fn as_keys(accessories: &[Accessory]) -> Properties {
+    let mut out = Properties::new();
+    for (i, a) in accessories.iter().enumerate() {
+        let Ok(n) = u8::try_from(i + 1) else { break };
+        let mut put = |f: Field, v: Option<String>| {
+            if let Some(v) = v {
+                out.insert(part_key(n, f), v);
+            }
+        };
+        let l = &a.line;
+        put(Field::PartNumber, l.part_number().map(str::to_string));
+        put(Field::Maker, l.maker().map(str::to_string));
+        put(Field::Supplier, l.supplier().map(str::to_string));
+        put(Field::ArticleNumber, l.order_code().map(str::to_string));
+        put(Field::Description, l.description.as_ref().map(ToString::to_string));
+        put(Field::Pack, l.pack.map(|p| p.to_string()));
+        put(Field::Qty, l.quantity.map(|q| q.to_string()));
+        put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
+        put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
+        // The sub-items in their short form (`1, 5-6`).
+        let subs: Vec<String> = a.applies_to.iter().map(ToString::to_string).collect();
+        put(Field::For, (!subs.is_empty()).then(|| crate::reports::bom::names_words(&subs)));
+        put(Field::Half, a.half.map(|h| ecad_model::Word::word(h).to_string()));
+    }
+    out
+}
+
+/// The accessories numbered part-line keys `props` hold, in line order (a gap closes up).
+///
+/// # Errors
+/// A key or value the part-line rules do not read.
+pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> {
+    let (ls, bad) = lines(props);
+    if let Some(k) = bad.first() {
+        return Err(CmdError::refused(format!("The part line value of {k} does not read.")));
+    }
+    let given = |n: u8, f: Field| props.contains_key(&part_key(n, f));
+    ls.into_iter()
+        .map(|l| {
+            let half_ref = |company: Option<&str>, number: Option<&str>| -> Result<Option<PartRef>, CmdError> {
+                let r = PartRef { company: text(company)?, part_number: text(number)? };
+                Ok((!r.is_blank()).then_some(r))
+            };
+            let line = PartLine {
+                made_by: half_ref(l.maker.as_deref(), l.part_number.as_deref())?,
+                bought_from: half_ref(l.supplier.as_deref(), l.article_number.as_deref())?,
+                description: text(l.description.as_deref())?,
+                quantity: given(l.n, Field::Qty).then_some(ecad_model::objects::loose_part::Qty(l.qty.0)),
+                unit: given(l.n, Field::Unit).then(|| {
+                    if l.metres { ecad_model::objects::loose_part::ItemUnit::Metres } else { ecad_model::objects::loose_part::ItemUnit::Pcs }
+                }),
+                pack: l.pack,
+            };
+            let applies_to = l
+                .subs
+                .iter()
+                .map(|s| SubName::new(s).map_err(|e| CmdError::refused(format!("{s:?} is no sub-item name ({e})"))))
+                .collect::<Result<_, _>>()?;
+            let half = l.half.map(|s| if s == crate::symbols::Side::Plug { Half::Plug } else { Half::Socket });
+            Ok(Accessory { line, kit: text(l.kit.as_deref())?, applies_to, half })
+        })
+        .collect()
+}
+
+/// The part lines of device `c` as the rules read them: its accessories as numbered keys, with its own other
+/// properties.
+pub fn line_props(doc: &Document, c: DeviceId) -> Properties {
+    doc.devices()
+        .get(&c)
+        .map(|d| {
+            let mut p = d.properties.clone();
+            p.extend(as_keys(&d.accessories));
+            p
+        })
+        .unwrap_or_default()
+}
+
+/// A scratch copy of `doc` where every device in `cs` (all devices when `None`) has its accessories written out as
+/// numbered part-line keys, for the part-line rules to read.
+pub(crate) fn keyed(doc: &Document, cs: Option<&[DeviceId]>) -> Document {
+    let mut scratch = doc.clone();
+    let ids: Vec<DeviceId> = match cs {
+        Some(cs) => cs.to_vec(),
+        None => doc.devices().iter().filter(|(_, d)| !d.accessories.is_empty()).map(|(c, _)| *c).collect(),
+    };
+    for c in ids {
+        let Some(d) = doc.devices().get(&c) else { continue };
+        if d.accessories.is_empty() {
+            continue;
+        }
+        let mut after = d.clone();
+        after.properties.extend(as_keys(&d.accessories));
+        after.accessories.clear();
+        let _ = Op::ModifyDevice { id: c, before: d.clone(), after }.apply(&mut scratch);
+    }
+    scratch
+}
+
+/// `ops` (planned on `scratch`, [`keyed`] from `real`) read back onto `real`: every op on a device (its numbered
+/// part-line keys and any `ModifyDevice` planned on the keyed copy) is replayed on that device's keyed copy, and the
+/// result is one `ModifyDevice` from the real device, its keys read back into typed accessories; other ops pass as
+/// they are.
+///
+/// # Errors
+/// A part line that does not read.
+pub(crate) fn fold(real: &Document, scratch: &Document, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
+    let mut work: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
+    let mut out = Vec::new();
+    let mut order: Vec<DeviceId> = Vec::new();
+    for op in ops {
+        let c = match &op {
+            Op::SetProperty { object: ObjectRef::Device(c), key, .. } if key.starts_with(PART_PREFIX) => *c,
+            Op::ModifyDevice { id, .. } if scratch.devices().get(id) != real.devices().get(id) => *id,
+            _ => {
+                out.push(op);
+                continue;
+            }
+        };
+        if !work.contains_key(&c) {
+            let Some(d) = scratch.devices().get(&c) else { continue };
+            work.insert(c, d.clone());
+            order.push(c);
+        }
+        let Some(d) = work.get_mut(&c) else { continue };
+        match op {
+            Op::SetProperty { key, after, .. } => {
+                match after {
+                    Some(v) => d.properties.insert(key, v),
+                    None => d.properties.remove(&key),
+                };
+            }
+            Op::ModifyDevice { after, .. } => *d = after,
+            _ => {}
+        }
+    }
+    let mut first = Vec::new();
+    for c in order {
+        let (Some(d), Some(v)) = (real.devices().get(&c), work.remove(&c)) else { continue };
+        let keys: Properties = v.properties.iter().filter(|(k, _)| k.starts_with(PART_PREFIX)).map(|(k, x)| (k.clone(), x.clone())).collect();
+        let mut after = v;
+        after.properties.retain(|k, _| !k.starts_with(PART_PREFIX));
+        after.accessories = from_keys(&keys)?;
+        if after != *d {
+            first.push(Op::ModifyDevice { id: c, before: d.clone(), after });
+        }
+    }
+    first.extend(out);
+    Ok(first)
+}
+
+/// `setprop part.<n>.<field>` on device `c`: the part-line rules on the keyed copy, read back into one
+/// `ModifyDevice`.
+///
+/// # Errors
+/// The part-line rules' refusals.
+pub(crate) fn key_record(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let scratch = keyed(doc, Some(&[c]));
+    let after = crate::reports::bom::setprop_rule(&scratch, c, key, value)?;
+    let before = scratch.devices().get(&c).and_then(|d| d.properties.get(key)).cloned();
+    if before == after {
+        return Ok(None);
+    }
+    let op = Op::SetProperty { object: ObjectRef::Device(c), key: key.to_string(), before, after };
+    Ok(fold(doc, &scratch, vec![op])?.into_iter().next())
+}
