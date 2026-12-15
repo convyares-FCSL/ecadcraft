@@ -395,14 +395,22 @@ impl DevicesPanel {
         let mut place: Option<DeviceId> = None;
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut drawn = 0;
-        egui::ScrollArea::vertical().id_salt("ecad.devices.list").max_height(list_h).auto_shrink([false, false]).show_rows(
-            ui,
-            DEVICE_ROW_H,
-            lines.len(),
-            |ui, range| {
+        // The row of the picked device, when the pick just changed: its page (or its place in the scroll) is shown.
+        let picked_row = self.selected.and_then(|id| {
+            lines.iter().position(|l| match l {
+                Line::Device { at } | Line::ToPlace { at, .. } => self.list.entries.get(*at).is_some_and(|e| e.id == id),
+                _ => false,
+            })
+        });
+        let seen = egui::Id::unique("ecad.devices.list.picked");
+        let jump = if ui.data(|d| d.get_temp::<Option<DeviceId>>(seen)) == Some(self.selected) { None } else { picked_row };
+        ui.data_mut(|d| d.insert_temp(seen, self.selected));
+        let list_id = egui::Id::unique("ecad.devices.list");
+        ui.allocate_ui(vec2(ui.available_width(), list_h), |ui| {
+            ecad_widgets::paging::list(ui, list_id, lines.len(), DEVICE_ROW_H, jump, |ui, row| {
                 // Rows are as wide as the panel (the content never widens it).
                 ui.set_max_width(r.width());
-                for line in lines.get(range).unwrap_or_default() {
+                for line in lines.get(row..row + 1).unwrap_or_default() {
                     drawn += 1;
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), DEVICE_ROW_H), egui::Sense::click_and_drag());
                     let p = ui.painter_at(rect);
@@ -505,8 +513,8 @@ impl DevicesPanel {
                         }
                     }
                 }
-            },
-        );
+            });
+        });
         self.rows_drawn = drawn;
         self.lines = lines;
         if let Some(k) = toggle

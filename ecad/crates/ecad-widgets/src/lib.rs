@@ -9,6 +9,8 @@
 //! - [`panel`]: a right-hand panel's section headers, value rows, status pill and rules.
 //! - [`table`]: the one table every manager uses: sort, filter, group, multi-select, inline edit, go-to, change
 //!   tint, CSV; virtualised.
+//! - [`paging`]: how a list longer than its room is shown (the "Long lists" setting): pages with a page bar, or
+//!   scrolling.
 //! - [`ribbon`]: the ribbon's tool button (icon, label and key cap) and tab.
 //! - [`dialog`], [`popover`], [`splitter`], [`wheel`]: a dialog over the dimmed page, a small panel anchored to
 //!   the control that opened it, the handle between two panes, and the radial wheel.
@@ -33,6 +35,7 @@ pub mod i18n;
 pub mod icons;
 pub mod keys;
 pub mod live;
+pub mod paging;
 pub mod panel;
 pub mod popover;
 pub mod prim;

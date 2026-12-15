@@ -426,6 +426,8 @@ pub struct ShellState {
     /// Where Settings opens with a project open (`ui.settingsopens`, Settings ▸ Appearance), per computer. From Home,
     /// with no project, it opens Appearance.
     pub settings_opens: SettingsOpens,
+    /// How a list longer than its room is shown (`ui.longlists`, Settings ▸ Appearance), per computer.
+    pub long_lists: LongLists,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -475,6 +477,7 @@ impl Default for ShellState {
             interface_scale: 1.0,
             language: crate::languages::Language::Auto,
             settings_opens: SettingsOpens::ProjectInfo,
+            long_lists: LongLists::Pages,
             builder: false,
             review: false,
             compare: false,
@@ -672,6 +675,48 @@ impl PlcPanels {
     pub fn checked(self) -> Self {
         let each_once = |have: &[usize], want: &[usize]| want.iter().all(|w| have.iter().filter(|h| *h == w).count() == 1);
         if each_once(&self.order, &[0, 1, 2]) && each_once(&self.net_order, &[3, 4]) { self } else { Self::default() }
+    }
+}
+
+/// How a list longer than its room is shown: pages with a page bar, or one scrolling column.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LongLists {
+    #[default]
+    Pages,
+    Scroll,
+}
+
+impl LongLists {
+    pub const ALL: [LongLists; 2] = [LongLists::Pages, LongLists::Scroll];
+
+    /// The word `ui.longlists` takes.
+    pub fn word(self) -> &'static str {
+        match self {
+            LongLists::Pages => "pages",
+            LongLists::Scroll => "scroll",
+        }
+    }
+
+    /// `pages` or `scroll` (any case).
+    pub fn parse(w: &str) -> Option<LongLists> {
+        Self::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(w.trim()))
+    }
+
+    /// Its name in Settings ▸ Appearance.
+    pub fn name(self) -> &'static str {
+        match self {
+            LongLists::Pages => tr!("developer.debugger.pages"),
+            LongLists::Scroll => tr!("settings.appearance.lists_scroll"),
+        }
+    }
+
+    /// The widgets' own value of it.
+    pub fn widget(self) -> ecad_widgets::paging::LongLists {
+        match self {
+            LongLists::Pages => ecad_widgets::paging::LongLists::Pages,
+            LongLists::Scroll => ecad_widgets::paging::LongLists::Scroll,
+        }
     }
 }
 

@@ -18,6 +18,9 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 - `prim`: primitives such as `Button`, `IconButton`, `Segmented`, `Field`, `ListRow`, `PropertyGrid`.
 - `panel`: section headers, value rows, `status_pill`.
 - `table`: the one table every manager uses (sort, filter, group, inline edit, CSV).
+- `paging`: how a list longer than its room is shown (the "Long lists" setting: pages with a page bar, or scrolling); the
+  table uses it, and any other list of rows goes through `paging::list` or `paging::rows` (a test fails on a
+  `ScrollArea` outside its short allowlist).
 - `dialog`, `splitter`, `wheel`, `icons`, `fonts`: dialogs, panes, the wheel, icons painted in code, embedded fonts.
 - `showcase`: a gallery page of every component in every state, used for screenshots.
 - `i18n`: on-screen text through the translator the app installs in the egui context (`install`, `t`,

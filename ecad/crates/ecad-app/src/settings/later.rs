@@ -137,10 +137,28 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
         },
         |ui| {
             let s = ecad_widgets::SHELL;
+            // The groups under their names, one row each (the name is a row of its own): a long list turns in pages.
+            let mut lines: Vec<Result<Group, &keymap::Entry>> = Vec::new();
             for g in Group::ALL {
-                ui.add_space(space::S);
-                ui.label(egui::RichText::new(group_title(g)).strong().color(ecad_widgets::color(s.text_2)));
-                for e in keymap::TABLE.iter().filter(|e| e.group == g) {
+                lines.push(Ok(g));
+                lines.extend(keymap::TABLE.iter().filter(|e| e.group == g).map(Err));
+            }
+            ecad_widgets::paging::list(
+                ui,
+                egui::Id::unique("settings.shortcuts.list"),
+                lines.len(),
+                ecad_widgets::tokens::size::ROW_TABLE,
+                None,
+                |ui, row| {
+                    let e = match lines.get(row) {
+                        Some(Ok(g)) => {
+                            ui.add_space(space::S);
+                            ui.label(egui::RichText::new(group_title(*g)).strong().color(ecad_widgets::color(s.text_2)));
+                            return;
+                        }
+                        Some(Err(e)) => *e,
+                        None => return,
+                    };
                     ui.horizontal(|ui| {
                         ui.allocate_ui_with_layout(
                             egui::vec2(NAME_W, ecad_widgets::tokens::size::ROW_TABLE),
@@ -183,8 +201,8 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
                             reset = Some(e.id);
                         }
                     });
-                }
-            }
+                },
+            );
             if !said.is_empty() {
                 ui.add_space(space::S);
                 ecad_widgets::prim::note(ui, &said, Tone::Warning);

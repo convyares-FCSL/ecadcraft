@@ -282,50 +282,51 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let text = egui::Rect::from_min_max(egui::pos2(list.right() + space::XL, rect.top()), rect.max);
     ui.painter().vline(list.right() + space::M, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line)));
     crate::shell::in_rect(ui, list, "ecad.help.list", |ui| {
-        egui::ScrollArea::vertical().id_salt("ecad.help.list.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(space::M);
-            let mut group = "";
-            let mut any = false;
-            for (i, g) in GUIDES.iter().enumerate() {
-                if !find.is_empty() && !holds(i, g, &find) {
-                    continue;
-                }
-                any = true;
-                if g.group != group {
-                    group = g.group;
-                    ui.add_space(space::M);
-                    ui.label(egui::RichText::new(crate::text::label(g.group)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
-                    ui.add_space(space::XS);
-                }
-                let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
-                let on = i == picked;
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, crate::text::label(g.title)));
-                ecad_widgets::prim::author_id(&resp, &format!("ecad.help.guide.{}", g.file));
-                if on {
-                    ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
-                }
-                bar::text_at(
-                    ui,
-                    r.left() + space::M,
-                    r.center().y,
-                    crate::text::label(g.title),
-                    ui_type::BODY,
-                    col(if on { s.text } else { s.text_2 }),
-                );
-                if resp.clicked() {
-                    pick = Some(i);
-                }
+        // The guides under their group names, one row each; the group name is a row of its own.
+        let mut lines: Vec<Option<usize>> = Vec::new();
+        let mut group = "";
+        for (i, g) in GUIDES.iter().enumerate() {
+            if !find.is_empty() && !holds(i, g, &find) {
+                continue;
             }
-            if !any {
-                ui.add_space(space::M);
-                ui.label(
-                    egui::RichText::new(ecad_text_macros::tr!("shell.help.no_guide_has_that_in_its"))
-                        .font(bar::font(ui, ui_type::SMALL))
-                        .color(col(s.text_3)),
-                );
+            if g.group != group {
+                group = g.group;
+                lines.push(None);
+            }
+            lines.push(Some(i));
+        }
+        let jump = lines.iter().position(|l| *l == Some(picked)).filter(|_| find.is_empty());
+        ui.add_space(space::M);
+        if lines.is_empty() {
+            ui.label(
+                egui::RichText::new(ecad_text_macros::tr!("shell.help.no_guide_has_that_in_its"))
+                    .font(bar::font(ui, ui_type::SMALL))
+                    .color(col(s.text_3)),
+            );
+        }
+        ecad_widgets::paging::list(ui, egui::Id::unique("ecad.help.list.scroll"), lines.len(), ROW_H, jump, |ui, row| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let Some(line) = lines.get(row) else { return };
+            let Some(i) = *line else {
+                // The group name: the one of the next guide under it.
+                if let Some(g) = lines.get(row + 1).and_then(|l| l.and_then(|i| GUIDES.get(i))) {
+                    ui.label(egui::RichText::new(crate::text::label(g.group)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
+                }
+                return;
+            };
+            let Some(g) = GUIDES.get(i) else { return };
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
+            let on = i == picked;
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, crate::text::label(g.title)));
+            ecad_widgets::prim::author_id(&resp, &format!("ecad.help.guide.{}", g.file));
+            if on {
+                ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
+            }
+            bar::text_at(ui, r.left() + space::M, r.center().y, crate::text::label(g.title), ui_type::BODY, col(if on { s.text } else { s.text_2 }));
+            if resp.clicked() {
+                pick = Some(i);
             }
         });
     });

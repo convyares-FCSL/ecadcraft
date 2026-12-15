@@ -263,7 +263,7 @@ pub struct Route {
     pub points: Vec<Pt>,
     pub ends: [RouteEnd; 2],
     /// The potential chosen for a line with a free end; left out when there is none.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "m::connectivity::wiring::read_potential_ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
 }
 
@@ -321,7 +321,7 @@ pub struct Wire {
     pub colours: Option<m::objects::wire::Colours>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<m::objects::wire::WireNumber>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "m::connectivity::wiring::read_potential_ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
     #[serde(default, skip_serializing_if = "m::objects::wire::CircuitInputs::is_empty")]
     pub rating: m::objects::wire::CircuitInputs,
@@ -639,9 +639,8 @@ pub enum Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
-    /// Absent in files written before the table had ids: the row then takes the id made from its name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<m::PotentialId>,
+    /// What wires, routes and wire types name the row by. Required: a row without one is a read error.
+    pub id: m::PotentialId,
     pub name: m::connectivity::wiring::PotentialName,
     /// Left out when the potential's numbers have no prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -707,7 +706,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                 .potentials
                 .iter()
                 .map(|p| PotentialDef {
-                    id: Some(p.id),
+                    id: p.id,
                     name: p.name.clone(),
                     prefix: p.prefix.clone(),
                     numbered: p.numbered,
@@ -766,7 +765,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                 .potentials
                 .into_iter()
                 .map(|p| m::connectivity::wiring::PotentialDef {
-                    id: p.id.unwrap_or_else(|| m::connectivity::wiring::default_potential_id(p.name.as_str())),
+                    id: p.id,
                     name: p.name,
                     prefix: p.prefix,
                     numbered: p.numbered,

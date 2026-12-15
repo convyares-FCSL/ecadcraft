@@ -176,8 +176,14 @@ the revisions are in **Publish ▸ Revisions** and in History.
 - Settings opens at **Project info** with a project open, or at the section used last if you choose that in
   **Settings ▸ Appearance ▸ Settings opens** (`ui.settingsopens project|last` in the Text panel's Commands tab does
   the same; kept for this computer). From Home, with no project, it opens at Appearance.
-- **Settings ▸ Shortcuts** lists the keys in two columns: F1 Help, F10 the agent panel, F12 Home, F8
-  Checks, Ctrl+1 to Ctrl+9 for the nine workspaces, then the drawing keys.
+- **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
+  **Reset**; a key that cannot change says **Fixed**. The changes are kept for this computer in `keys.json` in the settings
+  folder, which you can edit too.
+- **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
+  default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
+  page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
+  that lands on another page turns to it. **Scroll** shows one scrolling column. It applies to every list; printed pages
+  are not affected.
 - **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
