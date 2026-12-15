@@ -389,6 +389,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         }
     }
     Some(Table {
+        names: Vec::new(),
         headers: vec![
             "Rack",
             "Slot",

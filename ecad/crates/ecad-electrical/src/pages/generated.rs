@@ -377,7 +377,35 @@ fn table(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -> (Vec<
         return revision_list(doc);
     }
     let (cols, rows) = table_static(doc, kind, reports);
-    (cols.into_iter().map(|(n, w)| (n.to_string(), w)).collect(), rows)
+    (cols.into_iter().map(|(n, w)| (shown_heading(doc, kind, n), w)).collect(), rows)
+}
+
+/// The field a generated page's column shows, by the page and its heading: its heading is then the name the
+/// project shows the field by (Settings ▸ Checks). The BOM pages' part columns are the part line's fields.
+fn heading_field(kind: GenKind, heading: &str) -> Option<ecad_model::objects::fields::FieldId> {
+    use ecad_model::objects::fields::FieldId as F;
+    match (kind, heading) {
+        (GenKind::BomLocation, "Maker" | "Manufacturer") => Some(F::PartMaker),
+        (GenKind::BomLocation, "Part number" | "Manufacturer Part No") => Some(F::PartNumber),
+        (GenKind::BomLocation, "Supplier") => Some(F::PartSupplier),
+        (GenKind::BomLocation, "Article" | "Supplier Part No") => Some(F::PartOrderCode),
+        (GenKind::Cables, "Type") => Some(F::CableType),
+        (GenKind::Cables, "Cores") => Some(F::CableCores),
+        (GenKind::Cables, "Length" | "Length (m)") => Some(F::CableLength),
+        (GenKind::Cables, "Manufacturer") => Some(F::CableMaker),
+        (GenKind::Cables, "Manufacturer Part No") => Some(F::CableNumber),
+        (GenKind::Cables, "Supplier") => Some(F::CableSupplier),
+        (GenKind::Cables, "Supplier Part No") => Some(F::CableOrderCode),
+        _ => None,
+    }
+}
+
+/// `heading` as page kind `kind` shows it in `doc`: the project's name for its field, else itself.
+fn shown_heading(doc: &Document, kind: GenKind, heading: &str) -> String {
+    match heading_field(kind, heading) {
+        Some(f) => crate::required_fields::heading(doc, f, heading),
+        None => heading.to_string(),
+    }
 }
 
 /// The revision list: the revisions page's columns ([`crate::releases::revisions::page_columns`]), then Version, across
@@ -464,7 +492,7 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
     if let Some(d) = cols.get_mut(1) {
         d.1 = (A3_AREA - fixed).max(40.0);
     }
-    let names: Vec<String> = cols.iter().map(|(n, _)| (*n).to_string()).collect();
+    let names: Vec<String> = cols.iter().map(|(n, _)| shown_heading(doc, GenKind::BomLocation, n)).collect();
     let ruled = |cells: Vec<String>, header: bool, continues: bool| TRow {
         cells,
         heading: false,

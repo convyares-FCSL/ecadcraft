@@ -226,11 +226,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         ui.add_space(space::S);
         ui.label(egui::RichText::new(tr!("settings.checks.count_note")).small().color(ecad_widgets::color(s.text_3)));
     });
-    crate::settings::in_rect(ui, table_r, "settings.checks.table", |ui| {
-        egui::ScrollArea::vertical().id_salt("settings.checks.table.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            table(t, ui, &snap, writable, &mut todo);
-        });
-    });
+    // A type has at most a dozen fields: the table fits its room without a list of its own.
+    crate::settings::in_rect(ui, table_r, "settings.checks.table", |ui| table(t, ui, &snap, writable, &mut todo));
     for d in todo {
         act(t, d);
     }

@@ -168,7 +168,11 @@ pub fn checks_table(doc: &Document, rows: &[Check], accepted: bool) -> Table {
         })
         .collect();
     out.sort_by_key(|(g, _)| *g);
-    Table { headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted"], rows: out.into_iter().map(|(_, r)| r).collect() }
+    Table {
+        names: Vec::new(),
+        headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted"],
+        rows: out.into_iter().map(|(_, r)| r).collect(),
+    }
 }
 
 /// The refusal for errors in `rows` without `accept: "errors"`, placed in `doc`.

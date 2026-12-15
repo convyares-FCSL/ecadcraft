@@ -305,5 +305,5 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     for t in overview::unracked_tiles(doc, plc) {
         push("", &t);
     }
-    Some(Table { headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Place"], rows })
+    Some(Table { names: Vec::new(), headers: vec!["Rack", "Slot", "Tag", "Type", "Addresses", "Channels", "Used", "Reserved", "Place"], rows })
 }

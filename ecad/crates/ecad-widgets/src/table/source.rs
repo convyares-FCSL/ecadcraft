@@ -60,8 +60,9 @@ pub enum Align {
 pub struct Column {
     pub id: ColumnId,
     /// The title in English: the table shows it in the language shown each time it is drawn, so a table kept
-    /// across a change of language follows it (the app gives it with `en!`).
-    pub title: &'static str,
+    /// across a change of language follows it (the app gives it with `en!`). Owned for a title the project
+    /// gives (a field's display name), shown as typed when no message carries it.
+    pub title: Cow<'static, str>,
     pub width: Width,
     pub kind: ColumnKind,
     pub align: Align,
@@ -76,15 +77,15 @@ pub struct Column {
 
 impl Column {
     /// A read, sortable, left-aligned column.
-    pub fn read(id: u16, title: &'static str, width: Width) -> Self {
-        Self { id: ColumnId(id), title, width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false, long: "" }
+    pub fn read(id: u16, title: impl Into<Cow<'static, str>>, width: Width) -> Self {
+        Self { id: ColumnId(id), title: title.into(), width, kind: ColumnKind::Read, align: Align::Left, sortable: true, groupable: false, long: "" }
     }
     /// A set (editable) text column.
-    pub fn set(id: u16, title: &'static str, width: Width) -> Self {
+    pub fn set(id: u16, title: impl Into<Cow<'static, str>>, width: Width) -> Self {
         Self { kind: ColumnKind::Set(Editor::Text), ..Self::read(id, title, width) }
     }
     /// A set column whose value is one of `words`.
-    pub fn choice(id: u16, title: &'static str, width: Width, words: &'static [&'static str]) -> Self {
+    pub fn choice(id: u16, title: impl Into<Cow<'static, str>>, width: Width, words: &'static [&'static str]) -> Self {
         Self { kind: ColumnKind::Set(Editor::Choice(words)), ..Self::read(id, title, width) }
     }
     pub fn align(mut self, align: Align) -> Self {

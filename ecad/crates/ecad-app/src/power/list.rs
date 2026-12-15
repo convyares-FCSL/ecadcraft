@@ -378,8 +378,8 @@ fn card_lines(c: &EnclosureRow) -> (String, String) {
 }
 
 /// The titles of `cols`, to see whether the columns changed.
-fn titles(cols: &[Column]) -> Vec<&'static str> {
-    cols.iter().map(|c| c.title).collect()
+fn titles(cols: &[Column]) -> Vec<&str> {
+    cols.iter().map(|c| c.title.as_ref()).collect()
 }
 
 impl PowerView {

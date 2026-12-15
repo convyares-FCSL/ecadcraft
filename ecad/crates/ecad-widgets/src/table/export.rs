@@ -12,7 +12,7 @@ fn field(text: &str) -> String {
 pub fn csv<S: TableSource>(src: &S, columns: &[Column], keys: &[S::Key], words: &Words) -> String {
     let mut out = String::new();
     let line = |cells: Vec<String>| cells.join(",") + "\r\n";
-    out.push_str(&line(columns.iter().map(|c| field(c.title)).collect()));
+    out.push_str(&line(columns.iter().map(|c| field(&c.title)).collect()));
     for k in keys {
         out.push_str(&line(columns.iter().map(|c| field(&src.cell(*k, c.id).text(words))).collect()));
     }

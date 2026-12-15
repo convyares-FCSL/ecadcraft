@@ -55,7 +55,7 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     h.state_mut().open_settings(Section::Project);
     h.run_steps(3);
     let labels: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
-    assert_eq!(labels, ["Project info", "Standards", "Pages and sheets", "Agent access", "Appearance", "Shortcuts"]);
+    assert_eq!(labels, ["Project info", "Standards", "Pages and sheets", "Checks", "Agent access", "Appearance", "Shortcuts"]);
     for s in Section::ALL {
         assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
     }

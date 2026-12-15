@@ -42,8 +42,12 @@ not required lists nothing. The fields and their built-in choice are in
 [the field reference](../reference/fields.md).
 
 Each field may also be given the name it is shown by (a company may call Supplier part number
-"Article No"); the stored field keeps its own. The Checks rows use the name now; BOM and report
-headings, the CSV and panel labels do not use it yet.
+"Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
+label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
+Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
+wire's), the generated BOM and cable pages, and the device editor's Description, Maker, Part number,
+Location and Function. A name is shown as typed, in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
 them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the

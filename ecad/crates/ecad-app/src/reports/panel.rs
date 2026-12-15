@@ -346,7 +346,7 @@ impl Reports {
     /// form, the same rows.
     pub fn shown_table(&self) -> Table {
         let t = self.csv.as_ref().filter(|_| self.tab == Tab::Bom).unwrap_or(&self.table);
-        Table { headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
+        Table { names: t.names.clone(), headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
     }
 
     /// The BOM tab's Columns menu and + Item.
@@ -591,7 +591,13 @@ impl Reports {
                 // Header: click sorts, again reverses.
                 let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let mut x = hr.left();
-                for (col, h) in self.table.headers.clone().iter().enumerate() {
+                for col in 0..self.table.headers.len() {
+                    // A renamed field's heading is the project's name, shown as typed.
+                    let h = if self.table.named(col) {
+                        self.table.heading(col).to_string()
+                    } else {
+                        crate::text::label(self.table.heading(col)).to_string()
+                    };
                     let w = widths.get(col).copied().unwrap_or(80.0);
                     let r = egui::Rect::from_min_size(pos2(x, hr.top()), vec2(w, ROW));
                     let resp = ui.interact(r, ui.scope_id().with(("hdr", col)), Sense::click());
@@ -603,7 +609,7 @@ impl Reports {
                     ui.painter().text(
                         pos2(x + 2.0, hr.center().y),
                         egui::Align2::LEFT_CENTER,
-                        format!("{}{arrow}", crate::text::label(h)),
+                        format!("{h}{arrow}"),
                         font.clone(),
                         ecad_widgets::color(s.text_2),
                     );
