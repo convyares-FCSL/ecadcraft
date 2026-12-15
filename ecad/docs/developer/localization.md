@@ -161,7 +161,9 @@ wraps beside its key cap. A strip or rail label that still does not fit its butt
 wider bar) steps down a type size, and the strip leaves the flyout's corner mark room on both sides of a label. A
 form label made of one word wider than the label column steps down a type size so it is not broken inside the
 word, and a table column starts at least as wide as its heading. Don't shorten the English, and don't
-abbreviate a translation to fit.
+abbreviate a translation to fit. `settings::languages` checks it: the Layout tab's slot names fit their column, and the
+right-hand panel for a device of each tag prefix, in German and French, paints no word cut by its clip, past the panel's
+edge or over another word, beyond what the English panel does too (a project's own long text).
 
 ## Translations and the review sheet
 
