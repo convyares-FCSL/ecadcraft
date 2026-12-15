@@ -340,7 +340,7 @@ pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt
     }
     let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
     let height = 3.0 + ROW_PITCH_MM * rows.len() as f64 + if gap { GROUP_GAP_MM } else { 0.0 };
-    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + 12.0 * k + widest, top.y))
+    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + place_x(doc, rows) * k + widest, top.y))
 }
 
 /// The page's free area for tables: the frame's drawing area above the title
@@ -853,4 +853,15 @@ pub const DESCRIPTION_GAP_MM: f64 = 3.0;
 /// The widest place text of `rows`, in the font and size it is drawn with (drawing units).
 fn widest_place(doc: &Document, rows: &[Row], m: &dyn Look) -> f64 {
     rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max)
+}
+
+/// The furthest place column of the row symbols `rows` use (millimetres from the table's top centre).
+fn place_x(doc: &Document, rows: &[Row]) -> f64 {
+    use crate::symbols::table_rows::{TablePart, table_symbol};
+    let kinds: BTreeSet<PoleKind> = rows.iter().map(|r| r.kind).collect();
+    kinds
+        .into_iter()
+        .filter_map(|k| table_symbol(doc, TablePart::Row(k)))
+        .filter_map(|d| d.texts.iter().find(|s| s.text == ecad_model::SlotText::ContactPlace).map(|s| s.at.x))
+        .fold(0.0, f64::max)
 }

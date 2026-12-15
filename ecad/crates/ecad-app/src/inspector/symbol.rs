@@ -50,6 +50,11 @@ const PLACES: [Option<ecad_model::Compass8>; 9] = {
 /// A place's words: `Auto` (the symbol's default), `Above right`…
 /// The edit buffer of the symbol's description.
 const DESCRIPTION_EDIT: &str = "symbol.description";
+/// The edit buffers of the contact table's offset.
+const OFFSET_X: &str = "table.offset_x";
+const OFFSET_Y: &str = "table.offset_y";
+/// The stable id of the table's descriptions choice.
+const TABLE_DESCRIPTIONS: &str = "ecad.inspector.table.descriptions";
 
 pub(crate) fn place_words(c: Option<ecad_model::Compass8>) -> &'static str {
     use ecad_model::Compass8 as C;
@@ -101,147 +106,163 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         ui.label(w::rich(ui, format!("\u{b7} {}", d.standard), ui_type::SMALL, w::text_3()));
     });
     cx.insp.show_symbol_update(ui, cx.writable, out);
-    // What this drawing is for (a contact: what it switches); the contact table prints it beside its rows.
-    if let Some(rep) = d.rep {
-        let label = tr!("cables.editor.description");
-        let buf = cx.insp.edits.entry(DESCRIPTION_EDIT).or_insert_with(|| d.symbol_description.clone());
-        let writable = cx.writable;
-        let mut done = None;
-        w::row(ui, label, |ui| {
-            let r = ecad_widgets::control::TextEntry::new(buf, label)
-                .author_id("ecad.inspector.symbol.description")
-                .id(egui::Id::unique(("ecad.symbol.description", rep)))
-                .read_only(!writable)
-                .show(ui);
-            if r.lost_focus() && buf.trim() != d.symbol_description.trim() {
-                done = Some(buf.trim().to_string());
+    // A contact table selected: only its own settings.
+    let table = cx.insp.table;
+    if !table {
+        // What this drawing is for (a contact: what it switches); the contact table prints it beside its rows.
+        if let Some(rep) = d.rep {
+            let label = tr!("cables.editor.description");
+            let buf = cx.insp.edits.entry(DESCRIPTION_EDIT).or_insert_with(|| d.symbol_description.clone());
+            let writable = cx.writable;
+            let mut done = None;
+            w::row(ui, label, |ui| {
+                let r = ecad_widgets::control::TextEntry::new(buf, label)
+                    .author_id("ecad.inspector.symbol.description")
+                    .id(egui::Id::unique(("ecad.symbol.description", rep)))
+                    .read_only(!writable)
+                    .show(ui);
+                if r.lost_focus() && buf.trim() != d.symbol_description.trim() {
+                    done = Some(buf.trim().to_string());
+                }
+            });
+            if let Some(text) = done {
+                cx.insp.edits.remove(DESCRIPTION_EDIT);
+                let text = if text.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
+                out.push(InspectorAction::RunLine(Ok(format!(
+                    "contactdescription {}",
+                    serde_json::json!({"representation": rep.hex(), "text": text})
+                ))));
             }
-        });
-        if let Some(text) = done {
-            cx.insp.edits.remove(DESCRIPTION_EDIT);
-            let text = if text.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
-            out.push(InspectorAction::RunLine(Ok(format!("contactdescription {}", serde_json::json!({"representation": rep.hex(), "text": text})))));
         }
-    }
-    // Placement.
-    // Placement.
-    w::section(ui, &mut folded, full, "placement", tr!("inspector.layout_tab.placement"), &d.place, false, |ui| {
-        let why = tr!("inspector.layout_tab.read_from_the_drawing_move_rotate");
-        match d.placed {
-            Some(p) => {
-                w::read(
-                    ui,
-                    tr!("inspector.layout_tab.position"),
-                    &tr!("inspector.layout_tab.x_x_y_y_mm", x = format!("{:.1}", p.x), y = format!("{:.1}", p.y)),
-                    "ecad.inspector.layout.position",
-                )
-                .on_hover_text(why);
-                let rot = [0.0, 90.0, 180.0, 270.0].iter().position(|a| (p.rotation - a).abs() < 0.01);
-                w::row(ui, tr!("inspector.layout_tab.rotation"), |ui| {
-                    w::segmented(ui, &["0\u{b0}", "90\u{b0}", "180\u{b0}", "270\u{b0}"], rot, false, ROTATION, why)
-                });
-                w::row(ui, tr!("commands.actions.mirror"), |ui| {
-                    w::segmented(
+        // Placement.
+        // Placement.
+        w::section(ui, &mut folded, full, "placement", tr!("inspector.layout_tab.placement"), &d.place, false, |ui| {
+            let why = tr!("inspector.layout_tab.read_from_the_drawing_move_rotate");
+            match d.placed {
+                Some(p) => {
+                    w::read(
                         ui,
-                        &[tr!("cables.editor.none"), tr!("inspector.layout_tab.across"), tr!("inspector.layout_tab.up_down")],
-                        Some(usize::from(p.mirror)),
-                        false,
-                        MIRROR,
-                        why,
+                        tr!("inspector.layout_tab.position"),
+                        &tr!("inspector.layout_tab.x_x_y_y_mm", x = format!("{:.1}", p.x), y = format!("{:.1}", p.y)),
+                        "ecad.inspector.layout.position",
                     )
-                });
-            }
-            None => {
-                w::read(ui, tr!("inspector.layout_tab.position"), tr!("inspector.layout_tab.not_a_placed_symbol"), "ecad.inspector.layout.position");
-            }
-        }
-        w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant")
-            .on_hover_text(tr!("inspector.layout_tab.other_variants_not_available_yet"));
-        w::row(ui, tr!("inspector.layout_tab.lock"), |ui| {
-            let mut locked = false;
-            ecad_widgets::control::Toggle::new(&mut locked, tr!("inspector.layout_tab.lock"))
-                .author_id("ecad.inspector.layout.lock")
-                .read_only(true)
-                .show(ui)
-                .on_hover_text(crate::text::label(crate::inspector::device::NOT_YET));
-            // Wrapped in the room left, so a longer sentence never widens the panel.
-            ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.can_be_moved_and_joined"), ui_type::SMALL, w::text_2())).wrap());
-        });
-    });
-    // Texts: each slot's shown setting, position and size; under the pin labels, each labelled point's own.
-    let insp = &mut *cx.insp;
-    let text_rows: Vec<(TextKind, Option<usize>, Option<usize>)> = crate::inspector::SYMBOL_KINDS
-        .iter()
-        .map(|k| {
-            let style = insp.rows.iter().position(|r| r.key == ecad_drawing_style::text::style_entry(*k).key);
-            let show = ecad_drawing_style::text::show_entry(*k).and_then(|e| insp.rows.iter().position(|r| r.key == e.key));
-            (*k, style, show)
-        })
-        .collect();
-    let here = text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten().filter(|i| insp.rows.get(*i).is_some_and(|r| r.overridden_here())).count();
-    let summary = if here == 0 {
-        tr!("inspector.layout_tab.from_standard", standard = d.standard.to_string())
-    } else {
-        tr!("inspector.layout_tab.here_set_here", here = here.to_string())
-    };
-    w::section(ui, &mut folded, full, "texts", tr!("inspector.texts.title"), &summary, false, |ui| {
-        // The slot column fits the longest slot name in the language shown, up to its share of the panel.
-        let widest = text_rows
-            .iter()
-            .map(|(k, _, _)| crate::shell::bar::text_width(ui, slot_words(*k), ui_type::BODY))
-            .chain([crate::shell::bar::text_width(ui, tr!("inspector.layout_tab.slot"), ui_type::SMALL)])
-            .fold(0.0_f32, f32::max);
-        let slot_w = (widest + ecad_widgets::tokens::space::S).clamp(STYLE_WIDTH, (ui.available_width() * SLOT_SHARE).max(STYLE_WIDTH));
-        let cols = [slot_w, SHOWN_WIDTH, 0.0, SIZE_COLUMN];
-        ui.horizontal(|ui| {
-            for (i, h) in
-                [tr!("inspector.layout_tab.slot"), tr!("inspector.layout_tab.on"), tr!("inspector.layout_tab.position"), tr!("cables.list.size")]
-                    .iter()
-                    .enumerate()
-            {
-                let wd = if cols[i] == 0.0 { (ui.available_width() - cols[3] - 4.0).max(40.0) } else { cols[i] };
-                let (r, _) = ui.allocate_exact_size(vec2(wd, SIZE_ROW_H), Sense::hover());
-                ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, *h, w::font(ui, ui_type::SMALL), w::text_3());
-            }
-        });
-        for (kind, style, show) in &text_rows {
-            let size = d.sizes.iter().find(|(k, _)| k == kind).map(|(_, s)| s.clone()).unwrap_or_default();
-            insp.text_slot(ui, *kind, (slot_words(*kind), slot_w), *style, *show, &size, cx.writable, out);
-            if *kind == TextKind::PointLabel {
-                insp.point_labels(ui, slot_w, cx.writable, out);
-            }
-        }
-        ui.add_space(space::S);
-        ui.horizontal(|ui| {
-            let why = if here == 0 { Some(tr!("inspector.layout_tab.every_text_already_follows_the_standard")) } else { None };
-            if w::button(ui, crate::text::label(RESET_TEXTS), false, why).clicked() {
-                for i in text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten() {
-                    if let Some(r) = insp.rows.get(i)
-                        && r.overridden_here()
-                        && let Some((level, target)) = r.here
-                    {
-                        out.push(InspectorAction::Run(r.key, crate::inspector::setdefault_line(r.key, level, target, None)));
-                    }
+                    .on_hover_text(why);
+                    let rot = [0.0, 90.0, 180.0, 270.0].iter().position(|a| (p.rotation - a).abs() < 0.01);
+                    w::row(ui, tr!("inspector.layout_tab.rotation"), |ui| {
+                        w::segmented(ui, &["0\u{b0}", "90\u{b0}", "180\u{b0}", "270\u{b0}"], rot, false, ROTATION, why)
+                    });
+                    w::row(ui, tr!("commands.actions.mirror"), |ui| {
+                        w::segmented(
+                            ui,
+                            &[tr!("cables.editor.none"), tr!("inspector.layout_tab.across"), tr!("inspector.layout_tab.up_down")],
+                            Some(usize::from(p.mirror)),
+                            false,
+                            MIRROR,
+                            why,
+                        )
+                    });
+                }
+                None => {
+                    w::read(
+                        ui,
+                        tr!("inspector.layout_tab.position"),
+                        tr!("inspector.layout_tab.not_a_placed_symbol"),
+                        "ecad.inspector.layout.position",
+                    );
                 }
             }
+            w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant")
+                .on_hover_text(tr!("inspector.layout_tab.other_variants_not_available_yet"));
+            w::row(ui, tr!("inspector.layout_tab.lock"), |ui| {
+                let mut locked = false;
+                ecad_widgets::control::Toggle::new(&mut locked, tr!("inspector.layout_tab.lock"))
+                    .author_id("ecad.inspector.layout.lock")
+                    .read_only(true)
+                    .show(ui)
+                    .on_hover_text(crate::text::label(crate::inspector::device::NOT_YET));
+                // Wrapped in the room left, so a longer sentence never widens the panel.
+                ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.can_be_moved_and_joined"), ui_type::SMALL, w::text_2())).wrap());
+            });
         });
-    });
-    // Connections: each connection point drawn on this symbol.
-    let here: Vec<&crate::inspector::ConnRow> = d.connections.iter().filter(|c| c.on_symbol).collect();
-    let connected = here.iter().filter(|c| !c.open).count();
-    if std::mem::take(&mut cx.insp.scroll_to_connections) {
-        folded.set_folded("connections", false, false);
-        ui.scroll_to_cursor(Some(egui::Align::TOP));
+        // Texts: each slot's shown setting, position and size; under the pin labels, each labelled point's own.
+        let insp = &mut *cx.insp;
+        let text_rows: Vec<(TextKind, Option<usize>, Option<usize>)> = crate::inspector::SYMBOL_KINDS
+            .iter()
+            .map(|k| {
+                let style = insp.rows.iter().position(|r| r.key == ecad_drawing_style::text::style_entry(*k).key);
+                let show = ecad_drawing_style::text::show_entry(*k).and_then(|e| insp.rows.iter().position(|r| r.key == e.key));
+                (*k, style, show)
+            })
+            .collect();
+        let here =
+            text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten().filter(|i| insp.rows.get(*i).is_some_and(|r| r.overridden_here())).count();
+        let summary = if here == 0 {
+            tr!("inspector.layout_tab.from_standard", standard = d.standard.to_string())
+        } else {
+            tr!("inspector.layout_tab.here_set_here", here = here.to_string())
+        };
+        w::section(ui, &mut folded, full, "texts", tr!("inspector.texts.title"), &summary, false, |ui| {
+            // The slot column fits the longest slot name in the language shown, up to its share of the panel.
+            let widest = text_rows
+                .iter()
+                .map(|(k, _, _)| crate::shell::bar::text_width(ui, slot_words(*k), ui_type::BODY))
+                .chain([crate::shell::bar::text_width(ui, tr!("inspector.layout_tab.slot"), ui_type::SMALL)])
+                .fold(0.0_f32, f32::max);
+            let slot_w = (widest + ecad_widgets::tokens::space::S).clamp(STYLE_WIDTH, (ui.available_width() * SLOT_SHARE).max(STYLE_WIDTH));
+            let cols = [slot_w, SHOWN_WIDTH, 0.0, SIZE_COLUMN];
+            ui.horizontal(|ui| {
+                for (i, h) in
+                    [tr!("inspector.layout_tab.slot"), tr!("inspector.layout_tab.on"), tr!("inspector.layout_tab.position"), tr!("cables.list.size")]
+                        .iter()
+                        .enumerate()
+                {
+                    let wd = if cols[i] == 0.0 { (ui.available_width() - cols[3] - 4.0).max(40.0) } else { cols[i] };
+                    let (r, _) = ui.allocate_exact_size(vec2(wd, SIZE_ROW_H), Sense::hover());
+                    ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, *h, w::font(ui, ui_type::SMALL), w::text_3());
+                }
+            });
+            for (kind, style, show) in &text_rows {
+                let size = d.sizes.iter().find(|(k, _)| k == kind).map(|(_, s)| s.clone()).unwrap_or_default();
+                insp.text_slot(ui, *kind, (slot_words(*kind), slot_w), *style, *show, &size, cx.writable, out);
+                if *kind == TextKind::PointLabel {
+                    insp.point_labels(ui, slot_w, cx.writable, out);
+                }
+            }
+            ui.add_space(space::S);
+            ui.horizontal(|ui| {
+                let why = if here == 0 { Some(tr!("inspector.layout_tab.every_text_already_follows_the_standard")) } else { None };
+                if w::button(ui, crate::text::label(RESET_TEXTS), false, why).clicked() {
+                    for i in text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten() {
+                        if let Some(r) = insp.rows.get(i)
+                            && r.overridden_here()
+                            && let Some((level, target)) = r.here
+                        {
+                            out.push(InspectorAction::Run(r.key, crate::inspector::setdefault_line(r.key, level, target, None)));
+                        }
+                    }
+                }
+            });
+        });
+        // Connections: each connection point drawn on this symbol.
+        let here: Vec<&crate::inspector::ConnRow> = d.connections.iter().filter(|c| c.on_symbol).collect();
+        let connected = here.iter().filter(|c| !c.open).count();
+        if std::mem::take(&mut cx.insp.scroll_to_connections) {
+            folded.set_folded("connections", false, false);
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
+        w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {
+            if here.is_empty() {
+                ui.label(w::rich(ui, tr!("inspector.device.no_connection_points"), ui_type::SMALL, w::text_3()));
+            }
+            for (i, c) in here.iter().enumerate() {
+                crate::inspector::device::connection_row(ui, c, i);
+            }
+        });
     }
-    w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {
-        if here.is_empty() {
-            ui.label(w::rich(ui, tr!("inspector.device.no_connection_points"), ui_type::SMALL, w::text_3()));
-        }
-        for (i, c) in here.iter().enumerate() {
-            crate::inspector::device::connection_row(ui, c, i);
-        }
-    });
     // The contact table under a coil.
+    if table {
+        folded.set_folded("contacts", false, false);
+    }
     if let Some((s, row)) =
         section.and_then(|s| s.rows.iter().find(|r| r.key == ecad_electrical::references::devices::parse::MIRROR_KEY).map(|r| (s, r)))
     {
@@ -293,6 +314,57 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             {
                 cx.sh.edits.push((t.clone(), row.key.clone(), None));
             }
+            // Where it sits: millimetres from the coil, as dragging it writes.
+            if let Some(t) = &s.target {
+                let shown = d.table_offset.map(|(x, y)| (format!("{x}"), format!("{y}"))).unwrap_or_default();
+                let mut done = false;
+                w::row(ui, tr!("inspector.layout_tab.offset"), |ui| {
+                    for (key, current, id) in
+                        [(OFFSET_X, &shown.0, "ecad.inspector.table.offset_x"), (OFFSET_Y, &shown.1, "ecad.inspector.table.offset_y")]
+                    {
+                        let buf = cx.insp.edits.entry(key).or_insert_with(|| current.clone());
+                        let r = ecad_widgets::control::TextEntry::new(buf, tr!("inspector.layout_tab.offset"))
+                            .author_id(id)
+                            .width(60.0)
+                            .number("mm")
+                            .read_only(!writable)
+                            .show(ui);
+                        done |= r.lost_focus() && buf.trim() != current.trim();
+                    }
+                });
+                if done {
+                    let x = cx.insp.edits.remove(OFFSET_X).unwrap_or_else(|| shown.0.clone());
+                    let y = cx.insp.edits.remove(OFFSET_Y).unwrap_or_else(|| shown.1.clone());
+                    let (x, y) = (if x.trim().is_empty() { "0".into() } else { x }, if y.trim().is_empty() { "0".into() } else { y });
+                    cx.sh.edits.push((t.clone(), row.key.clone(), Some(format!("at {},{}", x.trim(), y.trim()))));
+                }
+            }
+            // Whether it prints the contacts' descriptions.
+            if let (Some(t), Some(dr)) = (&s.target, s.rows.iter().find(|r| r.key == ecad_electrical::references::devices::parse::DESCRIPTIONS_KEY)) {
+                let selected = match dr.value.as_str() {
+                    "shown" => Some(1),
+                    "hidden" => Some(2),
+                    _ => Some(0),
+                };
+                let pick = w::row(ui, tr!("inspector.layout_tab.descriptions"), |ui| {
+                    w::segmented(
+                        ui,
+                        &[tr!("inspector.checks_tab.project"), tr!("settings.text_styles.shown"), tr!("inspector.layout_tab.hidden")],
+                        selected,
+                        writable,
+                        TABLE_DESCRIPTIONS,
+                        "",
+                    )
+                });
+                if let Some(i) = pick.filter(|i| Some(*i) != selected) {
+                    let word = match i {
+                        1 => Some("shown".to_string()),
+                        2 => Some("hidden".to_string()),
+                        _ => None,
+                    };
+                    cx.sh.edits.push((t.clone(), dr.key.clone(), word));
+                }
+            }
             w::row(ui, tr!("inspector.layout_tab.rows"), |ui| {
                 w::segmented(
                     ui,
@@ -309,9 +381,20 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             }
         });
     }
-    w::section(ui, &mut folded, full, "line", tr!("inspector.layout_tab.line_and_colour"), tr!("inspector.layout_tab.from_the_symbol"), true, |ui| {
-        ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.drawn_in_the_symbol_s_own"), ui_type::SMALL, w::text_3())).wrap());
-    });
+    if !table {
+        w::section(
+            ui,
+            &mut folded,
+            full,
+            "line",
+            tr!("inspector.layout_tab.line_and_colour"),
+            tr!("inspector.layout_tab.from_the_symbol"),
+            true,
+            |ui| {
+                ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.drawn_in_the_symbol_s_own"), ui_type::SMALL, w::text_3())).wrap());
+            },
+        );
+    }
     cx.insp.folded = folded;
     cx.sh.view = view;
 }

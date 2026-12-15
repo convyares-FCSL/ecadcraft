@@ -4,6 +4,26 @@
     "cmd.contactdescription": "Contact Description",
     "commands.actions.make_main_symbol": "Make main symbol",
     "checks.kind.additional_alone": "Additional main symbol without a main symbol",
-    "properties.part.additional_main_symbol": "Additional main symbol"
+    "properties.part.additional_main_symbol": "Additional main symbol",
+    "inspector.layout_tab.offset": "Offset",
+    "inspector.layout_tab.descriptions": "Descriptions"
+  },
+  "fr": {
+    "cmd.mainsymbol": "Symbole principal",
+    "cmd.contactdescription": "Description du contact",
+    "commands.actions.make_main_symbol": "Définir comme symbole principal",
+    "checks.kind.additional_alone": "Symbole principal supplémentaire sans symbole principal",
+    "properties.part.additional_main_symbol": "Symbole principal supplémentaire",
+    "inspector.layout_tab.offset": "Décalage",
+    "inspector.layout_tab.descriptions": "Descriptions"
+  },
+  "de": {
+    "cmd.mainsymbol": "Hauptsymbol",
+    "cmd.contactdescription": "Kontaktbeschreibung",
+    "commands.actions.make_main_symbol": "Zum Hauptsymbol machen",
+    "checks.kind.additional_alone": "Zusätzliches Hauptsymbol ohne Hauptsymbol",
+    "properties.part.additional_main_symbol": "Zusätzliches Hauptsymbol",
+    "inspector.layout_tab.offset": "Versatz",
+    "inspector.layout_tab.descriptions": "Beschreibungen"
   }
 }

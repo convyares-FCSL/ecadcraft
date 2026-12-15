@@ -58,6 +58,9 @@ impl TablePart {
     }
 }
 
+/// Where the built-in rows put the place: clear of a change-over's two right-hand labels (`22  24`).
+const PLACE_X: f64 = 14.0;
+
 fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
     Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }
 }
@@ -85,10 +88,10 @@ pub fn builtin(part: TablePart) -> Result<Definition, CmdError> {
             let mut t = vec![slot(SlotText::ContactLabel(1), -5.0, TextHAlign::Right), slot(SlotText::ContactLabel(2), 5.0, TextHAlign::Left)];
             if kind == PoleKind::Co {
                 // The NO side after the NC side: `12  14`.
-                t.push(slot(SlotText::ContactLabel(3), 8.0, TextHAlign::Left));
+                t.push(slot(SlotText::ContactLabel(3), 9.0, TextHAlign::Left));
             }
-            t.push(slot(SlotText::ContactPlace, 12.0, TextHAlign::Left));
-            t.push(slot(SlotText::Description, 12.0, TextHAlign::Left));
+            t.push(slot(SlotText::ContactPlace, PLACE_X, TextHAlign::Left));
+            t.push(slot(SlotText::Description, PLACE_X, TextHAlign::Left));
             (g, t)
         }
     };
