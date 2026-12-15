@@ -46,8 +46,6 @@ pub struct ReportModels {
     article_conflicts: BTreeSet<PartKey>,
     /// Lines whose `for` names sub-items the device lacks.
     for_missing: BTreeSet<(DeviceId, u8)>,
-    /// `part.` keys ECAD does not read, per component.
-    bad_part_keys: BTreeMap<DeviceId, Vec<String>>,
     /// Uncovered fuses per device or strip, and lines that are fuse inserts (any `for`, or a line
     /// on a fuse terminal device), per component.
     fuse_gaps: BTreeMap<DeviceId, usize>,

@@ -455,9 +455,10 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// The part lines of a component, in line order, and the `part.` keys ECAD does not read (a file
-/// made elsewhere; at most 20 kept). A stored value that does not parse reads as its default and
-/// its key is listed too.
+/// The part lines of numbered `part.` keys, in line order, and the keys that do not read (at most
+/// 20 kept). A value that does not parse reads as its default and its key is listed too. Stored
+/// accessories are typed, so only an edit's scratch keys can list one (`accessories::from_keys`
+/// refuses it).
 pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
     let mut by_n: BTreeMap<u8, Line> = BTreeMap::new();
     let mut bad = Vec::new();

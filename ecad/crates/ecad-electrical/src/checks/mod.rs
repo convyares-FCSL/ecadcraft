@@ -314,7 +314,6 @@ check_kinds! {
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
-    BadPartKey = "bad-part-key", Info, "Part line or item value ECAD does not read";
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Info, "Style not found; drawn without it";
     /// Style records past the bounds, ignored.

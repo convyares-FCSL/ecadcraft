@@ -99,7 +99,7 @@ impl TableSource for PotentialsSource {
                 PREFIX => r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
                 NUMBERED => if r.numbered { tr!("widgets.table.yes") } else { tr!("widgets.table.no") }.to_string(),
                 SUPPLY => r.supply.map(|s| s.to_string()).unwrap_or_default(),
-                KIND => kind_word(r.kind),
+                KIND => crate::text::label(&kind_word(r.kind)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
                 _ => return Cell::Empty,
             };

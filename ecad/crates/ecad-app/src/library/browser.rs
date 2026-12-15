@@ -305,7 +305,7 @@ fn group_of(e: &Entry) -> (u8, &'static str) {
     match (e.tile, e.family) {
         (Tile::Project(_), _) => (0, tr!("library.browser.this_project")),
         (Tile::Draft(_), _) => (1, tr!("library.browser.drafts")),
-        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| x.1)),
+        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| crate::text::label(x.1))),
         (Tile::Builtin(_), None) => (100, tr!("library.browser.other")),
     }
 }
@@ -555,7 +555,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         }
         for (i, (_, name)) in FAMILIES.iter().enumerate() {
             let n = list.entries.iter().filter(|e| e.family == Some(i as u8)).count();
-            row(ui, b, Category::Builtin(i as u8), name, n);
+            row(ui, b, Category::Builtin(i as u8), crate::text::label(name), n);
         }
     });
     let src = Rect::from_min_max(pos2(tree.left(), tree.bottom() - sources_h), tree.max);
@@ -766,7 +766,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
     fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
         let category = match (e.tile, e.family) {
-            (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| x.1).to_string(),
+            (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| crate::text::label(x.1)).to_string(),
             (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
             _ => tr!("library.browser.drafts").into(),
         };

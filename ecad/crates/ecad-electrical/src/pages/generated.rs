@@ -697,25 +697,34 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             let supplier = crate::defaults::bom::lists_supplier(doc);
             let cols = if supplier {
                 vec![
-                    ("Cable type", 100.0),
-                    ("Manufacturer", 50.0),
-                    ("Manufacturer Part No", 55.0),
-                    ("Supplier", 50.0),
-                    ("Supplier Part No", 55.0),
+                    ("Cable type", 60.0),
+                    ("Description", 80.0),
+                    ("Manufacturer", 40.0),
+                    ("Manufacturer Part No", 45.0),
+                    ("Supplier", 40.0),
+                    ("Supplier Part No", 45.0),
                     ("Used length (m)", 50.0),
                     ("Cables", 30.0),
                 ]
             } else {
-                vec![("Cable type", 140.0), ("Manufacturer", 70.0), ("Manufacturer Part No", 70.0), ("Used length (m)", 50.0), ("Cables", 30.0)]
+                vec![
+                    ("Cable type", 70.0),
+                    ("Description", 100.0),
+                    ("Manufacturer", 50.0),
+                    ("Manufacturer Part No", 60.0),
+                    ("Used length (m)", 45.0),
+                    ("Cables", 35.0),
+                ]
             };
             let mut rows: Vec<TRow> = crate::reports::cable_types::rows(doc)
                 .into_iter()
                 .map(|r| {
-                    let mut cells = vec![r.cable_type.unwrap_or_else(|| "(no type)".into()), r.maker, r.part_number];
+                    let mut cells = vec![r.cable_type.unwrap_or_else(|| "(no type)".into()), r.description, r.maker, r.part_number];
                     if supplier {
                         cells.extend([r.supplier, r.supplier_part]);
                     }
-                    cells.extend([crate::cables::marks::metres(r.length), r.cables.to_string()]);
+                    let length = r.length.map_or_else(|| MISSING.to_string(), crate::cables::marks::metres);
+                    cells.extend([length, r.cables.to_string()]);
                     row(cells)
                 })
                 .collect();
@@ -730,7 +739,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 vec![
                     ("Item", 12.0),
                     ("Fuse", 25.0),
-                    ("Supplies", 80.0),
+                    ("Description", 80.0),
                     ("Type", 70.0),
                     ("Manufacturer Part No", 50.0),
                     ("Supplier", 45.0),
@@ -738,7 +747,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     ("Location", 33.0),
                 ]
             } else {
-                vec![("Item", 15.0), ("Fuse", 30.0), ("Supplies", 110.0), ("Type", 95.0), ("Manufacturer Part No", 60.0), ("Location", 50.0)]
+                vec![("Item", 15.0), ("Fuse", 30.0), ("Description", 110.0), ("Type", 95.0), ("Manufacturer Part No", 60.0), ("Location", 50.0)]
             };
             let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
                 .into_iter()

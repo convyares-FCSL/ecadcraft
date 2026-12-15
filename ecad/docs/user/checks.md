@@ -102,7 +102,6 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Part line or item value ECAD does not read | `bad-part-key` | Note | |
 
 ### Ratings
 

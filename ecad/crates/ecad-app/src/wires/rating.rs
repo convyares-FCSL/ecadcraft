@@ -248,7 +248,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         label_w(ui, tr!("wires.rating.basis"), BASIS_LABEL_W);
-        prim::Segmented::new(&mut basis, &BASIS_WORDS)
+        prim::Segmented::new(&mut basis, &BASIS_WORDS.map(crate::text::label))
             .read_only(!p.writable)
             .name("ecad.project.detail.rating.basis")
             .hover_text(if p.writable { "" } else { tr!("wires.rating.this_project_is_read_only_here") })
