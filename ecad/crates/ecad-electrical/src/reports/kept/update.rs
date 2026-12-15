@@ -178,6 +178,7 @@ impl ReportModels {
         let mut blanks = std::mem::take(&mut self.blanks);
         let mut changed = blanks.recount(doc, touched, wires);
         changed |= blanks.set(ecad_model::objects::fields::FieldId::CableCores, self.cable_checks[2]);
+        changed |= blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, self.strips.acc_no_part);
         self.blanks = blanks;
         if changed {
             self.checks_changed += 1;

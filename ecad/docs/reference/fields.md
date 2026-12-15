@@ -110,7 +110,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Strip tag | typed (identity) | identity |
 | Offer (positions and types) | typed | no |
 | Terminal part per type, PE part (manufacturer, part number, supplier, order code) | typed | manufacturer and part number: yes |
-| Accessories (end plates, markers, jumper bars) and their parts | typed | no |
+| Accessories (end plates, markers, jumper bars) and their parts | typed | accessory part number (`strip.accessory_part_number`): yes; others no |
 | Terminal: position label, level | typed | identity |
 | Terminal: label per level | typed | no |
 

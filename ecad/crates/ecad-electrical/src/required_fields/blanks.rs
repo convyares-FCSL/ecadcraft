@@ -3,7 +3,8 @@
 //!
 //! Counted per object type from the document, again for a type only when a commit touches an object
 //! of it (the report models' update calls [`Blanks::recount`]). Wires are counted from their kept
-//! rows (a wire's number and size are derived). Cable types, terminal strips, connectors, PLC
+//! rows (a wire's number and size are derived); a cable's core count and a strip accessory's part number are kept by
+//! their own models and set here ([`Blanks::set`]). Cable types, terminal strips, connectors, PLC
 //! fields and locations and functions are not counted yet ([`counted`]): their switches say so. A device's
 //! rating is not counted here either: `no-rating` lists each device with none.
 
@@ -21,8 +22,8 @@ use crate::required_fields::{Shown, required, shown};
 /// Whether the Checks list counts blanks of `field` yet.
 pub fn counted(field: FieldId) -> bool {
     // A device with no rating is its own row per device (`no-rating`), so the rating field adds no count row.
-    field != FieldId::DeviceRating
-        && matches!(field.object(), Object::Device | Object::Part | Object::Item | Object::PanelPart | Object::Wire | Object::Cable | Object::Page)
+    let counted_type = matches!(field.object(), Object::Device | Object::Part | Object::Item | Object::PanelPart | Object::Wire | Object::Cable | Object::Page);
+    field == FieldId::StripAccessoryNumber || (field != FieldId::DeviceRating && counted_type)
 }
 
 /// Blank counts by field, and the project's rules as last read.
@@ -261,7 +262,9 @@ impl Blanks {
                 (Object::Cable, false) => Sentence::new("{n} cables have no {field}"),
                 (Object::Page, true) => Sentence::new("1 page has no {field}"),
                 (Object::Page, false) => Sentence::new("{n} pages have no {field}"),
-                (Object::CableType | Object::Strip | Object::Connector | Object::Plc | Object::Designation, _) => continue,
+                (Object::Strip, true) => Sentence::new("1 strip accessory has no {field}"),
+                (Object::Strip, false) => Sentence::new("{n} strip accessories have no {field}"),
+                (Object::CableType | Object::Connector | Object::Plc | Object::Designation, _) => continue,
             };
             // A field's own label is translated where the row is shown; a name a level gave it is shown as typed.
             let field = match name {

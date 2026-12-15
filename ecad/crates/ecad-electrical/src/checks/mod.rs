@@ -232,8 +232,6 @@ check_kinds! {
     OrphanReference = "orphan-reference", Warning, "Cable reference with no other end";
     /// An accessory placed after or on a position the strip lacks.
     AccessoryOrphan = "accessory-orphan", Warning, "Accessory at a position the strip lacks";
-    /// Placed strip accessories without a part number (one count row).
-    NoAccessoryPart = "no-accessory-part", Info, "Strip accessories without a part number", count;
     /// A jumper bar spanning a partition.
     JumperBarAcrossPartition = "jumper-bar-across-partition", Warning, "Jumper bar crosses a partition";
     /// A jumper bar naming positions the strip does not have.

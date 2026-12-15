@@ -66,7 +66,10 @@
     "checks.which.field_plc_tag": "PLC tag",
     "checks.which.field_title": "Title",
     "checks.which.field_folder": "Folder",
-    "checks.which.field_tag": "Tag"
+    "checks.which.field_tag": "Tag",
+    "checks.which.1_strip_accessory_has_no_field": "1 strip accessory has no {field}",
+    "checks.which.n_strip_accessories_have_no_field": "{n} strip accessories have no {field}",
+    "checks.which.field_accessory_part_number": "Accessory part number"
   },
   "fr": {
     "cmd.subpart": "Sous-élément",
@@ -135,7 +138,10 @@
     "checks.which.field_plc_tag": "Variable API",
     "checks.which.field_title": "Titre",
     "checks.which.field_folder": "Dossier",
-    "checks.which.field_tag": "Repère"
+    "checks.which.field_tag": "Repère",
+    "checks.which.1_strip_accessory_has_no_field": "1 accessoire de bornier sans {field}",
+    "checks.which.n_strip_accessories_have_no_field": "{n} accessoires de bornier sans {field}",
+    "checks.which.field_accessory_part_number": "Référence de l'accessoire"
   },
   "de": {
     "cmd.subpart": "Unterteil",
@@ -204,6 +210,9 @@
     "checks.which.field_plc_tag": "SPS-Variable",
     "checks.which.field_title": "Titel",
     "checks.which.field_folder": "Ordner",
-    "checks.which.field_tag": "Kennzeichen"
+    "checks.which.field_tag": "Kennzeichen",
+    "checks.which.1_strip_accessory_has_no_field": "1 Klemmleistenzubehör ohne {field}",
+    "checks.which.n_strip_accessories_have_no_field": "{n} Klemmleistenzubehörteile ohne {field}",
+    "checks.which.field_accessory_part_number": "Zubehörteilenummer"
   }
 }

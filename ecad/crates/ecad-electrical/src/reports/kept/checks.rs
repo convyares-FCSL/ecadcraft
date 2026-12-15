@@ -216,15 +216,6 @@ impl ReportModels {
             };
             out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
         }
-        if self.strips.acc_no_part > 0 {
-            let n = self.strips.acc_no_part;
-            let said = if n == 1 {
-                Sentence::new("1 strip accessory has no part number")
-            } else {
-                Sentence::new("{n} strip accessories have no part number").with("n", n)
-            };
-            out.push(Check { kind: Kind::NoAccessoryPart, page: None, at: None, object: Object::None, said, fix: Some(Fix::ShowReports) });
-        }
         for r in self.cables.values() {
             let tag = r.tag.clone().unwrap_or_else(|| "?".into());
             let Some(offer) = &r.count.offer else {
@@ -343,7 +334,7 @@ impl ReportModels {
     /// The check rows by severity: (errors, warnings, info), as [`ReportModels::checks`] would give
     /// them. O(1): kept by every change (the badge).
     pub fn check_counts(&self) -> (usize, usize, usize) {
-        let info = self.box_counts[1] + usize::from(self.strips.acc_no_part > 0) + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len();
+        let info = self.box_counts[1] + usize::from(self.fuse_gap_count() > 0) + self.blanks.rows().len();
         // The strips' and cables' rows, kept with them.
         let warnings = self.box_counts[0]
             + self.strips.check_warnings

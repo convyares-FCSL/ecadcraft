@@ -170,6 +170,7 @@ field_ids! {
     StripSupplier, Strip, "strip.supplier", "Terminal supplier", false;
     StripOrderCode, Strip, "strip.order_code", "Terminal supplier part number", false;
     StripLevelLabel, Strip, "strip.level_label", "Label per level", false;
+    StripAccessoryNumber, Strip, "strip.accessory_part_number", "Accessory part number", true;
 
     ConnectorFamily, Connector, "connector.family", "Family", false;
     ConnectorSize, Connector, "connector.size", "Size", false;

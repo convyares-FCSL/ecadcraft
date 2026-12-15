@@ -44,7 +44,8 @@ or `"name": ""` takes the level below's; `"reset": true` removes the level's rul
 company's again. Copying a standard from another project brings its rules.
 
 Counted now: device, part line and accessory, item, enclosure, rail and trunking, wire, cable and page
-fields. Cable type, terminal strip, connector, PLC, and location and function fields have their setting
+fields, and a strip accessory's part number. Other cable type, terminal strip, connector, PLC, and location and
+function fields have their setting
 but are not counted yet: `fieldrules` lists them, and Checks lists nothing for them.
 
 ## Severities
@@ -165,7 +166,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
 | Accessory at a position the strip lacks | `accessory-orphan` | Warning |
-| Strip accessories without a part number | `no-accessory-part` | Note, count |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |

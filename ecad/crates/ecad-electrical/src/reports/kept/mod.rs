@@ -190,6 +190,7 @@ impl ReportModels {
         o.refresh_continuation(doc);
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, o.wires.values().map(wire_blanks));
         o.blanks.set(ecad_model::objects::fields::FieldId::CableCores, o.cable_checks[2]);
+        o.blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, o.strips.acc_no_part);
         o
     }
 

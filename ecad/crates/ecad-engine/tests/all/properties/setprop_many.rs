@@ -101,7 +101,6 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("core-twice", "Core used by two wires", Severity::Warning),
     ("orphan-reference", "Cable reference with no other end", Severity::Warning),
     ("accessory-orphan", "Accessory at a position the strip lacks", Severity::Warning),
-    ("no-accessory-part", "Strip accessories without a part number", Severity::Info),
     ("jumper-bar-across-partition", "Jumper bar crosses a partition", Severity::Warning),
     ("jumper-bar-orphan", "Jumper bar names positions the strip lacks", Severity::Warning),
     ("table-over-title", "Contact table over the title block", Severity::Warning),
@@ -193,7 +192,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 103);
+    assert_eq!(PERSISTED_KINDS.len(), 102);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.
