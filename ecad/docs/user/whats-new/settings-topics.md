@@ -8,3 +8,8 @@
   styles** are pages of their own. The revision scheme moved from Project info to **Revisions**.
 - Each topic page lists its defaults (PLC, parts list, terminals and connectors, panel and power among them) with their
   origin and **Reset**; **Where it comes from** opens the chain in Standards, which still holds every default.
+- **Terminals and connectors** sets the project's strip defaults: what each accessory and terminal type is bought as
+  (maker, part number, supplier, order code, description), and the jumper bar length and markers per card a strip
+  without its own takes. Each box writes when you leave it (one undo step); Esc puts it back. Until now these were
+  set only with `strippart` and `strip` and `project: true`.
+- In any Settings text box, Esc now leaves the box first; the next Esc closes Settings.

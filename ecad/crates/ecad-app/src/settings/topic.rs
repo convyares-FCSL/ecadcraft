@@ -10,6 +10,9 @@
 //! entry there. The values are Standards' rows ([`crate::settings::standards_list::DefaultsSource`], with its
 //! update map); nothing here keeps a copy of the project.
 //!
+//! Terminals and connectors also holds the project's strip defaults ([`crate::settings::strip_defaults`]) above its
+//! Defaults.
+//!
 //! Not on a topic page: the potentials (Wiring ▸ Potentials), symbol sources (Library), page and object values
 //! (Properties), and a default whose group no topic names (it stays in Standards alone).
 
@@ -150,6 +153,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
             if let (Some(p), Some(d)) = (part, t.dialogs.project_props.as_mut()) {
                 d.rows_in(ui, p);
                 ui.add_space(space::XL);
+            }
+            if sec == Section::Terminals {
+                crate::settings::strip_defaults::show(t, ui);
             }
             defaults(t, ui, sec);
         });

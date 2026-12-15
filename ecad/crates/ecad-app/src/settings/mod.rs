@@ -29,6 +29,7 @@ pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
 pub(crate) mod standards_list;
+pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 pub mod topic;
@@ -261,6 +262,8 @@ pub struct Settings {
     pub unfolded: Option<Group>,
     /// The topic pages' Defaults rows being typed.
     pub topic: topic::TopicView,
+    /// Terminals and connectors' strip defaults being typed.
+    pub strip_defaults: strip_defaults::StripDefaultsView,
     pub standards: standards::StandardsView,
     /// Page types' table.
     pub pages: pages::PagesView,
@@ -273,6 +276,9 @@ pub struct Settings {
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
+    /// A text box had the keyboard when the last frame ended: this frame's Esc is the box's (egui has already taken
+    /// its focus when Settings reads the key).
+    pub(crate) typing: bool,
     /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
     /// **New location…** opens Settings with the location row ready to type in.
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
@@ -362,7 +368,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let ctx = ui.ctx().clone();
-    if !later::capturing(&ctx) && crate::shell::keys::take_escape(&ctx) {
+    // Esc in a text box is the box's (it leaves it, putting back what was typed where the page does so); the next
+    // Esc closes Settings.
+    if !later::capturing(&ctx) && !std::mem::take(&mut t.settings.typing) && crate::shell::keys::take_escape(&ctx) {
         t.close_settings();
         return;
     }
@@ -480,6 +488,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             }
         });
     });
+    t.settings.typing = crate::shell::keys::text_box_has_keyboard(&ctx);
     // Settings' own fields and buttons have read this frame's keys. Take them now, so that the
     // shell's keys (Del, the tool letters, Ctrl+1–4…) and CADCraft, which run after this, never
     // act on the page hidden under Settings.
