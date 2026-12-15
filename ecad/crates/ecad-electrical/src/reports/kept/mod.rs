@@ -52,6 +52,8 @@ pub struct ReportModels {
     inserts: BTreeMap<DeviceId, usize>,
     lines_no_part: usize,
     items_no_part: usize,
+    /// Items (loose parts) with no description.
+    items_no_description: usize,
     /// The report settings the tables use (`bom.column.article`, `bom.lines`).
     pub view: BomView,
     wires: BTreeMap<WireId, WireRow>,

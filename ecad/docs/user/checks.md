@@ -99,6 +99,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | --- | --- | --- | --- |
 | Devices without a part number | `no-part-number` | Note, count | |
 | Items without a part number | `item-no-part-number` | Note, count | |
+| Items without a description | `item-no-description` | Note, count | An item may be stored with no description; this row names the gap. |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |

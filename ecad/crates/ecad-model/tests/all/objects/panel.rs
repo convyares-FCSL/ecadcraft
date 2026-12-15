@@ -4,8 +4,8 @@
 
 use ecad_model::geometry::units::{Mm, Percent};
 use ecad_model::objects::panel::{
-    Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, PartFields,
-    QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
+    Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
+    RailProfile, Scale, Size2, Size3, TrunkingStyle,
 };
 use ecad_model::{
     Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListCode, Location, LocationId, Op, Page, PageId,
@@ -64,7 +64,7 @@ fn rail(e: EnclosureId, face: Face) -> PanelItem {
             length: Mm(500.0),
             axis: Axis::Horizontal,
             profile: RailProfile::Ts35x7_5,
-            part: PartFields::default(),
+            part: ecad_model::objects::parts::PartLine::default(),
         },
     }
 }
@@ -124,7 +124,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
             fill_limit: Some(Percent(50.0)),
-            part: PartFields::default(),
+            part: ecad_model::objects::parts::PartLine::default(),
         },
     };
     let cut = PanelItem {
@@ -334,7 +334,7 @@ fn panel_records_are_read_strictly() {
                 depth: Mm(80.0),
                 style: TrunkingStyle::Tray,
                 fill_limit: None,
-                part: PartFields::default(),
+                part: ecad_model::objects::parts::PartLine::default(),
             }),
         ),
         (

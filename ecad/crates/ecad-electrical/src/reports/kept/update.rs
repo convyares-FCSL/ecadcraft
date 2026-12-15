@@ -219,6 +219,9 @@ impl ReportModels {
             if e.is_item() {
                 self.items_no_part -= usize::from(e.part_number.is_none());
             }
+            if matches!(e.owner, Owner::Loose(_)) {
+                self.items_no_description -= usize::from(e.description.is_none());
+            }
             if e.is_item() || e.line > 0 {
                 self.checks_changed += 1;
             }
@@ -278,6 +281,9 @@ impl ReportModels {
         }
         if e.is_item() {
             self.items_no_part += usize::from(e.part_number.is_none());
+        }
+        if matches!(e.owner, Owner::Loose(_)) {
+            self.items_no_description += usize::from(e.description.is_none());
         }
         if e.is_item() || e.line > 0 {
             self.checks_changed += 1;
@@ -797,19 +803,20 @@ impl ReportModels {
 
 /// The entry of something a panel layout draws.
 fn panel_entry(
-    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::panel::PartFields, qty: Qty, metres: bool,
+    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Entry {
     Entry {
         owner,
         line: 0,
         tag: String::new(),
         location,
-        description: Some(description),
-        maker: clean(part.manufacturer.as_ref().map(|t| t.as_str())),
-        part_number: clean(part.part_number.as_ref().map(|t| t.as_str())),
-        article_number: clean(part.article_number.as_ref().map(|t| t.as_str())),
-        supplier: None,
-        pack: None,
+        // Its part's own words win over the words worked out from its size or profile.
+        description: clean(part.description.as_ref().map(|t| t.as_str())).or(Some(description)),
+        maker: clean(part.maker()),
+        part_number: clean(part.part_number()),
+        article_number: clean(part.order_code()),
+        supplier: clean(part.supplier()),
+        pack: part.pack,
         ratings: Vec::new(),
         qty,
         metres,

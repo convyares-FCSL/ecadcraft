@@ -7,16 +7,15 @@ use crate::common::H;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{
-    Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PartFields, RailProfile, Size2, Size3, TrunkingStyle,
-};
+use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3, TrunkingStyle};
+use ecad_model::objects::parts::{PartLine, PartRef};
 use ecad_model::{EnclosureId, LocationId, Op, PanelItemId};
 use serde_json::json;
 
 const ENC: EnclosureId = EnclosureId(0x5e_01);
 
-fn part(pn: &str) -> PartFields {
-    PartFields { part_number: Some(pn.parse().unwrap()), manufacturer: Some("Generic".parse().unwrap()), article_number: None }
+fn part(pn: &str) -> PartLine {
+    PartLine::one(PartRef { company: Some("Generic".parse().unwrap()), part_number: Some(pn.parse().unwrap()) })
 }
 
 fn rail(length: f64, pn: Option<&str>) -> PanelItem {
@@ -47,7 +46,7 @@ fn trunking(length: f64) -> PanelItem {
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
             fill_limit: None,
-            part: PartFields::default(),
+            part: PartLine::default(),
         },
     }
 }

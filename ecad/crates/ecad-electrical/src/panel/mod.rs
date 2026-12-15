@@ -38,7 +38,7 @@ pub mod underlay;
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, PartFields, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItemId, RepresentationId, Role, Subject};
 
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
@@ -73,7 +73,7 @@ pub fn cut_length(kind: &PanelItemKind) -> Option<f64> {
 }
 
 /// A run's part fields; `None` for cut-outs and dimensions.
-pub fn run_part(kind: &PanelItemKind) -> Option<&PartFields> {
+pub fn run_part(kind: &PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
     match kind {
         PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } => Some(part),
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,

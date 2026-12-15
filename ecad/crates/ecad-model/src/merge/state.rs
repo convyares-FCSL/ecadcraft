@@ -426,7 +426,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {
-            Some(p) => format!("Loose part \"{}\"", p.description),
+            Some(p) => p.description.as_ref().map_or_else(|| "Loose part".to_string(), |d| format!("Loose part \"{d}\"")),
             None => format!("Loose part {}", x.short()),
         },
         Obj::Enclosure(x) => format!("Enclosure {}", x.short()),

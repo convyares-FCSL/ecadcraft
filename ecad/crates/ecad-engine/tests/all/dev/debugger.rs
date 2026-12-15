@@ -419,6 +419,32 @@ fn an_item_supplier_and_pack_read_raw() {
     assert!(objects::printable(&rec.shown).contains("\"pack\""), "the record holds it");
 }
 
+/// An item with no description and an enclosure's part line in the debugger: the records decode and hold
+/// them (Raw), and the item's label reads without a description (Readable).
+#[test]
+fn a_blank_item_and_an_enclosure_part_read_raw_and_readable() {
+    let d = TempDir::new("blank-item");
+    let (mut h, _c1, _c2, _w) = small_project(47);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("blank.ecad")})).unwrap();
+    let item: ecad_model::LoosePartId = common::id(&h.run("bomitem", json!({"qty": 2})).unwrap(), "item");
+    h.run("designationadd", json!({"aspect": "location", "code": "+P1"})).unwrap();
+    h.run("enclosure", json!({"location": "+P1", "part_number": "NSY-86", "article_number": "S-1"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    assert_eq!(objects::object_label(&snap.doc, ObjectId::LoosePart(item)), "loose part");
+    for (name, holds) in [("CreateLoosePart", "\"quantity\":\"2\""), ("CreateEnclosure", "\"made_by\":{\"part_number\":\"NSY-86\"}")] {
+        let seq = panel.log.iter().rev().find(|t| t.ops.iter().map(op_view).any(|v| v.name == name)).expect(name).seq;
+        let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == name).unwrap();
+        let after = v.after.expect("after").to_string();
+        assert!(after.contains(holds) && !after.contains("\"description\""), "{name}: {after}");
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+    }
+}
+
 /// A core's drain purpose reads in the op's Readable view and is in the stored record.
 #[test]
 fn a_drain_core_reads_raw() {

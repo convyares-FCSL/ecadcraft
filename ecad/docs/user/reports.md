@@ -72,7 +72,8 @@ Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres) and a location (its own, else the
 project's). It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
-item is and press Enter (or **Add**) to add it, one step; Esc or **Cancel** closes the line. Its quantity,
+item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
+lists `item-no-description` until one is typed); Esc or **Cancel** closes the line. Its quantity,
 unit and location are set typed (`bomitem {"item":…, "set":{…}}`). A row's right-click **Delete item** removes
 it. Clicking an item row says
 `Items are on no page.`
@@ -84,7 +85,8 @@ Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
 An enclosure and the rails and trunking runs drawn on its panel layout page are on the BOM by
 themselves, as items at the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
 one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
-`Trunking 60 × 80 slotted`). Runs of one part add up, to the millimetre; runs with no part number add up
+`Trunking 60 × 80 slotted`). Their part is a part line like an item's: the part number and maker are the
+manufacturer's, the article number the supplier's order code, each cleared on its own. Runs of one part add up, to the millimetre; runs with no part number add up
 by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
 with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
 `loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.

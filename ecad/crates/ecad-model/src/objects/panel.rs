@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::units::{Mm, Percent};
 use crate::naming::id::{EnclosureId, LocationId, PanelItemId, RepresentationId};
 use crate::naming::text::Text;
-use crate::objects::devices::PartText;
+use crate::objects::parts::PartLine;
 
 /// The largest length on a panel, in millimetres (100 m): keeps sums far from overflow.
 pub const MAX_MM: f64 = 100_000.0;
@@ -452,25 +452,6 @@ impl DeviceSize {
     }
 }
 
-/// A part on the BOM: part number, maker and article number, each optional.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PartFields {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<PartText>,
-}
-
-impl PartFields {
-    /// Whether no field is set (left out of records).
-    pub fn is_empty(&self) -> bool {
-        self.part_number.is_none() && self.manufacturer.is_none() && self.article_number.is_none()
-    }
-}
-
 /// The cabinet or box at one location entry (stored intent).
 ///
 /// # Example
@@ -493,9 +474,9 @@ pub struct Enclosure {
     pub plate: Size2,
     /// Its door; `None` for an enclosure without one.
     pub door: Option<Size2>,
-    /// Its own part, for the BOM.
-    #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-    pub part: PartFields,
+    /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
+    #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+    pub part: PartLine,
     /// Its heat conditions, once any is typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heat: Option<crate::objects::power::EnclosureHeat>,
@@ -504,7 +485,7 @@ pub struct Enclosure {
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartFields::default(), heat: None }
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None }
     }
 
     /// The size of `face`, if the enclosure has it.
@@ -586,8 +567,8 @@ pub enum PanelItemKind {
         length: Mm,
         axis: Axis,
         profile: RailProfile,
-        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-        part: PartFields,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
     },
     /// A wiring duct run.
     Trunking {
@@ -600,8 +581,8 @@ pub enum PanelItemKind {
         /// Its fill limit; `None` takes the standard's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fill_limit: Option<Percent>,
-        #[serde(default, skip_serializing_if = "PartFields::is_empty")]
-        part: PartFields,
+        #[serde(default, skip_serializing_if = "PartLine::is_blank")]
+        part: PartLine,
     },
     /// A hole drawn by hand, by its centre.
     CutOut { at: FacePt, shape: CutOutShape },
