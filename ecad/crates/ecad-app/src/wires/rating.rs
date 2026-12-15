@@ -599,7 +599,6 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
     let s = ecad_widgets::SHELL;
     let h = ecad_widgets::tokens::size::CONTROL;
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
-    let small = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
     let body = ecad_widgets::fonts::font(ui.ctx(), if x.strong { ui_type::BODY_EMPHASIS } else { ui_type::BODY });
     let p = ui.painter();
     let label_ink = ecad_widgets::color(if x.strong { s.text } else { s.text_2 });
