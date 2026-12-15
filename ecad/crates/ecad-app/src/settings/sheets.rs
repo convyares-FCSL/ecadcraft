@@ -26,8 +26,8 @@ use ecad_model::SheetSpec;
 use ecad_model::geometry::colour::ColourWords;
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
-use ecad_widgets::prim::{self, Button, Checkbox, IconButton, Kind, Radio, Segmented, Tone};
-use ecad_widgets::tokens::{Icon, size, space};
+use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, Segmented, Tone};
+use ecad_widgets::tokens::{size, space};
 use eframe::egui;
 
 pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
@@ -65,13 +65,19 @@ pub enum Popout {
     Settings,
 }
 
-/// What a [`ProjectProps`] shows in its Settings section.
+/// What a [`ProjectProps`] shows in its Settings section: one topic page's rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
-    /// Settings ▸ Project ▸ Info.
-    Info,
-    /// Settings ▸ Project ▸ Settings: sheet, references, tags, revisions, numbering, wires.
-    Settings,
+    /// Settings ▸ Sheet and frame: the sheet size and grid.
+    Sheet,
+    /// Settings ▸ Tags and numbering: digits, case, leading -, prefixes, provisional tags, the page number step.
+    Tags,
+    /// Settings ▸ References and contacts: the reference style, where contact tables go.
+    References,
+    /// Settings ▸ Wires and cables: colour words, label height, which wires get a label.
+    Wires,
+    /// Settings ▸ Revisions: the revision scheme, the pending mark, the revision columns.
+    Revisions,
     /// Settings ▸ Text styles.
     Text,
 }
@@ -268,12 +274,11 @@ impl ProjectProps {
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
     /// `textstyle` for the Text section); `None` when nothing did.
     pub fn line(&self) -> Result<Option<String>, AppError> {
+        // Both halves: a field unchanged since the copy was taken writes nothing, so a topic page writes only what
+        // it shows (the revision scheme is on Revisions, with the Settings copy's rows).
         let mut p = ProjectpropsParams::default();
-        if self.popout == Popout::Info {
-            self.info_fields(&mut p)?;
-        } else {
-            self.settings_fields(&mut p)?;
-        }
+        self.info_fields(&mut p)?;
+        self.settings_fields(&mut p)?;
         let mut lines: Vec<String> = Vec::new();
         if !p.is_empty() {
             lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from)?);
@@ -386,134 +391,57 @@ impl ProjectProps {
         Ok(())
     }
 
-    /// The popout's contents drawn in place, as a Settings section (the popouts became
-    /// Settings ▸ Project and Text styles; contents unchanged). `part` picks what is shown:
-    /// [`Part::Settings`] is the project settings without the Text section, which
-    /// [`Part::Text`] shows. OK writes every changed field of the copy, whichever part shows it.
-    /// Returns what was asked this frame.
-    pub fn show_in(&mut self, ui: &mut egui::Ui, part: Part) -> Option<Out> {
-        let mut out = None;
+    /// The rows of `part`, as they are (the host scrolls them).
+    pub fn rows_in(&mut self, ui: &mut egui::Ui, part: Part) {
         let ro = self.read_only;
         let id = match self.popout {
             Popout::Info => PROJECT_INFO_ID,
             Popout::Settings => PROJECT_SETTINGS_ID,
         };
-        let info = self.popout == Popout::Info;
-        let text_only = part == Part::Text;
-        // The fields take at most the room the host leaves above the foot (the refusal and OK and Cancel), so
-        // the foot is always inside the host; never more than about half the window.
-        let foot = size::CONTROL + space::S + if self.error.is_some() { 3.0 * size::CONTROL } else { 0.0 };
-        let max_body = (ui.ctx().content_rect().height() * 0.55).min(ui.available_height() - foot).max(120.0);
-        ui.push_id(id, |ui| {
-            // The host's width, read before the fields (a wide field row can grow the ui): the foot keeps to it.
-            let width = ui.available_width();
-            // The Text section makes the settings taller than a small window; the
-            // fields scroll, OK and Cancel stay in view. The fields take their own height up to
-            // `max_body`, not the height the host had last frame: an auto-sized host offers its
-            // last size as the room left, so the row under the fields would overflow it and it
-            // would grow by that row every frame.
-            egui::ScrollArea::vertical().max_height(max_body).min_scrolled_height(max_body).auto_shrink([false, true]).show(ui, |ui| {
-                if text_only {
-                    // Text styles.
-                    if let Some(t) = &mut self.text {
-                        let s = ecad_widgets::SHELL;
-                        t.show(ui, ro, ecad_widgets::color(s.warning), ecad_widgets::color(s.error));
-                    }
-                } else if info {
-                    self.info_body(ui, ro);
-                } else {
-                    self.settings_body(ui, ro);
+        ui.push_id(id, |ui| match part {
+            Part::Text => {
+                if let Some(t) = &mut self.text {
+                    let s = ecad_widgets::SHELL;
+                    t.show(ui, ro, ecad_widgets::color(s.warning), ecad_widgets::color(s.error));
                 }
-            });
-            if let Some(e) = &self.error {
-                prim::note(ui, e, Tone::Error);
             }
-            ui.add_space(space::S);
-            ui.allocate_ui_with_layout(egui::vec2(width, size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let line = self.line();
-                if !ro {
-                    let why = line.as_ref().err().map(ToString::to_string);
-                    let why = why.as_deref();
-                    if action(ui, "OK", Kind::Primary, "ecad.projectprops.ok", why).clicked() {
-                        out = Some(match line {
-                            Ok(Some(l)) => Out::Run(l),
-                            _ => Out::Close,
-                        });
-                    }
+            Part::Sheet => self.sheet_rows(ui, ro),
+            Part::Tags => self.tag_rows(ui, ro),
+            Part::References => self.reference_rows(ui, ro),
+            Part::Wires => self.wire_rows(ui, ro),
+            Part::Revisions => self.revision_rows(ui, ro),
+        });
+    }
+
+    /// The foot, `width` wide: the last refusal, then OK (writes what changed) and Cancel. Returns what was asked.
+    pub fn foot(&mut self, ui: &mut egui::Ui, width: f32) -> Option<Out> {
+        let mut out = None;
+        let ro = self.read_only;
+        if let Some(e) = &self.error {
+            prim::note(ui, e, Tone::Error);
+        }
+        ui.add_space(space::S);
+        ui.allocate_ui_with_layout(egui::vec2(width, size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let line = self.line();
+            if !ro {
+                let why = line.as_ref().err().map(ToString::to_string);
+                let why = why.as_deref();
+                if action(ui, "OK", Kind::Primary, "ecad.projectprops.ok", why).clicked() {
+                    out = Some(match line {
+                        Ok(Some(l)) => Out::Run(l),
+                        _ => Out::Close,
+                    });
                 }
-                if action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, "ecad.projectprops.cancel", None).clicked() {
-                    out = Some(Out::Close);
-                }
-            });
+            }
+            if action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, "ecad.projectprops.cancel", None).clicked() {
+                out = Some(Out::Close);
+            }
         });
         out
     }
 
-    /// Project ▸ Info: the title block's fields and the free properties.
-    fn info_body(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::PropertyGrid::new().show(ui, |g| {
-            for (k, label) in FIELDS {
-                let v = self.fields.entry(k.to_string()).or_default();
-                let id = format!("ecad.projectprops.{k}");
-                let words = crate::text::label(label);
-                g.row(label, |ui| {
-                    if k == "status" {
-                        TextEntry::new(v, words)
-                            .author_id(&id)
-                            .read_only(ro)
-                            .width(FIELD_W)
-                            .show(ui)
-                            .on_hover_text(tr!("settings.sheets.any_text_or_pick_one"));
-                        ui.add_enabled_ui(!ro, |ui| {
-                            ui.menu_button("\u{25be}", |ui| {
-                                for s in ecad_electrical::pages::frames::STATUS_SUGGESTIONS {
-                                    if ui.add(Button::new(s).kind(Kind::Quiet).small()).clicked() {
-                                        *v = s.to_string();
-                                        ui.close();
-                                    }
-                                }
-                            });
-                        });
-                    } else {
-                        TextEntry::new(v, words).author_id(&id).read_only(ro).width(FIELD_W).show(ui);
-                    }
-                });
-            }
-        });
-        ui.add_space(space::M);
-        prim::caption(ui, tr!("settings.sheets.other_properties"));
-        let mut remove = None;
-        for (i, (k, v)) in self.others.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
-                TextEntry::new(k, tr!("history.panel.name"))
-                    .author_id(&format!("ecad.projectprops.other.{i}.key"))
-                    .placeholder(tr!("history.panel.name"))
-                    .read_only(ro)
-                    .width(size::LABEL_COLUMN)
-                    .show(ui);
-                TextEntry::new(v, tr!("settings.sheets.value"))
-                    .author_id(&format!("ecad.projectprops.other.{i}.value"))
-                    .placeholder(tr!("settings.sheets.value"))
-                    .read_only(ro)
-                    .width(FIELD_W)
-                    .show(ui);
-                if !ro && ui.add(IconButton::new(Icon::Close, tr!("settings.sheets.remove_property"))).clicked() {
-                    remove = Some(i);
-                }
-            });
-        }
-        if let Some(i) = remove {
-            self.others.remove(i);
-        }
-        if !ro && ui.add(Button::new(tr!("settings.sheets.add_property")).small()).clicked() {
-            self.others.push((String::new(), String::new()));
-        }
-        ui.add_space(space::XS);
-        prim::note(ui, &self.revision, Tone::Neutral);
-    }
-
-    /// Project ▸ Settings: sheet, references, tags, revisions, numbering and wires.
-    fn settings_body(&mut self, ui: &mut egui::Ui, ro: bool) {
+    /// Sheet and frame: the sheet size and grid.
+    fn sheet_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
         prim::caption(ui, tr!("settings.sheets.sheet_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
@@ -559,9 +487,6 @@ impl ProjectProps {
                     TextEntry::new(&mut self.rows, tr!("inspector.layout_tab.rows")).author_id("ecad.projectprops.rows").width(SHORT_W).show(ui);
                     Checkbox::new(&mut self.row_letters, tr!("settings.sheets.letters")).show(ui);
                 });
-                g.row(tr!("settings.sheets.page_step"), |ui| {
-                    TextEntry::new(&mut self.step, tr!("settings.sheets.page_step")).author_id("ecad.projectprops.step").width(SHORT_W).show(ui)
-                });
             });
         });
         let sheet = self.sheet();
@@ -570,7 +495,10 @@ impl ProjectProps {
         } else if sheet.as_ref().ok() != Some(&self.sheet_orig) {
             prim::note(ui, tr!("settings.sheets.changing_the_grid_changes_reference_texts"), Tone::Warning);
         }
-        ui.add_space(space::M);
+    }
+
+    /// References and contacts: how cross-references are written and where contact tables go.
+    fn reference_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
         prim::caption(ui, tr!("settings.sheets.references_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
@@ -588,7 +516,9 @@ impl ProjectProps {
                     use ecad_model::ContactMirror;
                     use ecad_model::naming::words::Word;
                     let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, ContactMirror::WORDS, tr!("settings.sheets.contact_tables"))
+                    // The words in the language shown.
+                    let words: Vec<&str> = ContactMirror::WORDS.iter().map(|w| crate::text::label(w)).collect();
+                    if Select::new(&mut k, &words, tr!("settings.sheets.contact_tables"))
                         .author_id("ecad.projectprops.contact_mirror")
                         .width(size::LABEL_COLUMN)
                         .show(ui)
@@ -600,10 +530,16 @@ impl ProjectProps {
                 });
             });
         });
-        ui.add_space(space::M);
+    }
+
+    /// Tags and numbering: digits, case, leading -, prefixes, provisional tags and the page number step.
+    fn tag_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
         prim::caption(ui, tr!("settings.sheets.tags_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
+                g.row(tr!("settings.sheets.page_step"), |ui| {
+                    TextEntry::new(&mut self.step, tr!("settings.sheets.page_step")).author_id("ecad.projectprops.step").width(SHORT_W).show(ui)
+                });
                 g.row(tr!("settings.sheets.digits"), |ui| {
                     TextEntry::new(&mut self.padding, tr!("settings.sheets.digits")).author_id("ecad.projectsettings.padding").width(SHORT_W).show(ui)
                 });
@@ -643,15 +579,19 @@ impl ProjectProps {
             prim::property_row(ui, tr!("settings.sheets.prefixes"), |ui| {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
                     for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
-                        // The symbol by its name, as the library shows it; its key is only the box's stable id, for tests.
+                        // The symbol by its name, in the language shown, as the library shows it; its key is only the box's stable id, for tests.
                         let name: std::borrow::Cow<'_, str> = match ecad_electrical::symbols::catalogue::by_key(k) {
-                            Some(s) => s.name.into(),
+                            Some(s) => crate::text::label(s.name).into(),
                             // A busbar has no symbol.
                             None if k == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").into(),
                             None => k.as_str().into(),
                         };
                         let name = name.as_ref();
-                        prim::body(ui, name, true);
+                        // A column of its own width, so a name wraps at words and not a letter a line.
+                        ui.allocate_ui(egui::vec2(PREFIX_NAME_W, size::CONTROL), |ui| {
+                            ui.set_min_width(PREFIX_NAME_W);
+                            prim::body(ui, name, true);
+                        });
                         TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                         if i % 2 == 1 {
                             ui.end_row();
@@ -660,7 +600,22 @@ impl ProjectProps {
                 });
             });
         });
-        // The pending marker and the revision columns.
+        // Numbering.
+        ui.add_space(space::M);
+        prim::caption(ui, tr!("settings.sheets.numbering_caption"));
+        ui.add_enabled_ui(!ro, |ui| {
+            let r = Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
+                .show(ui)
+                .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
+            prim::author_id(&r, "ecad.settings.provisional");
+        });
+    }
+
+    /// Revisions: the current revision, the revision scheme, the pending mark and the revision columns.
+    fn revision_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
+        prim::note(ui, &self.revision, Tone::Neutral);
+        ui.add_space(space::S);
+        crate::settings::rev_scheme::show(ui, &mut self.scheme, self.scheme_fixed.as_deref(), ro);
         ui.add_space(space::M);
         prim::caption(ui, tr!("settings.sheets.revisions_caption"));
         ui.add_enabled_ui(!ro, |ui| {
@@ -707,18 +662,10 @@ impl ProjectProps {
                 prim::note(ui, &e.to_string(), Tone::Error);
             }
         });
-        // Numbering.
-        ui.add_space(space::M);
-        prim::caption(ui, tr!("settings.sheets.numbering_caption"));
-        ui.add_enabled_ui(!ro, |ui| {
-            let r = Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
-                .show(ui)
-                .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
-            prim::author_id(&r, "ecad.settings.provisional");
-        });
-        // The text styles are Settings ▸ Text styles.
-        // Wire label colours and size.
-        ui.add_space(space::M);
+    }
+
+    /// Wires and cables: how colours are written, the label height and which wires get a label.
+    fn wire_rows(&mut self, ui: &mut egui::Ui, ro: bool) {
         prim::caption(ui, tr!("settings.sheets.wires_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
@@ -754,6 +701,8 @@ impl ProjectProps {
 const FIELD_W: f32 = size::LABEL_COLUMN * 2.5;
 /// A short number's width (columns, digits, a prefix).
 const SHORT_W: f32 = size::LABEL_COLUMN / 2.0;
+/// A symbol's name beside its prefix box.
+const PREFIX_NAME_W: f32 = 200.0;
 
 /// One row of the Revisions dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,4 @@
-//! Settings ▸ Pages and sheets: the page type
-//! table, the selected type's right panel, and the project sheet and numbering settings in one
-//! folded section under the table.
+//! Settings ▸ Page types: the page type table and the selected type's right panel.
 //!
 //! Every control writes one `setstyle {catalogue: "page", …}`: one transaction, one `u`. Read only
 //! (a revision open, writes off, an agent writing) disables every control.
@@ -25,8 +23,6 @@ use crate::shell::bar;
 /// The network thumbnail's nodes, and the panel thumbnail's door.
 const NODE: f32 = 5.0;
 const PANEL_DOOR: egui::Vec2 = egui::vec2(4.0, 3.0);
-/// A section's fold chevron.
-const CHEVRON: f32 = 10.0;
 /// The widest the sheet, title block and zones choices grow in the table.
 const SHEET_W: f32 = 132.0;
 const TITLE_BLOCK_W: f32 = 120.0;
@@ -35,7 +31,6 @@ const ZONES_W: f32 = 48.0;
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
-pub const PROJECT: &str = "ecad.settings.pages.project";
 /// The header line.
 pub(crate) const ABOUT: &str = "Each page type brings its own sheet. + Page asks which type and adds the page after the one you are on.";
 /// Under the table.
@@ -93,8 +88,6 @@ pub struct Snapshot {
 pub struct PagesView {
     pub selected: Option<StyleRef>,
     pub snapshot: Option<Snapshot>,
-    /// The project sheet and numbering, folded by default.
-    pub project_open: bool,
     /// The name field's text and whose it is.
     name: Option<(StyleRef, String)>,
     /// The Other… sheet field.
@@ -277,8 +270,7 @@ enum Do {
     Reset(StyleRef),
 }
 
-/// Settings ▸ Pages and sheets, first tab: the type table and its right panel, then the project's
-/// own sheet and numbering in one folded section.
+/// Settings ▸ Page types: the type table and its right panel.
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));
@@ -302,45 +294,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     let right = Rect::from_min_max(pos2(full.right() - (full.width() * 0.38).clamp(PANEL_MIN_W, PANEL_W), full.top()), full.max);
     let left = Rect::from_min_max(full.min, pos2(right.left() - space::XL, full.bottom()));
     let mut todo = Vec::new();
-    // The table at the top; the project's own rows under it take what is left (their Save stays
-    // at their foot).
-    crate::settings::in_rect(ui, left, "settings.pages.left", |ui| {
-        if t.settings.pages.project_open {
-            // The project's rows open: the table folds to its head, so their Save stays in view.
-            let st = ecad_widgets::SHELL;
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, tr!("settings.pages.page_types")));
-            ecad_widgets::prim::author_id(&resp, "ecad.settings.pages.types");
-            ecad_widgets::icons::paint(
-                ui.painter(),
-                Rect::from_center_size(pos2(r.left() + ecad_widgets::tokens::space::S, r.center().y), egui::Vec2::splat(CHEVRON)),
-                ecad_widgets::tokens::Icon::ChevronRight,
-                ecad_widgets::color(st.text_2),
-            );
-            ui.painter().text(
-                pos2(r.left() + 20.0, r.center().y),
-                egui::Align2::LEFT_CENTER,
-                tr!("settings.pages.page_types"),
-                bar::font(ui, ui_type::BODY_EMPHASIS),
-                ecad_widgets::color(st.text),
-            );
-            ui.painter().text(
-                pos2(r.left() + 240.0, r.center().y),
-                egui::Align2::LEFT_CENTER,
-                tr!("settings.pages.count_types", count = snap.rows.len().to_string()),
-                bar::font(ui, ui_type::SMALL),
-                ecad_widgets::color(st.text_3),
-            );
-            if resp.clicked() {
-                t.settings.pages.project_open = false;
-            }
-        } else {
-            table(t, ui, &snap, writable, &mut todo);
-        }
-        ui.add_space(space::L);
-        let rest = Rect::from_min_max(pos2(left.left(), ui.cursor().top()), left.max);
-        crate::settings::in_rect(ui, rest, "settings.pages.project", |ui| project_section(t, ui));
-    });
+    // The table at the left, the chosen type at the right.
+    crate::settings::in_rect(ui, left, "settings.pages.left", |ui| table(t, ui, &snap, writable, &mut todo));
     let s = ecad_widgets::SHELL;
     ui.painter().rect_filled(right.expand2(vec2(0.0, space::XL)), 0.0, ecad_widgets::color(s.panel));
     ui.painter().vline(
@@ -843,23 +798,5 @@ fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
         let bottom = tb.top() - 14.0 * k;
         dashed(Rect::from_min_max(pos2(frame.left() + 15.0 * k, top), pos2(frame.center().x - 15.0 * k, bottom)), tr!("power.list.plate"));
         dashed(Rect::from_min_max(pos2(frame.center().x + 15.0 * k, top), pos2(frame.right() - 15.0 * k, bottom)), tr!("power.list.door"));
-    }
-}
-
-/// The project sheet and numbering rows, in one folded section.
-fn project_section(t: &mut App, ui: &mut egui::Ui) {
-    let mut open = t.settings.pages.project_open;
-    let summary = if open {
-        String::new()
-    } else {
-        let sheet = t.settings.pages.snapshot.as_ref().map(|x| sheet_words(&x.project_sheet)).unwrap_or_default();
-        tr!("settings.pages.sheet_numbering_references_tags_and", sheet = sheet.to_string())
-    };
-    let head = ecad_widgets::prim::SectionHeader::new(&mut open, tr!("settings.pages.project_sheet_and_numbering")).summary(&summary).show(ui);
-    ecad_widgets::prim::author_id(&head, PROJECT);
-    t.settings.pages.project_open = open;
-    if open {
-        ui.set_max_width(ui.available_width().min(900.0));
-        crate::settings::project::body(t, ui, crate::settings::sheets::Popout::Settings, crate::settings::sheets::Part::Settings);
     }
 }

@@ -103,8 +103,8 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
 #[test]
 fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     let mut h = harness_with(None);
-    // Pages and sheets has no Potentials tab: they are Wiring's.
-    h.state_mut().open_settings(ecad_app::settings::Section::Pages);
+    // Settings has no Potentials page: they are Wiring's.
+    h.state_mut().open_settings(ecad_app::settings::Section::PageTypes);
     h.run_steps(4);
     assert!(h.query_by_id("ecad.settings.pages.tabs.potentials").is_none(), "no Potentials tab in Settings");
     // Open potentials (the Checks fix) leaves Settings for Wiring ▸ Potentials.

@@ -60,8 +60,8 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     // Project menu ▸ Settings.
     crate::pages::project_panel::project_menu(&mut h, ecad_app::shell::SETTINGS);
     assert!(h.state().shell.settings_open);
-    for s in Section::ALL {
-        assert!(h.query_by_id(s.name()).is_some(), "{}", s.name());
+    for g in ecad_app::settings::Group::ALL {
+        assert!(h.query_by_id(g.name()).is_some(), "{}", g.name());
     }
     // Esc: back where you were.
     h.key_press(Key::Escape);

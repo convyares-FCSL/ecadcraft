@@ -323,7 +323,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // Project settings popout, Wires: colours code3, label height 1.5 to 3;
     // one transaction, labels follow, `u` takes both back.
-    crate::pages::project_panel::project_settings(&mut h);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "1.5"));
@@ -350,7 +350,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // The label rule rows by element name; Every wire and 10 mm run one
     // `wiresettings` line.
-    crate::pages::project_panel::project_settings(&mut h);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     h.get_by_id("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.label_rule.net").is_some());

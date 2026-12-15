@@ -274,9 +274,13 @@ pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
     brought(h, ecad_app::shell::title_bar::FILE_MENU, label);
 }
 
-/// Settings opened from the File menu, at `section`.
+/// Settings opened from the File menu, at `section`: its group's heading unfolds it first when it is folded.
 pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
+    use crate::common::ById;
     project_menu(h, ecad_app::shell::SETTINGS);
+    if h.query_by_id(section.name()).is_none() {
+        click(h, section.group().name());
+    }
     click(h, section.name());
 }
 
@@ -286,12 +290,9 @@ pub(crate) fn project_info(h: &mut Harness<'static, App>) {
     h.run_steps(2);
 }
 
-/// Settings ▸ Pages and sheets with the project's own rows open.
-pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
-    settings_at(h, ecad_app::settings::Section::Pages);
-    if !h.state().settings.pages.project_open {
-        click(h, ecad_app::settings::pages::PROJECT);
-    }
+/// Settings at topic page `section`, with the project's own rows (the project settings copy) filled.
+pub(crate) fn project_settings(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
+    settings_at(h, section);
     h.run_steps(2);
 }
 

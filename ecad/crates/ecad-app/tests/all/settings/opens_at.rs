@@ -30,9 +30,9 @@ fn settings_opens_at_project_info_or_the_last_section() {
     h.run_steps(4);
     assert!(h.query_by_label("Settings opens").is_some(), "the choice in Appearance");
     h.state_mut().settings_opens_command("ui.settingsopens last");
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::PageTypes);
     h.run_steps(3);
-    assert_eq!(reopen(&mut h), Section::Pages, "the section used last");
+    assert_eq!(reopen(&mut h), Section::PageTypes, "the section used last");
     h.state_mut().settings_opens_command("ui.settingsopens project");
     assert_eq!(reopen(&mut h), Section::Project);
     // From Home, with no project: Appearance.

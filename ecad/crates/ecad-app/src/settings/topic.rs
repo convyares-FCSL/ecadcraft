@@ -1,0 +1,332 @@
+//! Settings' topic pages (Sheet and frame, Tags and numbering, References and contacts, Wires and cables, Terminals
+//! and connectors, Parts list, PLC, Panel, power and ratings, Revisions; Text styles takes its defaults from here
+//! too).
+//!
+//! **A topic page is where you set something.** It holds the project's own rows for that topic (the project
+//! settings copy, [`crate::settings::sheets::ProjectProps`], drawn as one [`Part`]; OK writes what changed as one
+//! `projectprops`) and then the topic's **Defaults**: every registry entry whose group belongs to the topic
+//! ([`TOPICS`]), with its value, its origin badge and Reset. A default applies on its own through `setdefault`, as
+//! in Standards, and its "Where it comes from" opens Standards at its chain, so every default keeps exactly one
+//! entry there. The values are Standards' rows ([`crate::settings::standards_list::DefaultsSource`], with its
+//! update map); nothing here keeps a copy of the project.
+//!
+//! Not on a topic page: the potentials (Wiring ▸ Potentials), symbol sources (Library), page and object values
+//! (Properties), and a default whose group no topic names (it stays in Standards alone).
+
+use std::collections::BTreeMap;
+
+use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_model::registry::{Entry, Kind, Level, Source};
+use ecad_text_macros::tr;
+use ecad_widgets::control::{Select, TextEntry};
+use ecad_widgets::tokens::space;
+use eframe::egui;
+
+use crate::settings::Section;
+use crate::settings::sheets::{Part, Popout};
+use crate::settings::standards_list::{source_tone, source_word};
+use crate::shell::app::App;
+
+/// Each topic page's registry groups: the defaults it shows. A group named by no topic stays in Standards alone.
+pub const TOPICS: &[(Section, &[&str])] = &[
+    (Section::Sheet, &["Cover", "Print"]),
+    (Section::TextStyles, &["Text"]),
+    (Section::Tags, &["Tags"]),
+    (Section::References, &["Continuations"]),
+    (Section::Wires, &["Wires", "Wire labels", "Wire numbers"]),
+    (Section::Terminals, &["Terminals", "Connectors", "Terminal strip pages"]),
+    (Section::PartsList, &["BOM"]),
+    (Section::Plc, &["PLC"]),
+    (Section::Panel, &["Panel", "Power", "Rating"]),
+    (Section::Revisions, &["Revisions"]),
+];
+
+/// Defaults that sit on another topic than their group's: the printed date format is read with the revisions.
+const MOVED: &[(&str, Section)] = &[("print.date_format", Section::Revisions)];
+
+/// Defaults a topic's own rows already set (the project settings copy): left out of its Defaults, so nothing is set
+/// in two places on one page.
+const OWN_ROWS: &[&str] = &[
+    ecad_model::naming::tag::DASH_KEY,
+    ecad_model::naming::tag::CASE_KEY,
+    ecad_electrical::releases::revisions::COLUMNS_KEY,
+    ecad_electrical::releases::revisions::PAGE_COLUMNS_KEY,
+    ecad_electrical::releases::revisions::PENDING_KEY,
+];
+
+/// Stable ids (author ids): a default's value, Apply, Reset and its link to Standards, each followed by `.<key>`.
+pub const VALUE: &str = "ecad.topic.value";
+pub const APPLY: &str = "ecad.topic.apply";
+pub const RESET: &str = "ecad.topic.reset";
+pub const CHAIN: &str = "ecad.topic.chain";
+
+/// The value entry's width.
+const VALUE_W: f32 = 180.0;
+/// The setting's name column.
+const NAME_W: f32 = 260.0;
+/// A value longer than this many characters is read on one line this wide, and typed in Standards.
+const LONG: usize = 40;
+const LONG_W: f32 = 320.0;
+/// The foot's height, and the widest a topic page's rows grow.
+const FOOT_H: f32 = 44.0;
+const MAX_W: f32 = 900.0;
+
+/// The topic pages' state: the values being typed, by registry key, and the last refusal.
+#[derive(Debug, Default)]
+pub struct TopicView {
+    /// Registry key → (the value it was typed over, the text). A value changed elsewhere (undo, Standards) drops the typing.
+    edits: BTreeMap<&'static str, (String, String)>,
+    error: Option<(&'static str, String)>,
+}
+
+/// The topic `entry` is set on, if any.
+pub fn topic_of(entry: &Entry) -> Option<Section> {
+    if let Some((_, s)) = MOVED.iter().find(|(k, _)| *k == entry.key) {
+        return Some(*s);
+    }
+    if OWN_ROWS.contains(&entry.key) {
+        return None;
+    }
+    TOPICS.iter().find(|(_, groups)| groups.contains(&entry.group)).map(|(s, _)| *s)
+}
+
+/// The registry entries topic `sec` shows, in the registry's order.
+pub fn entries(sec: Section) -> impl Iterator<Item = &'static Entry> {
+    ecad_drawing_style::REGISTRY.entries().filter(move |e| topic_of(e) == Some(sec))
+}
+
+/// Whether `sec` is a topic page: drawn by [`show`], laid out to the body's height with its own scroll and foot.
+pub fn is_topic(sec: Section) -> bool {
+    matches!(
+        sec,
+        Section::TextStyles
+            | Section::Sheet
+            | Section::Tags
+            | Section::References
+            | Section::Wires
+            | Section::Terminals
+            | Section::PartsList
+            | Section::Plc
+            | Section::Panel
+            | Section::Revisions
+    )
+}
+
+/// The project's own rows a topic page shows, if it has any.
+fn part(sec: Section) -> Option<Part> {
+    match sec {
+        Section::Sheet => Some(Part::Sheet),
+        Section::Tags => Some(Part::Tags),
+        Section::References => Some(Part::References),
+        Section::Wires => Some(Part::Wires),
+        Section::Revisions => Some(Part::Revisions),
+        Section::TextStyles => Some(Part::Text),
+        _ => None,
+    }
+}
+
+/// Draw topic page `sec`: its own rows, then its defaults, scrolling together above the foot (OK and Cancel for the
+/// own rows), which stays in view at the bottom.
+pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
+    if !t.project_open() {
+        ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));
+        return;
+    }
+    let part = part(sec);
+    if part.is_some() && t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != Popout::Settings) {
+        t.fill_project_props(Popout::Settings);
+    }
+    let full = ui.max_rect();
+    let foot_h =
+        if part.is_some() { FOOT_H + t.dialogs.project_props.as_ref().map_or(0.0, |d| if d.error.is_some() { FOOT_H } else { 0.0 }) } else { 0.0 };
+    let body = egui::Rect::from_min_max(full.min, egui::pos2(full.right(), full.bottom() - foot_h));
+    crate::settings::in_rect(ui, body, "ecad.topic.body", |ui| {
+        egui::ScrollArea::vertical().id_salt(("ecad.topic.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_max_width(ui.available_width().min(MAX_W));
+            if sec == Section::TextStyles {
+                ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
+                ui.add_space(space::S);
+            }
+            if let (Some(p), Some(d)) = (part, t.dialogs.project_props.as_mut()) {
+                d.rows_in(ui, p);
+                ui.add_space(space::XL);
+            }
+            defaults(t, ui, sec);
+        });
+    });
+    if part.is_none() {
+        return;
+    }
+    let foot = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - foot_h), full.max);
+    let out = crate::settings::in_rect(ui, foot, "ecad.topic.foot", |ui| {
+        let w = ui.available_width().min(MAX_W);
+        t.dialogs.project_props.as_mut().and_then(|d| d.foot(ui, w))
+    });
+    if let Some(o) = out {
+        t.project_props_out(o);
+    }
+}
+
+/// What a Defaults row asked for this frame.
+enum Do {
+    Apply(&'static Entry, String),
+    Reset(&'static Entry),
+    Chain(&'static str),
+}
+
+/// The topic's defaults as a card: one row each, its value (typed; Enter or Apply sets the project's), the level it
+/// comes from, Reset when the project sets it, and the link to its chain in Standards.
+pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
+    crate::settings::standards::sync(t);
+    let writable = t.project_open() && !t.header().read_only;
+    let rows: Vec<(&'static Entry, String, Source)> = entries(sec)
+        .filter_map(|e| {
+            let src = &t.settings.standards.defaults;
+            let k = src.key_of(e.key)?;
+            Some((e, src.value(k)?.to_string(), src.from(k)?))
+        })
+        .collect();
+    if rows.is_empty() {
+        return;
+    }
+    let mut todo = None;
+    let view = &mut t.settings.topic;
+    crate::settings::card(
+        ui,
+        tr!("library.details.defaults"),
+        |ui| {
+            ui.label(egui::RichText::new(tr!("settings.topic.defaults_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        },
+        |ui| {
+            egui::Grid::new(("ecad.topic.defaults", sec.name())).num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
+                for (e, current, from) in &rows {
+                    let label = crate::text::label(e.label);
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(NAME_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
+                    let g = ui.painter().layout(
+                        label.to_string(),
+                        crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY),
+                        ecad_widgets::color(ecad_widgets::SHELL.text_2),
+                        NAME_W,
+                    );
+                    ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ecad_widgets::color(ecad_widgets::SHELL.text_2));
+                    let settable = e.allows(Level::Project);
+                    let on = writable && settable;
+                    let id = format!("{VALUE}.{}", e.key);
+                    // A choice is picked from its words and a switch is flipped, each in the language shown and set at
+                    // once; any other value is typed as it is stored, and Apply (or Enter) sets it.
+                    let mut typed: Option<String> = None;
+                    match e.kind {
+                        Kind::Choice(words) => {
+                            let shown: Vec<&str> = words.iter().map(|w| crate::text::label(w)).collect();
+                            let mut k = words.iter().position(|w| w.eq_ignore_ascii_case(current)).unwrap_or(usize::MAX);
+                            let r = ui.add_enabled_ui(on, |ui| Select::new(&mut k, &shown, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                            if r.changed()
+                                && let Some(w) = words.get(k)
+                            {
+                                todo = Some(Do::Apply(e, (*w).to_string()));
+                            }
+                        }
+                        Kind::Flag => {
+                            let yes = ecad_model::naming::words::flag(current).unwrap_or(false);
+                            let r = crate::settings::pages::switch(ui, yes, on, label);
+                            ecad_widgets::prim::author_id(&r, &id);
+                            if r.clicked() && on {
+                                todo = Some(Do::Apply(e, ecad_model::naming::words::flag_word(!yes).to_string()));
+                            }
+                        }
+                        _ if current.chars().count() > LONG => {
+                            // A long value (a list of fields) is read here on one line, ending in an ellipsis, the whole of
+                            // it on hover; it is typed in Standards, where "Where it comes from" goes.
+                            let r = ui
+                                .allocate_ui(egui::vec2(LONG_W, ecad_widgets::tokens::size::CONTROL), |ui| {
+                                    ui.set_max_width(LONG_W);
+                                    ui.add(
+                                        egui::Label::new(egui::RichText::new(current.as_str()).color(ecad_widgets::color(ecad_widgets::SHELL.text)))
+                                            .truncate(),
+                                    )
+                                })
+                                .inner;
+                            ecad_widgets::prim::author_id(&r, &id);
+                        }
+                        _ => {
+                            let slot = view.edits.entry(e.key).or_insert_with(|| (current.clone(), current.clone()));
+                            if slot.0 != *current {
+                                *slot = (current.clone(), current.clone());
+                            }
+                            let edit = &mut slot.1;
+                            let resp = ui.add_enabled_ui(on, |ui| TextEntry::new(edit, label).author_id(&id).width(VALUE_W).show(ui)).inner;
+                            let t = edit.trim().to_string();
+                            if t != *current {
+                                if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && on {
+                                    todo = Some(Do::Apply(e, t.clone()));
+                                }
+                                typed = Some(t);
+                            }
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        ecad_widgets::prim::badge(ui, source_word(*from), source_tone(*from));
+                        if let Some(t) = &typed {
+                            let a = ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.apply")));
+                            ecad_widgets::prim::author_id(&a, &format!("{APPLY}.{}", e.key));
+                            if a.clicked() {
+                                todo = Some(Do::Apply(e, t.clone()));
+                            }
+                        } else if *from == Source::Project {
+                            let r = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset")));
+                            ecad_widgets::prim::author_id(&r, &format!("{RESET}.{}", e.key));
+                            if r.clicked() {
+                                todo = Some(Do::Reset(e));
+                            }
+                        }
+                    });
+                    let link = ui.link(tr!("settings.topic.where_it_comes_from"));
+                    ecad_widgets::prim::author_id(&link, &format!("{CHAIN}.{}", e.key));
+                    if link.clicked() {
+                        todo = Some(Do::Chain(e.key));
+                    }
+                    ui.end_row();
+                    if let Some((k, why)) = &view.error
+                        && *k == e.key
+                    {
+                        ui.label("");
+                        ui.label(egui::RichText::new(why).small().color(ecad_widgets::color(ecad_widgets::SHELL.error)));
+                        ui.end_row();
+                    }
+                }
+            });
+            if !writable {
+                ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
+            }
+        },
+    );
+    match todo {
+        Some(Do::Chain(key)) => t.open_standards(Some(key)),
+        Some(Do::Apply(e, typed)) => {
+            let call = ecad_electrical::styles::commands::defaults::json_stored_text(e, &serde_json::Value::String(typed))
+                .map(|s| default_cmds::call(e.key, Level::Project, Target::Project, Some(&s)));
+            let refusal = match call {
+                Ok(c) => t.run_typed::<default_cmds::Setdefault>(&c),
+                Err(err) => Some(err.to_string()),
+            };
+            settle(t, e, refusal);
+        }
+        Some(Do::Reset(e)) => {
+            let refusal = t.run_typed::<default_cmds::Setdefault>(&default_cmds::call(e.key, Level::Project, Target::Project, None));
+            settle(t, e, refusal);
+        }
+        None => {}
+    }
+}
+
+/// After a default was set or reset: its typing is dropped (the row shows the new value) unless it was refused.
+fn settle(t: &mut App, e: &'static Entry, refusal: Option<String>) {
+    let v = &mut t.settings.topic;
+    match refusal {
+        Some(why) => v.error = Some((e.key, why)),
+        None => {
+            v.edits.remove(e.key);
+            v.error = None;
+        }
+    }
+}

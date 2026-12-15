@@ -42,7 +42,7 @@ fields; custom fields go in `"fields"`), `issuerevision {…}` (the same fields,
 ## Pending changes
 
 Once the drawing changes after the newest issue, the title block's revision box shows a marker.
-**Settings ▸ Pages and sheets ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
+**Settings ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
 star, the default), **E (draft)** (the next rev, marked draft) or **Off**. Undoing back to the
 issued state removes the marker; filling in the next revision's fields does not count as a change.
 
