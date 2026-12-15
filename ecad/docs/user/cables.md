@@ -181,8 +181,8 @@ type's. A type in use cannot be deleted. See [Styles](styles.md).
 
 **Part.** A cable takes its part from its cable type field by field, the way a strip's part takes the project's.
 A blank **Maker** or **Part number** fills from the type, shown `inherited`. The type's supplier, supplier part
-number and description describe the type's part, so they come only with its part number: when the cable has
-none of its own, or the same one. Type another part number and they stay blank until typed on the cable;
+number and description describe the type's part: a cable with no part number of its own takes them, even
+when the type has no part number either; one with its own part number takes them only when it is the type's. Type another part number and they stay blank until typed on the cable;
 the type's maker still fills. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
