@@ -255,7 +255,8 @@ impl App {
             }
             Do::Issue => {
                 self.shell.home.open = false;
-                self.publish_view(crate::shell::PublishTab::Release);
+                self.set_workspace(crate::shell::Workspace::Release);
+                self.shell.state.set_tab(crate::shell::Tab::Revisions);
             }
         }
     }

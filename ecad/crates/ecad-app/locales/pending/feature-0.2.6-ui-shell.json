@@ -293,7 +293,7 @@
     "shell.home.carry_on": "Carry on drawing",
     "shell.home.fix_checks": "Fix checks",
     "shell.home.lay_out": "Lay out the panel",
-    "shell.home.issue": "Issue a revision",
+    "shell.home.issue": "Release a revision",
     "shell.home.no_checks": "no checks",
     "shell.home.n_warning": {
       "one": "{n} warning",
@@ -713,7 +713,7 @@
     "shell.home.carry_on": "Continuer le dessin",
     "shell.home.fix_checks": "Corriger les contrôles",
     "shell.home.lay_out": "Implanter l'armoire",
-    "shell.home.issue": "Émettre une révision",
+    "shell.home.issue": "Diffuser une révision",
     "shell.home.no_checks": "aucun contrôle",
     "shell.home.n_warning": {
       "one": "{n} avertissement",
@@ -1133,7 +1133,7 @@
     "shell.home.carry_on": "Weiterzeichnen",
     "shell.home.fix_checks": "Prüfungen beheben",
     "shell.home.lay_out": "Schaltschrank aufbauen",
-    "shell.home.issue": "Revision ausgeben",
+    "shell.home.issue": "Revision freigeben",
     "shell.home.no_checks": "keine Prüfungen",
     "shell.home.n_warning": {
       "one": "{n} Warnung",
