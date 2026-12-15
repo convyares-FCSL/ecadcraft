@@ -69,7 +69,12 @@ use crate::records;
 ///   supplies (`serves`, left out when none): a fuse bank's by output number, a single fuse's or fuse terminal's
 ///   beside its `rating` (`{rating, serves}`). A polyline item's `bulges` (`{"<vertex>": <bulge>}`, left out while
 ///   every segment is straight): its arc segments, as a revision cloud has. A PLC channel point's role (in its key,
-///   `.3.U+`) may be `U+`, `U-` or `Uv`: a voltage input, its return and a sensor supply.
+///   `.3.U+`) may be `U+`, `U-` or `Uv`: a voltage input, its return and a sensor supply. A PLC station's `slots`
+///   (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{input?, output?}`, bytes 0 to 65535), and a PLC module's
+///   `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and `channel_bytes` (1 to 32), each left out when it
+///   follows the project's, replacing the object-level `plc.*` property keys. A cable's `type_text` (its type as written,
+///   at most 64 characters) and `type_cores` (the core offer its notation names), replacing `type`. A wire's `length`
+///   (metres, as a cable's).
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

@@ -210,7 +210,7 @@ pub fn offer_value(doc: &Document, cab: &ecad_model::Cable) -> Option<(CoreOffer
     if let Some(o) = ty.and_then(|id| type_offer(doc, id)) {
         return Some((o, crate::cables::cores::OfferSource::Cores));
     }
-    crate::cables::cores::cable_offer(&cab.properties)
+    crate::cables::cores::cable_offer(cab)
 }
 
 /// The core offer cable type `id` holds in its `cores` field.
@@ -221,8 +221,8 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
     }
 }
 
-/// The cross-section of core `core` of cable `cab`: the core's own, else its offer's, else its
-/// cable type's `size`, else its `type` notation's.
+/// The cross-section of core `core` of cable `cab`: the core's own, else its offer's (its own, its cable type's
+/// or its type notation's), else its cable type's `size`.
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
     core.size.or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {

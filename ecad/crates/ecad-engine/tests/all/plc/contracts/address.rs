@@ -113,7 +113,7 @@ fn each_address_style() {
     has_all(&t, &a07, "slot -A07");
     assert!(t.contains("I:5/00"), "slot -A06");
     // `n` is the channel number shown: plc.channel.first 1 on -A03.
-    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": c["-A03"].hex(), "value": "1"})).unwrap();
+    p.h.run("setprop", json!({"device": c["-A03"].hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
     let t = all_texts(&mut p);
     assert!(t.contains("I:2/16") && !t.contains("I:2/00"), "slot numbers follow the shown channel number");
     step(&mut p.h, "plcaddress", json!({"rack": rack, "style": "none"}));
@@ -145,6 +145,32 @@ fn size_override() {
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 4..=5), "-A04 after a 4-byte -A03");
     assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "the address size");
+}
+
+/// A card's own bytes a channel (`setprop plc.address.analog.bytes`) widens its block and moves the card after
+/// it; it is the card's typed field, so the IO-Link key on an analogue card, a rack's key on a card and
+/// `setdefault` at object level are refused with the way to set it.
+#[test]
+fn own_bytes_a_channel() {
+    let (mut p, c) = all_drawn(0x7045_3e005);
+    let a05 = c["-A05"].hex();
+    let before = block_start(&mut p, "-A06", "inputs").expect("-A06 inputs");
+    step(&mut p.h, "setprop", json!({"device": a05, "key": "plc.address.analog.bytes", "value": "4"}));
+    let after = block_start(&mut p, "-A06", "inputs").expect("-A06 inputs");
+    assert!(after > before, "-A06 moves after a wider -A05: {before} -> {after}");
+    let own = match &p.h.doc().devices()[&c["-A05"]].device_type {
+        ecad_model::DeviceType::PlcModule(m) => m.channel_bytes,
+        _ => None,
+    };
+    assert!(own.is_some(), "the card's own field holds it");
+    assert!(!p.h.doc().devices()[&c["-A05"]].properties.contains_key("plc.address.analog.bytes"), "never the property bag");
+    let e = p.h.run("setprop", json!({"device": a05, "key": "plc.address.iol.bytes", "value": "4"})).unwrap_err().to_string();
+    assert!(e.contains("plc.address.analog.bytes"), "{e}");
+    let e = p.h.run("setprop", json!({"device": a05, "key": "plc.slots", "value": "4"})).unwrap_err().to_string();
+    assert!(e.contains("station"), "{e}");
+    let e = p.h.run("setdefault", json!({"key": "plc.address.analog.bytes", "level": "object", "device": a05, "value": 2})).unwrap_err().to_string();
+    assert!(e.contains("setprop"), "{e}");
+    p.h.check();
 }
 
 // ------------------------------------------------------------------------------- slot moves

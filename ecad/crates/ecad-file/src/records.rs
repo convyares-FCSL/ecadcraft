@@ -335,6 +335,9 @@ pub struct Wire {
     /// The busbar the wire is a run of; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar: Option<DeviceId>,
+    /// Its run length in metres; left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub display: BTreeMap<String, String>,
 }
@@ -484,6 +487,10 @@ pub struct Cable {
     pub ends: m::CableEnds,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designation: Option<m::CableDesignation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_text: Option<m::document::doc::cable::CableTypeText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1323,6 +1330,7 @@ impl From<&m::Wire> for Wire {
             load: c.load,
             protected_by: c.protected_by,
             busbar: c.busbar,
+            length: c.length,
             display: c.display.clone(),
         }
     }
@@ -1382,6 +1390,8 @@ impl From<&m::Cable> for Cable {
             length: c.length,
             ends: c.ends.clone(),
             designation: c.designation.clone(),
+            type_text: c.type_text.clone(),
+            type_cores: c.type_cores.clone(),
         }
     }
 }
@@ -1717,6 +1727,7 @@ impl From<Wire> for m::Wire {
             load: c.load,
             protected_by: c.protected_by,
             busbar: c.busbar,
+            length: c.length,
             display: c.display,
         }
     }
@@ -1754,6 +1765,8 @@ impl From<Cable> for m::Cable {
             length: c.length,
             ends: c.ends,
             designation: c.designation,
+            type_text: c.type_text,
+            type_cores: c.type_cores,
         }
     }
 }

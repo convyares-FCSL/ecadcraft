@@ -241,6 +241,29 @@ pub(super) fn merge_device_type(
                     &s.backplane_current,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
+                first_channel: field(
+                    ctx,
+                    obj,
+                    "plc.channel.first",
+                    format!("{what} · first channel"),
+                    &a.first_channel,
+                    &t.first_channel,
+                    &s.first_channel,
+                    &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
+                ),
+                pins: field(ctx, obj, "plc.pins", format!("{what} · pin layout"), &a.pins, &t.pins, &s.pins, &|x| {
+                    words(&|| x.map(|v| crate::Word::word(v).to_string()))
+                }),
+                channel_bytes: field(
+                    ctx,
+                    obj,
+                    "plc.channel_bytes",
+                    format!("{what} · bytes a channel"),
+                    &a.channel_bytes,
+                    &t.channel_bytes,
+                    &s.channel_bytes,
+                    &|x| words(&|| x.map(|n| n.to_string())),
+                ),
             })
         }
         (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {
@@ -275,6 +298,17 @@ pub(super) fn merge_device_type(
                 &|x| words(&|| x.map(|v| v.to_string())),
             ),
             power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| words(&|| x.map(|v| v.to_string()))),
+            slots: field(ctx, obj, "plc.slots", format!("{what} · slots"), &a.slots, &t.slots, &s.slots, &|x| words(&|| x.map(|n| n.to_string()))),
+            first_slot: field(ctx, obj, "plc.slot.first", format!("{what} · first slot"), &a.first_slot, &t.first_slot, &s.first_slot, &|x| {
+                words(&|| x.map(|v| crate::Word::word(v).to_string()))
+            }),
+            start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &|x| {
+                format!(
+                    "{} / {}",
+                    x.input.map_or_else(|| "(none)".into(), |n| n.to_string()),
+                    x.output.map_or_else(|| "(none)".into(), |n| n.to_string())
+                )
+            }),
         }),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }

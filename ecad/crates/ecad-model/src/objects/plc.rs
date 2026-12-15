@@ -37,6 +37,8 @@ pub const MAX_NODE: u16 = 65_535;
 pub const MAX_BYTE: u32 = 65_535;
 /// The largest pinned block size, in bytes.
 pub const MAX_SIZE: u32 = 4_096;
+/// The most bytes one channel takes (an IO-Link port's process data).
+pub const MAX_CHANNEL_BYTES: u8 = 32;
 /// The largest supply voltage of a station's head, in volts.
 const MAX_SUPPLY_VOLTS: f64 = 1000.0;
 /// The largest backplane current a station's head supplies, in milliamperes (100 A).
@@ -88,6 +90,64 @@ pub struct PlcRack {
     /// The power its head takes, for supply sizing and cabinet heat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<Watts>,
+    /// How many slots it has, 1–[`MAX_SLOT`]; `None` follows the project's `plc.slots`.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "slots_in_range")]
+    pub slots: Option<u16>,
+    /// The number of its first slot; `None` follows the project's `plc.slot.first`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_slot: Option<FirstNumber>,
+    /// The first input and output byte its modules' blocks count from; each `None` follows the
+    /// project's `plc.address.start.input` / `.output`.
+    #[serde(default, skip_serializing_if = "IoStart::is_none")]
+    pub start: IoStart,
+}
+
+/// A station's first input and output byte (0–[`MAX_BYTE`]), each when set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IoStart {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "start_in_range")]
+    pub input: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "start_in_range")]
+    pub output: Option<u32>,
+}
+
+impl IoStart {
+    /// Whether neither is set.
+    pub fn is_none(&self) -> bool {
+        self.input.is_none() && self.output.is_none()
+    }
+}
+
+crate::word_enum! {
+    /// The number of a station's first slot or a module's first channel: `0` or `1`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum FirstNumber {
+        #[strum(serialize = "0")]
+        Zero,
+        #[strum(serialize = "1")]
+        One,
+    }
+}
+
+impl FirstNumber {
+    /// The number itself.
+    pub fn number(self) -> u32 {
+        match self {
+            FirstNumber::Zero => 0,
+            FirstNumber::One => 1,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// How a module's connection points are numbered: role by role (every channel's first point,
+    /// then every channel's second…; `role`) or channel by channel (`channel`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum PinLayout {
+        Role,
+        Channel,
+    }
 }
 
 impl PlcRack {
@@ -278,6 +338,17 @@ pub struct PlcModule {
     /// station's supplied current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backplane_current: Option<MilliAmps>,
+    /// The number of its first channel; `None` follows the project's `plc.channel.first`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_channel: Option<FirstNumber>,
+    /// How its connection points are numbered; `None` follows the project's `plc.pins`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pins: Option<PinLayout>,
+    /// The bytes one of its channels takes in its address block, 1–[`MAX_CHANNEL_BYTES`]: an
+    /// analogue channel's or an IO-Link port's, as its function says. `None` follows the project's
+    /// `plc.address.analog.bytes` / `plc.address.iol.bytes`.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "channel_bytes_in_range")]
+    pub channel_bytes: Option<u8>,
 }
 
 impl Default for PlcModule {
@@ -301,6 +372,20 @@ fn slot_in_range<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Erro
     let v = Option::<u16>::deserialize(d)?;
     match v {
         Some(n) if n > MAX_SLOT => Err(serde::de::Error::custom(format!("slot {n} is over {MAX_SLOT}"))),
+        v => Ok(v),
+    }
+}
+
+fn slots_in_range<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+    match Option::<u16>::deserialize(d)? {
+        Some(n) if n == 0 || n > MAX_SLOT => Err(serde::de::Error::custom(format!("{n} slots is not 1 to {MAX_SLOT}"))),
+        v => Ok(v),
+    }
+}
+
+fn channel_bytes_in_range<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    match Option::<u8>::deserialize(d)? {
+        Some(n) if n == 0 || n > MAX_CHANNEL_BYTES => Err(serde::de::Error::custom(format!("{n} bytes a channel is not 1 to {MAX_CHANNEL_BYTES}"))),
         v => Ok(v),
     }
 }
@@ -723,6 +808,9 @@ impl PlcModule {
             address: AddressPin::default(),
             supply: None,
             backplane_current: None,
+            first_channel: None,
+            pins: None,
+            channel_bytes: None,
         }
     }
 

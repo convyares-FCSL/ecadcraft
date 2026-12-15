@@ -158,7 +158,10 @@ are on the ribbon.
    is refused, naming them. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
    `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), or the cores by name
    (`BN, BK, GY, BU`). A bare number is always a count; one core named `2` is `{"listed": ["2"]}`. Each core
-   takes its size from its own, else the offer's, else the cable type's.
+   takes its size from its own, else the offer's, else the cable type's. A cable's **Type** as you write it
+   (`YSLY-JZ 7G1.5`) is shown on the cable list and beside its slash; when it holds a core notation, the cores and
+   size it names are read once, as you type it, and are the cable's cores when it has none of its own or from its
+   cable type (Cores then shows `from notation`).
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.

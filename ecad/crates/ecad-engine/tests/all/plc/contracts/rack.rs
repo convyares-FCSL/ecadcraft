@@ -629,7 +629,7 @@ fn slot_range_row_and_both_fixes() {
     assert!(!t.contains(&p.rack.hex()), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "slot-range");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": 40}));
+    step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": "40"}));
     assert!(checks_of(&mut p.h, "slot-range").is_empty());
     p.h.cmdline("u");
     assert_eq!(checks_of(&mut p.h, "slot-range").len(), 1);
@@ -840,8 +840,8 @@ fn history_labels_name_the_tag() {
 
 // ------------------------------------------------------------------------------- registry
 
-/// `defaults {group: "PLC"}` lists the a-entries; `plc.slots` and `plc.slot.first` at rack
-/// level change `plcracks` and the next free slot; a `plc.di.channels` project value changes the
+/// `defaults {group: "PLC"}` lists the a-entries; a rack's own `plc.slots` and `plc.slot.first` (`setprop`)
+/// change `plcracks` and the next free slot; a `plc.di.channels` project value changes the
 /// count of cards with no own value only.
 #[test]
 fn registry_a_entries() {
@@ -869,7 +869,7 @@ fn registry_a_entries() {
     let v = place_card(&mut p.h, "plcdi", 460.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.channels").as_deref(), Some("32"));
     assert_eq!(slot_row(&mut p.h, "-A04").and_then(|r| num(&r["channels"])), Some(8), "own value kept");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slot.first", "level": "object", "device": p.rack.hex(), "value": "0"}));
+    step(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slot.first", "value": "0"}));
     let v = place_card(&mut p.h, "plcdq", 500.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.slot").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
 }
@@ -896,7 +896,7 @@ fn hostile_slots_racks_and_captions() {
         survives(&mut p.h, "setdefault", json!({"key": "plc.card.caption", "level": "project", "value": v}));
     }
     for v in [json!(0), json!(1000), json!(-5), json!("many")] {
-        survives(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": p.rack.hex(), "key": "plc.slots", "value": v}));
     }
     // A card naming itself; the largest slot and count the module holds.
     raw_setprop(&mut p.h, c["-A03"], "plc.rack", Some(&c["-A03"].hex()));

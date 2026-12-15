@@ -291,10 +291,16 @@ impl OfferSource {
     }
 }
 
-/// A cable's core offer read from its `type` text, where it has no offer of its own or from its
-/// cable type.
-pub fn cable_offer(props: &ecad_model::Properties) -> Option<(CoreOffer, OfferSource)> {
-    Some((type_offer(props.get("type")?)?, OfferSource::Type))
+/// A cable's core offer from its type as written ([`ecad_model::Cable::type_cores`]), where it has no offer of
+/// its own or from its cable type.
+pub fn cable_offer(cab: &ecad_model::Cable) -> Option<(CoreOffer, OfferSource)> {
+    Some((cab.type_cores.clone()?, OfferSource::Type))
+}
+
+/// Set cable `cab`'s [`ecad_model::Cable::type_cores`] from its type as written: the offer its notation names, or
+/// none. Run by the commands that write the type; reading never parses it.
+pub fn set_type_cores(cab: &mut ecad_model::Cable) {
+    cab.type_cores = cab.type_text.as_ref().and_then(|t| type_offer(t.as_str()));
 }
 
 /// How one core of a cable stands against its offer.
