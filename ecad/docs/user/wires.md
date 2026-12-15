@@ -54,6 +54,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
 - It leaves a connection point straight out of its symbol, the way the point's lead points. When a wire already
   leaves the point that way, the new one joins that wire a short step out, with a junction dot, and runs on from
   there.
+- `connectpoints` reaches a terminal across the row it sits on: on its top or bottom (in its own frame), whichever
+  faces the other end, never along the row between the terminals, whichever of the terminal's sides is named. (The
+  Wire tool lands on the side you click.)
 - Of the runs that are clear it takes the one with the fewest corners, then the shortest; the mouse breaks a tie.
   A clear straight run stays straight.
 - With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
