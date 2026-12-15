@@ -16,6 +16,7 @@
 
 pub mod commands;
 pub(crate) mod view;
+use crate::checks::{Fill, Sentence};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Word;
@@ -72,7 +73,7 @@ impl SectionKind {
 }
 
 /// One section: `ECAD · PAGE 105`, its rows, a note and the buttons it offers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Section {
     pub title: String,
     pub kind: SectionKind,
@@ -115,7 +116,7 @@ impl Section {
 }
 
 /// The whole ECAD section for one selection.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PropsView {
     pub sections: Vec<Section>,
     /// The objects its rows read: a change touching none of them leaves it as it is.
@@ -123,7 +124,7 @@ pub struct PropsView {
 }
 
 /// One Properties row: a label and a value box.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     /// The property key it edits (`number`, `title`, `description`…).
     pub key: String,
@@ -150,6 +151,9 @@ pub struct Row {
     pub kind: RowKind,
     /// Where the Device tab shows it.
     pub place: DevicePlace,
+    /// How a value or choice of this row reads in the language shown, by the English string the row stores for it
+    /// (`3 wires · 4 connection points · page 2`). A string with no entry is a plain value or a catalog word.
+    pub says: Vec<(String, crate::checks::Sentence)>,
 }
 
 /// Where the Device tab shows a row of a device. Every row of another object, and every device
@@ -204,7 +208,19 @@ impl Row {
             tag_state: None,
             kind: RowKind::Value,
             place: DevicePlace::Notes,
+            says: Vec::new(),
         }
+    }
+    /// The sentence that `shown` (this row's value or one of its choices, in English) reads as, if it is one.
+    pub fn said(&self, shown: &str) -> Option<&crate::checks::Sentence> {
+        self.says.iter().find(|(english, _)| english == shown).map(|(_, s)| s)
+    }
+    /// A value or choice of this row is `sentence`: the English string stays what is stored and typed; the sentence
+    /// is how it reads in the language shown.
+    #[must_use]
+    pub fn saying(mut self, sentence: crate::checks::Sentence) -> Row {
+        self.says.push((sentence.english(), sentence));
+        self
     }
     /// An editable row.
     pub fn rw(key: &str, label: &str, value: String) -> Row {
@@ -706,7 +722,8 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     let dev = devices::classify::device(doc, c);
     if dev.head.is_some() {
         let project = doc.settings().contact_mirror.word();
-        let default = format!("Project default ({project})");
+        let said = Sentence::new("Project default ({value})").with("value", Fill::Word(project));
+        let default = said.english();
         let value = match devices::parse::placement_of(doc, c) {
             (_, false) => default.clone(),
             (devices::parse::Placement::At(_), true) => "Moved".into(),
@@ -718,7 +735,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         };
         let mut r = Row::rw(devices::parse::MIRROR_KEY, "Contact table", value);
         r.choices = vec![default, "Auto".into(), "Below".into(), "Right".into(), "Off".into()];
-        rows.push(r);
+        rows.push(r.saying(said));
         // Whether the table prints the contacts' descriptions: shown, hidden, or the project's.
         let own = match doc.devices().get(&c).map(|d| &d.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => s.contact_table_descriptions,
@@ -934,7 +951,9 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", name.clone().unwrap_or_default());
     potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     if from_continuation {
-        potential.value = format!("{} (continuation)", name.unwrap_or_default());
+        let said = Sentence::new("{name} (continuation)").with("name", name.unwrap_or_default());
+        potential.value = said.english();
+        potential.says.push((potential.value.clone(), said));
         potential.inherited = true;
     }
     top.push(potential);
@@ -978,14 +997,13 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     }
     let points = crate::wires::words::net_points(doc, net);
     let n = net.wires.len();
-    let summary = format!(
-        "{} \u{b7} {} connection point{} \u{b7} page{} {}",
-        if n == 1 { "1 wire".to_string() } else { format!("{n} wires") },
-        points.len(),
-        if points.len() == 1 { "" } else { "s" },
-        if pages.len() == 1 { "" } else { "s" },
-        pages.join(" ")
-    );
+    let wires = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
+    let at = match points.len() {
+        1 => Sentence::new("1 connection point"),
+        k => Sentence::new("{n} connection points").with("n", k),
+    };
+    let on = if pages.len() == 1 { Sentence::new("page {pages}") } else { Sentence::new("pages {pages}") }.with("pages", pages.join(" "));
+    let summary = Sentence::new("{wires} \u{b7} {points} \u{b7} {pages}").with("wires", wires).with("points", at).with("pages", on);
     let mut names: BTreeMap<String, usize> = BTreeMap::new();
     for t in &net.connection_points {
         if let Some(a) = doc.connection_points().get(t).and_then(|x| x.owner.aid())
@@ -995,7 +1013,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         }
     }
     let mut block = vec![
-        Row::ro("net", "Net", summary),
+        Row::ro("net", "Net", summary.english()).saying(summary),
         Row::ro("points", "Points", if points.is_empty() { "none".into() } else { crate::wires::words::first_words(&points, 8) }),
     ];
     if !names.is_empty() {
