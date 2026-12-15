@@ -218,8 +218,9 @@ pub struct BomLine {
 ///
 /// # Semantics
 /// - A loose part gives one line: its description, part, quantity and unit.
-/// - A device gives its main part ([`crate::objects::parts::PartLine`]), or its description while no part is chosen
-///   yet; its accessories are lines of their own (ecad-electrical's `bom::lines`).
+/// - A device gives one line, always: its main part ([`crate::objects::parts::PartLine`]), or its description while
+///   no part is chosen yet, or neither (a blank line the BOM names by its symbol); its accessories are lines of their
+///   own (ecad-electrical's `bom::lines`).
 ///
 /// # Example
 /// ```
@@ -255,10 +256,9 @@ impl Bom for LoosePart {
 
 impl Bom for Device {
     fn bom_lines(&self) -> Vec<BomLine> {
+        // A device with no part and no description still has its row: what it lacks is a Check, and it is shown
+        // by its symbol's name, which the model does not know.
         let own = |v: Option<&str>| v.map(str::to_string);
-        if self.main.is_none() && self.description.is_none() {
-            return Vec::new();
-        }
         let m = self.main.as_deref();
         vec![BomLine {
             description: m.and_then(|m| m.description.as_ref()).map(|t| t.as_str().to_string()).or_else(|| text(&self.description)),

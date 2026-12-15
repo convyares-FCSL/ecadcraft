@@ -324,7 +324,9 @@ impl SymbolSearch {
         crate::shell::hosted(window, self.host).show(ctx, |ui| {
             if let Some(p) = &self.picked {
                 let what = match p {
-                    Pick::Symbol(k) => tr!("library.search.place_name_as", name = (symbols::catalogue::starter(*k).name).to_string()),
+                    Pick::Symbol(k) => {
+                        tr!("library.search.place_name_as", name = crate::text::label(symbols::catalogue::starter(*k).name).to_string())
+                    }
                     Pick::Device(t) => tr!("library.search.add_to_t", t = t.to_string()),
                     Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => String::new(),
                 };

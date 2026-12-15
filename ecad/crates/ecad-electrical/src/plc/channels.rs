@@ -275,21 +275,19 @@ pub fn plan_cell(
     Ok(Cell { index: j.index, connection_points, representation, item })
 }
 
-/// A new card device for channel symbols of type `t`: prefix `A`, the
-/// body's name as its description, no rack.
+/// A new card device for channel symbols: prefix `A`, no description (lists show the
+/// body's name), no rack.
 pub fn new_card_ops(
-    ledger: &ecad_model::Ledger, ids: &mut IdAllocator, high: &mut crate::devices::tags::TagHigh, s: &Starter, def: DefinitionId, t: CardType,
+    ledger: &ecad_model::Ledger, ids: &mut IdAllocator, high: &mut crate::devices::tags::TagHigh, s: &Starter, def: DefinitionId,
     tag: Option<ecad_model::naming::tag::Entry>, ops: &mut Vec<Op>,
 ) -> Result<(DeviceId, String), CmdError> {
     let doc = ledger.document();
     let tag = high.given(ledger, tag, &crate::devices::prefix_for(doc, s))?;
     let c: DeviceId = ids.fresh();
-    let name = t.body().map(crate::symbols::catalogue::starter).map_or("PLC card", |b| b.name);
     ops.push(Op::CreateDevice {
         id: c,
         device: crate::devices::with_given(
             ecad_model::Device {
-                description: crate::devices::description_of(name),
                 definition: Some(def),
                 device_type: crate::plc::types::new_type(doc, &s.device_type()),
                 ..ecad_model::Device::default()

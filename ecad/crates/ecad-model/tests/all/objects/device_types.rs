@@ -315,7 +315,10 @@ fn a_protective_device_s_rating_is_typed() {
     let mut ids = IdAllocator::seeded(15);
     let mut l = Ledger::new(15);
     let c: DeviceId = ids.fresh();
-    let wild = Protection::Fuse(Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() });
+    let wild = Protection::Fuse(ecad_model::objects::devices::SingleFuse {
+        rating: Fuse { rated_current: Some(Amps(-1.0)), ..Fuse::default() },
+        serves: None,
+    });
     let bad = Device { device_type: DeviceType::Protection(wild), ..Device::default() };
     assert!(l.commit(Author::User, "wild", vec![Op::CreateDevice { id: c, device: bad }]).is_err());
     for key in ["rating", "rating.3"] {

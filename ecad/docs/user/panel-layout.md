@@ -47,7 +47,7 @@ the rail's name (`Panel layout +CP1 Rail 1`), or opens it when the rail has one.
 goes on the overview, which holds the footprints; both pages draw it.
 
 - **Rail names.** Each rail is named above its left end (`Rail 1`, top to bottom). On the overview, a rail with a
-  detail page says which (`Rail 1 · detail: page 6`).
+  detail page says which (`Rail 1 · detail: page 6`). A detail page names only its own rail.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. Nothing is stored, and no device has its own drawn
@@ -57,7 +57,9 @@ goes on the overview, which holds the footprints; both pages draw it.
   `note` sets the same note. Every view that shows the item prints its note in a column at the left of the faces,
   level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
-  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`).
+  enclosure's location: its tag, type, gland and the far end (`-W01  H07RN-F 4G1.5  M20  to +JB1`). The list
+  stays inside the frame, above the title block: a list too tall to sit beside the view starts at the foot of the
+  drawing area, and one taller than the drawing area goes on in further columns to the left.
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
 whole.

@@ -123,7 +123,6 @@ impl Pen<'_> {
     }
 
     /// Text `value` of `kind` at `at`, fitted into `room` face millimetres when given.
-    #[allow(clippy::too_many_arguments)]
     fn text(&mut self, at: FacePt, value: &str, kind: TextKind, h: HAlign, v: VAlign, rotation: f64, tone: Tone, room: Option<f64>) {
         let Some(p) = self.pt(at) else { return };
         if value.is_empty() {
@@ -435,14 +434,22 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
-/// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail.
+/// Each rail's name above its left end; on a view showing the whole face, the page that shows it in detail. A rail's
+/// detail page names only its rail.
 fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
     let book = ecad_model::document::book::Book::of(doc);
     for (id, name) in ecad_electrical::panel::checks::run_numbers(doc, e) {
         let Some(it) = doc.panel_items().get(&id).filter(|it| it.is_rail()) else { continue };
         let Some(r) = item_rect(&it.kind) else { continue };
         let Some(at) = l.to_page(it.face, FacePt::new(r.x0, r.y1)) else { continue };
-        if l.window.is_some_and(|w| r.x0 < w.lo.x.0 || r.y1 > w.hi.y.0) {
+        // A rail's detail page names only its rail; a view cropped to a rectangle, each rail whose name's corner
+        // lies in it.
+        let shown = match (l.window, l.view.crop) {
+            (None, _) => true,
+            (Some(_), ecad_model::objects::panel::Crop::Rail(rail)) => rail == id,
+            (Some(w), _) => w.face == it.face && r.x0 >= w.lo.x.0 && r.x0 <= w.hi.x.0 && r.y1 >= w.lo.y.0 && r.y1 <= w.hi.y.0,
+        };
+        if !shown {
             continue;
         }
         let words = match ecad_electrical::panel::detail_page_of(doc, id).filter(|_| l.window.is_none()) {
@@ -495,7 +502,10 @@ fn notes(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles, out:
 }
 
 /// The cables with an end at the enclosure's location, at the foot of the side column: `Cable entry`, then one line
-/// each (tag, type, gland, the far end). Returns the column's top above them (the floor the notes keep to).
+/// each (tag, type, gland, the far end). The list stays in the page's drawing area: it starts at the foot of the view when it fits above it, else at the foot of the drawing area, and a
+/// list too long for the area's height goes on in further columns to the left. Returns the list's top (the floor the
+/// notes keep to).
+#[allow(clippy::too_many_arguments)]
 fn cable_entry(
     doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>,
     kept: Option<&ecad_electrical::reports::kept::ReportModels>, of: PanelObject,
@@ -532,12 +542,25 @@ fn cable_entry(
     }
     let height = draw.style(TextKind::Description).height;
     let line = height + l.paper(NOTE_LINE);
-    let top = lo.y + line * rows.len() as f64;
-    page_text(out, draw, of, Pt::new(right, top + line), "Cable entry", TextKind::Description, HAlign::Right, VAlign::Bottom);
-    for (i, row) in rows.iter().enumerate() {
-        page_text(out, draw, of, Pt::new(right, top - line * i as f64), row, TextKind::Description, HAlign::Right, VAlign::Top);
+    let (bottom, ceiling) = (l.paper(l.area.1), l.paper(l.area.3));
+    // How many rows a column holds from `base` up, with the heading above them, below the ceiling.
+    let holds = |base: f64| (((ceiling - base - height) / line).floor() as usize).saturating_sub(1).max(1);
+    let base = if holds(lo.y) >= rows.len() { lo.y } else { bottom };
+    let per = holds(base);
+    let gap = l.paper(4.0);
+    let mut column_right = right;
+    for (c, column) in rows.chunks(per).enumerate() {
+        let top = base + line * column.len() as f64;
+        if c == 0 {
+            page_text(out, draw, of, Pt::new(right, top + line), "Cable entry", TextKind::Description, HAlign::Right, VAlign::Bottom);
+        }
+        for (i, row) in column.iter().enumerate() {
+            page_text(out, draw, of, Pt::new(column_right, top - line * i as f64), row, TextKind::Description, HAlign::Right, VAlign::Top);
+        }
+        let widest = column.iter().map(|r| crate::styles::draw::text_width(doc, TextKind::Description, r)).fold(0.0, f64::max);
+        column_right -= widest + gap;
     }
-    top + line * 2.0
+    base + line * (rows.len().min(per) as f64 + 2.0)
 }
 
 /// A device front drawn from its size and its connection points: its terminals along the top and bottom edges, each

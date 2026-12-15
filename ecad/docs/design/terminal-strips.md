@@ -136,7 +136,9 @@ What a strip buys besides its main part is typed data: `TerminalStrip.parts` (ea
 the sizes `bar_length` and `marker_card`. The project's defaults for every strip are `ProjectSettings.strips`
 (`StripDefaults`). A blank field of a strip's part takes the project's field (`PartLine::over`, the rule written
 once in `objects/parts.rs`), and the Device panel shows the fields that came from the default as inherited. The
-project's supplier, order code and description go with its part number only: another part number is another part.
+project's supplier, order code and description go with its part number: a strip part with no part number of its own
+takes them, and one with its own part number takes them only when it is the project's (another part number is another
+part).
 Feed-through's part is the strip's main part.
 
 A terminal type is named by its library entry (the same identity a symbol uses), not by a list of catalogue

@@ -39,7 +39,7 @@ pub struct Copy {
     pub cable: Option<CableId>,
     pub tag: String,
     pub drawn: bool,
-    /// Each text field's value and hint (`set here`, `from type`, `from notation`).
+    /// Each text field's value and hint (`set here`, `from type`, `from notation`, `inherited`).
     pub values: BTreeMap<CableField, (String, &'static str)>,
     /// The cable types (ID text, name); the Select's first item is `None`.
     pub types: Vec<(String, String)>,
@@ -62,6 +62,9 @@ pub struct Copy {
     pub runs: String,
 }
 
+/// The hint on a part field the cable takes from its cable type.
+pub const INHERITED: &str = "inherited";
+
 /// Read cable `k`'s editor copy.
 pub fn copy(doc: &Document, k: CableId) -> Copy {
     use ecad_electrical::locations::designations::{self, Aspect};
@@ -73,9 +76,10 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     if let Some((v, s)) = cables::cores_shown(doc, k) {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }
+    // A part field from the cable type is inherited (PartLine::over), as a strip's part from the project's.
     for f in [CableField::Maker, CableField::PartNumber, CableField::Description] {
         if let Some((v, s)) = cables::part_value(doc, k, f) {
-            c.values.insert(f, (v, s.hint()));
+            c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));
         }
     }
     if let Some(v) = cables::read(doc, k, CableField::Length) {

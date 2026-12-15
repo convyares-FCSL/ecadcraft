@@ -124,9 +124,8 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
                 assert_eq!(v["tag"], json!(tag), "{key}: {v}");
                 assert_eq!(&labels(&v), want, "{key}: labels");
                 let device = c.doc().devices()[&cid(&v)].clone();
-                // A connector half's device is described `Connector`.
-                let want = if matches!(s.kind, ecad_electrical::symbols::Kind::ConnectorHalf { .. }) { "Connector" } else { s.name };
-                assert_eq!(device.get("description"), Some(want), "{key}: default description");
+                // A new device stores no description: its symbol's name is shown, never stored.
+                assert_eq!(device.get("description"), None, "{key}: no description stored");
                 assert_eq!(c.doc().devices()[&cid(&v)].tag(), Some(tag.as_str()), "{key}: tag");
                 if round == 0 && key == "fusebank8" {
                     fb = Some(cid(&v));

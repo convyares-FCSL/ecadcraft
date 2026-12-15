@@ -5,7 +5,8 @@
     "checks.kind.subpart_twice": "Sub-part name used twice on one device",
     "properties.part_of": "Part of",
     "properties.part_name": "Name there",
-    "checks.kind.item_no_description": "Items without a description"
+    "checks.kind.item_no_description": "Items without a description",
+    "cables.source.inherited": "inherited"
   },
   "fr": {
     "cmd.subpart": "Sous-élément",
@@ -13,7 +14,8 @@
     "checks.kind.subpart_twice": "Nom de sous-élément utilisé deux fois sur un appareil",
     "properties.part_of": "Fait partie de",
     "properties.part_name": "Nom sur l'appareil",
-    "checks.kind.item_no_description": "Articles sans description"
+    "checks.kind.item_no_description": "Articles sans description",
+    "cables.source.inherited": "hérité"
   },
   "de": {
     "cmd.subpart": "Unterteil",
@@ -21,6 +23,7 @@
     "checks.kind.subpart_twice": "Unterteilname zweimal an einem Gerät",
     "properties.part_of": "Teil von",
     "properties.part_name": "Name am Gerät",
-    "checks.kind.item_no_description": "Artikel ohne Beschreibung"
+    "checks.kind.item_no_description": "Artikel ohne Beschreibung",
+    "cables.source.inherited": "geerbt"
   }
 }

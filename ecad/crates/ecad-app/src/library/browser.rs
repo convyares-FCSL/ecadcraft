@@ -211,7 +211,7 @@ impl Listing {
                     .derived_from
                     .as_ref()
                     .and_then(symbols::project::starter_of_origin)
-                    .map(|s| tr!("library.browser.from_name_built_in_v1", name = s.name.to_string()));
+                    .map(|s| tr!("library.browser.from_name_built_in_v1", name = crate::text::label(s.name).to_string()));
                 entries.push(Entry {
                     tile: Tile::Project(v.lineage),
                     name: v.def.name.to_string(),
@@ -244,7 +244,7 @@ impl Listing {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),
-                name: s.name.to_string(),
+                name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
                 source: tr!("library.browser.iec_built_in").into(),
                 def: s.definition().ok().cloned(),
@@ -490,7 +490,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             }
             divider(ui);
             filter_label(ui, tr!("library.browser.contact"));
-            for n in ["NO", "NC", tr!("library.browser.change_over")] {
+            for n in [crate::text::label("NO"), crate::text::label("NC"), tr!("library.browser.change_over")] {
                 chip(ui, n, false, false, later);
             }
             divider(ui);

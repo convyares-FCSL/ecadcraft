@@ -141,13 +141,13 @@ fn record_and_definition_hashes_are_pinned() {
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
-        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
-        // labels) and the project's strip defaults.
-        ("head", "f9c740f23cbb9d423a7515d023800e5b7498a4236bc55621c8568256d8ef6899"),
+        // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
+        ("head", "f0c07fbb933fefa1efaf81f7dbd9514d663ff601f4ed4e9e19cfdad2bfb0c323"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -227,8 +227,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "f9c740f23cbb9d423a7515d023800e5b7498a4236bc55621c8568256d8ef6899",
-        snapshot: Some("f1377e4d56b4b29245d1154f74fe29bcd5550ecf3d3c9a19c08ef481de52cf60"),
+        records: "f0c07fbb933fefa1efaf81f7dbd9514d663ff601f4ed4e9e19cfdad2bfb0c323",
+        snapshot: Some("57c16390d8ace00f5555597939e46a628e8885871d2bab2d5ef5483b9cdf8481"),
     },
 ];
 

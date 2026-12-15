@@ -533,8 +533,14 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 impedance_voltage: None,
             })),
         ),
-        (f.ids.fresh(), DeviceType::Protection(Protection::Fuse(fuse()))),
-        (f.ids.fresh(), DeviceType::Protection(Protection::FuseTerminalBlock(fuse()))),
+        (f.ids.fresh(), DeviceType::Protection(Protection::Fuse(SingleFuse { rating: fuse(), serves: None }))),
+        (
+            f.ids.fresh(),
+            DeviceType::Protection(Protection::FuseTerminalBlock(SingleFuse {
+                rating: fuse(),
+                serves: Some(ecad_model::objects::devices::protection::Serves::new("PLC supply").unwrap()),
+            })),
+        ),
         (
             f.ids.fresh(),
             DeviceType::Protection(Protection::Mcb(Breaker {

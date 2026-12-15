@@ -181,23 +181,6 @@ pub(crate) fn plan_card_type(doc: &Document, ids: &mut IdAllocator, card: &str, 
         function = probe.function;
     }
     crate::plc::edit::module(doc, &mut ops, c, |m| m.function = function);
-    // A description that was the old body's name (placing writes it) follows the type.
-    let old_name = from.body().map(crate::symbols::catalogue::starter).map(|s| s.name);
-    if comp.description.as_ref().is_some_and(|d| Some(d.as_str()) == old_name) {
-        // The device as the definition swap and retype above leave it.
-        let swapped = comp.definition.is_some_and(|d| old_defs.contains(&d));
-        let retyped = ops.iter().rev().find_map(|o| match o {
-            Op::ModifyDevice { id, after, .. } if *id == c => Some(after.clone()),
-            _ => None,
-        });
-        let before = match (retyped, swapped) {
-            (Some(d), _) => d,
-            (None, true) => ecad_model::Device { definition: Some(def), ..comp.clone() },
-            (None, false) => comp.clone(),
-        };
-        let after = ecad_model::Device { description: crate::devices::description_of(new_starter.name), ..before.clone() };
-        ops.push(Op::ModifyDevice { id: c, before, after });
-    }
     let message = format!("{who} is now {}. {}", with_article(to), rack::change_words(from, to));
     Ok(CardTypePlan { card: c, ops, message })
 }
@@ -439,7 +422,7 @@ pub fn plan_channels(
     let (card, tag, new) = match card {
         Some((c, _)) => (c, crate::devices::tags::tag_words(doc, c), false),
         None => {
-            let (c, tag) = new_card_ops(ledger, ids, high, starter, def, t, None, &mut ops)?;
+            let (c, tag) = new_card_ops(ledger, ids, high, starter, def, None, &mut ops)?;
             (c, tag, true)
         }
     };

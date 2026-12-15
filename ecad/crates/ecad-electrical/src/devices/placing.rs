@@ -298,10 +298,7 @@ fn new_device_ops(
     let device_type = crate::plc::types::new_type(doc, &s.device_type());
     ops.push(Op::CreateDevice {
         id: c,
-        device: crate::devices::with_given(
-            Device { description: description_of(s.name), definition: Some(definition), device_type: device_type.clone(), ..Device::default() },
-            t,
-        )?,
+        device: crate::devices::with_given(Device { definition: Some(definition), device_type: device_type.clone(), ..Device::default() }, t)?,
     });
     let mut made = Vec::new();
     for td in def.connection_points.iter().filter(|_| points) {
