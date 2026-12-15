@@ -313,6 +313,7 @@ fn two_defaults_for_one_potential() {
     .unwrap();
     // Hostile: a file holding a second category for 24V. Built from a real record (`before` empty),
     // taken back, then injected with the potential changed.
+    let p24 = h.doc().settings().wiring.potentials.iter().find(|p| p.name.as_str() == "24V").map(|p| p.id).expect("the 24V row");
     h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Second 24", "copy_of": "signal", "fields": {"potential": "47V"}})).unwrap();
     let mut tx = last_tx_json(&mut h);
     undo(&mut h);
@@ -321,7 +322,8 @@ fn two_defaults_for_one_potential() {
         .and_then(|b| b.get_mut("wire"))
         .and_then(Value::as_object_mut)
         .expect("the record's wire type");
-    rec.insert("potential".into(), json!("24V"));
+    // A record names a potential by its table row's id.
+    rec.insert("potential".into(), serde_json::to_value(p24).unwrap());
     let ops = decoded_ops(&tx);
     inject(&mut h, ops);
     let w = wire_at(&mut h, 20.0, Some("24V"));
