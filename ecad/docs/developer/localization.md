@@ -87,6 +87,11 @@ Headless tests in `ecad-app` (`settings::languages`) draw the app in French and 
 - one opens Project ▸ Reports on the demo project and does the same for the report list, each report's preview
   and its right panel, and also fails on a preview column heading with no message at all (the CSV keeps the
   English headings; only the screen translates them);
+- one opens every workspace and tab on the demo project, the left panels and the right panel for a device of each
+  tag prefix, in English and in the language, and fails on any word that is the same in both and is not the
+  project's own data (names, descriptions, built-in style and frame names), a number or a word the language
+  shares (`SAME_IN`). Sentences Core writes in English are listed in `CORE_ENGLISH` until they carry a template and
+  values;
 - one checks that every label in the tool strip and the inspector's rail fits inside it and clear of a flyout's
   corner mark, and one that the Book's foot shows every button whole.
 
