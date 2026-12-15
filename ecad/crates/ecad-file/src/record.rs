@@ -65,7 +65,8 @@ use crate::records;
 ///   `busbar` (`{"busbar": {poles?, rated_current?}}`), a wire's `busbar` (the busbar device it is a run of, left out when
 ///   none) and the settings' `busbar_prefix` (left out for the built-in `WB`). A terminal strip's typed
 ///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
-///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys.
+///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys. A PLC channel
+///   point's role (in its key, `.3.U+`) may be `U+`, `U-` or `Uv`: a voltage input, its return and a sensor supply.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

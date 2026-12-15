@@ -391,6 +391,8 @@ pub struct ChannelsPlan {
     pub first: u32,
     /// The pins drawn.
     pub pins: Vec<String>,
+    /// How many wires the cells landed on (one per point landed).
+    pub wires: usize,
 }
 
 /// `plcchannels {card?, type?, first?, point?, from, to}`: one channel cell on
@@ -417,7 +419,11 @@ pub fn plan_channels(
     if found.members.is_empty() {
         return Err(CmdError::refused("The line crosses no wire. Draw it across the wires to land."));
     }
-    let starter = t.cell().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
+    let cell = match card {
+        Some((c, _)) => crate::plc::points::cell_of_card(doc, c, t),
+        None => t.cell(),
+    };
+    let starter = cell.map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
     let point_role = match &input.point {
         Some(w) => Some(role_named(starter, w)?),
         None => None,
@@ -458,7 +464,7 @@ pub fn plan_channels(
         if next >= n.max(1) && !new && next >= MAX_CHANNELS {
             return Err(CmdError::refused(format!("{tag} has no channel left to draw.")));
         }
-        let pins = pins_for(doc, (!new).then_some(card), t, n, next, &roles, &mut used);
+        let pins = pins_for(doc, (!new).then_some(card), n, next, &roles, &mut used);
         let j = Join { index: next, pins: roles.iter().copied().zip(pins.clone()).collect() };
         // The cell's first landing point sits on its crossing, the cell turned as its wire runs.
         let (role0, m0) = l.points.first().copied().ok_or(CmdError::refused(NO_POINT))?;
@@ -478,7 +484,8 @@ pub fn plan_channels(
         all_pins.extend(pins);
         next += 1;
     }
-    Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins })
+    let wires = landings.iter().map(|l| l.points.len()).sum();
+    Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires })
 }
 
 /// The rest: every channel of `c` not drawn yet, as cells in a row to the right
@@ -497,7 +504,9 @@ pub fn plan_rest(
     if missing.is_empty() {
         return Err(CmdError::refused(format!("Every channel of {tag} is drawn ({n}).")));
     }
-    let starter = t.cell().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
+    let starter = crate::plc::points::cell_of_card(doc, c, t)
+        .map(crate::symbols::catalogue::starter)
+        .ok_or(CmdError::refused("No channel symbol for that type."))?;
     let width = starter.size().0;
     // To the right of the card's last cell on this page and turned as it is (so they join its frame), else at `at`.
     let (start, rotation) = match at {
@@ -524,13 +533,13 @@ pub fn plan_rest(
     let roles = roles_of(starter);
     let mut used = crate::devices::placing::labels_of(doc, c);
     for (k, i) in missing.iter().enumerate() {
-        let pins = pins_for(doc, Some(c), t, n, *i, &roles, &mut used);
+        let pins = pins_for(doc, Some(c), n, *i, &roles, &mut used);
         let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect() };
         let dx = width * k as f64;
         let pl = Placement { origin: Pt::new(start.x + dx, start.y), rotation, mirror: false, scale: 1.0 };
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
     }
-    Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new() })
+    Ok(ChannelsPlan { ops, card: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0 })
 }
 
 /// What `plcchannel` is given (besides its card).
@@ -800,7 +809,9 @@ pub fn plan_page_contents(
     let mut y = y0;
     let mut cell_point: Option<Pt> = None;
     if !pc.missing.is_empty() {
-        let starter = ty.cell().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No channel symbol for that type."))?;
+        let starter = crate::plc::points::cell_of_card(doc, card, ty)
+            .map(crate::symbols::catalogue::starter)
+            .ok_or(CmdError::refused("No channel symbol for that type."))?;
         let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, ops)?;
         let w = starter.size().0;
         let per_row = (((r - l - LEFT_MM) / w).floor() as usize).max(1);
@@ -813,7 +824,7 @@ pub fn plan_page_contents(
                 y -= ROW_PITCH_MM;
             }
             let x = l + LEFT_MM + w * col as f64 + w / 2.0;
-            let pins = pins_for(doc, Some(card), ty, pc.n, *i, &roles, &mut used);
+            let pins = pins_for(doc, Some(card), pc.n, *i, &roles, &mut used);
             let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect() };
             let pl = Placement { origin: Pt::new(x * k, y * k), rotation: Radians::from(Degrees(degrees)), mirror: false, scale: 1.0 };
             plan_cell(ids, id, style.clone(), def, starter, card, &join, pl, ops)?;

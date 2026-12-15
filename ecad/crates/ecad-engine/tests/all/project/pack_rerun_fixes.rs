@@ -313,10 +313,14 @@ fn landed_on(h: &mut H, card: DeviceId, page: PageId, x: f64) -> Vec<String> {
 fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     // (type, wires, the point keys landed on each wire left to right)
     let cases: [(&str, Vec<f64>, Vec<&str>); 3] = [
-        ("AI", vec![100.0, 110.0], vec![".0.+", ".0.-"]),
+        ("AI", vec![100.0, 110.0, 120.0, 130.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
         ("RTD", vec![100.0, 110.0, 120.0, 130.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
-        // Two channels: two pairs, one cell width apart.
-        ("AI", vec![100.0, 110.0, 120.0, 130.0], vec![".0.+", ".0.-", ".1.+", ".1.-"]),
+        // Two channels: two groups, one cell width apart.
+        (
+            "AI",
+            vec![100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 160.0, 170.0],
+            vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+", ".1.U+", ".1.U-", ".1.Uv", ".1.I+"],
+        ),
     ];
     for (seed, (ty, xs, want)) in (9160..).zip(cases) {
         let mut h = H::new(seed);
@@ -331,13 +335,33 @@ fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     }
     // Spaced as cells, not as points: one cell per wire, as before.
     let mut h = H::new(9169);
-    wires(&mut h, &[100.0, 120.0]);
-    let v = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap();
+    wires(&mut h, &[100.0, 140.0]);
+    let v = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap();
     assert_eq!(v["channels"], json!([0, 1]));
-    // Pairs closer than a cell width are still refused.
+    // Closer than a cell width, and not a cell's points: refused, saying both ways out.
     let mut h = H::new(9168);
-    wires(&mut h, &[100.0, 110.0, 115.0, 125.0]);
-    assert!(h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [130, 200]})).is_err());
+    wires(&mut h, &[100.0, 120.0]);
+    let e = h.run("plcchannels", json!({"type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap_err();
+    assert!(e.contains("40 mm apart") && e.contains("4 wires 10 mm apart"), "{e}");
+}
+
+/// A thermocouple card's channels have its signal's points (`+ -`): its cell takes two wires, and
+/// an RTD cell does not join it.
+#[test]
+fn a_thermocouple_card_lands_two_wires_per_channel() {
+    let mut h = H::new(9170);
+    let page = h.first_page();
+    let v = h.run("place", json!({"symbol": "chtc", "at": [300, 100]})).unwrap();
+    let card: DeviceId = id(&v, "device");
+    let xs = [100.0, 110.0, 120.0, 130.0];
+    wires(&mut h, &xs);
+    let v = h.run("plcchannels", json!({"card": card.hex(), "from": [97, 200], "to": [133, 200]})).unwrap();
+    assert!(v["message"].as_str().is_some_and(|m| m.contains("channels 1\u{2013}2 on 4 wires")), "{v}");
+    let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, card, page, *x)).collect();
+    assert_eq!(got, [".1.+", ".1.-", ".2.+", ".2.-"]);
+    let e = h.run("place", json!({"symbol": "chrtd", "at": [400, 100], "device": card.hex()})).unwrap_err();
+    assert!(e.contains("+ -") && e.contains("chtc"), "{e}");
+    h.check();
 }
 
 // ---------------------------------------------------------------- bug 8

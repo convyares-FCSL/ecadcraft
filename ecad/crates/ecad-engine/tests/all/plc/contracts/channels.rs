@@ -172,23 +172,27 @@ fn a_cell_ends_a_loose_wire_at_its_point() {
 #[test]
 fn analogue_pins_follow_the_role_or_channel_layout() {
     let P { mut h, ai, .. } = fixture(4522);
-    for x in [300.0, 330.0] {
+    for x in [300.0, 340.0] {
         place(&mut h, "chai", x, 300.0, json!({"device": ai.hex()})).unwrap();
     }
-    assert_eq!(points(&mut h, ai), [(".0.+", "1"), (".0.-", "5"), (".1.+", "2"), (".1.-", "6")].map(|(k, l)| (k.to_string(), l.to_string())));
+    // Sorted by key; role layout: U+ 1, 2, U- 5, 6, Uv 9, 10, I+ 13, 14.
+    let want = [(".0.I+", "13"), (".0.U+", "1"), (".0.U-", "5"), (".0.Uv", "9"), (".1.I+", "14"), (".1.U+", "2"), (".1.U-", "6"), (".1.Uv", "10")];
+    assert_eq!(points(&mut h, ai), want.map(|(k, l)| (k.to_string(), l.to_string())));
     let ai2 = placed(&mut h, "plcai", 400.0, 400.0);
     h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": ai2.hex(), "value": "channel"})).unwrap();
-    for x in [300.0, 330.0] {
+    for x in [300.0, 340.0] {
         place(&mut h, "chai", x, 250.0, json!({"device": ai2.hex()})).unwrap();
     }
-    assert_eq!(points(&mut h, ai2), [(".0.+", "1"), (".0.-", "2"), (".1.+", "3"), (".1.-", "4")].map(|(k, l)| (k.to_string(), l.to_string())));
+    // Channel layout: 1 to 4, then 5 to 8.
+    let want = [(".0.I+", "4"), (".0.U+", "1"), (".0.U-", "2"), (".0.Uv", "3"), (".1.I+", "8"), (".1.U+", "5"), (".1.U-", "6"), (".1.Uv", "7")];
+    assert_eq!(points(&mut h, ai2), want.map(|(k, l)| (k.to_string(), l.to_string())));
     // A named channel, and one already drawn.
-    let v = place(&mut h, "chai", 360.0, 300.0, json!({"device": ai.hex(), "channel": 3})).unwrap();
+    let v = place(&mut h, "chai", 380.0, 300.0, json!({"device": ai.hex(), "channel": 3})).unwrap();
     assert_eq!(v["channel"], 3);
-    let e = place(&mut h, "chai", 390.0, 300.0, json!({"device": ai.hex(), "channel": 0})).unwrap_err();
+    let e = place(&mut h, "chai", 420.0, 300.0, json!({"device": ai.hex(), "channel": 0})).unwrap_err();
     assert!(e.contains("Channel 0 of -A04 is drawn on") && e.contains("next free one (2)"), "{e}");
-    place(&mut h, "chai", 390.0, 300.0, json!({"device": ai.hex()})).unwrap();
-    let e = place(&mut h, "chai", 420.0, 300.0, json!({"device": ai.hex()})).unwrap_err();
+    place(&mut h, "chai", 420.0, 300.0, json!({"device": ai.hex()})).unwrap();
+    let e = place(&mut h, "chai", 460.0, 300.0, json!({"device": ai.hex()})).unwrap_err();
     assert!(e.contains("-A04's 4 channels are all drawn"), "{e}");
     same_as_built(&mut h);
 }
@@ -511,23 +515,23 @@ fn fence_new_card() {
 
 // ------------------------------------------------------------------------------- analogue pins and roles
 
-/// `chai` twice with Device `-A05`: channels 0 and 1, pins `+` 1, 2 and `-` 5, 6 (role layout).
+/// `chai` twice with Device `-A05`: channels 0 and 1, pins `U+` 1, 2 and `U-` 5, 6 (role layout).
 #[test]
 fn ai_pins_role_layout() {
     let (mut p, c) = with_cards(0x7045_1e001);
     let a05 = c["-A05"];
     p.h.activate(p.analogue);
     step(&mut p.h, "place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()}));
-    step(&mut p.h, "place", json!({"symbol": "chai", "at": [120, 200], "device": a05.hex()}));
+    step(&mut p.h, "place", json!({"symbol": "chai", "at": [140, 200], "device": a05.hex()}));
     let d = p.h.doc();
     assert_eq!(
-        [pin(&d, a05, 0, "+"), pin(&d, a05, 0, "-"), pin(&d, a05, 1, "+"), pin(&d, a05, 1, "-")],
+        [pin(&d, a05, 0, "U+"), pin(&d, a05, 0, "U-"), pin(&d, a05, 1, "U+"), pin(&d, a05, 1, "U-")],
         [Some("1".to_string()), Some("5".to_string()), Some("2".to_string()), Some("6".to_string())]
     );
     p.h.check();
 }
 
-/// With `plc.pins channel` on `-A05` first: 1, 2 / 3, 4. A drawn pin is never recomputed when
+/// With `plc.pins channel` on `-A05` first: `U+` and `U-` 1, 2 / 5, 6. A drawn pin is never recomputed when
 /// the layout changes afterwards.
 #[test]
 fn ai_pins_channel_layout_and_never_rewritten() {
@@ -536,11 +540,11 @@ fn ai_pins_channel_layout_and_never_rewritten() {
     p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "channel"})).unwrap();
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()})).unwrap();
-    p.h.run("place", json!({"symbol": "chai", "at": [120, 200], "device": a05.hex()})).unwrap();
+    p.h.run("place", json!({"symbol": "chai", "at": [140, 200], "device": a05.hex()})).unwrap();
     let d = p.h.doc();
     assert_eq!(
-        [pin(&d, a05, 0, "+"), pin(&d, a05, 0, "-"), pin(&d, a05, 1, "+"), pin(&d, a05, 1, "-")],
-        [Some("1".to_string()), Some("2".to_string()), Some("3".to_string()), Some("4".to_string())]
+        [pin(&d, a05, 0, "U+"), pin(&d, a05, 0, "U-"), pin(&d, a05, 1, "U+"), pin(&d, a05, 1, "U-")],
+        [Some("1".to_string()), Some("2".to_string()), Some("5".to_string()), Some("6".to_string())]
     );
     let before = channel_points(&d, a05);
     p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "role"})).unwrap();
@@ -706,10 +710,10 @@ fn plcchannel_relabels_pins() {
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()})).unwrap();
     let before = channel_points(&p.h.doc(), a05);
-    step(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"+": "13"}}));
+    step(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U+": "17"}}));
     let after = channel_points(&p.h.doc(), a05);
-    assert_eq!(after[".0.+"].0, "13");
-    assert_eq!(after[".0.+"].1, before[".0.+"].1, "same terminal ID");
+    assert_eq!(after[".0.U+"].0, "17");
+    assert_eq!(after[".0.U+"].1, before[".0.U+"].1, "same terminal ID");
     let ops = p.h.p(|p| p.ledger.log().last().map(|t| t.ops.clone())).unwrap_or_default();
     assert!(
         ops.iter().any(|o| matches!(o, ecad_model::Op::RemoveConnectionPoint { .. }))
@@ -719,11 +723,11 @@ fn plcchannel_relabels_pins() {
     refused(
         &mut p.h,
         "plcchannel",
-        json!({"card": a05.hex(), "channel": 0, "pins": {"-": "13"}}),
-        &["-A05 already has pin 13 (channel 0, +). Pick another label."],
+        json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "17"}}),
+        &["-A05 already has pin 17 (channel 0, U+). Pick another label."],
     );
-    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"-": "1 3"}}), &[]);
-    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"-": "x".repeat(17)}}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "1 3"}}), &[]);
+    refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"U-": "x".repeat(17)}}), &[]);
     refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"nope": "20"}}), &[]);
 }
 

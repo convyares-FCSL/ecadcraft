@@ -77,11 +77,13 @@ pub fn cell_type(s: &Starter) -> Option<CardType> {
     }
 }
 
-/// The roles a channel symbol has, in its definition order.
+/// The roles a channel symbol has, in its definition order (its card type's points, [`crate::plc::points`]).
 pub fn roles_of(s: &Starter) -> Vec<ChannelRole> {
-    let Some(t) = cell_type(s) else { return Vec::new() };
+    if cell_type(s).is_none() {
+        return Vec::new();
+    }
     let Ok(def) = s.definition() else { return Vec::new() };
-    def.connection_points.iter().filter_map(|td| td.key.role()).filter(|r| t.roles().contains(r)).collect()
+    def.connection_points.iter().filter_map(|td| td.key.role()).collect()
 }
 
 /// `chdi`, `di` for a DI card: the symbols that draw its channels.
@@ -111,19 +113,15 @@ fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     }
 }
 
-/// The pins a new channel `i` of card `c` gets for `roles`: from the pin layout,
+/// The pins a new channel `i` of card `c` gets for `roles` (one channel's points, in order): from the pin layout,
 /// or the next free whole number when the computed one is taken (`used`, which gains them).
-pub fn pins_for(
-    doc: &Document, c: Option<DeviceId>, ty: CardType, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>,
-) -> Vec<String> {
+pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
     let at = Scope { component: c, ..Scope::project() };
     let by_channel = ecad_model::registry::resolve(doc, &defaults::plc::PINS, at).choice() == Some(defaults::plc::PlcPins::Channel);
-    let all = ty.roles();
-    let r_count = u32::try_from(all.len()).unwrap_or(1).max(1);
+    let r_count = u32::try_from(roles.len()).unwrap_or(1).max(1);
     let n = n.max(i.saturating_add(1));
     let mut out = Vec::new();
-    for role in roles {
-        let r = u32::try_from(all.iter().position(|x| x == role).unwrap_or(0)).unwrap_or(0);
+    for r in 0..u32::try_from(roles.len()).unwrap_or(0) {
         let pin = if by_channel {
             i.saturating_mul(r_count).saturating_add(r).saturating_add(1)
         } else {
@@ -169,6 +167,12 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
     if ct != t {
         return Err(CmdError::refused(format!("{who} is a {}; pick a {} channel ({}), or another card.", ct.noun(), ct.code(), cells_words(ct))));
     }
+    let want = crate::plc::points::card_points(doc, c);
+    if roles_of(s) != want {
+        let names: Vec<&str> = want.iter().map(|r| r.word()).collect();
+        let cell = crate::plc::points::cell_of_card(doc, c, ct).map_or_else(|| "another card".to_string(), |k| format!("a {k} cell"));
+        return Err(CmdError::refused(format!("{who}'s channels have the points {}; pick {cell}.", names.join(" "))));
+    }
     let n = channel_count(doc, c);
     let pts = points(doc, c);
     let drawn = |i: u32| pts.contains_key(&i) || taken.contains(&i);
@@ -199,7 +203,7 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
     let mut used = crate::devices::placing::labels_of(doc, c);
     used.extend(extra.iter().cloned());
     let roles = roles_of(s);
-    let pins = pins_for(doc, Some(c), ct, n, index, &roles, &mut used);
+    let pins = pins_for(doc, Some(c), n, index, &roles, &mut used);
     Ok(Join { index, pins: roles.into_iter().zip(pins).collect() })
 }
 
@@ -541,26 +545,37 @@ pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
 
 /// The fence's refusal when two crossed wires are closer than a cell is wide, for example
 /// `Wires 24V-12 and 24V-13 are 10 mm apart; a DI cell is 20 mm wide. Space the wires
-/// 20 mm apart, or place compact di symbols.` Wires exactly one width apart give abutting cells.
+/// 20 mm apart, or place compact di symbols.` Wires exactly one width apart give abutting cells. A
+/// cell with N points also names the other way: N wires per cell at its point pitch.
 pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: CardType, members: &[crate::cables::slash::Crossing]) -> Option<String> {
-    let (w, _) = crate::symbols::cells::cell_shape(s.key)?;
+    let (w, points) = crate::symbols::cells::cell_shape(s.key)?;
     let mut at: Vec<(f64, f64, ecad_model::CorePosition)> = members.iter().map(|m| (m.at.x, m.at.y, m.position)).collect();
     at.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     for pair in at.windows(2) {
         let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
         let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
         if d.is_finite() && d + 1e-6 < w {
-            let compact = match t {
-                CardType::Di => ", or place compact di symbols",
-                CardType::Dq => ", or place compact do symbols",
-                _ => "",
+            let other = match t {
+                CardType::Di => ", or place compact di symbols".to_string(),
+                CardType::Dq => ", or place compact do symbols".to_string(),
+                _ if points.len() > 1 => {
+                    let names: Vec<&str> = points.iter().map(|(r, _)| r.word()).collect();
+                    format!(
+                        ", or cross {} wires {} mm apart for each cell ({})",
+                        points.len(),
+                        fmt_mm(crate::plc::points::POINT_PITCH),
+                        names.join(" ")
+                    )
+                }
+                _ => String::new(),
             };
+            let code = t.code();
+            let article = if code.starts_with(['A', 'I', 'R']) { "an" } else { "a" };
             return Some(format!(
-                "Wires {} and {} are {} mm apart; a {} cell is {} mm wide. Space the wires {} mm apart{compact}.",
+                "Wires {} and {} are {} mm apart; {article} {code} cell is {} mm wide. Space the wires {} mm apart{other}.",
                 wire_words(doc, a.2),
                 wire_words(doc, b.2),
                 fmt_mm(d),
-                t.code(),
                 fmt_mm(w),
                 fmt_mm(w)
             ));

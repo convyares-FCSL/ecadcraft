@@ -254,6 +254,7 @@ pub const STARTERS: &[Starter] = &[
     cell(K::Chai, "PLC analogue input channel", &["plc", "ai", "analogue", "channel"], CT::Ai, pc(14)),
     cell(K::Chao, "PLC analogue output channel", &["plc", "ao", "analogue", "channel"], CT::Ao, pc(15)),
     cell(K::Chrtd, "PLC RTD channel", &["plc", "rtd", "temperature", "channel"], CT::Rtd, pc(16)),
+    cell(K::Chtc, "PLC thermocouple channel", &["plc", "thermocouple", "temperature", "channel"], CT::Rtd, pc(18)),
     cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], CT::Iol, pc(17)),
 ];
 
