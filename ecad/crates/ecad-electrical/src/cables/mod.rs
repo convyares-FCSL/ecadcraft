@@ -18,6 +18,8 @@ use crate::cables::slash::MAX_CABLE_MEMBERS;
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
 use crate::styles::cable;
+use ecad_model::objects::devices::PartText;
+use ecad_model::objects::parts::{PartField, PartLine, PartRef};
 
 /// The pages a cable core is drawn on: its wire's pages, or its line's page while it has no wire.
 pub(crate) fn member_pages(doc: &Document, m: &ecad_model::Core) -> BTreeSet<PageId> {
@@ -338,17 +340,59 @@ pub fn shield(doc: &Document, k: CableId) -> Option<(Shield, Source)> {
     cable::type_text(doc, &id, cable::TYPE_SHIELD).and_then(|w| <Shield as ecad_model::naming::words::Word>::parse(&w)).map(|s| (s, Source::Type))
 }
 
-/// Cable `k`'s maker, part number, supplier, article number or description: its own, else its cable type's.
-pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(String, Source)> {
-    let type_key = match field {
-        CableField::Maker => "maker",
-        CableField::PartNumber => "part_number",
-        CableField::Description => "description",
-        CableField::Supplier => "supplier",
-        CableField::ArticleNumber => "article_number",
-        _ => return read(doc, k, field).map(|v| (v, Source::Here)),
+/// Cable type `id`'s part, each field as the type gives it (its record, else the standard's or the built-in's).
+pub fn type_part(doc: &Document, id: &StyleRef) -> PartLine {
+    let text = |key: &str| cable::type_text(doc, id, key).and_then(|v| v.parse::<PartText>().ok());
+    let side = |company: &str, number: &str| {
+        let r = PartRef { company: text(company), part_number: text(number) };
+        (!r.is_blank()).then_some(r)
     };
-    own_or_type(doc, k, field, type_key)
+    PartLine {
+        made_by: side("maker", "part_number"),
+        bought_from: side("supplier", "article_number"),
+        description: text("description"),
+        ..PartLine::default()
+    }
+}
+
+/// Cable `cab`'s part as shown, over its cable type's ([`PartLine::over`]), and the fields that came from the
+/// type. `cab` may be one about to be written (a command's answer reads the cable after its edit).
+pub fn part_of(doc: &Document, cab: &ecad_model::Cable) -> (PartLine, Vec<PartField>) {
+    let own = cab.part.as_deref().cloned().unwrap_or_default();
+    let ty = cab.cable_type.as_ref().filter(|id| ecad_model::registry::styles::exists(doc, &cable::CATALOGUE, id));
+    match ty.map(|id| type_part(doc, id)) {
+        Some(d) => (own.over(&d), own.inherits(&d)),
+        None => (own, Vec::new()),
+    }
+}
+
+/// The part field a cable field shows, when it is one.
+fn part_field(field: CableField) -> Option<PartField> {
+    Some(match field {
+        CableField::Maker => PartField::Maker,
+        CableField::PartNumber => PartField::PartNumber,
+        CableField::Description => PartField::Description,
+        CableField::Supplier => PartField::Supplier,
+        CableField::ArticleNumber => PartField::OrderCode,
+        _ => return None,
+    })
+}
+
+/// Cable `k`'s maker, part number, supplier, article number or description, as [`part_of`] reads it: its own
+/// (`Here`), else inherited from its cable type (`Type`).
+pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(String, Source)> {
+    let Some(f) = part_field(field) else {
+        return read(doc, k, field).map(|v| (v, Source::Here));
+    };
+    let (line, inherited) = part_of(doc, doc.cables().get(&k)?);
+    let v = match f {
+        PartField::Maker => line.maker(),
+        PartField::PartNumber => line.part_number(),
+        PartField::Supplier => line.supplier(),
+        PartField::OrderCode => line.order_code(),
+        _ => line.description.as_ref().map(|t| t.as_str()),
+    }?;
+    Some((v.to_string(), if inherited.contains(&f) { Source::Type } else { Source::Here }))
 }
 
 /// Cable `k`'s supplier and its number there (Supplier Part No): its own, else its cable type's; empty when unknown.

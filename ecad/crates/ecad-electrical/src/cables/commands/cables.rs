@@ -877,6 +877,10 @@ pub struct CablenewReply {
     pub cable: CableId,
     /// Its tag (-W05).
     pub tag: String,
+    /// The part fields it takes from its cable type ([`crate::cables::part_of`]): `maker`, `part_number`,
+    /// `supplier`, `order_code`, `description`.
+    #[serde(default)]
+    pub inherited: Vec<String>,
     /// What to tell the person.
     pub message: String,
 }
@@ -923,6 +927,10 @@ pub struct CableeditReply {
     pub changed: Vec<String>,
     /// Whether a transaction was recorded (false: every value was already so).
     pub written: bool,
+    /// The part fields it takes from its cable type after the edit ([`crate::cables::part_of`]): `maker`,
+    /// `part_number`, `supplier`, `order_code`, `description`.
+    #[serde(default)]
+    pub inherited: Vec<String>,
     /// What to tell the person, when something was written.
     #[serde(default)]
     pub message: Option<String>,
@@ -995,6 +1003,22 @@ impl From<CablenewParams> for CableInput {
     }
 }
 
+/// The part fields cable `k` takes from its cable type once `ops` are applied, as words (`part_number`).
+fn inherited_after(doc: &Document, k: CableId, ops: &[Op]) -> Vec<String> {
+    let after = ops.iter().rev().find_map(|op| match op {
+        Op::CreateCable { id, cable } | Op::ModifyCable { id, after: cable, .. } if *id == k => Some(cable),
+        _ => None,
+    });
+    after
+        .or_else(|| doc.cables().get(&k))
+        .map_or_else(Vec::new, |c| crate::cables::part_of(doc, c).1.into_iter().map(|f| f.word().to_string()).collect())
+}
+
+/// The sentence naming the inherited part fields, when there are any.
+fn inherited_words(fields: &[String]) -> Option<String> {
+    (!fields.is_empty()).then(|| format!("Part fields inherited from its cable type: {}.", fields.join(", ").replace('_', " ")))
+}
+
 impl Generic for Cablenew {
     const TITLE: &'static str = "New Cable";
 
@@ -1006,7 +1030,11 @@ impl Generic for Cablenew {
         if let Some(w) = plan.added {
             message = format!("{message} {w}");
         }
-        Ok(Outcome::edit("Create cable", plan.ops, CablenewReply { cable: plan.id, tag, message }).echo_message())
+        let inherited = inherited_after(cx.doc, plan.id, &plan.ops);
+        if let Some(w) = inherited_words(&inherited) {
+            message = format!("{message} {w}");
+        }
+        Ok(Outcome::edit("Create cable", plan.ops, CablenewReply { cable: plan.id, tag, inherited, message }).echo_message())
     }
 }
 
@@ -1023,10 +1051,14 @@ impl Generic for Cableedit {
         let k = cable_named(cx.doc, &p.cable)?;
         let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set, p.swap_ends)?;
         let mut changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
+        let inherited = inherited_after(cx.doc, k, &ops);
         if ops.is_empty() {
-            return Ok(Outcome::answer(CableeditReply { cable: k, changed, written: false, message: None }));
+            return Ok(Outcome::answer(CableeditReply { cable: k, changed, written: false, inherited, message: None }));
         }
         let mut message = words;
+        if let Some(w) = inherited_words(&inherited) {
+            message = Some(message.map_or_else(|| w.clone(), |m| format!("{m} {w}")));
+        }
         if p.swap_ends {
             changed.push(CABINET_END.to_string());
             // `cx.doc` is the project before the edit.
@@ -1038,7 +1070,7 @@ impl Generic for Cableedit {
             );
             message = Some(message.map_or_else(|| swapped.clone(), |w| format!("{w} {swapped}")));
         }
-        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message }).echo_message())
+        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, inherited, message }).echo_message())
     }
 }
 

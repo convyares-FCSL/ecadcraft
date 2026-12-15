@@ -83,7 +83,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Cores offered, cores | typed | yes |
 | Shield | typed | no |
 | Run length (metres) | typed | yes |
-| Part (manufacturer, part number, supplier, order code; quantity is the length ordered) | typed | manufacturer and part number: yes (from the cable type when it has none) |
+| Part (manufacturer, part number, supplier, order code; quantity is the length ordered) | typed | manufacturer and part number: yes (each blank field from the cable type; with a part number of its own, the type's supplier, order code and description only when it is the type's) |
 | Ends: planned location, function, gland | typed | location: yes; gland: no |
 | Rating inputs, load, protected by | typed | no |
 | User fields | user | no |
