@@ -256,10 +256,10 @@ fn the_device_editor_is_read_only_while_a_revision_is_open() {
 /// column by that name, and both go back to their own words when the name is removed.
 #[test]
 fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3e-names-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3e-names-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     let titles = |h: &mut H| -> Vec<String> {
         show(h, ListsView::Wires);
@@ -288,5 +288,4 @@ fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
     editor(&mut h);
     assert!(h.query_by_label("Description field").is_some(), "reset: its own word again");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
