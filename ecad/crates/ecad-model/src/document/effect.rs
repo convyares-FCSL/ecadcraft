@@ -210,7 +210,7 @@ pub enum EffectKind {
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 24] = [
+    pub const ALL: [EffectKind; 25] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -235,6 +235,7 @@ impl EffectKind {
         EffectKind::Enclosure,
         EffectKind::PanelItem,
         EffectKind::Underlay,
+        EffectKind::FieldRule,
     ];
 
     fn bit(self) -> u32 {

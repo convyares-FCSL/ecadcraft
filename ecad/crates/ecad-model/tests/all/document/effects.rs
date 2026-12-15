@@ -27,6 +27,7 @@ fn expected(op: &Op) -> EffectKind {
         "AddFolder" | "RemoveFolder" | "ModifyFolder" => EffectKind::Folder,
         "SetStyle" => EffectKind::Style,
         "SetStandard" => EffectKind::Standard,
+        "SetFieldRule" => EffectKind::FieldRule,
         "ModifyProject" => EffectKind::Project,
         "AddDeviceLink" | "RemoveDeviceLink" => EffectKind::DeviceLink,
         "CreateEnclosure" | "DeleteEnclosure" | "ModifyEnclosure" => EffectKind::Enclosure,
