@@ -38,7 +38,13 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     use serde_json::{Map, Value, json};
     const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
     let path = dir.join("demo.ecad").to_string_lossy().into_owned();
-    let _ = std::fs::remove_file(&path);
+    // The folder is named by process id, and a reused id finds what an earlier run left: a journal from
+    // that run's project would be refused on open with a notice that blocks every click and key.
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with("demo.ecad") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     ecad_engine::install();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();
@@ -84,6 +90,28 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     }
     t.save_as(&path).unwrap();
     path
+}
+
+#[test]
+fn the_demo_opens_without_a_notice_where_an_earlier_demo_was_built() {
+    let dir = std::env::temp_dir().join(format!("ecad-demo-again-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // An earlier run that ended with its demo open and edited leaves that project's journal beside it.
+    let earlier = demo_file(&dir);
+    let mut t = ecad_app::shell::app::App::new(None).unwrap();
+    t.close_project();
+    t.open_project(&earlier).unwrap();
+    t.cad.run("projectprops", serde_json::json!({ "location": "+CP2" })).unwrap();
+    drop(t);
+    assert!(std::path::Path::new(&format!("{earlier}.journal")).exists(), "the earlier run's journal stays");
+    let path = demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().notice(), None, "a notice would block every click and key in the tests that use the demo");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn page(h: &mut H, n: usize) -> PageId {
