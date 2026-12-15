@@ -76,7 +76,8 @@ pub(crate) fn rows(
             .into_iter()
             .take(crate::inspector::details::MAX_ROWS)
         {
-            let kind = if row.power { tr!("references.drawn.main_kind", kind = row.kind.upper().to_string()) } else { row.kind.upper().to_string() };
+            let shown = crate::text::label(row.kind.upper());
+            let kind = if row.power { tr!("references.drawn.main_kind", kind = shown.to_string()) } else { shown.to_string() };
             let (what, place) = match row.state {
                 ecad_electrical::references::devices::table::State::Drawn => (kind, row.place.clone()),
                 ecad_electrical::references::devices::table::State::Spare => {
