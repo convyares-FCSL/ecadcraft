@@ -58,8 +58,8 @@ impl TablePart {
     }
 }
 
-/// Where the built-in rows put the place: clear of a change-over's two right-hand labels (`22  24`).
-const PLACE_X: f64 = 14.0;
+/// Where the built-in rows put the place.
+const PLACE_X: f64 = 12.0;
 
 fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
     Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }
@@ -67,6 +67,10 @@ fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 
 fn slot(text: SlotText, x: f64, h: TextHAlign) -> TextSlot {
     TextSlot { text, at: Pt::new(x, 0.0), h, v: TextVAlign::Middle, rotation: Default::default() }
+}
+
+fn slot_at(text: SlotText, x: f64, y: f64, h: TextHAlign) -> TextSlot {
+    TextSlot { text, at: Pt::new(x, y), h, v: TextVAlign::Middle, rotation: Default::default() }
 }
 
 /// The built-in base symbol `part`, with its fixed origin.
@@ -77,18 +81,31 @@ pub fn builtin(part: TablePart) -> Result<Definition, CmdError> {
     let (graphics, texts) = match part {
         TablePart::Header => (vec![line((-10.0, 0.0), (10.0, 0.0))], Vec::new()),
         TablePart::Row(kind) => {
-            let blade = match kind {
-                PoleKind::No => vec![line((-1.5, 0.0), (1.5, 1.5))],
-                PoleKind::Nc => vec![line((-1.5, 0.0), (2.0, -1.2)), line((1.5, 0.0), (1.5, -1.2))],
-                PoleKind::Co => vec![line((-1.5, 0.0), (1.5, 1.5)), line((1.5, -1.2), (1.5, 0.0))],
-            };
+            // The common on the left, the fixed contact(s) on the right; an NC fixed contact ends in its hook, which the
+            // blade touches; an NO blade stands apart from its fixed contact.
             let mut g = vec![line((-4.0, 0.0), (-1.5, 0.0))];
-            g.extend(blade);
-            g.push(line((1.5, 0.0), (4.0, 0.0)));
-            let mut t = vec![slot(SlotText::ContactLabel(1), -5.0, TextHAlign::Right), slot(SlotText::ContactLabel(2), 5.0, TextHAlign::Left)];
-            if kind == PoleKind::Co {
-                // The NO side after the NC side: `12  14`.
-                t.push(slot(SlotText::ContactLabel(3), 9.0, TextHAlign::Left));
+            let mut t = vec![slot(SlotText::ContactLabel(1), -5.0, TextHAlign::Right)];
+            match kind {
+                PoleKind::No => {
+                    g.extend([line((-1.5, 0.0), (1.5, 1.5)), line((1.5, 0.0), (4.0, 0.0))]);
+                    t.push(slot(SlotText::ContactLabel(2), 5.0, TextHAlign::Left));
+                }
+                PoleKind::Nc => {
+                    g.extend([line((-1.5, 0.0), (2.0, -1.2)), line((1.5, 0.0), (1.5, -1.2)), line((1.5, 0.0), (4.0, 0.0))]);
+                    t.push(slot(SlotText::ContactLabel(2), 5.0, TextHAlign::Left));
+                }
+                // One blade from the common: the NC fixed contact above with its hook, touched by the blade; the NO
+                // fixed contact below, apart. Each label at its own fixed contact's end.
+                PoleKind::Co => {
+                    g.extend([
+                        line((-1.5, 0.0), (2.0, 1.0)),
+                        line((1.5, 1.6), (1.5, 0.7)),
+                        line((1.5, 1.6), (4.0, 1.6)),
+                        line((2.6, -1.0), (4.0, -1.0)),
+                    ]);
+                    t.push(slot_at(SlotText::ContactLabel(2), 5.0, 1.6, TextHAlign::Left));
+                    t.push(slot_at(SlotText::ContactLabel(3), 5.0, -1.0, TextHAlign::Left));
+                }
             }
             t.push(slot(SlotText::ContactPlace, PLACE_X, TextHAlign::Left));
             t.push(slot(SlotText::Description, PLACE_X, TextHAlign::Left));

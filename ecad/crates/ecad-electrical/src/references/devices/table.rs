@@ -339,7 +339,8 @@ pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt
         widest += DESCRIPTION_GAP_MM * k + described;
     }
     let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
-    let height = 3.0 + ROW_PITCH_MM * rows.len() as f64 + if gap { GROUP_GAP_MM } else { 0.0 };
+    let text_mm = m.text_style(doc, ecad_model::look::TextKind::Table).height / k;
+    let height = 3.0 + rows.iter().map(|r| row_pitch(doc, r.kind, text_mm)).sum::<f64>() + if gap { GROUP_GAP_MM } else { 0.0 };
     (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + place_x(doc, rows) * k + widest, top.y))
 }
 
@@ -533,7 +534,9 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         rotation: 0.0,
     };
     let widest = widest_place(doc, rows, look) / k;
-    let mut y = -3.0;
+    // Each row as tall as its symbol needs (a change-over's stacked labels take more), at least the pitch.
+    let pitches: Vec<f64> = rows.iter().map(|r| row_pitch(doc, r.kind, h / k)).collect();
+    let mut y = -3.0 - (pitches.first().copied().unwrap_or(ROW_PITCH_MM) - ROW_PITCH_MM) / 2.0;
     let mut ys = Vec::with_capacity(rows.len());
     let mut descriptions: Vec<(usize, Option<RepresentationId>, Pt, HAlign)> = Vec::new();
     let mut last_power = rows.first().map(|r| r.power);
@@ -570,7 +573,7 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
                 }
             }
         }
-        y -= ROW_PITCH_MM;
+        y -= (pitches.get(i).copied().unwrap_or(ROW_PITCH_MM) + pitches.get(i + 1).copied().unwrap_or(ROW_PITCH_MM)) / 2.0;
     }
     // Each contact's description once, level with the middle of that contact's rows, unless the table (or the
     // project) hides them.
@@ -864,4 +867,15 @@ fn place_x(doc: &Document, rows: &[Row]) -> f64 {
         .filter_map(|k| table_symbol(doc, TablePart::Row(k)))
         .filter_map(|d| d.texts.iter().find(|s| s.text == ecad_model::SlotText::ContactPlace).map(|s| s.at.x))
         .fold(0.0, f64::max)
+}
+
+/// The height a row of kind `kind` takes (millimetres): its row symbol's own reach above and below its centre line,
+/// a text slot reaching half the table text's height `text_mm`, with a millimetre to spare; at least [`ROW_PITCH_MM`].
+fn row_pitch(doc: &Document, kind: PoleKind, text_mm: f64) -> f64 {
+    use crate::symbols::table_rows::{TablePart, table_symbol};
+    let Some(def) = table_symbol(doc, TablePart::Row(kind)) else { return ROW_PITCH_MM };
+    let lines = segments(&def.graphics).into_iter().flat_map(|(a, b)| [a.y.abs(), b.y.abs()]);
+    let texts = def.texts.iter().map(|s| s.at.y.abs() + text_mm / 2.0);
+    let reach = lines.chain(texts).filter(|v| v.is_finite()).fold(0.0, f64::max);
+    (2.0 * reach + 1.0).clamp(ROW_PITCH_MM, 4.0 * ROW_PITCH_MM)
 }
