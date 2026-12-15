@@ -140,6 +140,25 @@ fn the_fuse_page_describes_each_output_in_a_description_column() {
     assert_eq!(cell(&cols, &rows, "-F20:1", "Description"), "PLC supply");
 }
 
+/// The fuse page's Type column is what the fuse insert is (its part line's description); the rating has a column
+/// of its own.
+#[test]
+fn the_fuse_page_types_a_fuse_by_its_part_description_and_rates_it_apart() {
+    let (_tmp, mut h, _) = demo("lists-fuse-type");
+    page(&mut h, json!({"title": "Fuses typed"}));
+    let fuse = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fuse", "at": [300, 200], "tag": "F23"})).unwrap(), "device"));
+    run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "rating", "value": "5 A"})).unwrap();
+    run(&mut h, "partset", json!({"device": "-F23", "description": "Glass fuse link"})).unwrap();
+    let rating = ecad_electrical::reports::fuses::rows(&doc(&mut h)).into_iter().find(|r| r.device == fuse).expect("-F23").rating;
+    assert!(!rating.is_empty(), "the fuse has a rating to tell apart from its type");
+    let p = page(&mut h, json!({"generated": "fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    let ty = cell(&cols, &rows, "-F23", "Type");
+    assert_eq!(ty, "Glass fuse link", "Type reads the part line's description");
+    assert!(ty != rating, "the type is not the rating");
+    assert_eq!(cell(&cols, &rows, "-F23", "Rating"), rating, "the rating has its own column");
+}
+
 /// Rows of check `kind`.
 fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
     run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
@@ -236,4 +255,32 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
     assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");
+}
+
+/// A contents page that does not fit one sheet continues on a second: every line of the book is on some sheet, and
+/// the sheet count the book prints is the count the table is laid on.
+#[test]
+fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
+    let (_tmp, mut h, _) = demo("lists-contents-overflow");
+    let c = page(&mut h, json!({"generated": "contents"}));
+    let per = |h: &mut H| {
+        let d = doc(h);
+        ecad_electrical::pages::generated::rows_per_sheet(&d, c)
+    };
+    let per = per(&mut h);
+    let lines = |h: &mut H| laid(h, c, GenKind::Contents).1.len();
+    while lines(&mut h) <= per {
+        page(&mut h, json!({"title": "Filler"}));
+    }
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let (printed, laid_on, rows) = p
+        .read(&mut t.cad.session, |p, _| {
+            let d = p.ledger.document();
+            let l = Laid::of(d, c, GenKind::Contents, p.kept_reports());
+            (ecad_electrical::pages::generated::sheets_of(d, c, p.kept_reports()), l.sheets.len(), l.rows.len())
+        })
+        .unwrap();
+    assert!(printed >= 2, "{rows} lines at {per} a sheet print on {printed} sheet(s)");
+    assert_eq!(printed, laid_on, "the printed sheet count is the laid one");
 }
