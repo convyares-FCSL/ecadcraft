@@ -17,6 +17,18 @@
 //!   written here; a new action-table row whose command agents are not offered, or naming none, fails a test
 //!   until it names one, or [`WINDOW_ONLY`] or [`GAPS`] lists it.
 //!
+//! # Inside cards, panels, Settings pages and dialogs
+//! A button or an edit inside a card or a panel changes the project only by running a registered command (its
+//! JSON form, a typed request or a command line). A test reads `ecad-app`'s sources and checks:
+//! - every command the window names there is offered to agents, or [`WINDOW_COMMANDS`] says why not;
+//! - every parameter the window gives such a command is one an agent may give too, or [`WINDOW_PARAMS`] says
+//!   why not (a path on disk: an agent passes the data instead);
+//! - every source file that changes the open project's state outside a command (`ProjectHandle::configure`)
+//!   is in [`CONFIGURE`], with what it changes there: the view, the window's own questions or kept copies,
+//!   never the design.
+//!
+//! A row that is no longer true fails as stale.
+//!
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
 use crate::commands::actions::{Action, App, Params};
@@ -42,6 +54,42 @@ pub const WINDOW_ONLY: &[(&str, &str)] = &[
 
 /// Action-table rows an agent cannot do yet, by action id, with what is missing.
 pub const GAPS: &[(&str, &str)] = &[];
+
+/// Commands the window runs from a card, a panel, a Settings page or a dialog that agents are not offered,
+/// by id, with why.
+pub const WINDOW_COMMANDS: &[(&str, &str)] = &[
+    ("agentaccess", "the person turns agent access on or off; an agent never changes its own access"),
+    ("agentsession", "the person starts or ends an agent's session; an agent reads its own with its status"),
+    ("dsettings", "the pointer's snap and grid steps, a drafting aid; an agent gives exact points"),
+    ("snap", "snaps the pointer, a drafting aid; an agent gives exact points"),
+    ("qsave", "saving the file; an agent saves with the save tool"),
+    ("zoom", "the zoom; an agent renders a page with ui.render"),
+];
+
+/// Why a path parameter is the window's alone: agents never name files.
+const FILE: &str = "a path on disk, which agents never name; an agent passes the same drawing as data, or gets it back as data";
+
+/// Parameters the window gives a command that agents are refused, as (command, parameter, why).
+pub const WINDOW_PARAMS: &[(&str, &str, &str)] =
+    &[("modifyunderlay", "dxf_path", FILE), ("modifyunderlay", "map_path", FILE), ("panelexport", "path", FILE), ("underlay", "path", FILE)];
+
+/// Why a file's `configure` calls change no design: what they set.
+const KEPT: &str = "builds and reads the kept copies a list or a dialog shows; changes nothing stored";
+
+/// Source files under `ecad-app/src` that call `ProjectHandle::configure`, with what they change there. A
+/// design change never goes through it: that is a command.
+pub const CONFIGURE: &[(&str, &str)] = &[
+    ("agent/mod.rs", "the agent bridge's questions and its status as the window shows them"),
+    ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
+    ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
+    ("publish/mod.rs", KEPT),
+    ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
+    ("settings/designations.rs", KEPT),
+    ("settings/sheets_window.rs", "clears the window's undo-issue question"),
+    ("shell/app.rs", KEPT),
+    ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
+    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
 const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
