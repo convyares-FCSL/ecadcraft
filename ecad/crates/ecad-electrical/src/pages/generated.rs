@@ -776,20 +776,29 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     ("Item", 12.0),
                     ("Fuse", 25.0),
                     ("Description", 80.0),
-                    ("Type", 70.0),
+                    ("Type", 55.0),
+                    ("Rating", 25.0),
                     ("Manufacturer Part No", 50.0),
                     ("Supplier", 45.0),
                     ("Supplier Part No", 45.0),
                     ("Location", 33.0),
                 ]
             } else {
-                vec![("Item", 15.0), ("Fuse", 30.0), ("Description", 110.0), ("Type", 95.0), ("Manufacturer Part No", 60.0), ("Location", 50.0)]
+                vec![
+                    ("Item", 15.0),
+                    ("Fuse", 30.0),
+                    ("Description", 90.0),
+                    ("Type", 70.0),
+                    ("Rating", 25.0),
+                    ("Manufacturer Part No", 60.0),
+                    ("Location", 50.0),
+                ]
             };
             let mut rows: Vec<TRow> = crate::reports::fuses::rows(doc)
                 .into_iter()
                 .zip(1..)
                 .map(|(r, i): (crate::reports::fuses::FuseRow, usize)| {
-                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.rating, r.part_number];
+                    let mut cells = vec![i.to_string(), r.fuse, r.supplies, r.kind, r.rating, r.part_number];
                     if supplier {
                         cells.extend([r.supplier, r.supplier_part]);
                     }

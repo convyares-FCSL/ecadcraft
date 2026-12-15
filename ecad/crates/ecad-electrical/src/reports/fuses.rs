@@ -34,6 +34,8 @@ pub struct FuseRow {
     pub supplies: String,
     /// Whether `supplies` was worked out from the load tree.
     pub derived: bool,
+    /// What the fuse insert is: its part line's description, else the device's shown description (never the rating).
+    pub kind: String,
     /// Its rating, as typed (`4 A, T, 5x20`).
     pub rating: String,
     pub part_number: String,
@@ -64,6 +66,8 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     for (tag, c) in fuses {
         let Some(d) = doc.devices().get(&c) else { continue };
         let part_number = d.get("part_number").unwrap_or_default().to_string();
+        let kind =
+            d.main.as_ref().and_then(|m| m.description.as_ref()).map_or_else(|| crate::devices::tags::description(doc, c), ToString::to_string);
         let supplier = d.supplier().unwrap_or_default().to_string();
         let supplier_part = d.get(ecad_model::objects::devices::ARTICLE_KEY).unwrap_or_default().to_string();
         let location = crate::locations::resolve(doc, c).value.unwrap_or_default();
@@ -88,6 +92,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                         fuse: format!("{tag}:{n}"),
                         derived: derived && !supplies.is_empty(),
                         supplies,
+                        kind: kind.clone(),
                         rating,
                         part_number: part_number.clone(),
                         supplier: supplier.clone(),
@@ -107,6 +112,7 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
                     fuse: tag.clone(),
                     derived: derived && !supplies.is_empty(),
                     supplies,
+                    kind,
                     rating: f.rating.to_string(),
                     part_number,
                     supplier,
