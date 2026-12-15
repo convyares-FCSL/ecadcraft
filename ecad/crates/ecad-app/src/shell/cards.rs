@@ -30,12 +30,15 @@ pub enum Card {
     Symbol,
     /// The checks about what is selected, grouped Page, Device and Symbol.
     Checks,
+    /// The Symbol library card: every symbol by type; a tile starts placing it.
+    SymbolLibrary,
 }
 
 impl Card {
     /// How many cards there are.
-    pub const N: usize = 7;
-    pub const ALL: [Card; Card::N] = [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks];
+    pub const N: usize = 8;
+    pub const ALL: [Card; Card::N] =
+        [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks, Card::SymbolLibrary];
     /// The cards about what is selected, in their home order.
     pub const SELECTION: [Card; 4] = [Card::Page, Card::Device, Card::Symbol, Card::Checks];
 
@@ -48,6 +51,7 @@ impl Card {
             Card::Device => 4,
             Card::Symbol => 5,
             Card::Checks => 6,
+            Card::SymbolLibrary => 7,
         }
     }
 
@@ -57,6 +61,7 @@ impl Card {
             LeftTab::Pages => Card::Browser,
             LeftTab::Devices => Card::Devices,
             LeftTab::History => Card::History,
+            LeftTab::SymbolLibrary => Card::SymbolLibrary,
         }
     }
 
@@ -66,6 +71,7 @@ impl Card {
             Card::Browser => Some(LeftTab::Pages),
             Card::Devices => Some(LeftTab::Devices),
             Card::History => Some(LeftTab::History),
+            Card::SymbolLibrary => Some(LeftTab::SymbolLibrary),
             Card::Page | Card::Device | Card::Symbol | Card::Checks => None,
         }
     }
@@ -204,7 +210,7 @@ pub struct CardPlaces {
 
 impl Default for CardPlaces {
     fn default() -> Self {
-        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::History], right: Card::SELECTION.to_vec(), free: Vec::new() }
+        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History], right: Card::SELECTION.to_vec(), free: Vec::new() }
     }
 }
 
@@ -311,7 +317,7 @@ pub fn drop_at(drag: &CardDrag, left: Option<Rect>, right: Option<Rect>, heads: 
 
 impl Card {
     /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `page`, `device`, `symbol`,
-    /// `checks`.
+    /// `checks`, `symbol_library`.
     pub fn word(self) -> &'static str {
         match self {
             Card::Browser => "browser",
@@ -321,6 +327,7 @@ impl Card {
             Card::Device => "device",
             Card::Symbol => "symbol",
             Card::Checks => "checks",
+            Card::SymbolLibrary => "symbol_library",
         }
     }
 }

@@ -143,6 +143,7 @@ fn panel(tab: LeftTab) -> String {
         LeftTab::Pages => "Browser",
         LeftTab::Devices => "Devices",
         LeftTab::History => "History",
+        LeftTab::SymbolLibrary => "Symbol library",
     }
     .to_string()
 }

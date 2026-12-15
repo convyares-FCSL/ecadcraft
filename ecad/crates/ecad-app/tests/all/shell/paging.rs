@@ -82,6 +82,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("settings/topic.rs", 1, "a topic page: the project's rows and the topic's defaults, a form"),
     ("shell/help.rs", 1, "a guide's text"),
     ("shell/home.rs", 1, "Home: a page of cards"),
+    ("shell/symbol_library.rs", 1, "a gallery of symbol tiles under type headings, as the Library's browser"),
     ("shell/table_editor.rs", 1, "a dialog's rows of text boxes, edited in place and capped at a few dozen"),
     ("workspace/detail.rs", 1, "a details pane: a form"),
 ];

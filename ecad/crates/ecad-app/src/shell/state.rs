@@ -252,16 +252,19 @@ pub enum LeftTab {
     Pages,
     Devices,
     History,
+    /// The Symbol library card: every symbol by type; a tile starts placing it.
+    SymbolLibrary,
 }
 
 impl LeftTab {
-    pub const ALL: [LeftTab; 3] = [LeftTab::Pages, LeftTab::Devices, LeftTab::History];
+    pub const ALL: [LeftTab; 4] = [LeftTab::Pages, LeftTab::Devices, LeftTab::SymbolLibrary, LeftTab::History];
 
     pub fn index(self) -> usize {
         match self {
             LeftTab::Pages => 0,
             LeftTab::Devices => 1,
             LeftTab::History => 2,
+            LeftTab::SymbolLibrary => 3,
         }
     }
 
@@ -270,12 +273,15 @@ impl LeftTab {
             LeftTab::Pages => crate::text::label(BOOK),
             LeftTab::Devices => crate::text::label(crate::pages::project_panel::DEVICES_TAB),
             LeftTab::History => crate::text::label(crate::history::panel::HISTORY_TAB),
+            LeftTab::SymbolLibrary => crate::text::label(SYMBOL_LIBRARY),
         }
     }
 }
 
 /// The Browser panel's name (the Project panel's Pages tab).
 pub(crate) const BOOK: &str = "Browser";
+/// The Symbol library card's name.
+pub(crate) const SYMBOL_LIBRARY: &str = "Symbol library";
 
 /// How the Book panel shows its pages: a thumbnail beside each row, or
 /// plain rows.

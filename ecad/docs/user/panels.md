@@ -36,7 +36,7 @@ A panel floating over the page folds nothing. Pin a panel (the pin in its header
 right of its title) to keep it open whatever else you open. Turn Auto-collapse off to leave everything as you
 set it.
 
-Typed: `ui.autocollapse on` or `off`; `ui.pin device on` (or `browser`, `devices`, `history`, `page`, `symbol`,
+Typed: `ui.autocollapse on` or `off`; `ui.pin device on` (or `browser`, `devices`, `symbol_library`, `history`, `page`, `symbol`,
 `checks`; `off` unpins).
 
 ## Checks
