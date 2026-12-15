@@ -2,7 +2,8 @@
 //! and "Fuses"; docs/user/pages.md, "The cover"): what each list holds, what a fuse supplies typed or worked out (and
 //! marked so), a revision's checked date, and that a cover keeps what is drawn on it while a report page refuses it.
 
-use ecad_model::{DeviceId, PageId};
+use ecad_electrical::pages::generated::{Laid, TRow};
+use ecad_model::{DeviceId, GenKind, PageId};
 use serde_json::{Value, json};
 
 use crate::pages::project_panel::doc;
@@ -26,6 +27,24 @@ fn page(h: &mut H, params: Value) -> PageId {
     p
 }
 
+/// Report page `page`'s column names and laid rows.
+fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>) {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.read(&mut t.cad.session, |p, _| {
+        let l = Laid::of(p.ledger.document(), page, kind, p.kept_reports());
+        (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
+    })
+    .unwrap()
+}
+
+/// The cell of column `col` in the row whose cells hold `key`.
+fn cell(cols: &[String], rows: &[TRow], key: &str, col: &str) -> String {
+    let at = cols.iter().position(|c| c == col).unwrap_or_else(|| panic!("{col} in {cols:?}"));
+    let row = rows.iter().find(|r| r.cells.iter().any(|c| c == key)).unwrap_or_else(|| panic!("a row with {key}"));
+    row.cells[at].clone()
+}
+
 #[test]
 fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     let (mut h, _, _) = demo("lists-types");
@@ -33,7 +52,22 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h));
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
     assert_eq!(typed.cables, 1);
-    assert!(typed.length > 11.0, "its typed length is summed: {typed:?}");
+    assert!(typed.length.is_some_and(|l| l > 11.0), "its typed length is summed: {typed:?}");
+}
+
+#[test]
+fn the_cable_type_page_names_each_type_and_leaves_an_unknown_length_open() {
+    let (mut h, _, _) = demo("lists-type-names");
+    run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"description": "Rubber flex, 4 core"}})).unwrap();
+    let p = page(&mut h, json!({"generated": "cable-types"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    // The type by its name and description, never its stored id.
+    assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Description"), "Rubber flex, 4 core");
+    // -W01 has no typed length: the length is missing, not 0.
+    assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "?");
+    run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
+    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "12");
 }
 
 #[test]
@@ -50,6 +84,52 @@ fn a_fuse_says_what_it_supplies_typed_or_marked_as_worked_out() {
     assert!(mine[1..].iter().all(|r| r.supplies.is_empty() || (r.derived && r.supplies.starts_with("(feeds"))), "{mine:?}");
     // An output the bank lacks is refused; nothing written.
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.9", "value": "x"})).is_err());
+}
+
+#[test]
+fn the_fuse_page_describes_each_output_in_a_description_column() {
+    let (mut h, _, _) = demo("lists-fuse-page");
+    page(&mut h, json!({"title": "Fuses drawn"}));
+    let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
+    run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.1", "value": "PLC supply"})).unwrap();
+    let p = page(&mut h, json!({"generated": "fuses"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Fuses);
+    // A drawing pack's fuse list calls what an output supplies its description.
+    assert_eq!(cell(&cols, &rows, "-F20:1", "Description"), "PLC supply");
+}
+
+/// Rows of check `kind`.
+fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
+    run(h, "checks", json!({"kinds": [kind], "limit": 500})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
+    let (mut h, _, _) = demo("lists-blank-item");
+    assert!(rows_of(&mut h, "item-no-description").is_empty(), "the demo's items are described");
+    let item = run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
+    let rows = rows_of(&mut h, "item-no-description");
+    assert_eq!(rows.len(), 1, "one count row: {rows:?}");
+    assert!(rows[0].to_string().contains("1 item has no description"), "{rows:?}");
+    run(&mut h, "bomitem", json!({"item": item, "set": {"description": "Cable ties"}})).unwrap();
+    assert!(rows_of(&mut h, "item-no-description").is_empty(), "typed: the row goes");
+    // Blank clears it again; the item stays.
+    run(&mut h, "bomitem", json!({"item": item, "set": {"description": ""}})).unwrap();
+    assert_eq!(rows_of(&mut h, "item-no-description").len(), 1);
+    assert_eq!(doc(&mut h).loose_parts().values().filter(|p| p.description.is_none()).count(), 1);
+}
+
+#[test]
+fn an_enclosure_part_is_a_part_line_and_clears_by_half() {
+    let (mut h, _, _) = demo("lists-enclosure-part");
+    run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "NSY-86", "maker": "Maker", "article_number": "S-1"})).unwrap();
+    let part = |h: &mut H| doc(h).enclosures().values().next().expect("the enclosure").part.clone();
+    let p = part(&mut h);
+    assert_eq!((p.maker(), p.part_number(), p.order_code()), (Some("Maker"), Some("NSY-86"), Some("S-1")));
+    // The supplier's code cleared: that half goes, the maker's stays.
+    run(&mut h, "enclosure", json!({"location": "+CP1", "article_number": ""})).unwrap();
+    let p = part(&mut h);
+    assert!(p.bought_from.is_none() && p.part_number() == Some("NSY-86"), "{p:?}");
 }
 
 #[test]

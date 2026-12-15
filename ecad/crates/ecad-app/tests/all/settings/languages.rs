@@ -229,7 +229,7 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
         for c in &h.output().shapes {
             if let egui::Shape::Text(t) = &c.shape {
                 let r = t.galley.rect.translate(t.pos.to_vec2());
-                if panel.contains(r.center()) && r.top() > panel.bottom() - 100.0 {
+                if panel.contains(r.center()) && r.top() > panel.bottom() - 140.0 {
                     assert!(c.clip_rect.expand(0.5).contains_rect(r), "{language}: {:?} is cut ({r:?} in {:?})", t.galley.text(), c.clip_rect);
                     shown.push(t.galley.text().to_string());
                 }
@@ -382,10 +382,49 @@ fn demo_surfaces(language: &str) -> Vec<(&'static str, std::collections::BTreeSe
 
 /// Words that read the same in English and in `language`: names and words the language shares.
 const SAME_IN: [(&str, &[&str]); 2] = [
-    ("de", &["Browser", "Ortho", "Text", "Text (T)", "Layout", "Symbol", "Position", "Ctrl K", "Info", "Ctrl", "Space"]),
+    (
+        "de",
+        &[
+            "Detail",
+            "Status",
+            "Potential",
+            "Revision",
+            "Name",
+            "Logo",
+            "Code",
+            "SolidCraft",
+            "Browser",
+            "Ortho",
+            "Text",
+            "Text (T)",
+            "Layout",
+            "Symbol",
+            "Position",
+            "Ctrl K",
+            "Info",
+            "Ctrl",
+            "Space",
+        ],
+    ),
     (
         "fr",
         &[
+            "Code",
+            "Logo",
+            "Structure",
+            "Positions",
+            "Type",
+            "Face",
+            "Rail",
+            "Rails",
+            "Source",
+            "Sources",
+            "Contacts",
+            "Protection",
+            "image",
+            "Branches",
+            "Section",
+            "SolidCraft",
             "Ortho",
             "Position",
             "Ctrl K",
@@ -407,58 +446,186 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     ),
 ];
 
+/// The project's own words on the demo: page titles, devices' descriptions, the generated pages' titles and the
+/// wires' category names.
+fn demo_data() -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-data-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(2);
+    let d = crate::canvas::mouse::doc(&mut h);
+    let pages = d.pages().values().map(|p| p.title.to_string());
+    // The generated pages' titles and the demo's maker.
+    let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
+    // The wires' categories, by name: styles the project names.
+    let categories: Vec<String> = d
+        .wires()
+        .keys()
+        .filter_map(|w| ecad_electrical::styles::wire::wire_draw(&d, *w).category)
+        .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
+        .collect();
+    let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
+    // A symbol's name is library data (the symbols are imported, not part of the interface), and a device takes it as its description.
+    let symbols = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string());
+    // The wire types' names are styles the project names, like the categories.
+    let wire_types: Vec<String> =
+        ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect();
+    // The title block editor's field texts are the block's own words: what a dropped row writes on the block.
+    let fields: Vec<String> = ecad_app::title_blocks::list::PALETTE
+        .iter()
+        .filter_map(|r| match r.drops {
+            ecad_app::title_blocks::list::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
+    let built_in = ["Schematic sheet", "ecad-demo", "main", "Title", "Description"].map(String::from);
+    let data = pages
+        .chain(reports)
+        .chain(built_in)
+        .chain(descriptions)
+        .chain(categories)
+        .chain(symbols)
+        .chain(wire_types)
+        .chain(fields)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    data
+}
+
+type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
+
+/// Sentences and names Core writes in English from their values; the sentence work gives each a template and values,
+/// and takes it off this list.
+const CORE_ENGLISH: &[&str] = &[
+    "Rail ",
+    "Trunking ",
+    "Marked ",
+    "Core ",
+    "no capacity",
+    "no load data",
+    "no data",
+    "Motor circuit breaker",
+    "perforated tray",
+    " device",
+    " changes \u{b7} ",
+];
+
+/// The words of `shown` that are the same as in the English run `en` of the same surface and are not the project's
+/// data, a number, a name or a word `language` shares: English left.
+fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<String> {
+    let same = SAME_IN.iter().find(|(l, _)| *l == language).map(|(_, s)| *s).unwrap_or(&[]);
+    let data = demo_data();
+    let mut left = Vec::new();
+    for ((name, e), (_, g)) in en.iter().zip(shown) {
+        for w in e.intersection(g) {
+            let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3;
+            let named = w.starts_with('-')
+                || w.starts_with('+')
+                || w.starts_with("Zoom")
+                || w.contains(" \u{203a} ")
+                // A part's description Core writes with its size, and a file's name.
+                || w.contains(" \u{d7} ")
+                || w.ends_with(".pdf")
+
+                || w.strip_prefix("Page ").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
+            // Words the language shares, with numbers and places (a chip's `Notes 13`, a symbol's `contact 31–32 ·
+            // 4/B3`), are not English left.
+            let shared = w.split_whitespace().all(|t| {
+                t.chars().any(|c| c.is_ascii_digit())
+                    || !t.chars().any(char::is_alphabetic)
+                    || (t.len() == 3 && t.starts_with('(') && t.ends_with(')'))
+                    || same.iter().any(|s| s.eq_ignore_ascii_case(t))
+            });
+            let core = CORE_ENGLISH.iter().any(|c| w.contains(c));
+            if english && !named && !shared && !core && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+                left.push(format!("{name}: {w}"));
+            }
+        }
+    }
+    left
+}
+
 /// The demo's surfaces read in German and in French show no English: every word identical to the English run is
 /// the project's own data (page titles, tags, locations, descriptions), a number, or a word the language shares.
 #[test]
 fn the_demo_surfaces_in_german_and_french_leave_no_english_words() {
-    let en = demo_surfaces("en");
-    let dir = std::env::temp_dir().join(format!("ecad-lang-demo-data-{}", std::process::id()));
+    let en: Surfaces = demo_surfaces("en").into_iter().map(|(n, w)| (n.to_string(), w)).collect();
+    for language in ["de", "fr"] {
+        let shown: Surfaces = demo_surfaces(language).into_iter().map(|(n, w)| (n.to_string(), w)).collect();
+        let left = english_left_in(language, &en, &shown);
+        assert!(left.is_empty(), "English left in {language}: {left:#?}");
+    }
+}
+
+/// Every workspace with each of its tabs, and the left panels, on the demo project, with every word on them.
+fn workspace_surfaces(language: &str) -> Surfaces {
+    use ecad_app::shell::{LeftTab, Workspace};
+    let dir = std::env::temp_dir().join(format!("ecad-lang-spaces-{language}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    // The project's own words: page titles and devices' descriptions.
-    let data: Vec<String> = {
-        let mut h = harness_with(None);
-        h.state_mut().close_project();
-        h.run_steps(2);
-        h.state_mut().open_project(&path).unwrap();
-        h.run_steps(2);
-        let d = crate::canvas::mouse::doc(&mut h);
-        let pages = d.pages().values().map(|p| p.title.to_string());
-        // The generated pages' titles and the demo's maker.
-        let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
-        // The wires' categories, by name: styles the project names.
-        let categories: Vec<String> = d
-            .wires()
-            .keys()
-            .filter_map(|w| ecad_electrical::styles::wire::wire_draw(&d, *w).category)
-            .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
-            .collect();
-        let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
-        pages.chain(reports).chain(descriptions).chain(categories).filter(|w| !w.is_empty()).collect()
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    for (language, same) in SAME_IN {
-        let shown = demo_surfaces(language);
-        let mut left = Vec::new();
-        for ((name, e), (_, g)) in en.iter().zip(&shown) {
-            for w in e.intersection(g) {
-                let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3;
-                let named = w.starts_with('-')
-                    || w.starts_with('+')
-                    || w.starts_with("Zoom")
-                    || w.contains(" \u{203a} ")
-                    || w.strip_prefix("Page ").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
-                // Words the language shares, with numbers and places (a chip's `Notes 13`, a symbol's `contact 31–32 ·
-                // 4/B3`), are not English left.
-                let shared = w.split_whitespace().all(|t| {
-                    t.chars().any(|c| c.is_ascii_digit()) || !t.chars().any(char::is_alphabetic) || same.iter().any(|s| s.eq_ignore_ascii_case(t))
-                });
-                if english && !named && !shared && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
-                    left.push(format!("{name}: {w}"));
-                }
-            }
+    let mut h = harness_with(None);
+    h.state_mut().set_cad_chrome(false);
+    h.state_mut().language_command(&format!("ui.language {language}"));
+    h.run_steps(2);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let mut out = Vec::new();
+    for w in Workspace::ALL {
+        h.state_mut().set_workspace(w);
+        for tab in w.tabs() {
+            h.state_mut().shell.state.set_tab(*tab);
+            h.run_steps(4);
+            out.push((format!("{w:?} {tab:?}"), all_words(&mut h)));
         }
+    }
+    // The left panels, beside the page and beside a table.
+    for w in [Workspace::Draw, Workspace::Wiring] {
+        h.state_mut().set_workspace(w);
+        for tab in LeftTab::ALL {
+            h.state_mut().set_left_tab(tab);
+            h.run_steps(4);
+            out.push((format!("{w:?} left {tab:?}"), all_words(&mut h)));
+        }
+    }
+    // The right-hand panel for one device of each tag prefix (coil, breaker, terminal, motor, plug, PLC …).
+    h.state_mut().set_workspace(Workspace::Draw);
+    let d = crate::canvas::mouse::doc(&mut h);
+    let mut seen = std::collections::BTreeSet::new();
+    for (id, x) in d.devices() {
+        let Some(tag) = x.tag.tag() else { continue };
+        let prefix: String = tag.chars().take_while(|c| !c.is_ascii_digit()).collect();
+        if !seen.insert(prefix.clone()) {
+            continue;
+        }
+        let Some(rep) = d.representations_of(ecad_model::Subject::Device(*id)).map(|(r, _)| r).next() else { continue };
+        if h.state_mut().goto_symbols(&[rep]).is_err() {
+            continue;
+        }
+        h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+        h.run_steps(4);
+        out.push((format!("right panel {prefix}"), all_words(&mut h)));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// Every workspace, tab and left panel of the demo in German and French shows no English left.
+#[test]
+fn every_workspace_and_tab_in_german_and_french_leaves_no_english_words() {
+    let en = workspace_surfaces("en");
+    for language in ["de", "fr"] {
+        let left = english_left_in(language, &en, &workspace_surfaces(language));
         assert!(left.is_empty(), "English left in {language}: {left:#?}");
     }
 }

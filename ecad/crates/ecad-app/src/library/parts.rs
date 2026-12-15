@@ -141,8 +141,8 @@ impl PartsView {
         for enc in doc.enclosures().values() {
             let code = ecad_electrical::panel::checks::code(doc, enc);
             add(
-                enc.part.manufacturer.as_ref().map(ToString::to_string),
-                enc.part.part_number.as_ref().map(ToString::to_string),
+                enc.part.maker().map(ToString::to_string),
+                enc.part.part_number().map(ToString::to_string),
                 Some(ecad_electrical::panel::enclosure_description(enc)),
                 &code,
                 String::new(),

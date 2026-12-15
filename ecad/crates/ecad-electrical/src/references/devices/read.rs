@@ -453,6 +453,7 @@ fn head_noun(t: &ecad_model::DeviceType) -> &'static str {
         | T::Connector(_)
         | T::PlcRack(_)
         | T::PlcModule(_)
+        | T::Busbar(_)
         | T::General => "Head",
     }
 }

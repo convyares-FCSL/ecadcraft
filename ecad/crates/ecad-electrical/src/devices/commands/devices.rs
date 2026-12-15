@@ -24,12 +24,17 @@ use crate::error::CmdError;
 
 // ---------------------------------------------------------------- tagsettings
 
+/// The `tagsettings` prefix key of busbars, which have no symbol.
+pub const BUSBAR_KEY: &str = "busbar";
+
 /// Tag settings to write: the padding, and per starter symbol key the prefix (`None`: back to the
 /// built-in one).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TagSettings {
     pub padding: Option<u8>,
     pub prefixes: Vec<(String, Option<String>)>,
+    /// The busbar prefix, when given (`Some(None)`: back to the built-in one).
+    pub busbar: Option<Option<String>>,
 }
 
 /// The tag settings `tagsettings` is given: `padding` digits,
@@ -50,8 +55,8 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
         ),
     };
     let mut changes = Vec::new();
+    let mut busbar = None;
     for (k, v) in prefixes {
-        let symbol = devices::json::starter(&k)?;
         let prefix = match v {
             None => None,
             Some(t) => Some(
@@ -59,9 +64,15 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
                     .ok_or_else(|| CmdError::refused(format!("A prefix is 1 to {} letters, for example K or SR.", devices::MAX_PREFIX_LETTERS)))?,
             ),
         };
+        // A busbar has no symbol: its prefix is a project setting of its own.
+        if k == BUSBAR_KEY {
+            busbar = Some(prefix);
+            continue;
+        }
+        let symbol = devices::json::starter(&k)?;
         changes.push((symbol.key.to_string(), prefix));
     }
-    Ok(TagSettings { padding, prefixes: changes })
+    Ok(TagSettings { padding, prefixes: changes, busbar })
 }
 
 /// Apply tag settings read by [`tag_settings`] to `after`: a prefix equal to the built-in one is
@@ -73,6 +84,15 @@ pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSetti
     for (k, v) in settings.prefixes {
         crate::devices::set_starter_prefix(after, &k, v.as_deref());
     }
+    if let Some(p) = settings.busbar {
+        set_busbar_prefix(after, p.as_deref());
+    }
+}
+
+/// Set (with `None` remove) the project's busbar prefix in `s`: the built-in one, or text that is not a prefix, is
+/// stored as none.
+pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
+    s.busbar_prefix = prefix.filter(|p| *p != devices::tags::BUSBAR_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 // ---------------------------------------------------------------- ecaddelete
@@ -316,6 +336,7 @@ pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
         // Junctions and continuations have no tag.
         .filter(|s| s.kind != crate::symbols::Kind::Tagless)
         .map(|s| (s.key.to_string(), format!("-{}", devices::prefix_for(doc, s))))
+        .chain(std::iter::once((BUSBAR_KEY.to_string(), format!("-{}", devices::tags::busbar_prefix(doc)))))
         .collect()
 }
 

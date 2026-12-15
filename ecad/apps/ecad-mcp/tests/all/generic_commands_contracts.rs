@@ -149,6 +149,7 @@ type Params = fn(&mut Client, &Fx) -> Value;
 
 /// Wires, nets and cables.
 const WIRES_AND_CABLES: &[(&str, Params)] = &[
+    ("busbar", |_, f| json!({"wires": [f.conductor]})),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));

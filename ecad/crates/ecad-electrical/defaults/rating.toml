@@ -23,3 +23,4 @@
 "rating.template.motor" = "power, voltage, current, frequency, speed, power_factor, efficiency, efficiency_class, connection, duty, insulation_class, ip_rating, starting"
 "rating.template.load" = "power, voltage, current, phases"
 "rating.template.indicator" = "colour, signal, voltage, power"
+"rating.template.busbar" = "poles, current"

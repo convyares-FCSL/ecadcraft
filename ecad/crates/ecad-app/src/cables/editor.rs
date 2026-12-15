@@ -194,7 +194,8 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
     let focus = ed.focus_tag && field == CableField::Tag;
     let buf = ed.bufs.entry(field).or_insert_with(|| value.clone());
     control::row(ui, label, |ui| {
-        let mut te = TextEntry::new(buf, label).author_id(name).hint(hint).read_only(!writable).invalid(error.as_ref().map(|_| ""));
+        let mut te =
+            TextEntry::new(buf, label).author_id(name).hint(crate::text::label(hint)).read_only(!writable).invalid(error.as_ref().map(|_| ""));
         if field == CableField::Tag {
             te = te.bold(true);
         }
@@ -304,7 +305,7 @@ pub fn show(
     control::row(ui, tr!("cables.editor.shield"), |ui| {
         Select::new(&mut sh, &shields, tr!("cables.editor.shield"))
             .author_id("ecad.project.detail.cable.shield")
-            .hint(ed.copy.shield_hint)
+            .hint(crate::text::label(ed.copy.shield_hint))
             .read_only(!writable)
             .show(ui)
     });

@@ -1,4 +1,5 @@
 pub(crate) mod additional_symbols;
+pub(crate) mod busbar;
 pub(crate) mod connection_point_names;
 pub(crate) mod contact_description;
 pub(crate) mod contracts;

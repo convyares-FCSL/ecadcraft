@@ -303,6 +303,8 @@ pub struct WireRow {
     /// allowance in metres per wire), when the category has a part number.
     pub part: Option<(String, Option<String>, Option<String>, f64)>,
     pub cable: String,
+    /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
+    pub busbar: Option<DeviceId>,
     /// Where its first route's midpoint is; the table writes it in the reference style.
     pub page: Option<ecad_model::connectivity::derive::Place>,
     /// Where to go: the midpoint of its first route.

@@ -64,7 +64,8 @@ fn read_rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceTy
         | DeviceType::Motor(_)
         | DeviceType::Load(_)
         | DeviceType::Indicator(_)
-        | DeviceType::PowerSupply(_) => {
+        | DeviceType::PowerSupply(_)
+        | DeviceType::Busbar(_) => {
             let Some(text) = text else { return Ok((t.unrated(), None)) };
             match read(t, text) {
                 Reading::Rating(r) => Ok((*r, None)),

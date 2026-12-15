@@ -182,7 +182,8 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 **Settings ▸ Pages and sheets ▸ Tags**: **Digits**, **Case** (Upper case or As typed), **Leading -
 on tags**, and each symbol's **Prefix**, with an example of how `k5` is written. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
-built-in prefix; `tagsettings {}` lists them).
+built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key
+`busbar` (`tagsettings {"prefixes":{"busbar":"WS"}}`).
 
 ## Make a device from a drawing
 

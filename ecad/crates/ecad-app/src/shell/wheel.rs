@@ -429,6 +429,23 @@ impl crate::shell::app::App {
             App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
             App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
+            App::MakeBusbar => {
+                // Every selected line's wire, as the wheel classifies each.
+                let sel = self.cad.session.selection();
+                let uid = self.cad.session.state().map_err(|e| AppError::refused(e.to_string()))?.uid;
+                let cursor = self.cad.session.cursor;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                let wires = p.read(&mut self.cad.session, |p, _| {
+                    sel.iter()
+                        .filter_map(|h| kind::classify(p, uid, cursor, 0.0, Some(*h), &[*h], false).conductor)
+                        .collect::<std::collections::BTreeSet<_>>()
+                })?;
+                if wires.is_empty() {
+                    return Err(AppError::refused(tr!("shell.wheel.select_busbar_lines")));
+                }
+                let ids: Vec<String> = wires.iter().map(|w| w.hex()).collect();
+                self.cad.run("busbar", json!({"wires": ids})).map_err(AppError::refused)?;
+            }
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
                 let w = t.conductor.ok_or(AppError::refused("no wire"))?;

@@ -107,6 +107,8 @@ fn a_cable_cell_takes_typing_and_ctrl_z_undoes_it() {
 fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
+    // These steps look rows up by their text, whichever page they would be on: the list scrolls.
+    h.state_mut().long_lists_command("ui.longlists scroll");
     let dir = std::env::temp_dir().join(format!("ecad-059-ui-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     demo(&mut h, &dir);
@@ -443,6 +445,8 @@ fn remove_takes_the_picked_core_and_keeps_the_cable() {
     use eframe::egui::accesskit::Role;
     use egui_kittest::kittest::NodeT;
     let mut h = harness(Deltas::default());
+    // Rows are looked up by their text, whichever page they would be on: the list scrolls.
+    h.state_mut().long_lists_command("ui.longlists scroll");
     let dir = demo_in_temp(&mut h, "core");
     ok(&mut h, r#"cablenew {"tag":"-W07","cores":"BN,BK,GY"}"#);
     ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);

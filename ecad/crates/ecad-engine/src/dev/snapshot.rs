@@ -106,7 +106,12 @@ fn index(doc: &Document) -> Vec<Value> {
         push("aid", format!("{:032x}", id.0), id.short(), label_of(doc, Subject::Aid(*id)));
     }
     for (id, p) in doc.loose_parts() {
-        push("loose_part", format!("{:032x}", id.0), id.short(), format!("loose part {}", p.description));
+        push(
+            "loose_part",
+            format!("{:032x}", id.0),
+            id.short(),
+            format!("loose part {}", p.description.as_ref().map_or("", |d| d.as_str())).trim_end().to_string(),
+        );
     }
     for (id, e) in doc.enclosures() {
         push("enclosure", format!("{:032x}", id.0), id.short(), crate::dev::objects::enclosure_label(doc, e));

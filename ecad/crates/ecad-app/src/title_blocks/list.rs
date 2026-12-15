@@ -258,8 +258,15 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 if resp.hovered() && !read_only {
                     ui.painter().rect_filled(rect, 4.0, c32(s.hover));
                 }
-                bar::text_at(ui, rect.left() + space::S, rect.center().y, row.label, ui_type::BODY, c32(if read_only { s.text_3 } else { s.text }));
-                let chip_w = bar::text_width(ui, row.chip, ui_type::SMALL) + 12.0;
+                bar::text_at(
+                    ui,
+                    rect.left() + space::S,
+                    rect.center().y,
+                    crate::text::label(row.label),
+                    ui_type::BODY,
+                    c32(if read_only { s.text_3 } else { s.text }),
+                );
+                let chip_w = bar::text_width(ui, crate::text::label(row.chip), ui_type::SMALL) + 12.0;
                 let chip = Rect::from_center_size(pos2(rect.right() - space::S - chip_w / 2.0, rect.center().y), vec2(chip_w, CHIP_H));
                 ui.painter().rect(
                     chip,
@@ -268,7 +275,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                     Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)),
                     egui::StrokeKind::Inside,
                 );
-                ui.painter().text(chip.center(), Align2::CENTER_CENTER, row.chip, bar::font(ui, ui_type::SMALL), c32(s.text_3));
+                ui.painter().text(chip.center(), Align2::CENTER_CENTER, crate::text::label(row.chip), bar::font(ui, ui_type::SMALL), c32(s.text_3));
                 if read_only {
                     continue;
                 }

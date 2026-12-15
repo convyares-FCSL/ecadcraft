@@ -252,6 +252,7 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
+        | DeviceType::Busbar(_)
         | DeviceType::General => None,
     };
     found.or_else(|| d.datasheet.power.usable().supply_current.map(|a| (a.0, CurrentFrom::SupplyCurrent))).unwrap_or((0.0, CurrentFrom::NoData))

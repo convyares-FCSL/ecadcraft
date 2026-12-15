@@ -1229,7 +1229,6 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
         ("partline", json!({"device": k}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
-        ("bomitem", json!({"qty": "2"}), "An item needs a description."),
         ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
         ("article", json!({"part_number": " ", "article_number": "A"}), "`part_number` is required"),

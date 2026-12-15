@@ -283,6 +283,7 @@
   "Built-in {list}": "library.browser.built_in_list",
   "Built-in. Duplicate it to make your own.": "title_blocks.built_in_duplicate_it_to_make",
   "Bundled": "wires.rating.bundled",
+  "Busbar": "cmd.busbar",
   "By": "shell.compare.by",
   "By location": "reports.panel.by_location",
   "By part": "reports.panel.by_part",

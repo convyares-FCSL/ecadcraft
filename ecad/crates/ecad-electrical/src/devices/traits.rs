@@ -154,6 +154,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -171,6 +172,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -188,6 +190,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -205,6 +208,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -222,6 +226,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -244,6 +249,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }
@@ -266,6 +272,7 @@ impl DeviceKind for DeviceType {
             | DeviceType::Connector(_)
             | DeviceType::PlcRack(_)
             | DeviceType::PlcModule(_)
+            | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
     }

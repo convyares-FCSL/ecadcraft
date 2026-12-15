@@ -736,6 +736,7 @@ impl App {
         // `ecad_widgets::SHELL` colour drawn on this thread from here on.
         let theme = self.shell.state.theme.ui();
         ecad_widgets::set_theme(theme);
+        self.shell.state.long_lists.widget().install(ctx);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);

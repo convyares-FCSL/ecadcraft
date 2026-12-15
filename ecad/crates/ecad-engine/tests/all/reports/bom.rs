@@ -139,8 +139,8 @@ fn items_add_up_in_metres_and_undo() {
     same_as_built(&mut f.h);
 }
 
-/// An item is a loose part, not a device: device commands do not reach it, it keeps its
-/// description; edit and delete are one transaction each.
+/// An item is a loose part, not a device: device commands do not reach it; edit and delete are one
+/// transaction each.
 #[test]
 fn items_refuse_tags_and_lines_and_edit_and_delete() {
     let mut f = fixture(0x47_03);
@@ -149,8 +149,6 @@ fn items_refuse_tags_and_lines_and_edit_and_delete() {
     for (key, value) in [("tag", json!("X9")), ("part.1.maker", json!("Generic"))] {
         assert!(f.h.run("setprop", json!({"device": item.hex(), "key": key, "value": value})).is_err(), "{key}: no such device");
     }
-    let e = f.h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap_err();
-    assert!(e.contains("An item needs a description"), "{e}");
     assert!(f.h.run("partline", json!({"device": item.hex(), "add": {"part_number": "X"}})).is_err());
     assert_eq!(f.h.head(), head, "nothing written");
     // The quantity follows the item's unit: 0.5 m is fine, 0.5 pieces is not.
@@ -647,7 +645,6 @@ fn an_item_value_that_does_not_parse_is_checked() {
     let rows = bom(&mut f.h, json!({}));
     let r = rows.iter().find(|r| r["description"] == "Cable tray").unwrap();
     assert_eq!((r["qty"].clone(), r["unit"].clone()), (json!(2), json!("pcs")));
-    assert!(checks(&mut f.h, "bad-part-key").is_empty());
     // Metres take the same quantity.
     f.h.s.execute("bomitem", &json!({"item": item.hex(), "set": {"unit": "m", "qty": "3.6"}})).unwrap();
     let rows = bom(&mut f.h, json!({}));

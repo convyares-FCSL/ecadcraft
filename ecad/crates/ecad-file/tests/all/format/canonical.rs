@@ -142,10 +142,12 @@ fn record_and_definition_hashes_are_pinned() {
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
         // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
-        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's.
+        // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
+        // an enclosure's and a rail's.
+        // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults.
-        ("head", "f25afdaaa006c4b6ebc2a7b988eb1aeddf855aff0f07cc35a5e9db9807cfc1ed"),
+        ("head", "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -171,7 +173,8 @@ fn record_and_definition_hashes_are_pinned() {
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
 // a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
 // and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
-// `supplier` and `article_number`, and a symbol's `description`. Also typed: the project's tag high-water marks (`numbering_high`), a
+// `supplier` and `article_number`, a symbol's `description`, an item stored with no `description`, and an enclosure's
+// and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
@@ -224,8 +227,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "f25afdaaa006c4b6ebc2a7b988eb1aeddf855aff0f07cc35a5e9db9807cfc1ed",
-        snapshot: Some("6c2374fad0d3b969b73619ddb764ff29ea93b12e4dac95b27c5d7aa49ecb6f4a"),
+        records: "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9",
+        snapshot: Some("85e4a8add9aa7f3efa76e76abe1c57c0cc8a45885eed49a423c3505ccc6c6ab4"),
     },
 ];
 

@@ -285,6 +285,8 @@ pub enum App {
     CableRow,
     /// Select every drawn wire of the wire's net on this page.
     ShowNet,
+    /// Make the selected lines' wires the runs of a new busbar (`busbar {wires}`).
+    MakeBusbar,
     /// Go to the cable's reference on another page.
     CableReference,
     /// Preview a cable reference's other end without leaving the page.
@@ -957,6 +959,7 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
     search_only("wire.jointool", "joinwires", Params::Start, "Join wires", Icon::Junction, &["repair"]),

@@ -1,6 +1,6 @@
 //! A deterministic project history exercising every kind of record value: awkward numbers,
 //! non-ASCII property keys, embedded definitions (two instances of one, a second version), one
-//! device of every device type with each field set, conductors, cables, settings, a named version,
+//! device of every device type with each field set, conductors (a busbar run among them), cables, settings, a named version,
 //! undo and redo.
 
 #![allow(dead_code)]
@@ -399,6 +399,19 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
+    // A busbar and one run of it: a wire whose busbar is the busbar device.
+    let (bar, run, run_net, run_conductor): (DeviceId, WireId, NetId, ConductorId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let busbar = ecad_model::objects::devices::Busbar {
+        poles: Some(ecad_model::objects::devices::Poles::Three),
+        rated_current: Some(ecad_model::geometry::units::Amps(63.0)),
+    };
+    f.commit(
+        "Busbar",
+        vec![
+            Op::CreateDevice { id: bar, device: Device { device_type: DeviceType::Busbar(busbar), ..Device::default() } },
+            Op::CreateWire { id: run, wire: Wire { busbar: Some(bar), ..Wire::new(run_net, run_conductor, t2[1], t3[0]) } },
+        ],
+    );
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -784,10 +797,13 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     // A detail page of the rail: a view of the plate cropped round it.
     let detail: PageId = f.ids.fresh();
-    let part = || PartFields {
-        part_number: Some("NSYS3D8625".parse().unwrap()),
-        manufacturer: Some("Maker".parse().unwrap()),
-        article_number: Some("A-1".parse().unwrap()),
+    let part = || ecad_model::objects::parts::PartLine {
+        made_by: Some(ecad_model::objects::parts::PartRef {
+            company: Some("Maker".parse().unwrap()),
+            part_number: Some("NSYS3D8625".parse().unwrap()),
+        }),
+        bought_from: Some(ecad_model::objects::parts::PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }),
+        ..Default::default()
     };
     let doc = f.ledger.document();
     let before = doc.project().clone();
@@ -834,6 +850,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
     }
+    settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),

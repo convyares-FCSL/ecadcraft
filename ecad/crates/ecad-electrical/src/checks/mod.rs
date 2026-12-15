@@ -200,6 +200,8 @@ check_kinds! {
     TwoHeads = "two-heads", Warning, "A device with two heads";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Warning, "Additional main symbol without a main symbol";
+    /// A busbar none of whose runs is drawn.
+    BusbarNotDrawn = "busbar-not-drawn", Info, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
@@ -305,6 +307,8 @@ check_kinds! {
     ConnectorOver = "connector-over", Info, "Connector pin beyond its pin count";
     /// Items without a part number (one count row).
     ItemNoPartNumber = "item-no-part-number", Info, "Items without a part number", count;
+    /// Items with no description (one count row): an item may be stored blank.
+    ItemNoDescription = "item-no-description", Info, "Items without a description", count;
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
     FuseNoInsert = "fuse-no-insert", Info, "Fuses without an insert", count;
     /// One part number with two article numbers.
@@ -312,7 +316,6 @@ check_kinds! {
     /// A part line's `for` names a fuse or position the device does not have.
     PartForMissing = "part-for-missing", Warning, "Part line names a fuse or position the device lacks";
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
-    BadPartKey = "bad-part-key", Info, "Part line or item value ECAD does not read";
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Info, "Style not found; drawn without it";
     /// Style records past the bounds, ignored.
@@ -957,10 +960,13 @@ impl Scope {
             Effect::Wire { id, before: Some(before), after: Some(after) } => {
                 node(self, Node::Wire(*id));
                 self.wires.insert(*id);
+                // A busbar's "not drawn" row follows its runs.
+                self.devices.extend([before.busbar, after.busbar].into_iter().flatten());
                 self.numbers.extend([before, after].into_iter().filter_map(|w| w.number_text().map(str::to_string)));
             }
             // Made or deleted.
             Effect::Wire { id, before, after } => {
+                self.devices.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar));
                 // A member's ends decide its cable's open cores.
                 self.cables.extend(doc.cables_of(*id));
                 self.wires.insert(*id);

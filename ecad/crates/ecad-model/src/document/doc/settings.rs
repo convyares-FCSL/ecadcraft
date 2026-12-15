@@ -89,6 +89,9 @@ pub struct ProjectSettings {
     /// entry). `None` follows the built-in `W`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<crate::naming::prefix::TagPrefix>,
+    /// The prefix of new busbar tags, when the project chose one. `None` follows the built-in `WB`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub busbar_prefix: Option<crate::naming::prefix::TagPrefix>,
     /// How wires are numbered and what each potential defaults to. Left out of
     /// the file while it holds [`WiringSettings::default`](crate::connectivity::wiring::WiringSettings::default).
     pub wiring: crate::connectivity::wiring::WiringSettings,

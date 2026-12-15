@@ -66,6 +66,10 @@ pub struct PartRefParams {
 }
 
 /// `partset`'s parameters.
+///
+/// A device has one main part: every call edits that one line, so a second call changes it and never adds another.
+/// More part lines (an auxiliary contact block, a mounting kit, fuse inserts) are accessories, added with `partline`
+/// `{device, add: {…}}`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartsetParams {
@@ -104,6 +108,10 @@ pub struct PartsetReply {
     /// Its main part after the change (absent: none chosen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main: Option<serde_json::Value>,
+    /// How many accessories (further part lines) it has.
+    pub accessories: usize,
+    /// What was done, in words, and how to add another part line.
+    pub message: String,
 }
 
 impl Reply for PartsetReply {}
@@ -179,12 +187,21 @@ impl Generic for Partset {
         let main = planned_main(cx.doc, c, &p)?;
         let before = cx.doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         let shown = main.as_ref().and_then(|m| serde_json::to_value(m).ok());
+        let accessories = before.accessories.len();
+        let tag = crate::devices::tags::tag_words(cx.doc, c);
+        let done = if before.main.as_deref() == main.as_ref() { "unchanged" } else { "set" };
+        let message = format!(
+            "{tag}'s main part {done} (accessories: {accessories}). A device has one main part; add another part line with \
+             partline {{\"device\": \"{}\", \"add\": {{…}}}}.",
+            c.hex()
+        );
+        let reply = |changed| PartsetReply { changed, device: c, main: shown, accessories, message };
         if before.main.as_deref() == main.as_ref() {
-            return Ok(Outcome::answer(PartsetReply { changed: false, device: c, main: shown }));
+            return Ok(Outcome::answer(reply(false)));
         }
         let mut after = before.clone();
         after.main = main.map(Box::new);
         let ops = vec![Op::ModifyDevice { id: c, before: before.clone(), after }];
-        Ok(Outcome::edit("Part", ops, PartsetReply { changed: true, device: c, main: shown }))
+        Ok(Outcome::edit("Part", ops, reply(true)))
     }
 }

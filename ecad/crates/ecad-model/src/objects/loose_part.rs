@@ -4,6 +4,8 @@
 //! - A [`LoosePart`] is a part that belongs to no device and is not drawn: trunking, DIN rail,
 //!   cable ties, crimps. It has no tag, no symbol and no connection point. It is listed on the BOM
 //!   with its quantity and unit, in its location and function.
+//! - Its identity is its id: every field may be blank while the design is built, the description too. A
+//!   missing description is a Checks row (`item-no-description`, on by default), never a refusal.
 //! - A quantity ([`Qty`]) is kept in thousandths and written as a decimal text (`"3.6"`): more
 //!   than 0, at most 9 999, at most three decimals, read only in the form it is written in. A count of pieces is whole; a length in metres
 //!   need not be.
@@ -27,7 +29,7 @@ use crate::naming::id::{FunctionId, LocationId};
 /// The most characters a loose part's description has.
 pub const MAX_DESCRIPTION: usize = 200;
 
-/// A loose part's description: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
+/// A loose part's description, when given: one line, 1 to [`MAX_DESCRIPTION`] characters. Longer text is
 /// refused, never cut.
 pub type LooseDescription = crate::naming::text::Text<MAX_DESCRIPTION>;
 
@@ -143,12 +145,14 @@ pub const MAX_PACK: u32 = 10_000;
 /// let p = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(2000));
 /// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","part":{"quantity":"2","unit":"pcs"}}"#);
 /// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","colour":"red"}"#).is_err());
+/// assert!(serde_json::from_str::<LoosePart>("{}").is_ok(), "a blank item is stored");
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoosePart {
-    /// What it is, in words (always given: a BOM line needs it).
-    pub description: LooseDescription,
+    /// What it is, in words (`None`: not given yet, a Checks row).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<LooseDescription>,
     /// What is bought and how many ([`crate::objects::parts::PartLine`]): maker and part number, supplier and order
     /// code, quantity, unit and pack.
     #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
@@ -165,7 +169,7 @@ impl LoosePart {
     /// `qty` pieces of `description`, with no part, location or function.
     pub fn new(description: LooseDescription, qty: Qty) -> LoosePart {
         LoosePart {
-            description,
+            description: Some(description),
             part: crate::objects::parts::PartLine { quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..Default::default() },
             location: None,
             function: None,
@@ -237,7 +241,7 @@ impl Bom for LoosePart {
     fn bom_lines(&self) -> Vec<BomLine> {
         let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
-            description: Some(self.description.as_str().to_string()),
+            description: text(&self.description),
             part_number: own(self.part.part_number()),
             manufacturer: own(self.part.maker()),
             article_number: own(self.part.order_code()),

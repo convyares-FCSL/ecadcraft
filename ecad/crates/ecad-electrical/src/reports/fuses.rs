@@ -3,8 +3,9 @@
 //!
 //! # Semantics
 //! - A row is a fuse: a single fuse or fuse terminal (`-F01`), or one output of a fuse bank (`-F11:2`).
-//! - **Supplies** is typed data: a bank output's stored `serves` text (`setprop serves.<n>`), a single fuse's
-//!   description. With none typed, the cell shows the devices the fuse feeds, from the load tree, written
+//! - What a fuse supplies (the page's **Description** column, as a drawing pack names it) is typed data: a bank
+//!   output's stored `serves` text (`setprop serves.<n>`), a single fuse's description. With none typed, the cell
+//!   shows the devices the fuse feeds, from the load tree, written
 //!   `(feeds -K01, -H01)`: the brackets and the word mark it as worked out, so a printed list never passes it off
 //!   as typed text.
 //! - Rows are in tag order, a bank's outputs in output order.
@@ -17,7 +18,7 @@ use crate::error::CmdError;
 
 /// The `setprop` key prefix of what a bank output supplies: `serves.<n>`.
 pub const SERVES_PREFIX: &str = "serves.";
-/// Most devices a worked-out Supplies cell names.
+/// Most devices a worked-out Description cell names.
 const MAX_FED: usize = 4;
 
 /// One row of the fuse list.

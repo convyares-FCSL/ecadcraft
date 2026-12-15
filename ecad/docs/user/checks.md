@@ -85,6 +85,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
+| Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
 | Devices without a location | `no-location` | Note, count | |
@@ -98,10 +99,10 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | --- | --- | --- | --- |
 | Devices without a part number | `no-part-number` | Note, count | |
 | Items without a part number | `item-no-part-number` | Note, count | |
+| Items without a description | `item-no-description` | Note, count | An item may be stored with no description; this row names the gap. |
 | Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
 | One part number, two article numbers | `article-conflict` | Warning | Fix: **Use … for all**. |
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Part line or item value ECAD does not read | `bad-part-key` | Note | |
 
 ### Ratings
 

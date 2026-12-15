@@ -644,7 +644,13 @@ impl ProjectProps {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
                     for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
                         // The symbol by its name, as the library shows it; its key is only the box's stable id, for tests.
-                        let name = ecad_electrical::symbols::catalogue::by_key(k).map_or(k.as_str(), |s| s.name);
+                        let name: std::borrow::Cow<'_, str> = match ecad_electrical::symbols::catalogue::by_key(k) {
+                            Some(s) => s.name.into(),
+                            // A busbar has no symbol.
+                            None if k == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").into(),
+                            None => k.as_str().into(),
+                        };
+                        let name = name.as_ref();
                         prim::body(ui, name, true);
                         TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                         if i % 2 == 1 {

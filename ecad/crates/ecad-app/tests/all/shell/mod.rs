@@ -9,6 +9,7 @@ pub(crate) mod keymap;
 pub(crate) mod layouts_and_hover;
 pub(crate) mod look;
 pub(crate) mod on_the_demo;
+pub(crate) mod paging;
 pub(crate) mod panels;
 pub(crate) mod paths;
 pub(crate) mod recovery;

@@ -564,7 +564,7 @@ impl App {
                             r.wires.table.filter_field(ui, placeholder_text, w);
                             ui.add_space(space::S);
                             let mut g = r.wires.group;
-                            prim::segmented(ui, &mut g, &crate::wires::list::GROUPS);
+                            prim::segmented(ui, &mut g, &crate::wires::list::GROUPS.map(crate::text::label));
                             if g != r.wires.group {
                                 r.wires.set_group(g);
                             }

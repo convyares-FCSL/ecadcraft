@@ -393,11 +393,8 @@ impl RenumberDialog {
             s.text_3,
         ));
         let total = p.rows.len() + p.skipped.len();
-        egui::ScrollArea::vertical().id_salt("ecad.renumber.rows").max_height(ROWS_HEIGHT).auto_shrink([false, true]).show_rows(
-            ui,
-            ROW_H,
-            total,
-            |ui, range| {
+        ui.allocate_ui(egui::vec2(ui.available_width(), ROWS_HEIGHT), |ui| {
+            ecad_widgets::paging::rows(ui, egui::Id::unique("ecad.renumber.rows"), total, ROW_H, None, |ui, range| {
                 for i in range {
                     // The numbered rows, then the ones left alone.
                     let (kind, old, new, mark, at, why, skipped, goto) = match p.rows.get(i) {
@@ -437,8 +434,8 @@ impl RenumberDialog {
                         out = Some(g);
                     }
                 }
-            },
-        );
+            });
+        });
         if p.more > 0 {
             prim::body(ui, &tr!("devices.renumber_dialog.more_more", more = p.more.to_string()), true);
         }
