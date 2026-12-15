@@ -55,6 +55,14 @@ pub fn renamed(doc: &Document) -> std::collections::BTreeMap<FieldId, String> {
         .collect()
 }
 
+/// The name a level gave `field` in `doc`, when one did.
+pub fn name_of(doc: &Document, field: FieldId) -> Option<String> {
+    match shown(doc, field).0 {
+        Shown::Named(n) => Some(n),
+        Shown::Own(_) => None,
+    }
+}
+
 /// `heading` (a column's own English) as `doc` shows it: the name a level gave `field`, else `heading`.
 pub fn heading(doc: &Document, field: FieldId, heading: &str) -> String {
     match shown(doc, field).0 {

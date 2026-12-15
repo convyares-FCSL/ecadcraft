@@ -69,6 +69,8 @@ pub struct PanelView {
     pub scale: Scale,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
+    /// The fields the project renamed (Settings ▸ Checks).
+    pub names: crate::reports::report::Names,
 }
 
 /// The tab's state.
@@ -141,7 +143,17 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         }
         _ => return None,
     };
-    Some(PanelView { page, at, selection: selection.to_vec(), id: eid, code: panel::checks::code(doc, &enclosure), enclosure, scale, item })
+    Some(PanelView {
+        page,
+        at,
+        selection: selection.to_vec(),
+        id: eid,
+        code: panel::checks::code(doc, &enclosure),
+        enclosure,
+        scale,
+        item,
+        names: ecad_electrical::required_fields::renamed(doc),
+    })
 }
 
 /// Whether two sizes are the same to within a hundredth of a millimetre.
@@ -162,6 +174,8 @@ type Do = (&'static str, Value);
 /// The rows' editing: the values being typed and the edits committed this frame.
 struct Ed<'a> {
     edits: &'a mut BTreeMap<String, String>,
+    /// The fields the project renamed (Settings ▸ Checks): the part rows are labelled by those names.
+    names: &'a crate::reports::report::Names,
     writable: bool,
     /// A typed value that does not read, in words: shown, and nothing runs.
     bad: Option<String>,
@@ -233,11 +247,15 @@ impl Ed<'_> {
     /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
     fn part(&mut self, ui: &mut egui::Ui, name: &str, part: &PartLine) -> Option<(&'static str, String)> {
         let mut out = None;
+        use ecad_model::objects::fields::FieldId as F;
+        let names = self.names;
+        let named = |f: F, own: &'static str| crate::reports::report::field_label(names, f, own).to_string();
         for (label, field, value) in [
-            (tr!("cables.editor.part_number"), "part_number", part.part_number()),
-            (tr!("cables.editor.maker"), "maker", part.maker()),
-            (tr!("library.draft.article_number"), "article_number", part.order_code()),
+            (named(F::PanelNumber, tr!("cables.editor.part_number")), "part_number", part.part_number()),
+            (named(F::PanelMaker, tr!("cables.editor.maker")), "maker", part.maker()),
+            (named(F::PanelOrderCode, tr!("library.draft.article_number")), "article_number", part.order_code()),
         ] {
+            let label = label.as_str();
             let current = value.unwrap_or_default().to_string();
             if let Some(t) = w::row(ui, label, |ui| self.entry(ui, label, &format!("{name}.{field}"), &current, None, ui.available_width())) {
                 out = Some((field, t));
@@ -253,7 +271,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let mut folded = std::mem::take(&mut t.settings.inspector.folded);
     let tab = &mut t.settings.panel_tab;
     let error = tab.error.clone();
-    let mut ed = Ed { edits: &mut tab.edits, writable, bad: None };
+    let mut ed = Ed { edits: &mut tab.edits, names: &v.names, writable, bad: None };
     // With nothing selected the enclosure is Properties' standard form (`panels::enclosure_detail`).
     if let Some(i) = &v.item {
         item(ui, &mut ed, &mut folded, full, i, &mut todo);

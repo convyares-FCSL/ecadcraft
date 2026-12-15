@@ -345,6 +345,11 @@ impl ReportModels {
         (self.strips.check_errors, warnings, info)
     }
 
+    /// The fields the project shows by another name (Settings ▸ Checks), with that name.
+    pub fn field_names(&self) -> &std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String> {
+        &self.field_names
+    }
+
     /// What the check rows depend on: [`ReportModels::checks_changed`] (the required-blank counts move it too).
     pub fn checks_key(&self) -> u64 {
         self.checks_changed

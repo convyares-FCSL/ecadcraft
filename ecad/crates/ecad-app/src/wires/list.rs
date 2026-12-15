@@ -140,6 +140,12 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (STATUS, Shows::Status, Width::Remainder, true),
 ];
 
+/// The columns that show a field, for its display name (Settings ▸ Checks).
+const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
+    use ecad_model::objects::fields::FieldId as F;
+    [(WIRE, F::WireNumber), (POTENTIAL, F::WirePotential), (COLOUR, F::WireColours), (SIZE, F::WireSize)]
+};
+
 /// The columns the grouping reads, not shown.
 const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
 
@@ -280,6 +286,7 @@ impl WiresView {
         }
         self.seen = Some(key);
         self.source.rows.take(o.wire_table());
+        self.source.cols = crate::reports::report::named_columns(columns(), &FIELDS, o.field_names());
         self.gos = o.wires().iter().map(|w| w.go).collect();
         self.source.ids = o.wires().iter().map(|w| w.conductor).collect();
         self.source.pages = o.wires().iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
