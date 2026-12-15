@@ -254,12 +254,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
         );
     }
     widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
-        // The type with a small Edit… like the block rows: Settings ▸ Pages and sheets at it.
+        // The type with a small Edit… like the block rows: Settings ▸ Page types at it.
         widgets::row(ui, tr!("cables.editor.type"), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let b = ui
                     .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())
-                    .on_hover_text(tr!("commands.actions.settings_pages_and_sheets"));
+                    .on_hover_text(tr!("commands.actions.settings_page_types"));
                 ecad_widgets::prim::author_id(&b, GOTO_TYPE);
                 if b.clicked() {
                     todo.push(Do::Settings(v.type_id.clone()));
@@ -430,7 +430,7 @@ fn act(t: &mut App, v: &PageView, d: Do) {
                 .map_err(|e| e.to_string())
         }
         Do::Settings(id) => {
-            t.open_settings(crate::settings::Section::Pages);
+            t.open_settings(crate::settings::Section::PageTypes);
             t.settings.pages.selected = Some(id);
             Ok(())
         }

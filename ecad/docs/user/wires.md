@@ -187,7 +187,7 @@ Typed: `busbar {"wires": [id, …]}` makes the wires of those runs a new busbar 
 
 ## Wire settings
 
-**Settings ▸ Pages and sheets ▸ Wires** holds the project's wire settings (a wire's own, its number, potential, size and
+**Settings ▸ Wires and cables** holds the project's wire settings (a wire's own, its number, potential, size and
 colour, are in Properties: the wire wheel's **Wire settings** opens them):
 
 | Setting | Choices |

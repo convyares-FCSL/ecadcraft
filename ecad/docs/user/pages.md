@@ -57,7 +57,7 @@ A page's type is its own, else its generated kind's (a cover, revision history o
 sheet page; a BOM, terminal plan, cable schedule, PLC racks or I/O list page is a Report page), else
 Schematic.
 
-**Project menu ▸ Settings ▸ Pages and sheets** lists the types with their sheet, frame, title block,
+**Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
 zones and page count. The right panel edits the selected type. **+ Page type** copies it. **Checks and
 references** off means the type's pages get no electrical checks, no cross-references and no device or
 wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
@@ -71,8 +71,8 @@ four sides. The zones run over the whole frame, title block included. References
 [References](references.md)).
 
 Sheets: A3, A2, A1 and A0 (each with its own grid: A2 is 12 × 8) or a custom size in millimetres, each
-with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Pages and sheets ▸ Project sheet
-and numbering**, a type's in Pages and sheets, or one page's in its page properties. Changing the grid changes
+with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheet and frame**, a type's in **Settings ▸ Page
+types**, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.

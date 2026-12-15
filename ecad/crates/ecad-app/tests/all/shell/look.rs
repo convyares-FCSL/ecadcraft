@@ -749,8 +749,7 @@ fn look_check_settings() {
     h.run_steps(3);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    let extra = [Section::TextStyles];
-    for (i, section) in Section::ALL.into_iter().chain(extra).enumerate() {
+    for (i, section) in Section::ALL.into_iter().enumerate() {
         h.state_mut().open_settings(section);
         h.run_steps(10);
         let _ = shot(&h, &deltas, &out.join(format!("look-settings-{i:02}-{section:?}.png").to_lowercase()));

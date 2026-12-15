@@ -20,7 +20,7 @@ fn wire_numbers_one_per_wire_from_project_settings_in_one_transaction() {
     let per_net = numbers(&doc(&mut h));
     assert!(per_net.len() == 2 && per_net[0].is_some() && per_net[0] == per_net[1], "{per_net:?}");
 
-    crate::pages::project_panel::project_settings(&mut h);
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     h.get_by_id("ecad.projectsettings.number_by.conductor").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.number_by.net").is_some());

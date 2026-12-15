@@ -211,7 +211,7 @@ impl StandardsView {
 }
 
 /// Bring the rows up to date (the update map, [`crate::settings::standards_list`]).
-fn sync(t: &mut App) {
+pub(crate) fn sync(t: &mut App) {
     let Some(p) = t.project.clone().filter(|p| p.is_attached(&t.cad.session)) else {
         let v = &mut t.settings.standards;
         if v.seen.is_some() {

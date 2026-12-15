@@ -33,9 +33,9 @@ fn symbol_type_and_prefixes_are_in_words() {
     let ty = rows.iter().find(|(k, _)| k == ecad_electrical::properties::REP_TYPE_KEY).map(|(_, v)| v.clone());
     assert_eq!(ty.as_deref(), Some("Main symbol"), "{rows:?}");
     // Settings: the prefix table by symbol name.
-    h.state_mut().open_settings(Section::Pages);
+    h.state_mut().open_settings(Section::Tags);
     h.run_steps(6);
-    assert!(h.query_by_label("Contactor / relay coil").is_some(), "the coil's prefix row by its name");
+    assert!(h.query_all_by_label("Contactor / relay coil").next().is_some(), "the coil's prefix row by its name");
     assert!(h.query_by_label("coil").is_none(), "no symbol key as a row name");
 }
 
@@ -102,7 +102,7 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
     h.state_mut().open_new_page_picker(None, false, None, None);
     h.run_steps(3);
     seen.push(("+ page", ids_on_screen(&h)));
-    for section in Section::ALL.into_iter().chain([Section::TextStyles, Section::Developer]) {
+    for section in Section::ALL.into_iter().chain([Section::Developer]) {
         h.state_mut().open_settings(section);
         h.run_steps(4);
         seen.push(("settings", ids_on_screen(&h)));

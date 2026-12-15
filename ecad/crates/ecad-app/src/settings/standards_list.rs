@@ -164,6 +164,11 @@ impl DefaultsSource {
         self.rows.iter().position(|r| r.entry.key == registry_key).and_then(|i| u16::try_from(i).ok())
     }
 
+    /// The value of row `key` as the table shows it.
+    pub fn value(&self, key: u16) -> Option<&str> {
+        self.rows.get(usize::from(key)).map(|r| r.value.as_str())
+    }
+
     /// The source of row `key`'s value.
     pub fn from(&self, key: u16) -> Option<Source> {
         self.rows.get(usize::from(key)).map(|r| r.from)

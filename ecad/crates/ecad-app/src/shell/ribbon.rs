@@ -961,7 +961,7 @@ impl App {
                     };
                     self.plc_ribbon(a);
                 }
-                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Pages),
+                ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);
                     self.shell.state.set_tab(Tab::TitleBlocks);

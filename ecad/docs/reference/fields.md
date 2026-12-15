@@ -8,7 +8,8 @@ Nothing but an object's identity is required to store: any other field may be bl
 Whether an object is complete is a Check, set per field in **Required fields** (Settings ▸ Checks, typed
 `fieldrule`; see [Checks](../user/checks.md#required-fields)). Each field may also take a **display name** there (a
 company may call Supplier Part No "Article No"); the stored field keeps its own. The name is used in the Checks
-list's words, `fieldrules`, report and generated page headings, the CSV and the device editor's labels
+list's words, `fieldrules`, report and generated page headings, the CSV, the Wires and PLC tabs' columns and the
+device, cable and panel part editors' labels
 ([Checks](../user/checks.md#required-fields) lists which columns).
 
 Each field's rule (Required, display name, either or both) is kept at two levels: the company's, in the project's

@@ -12,15 +12,11 @@ impl App {
     pub fn open_project_popout(&mut self, popout: crate::settings::sheets::Popout) {
         self.fill_project_props(popout);
         if self.dialogs.project_props.is_some() {
-            // Project info, or Pages and sheets for the project's settings.
+            // Project info, or Sheet and frame for the project's settings.
             let section = match popout {
                 crate::settings::sheets::Popout::Info => settings::Section::Project,
-                crate::settings::sheets::Popout::Settings => settings::Section::Pages,
+                crate::settings::sheets::Popout::Settings => settings::Section::Sheet,
             };
-            // Project settings opens Pages and sheets at the project's own rows.
-            if popout == crate::settings::sheets::Popout::Settings {
-                self.settings.pages.project_open = true;
-            }
             self.open_settings(section);
         }
     }

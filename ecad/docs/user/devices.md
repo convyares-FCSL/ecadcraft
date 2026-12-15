@@ -176,7 +176,7 @@ it as one undo step.
 
 ### Provisional tags
 
-**Settings ▸ Pages and sheets ▸ Numbering ▸ Provisional tags until Finalise** gives new devices
+**Settings ▸ Tags and numbering ▸ Provisional tags until Finalise** gives new devices
 `-K?1`, cables `-W?1` and new nets `24V-?` until you finalise. Checks lists each provisional tag
 and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+K) numbers
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
@@ -187,7 +187,7 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 
 ### Tag settings
 
-**Settings ▸ Pages and sheets ▸ Tags**: **Digits**, **Case** (Upper case or As typed), **Leading -
+**Settings ▸ Tags and numbering**: **Digits**, **Case** (Upper case or As typed), **Leading -
 on tags**, and each symbol's **Prefix**, with an example of how `k5` is written. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
 built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key

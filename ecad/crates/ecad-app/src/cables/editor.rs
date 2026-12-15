@@ -15,6 +15,7 @@ use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cabl
 use ecad_electrical::cables::{self, CableField, Side, Source};
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_model::naming::words::Word;
+use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, PageId};
 use ecad_widgets::control::{self, Select, TextEntry};
@@ -60,6 +61,8 @@ pub struct Copy {
     pub off_plan: [Option<String>; 2],
     /// `=PUMP +CAB1 → =PUMP +FIELD`, the planned ends.
     pub runs: String,
+    /// The fields the project renamed (Settings ▸ Checks): the rows are labelled by those names.
+    pub names: crate::reports::report::Names,
 }
 
 /// The hint on a part field the cable takes from its cable type.
@@ -70,6 +73,7 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     use ecad_electrical::locations::designations::{self, Aspect};
     let mut c = Copy { cable: Some(k), tag: ecad_electrical::cables::cable_title(doc, k), drawn: cables::is_drawn(doc, k), ..Copy::default() };
     c.values.insert(CableField::Tag, (c.tag.clone(), ""));
+    c.names = ecad_electrical::required_fields::renamed(doc);
     if let Some(v) = cables::read(doc, k, CableField::Type) {
         c.values.insert(CableField::Type, (v, Source::Here.hint()));
     }
@@ -270,8 +274,11 @@ pub fn show(
     let new_item = names.len() - 1;
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = if ed.new_type.is_some() { new_item } else { ed.copy.type_index };
-    control::row(ui, tr!("cables.editor.cable_type"), |ui| {
-        Select::new(&mut ti, &opts, tr!("cables.editor.cable_type")).author_id("ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
+    let names = ed.copy.names.clone();
+    let named = |f: FieldId, own: &'static str| crate::reports::report::field_label(&names, f, own).to_string();
+    let type_label = named(FieldId::CableType, tr!("cables.editor.cable_type"));
+    control::row(ui, &type_label, |ui| {
+        Select::new(&mut ti, &opts, &type_label).author_id("ecad.project.detail.cable.cable_type").read_only(!writable).show(ui)
     });
     // No cable type in the project yet: say where they are kept.
     if ed.copy.types.is_empty() && control::link(ui, tr!("cables.editor.make_a_cable_type")).clicked() {
@@ -301,13 +308,22 @@ pub fn show(
         }
     }
     // Its cores as typed (`7G1.5`, `4x2x0.25`, `BN, BK`), else its type's, shown with where they come from.
-    entry(ui, ed, CableField::Cores, tr!("cables.editor.cores"), "ecad.project.detail.cable.cores", writable, &mut out);
-    entry(ui, ed, CableField::Length, tr!("cables.editor.length"), "ecad.project.detail.cable.length", writable, &mut out);
+    entry(ui, ed, CableField::Cores, &named(FieldId::CableCores, tr!("cables.editor.cores")), "ecad.project.detail.cable.cores", writable, &mut out);
+    entry(
+        ui,
+        ed,
+        CableField::Length,
+        &named(FieldId::CableLength, tr!("cables.editor.length")),
+        "ecad.project.detail.cable.length",
+        writable,
+        &mut out,
+    );
     // A selector, not a row of four choices: it fits the panel at any width.
     let mut sh = ed.copy.shield;
     let shields: Vec<&str> = SHIELDS.iter().map(|w| crate::text::label(w)).collect();
-    control::row(ui, tr!("cables.editor.shield"), |ui| {
-        Select::new(&mut sh, &shields, tr!("cables.editor.shield"))
+    let shield_label = named(FieldId::CableShield, tr!("cables.editor.shield"));
+    control::row(ui, &shield_label, |ui| {
+        Select::new(&mut sh, &shields, &shield_label)
             .author_id("ecad.project.detail.cable.shield")
             .hint(crate::text::label(ed.copy.shield_hint))
             .read_only(!writable)
@@ -345,12 +361,12 @@ pub fn show(
             ecad_widgets::prim::author_id(&r, name);
         });
         plan(ui, ed, CableField::EndFunction(side), tr!("cables.editor.function"), f, writable, &mut out);
-        plan(ui, ed, CableField::EndLocation(side), tr!("cables.editor.location"), l, writable, &mut out);
+        plan(ui, ed, CableField::EndLocation(side), &named(FieldId::CableEndLocation, tr!("cables.editor.location")), l, writable, &mut out);
         let g = match side {
             Side::From => "ecad.project.detail.cable.gland.from",
             Side::To => "ecad.project.detail.cable.gland.to",
         };
-        entry(ui, ed, CableField::Gland(side), tr!("cables.editor.gland"), g, writable, &mut out);
+        entry(ui, ed, CableField::Gland(side), &named(FieldId::CableGland, tr!("cables.editor.gland")), g, writable, &mut out);
     }
     rule(ui);
     // Where it is drawn.

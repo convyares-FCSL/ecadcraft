@@ -49,7 +49,7 @@ Settings ▸ Standards lists the catalogues on the left under **All defaults**: 
 **Location boxes**, **Frames**, **Wire types**, **Cable types**, **Rating tables** and **Heat transfer**
 (the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
 **New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
-limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Pages and sheets**.)
+limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
 
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
@@ -201,14 +201,15 @@ Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24",
 `category {"wire":"<id>","value":"Signal"}`, `category {"net":"<id of a wire on the net>","value":null}`,
 `wire {"points":[[10,150],[60,150]],"category":"24 V DC"}`.
 
-## Project defaults in Pages and sheets
+## Project defaults on the topic pages
 
-**Settings ▸ Pages and sheets ▸ Project sheet and numbering** holds the project's own rows:
-the sheet and its grid, the reference style, contact tables, tags (digits, case, **Leading - on
-tags**, prefixes), revisions (pending changes marker and the revision table's columns, see
-[releases.md](releases.md)), numbering (**Provisional tags until Finalise**) and wires (colour code
-style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`, and **Label height**). A second
-tab holds **Page types**, a third **Text styles**.
+The project's own rows are on Settings' topic pages ([Projects](projects.md#project-info-and-project-settings)):
+the sheet and its grid on **Sheet and frame**; tags (digits, case, **Leading - on tags**, prefixes), **Provisional
+tags until Finalise** and the page number step on **Tags and numbering**; the reference style and contact tables on
+**References and contacts**; wires (colour code style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`,
+and **Label height**) on **Wires and cables**; the revision scheme, pending changes marker and the revision table's
+columns on **Revisions** ([releases.md](releases.md)). **Page types** and **Text styles** are pages of their own.
+Each topic page also lists its defaults, set as in Standards.
 
 Turning off **Leading - on tags** rewrites every device and cable tag in one undoable step. Case
 **As typed** keeps the letters of tags typed from then on; existing tags stay as they are.

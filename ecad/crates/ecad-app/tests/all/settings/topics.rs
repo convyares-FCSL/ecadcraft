@@ -1,0 +1,123 @@
+//! Settings' grouped list and its topic pages, on the demo project: the list folds to its five headings and walks by
+//! keyboard; a topic page's default is set and reset through `setdefault`, one transaction each.
+
+use crate::canvas::mouse::{doc, harness_with, head};
+use crate::checks::ui::demo_file;
+use crate::common::ById;
+use ecad_app::settings::{Group, Section, topic};
+use eframe::egui::Key;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+
+type H = Harness<'static, ecad_app::shell::app::App>;
+
+fn demo(name: &str) -> (H, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("ecad-topics-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = demo_file(&dir);
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    (h, dir)
+}
+
+fn focused(h: &H) -> Option<String> {
+    use egui_kittest::kittest::NodeT;
+    h.query_all(egui_kittest::kittest::By::new().predicate(|n| n.is_focused())).find_map(|n| n.accesskit_node().author_id().map(str::to_string))
+}
+
+fn key(h: &mut H, k: Key) {
+    h.key_press(k);
+    h.run_steps(2);
+}
+
+#[test]
+fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
+    let (mut h, dir) = demo("keys");
+    h.state_mut().open_settings(Section::Checks);
+    h.run_steps(3);
+    // Only the open page's group is unfolded.
+    for g in Group::ALL {
+        for s in g.sections() {
+            assert_eq!(h.query_by_id(s.name()).is_some(), g == Group::Release, "{}", s.name());
+        }
+    }
+    // Fold Release from its heading: every group folded, five headings left.
+    h.get_by_id(Group::Release.name()).click();
+    h.run_steps(2);
+    assert!(Section::ALL.iter().all(|s| h.query_by_id(s.name()).is_none()), "all folded");
+    // The keyboard on Project's heading: Down moves between the headings.
+    h.get_by_id(Group::Project.name()).focus();
+    h.run_steps(2);
+    key(&mut h, Key::ArrowDown);
+    key(&mut h, Key::ArrowDown);
+    assert_eq!(focused(&h).as_deref(), Some(Group::Content.name()), "two headings down");
+    // Right unfolds Content; Right again goes to its first page; Enter opens that page.
+    key(&mut h, Key::ArrowRight);
+    assert!(h.query_by_id(Section::Wires.name()).is_some(), "Content unfolded");
+    key(&mut h, Key::ArrowRight);
+    assert_eq!(focused(&h).as_deref(), Some(Section::Wires.name()));
+    key(&mut h, Key::ArrowDown);
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().settings.section, Section::Terminals, "Enter opens the page");
+    // Left goes back to the heading, Left again folds it.
+    key(&mut h, Key::ArrowLeft);
+    assert_eq!(focused(&h).as_deref(), Some(Group::Content.name()));
+    key(&mut h, Key::ArrowLeft);
+    assert!(h.query_by_id(Section::Wires.name()).is_none(), "Content folded");
+    assert_eq!(h.state().settings.section, Section::Terminals, "folding leaves the page open");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
+    let (mut h, dir) = demo("default");
+    h.state_mut().open_settings(Section::Plc);
+    h.run_steps(4);
+    let key = "plc.spare.text";
+    let value = format!("{}.{key}", topic::VALUE);
+    assert!(h.query_by_id(&value).is_some(), "PLC shows its spare text");
+    assert!(h.query_by_id(&format!("{}.wiring.label_rule", topic::VALUE)).is_none(), "and not Wires' defaults");
+    let entry = ecad_drawing_style::REGISTRY.entries().find(|e| e.key == key).expect("the entry");
+    // The project's own value, if it sets one.
+    let stored = |h: &mut H| {
+        let d = doc(h);
+        let r = ecad_model::registry::resolve(&d, entry, ecad_model::registry::Scope::project());
+        (r.from == ecad_model::registry::Source::Project).then(|| r.text())
+    };
+    assert_eq!(stored(&mut h), None, "the built-in at first");
+    h.get_by_id(&value).focus();
+    h.run_steps(1);
+    h.get_by_id(&value).type_text("Reserve");
+    h.run_steps(2);
+    let before = head(&mut h);
+    h.get_by_id(&format!("{}.{key}", topic::APPLY)).click();
+    h.run_steps(3);
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    assert!(stored(&mut h).is_some_and(|v| v.contains("Reserve")), "the project's own value: {:?}", stored(&mut h));
+    h.get_by_id(&format!("{}.{key}", topic::RESET)).click();
+    h.run_steps(3);
+    assert_eq!(head(&mut h), before + 2, "Reset is one transaction too");
+    assert_eq!(stored(&mut h), None, "back to the built-in");
+    // Where it comes from: Standards, at that default.
+    h.get_by_id(&format!("{}.{key}", topic::CHAIN)).click();
+    h.run_steps(3);
+    assert_eq!(h.state().settings.section, Section::Standards);
+    let focus = h.state().settings.standards.focus.and_then(|k| h.state().settings.standards.defaults.entry(k)).map(|e| e.key);
+    assert_eq!(focus, Some(key));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A group a topic names that no default carries would leave that topic's defaults out without a word.
+#[test]
+fn every_group_a_topic_names_has_defaults() {
+    let groups: std::collections::BTreeSet<&str> = ecad_drawing_style::REGISTRY.entries().map(|e| e.group).collect();
+    for (sec, names) in topic::TOPICS {
+        for g in *names {
+            assert!(groups.contains(g), "{sec:?} names group {g:?}, which no default has");
+        }
+    }
+}

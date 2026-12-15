@@ -457,8 +457,8 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             (t, from, place)
         }
         RatedSubject::Cable(_) => match inp.ambient.map(|c| c.0) {
-            Some(t) => (t, FactorSource::SetHere, Fill::Text(s.words(doc))),
-            None => (project_number(doc, &defaults::rating::AMBIENT), default_source(doc, &defaults::rating::AMBIENT), Fill::Text(s.words(doc))),
+            Some(t) => (t, FactorSource::SetHere, s.fill(doc)),
+            None => (project_number(doc, &defaults::rating::AMBIENT), default_source(doc, &defaults::rating::AMBIENT), s.fill(doc)),
         },
     };
     let temp_name = if is_cable { "ambient" } else { "panel" };

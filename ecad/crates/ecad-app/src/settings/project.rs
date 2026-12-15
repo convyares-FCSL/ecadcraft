@@ -1,6 +1,5 @@
-//! Settings ▸ Project info and Settings ▸ Pages and sheets: the Project
-//! info and Project settings popouts, laid out as
-//! cards. Their copy is the app's `project_props`, filled from `projectprops {}` when the
+//! Settings ▸ Project info and Settings ▸ Text styles: the Project info copy laid out as cards, and the text
+//! styles table. Their copy is the app's `project_props`, filled from `projectprops {}` when the
 //! section is shown; Save (OK) writes the changed fields as before (one transaction per line) and
 //! closes Settings, Cancel writes nothing.
 //!
@@ -8,7 +7,7 @@
 //! default function and location, the project's list of functions and locations
 //! ([`crate::settings::designations`]), and the free properties). People and approval, where each title
 //! block field is filled from, the
-//! customer logo, revision letters and the project's language and units are placeholders: they
+//! customer logo, the project's language and units are placeholders: they
 //! have no data yet.
 
 use ecad_text_macros::tr;
@@ -16,7 +15,7 @@ use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
-use crate::settings::sheets::{Out, Part, Popout};
+use crate::settings::sheets::{Out, Popout};
 use crate::settings::{card, dashed_rect, later_row, row};
 use crate::shell::app::App;
 use crate::shell::bar;
@@ -35,10 +34,6 @@ const OTHER_KEY_WIDTH: f32 = 110.0;
 const OTHER_VALUE_MIN: f32 = 60.0;
 const REMOVE_WIDTH: f32 = 30.0;
 
-/// Pages and sheets' two tabs.
-/// The tabs' stable id: each tab's author id is this, a dot, its words in lower case.
-pub(crate) const TABS_NAME: &str = "ecad.settings.pages.tabs";
-pub(crate) const TABS: [&str; 2] = ["Page types", "Text styles"];
 /// Said where a project is needed.
 pub(crate) const NO_PROJECT: &str = "No project is open.";
 /// Save and Cancel (the popouts' stable ids, their author ids).
@@ -188,8 +183,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let number = d.fields.get("drawing_number").cloned().unwrap_or_default();
     let function = d.fields.get("function").cloned().unwrap_or_default();
     let location = d.fields.get("location").cloned().unwrap_or_default();
-    let revision = d.revision.clone();
-    let mut revisions = false;
     crate::settings::in_rect(ui, right, "settings.project.right", |ui| {
         egui::ScrollArea::vertical().id_salt("settings.project.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
             card(
@@ -224,27 +217,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             ui.add_space(space::L);
             card(
                 ui,
-                tr!("inspector.page.revisions"),
-                |ui| {
-                    revisions = ui.add(ecad_widgets::prim::Button::new(tr!("settings.later.revisions")).small()).clicked();
-                },
-                |ui| {
-                    row(ui, tr!("settings.project.current"), |ui| ui.label(grey(revision.trim_start_matches(tr!("settings.project.current_2")))));
-                    crate::settings::rev_scheme::show(ui, &mut d.scheme, d.scheme_fixed.as_deref(), ro);
-                    ui.label(
-                        egui::RichText::new(tr!("settings.project.the_pending_mark_is_set_in"))
-                            .small()
-                            .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
-                    );
-                },
-            );
-            ui.add_space(space::L);
-            card(
-                ui,
                 tr!("settings.project.defaults_for_this_project"),
                 |_| {},
                 |ui| {
-                    row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_pages_and_sheets"))));
+                    row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheet_and_frame"))));
                     row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
                     later_row(ui, tr!("settings.appearance.language"), tr!("languages.english"));
                     later_row(ui, tr!("settings.project.units"), "mm");
@@ -283,10 +259,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             });
         });
     });
-    if revisions {
-        // The revisions are Release's own tab now.
-        t.open_revisions_tab();
-    }
     if let Some(o) = out {
         t.project_props_out(o);
     }
@@ -352,44 +324,6 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
     };
     cells(r.top(), mid, top, &[3.0, 3.6, 2.4], 20.0);
     cells(mid, r.bottom(), bottom, &[3.0, 1.5, 1.9, 1.3, 1.3], 18.0);
-}
-
-/// Settings ▸ Pages and sheets: the Project settings popout (sheet, references, tags, revisions,
-/// numbering, wires) on its first tab, the text styles on the second, the potentials on the third.
-pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
-    use crate::settings::Section;
-    // The potentials are Wiring's now: asked for here, the first tab shows.
-    let now = usize::from(t.settings.section == Section::TextStyles);
-    let mut i = now;
-    ecad_widgets::prim::Segmented::new(&mut i, &TABS.map(crate::text::label)).name(TABS_NAME).show(ui);
-    if i != now {
-        t.settings.section = [Section::Pages, Section::TextStyles].get(i).copied().unwrap_or(Section::Pages);
-    }
-    ui.add_space(space::M);
-    // The page type table; the sheet and numbering rows are folded under it.
-    if i == 0 {
-        crate::settings::pages::show(t, ui);
-        return;
-    }
-    ui.set_max_width(ui.available_width().min(900.0));
-    ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
-    ui.add_space(space::S);
-    body(t, ui, Popout::Settings, Part::Text);
-}
-
-/// The copy of `popout` drawn as `part`, filled first if there is none of that popout.
-pub(crate) fn body(t: &mut App, ui: &mut egui::Ui, popout: Popout, part: Part) {
-    if !t.project_open() {
-        ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
-        return;
-    }
-    if t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != popout) {
-        t.fill_project_props(popout);
-    }
-    let Some(d) = &mut t.dialogs.project_props else { return };
-    if let Some(out) = d.show_in(ui, part) {
-        t.project_props_out(out);
-    }
 }
 
 impl App {

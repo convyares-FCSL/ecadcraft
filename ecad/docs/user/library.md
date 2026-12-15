@@ -45,7 +45,7 @@ circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal
 sits on the 5 mm grid. PLC cards and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
-Pages and sheets ▸ Tags** or with `tagsettings` ([Devices](devices.md#tag-settings)).
+Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).
 
 `symbols {"query":"-Q"}` in the command window lists the symbols and devices a search finds. Search knows the
 everyday words too: "isolator" or "main switch" finds the switch-disconnector, "motor breaker" or "MPCB" the motor

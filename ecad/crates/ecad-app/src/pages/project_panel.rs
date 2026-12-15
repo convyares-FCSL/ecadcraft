@@ -236,7 +236,7 @@ pub enum Action {
     ShowPower(ecad_model::DeviceId),
     /// **Show in Heat** / **Choose heat transfer**: Project ▸ Power ▸ Heat with this enclosure selected.
     ShowHeat(ecad_model::EnclosureId),
-    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,
 }
 

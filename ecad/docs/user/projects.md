@@ -155,22 +155,33 @@ the revisions are in **Release ▸ Revisions** and in History.
   customer, status, the default function and location, and other properties, with a preview of
   the title block. It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
-- **Settings ▸ Pages and sheets ▸ Project sheet and numbering**: the project's own rows. Its sections:
-  - the sheet and references (see [Pages](pages.md)), and contact tables;
-  - **Tags:** digits, upper case or as typed, the leading `-`, and each symbol's prefix
-    ([Devices](devices.md#tag-settings));
-  - **Revisions:** the pending-change marker and the revision columns ([Releases](releases.md));
-  - **Numbering:** **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags));
-  - **Wires:** colour spelling, label height, which wires get a label, and wire numbers per net
-    or per wire ([Wires](wires.md#wire-settings)).
-
-  A second tab holds the text styles ([Styles](styles.md)).
-- **Settings ▸ Project info ▸ Revisions…** leaves Settings and goes to Release ▸ Revisions
-  ([Releases](releases.md)).
+- **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
+  what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each
+  with its value, where it comes from (built-in, standard, project) and **Reset**. A default applies on its own, as in
+  Standards; a choice is picked and a switch flipped, any other value is typed and set with **Apply** or Enter (a long
+  list of fields is typed in Standards). **Where it comes from** opens Standards at that default's chain: Standards
+  keeps every default in one place.
+  - **Sheet and frame:** the sheet size and grid (see [Pages](pages.md)), the cover and how pages print;
+  - **Page types** and **Text styles** ([Styles](styles.md));
+  - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix
+    ([Devices](devices.md#tag-settings)), **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags))
+    and the page number step;
+  - **References and contacts:** the reference style, where contact tables go, and continuations;
+  - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
+    ([Wires](wires.md#wire-settings));
+  - **Terminals and connectors**, **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
+  - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
+    ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings is a floating panel
   over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc or
-  **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list: Project
-  info, Standards, Pages and sheets, Checks ([required fields](checks.md#required-fields)), Agent access; then, for this computer, Appearance and Shortcuts.
+  **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has five folding groups,
+  each heading with its count of pages: **Project** (Project info, Standards, Agent access), **Drawing** (Sheet and
+  frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
+  Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
+  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Shortcuts). Only the open page's
+  group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
+  Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
+  heading and folds it.
   The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
   info, **People and approval** is folded until it is clicked: nothing in it works yet.
 - Settings opens at **Project info** with a project open, or at the section used last if you choose that in

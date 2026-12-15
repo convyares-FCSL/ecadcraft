@@ -12,4 +12,5 @@ pub(crate) mod sheets;
 pub(crate) mod standards;
 pub(crate) mod styles;
 pub(crate) mod text;
+pub(crate) mod topics;
 pub(crate) mod wire_numbers;

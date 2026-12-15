@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## How a reference reads
 
 A reference names a page number and a zone of that page's frame. The project chooses the style in
-**Settings ▸ Pages and sheets ▸ Project sheet and numbering ▸ References ▸ Style**:
+**Settings ▸ References and contacts ▸ Style**:
 
 | Style | Example | Means |
 | --- | --- | --- |
@@ -51,8 +51,8 @@ pole, power poles first, then the auxiliary contacts, each with the place where 
   than the part offers**. Text that does not read is refused under the field:
   `"3X" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.`
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
-  the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
-  and numbering ▸ References ▸ Contact tables**.
+  the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
+  Contact tables**.
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.

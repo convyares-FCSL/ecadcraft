@@ -83,8 +83,9 @@ top left):
 - **Project info** (Settings ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a preview of the title block. **Save** writes, **Cancel** writes nothing.
-- **Pages and sheets** (Settings ▸ **Pages and sheets ▸ Project sheet and numbering**): the sheet, references, tags,
-  revisions, numbering and wires (see [styles.md](styles.md)).
+- **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and
+  cables**, **Revisions** and the rest): the sheet, tags, references, wires and revisions, each with its defaults (see
+  [projects.md](projects.md#project-info-and-project-settings)).
 - **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).
 
 ## User fields

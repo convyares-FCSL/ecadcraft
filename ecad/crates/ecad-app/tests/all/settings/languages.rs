@@ -63,8 +63,14 @@ fn english_left(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App
             _ => {}
         }
     }
-    // The project's own name is the person's text, not a message.
+    // The project's own name is the person's text, not a message; so is what a text box holds (a stored value, as
+    // typed), though not its placeholder.
     let name = h.state_mut().status().map(|s| s.name).unwrap_or_default();
+    let typed: std::collections::HashSet<String> = h
+        .query_all_by_role(egui::accesskit::Role::TextInput)
+        .chain(h.query_all_by_role(egui::accesskit::Role::MultilineTextInput))
+        .filter_map(|n| n.accesskit_node().value())
+        .collect();
     let shown: HashMap<&str, &str> = ecad_app::text::messages(language).into_iter().collect();
     // English → whether every id carrying it has a text of its own in `language`.
     let mut english: HashMap<&str, bool> = HashMap::new();
@@ -74,7 +80,8 @@ fn english_left(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App
     }
     let mut words: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
     h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut words));
-    let mut left: Vec<String> = words.into_iter().filter(|l| *l != name && english.get(l.as_str()).copied().unwrap_or(false)).collect();
+    let mut left: Vec<String> =
+        words.into_iter().filter(|l| *l != name && !typed.contains(l) && english.get(l.as_str()).copied().unwrap_or(false)).collect();
     left.sort();
     left.dedup();
     left
@@ -129,10 +136,10 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.state_mut().open_new_page_picker(None, false, None, None);
         h.run_steps(3);
         seen.push(("+ page", english_left(&mut h, language)));
-        for section in Section::ALL.into_iter().chain([Section::TextStyles, Section::Developer]) {
+        for section in Section::ALL.into_iter().chain([Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);
-            seen.push(("settings", english_left(&mut h, language)));
+            seen.push((section.name(), english_left(&mut h, language)));
         }
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
         assert!(left.is_empty(), "English left on {language} screens: {left:#?}");
@@ -499,6 +506,14 @@ fn demo_data() -> Vec<String> {
         .collect()
 }
 
+/// A dotted lower-case message id such as `publish.range`: what a missing translation leaves as a name.
+fn is_author_id(w: &str) -> bool {
+    w.contains('.')
+        && !w.ends_with(".pdf")
+        && w.split('.')
+            .all(|p| p.starts_with(|c: char| c.is_ascii_lowercase()) && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+}
+
 type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
 
 /// The words of `shown` that are the same as in the English run `en` of the same surface and are not the project's
@@ -508,6 +523,8 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
     let data = demo_data();
     let mut left = Vec::new();
     for ((name, e), (_, g)) in en.iter().zip(shown) {
+        // An author id (`publish.range`) used as a name is never a word in any language.
+        left.extend(g.iter().filter(|w| is_author_id(w)).map(|w| format!("{name}: raw id {w}")));
         for w in e.intersection(g) {
             // The contact words are upper case and short: `NO`, `NC`, `CO` are English left too.
             let english = w.chars().filter(char::is_ascii_lowercase).count() >= 3 || matches!(w.as_str(), "NO" | "NC" | "CO");
@@ -1024,15 +1041,7 @@ fn the_settings_pages_fit_their_words_in_every_language() {
         let mut problems = Vec::new();
         for size in [egui::vec2(1920.0, 1080.0), egui::vec2(1600.0, 900.0), egui::vec2(1440.0, 810.0), egui::vec2(1366.0, 768.0)] {
             h.set_size(size);
-            for section in [
-                Section::Project,
-                Section::Standards,
-                Section::Pages,
-                Section::TextStyles,
-                Section::AgentAccess,
-                Section::Display,
-                Section::Shortcuts,
-            ] {
+            for section in Section::ALL {
                 h.state_mut().open_settings(section);
                 h.run_steps(6);
                 let window = h.ctx.content_rect();
