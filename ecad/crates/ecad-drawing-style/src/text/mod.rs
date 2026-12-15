@@ -384,6 +384,7 @@ mod tests {
                 rep,
                 Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: ecad_model::Subject::Device(comp),
                     page,
                     form: ecad_model::Form::Symbol,

@@ -60,6 +60,8 @@ pub struct DrawnPole {
     pub page: PageId,
     /// Its symbol's anchor, when it can be located.
     pub at: Option<Pt>,
+    /// Its symbol's description (what that contact switches), printed beside its rows.
+    pub description: Option<String>,
 }
 
 /// A device as the reference rule sees it.
@@ -135,7 +137,15 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         let at = anchor(doc, r);
         for (i, (kind, power)) in kinds.iter().enumerate() {
             let label = |j: usize| pts.get(2 * i + j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t));
-            poles.push(DrawnPole { rep: rid, labels: [label(0), label(1)], kind: *kind, power: *power, page: r.page, at });
+            poles.push(DrawnPole {
+                rep: rid,
+                labels: [label(0), label(1)],
+                kind: *kind,
+                power: *power,
+                page: r.page,
+                at,
+                description: r.description.as_ref().map(ToString::to_string),
+            });
         }
     }
     Device { component: c, head, children, poles }

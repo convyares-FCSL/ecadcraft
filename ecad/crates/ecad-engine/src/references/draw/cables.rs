@@ -38,6 +38,7 @@ pub(crate) fn run_slash_continue(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Cable(cable),
             page,
             form: ecad_model::Form::Drawn,

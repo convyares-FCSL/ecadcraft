@@ -82,6 +82,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
             rep,
             Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(d),
                 page: PAGE,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at, turn: QuarterTurn::R0, rail }),

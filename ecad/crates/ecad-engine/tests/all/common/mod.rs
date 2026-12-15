@@ -386,6 +386,7 @@ impl H {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(device),
                     page,
                     form: Form::Drawn,
@@ -431,6 +432,7 @@ impl H {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Cable(cable),
                     page,
                     form: Form::Drawn,
@@ -529,6 +531,7 @@ pub(crate) fn wired_lines(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,
@@ -576,6 +579,7 @@ pub(crate) fn loose_lines(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(device),
             page,
             form: Form::Drawn,

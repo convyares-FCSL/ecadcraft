@@ -167,6 +167,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,
@@ -243,6 +244,7 @@ pub fn plan_place(
                 id: representation,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page,
                     form: Form::Symbol,

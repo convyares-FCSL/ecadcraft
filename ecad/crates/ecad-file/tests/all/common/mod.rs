@@ -113,6 +113,7 @@ impl Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Device(c),
                     page: self.page,
                     form: Form::Symbol,
@@ -213,6 +214,7 @@ pub(crate) fn fixture() -> Fixture {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Route(route),
                     page,
                     form: Form::Drawn,
@@ -347,7 +349,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
-    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.
     let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
     let (instance, main) = {
         let doc = f.ledger.document();
@@ -369,6 +371,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![extra_item],
                     connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
                     texts: Default::default(),
+                    description: Some("Kills supply 1".parse().unwrap()),
                     ..main
                 },
             },
@@ -953,6 +956,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             id: fp,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(placed),
                 page,
                 form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),

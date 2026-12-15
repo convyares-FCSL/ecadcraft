@@ -65,6 +65,8 @@ pub struct DeviceDetails {
     pub on_symbol: BTreeSet<ConnectionPointId>,
     /// The size each text slot takes (`2.5 B`), by kind.
     pub sizes: Vec<(TextKind, String)>,
+    /// The selected symbol's own description (a contact: what it switches), empty when none.
+    pub symbol_description: String,
 }
 
 /// A size as the Symbol level shows it: `2.5` and ` B` when bold.
@@ -99,6 +101,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         let labels = crate::references::drawn::rep_labels(doc, c, r);
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {}", crate::references::drawn::pins(&labels)) };
         d.place = place_of(&mut places, r);
+        d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.placed = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
             ecad_model::ItemKind::Symbol(s) if s.placement.origin.is_finite() && s.placement.rotation.is_finite() => Some(Placed {
                 x: s.placement.origin.x,

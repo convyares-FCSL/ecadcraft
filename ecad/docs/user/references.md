@@ -58,6 +58,15 @@ pole, power poles first, then the auxiliary contacts, each with the place where 
   contact shows its **Coil** with **Go to coil**.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
+### Contact descriptions
+
+A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
+it in the Symbol card's **Description** (one line, at most 40 characters; clear it to remove it). The
+contact table prints it once to the right of the places, level with that contact's row (a three-pole
+contact: its middle row). It belongs to that drawn contact: it moves and copies with it, and goes when
+the contact is deleted. Spare rows have none. Hovering the row shows it, and `contacts` lists it as each
+row's `description`.
+
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
 
@@ -67,6 +76,7 @@ Command window:
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
 mirrormove {"device": "<device id>", "at": [x, y]}
+contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
 references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}

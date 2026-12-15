@@ -140,10 +140,9 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a cable-type and a fuse list
-        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark,
-        // a part location, a cable's designation and gland, and potentials by id.
-        ("head", "f726da0f4aff73cd5cbec39927b9b5452722376e5a2ae54e9dc1f8c47c895da2"),
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a cable-type and a fuse list
+        // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier. A tag high-water mark, a part location, a cable's designation and gland, and potentials by id.
+        ("head", "998517a322609f9fd9547f81c2ba7ec28aa5f99648c3825002894ca9de074ccc"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -168,10 +167,10 @@ fn record_and_definition_hashes_are_pinned() {
 // Version 12: a device's sub-part relation (`part_of`), a wire type's label form (`label_form`), a device's and an item's
 // `supplier`, an item's `pack`, a core's `drain` purpose, a panel layout page's `view` (one face, a crop round a rail),
 // a panel item's `note` (a cut-out's note moved there from its kind), the `additional` part role, the `cable-types`
-// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, and a cable type's
-// `supplier` and `article_number`. Also typed: the project's tag high-water marks (`numbering_high`), a device's
-// `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a wire's,
-// route's and wire type's `potential`).
+// and `fuses` page kinds, a fuse bank's `serves`, a revision's `checked_date` and `approved_date`, a cable type's
+// `supplier` and `article_number`, and a symbol's `description`. Also typed: the project's tag high-water marks (`numbering_high`), a
+// device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
+// wire's, route's and wire type's `potential`).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -220,8 +219,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "f726da0f4aff73cd5cbec39927b9b5452722376e5a2ae54e9dc1f8c47c895da2",
-        snapshot: Some("ee5a1276256fcba43cdab05b1aeb65ca8810d7f300e9e10aa8124be5715a210f"),
+        records: "998517a322609f9fd9547f81c2ba7ec28aa5f99648c3825002894ca9de074ccc",
+        snapshot: Some("4745fa97e5385cde60d804482b531c7dbfe8584145f783f9dbf512aae298ab40"),
     },
 ];
 

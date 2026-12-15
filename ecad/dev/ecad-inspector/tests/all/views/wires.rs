@@ -320,6 +320,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
                 id: rep,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Cable(k),
                     page,
                     form: Form::Drawn,
@@ -391,6 +392,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         id,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Cable(k),
             page,
             form: Form::Drawn,

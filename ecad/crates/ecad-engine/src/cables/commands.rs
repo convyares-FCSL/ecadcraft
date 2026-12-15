@@ -445,6 +445,7 @@ impl Command for Cablefan {
                             id: rid,
                             rep: Representation {
                                 texts: Default::default(),
+                                description: None,
                                 subject: Subject::Cable(cable),
                                 page,
                                 form: Form::Drawn,

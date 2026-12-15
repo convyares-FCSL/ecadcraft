@@ -376,6 +376,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             id: r,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(c),
                 page,
                 form: Form::Symbol,

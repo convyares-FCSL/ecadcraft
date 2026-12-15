@@ -129,6 +129,7 @@ impl Client {
                         id: rep,
                         rep: Representation {
                             texts: Default::default(),
+                            description: None,
                             subject: Subject::Device(device),
                             page,
                             form: Form::Drawn,

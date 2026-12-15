@@ -132,6 +132,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Aid(a),
                     page,
                     form: Form::Drawn,
@@ -191,6 +192,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
                 id: r,
                 rep: Representation {
                     texts: Default::default(),
+                    description: None,
                     subject: Subject::Aid(a),
                     page,
                     form: Form::Drawn,

@@ -829,6 +829,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: r.texts.clone(),
+                description: r.description.clone(),
                 subject: Subject::Device(new_comp),
                 page: cx.page,
                 form: r.form,
@@ -883,6 +884,7 @@ fn copy_batch(
             id: new_rep,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Route(new_r),
                 page: cx.page,
                 form: Form::Drawn,

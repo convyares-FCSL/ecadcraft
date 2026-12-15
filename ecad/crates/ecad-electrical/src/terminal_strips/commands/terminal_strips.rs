@@ -78,6 +78,7 @@ fn terminal_block_symbol(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(strip),
             page,
             form: Form::Symbol,
@@ -268,6 +269,7 @@ pub fn level_symbol(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(strip),
             page,
             form: Form::Symbol,

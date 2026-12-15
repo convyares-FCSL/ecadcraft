@@ -1,0 +1,85 @@
+//! A drawn contact's description (docs/user/references.md, "Contact descriptions"): stored on that symbol, set
+//! and cleared with `contactdescription`, refused when too long or on anything but a device's symbol.
+
+use crate::common::{H, id};
+use ecad_model::{DeviceId, RepresentationId};
+use serde_json::json;
+
+fn description(h: &mut H, r: RepresentationId) -> Option<String> {
+    h.doc().representations().get(&r).and_then(|x| x.description.as_ref().map(ToString::to_string))
+}
+
+#[test]
+fn a_contact_keeps_its_own_description_and_null_clears_it() {
+    let mut h = H::new(7301);
+    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap(), "device");
+    let no: RepresentationId = id(&h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
+    let nc: RepresentationId = id(&h.run("place", json!({"symbol": "nc", "at": [240, 200], "device": k.hex()})).unwrap(), "representation");
+    let r = h.run("contactdescription", json!({"representation": no.hex(), "text": "  Stops the pump "})).unwrap();
+    assert_eq!(r["description"], "Stops the pump");
+    assert_eq!((description(&mut h, no).as_deref(), description(&mut h, nc)), (Some("Stops the pump"), None), "only that contact");
+    // Moving the contact keeps it.
+    let page = h.doc().representations()[&no].page;
+    let item = h.doc().representations()[&no].items[0];
+    let handle = h.handle_of(page, item);
+    h.run("move", json!({"handles": [handle.hex()], "delta": [20, 0]})).unwrap();
+    assert_eq!(description(&mut h, no).as_deref(), Some("Stops the pump"));
+    h.run("contactdescription", json!({"representation": no.hex(), "text": null})).unwrap();
+    assert_eq!(description(&mut h, no), None);
+}
+
+#[test]
+fn a_description_too_long_or_off_a_device_symbol_is_refused() {
+    let mut h = H::new(7302);
+    let k = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let coil: RepresentationId = id(&k, "representation");
+    let head = h.head();
+    let e = h.run("contactdescription", json!({"representation": coil.hex(), "text": "x".repeat(41)})).unwrap_err();
+    assert!(e.contains("at most 40 characters"), "{e}");
+    let e = h.run("contactdescription", json!({"representation": coil.hex(), "text": "two\nlines"})).unwrap_err();
+    assert!(e.contains("one line"), "{e}");
+    // A wire's drawn route is no device symbol.
+    let w = h.wire_pp(&[(0.0, 0.0), (40.0, 0.0)]).unwrap();
+    let route = h.doc().representations().iter().find(|(_, r)| matches!(r.subject, ecad_model::Subject::Route(_))).map(|(i, _)| *i).unwrap();
+    let _ = w;
+    let head2 = h.head();
+    assert!(h.run("contactdescription", json!({"representation": route.hex(), "text": "no"})).is_err());
+    assert_eq!(h.head(), head2, "a refusal writes nothing");
+    assert_ne!(head, head2);
+}
+
+/// The texts on `page` drawn for symbol `of` (a coil: its table): (value, at).
+fn table_texts(h: &mut H, page: ecad_model::PageId, of: RepresentationId) -> Vec<(String, ecad_model::Pt)> {
+    h.p(|p| {
+        ecad_engine::references::draw::devices::parts_on_page(p.ledger.document(), page)
+            .into_iter()
+            .filter(|part| part.rep == of)
+            .filter_map(|part| match part.shape {
+                ecad_electrical::references::devices::table::Shape::Text { value, at, .. } => Some((value, at)),
+                ecad_electrical::references::devices::table::Shape::Line(..) => None,
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn the_table_prints_a_description_once_right_of_the_places_level_with_its_middle_pole() {
+    let mut h = H::new(7303);
+    let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
+    let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
+    let p3: RepresentationId = id(&h.run("place", json!({"symbol": "power3", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
+    h.run("place", json!({"symbol": "no", "at": [300, 200], "device": k.hex()})).unwrap();
+    h.run("contactdescription", json!({"representation": p3.hex(), "text": "Kills supply 1"})).unwrap();
+    let page = h.doc().representations()[&p3].page;
+    let texts = table_texts(&mut h, page, head);
+    let mine: Vec<_> = texts.iter().filter(|(v, _)| v == "Kills supply 1").collect();
+    assert_eq!(mine.len(), 1, "once for the three poles: {texts:?}");
+    let at = mine[0].1;
+    // The three poles' far labels 2, 4 and 6: the text is level with 4 and right of every place.
+    let label = |v: &str| texts.iter().find(|(x, _)| x == v).map(|(_, p)| *p).unwrap();
+    assert!((at.y - label("4").y).abs() < 1e-6, "level with the middle pole");
+    assert!(texts.iter().filter(|(v, _)| v.contains('/')).all(|(_, p)| p.x < at.x), "right of the places: {texts:?}");
+    // The contacts reply says it too, for agents.
+    let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
+    assert!(r["rows"].as_array().unwrap().iter().any(|row| row["description"] == "Kills supply 1"), "{r}");
+}

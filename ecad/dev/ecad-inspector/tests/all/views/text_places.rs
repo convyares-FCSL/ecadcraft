@@ -36,6 +36,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         items: vec![item],
         connection_points: Default::default(),
         texts,
+        description: None,
     };
     l.commit(
         Author::User,

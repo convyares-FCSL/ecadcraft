@@ -675,6 +675,7 @@ pub(crate) fn plan_box_with(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page,
             form: Form::Drawn,
@@ -725,6 +726,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(aid),
             page: it.page,
             form: Form::Drawn,

@@ -51,6 +51,7 @@ pub fn plan_tagless(
         id: representation,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Aid(id),
             page,
             form: Form::Symbol,

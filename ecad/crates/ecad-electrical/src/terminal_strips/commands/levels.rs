@@ -346,6 +346,7 @@ pub(crate) fn plan_toposition(
         id: new_rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Device(strip),
             page,
             form: rep.form,

@@ -100,6 +100,7 @@ pub fn slash_new(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Cable(cable),
             page,
             form: Form::Drawn,
@@ -166,6 +167,7 @@ pub fn plan_slash_assign(
         id: rep,
         rep: Representation {
             texts: Default::default(),
+            description: None,
             subject: Subject::Cable(k),
             page,
             form: Form::Drawn,

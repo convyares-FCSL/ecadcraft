@@ -206,6 +206,7 @@ pub(crate) fn base() -> Base {
     let rep_sym = ids.fresh();
     let rep_sym_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Device(comp),
         page,
         form: Form::Symbol,
@@ -224,6 +225,7 @@ pub(crate) fn base() -> Base {
     let rep_wire = ids.fresh();
     let rep_wire_v = Representation {
         texts: Default::default(),
+        description: None,
         subject: Subject::Route(route),
         page,
         form: Form::Drawn,
@@ -930,6 +932,7 @@ impl Gen {
         {
             return Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -950,6 +953,7 @@ impl Gen {
             connection_points.insert(t, Pt::new(0.0, 10.0));
             return Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(*cid),
                 page: it.page,
                 form: Form::Symbol,
@@ -991,6 +995,7 @@ impl Gen {
         let form = if self.rng.chance(15) { Form::Symbol } else { Form::Drawn };
         Representation {
             texts: Default::default(),
+            description: None,
             subject,
             page,
             form,

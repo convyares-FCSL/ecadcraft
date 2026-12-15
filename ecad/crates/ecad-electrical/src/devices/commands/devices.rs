@@ -265,6 +265,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
             id: representation,
             rep: Representation {
                 texts: Default::default(),
+                description: None,
                 subject: Subject::Device(component),
                 page,
                 form: Form::Drawn,
