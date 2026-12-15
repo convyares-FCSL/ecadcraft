@@ -60,9 +60,9 @@ fn main_symbol(h: &mut H, tag: &str) -> ecad_model::RepresentationId {
 
 #[test]
 fn the_demo_locations_reports_generated_pages_and_print_book() {
+    let tmp = tempfile::Builder::new().prefix("ecad-024-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     ecad_engine::export::printbook::install_io();
-    let dir = std::env::temp_dir().join(format!("ecad-024-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = demo_file(&dir);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -238,5 +238,4 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     if let Some(shots) = out() {
         let _ = std::fs::copy(&pdf, shots.join("024-demo.pdf"));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -11,17 +11,15 @@ use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn demo(name: &str) -> (H, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ecad-topics-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = demo_file(&dir);
+fn demo(name: &str) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-topics-{name}-")).tempdir().unwrap();
+    let path = demo_file(tmp.path());
     let mut h = harness_with(None);
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    (h, dir)
+    (tmp, h)
 }
 
 fn focused(h: &H) -> Option<String> {
@@ -36,7 +34,7 @@ fn key(h: &mut H, k: Key) {
 
 #[test]
 fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
-    let (mut h, dir) = demo("keys");
+    let (_tmp, mut h) = demo("keys");
     h.state_mut().open_settings(Section::Checks);
     h.run_steps(3);
     // Only the open page's group is unfolded.
@@ -69,12 +67,11 @@ fn the_list_folds_to_its_groups_and_walks_by_keyboard() {
     key(&mut h, Key::ArrowLeft);
     assert!(h.query_by_id(Section::Wires.name()).is_none(), "Content folded");
     assert_eq!(h.state().settings.section, Section::Terminals, "folding leaves the page open");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
-    let (mut h, dir) = demo("default");
+    let (_tmp, mut h) = demo("default");
     h.state_mut().open_settings(Section::Plc);
     h.run_steps(4);
     let key = "plc.spare.text";
@@ -108,7 +105,6 @@ fn a_topic_page_sets_and_resets_its_default_in_one_transaction() {
     assert_eq!(h.state().settings.section, Section::Standards);
     let focus = h.state().settings.standards.focus.and_then(|k| h.state().settings.standards.defaults.entry(k)).map(|e| e.key);
     assert_eq!(focus, Some(key));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A group a topic names that no default carries would leave that topic's defaults out without a word.

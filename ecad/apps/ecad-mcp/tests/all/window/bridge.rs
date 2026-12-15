@@ -482,8 +482,9 @@ fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_chan
 
 #[test]
 fn with_no_preference_and_no_control_flag_nothing_listens() {
+    let tmp = tempfile::Builder::new().prefix("ecad-035-off-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     ecad_engine::install();
-    let dir = std::env::temp_dir().join(format!("ecad-035-off-{}", std::process::id()));
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(ecad_engine::cables::views::Settings::at(&dir));
     let mut h: H = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).build_ui_state(
@@ -497,7 +498,6 @@ fn with_no_preference_and_no_control_flag_nothing_listens() {
     assert_eq!(h.state().agent.listen(), agent::Listen::Off);
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     assert!(record(&h).is_none());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------- the session record after scripted calls ----------
@@ -1402,11 +1402,12 @@ fn held_over_the_wire_carries_not_run() {
 
 #[test]
 fn raw_methods_are_refused_and_change_nothing() {
+    let tmp = tempfile::Builder::new().prefix("t035-raw-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     lock();
     let mut live = Live::new("write");
     let p = live.port;
     let before = live.log();
-    let dir = std::env::temp_dir().join(format!("t035-raw-{}", std::process::id()));
     let target = dir.join("evil.ecad").to_string_lossy().into_owned();
     let cases: Vec<(&str, Value, &str)> = vec![
         ("cmdline.input", json!({"text": "line 0,0 10,0 "}), "ECAD changes go through"),

@@ -18,12 +18,11 @@ type H = Harness<'static, App>;
 /// One demo project open at a time: the demo's copies are one project to the store's lock.
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (H, std::path::PathBuf, std::sync::MutexGuard<'static, ()>) {
+fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (tempfile::TempDir, H, std::sync::MutexGuard<'static, ()>) {
     let guard = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     ecad_app::canvas::register_sheet_faces();
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3-b-{}-{}", std::process::id(), rand_suffix()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+    let tmp = tempfile::Builder::new().prefix("ecad-uiv3-b-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     let mut b = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0));
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
@@ -45,12 +44,7 @@ fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (H, std::path::PathB
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(4);
-    (h, dir, guard)
-}
-
-/// A suffix so tests running at once use their own folders.
-fn rand_suffix() -> u128 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+    (tmp, h, guard)
 }
 
 /// The demo's -K01 coil (page 2).
@@ -80,7 +74,7 @@ fn only(h: &mut H, card: Card) {
 
 #[test]
 fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     // Tall enough that one card shows its sections without scrolling.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
@@ -133,24 +127,22 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     h.run_steps(3);
     assert_eq!(h.state().shell_state().workspace, ecad_app::shell::Workspace::Devices);
     assert_eq!(h.state().panel.devices.selected, d.component);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Nothing selected: the Page card opens, and the Device and Symbol cards each say so in one line.
 #[test]
 fn with_nothing_selected_each_level_says_so() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     select_coil(&mut h, RightTab::Device);
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(6);
     assert!(h.query_by_id("ecad.props.page.number").is_some(), "the page's own fields");
     assert!(h.query_by_label("No device selected").is_some() && h.query_by_label("No symbol selected").is_some());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
@@ -190,14 +182,13 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
         ecad_electrical::references::devices::parse::placement_of(&doc(&mut h), k1),
         (ecad_electrical::references::devices::parse::Placement::Right, true)
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Properties shows only the checks about what is selected, each once; the project's checks are the Checks
 /// screen, where a check's go-to shows it.
 #[test]
 fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     select_coil(&mut h, RightTab::Device);
     let rows = h.state().panel.checks.rows().to_vec();
     let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
@@ -214,7 +205,6 @@ fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
     h.run_steps(6);
     assert!(h.state().checks_shown());
     assert!(h.query_all_by_label(&ecad_app::checks::panel::row_label(other)).next().is_some(), "the screen lists it");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Board 1.05 (now the Properties card) at 1920 × 1080 for the side-by-side; nothing is asserted about the
@@ -223,7 +213,7 @@ fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
 fn screenshots_of_the_properties_card() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
-    let (mut h, dir, _one) = harness(Some(deltas.clone()));
+    let (_tmp, mut h, _one) = harness(Some(deltas.clone()));
     select_coil(&mut h, RightTab::Device);
     h.state_mut().fit_sheet();
     h.run_steps(6);
@@ -247,14 +237,13 @@ fn screenshots_of_the_properties_card() {
     h.state_mut().open_inspector(RightTab::Device);
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-nothing-selected-ours.png"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// While Place Symbol runs, Device describes the device about to be placed: its next
 /// tag in the header, its symbol, and what the click changes. Placing it ends that.
 #[test]
 fn placing_a_coil_shows_the_device_about_to_be_placed() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     h.state_mut().open_inspector(RightTab::Device);
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
     h.run_steps(4);
@@ -270,14 +259,13 @@ fn placing_a_coil_shows_the_device_about_to_be_placed() {
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.query_by_id(inspector::CHANGES).is_none());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// While an old revision is shown read-only, a check's fix would write the live
 /// project behind it, so the fix buttons are off (the guard the drawer's list had).
 #[test]
 fn check_fixes_are_off_while_an_old_revision_is_shown() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     h.state_mut().show_checks();
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
@@ -291,14 +279,13 @@ fn check_fixes_are_off_while_an_old_revision_is_shown() {
     h.run_steps(3);
     // The screen hides a fix it cannot run; any still shown is off.
     assert!(h.query_all_by_label(&name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Every text the Device tab draws stays inside the inspector: check lines wrap, buttons go to a
 /// next line, and the section summaries are cut short with `…`. Nothing runs past its right edge.
 #[test]
 fn the_device_tab_keeps_every_text_inside_the_inspector() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     // The demo's -K01: its own checks name pages (`2/E1`), and its rows are right-aligned.
     select_coil(&mut h, RightTab::Device);
     let right = h.state().shell.slots.expect("laid out").right;
@@ -321,7 +308,6 @@ fn the_device_tab_keeps_every_text_inside_the_inspector() {
         }
     }
     assert!(past.is_empty(), "texts running past the inspector's right edge: {past:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The Location box's chevron opens the project's locations with a search: typing narrows them and a
@@ -329,7 +315,7 @@ fn the_device_tab_keeps_every_text_inside_the_inspector() {
 #[test]
 fn the_location_drop_down_searches_and_sets_the_location() {
     use ecad_electrical::locations::designations::{self, Aspect};
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     let d = doc(&mut h);
     let k1 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(id, _)| *id).expect("-K01");
     let now = ecad_electrical::locations::resolve(&d, k1).value;
@@ -347,13 +333,12 @@ fn the_location_drop_down_searches_and_sets_the_location() {
     h.get_by_label(&other).click();
     h.run_steps(5);
     assert_eq!(ecad_electrical::locations::resolve(&doc(&mut h), k1).value, Some(other));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Inside a card, opening a section folds the other unpinned sections; a pinned one stays open.
 #[test]
 fn opening_a_section_folds_the_others_unless_pinned() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
@@ -374,7 +359,6 @@ fn opening_a_section_folds_the_others_unless_pinned() {
     h.get_by_id(&inspector::section_name("notes")).click();
     h.run_steps(3);
     assert!(open(&h, "ecad.props.device.description"), "pinned: stays open");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The handles of `rep`'s contact table on its page.
@@ -390,7 +374,7 @@ fn table_handles(h: &mut H, rep: RepresentationId) -> Vec<ecad_engine::cad::Hand
 
 #[test]
 fn the_contact_table_selected_shows_its_own_settings_in_the_symbol_card() {
-    let (mut h, dir, _one) = harness(None);
+    let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
     select_coil(&mut h, RightTab::Device);
@@ -409,5 +393,4 @@ fn the_contact_table_selected_shows_its_own_settings_in_the_symbol_card() {
     h.run_steps(4);
     let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
     assert!(!ecad_electrical::references::devices::parse::descriptions_shown(&doc(&mut h), k1));
-    let _ = std::fs::remove_dir_all(&dir);
 }

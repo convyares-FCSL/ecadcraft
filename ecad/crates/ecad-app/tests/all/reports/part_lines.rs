@@ -15,7 +15,7 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
 
 #[test]
 fn partset_edits_the_main_part_and_points_to_partline_for_more_lines() {
-    let (mut h, _, _) = demo("part-lines");
+    let (_tmp, mut h, _) = demo("part-lines");
     let first = run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}}));
     let second = run(&mut h, "partset", json!({"device": "-K01", "bought_from": {"company": "Example Supplies", "part_number": "ES-1"}}));
     let k = doc(&mut h).components_tagged("-K01")[0];

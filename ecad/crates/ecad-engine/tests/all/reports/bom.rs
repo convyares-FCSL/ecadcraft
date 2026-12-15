@@ -354,6 +354,8 @@ fn strip_parts_take_order_codes_from_their_part_numbers_level_or_inherit_when_bl
 /// transaction.
 #[test]
 fn article_numbers_column_command_and_conflict() {
+    let tmp = tempfile::Builder::new().prefix("ecad-047-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let mut f = fixture(0x47_06);
     f.h.run("partline", json!({"devices": hexes(&f.k), "add": {"part_number": "AB-1NO", "maker": "Generic", "description": "Aux block 1NO"}}))
         .unwrap();
@@ -405,8 +407,6 @@ fn article_numbers_column_command_and_conflict() {
     let e = f.h.run("article", json!({"part_number": "NOPE", "article_number": "A"})).unwrap_err();
     assert!(e.contains("No part NOPE in this project."), "{e}");
     // The CSV has the column; off again, it has none.
-    let dir = std::env::temp_dir().join(format!("ecad-047-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("bom.csv");
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
@@ -415,7 +415,6 @@ fn article_numbers_column_command_and_conflict() {
     f.h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.starts_with("\u{feff}Location,Qty,Unit,Tags,Description,Maker,Part number\r\n"), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
     same_as_built(&mut f.h);
 }
 

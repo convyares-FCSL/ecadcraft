@@ -82,10 +82,10 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
 
 #[test]
 fn the_wire_and_cable_rating_sections_show_their_rows() {
+    let tmp = tempfile::Builder::new().prefix("ecad-057-ui-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
-    let dir = std::env::temp_dir().join(format!("ecad-057-ui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let (wire, w01) = rated(&mut h, &dir);
     // 2.05: the wire, its Rating section after Made as.
     show(&mut h, ListsView::Wires);
@@ -111,17 +111,16 @@ fn the_wire_and_cable_rating_sections_show_their_rows() {
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-2.06.png"));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A drawn cable: each core in its cable type's colour, the Colour column filled; folding the Detail panel
 /// hides the drawing; the ribbon's Swap ends swaps the cable's ends in the project, and Undo puts them back.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
+    let tmp = tempfile::Builder::new().prefix("ecad-057-cable-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
-    let dir = std::env::temp_dir().join(format!("ecad-057-cable-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
     let (_, w01) = rated(&mut h, &dir);
     ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let d = doc(&mut h);
@@ -210,7 +209,6 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     assert_eq!(doc(&mut h).cables()[&w01].cabinet_end, ecad_model::CableEnd::A, "one undo puts it back");
     assert_eq!(used(&ends(&h).0), used(&before.0));
     assert_eq!(wires(&h), wires_before, "the wire columns are back");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn doc_checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {

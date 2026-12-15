@@ -8,9 +8,8 @@ use eframe::egui::{self, Modifiers};
 
 #[test]
 fn one_click_on_a_symbol_selects_one_object() {
-    let dir = std::env::temp_dir().join(format!("ecad-select-demo-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-select-demo-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
@@ -61,16 +60,13 @@ fn one_click_on_a_symbol_selects_one_object() {
     assert_eq!(picked, 1, "one object selected");
     let shown = h.state().settings.inspector.device.as_ref().and_then(|x| x.component);
     assert_eq!(shown, Some(k01), "Properties shows -K01");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The demo opened at 1920 × 1080, on -K01's power contacts (page 2), fitted: the harness, the contacts and their
+/// The demo opened at 1920 × 1080, on -K01's power contacts (page 2), fitted: its folder (removed when dropped), the harness and the contacts'
 /// representation.
-fn on_k01_contacts(tag: &str) -> (egui_kittest::Harness<'static, ecad_app::shell::app::App>, ecad_model::RepresentationId, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ecad-select-demo-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+fn on_k01_contacts(tag: &str) -> (tempfile::TempDir, egui_kittest::Harness<'static, ecad_app::shell::app::App>, ecad_model::RepresentationId) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-select-demo-{tag}-")).tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = egui_kittest::Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
         .with_size(egui::vec2(1920.0, 1080.0))
@@ -99,7 +95,7 @@ fn on_k01_contacts(tag: &str) -> (egui_kittest::Harness<'static, ecad_app::shell
     h.run_steps(5);
     h.state_mut().fit_sheet();
     h.run_steps(5);
-    (h, rep, dir)
+    (tmp, h, rep)
 }
 
 /// -K01's tag on the sheet: its grip (where the text is anchored) and its height.
@@ -154,7 +150,7 @@ pub(crate) fn tag_of(
 /// Hiding -K01's tag in the Layout tab keeps -K01 selected: Properties still shows it.
 #[test]
 fn hiding_a_tag_keeps_its_device_selected() {
-    let (mut h, rep, dir) = on_k01_contacts("hide");
+    let (_tmp, mut h, rep) = on_k01_contacts("hide");
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
     h.run_steps(5);
@@ -169,14 +165,13 @@ fn hiding_a_tag_keeps_its_device_selected() {
     assert_eq!(row.value, "Hidden", "the tag is hidden on this symbol");
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), k01, "-K01 stays selected");
     assert!(!h.state().cad.session.selection().is_empty(), "the selection is kept");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -K01's tag picked and dragged by its grip to the other side of the contacts lands at the anchor there: one
 /// change, and the tag is drawn where it was dropped.
 #[test]
 fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
-    let (mut h, _, dir) = on_k01_contacts("drag");
+    let (_tmp, mut h, _) = on_k01_contacts("drag");
     let k01 = doc(&mut h).components_tagged("-K01")[0];
     let tag_row = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| {
         h.state().settings.inspector.texts.as_ref().and_then(|t| t.rows.first().cloned()).expect("the Texts section")
@@ -242,14 +237,13 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     h.run_steps(5);
     assert_eq!(stored(&mut h, rep), Some(ecad_model::Place::Anchor(ecad_model::Compass8::Ne)), "dropped by NE");
     assert_eq!(tag_row(&h).anchor, Some(ecad_model::Compass8::Ne), "its position reads NE");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The wheel's Show or hide on -K01's picked tag hides it, and -K01's symbol is selected after it: Properties still
 /// shows -K01.
 #[test]
 fn the_wheels_show_or_hide_on_a_tag_keeps_its_device_selected() {
-    let (mut h, _rep, dir) = on_k01_contacts("wheel-hide");
+    let (_tmp, mut h, _rep) = on_k01_contacts("wheel-hide");
     let (grip, height) = k01_tag(&h);
     let on_text = screen(&h, grip.x - height, grip.y + height / 2.0);
     crate::common::click(&mut h, on_text);
@@ -259,7 +253,6 @@ fn the_wheels_show_or_hide_on_a_tag_keeps_its_device_selected() {
     h.run_steps(5);
     let k01 = doc(&mut h).components_tagged("-K01")[0];
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01), "-K01 stays selected");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -K01's power contacts on the demo: the reference to its coil ("3/C1") sits clear of every connection point, so
@@ -268,7 +261,7 @@ fn the_wheels_show_or_hide_on_a_tag_keeps_its_device_selected() {
 fn the_contacts_reference_to_its_coil_is_clear_of_the_connection_points() {
     /// The least room between the reference and a connection point, mm.
     const CLEAR: f64 = 1.5;
-    let (mut h, rep, dir) = on_k01_contacts("ref");
+    let (_tmp, mut h, rep) = on_k01_contacts("ref");
     let document = doc(&mut h);
     let page = document.representations()[&rep].page;
     let points: Vec<(f64, f64)> =
@@ -291,14 +284,13 @@ fn the_contacts_reference_to_its_coil_is_clear_of_the_connection_points() {
             assert!(apart, "{r} {a:?} is on the connection point at ({x}, {y})");
         }
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// -X02's tag on the demo sits clear of the edge of its location box (+JB1): wholly inside it or wholly outside.
 #[test]
 fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
     const CLEAR: f64 = 0.5;
-    let (mut h, _rep, dir) = on_k01_contacts("jb1");
+    let (_tmp, mut h, _rep) = on_k01_contacts("jb1");
     let document = doc(&mut h);
     let x02 = document.components_tagged("-X02")[0];
     let page = document.representations_of(ecad_model::Subject::Device(x02)).map(|(_, r)| r.page).next().unwrap();
@@ -326,7 +318,6 @@ fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
     let inside = tag.min.x >= x0 + CLEAR && tag.max.x <= x1 - CLEAR && tag.min.y >= y0 + CLEAR && tag.max.y <= y1 - CLEAR;
     let outside = tag.max.x <= x0 - CLEAR || tag.min.x >= x1 + CLEAR || tag.max.y <= y0 - CLEAR || tag.min.y >= y1 + CLEAR;
     assert!(inside || outside, "-X02's tag {tag:?} is on +JB1's edge {boxed:?}");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// On the demo, as a hand does it: -K01's coil selected by a click on its body, then its tag's grip pressed and dragged to
@@ -334,9 +325,8 @@ fn a_terminal_strips_tag_is_clear_of_its_location_box_edge() {
 /// after Show Tag off and on.
 #[test]
 fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
-    let dir = std::env::temp_dir().join(format!("ecad-select-demo-grip-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-select-demo-grip-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = egui_kittest::Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
@@ -408,5 +398,4 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     let stored = doc(&mut h).representations()[&coil].texts.tag.as_ref().map(|t| (t.place, t.shown));
     assert_eq!(stored, Some((Some(ecad_model::Place::Anchor(ecad_model::Compass8::E)), true)), "shown again, still at E");
     assert_eq!(row(&h).map(|r| r.anchor), Some(Some(ecad_model::Compass8::E)), "and its position still reads E");
-    let _ = std::fs::remove_dir_all(&dir);
 }

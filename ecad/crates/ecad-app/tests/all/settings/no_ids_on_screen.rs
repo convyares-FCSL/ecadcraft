@@ -8,9 +8,8 @@ use egui_kittest::kittest::Queryable;
 
 #[test]
 fn symbol_type_and_prefixes_are_in_words() {
-    let dir = std::env::temp_dir().join(format!("ecad-no-ids-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-no-ids-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -38,7 +37,6 @@ fn symbol_type_and_prefixes_are_in_words() {
     h.run_steps(6);
     assert!(h.query_all_by_label("Contactor / relay coil").next().is_some(), "the coil's prefix row by its name");
     assert!(h.query_by_label("coil").is_none(), "no symbol key as a row name");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Whether an accessible name reads like an id (`ecad.props.title`, `settings.project.right`) rather than words: three
@@ -72,11 +70,10 @@ fn the_id_test_tells_ids_from_words() {
 /// the control channel find a control by its author id.
 #[test]
 fn no_accessible_name_on_the_demo_looks_like_an_id() {
+    let tmp = tempfile::Builder::new().prefix("ecad-no-id-names-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     use ecad_app::reports::panel::Tab;
     use ecad_app::shell::tool_strip::GROUPS;
-    let dir = std::env::temp_dir().join(format!("ecad-no-id-names-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -123,5 +120,4 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
     seen.push(("title blocks", ids_on_screen(&h)));
     let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
     assert!(left.is_empty(), "ids as accessible names: {left:#?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -9,7 +9,7 @@ use crate::shell::on_the_demo::demo;
 /// gives the same row as `devices` for one device.)
 #[test]
 fn a_project_symbol_is_named_in_the_devices_read() {
-    let (mut h, dir, _) = demo("devices-project-symbol");
+    let (_tmp, mut h, _) = demo("devices-project-symbol");
     crate::pages::project_panel::ok(&mut h, "newpage {}");
     crate::pages::project_panel::ok(&mut h, "line 300,100 340,100 340,120 300,120 c");
     h.run_steps(3);
@@ -45,5 +45,4 @@ fn a_project_symbol_is_named_in_the_devices_read() {
     let all = h.state_mut().cad.run("devices", json!({"tag": "-K01"})).unwrap();
     let k01 = all["devices"][0].clone();
     assert!(k01["representations"].as_array().unwrap().iter().any(|s| s["symbol"] == "coil"), "{k01}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

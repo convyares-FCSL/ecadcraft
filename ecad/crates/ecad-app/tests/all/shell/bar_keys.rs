@@ -9,9 +9,8 @@ use egui_kittest::kittest::NodeT;
 
 #[test]
 fn the_bottom_bar_moves_from_the_keyboard() {
-    let dir = std::env::temp_dir().join(format!("ecad-bar-keys-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-bar-keys-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -31,5 +30,4 @@ fn the_bottom_bar_moves_from_the_keyboard() {
     h.key_press(Key::ArrowDown);
     h.run_steps(3);
     assert_eq!(h.state().shell.state.bar_place, BarPlace::Bottom, "Down docks it at the bottom");
-    let _ = std::fs::remove_dir_all(&dir);
 }

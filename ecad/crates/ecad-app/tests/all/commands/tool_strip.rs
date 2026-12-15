@@ -58,11 +58,9 @@ fn demo(h: &mut H, dir: &std::path::Path) {
     h.run_steps(4);
 }
 
-/// A temporary folder for one test's demo project.
-fn temp(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ecad-uiv3c-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A folder of its own for one test's demo project, removed when it is dropped.
+fn temp(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("ecad-uiv3c-{name}-")).tempdir().unwrap()
 }
 
 /// The running command, if any.
@@ -121,7 +119,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
 
     let dir = temp("flyouts");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     // Every ribbon group of a schematic page that holds tool groups lists their items under its caption.
     use ecad_app::commands::ribbon::{self, PageType};
     use ecad_app::shell::{Tab, Workspace};
@@ -150,7 +148,6 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     h.get_by_label("Terminal manager").click();
     h.run_steps(3);
     assert_eq!(h.state().shell.state.workspace, ecad_app::shell::state::Workspace::Terminals);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -158,7 +155,7 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     use ecad_app::shell::placing::{self, Shown};
     let dir = temp("picker");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     // Device ▸ Symbol asks for a symbol: the picker is open, on Symbol.
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
@@ -191,7 +188,6 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Nothing);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The picker as Device ▸ Symbol opens it (asking for the symbol, its default's choices shown):
@@ -200,7 +196,7 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
 fn a_click_on_new_device_as_the_picker_opens_places_nothing_behind() {
     let dir = temp("picker-first");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
     let devices = doc(&mut h).devices().len();
@@ -210,7 +206,6 @@ fn a_click_on_new_device_as_the_picker_opens_places_nothing_behind() {
     pointer(&mut h, at, PointerButton::Primary, false);
     h.run_steps(3);
     assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The picker opened again while Place Symbol waits for a point: a real click on "New device"
@@ -220,7 +215,7 @@ fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
     use ecad_app::shell::placing::Shown;
     let dir = temp("picker-through");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
     {
@@ -245,7 +240,6 @@ fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
     h.run_steps(3);
     assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
     assert_eq!(h.state().picker_shown(), Shown::Chip, "the picker folds once placing goes on");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Device ▸ Symbol opens the picker with the keyboard in its search: what is typed finds
@@ -254,7 +248,7 @@ fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
 fn the_picker_takes_the_keyboard_when_it_opens() {
     let dir = temp("picker-focus");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     hover(&mut h, Pos2::new(1100.0, 400.0));
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
@@ -262,7 +256,6 @@ fn the_picker_takes_the_keyboard_when_it_opens() {
     h.run_steps(3);
     assert_eq!(h.state().shell.tools.placing.query, "cont");
     assert_eq!(h.state().cad.cmd.buffer.trim(), "", "nothing typed at the command line");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Every text drawn in the last frame, with where it lies.
@@ -287,7 +280,7 @@ fn drawn_texts(h: &H) -> Vec<(String, eframe::egui::Rect, usize)> {
 fn a_pickers_long_symbol_name_keeps_clear_of_its_caption() {
     let dir = temp("picker-tile");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.state_mut().shell.tools.placing.query = "power".into();
     h.run_steps(3);
@@ -301,7 +294,6 @@ fn a_pickers_long_symbol_name_keeps_clear_of_its_caption() {
         .min_by(|a, b| (a.top() - name.bottom()).abs().total_cmp(&(b.top() - name.bottom()).abs()))
         .expect("its caption");
     assert!(caption.top() >= name.bottom(), "the caption sits under the name: {name:?} {caption:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -309,7 +301,7 @@ fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
     use ecad_app::shell::connector;
     let dir = temp("maker");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
     assert!(h.query_by_label(connector::MAKER).is_some());
@@ -330,7 +322,6 @@ fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
     assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Type");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -339,7 +330,7 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     assert!((180.0..=200.0).contains(&across), "{across}");
     let dir = temp("wheel");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     let lamp = lamp(&mut h);
     pointer(&mut h, lamp, PointerButton::Secondary, true);
     pointer(&mut h, lamp, PointerButton::Secondary, false);
@@ -357,7 +348,6 @@ fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     assert_eq!(h.get_all_by_label(&label).count(), 1, "named once: by its tooltip, which is not painted text on the ring");
     h.key_press(eframe::egui::Key::Escape);
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -395,7 +385,7 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     let dir = temp("shots");
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = window(Some(deltas.clone()));
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     let shot = |h: &H, name: &str| {
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
@@ -450,7 +440,6 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     hover(&mut h, at);
     hover(&mut h, at);
     shot(&h, "uiv3-C-popout-ortho.png");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Type `text` at the command line and press Enter, as CADCraft's command line does: the text
@@ -469,7 +458,7 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     use ecad_app::shell::placing::Shown;
     let dir = temp("ptag");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Lamp)).unwrap();
     h.run_steps(3);
     h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("Tag".into())).unwrap();
@@ -481,7 +470,6 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     assert_eq!(h.state().picker_shown(), Shown::Chip, "P is part of the tag");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A symbol typed at the command line is the one the chip names.
@@ -489,7 +477,7 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
 fn the_chip_names_a_symbol_typed_at_the_command_line() {
     let dir = temp("typedsym");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
     type_answer(&mut h, "lamp");
@@ -498,7 +486,6 @@ fn the_chip_names_a_symbol_typed_at_the_command_line() {
     assert!(chip.starts_with("Indicator lamp as -"), "{chip}");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The maker's folded sections say what the form took, typed answers included, and never a default that was not
@@ -507,7 +494,7 @@ fn the_chip_names_a_symbol_typed_at_the_command_line() {
 fn the_maker_records_answers_typed_at_the_command_line() {
     let dir = temp("makertyped");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
     h.run_steps(3);
     h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("New".into())).unwrap();
@@ -519,7 +506,6 @@ fn the_maker_records_answers_typed_at_the_command_line() {
     assert_eq!(answers.get("Type").map(String::as_str), Some("M12"), "{answers:?}");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Draw a jumper bar runs `jumper` (a part on the strip) and lights Terminal; Bridge runs `bridge` (a
@@ -530,7 +516,7 @@ fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
     let gi = |g: ToolGroup| ecad_app::shell::tool_strip::GROUPS.iter().position(|x| x.group == g);
     let dir = temp("lit");
     let mut h = window(None);
-    demo(&mut h, &dir);
+    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("terminal_block.jumper_bar").unwrap());
     h.run_steps(2);
     assert_eq!(running(&h).as_deref(), Some("jumper"));
@@ -544,5 +530,4 @@ fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
     assert_eq!(h.state().lit_group(), gi(ToolGroup::Wire));
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    let _ = std::fs::remove_dir_all(&dir);
 }

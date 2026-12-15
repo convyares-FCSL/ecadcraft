@@ -37,7 +37,7 @@ fn tags(rows: &[TRow]) -> Vec<String> {
 
 #[test]
 fn the_ruled_bom_page_has_the_pack_form() {
-    let (mut h, _, _) = demo("bom-ruled");
+    let (_tmp, mut h, _) = demo("bom-ruled");
     let (cols, rows) = laid(&mut h);
     assert!(rows.iter().all(|r| !r.marks.ruled), "the list is the default");
     assert!(cols.iter().any(|c| c == "Part number"));
@@ -73,7 +73,7 @@ fn the_ruled_bom_page_has_the_pack_form() {
 
 #[test]
 fn a_supplier_and_a_pack_reach_the_page_and_the_table() {
-    let (mut h, _, _) = demo("bom-supplier");
+    let (_tmp, mut h, _) = demo("bom-supplier");
     // -K01's accessory: marker strips bought in packs of 10 from a supplier.
     let k1 = crate::pages::project_panel::doc(&mut h).components_tagged("-K01")[0].hex();
     run(

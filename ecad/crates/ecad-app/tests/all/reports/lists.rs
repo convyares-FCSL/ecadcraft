@@ -47,7 +47,7 @@ fn cell(cols: &[String], rows: &[TRow], key: &str, col: &str) -> String {
 
 #[test]
 fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
-    let (mut h, _, _) = demo("lists-types");
+    let (_tmp, mut h, _) = demo("lists-types");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
     let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h));
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
@@ -57,7 +57,7 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
 
 #[test]
 fn the_cable_type_page_names_each_type_and_leaves_an_unknown_length_open() {
-    let (mut h, _, _) = demo("lists-type-names");
+    let (_tmp, mut h, _) = demo("lists-type-names");
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"description": "Rubber flex, 4 core"}})).unwrap();
     let p = page(&mut h, json!({"generated": "cable-types"}));
     let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
@@ -72,7 +72,7 @@ fn the_cable_type_page_names_each_type_and_leaves_an_unknown_length_open() {
 
 #[test]
 fn a_fuse_says_what_it_supplies_typed_or_marked_as_worked_out() {
-    let (mut h, _, _) = demo("lists-fuses");
+    let (_tmp, mut h, _) = demo("lists-fuses");
     page(&mut h, json!({"title": "Fuses drawn"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.1", "value": "Control circuit"})).unwrap();
@@ -95,7 +95,7 @@ fn pin(key: &str, label: &str, at: [f64; 2]) -> [f64; 2] {
 
 #[test]
 fn a_fuse_with_nothing_typed_names_the_loads_wired_after_it() {
-    let (mut h, _, _) = demo("lists-fuses-fed");
+    let (_tmp, mut h, _) = demo("lists-fuses-fed");
     page(&mut h, json!({"title": "Fuses wired"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
     run(&mut h, "place", json!({"symbol": "lamp", "at": [200, 120], "tag": "H20"})).unwrap();
@@ -115,7 +115,7 @@ fn a_fuse_with_nothing_typed_names_the_loads_wired_after_it() {
 
 #[test]
 fn a_single_fuse_says_what_it_supplies_by_serves_never_by_its_description() {
-    let (mut h, _, _) = demo("lists-fuse-serves");
+    let (_tmp, mut h, _) = demo("lists-fuse-serves");
     page(&mut h, json!({"title": "Fuse typed"}));
     let fuse = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fuse", "at": [300, 200], "tag": "F22"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": fuse.hex(), "key": "description", "value": "Glass fuse"})).unwrap();
@@ -130,7 +130,7 @@ fn a_single_fuse_says_what_it_supplies_by_serves_never_by_its_description() {
 
 #[test]
 fn the_fuse_page_describes_each_output_in_a_description_column() {
-    let (mut h, _, _) = demo("lists-fuse-page");
+    let (_tmp, mut h, _) = demo("lists-fuse-page");
     page(&mut h, json!({"title": "Fuses drawn"}));
     let bank = DeviceId(id(&run(&mut h, "place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap(), "device"));
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "serves.1", "value": "PLC supply"})).unwrap();
@@ -152,7 +152,7 @@ fn items_undescribed(h: &mut H) -> Vec<Value> {
 
 #[test]
 fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
-    let (mut h, _, _) = demo("lists-unseeded");
+    let (_tmp, mut h, _) = demo("lists-unseeded");
     page(&mut h, json!({"title": "Unseeded"}));
     let before = rows_of(&mut h, "required-blank");
     let lamp = DeviceId(id(&run(&mut h, "place", json!({"symbol": "lamp", "at": [200, 120], "tag": "H30"})).unwrap(), "device"));
@@ -171,7 +171,7 @@ fn a_placed_device_stores_no_description_yet_keeps_its_bom_row_and_its_name() {
 
 #[test]
 fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
-    let (mut h, _, _) = demo("lists-blank-item");
+    let (_tmp, mut h, _) = demo("lists-blank-item");
     assert!(items_undescribed(&mut h).is_empty(), "the demo's items are described");
     let item = run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100"})).unwrap()["item"].as_str().unwrap().to_string();
     let rows = items_undescribed(&mut h);
@@ -187,7 +187,7 @@ fn an_item_is_stored_without_a_description_and_checks_name_the_gap() {
 
 #[test]
 fn an_enclosure_part_is_a_part_line_and_clears_by_half() {
-    let (mut h, _, _) = demo("lists-enclosure-part");
+    let (_tmp, mut h, _) = demo("lists-enclosure-part");
     run(&mut h, "enclosure", json!({"location": "+CP1", "part_number": "NSY-86", "maker": "Maker", "article_number": "S-1"})).unwrap();
     let part = |h: &mut H| doc(h).enclosures().values().next().expect("the enclosure").part.clone();
     let p = part(&mut h);
@@ -200,7 +200,7 @@ fn an_enclosure_part_is_a_part_line_and_clears_by_half() {
 
 #[test]
 fn a_revision_keeps_its_checked_date() {
-    let (mut h, _, _) = demo("lists-revision");
+    let (_tmp, mut h, _) = demo("lists-revision");
     run(&mut h, "revision", json!({"description": "Pump starter added", "fields": {"checked_date": "2026-03-11"}})).unwrap();
     let d = doc(&mut h);
     let pending = ecad_electrical::releases::revisions::pending(&d).expect("the pending row");
@@ -211,7 +211,7 @@ fn a_revision_keeps_its_checked_date() {
 
 #[test]
 fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
-    let (mut h, _, _) = demo("lists-cover");
+    let (_tmp, mut h, _) = demo("lists-cover");
     let cover = page(&mut h, json!({"generated": "cover"}));
     run(&mut h, "line", json!({"points": [[50, 100], [80, 100]]})).unwrap();
     assert!(doc(&mut h).items_on(cover).count() > 0, "the line drawn on the cover is kept");
@@ -221,7 +221,7 @@ fn a_cover_keeps_what_is_drawn_on_it_and_a_report_page_refuses_it() {
 
 #[test]
 fn a_cable_type_names_its_supplier_for_the_lists() {
-    let (mut h, _, _) = demo("lists-supplier");
+    let (_tmp, mut h, _) = demo("lists-supplier");
     // -W01's cable type gives it a supplier; a cable's own supplier wins over its type's.
     run(
         &mut h,

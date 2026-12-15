@@ -15,12 +15,11 @@ use crate::pages::project_panel::{doc, head, new_app, ok};
 
 pub(crate) type H = Harness<'static, App>;
 
-/// The demo, saved to a folder of its own and opened as the hand test opens it; its path.
-pub(crate) fn demo(tag: &str) -> (H, std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("ecad-on-demo-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = crate::checks::ui::demo_file(&dir);
+/// The demo, saved to a folder of its own (removed when it is dropped) and opened as the hand test opens it: the
+/// folder, the harness and the path.
+pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
+    let tmp = tempfile::Builder::new().prefix(&format!("ecad-on-demo-{tag}-")).tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = Harness::builder()
         .with_context_setup(cadcraft_ui_egui::framework::install_headless)
         .with_size(vec2(1920.0, 1080.0))
@@ -41,7 +40,7 @@ pub(crate) fn demo(tag: &str) -> (H, std::path::PathBuf, String) {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(4);
-    (h, dir, path)
+    (tmp, h, path)
 }
 
 /// Wiring ▸ Cables with cable `tag` picked.
@@ -87,7 +86,7 @@ fn refusal(h: &H) -> String {
 /// Typing a name that is no cable type in that cell makes that type, its cores read from the name, and picks it.
 #[test]
 fn the_demo_cable_has_one_cable_type() {
-    let (mut h, dir, _) = demo("s2");
+    let (_tmp, mut h, _) = demo("s2");
     let w01 = cables_with(&mut h, "-W01");
     let d = doc(&mut h);
     let ty = d.cables()[&w01].cable_type.clone().expect("-W01 has a project cable type");
@@ -106,14 +105,13 @@ fn the_demo_cable_has_one_cable_type() {
     assert_ne!(Some(made.clone()), Some(ty));
     assert_eq!(ecad_model::registry::styles::name(&d, &ecad_electrical::styles::cable::CATALOGUE, &made), "YSLY-JZ 7G1.5");
     assert_eq!(ecad_electrical::styles::cable::type_offer(&d, &made).map(|o| o.to_string()).as_deref(), Some("7G1.5"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Mark spare on a core of -W01 that carries a wire is refused naming the core and its wire, in plain
 /// words (not a list of cores and a count).
 #[test]
 fn a_wired_core_is_refused_naming_its_wire() {
-    let (mut h, dir, _) = demo("s2w");
+    let (_tmp, mut h, _) = demo("s2w");
     cables_with(&mut h, "-W01");
     core_row(&mut h, "1");
     let n = head(&mut h);
@@ -121,14 +119,13 @@ fn a_wired_core_is_refused_naming_its_wire() {
     assert_eq!(head(&mut h), n, "nothing written");
     let said = refusal(&h);
     assert!(said.starts_with("Core 1 carries wire ") && !said.contains("cores"), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// a cable with no type and two cores: Remove on core 1 leaves core 2 (and core 2 works too), in one step each,
 /// never nothing with no word.
 #[test]
 fn remove_takes_core_one_of_two() {
-    let (mut h, dir, _) = demo("s3");
+    let (_tmp, mut h, _) = demo("s3");
     ok(&mut h, r#"cablenew {"tag":"-W20","cores":"2"}"#);
     let k = cables_with(&mut h, "-W20");
     core_row(&mut h, "1");
@@ -137,13 +134,12 @@ fn remove_takes_core_one_of_two() {
     assert_eq!(head(&mut h), n + 1, "one step: {}", refusal(&h));
     let labels = ecad_electrical::styles::cable::offer(&doc(&mut h), k).map(|o| o.0);
     assert_eq!(labels, Some(vec!["2".to_string()]), "core 2 stays");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `7G1.5` typed in a cable's Cores row gives 7 cores, one of them the green-yellow earth, each 1.5 mm².
 #[test]
 fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
-    let (mut h, dir, _) = demo("e1");
+    let (_tmp, mut h, _) = demo("e1");
     ok(&mut h, r#"cablenew {"tag":"-W21"}"#);
     let k = doc(&mut h).cables_tagged("-W21")[0];
     ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"cores","value":"7G1.5"}}"#, k.hex()));
@@ -155,7 +151,6 @@ fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
     assert_eq!(cab.cores.iter().filter(|c| c.colours.is_some() && c.colours == gnye).count(), 1, "one earth core");
     let size = ecad_model::objects::wire::WireSize::parse("1.5");
     assert!(cab.cores.iter().all(|c| ecad_electrical::styles::cable::core_size(&d, cab, c) == size), "each 1.5 mm²");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -W01's slash clicked in Draw: the panel is the one Wiring ▸ Cables shows (its Tag box and its Cores box), and the
@@ -163,7 +158,7 @@ fn seven_g_one_point_five_makes_seven_cores_with_an_earth() {
 #[test]
 fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     use ecad_electrical::cables::layout::{Role, Shape};
-    let (mut h, dir, _) = demo("e1d");
+    let (_tmp, mut h, _) = demo("e1d");
     let d = doc(&mut h);
     let k = d.cables_tagged("-W01")[0];
     // The page with -W01's slash, and a point near its start, beyond the wires it crosses.
@@ -217,7 +212,6 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
     let shown = h.state().props.lock().map(|s| s.view.sections.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).unwrap_or_default();
     assert!(h.query_by_id("ecad.project.detail.cable.tag").is_some(), "the cable panel's Tag box: {shown:?}");
     assert!(h.query_by_id("ecad.project.detail.cable.cores").is_some(), "its Cores box");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -X02:1 numbered `new_number`: the wire on its first clamp (top, the cable's) keeps its number and the wire on its
@@ -227,7 +221,7 @@ fn the_demo_slash_shows_the_cable_panel_and_its_tag() {
 fn a_new_number_terminal_splits_the_wire_number_at_x02() {
     use ecad_model::connectivity::wiring::wire_number;
     use ecad_model::geometry::point::{Compass, PointKey};
-    let (mut h, dir, _) = demo("b4");
+    let (_tmp, mut h, _) = demo("b4");
     let d = doc(&mut h);
     let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
     // The wires at -X02:1's top and bottom points.
@@ -271,7 +265,6 @@ fn a_new_number_terminal_splits_the_wire_number_at_x02() {
     ok(&mut h, &set("pass_through", "numbering.1"));
     let d = doc(&mut h);
     assert_eq!(wire_number(&d, top), wire_number(&d, bottom), "joined again: one number");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A two-level terminal placed across a wire between two coils on page 2: its level 1 has two clamps (`.1.1`, `.1.2`),
@@ -279,7 +272,7 @@ fn a_new_number_terminal_splits_the_wire_number_at_x02() {
 #[test]
 fn a_two_level_terminal_lands_a_wire_on_its_two_clamps() {
     use ecad_model::PointKey;
-    let (mut h, dir, _) = demo("clamps");
+    let (_tmp, mut h, _) = demo("clamps");
     let page2 = doc(&mut h).page_order()[1];
     h.state_mut().show_page(page2).unwrap();
     h.run_steps(3);
@@ -304,7 +297,6 @@ fn a_two_level_terminal_lands_a_wire_on_its_two_clamps() {
     assert_eq!(clamps.len(), 2, "{row}");
     assert!(clamps.iter().all(|c| c.as_array().is_some_and(|v| v.len() == 1)), "one wire under each clamp: {row}");
     assert_eq!((clamps[0][0]["target"].as_str(), clamps[1][0]["target"].as_str()), (Some("-K09:A2"), Some("-K10:A1")), "{row}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A terminal level with one connection point (a symbol drawn with one clamp) on -X02 is a Checks error that names the
@@ -312,7 +304,7 @@ fn a_two_level_terminal_lands_a_wire_on_its_two_clamps() {
 #[test]
 fn a_level_with_one_clamp_is_a_checks_error() {
     use ecad_model::{ConnectionPoint, ConnectionPointId, IdAllocator, Op, PointKey};
-    let (mut h, dir, _) = demo("oneclamp");
+    let (_tmp, mut h, _) = demo("oneclamp");
     let d = doc(&mut h);
     let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
     let t: ConnectionPointId = IdAllocator::seeded(0xc1a).fresh();
@@ -334,13 +326,12 @@ fn a_level_with_one_clamp_is_a_checks_error() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error", "{rows:?}");
     assert!(rows[0]["which"].as_str().is_some_and(|w| w.contains("-X02:9")), "{rows:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// a change, Ctrl+S, then closing: the close writes nothing (the file's bytes and time are as the save left them).
 #[test]
 fn closing_after_a_save_writes_nothing() {
-    let (mut h, dir, path) = demo("s5");
+    let (_tmp, mut h, path) = demo("s5");
     ok(&mut h, r#"projectprops {"title": "Re-check"}"#);
     h.key_press_modifiers(egui::Modifiers::COMMAND, Key::S);
     h.run_steps(4);
@@ -354,7 +345,6 @@ fn closing_after_a_save_writes_nothing() {
     let after = stamp(&path);
     assert!(saved.0 == after.0, "the bytes are as the save left them");
     assert_eq!(saved.1, after.1, "and the time");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Panels ▸ Panels in French: the counts line shown is the catalog's message (an id, its English in the
@@ -362,7 +352,7 @@ fn closing_after_a_save_writes_nothing() {
 #[test]
 fn the_panels_words_are_catalog_ids() {
     use ecad_app::text;
-    let (mut h, dir, _) = demo("s6");
+    let (_tmp, mut h, _) = demo("s6");
     h.state_mut().shell.state.language = ecad_app::languages::Language::French;
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Panels);
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::PanelsManager);
@@ -381,14 +371,13 @@ fn the_panels_words_are_catalog_ids() {
     for w in ["Enclosures", "To place", "Rails", "Fullest rail", "Fullest run", "Layout page", "no enclosure", "no size", "Contents"] {
         assert!(text::id_of(w).is_some(), "{w} is a catalog id");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// with Rev 1 open read-only, an edit of a Devices ▸ Structure cell is refused under the cell, whole: the reason is
 /// drawn in full, never cut off with "…".
 #[test]
 fn a_table_refusal_is_shown_whole() {
-    let (mut h, dir, _) = demo("s1");
+    let (_tmp, mut h, _) = demo("s1");
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);
     ok(&mut h, r#"issuerevision {}"#);
     ok(&mut h, r#"openrevision {"rev": "1"}"#);
@@ -405,7 +394,6 @@ fn a_table_refusal_is_shown_whole() {
     }
     let note = drawn.iter().find(|(t, _)| *t == why).unwrap_or_else(|| panic!("the refusal is drawn: {why}"));
     assert!(!note.1, "whole, not cut off");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Each text drawn, and whether it was cut off to fit.
@@ -423,7 +411,8 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
 #[test]
 fn the_demo_exports_with_project_names_in_its_export_folder() {
     ecad_engine::export::printbook::install_io();
-    let (mut h, dir, _) = demo("out");
+    let (tmp, mut h, _) = demo("out");
+    let dir = tmp.path().to_path_buf();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(4);
     let export = dir.join("export");
@@ -457,7 +446,6 @@ fn the_demo_exports_with_project_names_in_its_export_folder() {
     h.run_steps(3);
     assert!(std::fs::metadata(&typed).is_ok_and(|m| m.len() > 1000), "the PDF is written where typed");
     assert_eq!(h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()), Some(typed), "the file name stays after the export");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The system's file dialogs, answered by a script in place of the person.
@@ -475,7 +463,8 @@ fn file_of(h: &mut H) -> Option<String> {
 /// Cancel keeps it. Choosing a file opens it.
 #[test]
 fn open_keeps_the_demo_until_a_file_is_chosen() {
-    let (mut h, dir, path) = demo("open");
+    let (tmp, mut h, path) = demo("open");
+    let dir = tmp.path().to_path_buf();
     let other_dir = dir.join("other");
     std::fs::create_dir_all(&other_dir).unwrap();
     let other = crate::checks::ui::demo_file(&other_dir);
@@ -491,14 +480,14 @@ fn open_keeps_the_demo_until_a_file_is_chosen() {
     h.run_steps(4);
     assert!(h.state_mut().wait_opened(std::time::Duration::from_secs(20)), "the chosen file opens");
     assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Save As on the demo through the system's Save dialog: the project is saved where chosen, the command line says
 /// "Saved to <file>" (no transaction numbers), and the status bar says it was saved now.
 #[test]
 fn save_as_saves_the_demo_where_the_dialog_chose() {
-    let (mut h, dir, _) = demo("saveas");
+    let (tmp, mut h, _) = demo("saveas");
+    let dir = tmp.path().to_path_buf();
     let folder = dir.join("made by the dialog");
     std::fs::create_dir_all(&folder).unwrap();
     let target = folder.join("conveyor.ecad");
@@ -514,14 +503,14 @@ fn save_as_saves_the_demo_where_the_dialog_chose() {
     assert!(log.iter().any(|l| l.starts_with("Saved to ") && l.contains("conveyor.ecad")), "{log:?}");
     assert!(log.iter().filter(|l| l.starts_with("Saved")).all(|l| !l.contains("transaction")), "{log:?}");
     assert!(matches!(h.state().shell.saved_at, Some((_, ecad_app::shell::status_bar::Since::Saved))), "the status bar says saved");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Publish's Choose… on the demo: the folder the system's dialog chose becomes the DXF folder, and Export DXF
 /// writes there through `exportdxf` as a typed folder does.
 #[test]
 fn choose_fills_the_demo_dxf_folder() {
-    let (mut h, dir, _) = demo("choose");
+    let (tmp, mut h, _) = demo("choose");
+    let dir = tmp.path().to_path_buf();
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
     h.run_steps(4);
     let chosen = dir.join("for the customer");
@@ -540,14 +529,14 @@ fn choose_fills_the_demo_dxf_folder() {
     assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), chosen);
     let v = h.state_mut().export_dxf_from_publish().unwrap();
     assert!(v.files.iter().all(|f| f.path.as_deref().is_some_and(|p| std::path::Path::new(p).starts_with(&chosen))), "{v:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Opening the demo runs on the background pool: the window says "Opening…" (no project yet) until the read is done,
 /// then the demo is open on its first page.
 #[test]
 fn the_demo_opens_on_the_background_pool() {
-    let (mut h, dir, path) = demo("pool");
+    let (tmp, mut h, path) = demo("pool");
+    let dir = tmp.path().to_path_buf();
     h.state_mut().close_project();
     h.run_steps(2);
     assert!(file_of(&mut h).is_none(), "closed");
@@ -569,25 +558,23 @@ fn the_demo_opens_on_the_background_pool() {
     assert!(!h.state_mut().wait_opened(std::time::Duration::from_secs(20)));
     assert!(h.state().files.opening.is_none());
     assert!(h.state().notice().is_some(), "the reason is shown");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Close on the demo goes back to Home.
 #[test]
 fn closing_the_demo_goes_back_to_home() {
-    let (mut h, dir, _) = demo("home");
+    let (_tmp, mut h, _) = demo("home");
     assert!(!h.state().home_shown(), "the demo is shown");
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::CloseProject);
     h.run_steps(4);
     assert!(file_of(&mut h).is_none(), "closed");
     assert!(h.state().home_shown(), "Home shows");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// New project copying the demo's standard: the new project starts on the demo's standard, not the built-in one.
 #[test]
 fn a_new_project_copies_the_demos_standard() {
-    let (mut h, dir, path) = demo("standard");
+    let (_tmp, mut h, path) = demo("standard");
     ok(&mut h, r#"standard {"new": "Panel shop"}"#);
     h.state_mut().save().unwrap();
     h.run_steps(2);
@@ -602,5 +589,4 @@ fn a_new_project_copies_the_demos_standard() {
     h.run_steps(6);
     let name = doc(&mut h).standard().map(|s| s.header.name.to_string());
     assert_eq!(name.as_deref(), Some("Panel shop"), "the new project's standard is the demo's");
-    let _ = std::fs::remove_dir_all(&dir);
 }

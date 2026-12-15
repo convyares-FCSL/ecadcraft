@@ -22,9 +22,8 @@ fn placement(h: &mut H, rep: ecad_model::RepresentationId) -> PanelPlacement {
 
 #[test]
 fn a_placed_footprint_on_the_demo_is_clicked_selected_and_moved_along_its_rail() {
-    let dir = std::env::temp_dir().join(format!("ecad-footprint-select-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-footprint-select-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = demo_file(&dir);
     let mut h = harness_with(None);
     h.state_mut().close_project();
@@ -85,5 +84,4 @@ fn a_placed_footprint_on_the_demo_is_clicked_selected_and_moved_along_its_rail()
     let n = ecad_electrical::terminal_strips::terminal_blocks::positions(&d, x01).len();
     let w = ecad_electrical::panel::footprint_size(&d, x01).size.width.0;
     assert!(n >= 3 && (w - n as f64 * 5.2).abs() < 1e-9, "{n} positions × 5.2: {w}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

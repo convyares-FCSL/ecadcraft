@@ -57,9 +57,8 @@ fn the_tree_lists_a_report_pages_sheets_and_a_go_to_shows_the_right_one() {
 /// first sheet's button while it is shown (and its own while the first is). The plan shows -W01 on the clamp it lands on.
 #[test]
 fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
-    let dir = std::env::temp_dir().join(format!("ecad-report-sheets-demo-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new().prefix("ecad-report-sheets-demo-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = crate::checks::ui::demo_file(&dir);
     let mut h = crate::canvas::mouse::harness_with(None);
     h.state_mut().close_project();

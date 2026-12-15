@@ -21,7 +21,7 @@ fn words(r: &Value) -> Vec<&str> {
 
 #[test]
 fn a_cable_inherits_its_type_s_part_field_by_field() {
-    let (mut h, _, _) = demo("cable-part-inherits");
+    let (_tmp, mut h, _) = demo("cable-part-inherits");
     // -W01's type (H07RN-F 4G1.5) gets a whole part.
     let part = json!({"maker": "Cablemaker", "part_number": "CM-4G15", "supplier": "Cable Shop", "article_number": "CS-4G15", "description": "Rubber flex, 4 core"});
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": part}));

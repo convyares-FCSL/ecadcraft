@@ -35,7 +35,7 @@ fn rows(h: &mut H) -> (Vec<String>, Vec<String>) {
 
 #[test]
 fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
-    let (mut h, _, _) = demo("required-fields");
+    let (_tmp, mut h, _) = demo("required-fields");
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     // Built in, a supplier part number is not required: nothing about it is listed.
@@ -68,7 +68,7 @@ fn a_required_field_left_blank_is_one_row_named_as_the_project_shows_it() {
 
 #[test]
 fn a_field_rule_is_refused_in_plain_words() {
-    let (mut h, _, _) = demo("required-refusals");
+    let (_tmp, mut h, _) = demo("required-refusals");
     for (p, says) in [
         (json!({"field": "part.colour", "required": "yes"}), "No field"),
         (json!({"field": "part.supplier", "name": "x".repeat(41)}), "1 to 40"),
@@ -102,7 +102,7 @@ fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
 
 #[test]
 fn a_renamed_field_heads_the_bom_its_csv_and_its_page_until_reset() {
-    let (mut h, _, _) = demo("required-names");
+    let (_tmp, mut h, _) = demo("required-names");
     let (heads, csv, page) = bom_headings(&mut h);
     assert!(heads.iter().any(|x| x == "Maker") && csv.contains("Maker") && page.iter().any(|x| x == "Maker"), "{heads:?} {csv} {page:?}");
     run(&mut h, "fieldrule", json!({"field": "part.maker", "name": "Brand"}));
@@ -124,7 +124,7 @@ fn count_of(rows: &[String], words: &[&str]) -> usize {
 #[test]
 fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     use ecad_model::objects::fields::{FieldId, Object};
-    let (mut h, _, _) = demo("required-every-type");
+    let (_tmp, mut h, _) = demo("required-every-type");
     run(&mut h, "newpage", json!({"title": "PLC"}));
     run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]}));
     let card = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]}))["device"].as_str().unwrap().to_string();

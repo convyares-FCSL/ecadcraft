@@ -54,7 +54,7 @@ fn connect(h: &mut H, from: (&str, &str), to: (&str, &str)) -> (RouteId, PageId,
 /// a contact. The new run lies along no existing wire and goes through no symbol but its own two.
 #[test]
 fn a_new_wire_lies_along_no_wire_and_goes_through_no_symbol() {
-    let (mut h, dir, _) = demo("route-dense");
+    let (_tmp, mut h, _) = demo("route-dense");
     let (route, page, before) = connect(&mut h, ("-S01", "11"), ("-H01", "1"));
     let after = crate::pages::project_panel::doc(&mut h);
     let path = after.routes()[&route].points.clone();
@@ -71,14 +71,13 @@ fn a_new_wire_lies_along_no_wire_and_goes_through_no_symbol() {
             assert!(!through(w[0], w[1], *b), "{:?}-{:?} goes through a symbol at {b:?}", w[0], w[1]);
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Two free points facing each other on one clear line keep their straight run: the router adds no corner where none
 /// is needed. Two coils placed one over the other in the page's empty right half, the upper's A2 to the lower's A1.
 #[test]
 fn a_clear_straight_run_stays_straight() {
-    let (mut h, dir, _) = demo("route-straight");
+    let (_tmp, mut h, _) = demo("route-straight");
     let page = crate::pages::project_panel::doc(&mut h).page_order()[2];
     h.state_mut().show_page(page).expect("the Control page");
     let place = |h: &mut H, y: f64| {
@@ -100,14 +99,13 @@ fn a_clear_straight_run_stays_straight() {
     let after = crate::pages::project_panel::doc(&mut h);
     let route = after.routes_on(page).find(|r| !d.routes().contains_key(r)).expect("the new route");
     assert_eq!(after.routes()[&route].points.len(), 2, "straight: {:?}", after.routes()[&route].points);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// -F11:12 and -K01:24 each already have a wire leaving them straight down: the new wire never runs sideways out of
 /// either pin, and joins each of those wires a step out with a junction (its ends land on them).
 #[test]
 fn a_second_wire_at_a_used_pin_joins_its_wire_by_a_junction() {
-    let (mut h, dir, _) = demo("route-junction");
+    let (_tmp, mut h, _) = demo("route-junction");
     let (route, _, before) = connect(&mut h, ("-F11", "12"), ("-K01", "24"));
     let after = crate::pages::project_panel::doc(&mut h);
     let r = &after.routes()[&route];
@@ -119,7 +117,6 @@ fn a_second_wire_at_a_used_pin_joins_its_wire_by_a_junction() {
     for w in r.points.windows(2) {
         assert!(old.iter().all(|(c, d)| !along(w[0], w[1], *c, *d)), "{:?}-{:?} lies along a wire", w[0], w[1]);
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A new page of the demo with a coil and, above it, a continuation arrow placed as placed by default (hanging below
@@ -148,7 +145,7 @@ fn direction(h: &mut H, rep: ecad_model::RepresentationId) -> ecad_electrical::c
 #[test]
 fn the_first_wire_onto_an_arrow_turns_it_away_and_runs_straight() {
     use ecad_electrical::continuations::Direction;
-    let (mut h, dir, _) = demo("route-arrow");
+    let (_tmp, mut h, _) = demo("route-arrow");
     let (a1, point, rep, page) = coil_under_arrow(&mut h, 0.0);
     assert_eq!(direction(&mut h, rep), Direction::Down, "placed pointing at the coil below it");
     let before = crate::pages::project_panel::doc(&mut h);
@@ -171,14 +168,13 @@ fn the_first_wire_onto_an_arrow_turns_it_away_and_runs_straight() {
     h.state_mut().cad.session.execute("wire", &json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]})).expect("wire");
     h.run_steps(3);
     assert_eq!(direction(&mut h, rep), Direction::Up, "the Wire tool turns it too");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// An arrow that already has a wire, or that was turned by hand, is never turned by the next wire.
 #[test]
 fn an_arrow_already_wired_or_turned_by_hand_keeps_its_direction() {
     use ecad_electrical::continuations::Direction;
-    let (mut h, dir, _) = demo("route-arrow-kept");
+    let (_tmp, mut h, _) = demo("route-arrow-kept");
     // Turned by hand: a quarter turn, pointing sideways.
     let (a1, point, rep, _) = coil_under_arrow(&mut h, 90.0);
     let was = direction(&mut h, rep);
@@ -195,5 +191,4 @@ fn an_arrow_already_wired_or_turned_by_hand_keeps_its_direction() {
     h.state_mut().cad.session.execute("connectpoints", &json!({"from": a1.hex(), "to": point.hex()})).expect("connectpoints");
     h.run_steps(3);
     assert_eq!(direction(&mut h, rep), Direction::Down, "already wired: kept");
-    let _ = std::fs::remove_dir_all(&dir);
 }
