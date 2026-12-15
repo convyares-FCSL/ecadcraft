@@ -517,27 +517,38 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::csv(src, src.columns(), &keys, self.view.words())
     }
 
-    /// The toolbar: search, chips, group, export, the row count.
+    /// The toolbar: search, chips, group, export, the row count. The row count and Copy as CSV keep the right end of the
+    /// first line; the filter, chips and group take the room left of them and wrap onto more lines when it is short, so
+    /// nothing draws over another.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
-        ui.horizontal(|ui| {
-            let filter = crate::i18n::t(ui.ctx(), "Filter");
-            self.filter_field(ui, filter, 220.0);
-            self.chip_row(ui, src);
-            self.group_menu(ui, src);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Copy as CSV")).kind(Kind::Quiet).small()).clicked() {
-                    out.push(TableEvent::Export(self.csv(src)));
-                }
-                let n = self.view.item_count();
-                let g = cells::fitted(
-                    ui,
-                    &crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows"),
-                    ui_type::SMALL,
-                    color(crate::SHELL.text_3),
-                    200.0,
-                );
-                let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                ui.painter().galley(r.min, g, color(crate::SHELL.text_3));
+        let n = self.view.item_count();
+        let count = crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows");
+        let copy = crate::i18n::t(ui.ctx(), "Copy as CSV");
+        let width_of = |ui: &Ui, text: &str, style: ui_type::TypeStyle| {
+            ui.painter().layout_no_wrap(text.to_string(), crate::fonts::font(ui.ctx(), style), egui::Color32::PLACEHOLDER).size().x
+        };
+        // What the right end takes: the count (at most 200 px), the button and the gaps.
+        let right_w =
+            width_of(ui, &count, ui_type::SMALL).min(200.0) + width_of(ui, copy, ui_type::SMALL) + 4.0 * space::M + 2.0 * ui.spacing().item_spacing.x;
+        let full = ui.available_width();
+        let left_w = (full - right_w).max(120.0);
+        let top = ui.cursor().min;
+        // The right end first: the left part, which may be taller, then sets where the table starts.
+        let first = Rect::from_min_max(pos2(top.x + full - right_w, top.y), pos2(top.x + full, top.y + size::CONTROL));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+            if ui.add(prim::Button::new(copy).kind(Kind::Quiet).small()).clicked() {
+                out.push(TableEvent::Export(self.csv(src)));
+            }
+            let g = cells::fitted(ui, &count, ui_type::SMALL, color(crate::SHELL.text_3), 200.0);
+            let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+            ui.painter().galley(r.min, g, color(crate::SHELL.text_3));
+        });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(top, vec2(left_w, 4000.0))), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let filter = crate::i18n::t(ui.ctx(), "Filter");
+                self.filter_field(ui, filter, 220.0f32.min(left_w));
+                self.chip_row(ui, src);
+                self.group_menu(ui, src);
             });
         });
     }

@@ -378,7 +378,7 @@ impl TableSource for IoSource {
             return Cell::Empty;
         }
         match col {
-            TAG if r.tag.is_none() && self.is_free(key) => Cell::read(FREE),
+            TAG if r.tag.is_none() && self.is_free(key) => Cell::read(crate::text::label(FREE)),
             TAG => input(r.tag.clone().unwrap_or_default()),
             // A safe state of on or off is a tick, on any type of channel. Another (hold, min, a value) keeps its word.
             SAFE if self.only.is_some() && r.safe_shown().is_some_and(|(s, _)| ecad_model::naming::words::flag(s).is_some()) => {
@@ -496,7 +496,11 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     }
     let head = match t.kind {
         TileKind::Rack(_) => tr!("plc.list.slot_0").into(),
-        TileKind::Card(_) | TileKind::Free => t.head.clone(),
+        // A slot by its number in the language shown; a card in no slot or rack by its words.
+        TileKind::Card(_) | TileKind::Free => match t.slot {
+            Some(n) => tr!("plc.words.slot_n", n = n.to_string()),
+            None => crate::text::label(&t.head).to_string(),
+        },
     };
     let tips = match t.card() {
         Some(c) => (0..t.squares.len()).map(|i| tip_words(doc, c, t, i)).collect(),
@@ -515,9 +519,9 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
         name: name.clone(),
         head,
         title: if free { String::new() } else { t.tag.clone() },
-        lines: if free { Vec::new() } else { vec![t.title.clone()] },
+        lines: if free { Vec::new() } else { vec![crate::text::label(&t.title).to_string()] },
         // What it is, unless the line above already says just that (a CPU with no description).
-        kind: if free || t.kind_words == t.title { String::new() } else { t.kind_words.clone() },
+        kind: if free || t.kind_words == t.title { String::new() } else { crate::text::said(&t.kind_said) },
         marks: t.squares.iter().map(|s| mark_of(*s)).collect(),
         mark_name: format!("{name}.ch."),
         tips,
@@ -534,7 +538,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
 fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     let n = u32::try_from(i).unwrap_or(0);
     let first = ecad_electrical::plc::channels::first_number(doc, c);
-    let state = t.squares.get(i).map_or("", |s| s.words());
+    let state = t.squares.get(i).map_or("", |s| crate::text::label(s.words()));
     tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
 }
 

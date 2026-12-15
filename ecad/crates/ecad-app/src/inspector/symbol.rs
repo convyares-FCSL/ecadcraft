@@ -102,8 +102,13 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     // The symbol and its library update.
     ui.add_space(space::S);
     w::row(ui, tr!("commands.actions.symbol"), |ui| {
-        ui.label(w::rich(ui, &d.symbol_name, ui_type::BODY, w::text()));
-        ui.label(w::rich(ui, format!("\u{b7} {}", d.standard), ui_type::SMALL, w::text_3()));
+        // A long name (another language) is cut with dots in the room left of the standard's name, never widening the panel.
+        let standard = format!("\u{b7} {}", d.standard);
+        let room = (ui.available_width() - crate::shell::bar::text_width(ui, &standard, ui_type::SMALL) - ui.spacing().item_spacing.x).max(40.0);
+        ui.allocate_ui(vec2(room, w::FIELD_H), |ui| {
+            ui.add(egui::Label::new(w::rich(ui, &d.symbol_name, ui_type::BODY, w::text())).truncate()).on_hover_text(&d.symbol_name)
+        });
+        ui.label(w::rich(ui, standard, ui_type::SMALL, w::text_3()));
     });
     cx.insp.show_symbol_update(ui, cx.writable, out);
     // A contact table selected: only its own settings.

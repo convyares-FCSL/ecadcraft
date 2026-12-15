@@ -321,7 +321,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     w::row(ui, tr!("cables.editor.type"), |ui| {
         if at.is_some() {
             // Every slot type by its code and name: a list, as there are more than fit a row.
-            let names: Vec<String> = IO_TYPES.iter().map(|t| format!("{} \u{b7} {}", t.code(), overview::type_name(*t))).collect();
+            let names: Vec<String> =
+                IO_TYPES.iter().map(|t| format!("{} \u{b7} {}", t.code(), crate::text::label(overview::type_name(*t)))).collect();
             let options: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut picked = shown.unwrap_or(0);
             let id = format!("{PANEL}.type");
@@ -333,7 +334,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
                 st.error = None;
             }
         } else {
-            let r = read_text(ui, info.ty.map_or("", |t| overview::type_name(t)), Decor::default(), tr!("cables.editor.type"));
+            let r = read_text(ui, info.ty.map_or("", |t| crate::text::label(overview::type_name(t))), Decor::default(), tr!("cables.editor.type"));
             ecad_widgets::prim::author_id(&r, &format!("{PANEL}.type"));
         }
     });
@@ -381,7 +382,17 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     });
     field(ui, st, lines, c, writable, "slot", tr!("plc.slot"), "", "");
-    field(ui, st, lines, c, writable, "start", tr!("devices.renumber_dialog.start"), "", if info.pinned { "pinned" } else { "automatic" });
+    field(
+        ui,
+        st,
+        lines,
+        c,
+        writable,
+        "start",
+        tr!("devices.renumber_dialog.start"),
+        "",
+        crate::text::label(if info.pinned { "pinned" } else { "automatic" }),
+    );
 }
 
 /// What running `key`'s command said: a refusal shows under its field.

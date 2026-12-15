@@ -26,6 +26,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablecontinue",
     "cablegoto",
     "cablereferences",
+    "drawtable",
     "ecaddelete",
     "setprop",
     "cableadd",

@@ -79,6 +79,15 @@ impl<'a> Segmented<'a> {
         // Longer words (another language) take less padding, then a smaller type, so the segments fit the room they have
         // instead of widening the panel.
         let (mut pad, mut scale) = (space::L, 1.0_f32);
+        if self.fill && !self.items.is_empty() {
+            // The segments share the row; the type is made smaller when the words would not fit it even with the least padding.
+            let avail = ui.available_width();
+            let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum();
+            let n = self.items.len() as f32;
+            if words + 2.0 * space::XS * n + 2.0 * inset > avail && avail > 0.0 {
+                scale = ((avail - 2.0 * inset - 2.0 * space::XS * n) / words).clamp(0.5, 1.0);
+            }
+        }
         if !self.fill && !self.items.is_empty() {
             let avail = ui.available_width();
             let words: f32 = self.items.iter().map(|t| galley(ui, t, ui_type::BODY_EMPHASIS).size().x).sum();
@@ -96,8 +105,18 @@ impl<'a> Segmented<'a> {
         let mut widths: Vec<f32> = bold.iter().map(|g| g.size().x + 2.0 * pad).collect();
         let total = if self.fill {
             let avail = ui.available_width().max(2.0 * inset);
-            let each = (avail - 2.0 * inset) / widths.len().max(1) as f32;
-            widths.iter_mut().for_each(|w| *w = each);
+            let inner = avail - 2.0 * inset;
+            let each = inner / widths.len().max(1) as f32;
+            if widths.iter().all(|w| *w <= each) {
+                widths.iter_mut().for_each(|w| *w = each);
+            } else {
+                // A longer word (another language) takes more of the row than a short one; every segment keeps its words and
+                // the same spare room, and under that the type is made smaller until they fit.
+                let words: f32 = bold.iter().map(|g| g.size().x).sum();
+                let n = widths.len().max(1) as f32;
+                let spare = ((inner - words) / n).max(0.0);
+                widths.iter_mut().zip(&bold).for_each(|(w, g)| *w = g.size().x + spare);
+            }
             avail
         } else {
             widths.iter().sum::<f32>() + 2.0 * inset
