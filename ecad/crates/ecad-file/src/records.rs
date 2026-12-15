@@ -197,12 +197,12 @@ pub struct Device {
     pub tag: m::naming::tag::TagSlot,
     /// The text fields, validated on read.
     pub description: Option<m::objects::devices::Description>,
-    pub part_number: Option<m::objects::devices::PartText>,
-    pub manufacturer: Option<m::objects::devices::PartText>,
-    pub article_number: Option<m::objects::devices::PartText>,
-    /// Who its main part is ordered from; left out when none.
+    /// Its main part; left out when none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supplier: Option<Box<m::objects::devices::PartText>>,
+    pub main: Option<Box<m::objects::parts::PartLine>>,
+    /// Its accessories; left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accessories: Vec<m::objects::parts::Accessory>,
     pub type_text: Option<m::objects::devices::PartText>,
     /// Ids of the project's lists, each with how it came to be.
     pub location: m::document::book::Place<m::LocationId>,
@@ -468,6 +468,12 @@ pub struct Cable {
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
     pub cabinet_end: CableEnd,
+    /// What is bought; left out when none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Box<m::objects::parts::PartLine>>,
+    /// Its run length in metres; left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<m::objects::loose_part::Qty>,
     #[serde(default, skip_serializing_if = "m::CableEnds::is_empty")]
     pub ends: m::CableEnds,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1233,10 +1239,8 @@ impl From<&m::Device> for Device {
         Device {
             tag: c.tag.clone(),
             description: c.description.clone(),
-            part_number: c.part_number.clone(),
-            manufacturer: c.manufacturer.clone(),
-            article_number: c.article_number.clone(),
-            supplier: c.supplier.clone(),
+            main: c.main.clone(),
+            accessories: c.accessories.clone(),
             type_text: c.type_text.clone(),
             location: c.location,
             part_locations: c.part_locations.clone(),
@@ -1361,6 +1365,8 @@ impl From<&m::Cable> for Cable {
             load: c.load,
             protected_by: c.protected_by,
             cabinet_end: c.cabinet_end.into(),
+            part: c.part.clone(),
+            length: c.length,
             ends: c.ends.clone(),
             designation: c.designation.clone(),
         }
@@ -1629,10 +1635,8 @@ impl From<Device> for m::Device {
         m::Device {
             tag: c.tag,
             description: c.description,
-            part_number: c.part_number,
-            manufacturer: c.manufacturer,
-            article_number: c.article_number,
-            supplier: c.supplier,
+            main: c.main,
+            accessories: c.accessories,
             type_text: c.type_text,
             location: c.location,
             part_locations: c.part_locations,
@@ -1728,6 +1732,8 @@ impl From<Cable> for m::Cable {
             load: c.load,
             protected_by: c.protected_by,
             cabinet_end: c.cabinet_end.into(),
+            part: c.part,
+            length: c.length,
             ends: c.ends,
             designation: c.designation,
         }

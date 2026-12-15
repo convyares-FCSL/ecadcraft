@@ -298,7 +298,11 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
         id: device_text(id),
         tag: crate::devices::tags::tag_shown_of(doc, id),
         description: text_of(&d.description),
-        part: Part { part_number: text_of(&d.part_number), manufacturer: text_of(&d.manufacturer), article_number: text_of(&d.article_number) },
+        part: Part {
+            part_number: d.part_number().map(str::to_string),
+            manufacturer: d.manufacturer().map(str::to_string),
+            article_number: d.article_number().map(str::to_string),
+        },
         type_text: text_of(&d.type_text),
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
         size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),

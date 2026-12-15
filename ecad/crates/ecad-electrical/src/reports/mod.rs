@@ -47,6 +47,7 @@ use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
 use crate::reports::bom::Qty;
 
+pub mod accessories;
 pub mod bom;
 pub mod cable_types;
 pub mod commands;

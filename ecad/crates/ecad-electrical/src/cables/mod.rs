@@ -189,9 +189,10 @@ pub const MAX_TEXT: usize = 64;
 
 /// A length read from text: metres, within bounds.
 pub(crate) fn length_of(text: &str) -> Option<f64> {
+    // Metres (`12`, `12 m`), or another unit the rating reads (`12000 mm`).
     let t = text.trim();
-    let t = t.strip_suffix('m').map_or(t, str::trim_end);
-    t.parse::<f64>().ok().filter(|v| v.is_finite() && (MIN_LENGTH..=MAX_LENGTH).contains(v))
+    let plain = t.strip_suffix('m').map_or(t, str::trim_end).parse::<f64>().ok();
+    plain.or_else(|| crate::devices::ratings::parse::length_m(t)).filter(|v| v.is_finite() && (MIN_LENGTH..=MAX_LENGTH).contains(v))
 }
 
 fn text_ok(t: &str, max: usize) -> bool {
@@ -214,6 +215,9 @@ pub fn read(doc: &Document, k: CableId, field: CableField) -> Option<String> {
             .as_ref()
             .filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
             .map(StyleRef::text);
+    }
+    if field == CableField::Length {
+        return c.length.map(|l| l.to_string());
     }
     let v = c.value(field.key())?;
     valid(doc, field, &v).then(|| v.trim().to_string())

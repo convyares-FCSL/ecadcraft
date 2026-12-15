@@ -141,7 +141,7 @@ fn the_inspector_lists_a_devices_part_set() {
     h.state_mut().dialogs.reports = None;
     let d = doc(&mut h);
     let k03 = d.components_tagged("-K03")[0];
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"CT-9A"}}"#, k03.hex()));
+    ok(&mut h, &format!(r#"partset {{"device":"{}","made_by":{{"company":"Maker","part_number":"CT-9A"}}}}"#, k03.hex()));
     ok(
         &mut h,
         &format!(

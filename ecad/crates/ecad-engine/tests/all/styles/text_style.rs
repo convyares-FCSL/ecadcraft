@@ -829,7 +829,7 @@ fn levels_symbol_device_page_project_narrowest_wins() {
 fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     let mut f = fixture_c(0x7031_0502);
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
     let rows = texts_json(&mut f.h, f.page);
     assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "part_number").all(|r| !shown(r)), "{rows:?}");
     assert!(drawn_value(&mut f.h, f.page, "Pump contactor").is_empty());
@@ -968,8 +968,8 @@ fn plc_channels_in_a_row_show_the_tag_once() {
 fn hidden_text_is_still_data() {
     let mut f = fixture_c(0x7031_0701);
     let (x1, _) = strip_at(&mut f.h, &[100.0, 110.0, 120.0], 100.0, None);
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
-    f.h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "UK5N"})).unwrap();
+    f.h.run("partset", json!({"device": f.k1.hex(), "made_by": {"company": "Maker", "part_number": "LC1D09"}})).unwrap();
+    f.h.run("partset", json!({"device": x1.hex(), "made_by": {"company": "Maker", "part_number": "UK5N"}})).unwrap();
     let reads = |h: &mut H| {
         json!({
             "devices": h.run("devices", json!({})).unwrap(),
@@ -1475,7 +1475,7 @@ fn update_maps_name_only_the_pages_that_change() {
     assert!(all.as_ref().is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))), "{all:?}");
     // An unrelated edit (a device on page 3) leaves page 1's texts where they were.
     let before = texts_json(&mut h, p1);
-    let s = changed(&mut h, "setprop", json!({"device": k2.hex(), "key": "part_number", "value": "X1"})).expect("pages known");
+    let s = changed(&mut h, "partset", json!({"device": k2.hex(), "made_by": {"company": "Maker", "part_number": "X1"}})).expect("pages known");
     assert!(!s.contains(&p1), "{s:?}");
     assert_eq!(texts_json(&mut h, p1), before);
     h.check();

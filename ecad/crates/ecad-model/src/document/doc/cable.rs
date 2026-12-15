@@ -227,6 +227,15 @@ pub struct Cable {
     /// Which end of its core wires is its cabinet end (`cableedit {swap_ends}` flips it).
     #[serde(default, skip_serializing_if = "CableEnd::is_a")]
     pub cabinet_end: CableEnd,
+    /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
+    /// metres, which may be more than [`Cable::length`] (a drum).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub part: Option<Box<crate::objects::parts::PartLine>>,
+    /// Its run length in metres: what the cable-type list sums and a volt drop uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(skip)]
+    pub length: Option<crate::objects::loose_part::Qty>,
     /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
@@ -346,9 +355,15 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
+        use crate::objects::devices::{ARTICLE_KEY, MAKER_KEY, PART_NUMBER_KEY, SUPPLIER_KEY};
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
+            // Its part's fields, by the words the lists use.
+            MAKER_KEY => self.part.as_ref().and_then(|p| p.maker()),
+            PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
+            SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
+            ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
             DESIGNATION_KEY => self.designation.as_ref().map(|d| d.as_str()),
             k if end_key(k).is_some_and(|(_, f)| f == "gland") => {
                 end_key(k).and_then(|(s, _)| self.ends.end(s)).and_then(|e| e.gland.as_ref()).map(|g| g.as_str())

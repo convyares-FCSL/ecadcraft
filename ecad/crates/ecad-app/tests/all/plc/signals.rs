@@ -74,8 +74,7 @@ pub(crate) fn p56(h: &mut H) {
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
     // A PLC card with its main part and a front connector; the control function from the page
     // and the cabinet from a location box drawn round the rack.
-    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"maker","value":"Generic"}}"#));
-    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
+    ok(h, &format!(r#"partset {{"device":"{a03}","made_by":{{"company":"Generic","part_number":"DQ16-R-2A"}}}}"#));
     ok(h, &format!(r#"partline {{"device":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
     ok(h, r#"pageprops {"function":"=CTRL"}"#);
     ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));

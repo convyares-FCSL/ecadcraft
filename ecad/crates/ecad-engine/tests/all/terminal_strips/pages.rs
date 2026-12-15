@@ -244,7 +244,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     let _ = other;
     let m2: DeviceId = id(&place(&mut g.h, "coil", (100.0, 200.0)), "device");
     g.h.activate(page);
-    let (n, named) = counted(&mut g.h, "setprop", json!({"device": m2.hex(), "key": "maker", "value": "Acme"}));
+    let (n, named) = counted(&mut g.h, "partset", json!({"device": m2.hex(), "made_by": {"company": "Acme", "part_number": "P-1"}}));
     assert_eq!(n, 0, "an edit no strip shows projected the strip page {n} time(s)");
     assert!(!named.expect("pages known").contains(&page));
     assert!(reports(&mut g.h).strip_pages.last_changed.is_empty());

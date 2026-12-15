@@ -252,8 +252,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     // The project's location proposes; the devices store theirs.
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
-    h.run("setprop", json!({"device": a.hex(), "key": "maker", "value": "Phoenix"})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Phoenix", "part_number": "UT 2.5"}})).unwrap();
     same_as_built(&mut h);
     let bom = h.run("bom", json!({})).unwrap();
     let rows = bom["rows"].as_array().unwrap();
@@ -630,8 +629,8 @@ fn fixture(seed: u64) -> Fx {
     let b = place(&mut h, "terminal_block", (160.0, 220.0));
     h.run("wire", json!({"points": pts(&[(60.0, 220.0), (160.0, 220.0)])})).unwrap();
     h.run("cableslash", json!({"from": [110, 230], "to": [110, 210]})).unwrap();
-    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
-    h.run("setprop", json!({"device": b.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("partset", json!({"device": a.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
+    h.run("partset", json!({"device": b.hex(), "made_by": {"company": "Maker", "part_number": "UT 2.5"}})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     for (x, y) in [(50.0, 80.0), (120.0, 150.0), (300.0, 200.0)] {
         place(&mut h, "coil", (x, y));
@@ -1145,8 +1144,7 @@ fn bom_csv_survives_hostile_values_end_to_end() {
     let k = place(&mut h, "coil", (100.0, 100.0));
     let nasty = "=HYPERLINK(\"x\",\"y\"), \"quoted\"\nnext";
     h.run("setprop", json!({"device": k.hex(), "key": "description", "value": nasty})).ok();
-    h.run("setprop", json!({"device": k.hex(), "key": "maker", "value": "@evil"})).unwrap();
-    h.run("setprop", json!({"device": k.hex(), "key": "part_number", "value": "-1+2"})).unwrap();
+    h.run("partset", json!({"device": k.hex(), "made_by": {"company": "@evil", "part_number": "-1+2"}})).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-t024-{}", std::process::id()));
     let path = dir.join("bom.csv");
     h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();

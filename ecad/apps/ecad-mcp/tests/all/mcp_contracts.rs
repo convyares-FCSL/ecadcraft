@@ -1049,7 +1049,7 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     let a = c.exec("place", json!({"symbol": "coil", "at": [200, 200]}))["device"].clone();
     let b = c.exec("place", json!({"symbol": "coil", "at": [250, 200]}))["device"].clone();
     let before = c.log().len();
-    let v = c.exec("setprop", json!({"devices": [a, b], "key": "maker", "value": "Generic"}));
+    let v = c.exec("setprop", json!({"devices": [a, b], "key": "description", "value": "Pump contactor"}));
     assert_eq!(v["devices"], json!(2));
     let log = c.log();
     assert_eq!(log.len(), before + 1, "one transaction for both");
@@ -1072,7 +1072,7 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
         ("revision", json!({"description": "x"})),
         ("issuerevision", json!({})),
         ("undoissue", json!({})),
-        ("setprop", json!({"devices": ["1", "2"], "key": "maker", "value": "x"})),
+        ("setprop", json!({"devices": ["1", "2"], "key": "description", "value": "x"})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");

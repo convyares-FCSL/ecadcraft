@@ -50,7 +50,7 @@ fn a_device_s_type_and_modify_device_are_shown_raw_and_readable() {
 }
 
 #[test]
-fn a_device_s_text_fields_are_shown_raw_and_readable() {
+fn a_device_s_text_fields_and_main_part_are_shown_raw_and_readable() {
     use ecad_model::TextField;
     let dir = TempDir::new("072b-text");
     let mut l = history();
@@ -58,13 +58,22 @@ fn a_device_s_text_fields_are_shown_raw_and_readable() {
     let c: DeviceId = ids.fresh();
     let before = Device::default();
     let mut after = before.with_text(TextField::Description, Some("Main pump")).unwrap();
-    after.set_text(TextField::PartNumber, Some("3RT2016")).unwrap();
-    after.set_text(TextField::Manufacturer, Some("Siemens")).unwrap();
+    // Its main part: made by one company, bought from another.
+    after.main = Some(Box::new(ecad_model::objects::parts::PartLine {
+        bought_from: Some(ecad_model::objects::parts::PartRef {
+            company: Some("Example Supplies".parse().unwrap()),
+            part_number: Some("A-0400".parse().unwrap()),
+        }),
+        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+            company: Some("Siemens".parse().unwrap()),
+            part_number: Some("3RT2016".parse().unwrap()),
+        })
+    }));
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "description", "Main pump", "part_number", "3RT2016", "manufacturer", "Siemens"] {
+    for want in ["ModifyDevice", "description", "Main pump", "made_by", "part_number", "3RT2016", "company", "Siemens", "bought_from", "A-0400"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);

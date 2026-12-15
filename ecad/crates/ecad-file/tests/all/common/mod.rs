@@ -305,12 +305,28 @@ pub(crate) fn fixture() -> Fixture {
         ecad_model::objects::loose_part::LooseDescription::new("Cable ties").unwrap(),
         ecad_model::objects::loose_part::Qty(2000),
     );
-    packed.supplier = Some("Example Supplies".parse().unwrap());
-    packed.pack = ecad_model::objects::loose_part::Pack::new(100);
+    packed.part.bought_from = Some(ecad_model::objects::parts::PartRef { company: Some("Example Supplies".parse().unwrap()), part_number: None });
+    packed.part.pack = ecad_model::objects::loose_part::Pack::new(100);
     f.commit(
         "Supplier",
         vec![
-            Op::CreateDevice { id: supplied, device: Device { supplier: Some(Box::new("Example Supplies".parse().unwrap())), ..Device::default() } },
+            // A main part made by one company and bought from another.
+            Op::CreateDevice {
+                id: supplied,
+                device: Device {
+                    main: Some(Box::new(ecad_model::objects::parts::PartLine {
+                        bought_from: Some(ecad_model::objects::parts::PartRef {
+                            company: Some("Example Supplies".parse().unwrap()),
+                            part_number: Some("ES-1".parse().unwrap()),
+                        }),
+                        ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                            company: Some("Maker".parse().unwrap()),
+                            part_number: Some("CT-9A".parse().unwrap()),
+                        })
+                    })),
+                    ..Device::default()
+                },
+            },
             Op::CreateLoosePart { id: item, part: packed },
         ],
     );
@@ -341,8 +357,14 @@ pub(crate) fn fixture() -> Fixture {
                 after: Some(ecad_model::objects::styles::StyleRecord::new(
                     "Supplied cable",
                     ecad_model::objects::styles::StyleBody::Cable(ecad_model::objects::styles::cable::CableType {
-                        supplier: Some("Cable Shop".parse().unwrap()),
-                        article_number: Some("CS-1".parse().unwrap()),
+                        // Bought from a supplier, its maker not given yet.
+                        part: Some(ecad_model::objects::parts::PartLine {
+                            bought_from: Some(ecad_model::objects::parts::PartRef {
+                                company: Some("Cable Shop".parse().unwrap()),
+                                part_number: Some("CS-1".parse().unwrap()),
+                            }),
+                            ..Default::default()
+                        }),
                         ..Default::default()
                     }),
                 )),

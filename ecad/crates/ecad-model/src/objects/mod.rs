@@ -5,6 +5,7 @@ pub mod aid;
 pub mod devices;
 pub mod loose_part;
 pub mod panel;
+pub mod parts;
 pub mod plc;
 pub mod power;
 pub(crate) mod role;
