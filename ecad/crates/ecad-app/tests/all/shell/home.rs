@@ -173,3 +173,34 @@ fn about_and_the_help_menu_show_the_build_commit() {
     h.run_steps(3);
     assert_eq!(h.query_all_by_label(&line).count(), 2, "the ? menu shows {line} too, beside About");
 }
+
+#[test]
+fn draft_home_shot() {
+    use crate::canvas::mouse::{Collect, Deltas};
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let dir = std::env::temp_dir().join(format!("ecad-home-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .renderer(Collect(deltas.clone()))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            crate::pages::project_panel::rev3_app(),
+        );
+    h.run_steps(5);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(4);
+    h.state_mut().set_home(true);
+    h.run_steps(8);
+    let tag = std::env::var("HOME_TAG").unwrap_or_else(|_| "current".into());
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("home-{tag}.png")));
+}
