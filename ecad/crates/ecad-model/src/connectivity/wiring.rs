@@ -94,7 +94,7 @@ impl Scheme {
 
 /// One row of the potentials table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Merge3)]
-#[serde(deny_unknown_fields, from = "PotentialRow")]
+#[serde(deny_unknown_fields)]
 pub struct PotentialDef {
     /// Its id: what wires, routes and wire types store ([`WiringSettings::new_potential_id`]). Renaming the row keeps it.
     #[merge(target)]
@@ -118,39 +118,6 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
-}
-
-/// A row as read: one written before the table had ids has none, and takes the id made from its name
-/// ([`default_potential_id`]), which is what wires of that time read as their potential's too ([`read_potential_ref`]).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PotentialRow {
-    #[serde(default)]
-    id: Option<crate::naming::id::PotentialId>,
-    name: PotentialName,
-    #[serde(default)]
-    prefix: Option<NumberPrefix>,
-    numbered: bool,
-    #[serde(default)]
-    supply: Option<super::supply::Supply>,
-    #[serde(default)]
-    kind: Option<PotentialKind>,
-    #[serde(default)]
-    fed_by: Option<crate::DeviceId>,
-}
-
-impl From<PotentialRow> for PotentialDef {
-    fn from(r: PotentialRow) -> Self {
-        PotentialDef {
-            id: r.id.unwrap_or_else(|| default_potential_id(r.name.as_str())),
-            name: r.name,
-            prefix: r.prefix,
-            numbered: r.numbered,
-            supply: r.supply,
-            kind: r.kind,
-            fed_by: r.fed_by,
-        }
-    }
 }
 
 crate::word_enum! {
@@ -1156,19 +1123,6 @@ pub fn joined_potentials(doc: &Document, net: &NetData) -> Vec<String> {
 /// For tests and debugging: [`connectivity::split_number`] re-exported.
 pub fn sequence_of(number: &str) -> Option<(&str, u64)> {
     connectivity::split_number(number)
-}
-
-/// A stored potential reference read back: an id (32 hex digits), or a potential's name as files written before the
-/// table had ids stored it, read as the id a row of that name has ([`default_potential_id`]: rows read from those files
-/// take theirs the same way).
-pub fn read_potential_ref<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<crate::naming::id::PotentialId>, D::Error> {
-    let Some(t): Option<String> = serde::Deserialize::deserialize(d)? else { return Ok(None) };
-    if let Some(id) = crate::naming::id::hex_id(&t) {
-        return Ok(Some(crate::naming::id::PotentialId(id)));
-    }
-    // A name: one a potential may have (bounded, no hidden character).
-    let name = PotentialName::new(&t).map_err(|e| <D::Error as serde::de::Error>::custom(format!("potential {t:?}: {e}")))?;
-    Ok(Some(default_potential_id(name.as_str())))
 }
 
 #[cfg(test)]
