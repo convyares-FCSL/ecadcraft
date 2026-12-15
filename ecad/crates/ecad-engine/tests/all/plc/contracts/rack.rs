@@ -156,7 +156,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04 and -A05"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04, -A05"), "{rows:?}");
     let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
@@ -683,7 +683,7 @@ fn slot_twice_row_and_fix() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-A01 slot 3 holds -A04 and -A07"), "{t}");
+    assert!(t.contains("-A01 slot 3 holds -A04, -A07"), "{t}");
     assert_eq!(rows[0]["severity"], "error");
     rows_have_a_way_out(&mut h, "slot-twice");
     let a07 = by_tag(&h.doc(), "-A07");

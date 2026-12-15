@@ -1274,12 +1274,15 @@ fn author_pill(ui: &mut egui::Ui, agent: Option<&str>) {
 /// while `live`. Returns (expand or collapse clicked, Undo session clicked).
 fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bool, bool) {
     let shell = ecad_widgets::SHELL;
-    let text = history::group_text(g);
     let agent = match &g.author {
         ecad_model::Author::Agent(n) => n.clone(),
         ecad_model::Author::User => String::new(),
     };
-    let rest = text.strip_prefix(agent.as_str()).map_or(text.as_str(), |r| r.trim_start_matches(" \u{b7} ")).to_string();
+    // The count in the language shown, then the time it spans.
+    let (n, span) = (g.seqs.len(), history::group_span(g));
+    let changes = crate::text::plural_id("history.group.changes", crate::text::count_of(&n), &[("n", n.to_string())]);
+    let rest = if span.is_empty() { changes } else { format!("{changes} \u{b7} {span}") };
+    let label = format!("{} \u{b7} {rest}", author_chip(if agent.is_empty() { None } else { Some(agent.as_str()) }));
     let mut undo = false;
     let row = ui.horizontal(|ui| {
         let chevron = if open { ecad_widgets::Icon::ChevronDown } else { ecad_widgets::Icon::ChevronRight };
@@ -1299,8 +1302,8 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bo
     let r = row.response.rect;
     let hit = egui::Rect::from_min_max(r.min, egui::pos2(row.inner.min(r.right()), r.bottom()));
     let click = ui.interact(hit, egui::Id::unique(("ecad.history.session", g.seqs.first().copied().unwrap_or(0))), Sense::click());
-    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
-    ecad_widgets::prim::author_id(&click, &format!("{SESSION_GROUP}: {text}"));
+    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    ecad_widgets::prim::author_id(&click, &format!("{SESSION_GROUP}: {label}"));
     (click.clicked() && !undo, undo)
 }
 

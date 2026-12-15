@@ -295,11 +295,17 @@ impl Tongue for Shown {
 /// filled with its value (a word translated); a sentence with no message of its own reads in English. A row that only
 /// names its subject reads as the name in every language.
 pub fn said(sentence: &Sentence) -> String {
-    let template = match which_ids().get(sentence.template()) {
+    let template = match template_id(sentence.template()) {
         Some(id) if !sentence.is_subject() => by_id(id),
         _ => sentence.template(),
     };
     sentence.render(template, &Shown)
+}
+
+/// The message id that carries sentence template `template` (English): a `checks.which.*` message, else the one
+/// message with that English.
+pub fn template_id(template: &str) -> Option<&'static str> {
+    which_ids().get(template).copied().or_else(|| id_of(template))
 }
 
 /// How many characters of template `t` are not placeholders.

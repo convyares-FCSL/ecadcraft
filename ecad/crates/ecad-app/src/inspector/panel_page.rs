@@ -127,10 +127,10 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             if matches!(it.kind, PanelItemKind::Dimension { .. }) {
                 return None;
             }
-            let name = panel::checks::run_numbers(doc, eid)
+            let name = panel::checks::run_names(doc, eid)
                 .into_iter()
                 .find(|(i, _)| *i == id)
-                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| n);
+                .map_or_else(|| tr!("commands.actions.cut_out").to_string(), |(_, n)| crate::text::said(&n.sentence()));
             let used = panel::rail_use(doc, id).map(|u| {
                 tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });

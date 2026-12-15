@@ -74,7 +74,7 @@ impl TableSource for List {
             LAYOUT => h.and_then(|h| h.page.as_ref()).map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             USED if r.default => Cell::Badge(ecad_text_macros::tr!("devices.structure.default").into(), ecad_widgets::prim::Tone::Neutral),
             USED if r.unused => Cell::Badge(ecad_text_macros::tr!("cables.list.not_used").into(), ecad_widgets::prim::Tone::Warning),
-            USED => Cell::Read { text: r.uses.clone(), go: false },
+            USED => Cell::Read { text: crate::text::said(&r.said()), go: false },
             _ => Cell::Empty,
         }
     }
@@ -96,7 +96,10 @@ impl TableSource for List {
                 label: tr!("settings.designations.show_devices").to_string(),
                 greyed: (r.devices == 0).then(|| tr!("devices.structure.no_device_has_it").to_string()),
             },
-            item(tr!("cables.editor.remove"), (!r.unused).then(|| format!("{} {}", tr!("devices.structure.still_used_by"), r.uses))),
+            item(
+                tr!("cables.editor.remove"),
+                (!r.unused).then(|| format!("{} {}", tr!("devices.structure.still_used_by"), crate::text::said(&r.said()))),
+            ),
         ]
     }
 }
@@ -259,7 +262,9 @@ impl App {
             StructureRun::AddLocation | StructureRun::AddFunction => Ok(()),
             StructureRun::Remove => match v.picked() {
                 None => pick(),
-                Some((_, r)) if !r.unused => Err(Greyed::from(format!("{} {}", ecad_text_macros::tr!("devices.structure.still_used_by"), r.uses))),
+                Some((_, r)) if !r.unused => {
+                    Err(Greyed::from(format!("{} {}", ecad_text_macros::tr!("devices.structure.still_used_by"), crate::text::said(&r.said()))))
+                }
                 Some(_) => Ok(()),
             },
             StructureRun::Merge => match v.picked() {
