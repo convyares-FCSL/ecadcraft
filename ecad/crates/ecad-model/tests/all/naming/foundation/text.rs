@@ -99,10 +99,13 @@ fn stored_free_text_is_bounded() {
     }
     assert!(serde_json::from_str::<ecad_model::Layer>(&format!(r#"{{"name":"{}"}}"#, over(ecad_model::MAX_LAYER_NAME))).is_err());
     assert!(
-        serde_json::from_str::<PotentialDef>(r#"{"name":"L1","prefix":"","numbered":true}"#).is_err(),
+        serde_json::from_str::<PotentialDef>(r#"{"id":"0000000000000000000000000000002a","name":"L1","prefix":"","numbered":true}"#).is_err(),
         "an empty prefix is left out, never stored"
     );
-    assert!(serde_json::from_str::<PotentialDef>(r#"{"name":"L1","numbered":true}"#).is_ok_and(|p| p.prefix.is_none()));
+    assert!(
+        serde_json::from_str::<PotentialDef>(r#"{"id":"0000000000000000000000000000002a","name":"L1","numbered":true}"#)
+            .is_ok_and(|p| p.prefix.is_none())
+    );
     assert!(serde_json::from_str::<WiringSettings>(r#"{"label_rule":"both"}"#).is_err(), "the label rule is net or each");
     assert!(serde_json::from_str::<WiringSettings>(r#"{"label_rule":"each"}"#).is_ok());
 

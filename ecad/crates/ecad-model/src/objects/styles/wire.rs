@@ -190,7 +190,7 @@ impl ConductorRating {
 #[serde(deny_unknown_fields)]
 pub struct WireType {
     /// The potential this type is the default for (a row of the potentials table; one type per potential).
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::connectivity::wiring::read_potential_ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<crate::naming::id::PotentialId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<WireSize>,
