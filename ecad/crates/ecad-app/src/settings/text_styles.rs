@@ -17,6 +17,7 @@ use {ecad_model::look::Shown, ecad_model::look::TextKind};
 /// A font family in the menu: a button row and its gap, and the menu's width.
 const FAMILY_ROW_H: f32 = 26.0;
 const FAMILY_W: f32 = 220.0;
+const FAMILY_LIST_H: f32 = 240.0;
 const FONT_WIDTH: f32 = 200.0;
 const ROW_FONT_WIDTH: f32 = 110.0;
 const HEIGHT_WIDTH: f32 = 36.0;
@@ -241,7 +242,7 @@ impl TextSection {
                     .width(FONT_WIDTH)
                     .show(ui);
                 ui.menu_button("v", |ui| {
-                    ui.allocate_ui(egui::vec2(FAMILY_W, 240.0), |ui| {
+                    ui.allocate_ui(egui::vec2(FAMILY_W, FAMILY_LIST_H), |ui| {
                         ecad_widgets::paging::list(
                             ui,
                             egui::Id::unique("settings.text.families"),

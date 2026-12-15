@@ -221,10 +221,10 @@ pub fn list(ui: &mut Ui, id: Id, count: usize, row_h: f32, jump: Option<usize>, 
                 child.set_clip_rect(rect.intersect(ui.clip_rect()));
                 draw(&mut child, row);
             }
-            if pager.pages > 1 {
-                if let Some(p) = bar(ui, id, pager) {
-                    pager.page = p;
-                }
+            if pager.pages > 1
+                && let Some(p) = bar(ui, id, pager)
+            {
+                pager.page = p;
             }
             pager
         }
