@@ -821,3 +821,33 @@ fn look_check_report_pages() {
     }
     let _ = shot(&h, &deltas, &out.join("look-reports-publish.png"));
 }
+
+/// Look check: the Symbol library card (left column), one family open, then a search.
+#[test]
+fn look_check_symbol_library() {
+    use ecad_app::shell::state::LeftTab;
+    let tmp = tempfile::Builder::new().prefix("ecad-look-symbols-").tempdir().unwrap();
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = window(1920.0, 1080.0, deltas.clone());
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let order = doc(&mut h).page_order().to_vec();
+    if let Some(&p) = order.get(1).or(order.first()) {
+        h.state_mut().show_page(p).unwrap();
+    }
+    h.run_steps(6);
+    h.state_mut().fit_sheet();
+    h.run_steps(4);
+    h.state_mut().set_left_tab(LeftTab::SymbolLibrary);
+    h.state_mut().shell.tools.symbol_library.open = Some(ecad_electrical::symbols::Family::Contacts);
+    h.run_steps(8);
+    let _ = shot(&h, &deltas, &out.join("look-symbol-library-contacts.png"));
+    h.state_mut().shell.tools.symbol_library.query = "motor".into();
+    h.run_steps(8);
+    let _ = shot(&h, &deltas, &out.join("look-symbol-library-search.png"));
+}

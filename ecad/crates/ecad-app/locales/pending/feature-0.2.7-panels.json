@@ -95,7 +95,10 @@
     "settings.strip_defaults.bar_length": "Jumper bar length",
     "settings.strip_defaults.positions": "positions",
     "settings.strip_defaults.marker_card": "Markers per card",
-    "settings.strip_defaults.not_set": "Not set"
+    "settings.strip_defaults.not_set": "Not set",
+    "shell.symbol_library.name": "Symbol library",
+    "shell.symbol_library.no_symbol_matches": "No symbol matches",
+    "shell.symbol_library.family_count": "{family}, {n} symbols"
   },
   "fr": {
     "shell.workspace.release": "Diffusion",
@@ -189,7 +192,10 @@
     "settings.strip_defaults.bar_length": "Longueur de pont",
     "settings.strip_defaults.positions": "positions",
     "settings.strip_defaults.marker_card": "Repères par carte",
-    "settings.strip_defaults.not_set": "Non défini"
+    "settings.strip_defaults.not_set": "Non défini",
+    "shell.symbol_library.name": "Bibliothèque de symboles",
+    "shell.symbol_library.no_symbol_matches": "Aucun symbole ne correspond",
+    "shell.symbol_library.family_count": "{family}, {n} symboles"
   },
   "de": {
     "shell.workspace.release": "Freigabe",
@@ -283,6 +289,9 @@
     "settings.strip_defaults.bar_length": "Brückenlänge",
     "settings.strip_defaults.positions": "Positionen",
     "settings.strip_defaults.marker_card": "Markierer je Karte",
-    "settings.strip_defaults.not_set": "Nicht gesetzt"
+    "settings.strip_defaults.not_set": "Nicht gesetzt",
+    "shell.symbol_library.name": "Symbolbibliothek",
+    "shell.symbol_library.no_symbol_matches": "Kein Symbol passt",
+    "shell.symbol_library.family_count": "{family}, {n} Symbole"
   }
 }

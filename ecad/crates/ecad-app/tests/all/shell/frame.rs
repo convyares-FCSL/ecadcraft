@@ -108,7 +108,7 @@ fn the_strip_is_in_the_specs_order_with_five_keys() {
     let keys: String = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).filter_map(|g| g.letter()).collect();
     assert_eq!(keys, "VDTWC", "P and B are dropped");
     let panels: Vec<&str> = tool_strip::PANELS.iter().map(|(t, _)| t.label()).collect();
-    assert_eq!(panels, ["Browser", "Devices", "History"]);
+    assert_eq!(panels, ["Browser", "Devices", "Symbol library", "History"]);
     let toggles: Vec<&str> = tool_strip::TOGGLES.iter().map(|t| t.0).collect();
     assert_eq!(toggles, ["Snap", "Grid", "Ortho"]);
     assert_eq!((ecad_widgets::tokens::size::TOOL_BUTTON_W, ecad_widgets::tokens::size::TOOL_BUTTON), (54.0, 44.0));

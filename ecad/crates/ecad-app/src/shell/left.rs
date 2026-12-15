@@ -73,7 +73,7 @@ impl App {
             match card {
                 Card::Devices => self.panel.devices.invalidate(),
                 Card::History => self.panel.history.invalidate(),
-                Card::Browser | Card::Page | Card::Device | Card::Symbol | Card::Checks => {}
+                Card::Browser | Card::Page | Card::Device | Card::Symbol | Card::Checks | Card::SymbolLibrary => {}
             }
         }
         let s = &mut self.shell.state;
@@ -327,6 +327,8 @@ pub fn summary(t: &App, tab: LeftTab) -> String {
             .unwrap_or_default(),
         // The project's devices, counted while the card is closed too.
         LeftTab::Devices => t.shell.well.devices.map(|n| n.to_string()).unwrap_or_default(),
+        // How many symbols there are to place.
+        LeftTab::SymbolLibrary => ecad_electrical::symbols::catalogue::STARTERS.len().to_string(),
         // The revision, as the bottom bar's revision pill writes it.
         LeftTab::History => t
             .shell
@@ -539,11 +541,12 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
 /// History start at the top. The card's header names it, and its chevron and "…" menu close it.
 fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let Some(tab) = card.left_tab() else { return };
-    // One project panel draws every navigation card: each card draws it on its own tab.
+    // One project panel draws every navigation card but the Symbol library: each card draws it on its own tab.
     t.panel.tab = match tab {
         LeftTab::Pages => Tab::Pages,
         LeftTab::Devices => Tab::Devices,
         LeftTab::History => Tab::History,
+        LeftTab::SymbolLibrary => return crate::shell::symbol_library::show(t, ui, rect),
     };
     let mut top = rect.top();
     if tab == LeftTab::Pages {

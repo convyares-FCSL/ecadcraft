@@ -56,6 +56,7 @@ pub mod placing;
 pub mod ribbon;
 pub mod state;
 pub mod status_bar;
+pub mod symbol_library;
 pub mod table_editor;
 pub(crate) mod text_panel;
 pub mod title_bar;

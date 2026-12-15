@@ -34,9 +34,9 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
-## The panels: Browser, Devices, History and Properties
+## The panels: Browser, Devices, Symbol library, History and Properties
 
-Four panels float over the page as cards. **Browser** (Book), **Devices** and **History** start in the left
+Five panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
 column; **Properties** starts in the right one. Open one from View ▸ Panels, the tool strip's buttons or its
 header; its header, the same button or its "…" menu closes it. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
@@ -53,6 +53,12 @@ remembered. See [The panels](panels.md).
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
   on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
+- **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
+  Connectors, PLC), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by name,
+  key, alias, type or tag letter and unfolds every type with a match. The **Built-in** chip under it shows or hides
+  the built-in symbols. A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
+  or Enter on the tile with the keyboard, starts placing it, as choosing it in the Place picker does. Tab reaches
+  the search, the chip, the headings and the tiles; the arrows move between tiles.
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
 

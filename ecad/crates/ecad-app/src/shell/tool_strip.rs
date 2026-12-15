@@ -115,7 +115,8 @@ pub const GROUPS: [Group; 14] = [
 ];
 
 /// The panels the strip opens, in order, with their icons.
-pub const PANELS: [(LeftTab, Icon); 3] = [(LeftTab::Pages, Icon::Book), (LeftTab::Devices, Icon::DeviceGrid), (LeftTab::History, Icon::History)];
+pub const PANELS: [(LeftTab, Icon); 4] =
+    [(LeftTab::Pages, Icon::Book), (LeftTab::Devices, Icon::DeviceGrid), (LeftTab::SymbolLibrary, Icon::Place), (LeftTab::History, Icon::History)];
 
 /// The toggles at the foot: label, icon, CADCraft's command.
 pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Grid", Icon::Grid, "grid"), ("Ortho", Icon::Ortho, "ortho")];
@@ -190,6 +191,8 @@ pub struct ToolStrip {
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
     pub placing: crate::shell::placing::State,
+    /// The Symbol library card's search, source chips, open family and focused tile.
+    pub symbol_library: crate::shell::symbol_library::SymbolLibrary,
     pub chip_text: String,
     /// The connector maker's answers while Device ▸ Connector runs.
     pub maker: crate::shell::connector::State,

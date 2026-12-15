@@ -560,6 +560,7 @@ const VIEW: &[Group] = &[
         &[
             b("Browser", Icon::Book, None, Run::Shell(ShellRun::Panel(LeftTab::Pages))),
             b("Devices", Icon::DeviceGrid, None, Run::Shell(ShellRun::Panel(LeftTab::Devices))),
+            b("Symbol library", Icon::Place, None, Run::Shell(ShellRun::Panel(LeftTab::SymbolLibrary))),
             b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
             b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
             b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
