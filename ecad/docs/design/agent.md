@@ -193,3 +193,13 @@ is refused in the gate's words and records nothing; with writes on it records ex
 `Author::Agent(<client name>)`. A new generic command fails the table until its row is added. Session
 commands, and a generic command's own edges, get an MCP contract test that drives the command through
 `execute`. See [`../developer/testing.md`](../developer/testing.md).
+
+## Everything the window does, an agent can do
+
+Each window action, in the action table and on the ribbon, has a reach (`ecad-app` `commands/reach.rs`): the
+command an agent runs for the same result, why only the window does it (a view, a go-to, a selection, an
+editor's own state, the operating system's file manager), or a listed gap waiting for a command. A test fails
+when a named command is not offered to agents, an action names no command and gives no reason, or a listed
+action has become reachable. The window's own actions are matched whole, so a new one does not build until its
+reach is written. Why: an agent should never meet a feature it can see a person use but cannot reach; a list
+that fails closed finds it when the button is added, not when an agent needs it.
