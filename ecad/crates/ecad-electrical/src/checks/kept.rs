@@ -144,7 +144,11 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: if n == 1 { "1 wire number provisional".into() } else { format!("{n} wire numbers provisional") },
+                    said: if n == 1 {
+                        Sentence::new("1 wire number provisional")
+                    } else {
+                        Sentence::new("{n} wire numbers provisional").with("n", n)
+                    },
                     fix: Some(Fix::Finalise),
                 }
             } else {
@@ -153,7 +157,7 @@ impl Checks {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: if n == 1 { "1 net has no number".into() } else { format!("{n} nets have no number") },
+                    said: if n == 1 { Sentence::new("1 net has no number") } else { Sentence::new("{n} nets have no number").with("n", n) },
                     fix: Some(Fix::NumberThem),
                 }
             }

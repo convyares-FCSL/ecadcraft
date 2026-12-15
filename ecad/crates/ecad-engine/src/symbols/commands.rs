@@ -210,13 +210,15 @@ pub(crate) fn place_project_key(
         let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, at, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", &label, plan.ops)?;
-        let doc = p.ledger.document();
-        let connection_points = doc
-            .connection_points_of(plan.component)
-            .map(|(t, x)| ecad_electrical::devices::commands::place::PlacedPoint {
-                key: x.key.clone(),
-                label: x.label.as_ref().map(ToString::to_string),
-                connection_point: t,
+        // The symbol's own points, as a built-in symbol's place gives them (a joined device's other points are not
+        // this drawing's).
+        let connection_points = plan
+            .connection_points
+            .iter()
+            .map(|(k, l, t)| ecad_electrical::devices::commands::place::PlacedPoint {
+                key: Some(k.clone()),
+                label: Some(l.clone()),
+                connection_point: *t,
             })
             .collect();
         let joined = device.is_some();

@@ -21,10 +21,11 @@ pub fn what(c: &Check) -> String {
     if c.own_sentence().is_some() { which(c) } else { kind_words(c.kind) }
 }
 
-/// The row's own words (`which`: the object it names, or its own sentence) in the language shown: Core writes them
-/// in English, and a sentence with a `checks.which.*` message of its own is shown through it (`text::sentence`).
+/// The row's own words (the object it names, or its own sentence) in the language shown: the check built a
+/// [`Sentence`](ecad_electrical::checks::Sentence), and a `checks.which.*` message with its English as the template
+/// carries the other languages ([`crate::text::said`]).
 pub fn which(c: &Check) -> String {
-    crate::text::sentence(&c.which, "checks.which.").unwrap_or_else(|| c.which.clone())
+    crate::text::said(&c.said)
 }
 
 /// A check in one line: [`what`] and the object it names (`Cable core not assigned (…): -W01 GNYE`), without a

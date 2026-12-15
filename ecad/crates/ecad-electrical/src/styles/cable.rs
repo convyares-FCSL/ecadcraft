@@ -424,9 +424,14 @@ pub struct OpenCore {
 }
 
 impl OpenCore {
-    /// The check's message: `Core 3 is open at an end: connect it, or mark it spare.`
+    /// The check's sentence: `Core 3 is open at an end: connect it, or mark it spare.`
+    pub fn sentence(&self) -> crate::checks::Sentence {
+        crate::checks::Sentence::new("Core {label} is open at an end: connect it, or mark it spare.").with("label", self.label.clone())
+    }
+
+    /// [`OpenCore::sentence`] in English.
     pub fn message(&self) -> String {
-        format!("Core {} is open at an end: connect it, or mark it spare.", self.label)
+        self.sentence().english()
     }
 }
 

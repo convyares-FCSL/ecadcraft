@@ -232,7 +232,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     let pages: std::collections::BTreeSet<PageId> = rows.iter().filter_map(|r| r.page).collect();
     assert_eq!(pages, [p105, p110].into_iter().collect(), "{rows:?}");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().all(|r| r.which == "-K01: Symbol tied to multiple locations" && r.at.is_some()), "{rows:?}");
+    assert!(rows.iter().all(|r| r.which() == "-K01: Symbol tied to multiple locations" && r.at.is_some()), "{rows:?}");
     assert_eq!(rows[0].kind.severity(), ecad_electrical::checks::Severity::Error);
     // The device typed as +FIELD: the box agrees, no row.
     h.run("setlocation", json!({"device": k.hex(), "aspect": "location", "value": "+FIELD"})).unwrap();

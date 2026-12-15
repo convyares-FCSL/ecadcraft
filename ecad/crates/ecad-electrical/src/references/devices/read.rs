@@ -1,6 +1,7 @@
 //! Reading the derived references: the list, the JSON forms, go-to targets and the lines the panels show.
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use crate::devices::traits::DeviceKind;
 use ecad_model::look::Look;
 use ecad_model::objects::devices::ContactTable;
@@ -13,7 +14,7 @@ use super::classify::{Class, Device, Group, anchor, device};
 use super::index::RefIndex;
 use super::parse::{Placement, offer_of, placement_of};
 use super::places::Places;
-use super::table::{State, counts, drawn_table, enters_title_block, kind_words, rows, table_box, table_measured, unit};
+use super::table::{State, counts, drawn_table, enters_title_block, rows, table_box, table_measured, unit};
 
 /// Refusal of an edit of the text under a contact.
 pub const TEXT_DERIVED: &str = "The reference text is derived; move the coil or the contact instead.";
@@ -522,7 +523,7 @@ pub fn row_lines(doc: &Document, c: DeviceId, i: usize, m: &dyn Look) -> Option<
 
 /// The Checks rows of device `c`: one `too-many-contacts` warning per kind drawn
 /// beyond the offer, ringed at the first over pole.
-pub(crate) fn count_checks(doc: &Document, c: DeviceId) -> Vec<(String, Option<PageId>, Option<Pt>)> {
+pub(crate) fn count_checks(doc: &Document, c: DeviceId) -> Vec<(Sentence, Option<PageId>, Option<Pt>)> {
     let Some((text, offer)) = offer_of(doc, c) else { return Vec::new() };
     let dev = device(doc, c);
     // A device with no head shows no references and gets no check.
@@ -538,7 +539,13 @@ pub(crate) fn count_checks(doc: &Document, c: DeviceId) -> Vec<(String, Option<P
         .map(|((power, kind), (drawn, offered))| {
             let first = rows.iter().find(|r| r.state == State::Over && r.power == power && r.kind == kind);
             (
-                format!("{tag}: {drawn} {} drawn, part offers {offered} ({text})", kind_words(power, kind)),
+                Sentence::new("{tag}: {drawn} {class} {kind} drawn, part offers {offered} ({text})")
+                    .with("tag", tag.clone())
+                    .with("drawn", drawn)
+                    .with("class", Fill::Word(if power { "power" } else { "auxiliary" }))
+                    .with("kind", Fill::Word(kind.upper()))
+                    .with("offered", offered)
+                    .with("text", text.clone()),
                 first.and_then(|r| r.page),
                 first.and_then(|r| r.at),
             )
@@ -572,7 +579,7 @@ pub(crate) fn placed_tables(doc: &Document) -> Vec<DeviceId> {
 
 /// The Checks row of a table the user placed over the title block: its words,
 /// page and the table's top; `None` for an automatic placement (never moved onto it) or no table.
-pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(String, PageId, Pt)> {
+pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(Sentence, PageId, Pt)> {
     let (placement, _) = placement_of(doc, c);
     if !matches!(placement, Placement::At(_)) {
         return None;
@@ -583,10 +590,8 @@ pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(
     if !enters_title_block(doc, t.page, table_box(doc, t.top, &t.rows, m)) {
         return None;
     }
-    let which = format!(
-        "The contact table of {} overlaps the title block on {}.",
-        crate::devices::tags::tag_words(doc, c),
-        crate::references::cables::page_number_words(doc, t.page)
-    );
+    let which = Sentence::new("The contact table of {tag} overlaps the title block on page {page}.")
+        .with("tag", crate::devices::tags::tag_words(doc, c))
+        .with("page", crate::references::cables::page_number(doc, t.page));
     Some((which, t.page, t.top))
 }

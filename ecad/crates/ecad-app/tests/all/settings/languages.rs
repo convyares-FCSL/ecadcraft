@@ -502,22 +502,6 @@ fn demo_data() -> Vec<String> {
 
 type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
 
-/// Sentences and names Core writes in English from their values; the sentence work gives each a template and values,
-/// and takes it off this list.
-const CORE_ENGLISH: &[&str] = &[
-    "Rail ",
-    "Trunking ",
-    "Marked ",
-    "Core ",
-    "no capacity",
-    "no load data",
-    "no data",
-    "Motor circuit breaker",
-    "perforated tray",
-    " device",
-    " changes \u{b7} ",
-];
-
 /// The words of `shown` that are the same as in the English run `en` of the same surface and are not the project's
 /// data, a number, a name or a word `language` shares: English left.
 fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<String> {
@@ -544,8 +528,7 @@ fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<Strin
                     || (t.len() == 3 && t.starts_with('(') && t.ends_with(')'))
                     || same.iter().any(|s| s.eq_ignore_ascii_case(t))
             });
-            let core = CORE_ENGLISH.iter().any(|c| w.contains(c));
-            if english && !named && !shared && !core && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
+            if english && !named && !shared && !same.contains(&w.as_str()) && !data.iter().any(|x| w.contains(x.as_str())) {
                 left.push(format!("{name}: {w}"));
             }
         }

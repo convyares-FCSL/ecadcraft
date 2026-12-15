@@ -265,7 +265,7 @@ fn checks_report_unknown_styles() {
     let rows = ecad_engine::checks::all(&doc, 0.01);
     let unknown: Vec<_> = rows.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::StyleUnknown).collect();
     assert_eq!(unknown.len(), 1);
-    assert!(unknown[0].which.contains("not found; drawn as Tag"), "{}", unknown[0].which);
+    assert!(unknown[0].which().contains("not found; drawn as Tag"), "{}", unknown[0].which());
 }
 
 #[test]

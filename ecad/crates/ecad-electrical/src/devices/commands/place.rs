@@ -487,7 +487,7 @@ pub struct PlacedProjectSymbol {
     /// Whether it joined as an additional main symbol (the device's main symbol drawn again).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub additional: bool,
-    /// The device's connection points.
+    /// Its connection points, in definition order.
     pub connection_points: Vec<PlacedPoint>,
     /// What the place proposed for function and location.
     #[serde(flatten)]

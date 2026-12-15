@@ -298,7 +298,7 @@ impl ReleaseDialog {
                         }
                     }
                     for (i, (c, place)) in rows.iter().take(ROWS_SHOWN).enumerate() {
-                        let text = format!("{} {:<34} {:<9} {}", severity_glyph(c.severity()), c.kind.words(), place, c.which);
+                        let text = format!("{} {:<34} {:<9} {}", severity_glyph(c.severity()), c.kind.words(), place, c.which());
                         let ink = ecad_widgets::color(Self::tone(c.severity()).text());
                         let r = ui
                             .add(egui::Label::new(RichText::new(&text).monospace().color(ink)).sense(egui::Sense::click()))
