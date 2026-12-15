@@ -484,12 +484,12 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
         assert_eq!(t["weight"], "bold", "{t}");
         assert!(shown(t), "{t}");
     }
-    // A device's connection point labels are 1.8 mm; a terminal block's label is terminal text, 1.0 mm, and reads
+    // A device's connection point labels are 1.8 mm; a terminal block's label is terminal text, 1.2 mm, and reads
     // as that kind.
     let labels = of_kind(&rows, "point_label");
     let terminal = of_kind(&rows, "terminal_text");
     assert!(!labels.is_empty() && !terminal.is_empty(), "{labels:?} {terminal:?}");
-    for (l, h) in labels.iter().map(|l| (l, 1.8)).chain(terminal.iter().map(|l| (l, 1.0))) {
+    for (l, h) in labels.iter().map(|l| (l, 1.8)).chain(terminal.iter().map(|l| (l, 1.2))) {
         assert_eq!(num(&l["height"]), h, "{l}");
         assert_eq!(l["weight"], "regular", "{l}");
     }

@@ -173,3 +173,45 @@ fn about_and_the_help_menu_show_the_build_commit() {
     h.run_steps(3);
     assert_eq!(h.query_all_by_label(&line).count(), 2, "the ? menu shows {line} too, beside About");
 }
+
+#[test]
+fn each_next_step_row_goes_where_it_says() {
+    use ecad_app::shell::{Tab, Workspace};
+    let mut h = home();
+    let dir = std::env::temp_dir().join(format!("ecad home steps {}", ecad_store::disk::unique()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = crate::checks::ui::demo_file(&dir);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(4);
+    for (row, workspace, tab) in [
+        ("Lay out the panel", Workspace::Panels, None),
+        ("Release a revision", Workspace::Release, Some(Tab::Revisions)),
+        ("Fix checks", Workspace::Release, Some(Tab::Checks)),
+    ] {
+        h.state_mut().set_workspace(Workspace::Draw);
+        h.state_mut().set_home(true);
+        h.run_steps(6);
+        let at = h
+            .query_all_by_label_contains(row)
+            .map(|n| n.rect().center())
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap_or_else(|| panic!("{row}: a row"));
+        h.event(eframe::egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            h.event(eframe::egui::Event::PointerButton {
+                pos: at,
+                button: eframe::egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            });
+        }
+        h.run_steps(6);
+        assert!(!h.state().home_shown(), "{row}: Home closes");
+        assert_eq!(h.state().shell.state.workspace, workspace, "{row}: workspace");
+        if let Some(tab) = tab {
+            assert_eq!(h.state().shell.state.tab(), tab, "{row}: tab");
+        }
+    }
+}

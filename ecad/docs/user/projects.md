@@ -18,8 +18,8 @@ its cross, Esc or the house button again goes back.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
-  **Fix checks** opens Checks of the open project. **Lay out the panel** and **Issue a revision** are
-  greyed for now.
+  **Fix checks** opens Checks of the open project. **Lay out the panel** opens Panels, and **Release a revision** opens Release ▸ Revisions; both are
+  greyed while no project is open.
 - **Recent projects**: the project files opened or saved on this computer, newest first, at most 12, with
   the date (`30-Nov-2026`), the pages and the checks at the last save here (`—` until it is saved here).
   A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a

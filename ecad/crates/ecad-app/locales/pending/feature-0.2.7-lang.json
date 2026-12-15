@@ -374,7 +374,8 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
-    "plc.words.base_protocol": "{base}, {protocol}"
+    "plc.words.base_protocol": "{base}, {protocol}",
+    "shell.home.why_open": "Open the project first."
   },
   "fr": {
     "properties.value.net_summary": "{wires} · {points} · {pages}",
@@ -751,7 +752,8 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
-    "plc.words.base_protocol": "{base}, {protocol}"
+    "plc.words.base_protocol": "{base}, {protocol}",
+    "shell.home.why_open": "Ouvrez d'abord le projet."
   },
   "de": {
     "properties.value.net_summary": "{wires} · {points} · {pages}",
@@ -1128,6 +1130,7 @@
     "plc.words.n_io_link": "{n} IO-Link",
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
-    "plc.words.base_protocol": "{base}, {protocol}"
+    "plc.words.base_protocol": "{base}, {protocol}",
+    "shell.home.why_open": "Öffnen Sie zuerst das Projekt."
   }
 }
