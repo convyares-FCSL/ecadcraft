@@ -118,7 +118,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         STARTERS
             .iter()
             .filter(|s| s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_electrical::symbols::Family::Basic
+                && s.family == ecad_model::SymbolFamily::Basic
                 // Level starters join strips as positions (`levels_contracts`).
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
             .count()
@@ -149,7 +149,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         .iter()
         .filter(|s| {
             s.kind != symbols::Kind::Tagless
-                && s.family == symbols::Family::Basic
+                && s.family == ecad_model::SymbolFamily::Basic
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         })
         .collect();

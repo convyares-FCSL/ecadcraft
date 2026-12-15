@@ -116,3 +116,27 @@ fn an_edited_project_symbol_is_refused_on_read() {
     let e = ecad_file::record::decode_tx(&v).unwrap_err();
     assert!(format!("{e:?}").contains("content hash"), "{e:?}");
 }
+
+/// A symbol's family is one of the known words: it round-trips as its word, and a record naming
+/// another is a read error (not a symbol of no family).
+#[test]
+fn a_symbols_family_is_a_known_word_on_read() {
+    let mut d = symbol();
+    d.defaults.family = Some(ecad_model::SymbolFamily::Other);
+    let sym = from_library(d, DefinitionId(0x48), 1);
+    let tx = Transaction {
+        id: TxId(1),
+        seq: 1,
+        author: Author::User,
+        label: "Symbol".parse().unwrap(),
+        kind: TxKind::Edit,
+        time_ms: None,
+        ops: vec![Op::EmbedDefinition { id: DefinitionId(0x480), definition: sym }],
+    };
+    let mut v = ecad_file::record::tx_value(&tx, &[0; 32]).unwrap();
+    assert_eq!(v["ops"][0]["definition"]["defaults"]["family"], "other");
+    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), tx);
+    v["ops"][0]["definition"]["defaults"]["family"] = "gadgets".into();
+    let e = ecad_file::record::decode_tx(&v).unwrap_err();
+    assert!(format!("{e:?}").contains("gadgets"), "{e:?}");
+}

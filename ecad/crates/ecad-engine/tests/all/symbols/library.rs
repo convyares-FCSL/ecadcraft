@@ -13,10 +13,11 @@ use common::{H, id};
 use ecad_electrical::checks::Kind as CheckKind;
 use ecad_electrical::checks::Object;
 use ecad_electrical::symbols::catalogue::STARTERS;
-use ecad_electrical::symbols::{self, Family, STARTER_LIBRARY};
+use ecad_electrical::symbols::{self, STARTER_LIBRARY};
 use ecad_engine::Persistence;
 use ecad_model::Document;
 use ecad_model::Pt;
+use ecad_model::SymbolFamily;
 use ecad_model::{ConnectionPointId, DeviceId, Op, Word};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +62,7 @@ fn embeds(ops: &[Op]) -> usize {
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
     // PLC channel cells join cards (`plc_contracts`).
-    STARTERS.iter().filter(|s| s.family != Family::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
+    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
 }
 
 #[test]
@@ -1389,4 +1390,47 @@ fn old_starters_keep_their_content_hash() {
         let o = s.definition().unwrap().origin.clone().unwrap();
         assert_eq!(o.content_hash.hex(), *want, "{key}");
     }
+}
+
+/// A symbol's type is one of the known words: another word is refused and the reply lists them;
+/// a copy of a built-in takes its starter's type when it is made, and a given type stays.
+#[test]
+fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
+    let mut h = new_h();
+    let content = |name: &str, key: &str, family: Option<&str>| {
+        let mut d = json!({"prefix": "K"});
+        if let Some(f) = family {
+            d["family"] = json!(f);
+        }
+        json!({
+            "name": name, "key": key,
+            "graphics": [{"kind": "line", "a": [-5, 0], "b": [5, 0]}],
+            "points": [{"key": "1", "label": null, "at": [-5, 0]}, {"key": "2", "label": null, "at": [5, 0]}],
+            "slots": [{"text": "tag", "at": [0, 4]}],
+            "defaults": d,
+        })
+    };
+    let refused = h.run("symbolnew", content("Odd", "odd1", Some("gadgets"))).unwrap_err();
+    for f in SymbolFamily::ALL {
+        assert!(refused.contains(f.word()), "the refusal lists {}: {refused}", f.word());
+    }
+    let no = STARTERS.iter().find(|s| s.family == SymbolFamily::Contacts).expect("a contact starter");
+    let mut copy = content("My contact", "mycontact", None);
+    copy["from"] = json!(no.id.hex());
+    h.run("symbolnew", copy).unwrap();
+    let mut own = content("My sensor", "mysensor", Some("sensors"));
+    own["from"] = json!(no.id.hex());
+    h.run("symbolnew", own).unwrap();
+    h.run("symbolnew", content("Plain", "plain1", None)).unwrap();
+    let families = h.cfg(|p| {
+        p.ledger
+            .document()
+            .definitions()
+            .values()
+            .filter_map(|d| d.origin.as_ref().map(|_| (d.name.to_string(), d.defaults.family)))
+            .collect::<BTreeMap<_, _>>()
+    });
+    assert_eq!(families.get("My contact"), Some(&Some(SymbolFamily::Contacts)));
+    assert_eq!(families.get("My sensor"), Some(&Some(SymbolFamily::Sensors)));
+    assert_eq!(families.get("Plain"), Some(&None));
 }

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::symbols::{anchors::*, catalogue::*, project::*, rules::*, *};
-use ecad_model::{Pt, Word};
+use ecad_model::{Pt, SymbolFamily, Word};
 
 /// The first definition id of the starter catalogue.
 const DEF_BASE: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
@@ -193,14 +193,14 @@ fn every_starter_is_valid_and_on_the_grid() {
     // and channel cells (7).
     assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 7);
     // A family's definition IDs sit in its block.
-    for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
+    for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
         let block = match s.family {
-            Family::Contacts | Family::Protection => 0x100,
-            Family::Sensors | Family::Actuators => 0x200,
-            Family::Connectors => 0x300,
-            Family::Plc => 0x400,
-            Family::Basic => 0,
+            SymbolFamily::Contacts | SymbolFamily::Protection => 0x100,
+            SymbolFamily::Sensors | SymbolFamily::Actuators => 0x200,
+            SymbolFamily::Connectors => 0x300,
+            SymbolFamily::Plc => 0x400,
+            SymbolFamily::Basic | SymbolFamily::Other => 0,
         };
         assert!(n > block && n < block + 0x100, "{} id {n:#x} outside its block", s.key);
     }
@@ -304,7 +304,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
         let s = by_key(key).unwrap();
         assert_eq!(s.labels().join("/"), *labels, "{key}");
     }
-    assert_eq!(STARTERS.iter().filter(|s| s.family != Family::Basic).count(), NEW.len());
+    assert_eq!(STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).count(), NEW.len());
 }
 
 /// The 21 basic starters keep their content hashes
@@ -336,7 +336,7 @@ fn the_basic_starters_keep_their_content_hashes() {
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
         .iter()
-        .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
+        .filter(|s| s.family == SymbolFamily::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
         .collect();
     assert_eq!(basic.len(), want.len());
     let changed: Vec<String> = want

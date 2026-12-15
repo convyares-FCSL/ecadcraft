@@ -567,42 +567,13 @@ pub struct Starter {
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
     /// The family Find Symbol groups it in and also matches by its word.
-    pub family: Family,
+    pub family: ecad_model::SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
     /// spare connector pins, spare fuse outputs, a card's supply points.
     pub quiet: Quiet,
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
-}
-
-/// A catalogue family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Family {
-    /// The 21 basic symbols.
-    Basic,
-    Contacts,
-    Protection,
-    Sensors,
-    Actuators,
-    Connectors,
-    Plc,
-}
-
-impl Family {
-    /// The word a search matches (`contacts`, `protection`…); empty for [`Family::Basic`], which no
-    /// word finds.
-    pub fn word(self) -> &'static str {
-        match self {
-            Family::Basic => "",
-            Family::Contacts => "contacts",
-            Family::Protection => "protection",
-            Family::Sensors => "sensors",
-            Family::Actuators => "actuators",
-            Family::Connectors => "connectors",
-            Family::Plc => "plc",
-        }
-    }
 }
 
 /// Which connection points of a symbol are quiet.

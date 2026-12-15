@@ -6,4 +6,4 @@
 - The Checks panel lists the checks about what is selected, grouped Page, Device and Symbol, each once; the project's checks are Release ▸ Checks, opened from the bottom bar's counter, with grouping, severity chips, a kind filter and search.
 - Auto-collapse (on by default, Settings ▸ Appearance): opening a panel folds the other panels in the same column, wherever you put them, and opening a section folds the other sections; a pin keeps one open.
 - The panels follow a change of language at once.
-- **Symbol library** (left column, View ▸ Panels, the tool strip): every symbol grouped by type with counts, a search, a Built-in chip, and tiles two to a row; a click or Enter starts placing the symbol. The Place picker stays as it was.
+- **Symbol library** (left column, View ▸ Panels, the tool strip): every symbol grouped by type with counts, a search, Built-in and Project chips (the project's own symbols, under their type or Other), and tiles two to a row; a click or Enter starts placing the symbol. The Place picker stays as it was.

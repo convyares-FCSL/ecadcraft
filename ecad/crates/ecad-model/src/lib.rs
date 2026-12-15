@@ -39,7 +39,8 @@ pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
 pub use crate::document::doc::cable::{Cable, CableDesignation, CableEnd, CableEnds, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
 pub use crate::document::doc::definition::{
-    Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
+    Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, SymbolFamily,
+    TextSlot,
 };
 pub use crate::document::doc::device::{
     Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,

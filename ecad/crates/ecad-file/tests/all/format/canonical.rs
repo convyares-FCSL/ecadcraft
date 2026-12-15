@@ -122,7 +122,7 @@ fn record_and_definition_hashes_are_pinned() {
     let want = [
         ("coil", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
         ("d1", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
-        ("d2", "07a2ac5ece005a559bd3731a052dfe1adec94820e426a43fc0f411dbb27711b4"),
+        ("d2", "644c2ecfb6126ce3e0efef056cc979353acc10e45882e62cf3f4f3badc6e8db0"),
         // The head covers device, wire, page and project records; wires drawn as routes; cable cores
         // with their position; the representation roles; a connection point's owner and protective
         // earth; ConnectionPoint ops, `connection_points` fields and `jumper_bar` keys; a cable's
@@ -149,8 +149,9 @@ fn record_and_definition_hashes_are_pinned() {
         // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
-        // cable's type as written with the cores it names; a wire's run length.
-        ("head", "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad"),
+        // cable's type as written with the cores it names; a wire's run length. A symbol's family
+        // (`contacts`).
+        ("head", "28407c42490c036d07c94d13b0eaf550b4d96d62fcf9f70fdbe25bf5988cfbf2"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -182,7 +183,8 @@ fn record_and_definition_hashes_are_pinned() {
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
-// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op.
+// required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
+// `family` as a typed word (`other` among them).
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -231,8 +233,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "372a59584262bb99db69872604d26200d999b86d486bd33843f61bd088d4caad",
-        snapshot: Some("a1f26b351c5e7bf12cafec7bde319ad474999589134447024d19b635b8759858"),
+        records: "28407c42490c036d07c94d13b0eaf550b4d96d62fcf9f70fdbe25bf5988cfbf2",
+        snapshot: Some("8b90c64bd348706c34a807da4d31695350022f41c4245b91d9c06c0a924de309"),
     },
 ];
 

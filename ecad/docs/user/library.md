@@ -125,6 +125,11 @@ by hand stays.
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
+A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases` and `family`: its type,
+one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
+refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
+given one; a symbol with no type is listed under Other in the Symbol library.
+
 ## Limits
 
 - No shared library files: **Open .ecadlib** is greyed, and a symbol lives in the project that

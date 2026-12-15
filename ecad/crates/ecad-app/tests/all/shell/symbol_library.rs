@@ -1,5 +1,6 @@
 //! The Symbol library card on the demo project: a family unfolds, a tile starts placing its symbol, the arrows move
-//! between tiles and Enter places, and a source chip hides its symbols.
+//! between tiles and Enter places, a source chip hides its symbols, and the project's own symbols show under their
+//! type (Other when given none).
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
@@ -103,4 +104,48 @@ fn a_source_chip_hides_its_symbols() {
     h.get_by_id(&chip).click();
     h.run_steps(3);
     assert!(h.query_by_id(&basic).is_some(), "back on");
+}
+
+#[test]
+fn the_projects_symbols_show_under_their_type_and_place() {
+    let (_tmp, mut h) = demo();
+    let symbol = |name: &str, key: &str, family: Option<&str>| {
+        let mut d = serde_json::json!({"prefix": "B"});
+        if let Some(f) = family {
+            d["family"] = serde_json::json!(f);
+        }
+        serde_json::json!({
+            "name": name, "key": key,
+            "graphics": [{"kind": "line", "a": [-5, 0], "b": [5, 0]}],
+            "points": [{"key": "1", "label": null, "at": [-5, 0]}, {"key": "2", "label": null, "at": [5, 0]}],
+            "slots": [{"text": "tag", "at": [0, 4]}],
+            "defaults": d,
+        })
+    };
+    for (name, key, family) in [("Float switch", "float1", Some("sensors")), ("Odd thing", "odd1", None)] {
+        h.state_mut().cad.run("symbolnew", symbol(name, key, family)).unwrap_or_else(|e| panic!("{key}: {e}"));
+    }
+    h.run_steps(4);
+    // A symbol given a type is under it; one given none is under Other.
+    h.get_by_id(&format!("{FAMILY}.sensors")).click();
+    h.run_steps(3);
+    assert!(h.query_by_id(&format!("{TILE}.float1")).is_some(), "under Sensors");
+    h.get_by_id(&format!("{FAMILY}.sensors")).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{FAMILY}.other")).click();
+    h.run_steps(3);
+    let odd = format!("{TILE}.odd1");
+    assert!(h.query_by_id(&odd).is_some(), "under Other");
+    // The Project chip hides them, and the built-ins stay.
+    let chip = format!("{SOURCE}.project");
+    h.get_by_id(&chip).click();
+    h.run_steps(3);
+    assert!(h.query_by_id(&format!("{FAMILY}.other")).is_none(), "Project off: no project symbol");
+    assert!(h.query_by_id(&format!("{FAMILY}.basic")).is_some(), "the built-ins stay");
+    h.get_by_id(&chip).click();
+    h.run_steps(3);
+    // Other is still the open type; a click on a project symbol's tile starts placing it.
+    h.get_by_id(&odd).click();
+    h.run_steps(4);
+    assert!(h.state().cad.session.running.is_some(), "Place runs");
 }

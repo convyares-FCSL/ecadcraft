@@ -4,13 +4,18 @@
 //! - **Search** filters by name, key, alias, family word or tag letter ([`symbols::project::search`]); while it has
 //!   text, every family with a match is unfolded.
 //! - **Source chips** under the search show or hide symbols by where they come from ([`Source`]); all on at first.
-//! - **Families**: one folding heading per type with its count; one family is unfolded at a time.
+//! - **Families**: one folding heading per type with its count; one family is unfolded at a time. A project symbol
+//!   given no type is under Other.
 //! - **Keyboard**: Tab reaches the search, the chips, the headings and the tiles; the arrows move between them (left,
 //!   right, up and down to the nearest control that way, as everywhere in the window); Enter starts placing.
 //!
-//! Update map: the built-in tiles come from the catalogue (no project read).
+//! Update map: the built-in tiles come from the catalogue (no project read); the project's symbols are read again
+//! only when the project changed (its change count).
 
-use ecad_electrical::symbols::{self, Family};
+use std::borrow::Cow;
+
+use ecad_electrical::symbols;
+use ecad_model::{Definition, Document, SymbolFamily};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{Chip, SearchField};
 use ecad_widgets::tokens::space;
@@ -35,14 +40,17 @@ const COLUMNS: usize = 2;
 pub enum Source {
     /// The catalogue's built-in symbols.
     BuiltIn,
+    /// The project's own symbols (their latest versions).
+    Project,
 }
 
 impl Source {
-    pub const ALL: [Source; 1] = [Source::BuiltIn];
+    pub const ALL: [Source; 2] = [Source::BuiltIn, Source::Project];
 
     fn index(self) -> usize {
         match self {
             Source::BuiltIn => 0,
+            Source::Project => 1,
         }
     }
 
@@ -50,6 +58,7 @@ impl Source {
     fn label(self) -> &'static str {
         match self {
             Source::BuiltIn => tr!("settings.standards_list.built_in"),
+            Source::Project => tr!("inspector.checks_tab.project"),
         }
     }
 
@@ -57,6 +66,7 @@ impl Source {
     pub fn word(self) -> &'static str {
         match self {
             Source::BuiltIn => "built_in",
+            Source::Project => "project",
         }
     }
 }
@@ -68,12 +78,14 @@ pub struct SymbolLibrary {
     /// Which sources are shown, by [`Source::index`].
     pub shown: [bool; Source::ALL.len()],
     /// The unfolded family (none: all folded); a search unfolds every family with a match.
-    pub open: Option<Family>,
+    pub open: Option<SymbolFamily>,
+    /// The project's symbols as last read, with the change count they were read at.
+    project: Option<(u64, Vec<ProjectSymbol>)>,
 }
 
 impl Default for SymbolLibrary {
     fn default() -> Self {
-        SymbolLibrary { query: String::new(), shown: [true; Source::ALL.len()], open: None }
+        SymbolLibrary { query: String::new(), shown: [true; Source::ALL.len()], open: None, project: None }
     }
 }
 
@@ -84,26 +96,72 @@ impl SymbolLibrary {
     }
 }
 
+/// One of the project's symbols, as the card keeps it between reads.
+#[derive(Debug, Clone)]
+struct ProjectSymbol {
+    key: String,
+    name: String,
+    seq: u64,
+    /// Its type; a symbol given none is grouped under Other.
+    family: SymbolFamily,
+    def: Definition,
+}
+
+/// The project's symbols, their latest versions, in name order (one without a key cannot be placed by it and is
+/// left out).
+fn project_symbols(doc: &Document) -> Vec<ProjectSymbol> {
+    symbols::project::project_symbols(doc)
+        .into_iter()
+        .filter_map(|v| {
+            Some(ProjectSymbol {
+                key: v.key()?.to_string(),
+                name: v.def.name.to_string(),
+                seq: v.seq,
+                family: v.def.defaults.family.unwrap_or(SymbolFamily::Other),
+                def: v.def.clone(),
+            })
+        })
+        .collect()
+}
+
 /// One tile: what it shows and what it starts.
-struct Entry {
-    name: &'static str,
-    source: Source,
-    family: Family,
-    starter: &'static symbols::Starter,
+struct Entry<'a> {
+    name: &'a str,
+    /// Where it comes from, as the tile's second line says.
+    source: String,
+    family: SymbolFamily,
+    def: Option<Cow<'a, Definition>>,
     pick: Pick,
     id: String,
 }
 
-/// The entries `st` shows, in catalogue order.
-fn entries(st: &SymbolLibrary) -> Vec<Entry> {
-    let mut out: Vec<Entry> = Vec::new();
+/// The entries `st` shows: the project's symbols by name, then the built-ins in catalogue order.
+fn entries(st: &SymbolLibrary) -> Vec<Entry<'_>> {
+    let mut out: Vec<Entry<'_>> = Vec::new();
+    let q = st.query.trim().to_lowercase();
+    if st.shows(Source::Project) {
+        for p in st.project.iter().flat_map(|(_, v)| v) {
+            let word = family_word(p.family);
+            if !q.is_empty() && !p.name.to_lowercase().contains(&q) && !p.key.to_lowercase().contains(&q) && !word.contains(q.as_str()) {
+                continue;
+            }
+            out.push(Entry {
+                name: &p.name,
+                source: tr!("library.browser.project_v_seq", seq = p.seq.to_string()),
+                family: p.family,
+                def: Some(Cow::Borrowed(&p.def)),
+                pick: Pick::Project(p.key.clone()),
+                id: format!("{TILE}.{}", p.key),
+            });
+        }
+    }
     if st.shows(Source::BuiltIn) {
         for s in symbols::project::search(st.query.trim()) {
             out.push(Entry {
                 name: crate::text::label(s.name),
-                source: Source::BuiltIn,
+                source: tr!("library.browser.iec_built_in").to_string(),
                 family: s.family,
-                starter: s,
+                def: s.definition().ok().map(Cow::Borrowed),
                 pick: Pick::Symbol(s.key),
                 id: format!("{TILE}.{}", s.key),
             });
@@ -113,17 +171,19 @@ fn entries(st: &SymbolLibrary) -> Vec<Entry> {
 }
 
 /// A family's word in ids: `basic`, `contacts`.
-pub fn family_word(f: Family) -> &'static str {
-    match f {
-        Family::Basic => "basic",
-        other => other.word(),
-    }
+pub fn family_word(f: SymbolFamily) -> &'static str {
+    ecad_model::Word::word(f)
 }
 
 /// Draw the card's body in `rect`.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     let mut pick = None;
+    let count = t.change_count();
+    if t.shell.tools.symbol_library.project.as_ref().is_none_or(|(n, _)| *n != count) {
+        let read = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| project_symbols(p.ledger.document())).ok()).unwrap_or_default();
+        t.shell.tools.symbol_library.project = Some((count, read));
+    }
     let st = &mut t.shell.tools.symbol_library;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, space::S))), |ui| {
         let r = SearchField::new(&mut st.query, crate::text::label(crate::shell::placing::FIELD))
@@ -146,6 +206,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         });
         ui.add_space(space::S);
         let searching = !st.query.trim().is_empty();
+        let mut open_now = st.open;
         let found = entries(st);
         let w = (ui.available_width() - space::S * (COLUMNS as f32 - 1.0)) / COLUMNS as f32;
         egui::ScrollArea::vertical().id_salt("ecad.symbol_library.scroll").auto_shrink([false, false]).show(ui, |ui| {
@@ -153,11 +214,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 ui.label(egui::RichText::new(tr!("shell.symbol_library.no_symbol_matches")).color(ecad_widgets::color(s.text_2)));
             }
             for (family, name) in FAMILIES {
-                let members: Vec<&Entry> = found.iter().filter(|e| e.family == family).collect();
+                let members: Vec<&Entry<'_>> = found.iter().filter(|e| e.family == family).collect();
                 if members.is_empty() {
                     continue;
                 }
-                let open = searching || st.open == Some(family);
+                let open = searching || open_now == Some(family);
                 let label = crate::text::label(name);
                 let head = ui.add(
                     egui::Button::new(
@@ -170,7 +231,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 head.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &spoken));
                 ecad_widgets::prim::author_id(&head, &format!("{FAMILY}.{}", family_word(family)));
                 if head.clicked() && !searching {
-                    st.open = if st.open == Some(family) { None } else { Some(family) };
+                    open_now = if open_now == Some(family) { None } else { Some(family) };
                 }
                 if !open {
                     continue;
@@ -179,10 +240,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = space::S;
                         for e in row {
-                            let source = match e.source {
-                                Source::BuiltIn => tr!("library.browser.iec_built_in"),
-                            };
-                            let r = crate::shell::placing::symbol_tile(ui, e.name, source, e.starter.definition().ok(), w, false);
+                            let r = crate::shell::placing::symbol_tile(ui, e.name, &e.source, e.def.as_deref(), w, false);
                             ecad_widgets::prim::author_id(&r, &e.id);
                             if r.clicked() {
                                 pick = Some(e.pick.clone());
@@ -193,6 +251,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 ui.add_space(space::S);
             }
         });
+        drop(found);
+        st.open = open_now;
     });
     if let Some(p) = pick {
         let _ = t.start_pick(p);
