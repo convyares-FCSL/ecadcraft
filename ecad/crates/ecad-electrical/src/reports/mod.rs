@@ -620,6 +620,8 @@ pub struct Scope {
     all_named: bool,
     /// A required-field rule or the standard changed: the required-blank rows read the rules again.
     rules: bool,
+    /// The project's location or function list changed (the required-blank counts of its entries).
+    lists: bool,
 }
 
 impl Scope {
@@ -646,6 +648,7 @@ impl Scope {
             && self.retagged.is_empty()
             && !self.all_named
             && !self.rules
+            && !self.lists
     }
 
     /// A drawing aid made, removed or changed: a box's pages.
@@ -749,6 +752,9 @@ impl Scope {
             Effect::Underlay { .. } => {}
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, default_key};
+                if before.locations != after.locations || before.functions != after.functions {
+                    self.lists = true;
+                }
                 // An item without its own location shows the project's.
                 if default_key(before, Aspect::Location) != default_key(after, Aspect::Location) {
                     self.project_location = true;

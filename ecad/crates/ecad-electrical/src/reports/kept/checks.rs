@@ -356,7 +356,14 @@ impl ReportModels {
             .rows()
             .into_iter()
             .map(|(f, said)| {
-                let fix = if f.object() == ecad_model::objects::fields::Object::Cable { Fix::ShowCables } else { Fix::ShowReports };
+                use ecad_model::objects::fields::Object as O;
+                // Where the objects are listed: cables, the cable types, the location and function lists, else the reports.
+                let fix = match f.object() {
+                    O::Cable => Fix::ShowCables,
+                    O::CableType => Fix::OpenStandards(ecad_model::StyleCatalogue::Cable),
+                    O::Designation => Fix::ShowDesignations,
+                    _ => Fix::ShowReports,
+                };
                 Check { kind: Kind::RequiredBlank, page: None, at: None, object: Object::None, said, fix: Some(fix) }
             })
             .collect()

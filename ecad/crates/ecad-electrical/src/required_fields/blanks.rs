@@ -3,13 +3,16 @@
 //!
 //! Counted per object type from the document, again for a type only when a commit touches an object
 //! of it (the report models' update calls [`Blanks::recount`]). Devices are counted from their kept
-//! rows (only real devices have one, and a row's location and function are the ones its reports show);
-//! wires from their kept rows too (a wire's number and size are derived); a cable's core count and a strip accessory's part number are kept by
-//! their own models and set here ([`Blanks::set`]). Cable types, terminal strips, connectors, PLC
-//! fields and locations and functions are not counted yet ([`counted`]): their switches say so. A device's
-//! rating is not counted here either: `no-rating` lists each device with none.
+//! rows (only real devices have one, and a row's location and function are the ones its reports show),
+//! and with them connectors (a half's location: its own, else the connector's) and PLC cards and their
+//! channels (a channel with no data of its own leaves every channel field blank); wires from their kept
+//! rows too (a wire's number and size are derived); cable types with the cables, each type some cable
+//! uses counted once (a type no cable uses buys nothing); locations and functions from the project's
+//! lists. A cable's core count and the terminal strips' fields are kept by their own models and set
+//! here ([`Blanks::set_kept`]). A device's rating is not counted here: `no-rating` lists each device
+//! with none. Some fields always hold a value ([`never_blank`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::DeviceId;
 use ecad_model::Document;
@@ -21,13 +24,20 @@ use crate::checks::Sentence;
 use crate::reports::DeviceRow;
 use crate::required_fields::{Shown, required, shown};
 
-/// Whether the Checks list counts blanks of `field` yet.
-pub fn counted(field: FieldId) -> bool {
-    // A device with no rating is its own row per device (`no-rating`), so the rating field adds no count row.
-    let counted_type =
-        matches!(field.object(), Object::Device | Object::Part | Object::Item | Object::PanelPart | Object::Wire | Object::Cable | Object::Page);
-    field == FieldId::StripAccessoryNumber || (field != FieldId::DeviceRating && counted_type)
+/// Whether `field` always holds a value, so requiring it lists nothing: a page's title, a connector's
+/// family (plain unless another is chosen) and a PLC card's function.
+pub fn never_blank(field: FieldId) -> bool {
+    matches!(field, FieldId::PageTitle | FieldId::ConnectorFamily | FieldId::CardFunction)
 }
+
+/// Whether a `required-blank` row counts `field`: every field but a device's rating, whose `no-rating`
+/// rows list each device.
+fn counted(field: FieldId) -> bool {
+    field != FieldId::DeviceRating
+}
+
+/// The channel fields of a PLC card, worded per channel rather than per card.
+const CHANNEL_FIELDS: [FieldId; 4] = [FieldId::ChannelText, FieldId::ChannelAddress, FieldId::ChannelTag, FieldId::ChannelSafeState];
 
 /// Blank counts by field, and the project's rules as last read.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -45,6 +55,8 @@ pub struct Touched {
     pub panel: bool,
     pub cables: bool,
     pub pages: bool,
+    /// The project's location or function list.
+    pub designations: bool,
     pub rules: bool,
 }
 
@@ -81,7 +93,7 @@ impl Blanks {
     /// number, type, size, colours and potential, `None` when blank).
     pub fn build<'a>(doc: &Document, devices: &BTreeMap<DeviceId, DeviceRow>, wires: impl Iterator<Item = [bool; 5]> + 'a) -> Blanks {
         let mut b = Blanks::default();
-        let all = Touched { devices: true, items: true, panel: true, cables: true, pages: true, rules: true };
+        let all = Touched { devices: true, items: true, panel: true, cables: true, pages: true, designations: true, rules: true };
         b.recount(doc, all, devices, Some(wires));
         b
     }
@@ -97,7 +109,7 @@ impl Blanks {
         };
         let mut c = std::mem::take(&mut self.counts);
         if t.devices {
-            keep(&[Object::Device, Object::Part], &mut c);
+            keep(&[Object::Device, Object::Part, Object::Connector, Object::Plc], &mut c);
             for (row, d) in devices.values().filter_map(|r| Some((r, doc.devices().get(&r.component)?))) {
                 add(&mut c, FieldId::DeviceDescription, d.description.is_none());
                 add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
@@ -136,6 +148,30 @@ impl Blanks {
                 ];
                 for a in &d.accessories {
                     line(&mut c, &a.line, acc);
+                }
+                if let Some(k) = d.device_type.as_connector() {
+                    add(&mut c, F::ConnectorSize, k.pins.is_none());
+                    let own = |p: ecad_model::PartPlace| d.part_locations.contains_key(&p);
+                    let halves = own(ecad_model::PartPlace::Socket) && own(ecad_model::PartPlace::Plug);
+                    add(&mut c, F::ConnectorLocation, !halves && row.location.value.is_none());
+                }
+                if let ecad_model::objects::devices::DeviceType::PlcModule(m) = &d.device_type {
+                    add(&mut c, F::CardSlot, m.rack.is_none() || m.slot.is_none());
+                    add(&mut c, F::CardAddress, m.address.is_none());
+                    add(&mut c, F::CardSupply, m.supply.is_none());
+                    for g in m.function.groups() {
+                        let own = |has: fn(&ecad_model::objects::plc::Channel) -> bool| {
+                            g.channels.iter().filter(|(i, ch)| **i < g.count && has(ch)).count()
+                        };
+                        let typed =
+                            [own(|ch| ch.text.is_some()), own(|ch| ch.address.is_some()), own(|ch| ch.tag.is_some()), own(|ch| ch.safe.is_some())];
+                        for (f, n) in CHANNEL_FIELDS.into_iter().zip(typed) {
+                            let blank = usize::from(g.count).saturating_sub(n);
+                            if blank > 0 {
+                                *c.entry(f).or_default() += blank;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -201,6 +237,33 @@ impl Blanks {
                 add(&mut c, F::CableEndLocation, k.ends.from.location.is_none() || k.ends.to.location.is_none());
                 add(&mut c, F::CableGland, k.ends.from.gland.is_none() || k.ends.to.gland.is_none());
             }
+            // Each cable type some cable uses, once.
+            keep(&[Object::CableType], &mut c);
+            let used: BTreeSet<&ecad_model::StyleRef> = doc
+                .cables()
+                .values()
+                .filter_map(|k| k.cable_type.as_ref())
+                .filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
+                .collect();
+            for id in used {
+                let has = |key: &str| crate::styles::cable::type_text(doc, id, key).is_some();
+                use crate::styles::cable as ct;
+                for (f, key) in [
+                    (F::TypeMaker, "maker"),
+                    (F::TypeNumber, "part_number"),
+                    (F::TypeSupplier, "supplier"),
+                    (F::TypeOrderCode, "article_number"),
+                    (F::TypeDescription, "description"),
+                    (F::TypeSize, "size"),
+                    (F::TypeCores, ct::TYPE_CORES),
+                    (F::TypeShield, ct::TYPE_SHIELD),
+                    (F::TypeGland, ct::TYPE_GLAND),
+                    (F::TypeDiameter, ct::TYPE_OUTER_DIAMETER),
+                ] {
+                    add(&mut c, f, !has(key));
+                }
+                add(&mut c, F::TypeColours, !has(ct::CORE_COLOURS) && !has(ct::CORE_SCHEME));
+            }
         }
         if let Some(rows) = wires {
             keep(&[Object::Wire], &mut c);
@@ -222,15 +285,35 @@ impl Blanks {
                 add(&mut c, F::PageFunction, p.function.is_none());
             }
         }
+        if t.designations {
+            keep(&[Object::Designation], &mut c);
+            let p = doc.project();
+            let entries = p.locations.iter().map(|e| (e.tag.is_none(), e.description().is_none()));
+            for (no_tag, no_description) in entries.chain(p.functions.iter().map(|e| (e.tag.is_none(), e.description().is_none()))) {
+                add(&mut c, FieldId::DesignationTag, no_tag);
+                add(&mut c, FieldId::DesignationDescription, no_description);
+            }
+        }
         self.counts = c;
-        if t.rules || t.devices || t.items || t.panel || t.cables || t.pages {
+        if t.rules || t.devices || t.items || t.panel || t.cables || t.pages || t.designations {
             self.rules = FieldId::ALL.into_iter().filter(|f| counted(*f) && required(doc, *f).0).map(|f| (f, shown(doc, f).0)).collect();
         }
         *self != before
     }
 
+    /// Set the counts kept by other models: cables with no core count (the cable rows'), strip
+    /// accessories with no part number and the strips' own fields (the strip model's). Whether any changed.
+    pub fn set_kept(&mut self, no_cores: usize, strips: &crate::terminal_strips::strip_model::Strips) -> bool {
+        let mut changed = self.set(FieldId::CableCores, no_cores);
+        changed |= self.set(FieldId::StripAccessoryNumber, strips.acc_no_part);
+        for (f, n) in crate::terminal_strips::strip_model::BLANK_FIELDS.into_iter().zip(strips.blank_counts()) {
+            changed |= self.set(f, n);
+        }
+        changed
+    }
+
     /// Set the count of a field kept elsewhere (a cable's core count is its kept row's).
-    pub fn set(&mut self, field: FieldId, n: usize) -> bool {
+    fn set(&mut self, field: FieldId, n: usize) -> bool {
         let before = self.count(field);
         if n == 0 {
             self.counts.remove(&field);
@@ -268,9 +351,20 @@ impl Blanks {
                 (Object::Cable, false) => Sentence::new("{n} cables have no {field}"),
                 (Object::Page, true) => Sentence::new("1 page has no {field}"),
                 (Object::Page, false) => Sentence::new("{n} pages have no {field}"),
-                (Object::Strip, true) => Sentence::new("1 strip accessory has no {field}"),
-                (Object::Strip, false) => Sentence::new("{n} strip accessories have no {field}"),
-                (Object::CableType | Object::Connector | Object::Plc | Object::Designation, _) => continue,
+                (Object::Strip, true) if *f == FieldId::StripAccessoryNumber => Sentence::new("1 strip accessory has no {field}"),
+                (Object::Strip, false) if *f == FieldId::StripAccessoryNumber => Sentence::new("{n} strip accessories have no {field}"),
+                (Object::Strip, true) => Sentence::new("1 terminal strip has no {field}"),
+                (Object::Strip, false) => Sentence::new("{n} terminal strips have no {field}"),
+                (Object::CableType, true) => Sentence::new("1 cable type has no {field}"),
+                (Object::CableType, false) => Sentence::new("{n} cable types have no {field}"),
+                (Object::Connector, true) => Sentence::new("1 connector has no {field}"),
+                (Object::Connector, false) => Sentence::new("{n} connectors have no {field}"),
+                (Object::Plc, true) if CHANNEL_FIELDS.contains(f) => Sentence::new("1 PLC channel has no {field}"),
+                (Object::Plc, false) if CHANNEL_FIELDS.contains(f) => Sentence::new("{n} PLC channels have no {field}"),
+                (Object::Plc, true) => Sentence::new("1 PLC card has no {field}"),
+                (Object::Plc, false) => Sentence::new("{n} PLC cards have no {field}"),
+                (Object::Designation, true) => Sentence::new("1 location or function has no {field}"),
+                (Object::Designation, false) => Sentence::new("{n} locations and functions have no {field}"),
             };
             // A field's own label is translated where the row is shown; a name a level gave it is shown as typed.
             let field = match name {

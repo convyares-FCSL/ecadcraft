@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::required_fields::blanks::counted;
+use ecad_electrical::required_fields::blanks::never_blank;
 use ecad_electrical::required_fields::commands::{
     Applyfielddefaults, ApplyfielddefaultsParams, FieldRow, Fieldrule, FieldruleParams, row as field_row,
 };
@@ -69,8 +69,8 @@ pub struct Row {
     pub row: FieldRow,
     /// The project has its own rule for it.
     pub project: bool,
-    /// Checks counts its blanks.
-    pub counted: bool,
+    /// It always holds a value, so requiring it lists nothing.
+    pub never_blank: bool,
 }
 
 /// What the screen shows, read at one ledger head.
@@ -126,8 +126,10 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let own = &doc.settings().fields;
-        let rows =
-            FieldId::ALL.into_iter().map(|f| Row { field: f, row: field_row(doc, f), project: own.contains_key(&f), counted: counted(f) }).collect();
+        let rows = FieldId::ALL
+            .into_iter()
+            .map(|f| Row { field: f, row: field_row(doc, f), project: own.contains_key(&f), never_blank: never_blank(f) })
+            .collect();
         Snapshot { head: p.ledger.head(), rows, standard: doc.standard().map(|s| s.header.name.to_string()), project_rules: own.len() }
     })
     .ok()
@@ -315,11 +317,11 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             let label = crate::text::label(&r.row.label);
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text)));
-                // Rating has its own row per device (No rating); the other uncounted fields list nothing yet.
+                // Rating has its own row per device (No rating); a field that always holds a value lists nothing.
                 let note = if r.field == FieldId::DeviceRating {
                     Some(tr!("settings.checks.rating_note"))
                 } else {
-                    (!r.counted).then(|| tr!("settings.checks.not_counted"))
+                    r.never_blank.then(|| tr!("settings.checks.always_set"))
                 };
                 if let Some(note) = note {
                     ui.label(egui::RichText::new(note).small().color(ecad_widgets::color(s.text_3)));
