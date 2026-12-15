@@ -653,6 +653,8 @@ impl ReportModels {
             return;
         };
         let p = |key: &str| clean(cab.get(key));
+        // A part line field as shown: the cable's own, else its cable type's.
+        let part = |f: crate::cables::CableField| clean(crate::cables::part_value(doc, k, f).map(|(v, _)| v).as_deref());
         // Cores are counted by chain; each chain is shown by its first member,
         // with the first stored label along it.
         let (heads, tails) = chain_heads(doc, k, cab);
@@ -709,13 +711,16 @@ impl ReportModels {
             CableRow {
                 cable: k,
                 tag: p("tag"),
-                kind: p("type"),
+                kind: crate::styles::cable::of(doc, k)
+                    .map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id))
+                    .or_else(|| p("type")),
                 cores: heads.len(),
                 from_location: from,
                 to_location: to,
                 location_reason: reason,
-                maker: p("maker"),
-                part_number: p("part_number"),
+                maker: part(crate::cables::CableField::Maker),
+                description: clean(cab.description()).or_else(|| part(crate::cables::CableField::Description)),
+                part_number: part(crate::cables::CableField::PartNumber),
                 length: cab.length.map(|l| l.to_string()),
                 designation: p("designation"),
                 go,

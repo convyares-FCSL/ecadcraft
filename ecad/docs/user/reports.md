@@ -120,7 +120,7 @@ number of wires times the type's allowance, rounded up to 0.5 m, marked "estimat
 
 - **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
   wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's).
-- **Cables** lists each cable with its type and ends. **Include not-drawn cables** adds cables
+- **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
   built in Project ▸ Cables that are not in the drawing yet.
 - **Terminals** shows the terminal plan, per strip or all; see
   [terminal-strips.md](terminal-strips.md).

@@ -284,3 +284,19 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
     assert!(printed >= 2, "{rows} lines at {per} a sheet print on {printed} sheet(s)");
     assert_eq!(printed, laid_on, "the printed sheet count is the laid one");
 }
+
+/// The cable list names a cable's type by its cable type, shows its part line's description, manufacturer and
+/// reference, and gives an undrawn cable the ends it was planned with.
+#[test]
+fn the_cable_list_names_the_type_the_part_and_the_planned_ends_of_an_undrawn_cable() {
+    let (_tmp, mut h, _) = demo("lists-cable-list");
+    run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "maker": "Maker", "part_number": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
+    let p = page(&mut h, json!({"generated": "cables"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Cables);
+    assert_eq!(cell(&cols, &rows, "-W40", "Type"), "YSLY-JZ 7G1.5", "the cable type is the Type");
+    assert_eq!(cell(&cols, &rows, "-W40", "Description"), "Control cable");
+    assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer"), "Maker");
+    assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer Part No"), "REF-9");
+    assert!(cell(&cols, &rows, "-W40", "From").contains("+CAB1"), "an undrawn cable's From is its planned end");
+    assert!(cell(&cols, &rows, "-W40", "To").contains("+FIELD"));
+}

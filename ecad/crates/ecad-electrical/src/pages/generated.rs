@@ -390,6 +390,7 @@ fn heading_field(kind: GenKind, heading: &str) -> Option<ecad_model::objects::fi
         (GenKind::BomLocation, "Supplier") => Some(F::PartSupplier),
         (GenKind::BomLocation, "Article" | "Supplier Part No") => Some(F::PartOrderCode),
         (GenKind::Cables, "Type") => Some(F::CableType),
+        (GenKind::Cables, "Description") => Some(F::CableDescription),
         (GenKind::Cables, "Cores") => Some(F::CableCores),
         (GenKind::Cables, "Length" | "Length (m)") => Some(F::CableLength),
         (GenKind::Cables, "Manufacturer") => Some(F::CableMaker),
@@ -813,19 +814,26 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         }
         GenKind::Cables => {
             let cols = vec![
-                ("Tag", 25.0),
-                ("Type", 45.0),
-                ("Cores", 15.0),
-                ("Used", 15.0),
-                ("Spare", 40.0),
-                ("From", 85.0),
-                ("To", 85.0),
-                ("Length", 20.0),
-                ("Designation", 60.0),
+                ("Tag", 20.0),
+                ("Type", 35.0),
+                ("Description", 45.0),
+                ("Manufacturer", 25.0),
+                ("Manufacturer Part No", 25.0),
+                ("Cores", 12.0),
+                ("Used", 12.0),
+                ("Spare", 25.0),
+                ("From", 60.0),
+                ("To", 60.0),
+                ("Length", 16.0),
+                ("Designation", 40.0),
             ];
             let Some(o) = reports else { return (cols, Vec::new()) };
             let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
-            let ends = |l: &Option<String>, d: &[String]| {
+            let ends = |l: &Option<String>, d: &[String], planned: &Option<String>| {
+                // A cable no core of which ends at a device shows the ends it was planned with.
+                if l.is_none() && d.is_empty() {
+                    return planned.clone().unwrap_or_default();
+                }
                 let mut v: Vec<String> = l.iter().cloned().collect();
                 v.extend(d.iter().cloned());
                 v.join(" ")
@@ -837,11 +845,14 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     row(vec![
                         q(&r.tag),
                         q(&r.kind),
+                        r.description.clone().unwrap_or_default(),
+                        r.maker.clone().unwrap_or_default(),
+                        r.part_number.clone().unwrap_or_default(),
                         r.core_total().to_string(),
                         r.count.used().to_string(),
                         q(&r.count.spare_text()),
-                        ends(&r.from_location, &r.from_devices),
-                        ends(&r.to_location, &r.to_devices),
+                        ends(&r.from_location, &r.from_devices, &r.planned[0]),
+                        ends(&r.to_location, &r.to_devices, &r.planned[1]),
                         r.length.clone().unwrap_or_default(),
                         r.designation.clone().unwrap_or_default(),
                     ])
