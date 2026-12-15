@@ -24,7 +24,7 @@ use std::collections::BTreeSet;
 pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
 ) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
-    let t = cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
+    cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let named = match &params.channel {
