@@ -2328,6 +2328,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "flate2",
  "log",
  "serde",
  "serde_json",

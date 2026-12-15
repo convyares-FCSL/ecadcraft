@@ -674,9 +674,13 @@ fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egu
     let mut all = Vec::new();
     h.output().shapes.iter().for_each(|c| texts(&c.shape, c.clip_rect, &mut all));
     let inside: Vec<_> = all.into_iter().filter(|(t, r, _)| !t.trim().is_empty() && panel.contains(r.center())).collect();
+    // A text field shows what is typed in it as far as it reaches, and scrolls the rest: its text is not cut by the layout.
+    let fields: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect()).collect();
     let mut bad = Vec::new();
     for (t, r, clip) in &inside {
-        if !clip.expand(0.5).contains_rect(*r) {
+        // Sideways only: what is below the panel's foot is scrolled away, not cut.
+        let sideways = r.left() < clip.left() - 0.5 || r.right() > clip.right() + 0.5;
+        if sideways && !fields.iter().any(|f| f.contains(r.center())) {
             bad.push(format!("{t:?} is cut ({r:?} in {clip:?})"));
         } else if r.right() > panel.right() + 0.5 || r.left() < panel.left() - 0.5 {
             bad.push(format!("{t:?} runs past the panel ({r:?} in {panel:?})"));
@@ -739,6 +743,178 @@ fn the_right_hand_panels_fit_their_longer_german_and_french_words() {
             continue;
         }
         // The words, not the places: a text is the same text in every language.
+        let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
+        problems.retain(|p| !english.iter().any(|e| words(e) == words(p)));
+        assert!(problems.is_empty(), "{language}: {problems:#?}");
+    }
+}
+
+/// The text a PDF's pages draw (in no set order), each text-show with its glyph numbers left out: the fonts are subsetted in a different
+/// order each run, so the numbers differ between two runs of the same book; where each text is drawn and how long it is
+/// do not.
+fn shown_text(pdf: &[u8]) -> Vec<String> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(i) = pdf[at..].windows(6).position(|w| w == b"stream") {
+        let start = at + i + 6;
+        let start = start + pdf[start..].iter().take_while(|b| **b == b'\r' || **b == b'\n').count();
+        let Some(len) = pdf[start..].windows(9).position(|w| w == b"endstream") else { break };
+        let mut text = Vec::new();
+        if flate2::read::ZlibDecoder::new(&pdf[start..start + len]).read_to_end(&mut text).is_ok() {
+            let page: String = text.iter().map(|b| char::from(*b)).collect();
+            if page.contains(")Tj") {
+                // Each text shown: where it is placed (its matrix) and how many bytes it is.
+                let mut shown = Vec::new();
+                let mut from = 0;
+                while let Some(i) = page[from..].find(")Tj") {
+                    let end = from + i;
+                    let Some(open) = page[..end].rfind("Tm(") else { break };
+                    let Some(cm) = page[..open].rfind(" cm") else { break };
+                    let Some(q) = page[..cm].rfind("q ") else { break };
+                    // The bytes of the string (a backslash starts an octal number or escapes one character).
+                    let (mut n, mut chars) = (0, page[open + 3..end].chars().peekable());
+                    while let Some(c) = chars.next() {
+                        if c == '\\' {
+                            if chars.peek().is_some_and(char::is_ascii_digit) {
+                                (0..3).for_each(|_| {
+                                    chars.next_if(char::is_ascii_digit);
+                                });
+                            } else {
+                                chars.next();
+                            }
+                        }
+                        n += 1;
+                    }
+                    shown.push(format!("{}:{n}", &page[q + 2..cm]));
+                    from = end + 3;
+                }
+                // The order the shapes are drawn in, and how lines are joined into paths, is not fixed; the text and where it is is.
+                shown.sort_unstable();
+                out.push(shown.join("\n"));
+            }
+        }
+        at = start + len + 9;
+    }
+    out
+}
+
+/// What is written to a file or printed does not depend on who opens the project: with a German or a French UI the
+/// exported report and the Print Book PDF are the same bytes as with an English UI (the screen's headings follow the
+/// UI language, Core's text is English).
+#[test]
+fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
+    use ecad_app::pages::project_panel;
+    ecad_engine::export::printbook::install_io();
+    let mut written: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::new();
+    for language in ["en", "de", "fr"] {
+        let dir = std::env::temp_dir().join(format!("ecad-print-lang-{language}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::checks::ui::demo_file(&dir);
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        h.state_mut().panel_action(project_panel::Action::Reports);
+        h.run_steps(4);
+        let csv = dir.join("bom.csv");
+        h.state_mut().export_report(&csv.to_string_lossy());
+        h.state_mut().panel_action(project_panel::Action::PrintBook(None));
+        h.run_steps(4);
+        let pdf = dir.join("book.pdf");
+        h.state_mut().dialogs.print_book.as_mut().unwrap().path = pdf.to_string_lossy().into_owned();
+        h.run_steps(3);
+        h.state_mut().print_from_dialog().unwrap();
+        written.push((language.to_string(), std::fs::read(&csv).unwrap(), std::fs::read(&pdf).unwrap()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let (_, csv_en, pdf_en) = &written[0];
+    assert!(shown_text(pdf_en).iter().map(|p| p.lines().count()).sum::<usize>() > 100, "the book shows text");
+    assert!(String::from_utf8_lossy(csv_en).contains("Location"), "the English report's headings");
+    for (language, csv, pdf) in &written[1..] {
+        assert_eq!(csv, csv_en, "{language}: the exported report is the English one");
+        let (a, b) = (shown_text(pdf), shown_text(pdf_en));
+        assert_eq!(a, b, "{language}: the printed book shows the English text");
+    }
+}
+
+/// A cable's, a panel item's and a PLC card's right-hand panel, in German and French: no word cut, past the edge or over
+/// another, beyond what the English panel does too.
+#[test]
+fn the_cable_panel_item_and_plc_card_panels_fit_their_longer_german_and_french_words() {
+    use ecad_app::shell::{ListsView, Workspace};
+    let mut english = Vec::new();
+    for language in ["en", "de", "fr"] {
+        let dir = std::env::temp_dir().join(format!("ecad-more-fit-{language}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::checks::ui::demo_file(&dir);
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(2);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        let mut problems = Vec::new();
+        // A cable: the Cables list's details.
+        h.state_mut().show_project_tab(ListsView::Cables);
+        h.run_steps(6);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let cable = d.cables_tagged("-W01")[0];
+        let row = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == cable).unwrap();
+        h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([row]);
+        h.state_mut().dialogs.reports.as_mut().unwrap().cables.details = true;
+        h.run_steps(8);
+        let panel = h.state().shell.slots.unwrap().right;
+        problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("cable: {p}")));
+        // A panel layout item: the first rail or trunking run of the demo's panel page.
+        h.state_mut().set_workspace(Workspace::Panels);
+        let d = crate::canvas::mouse::doc(&mut h);
+        let item = d.panel_items().iter().next().map(|(i, it)| (*i, it.enclosure));
+        if let Some((item, enclosure)) = item {
+            let page = ecad_electrical::panel::page_of(&d, enclosure).expect("the item's page");
+            h.state_mut().show_page(page).unwrap();
+            h.run_steps(4);
+            let t = h.state_mut();
+            let p = t.project().unwrap().clone();
+            let handles =
+                p.read(&mut t.cad.session, |p, _| p.pages[&page].map.panel_handles(ecad_engine::panel::draw::PanelObject::Item(item))).unwrap();
+            h.state_mut().cad.session.set_selection(handles);
+            h.run_steps(5);
+            let panel = h.state().shell.slots.unwrap().right;
+            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("panel item: {p}")));
+        }
+        // PLC cards (the demo has none: a CPU and three cards are placed): the Cards tab, each slot's card selected in turn.
+        h.state_mut().set_workspace(Workspace::Draw);
+        for (i, key) in ["plccpu", "plcdi", "plcdq", "plcai"].iter().enumerate() {
+            h.state_mut().cad.run("place", serde_json::json!({"symbol": key, "at": [30 + 40 * i, 700]})).unwrap();
+        }
+        h.run_steps(3);
+        h.state_mut().show_list(ListsView::Plc);
+        h.run_steps(6);
+        let slots = h.state().dialogs.reports.as_ref().unwrap().io.strip.len();
+        let mut seen = 0;
+        for i in 1..slots.min(4) {
+            h.state_mut().dialogs.reports.as_mut().unwrap().io.select(i);
+            h.run_steps(6);
+            let panel = h.state().shell.slots.unwrap().right;
+            problems.extend(unfitted(&h, panel).into_iter().map(|p| format!("plc card {i}: {p}")));
+            seen += 1;
+        }
+        assert!(seen > 0, "{language}: the demo has a PLC card");
+        assert!(item.is_some(), "{language}: the demo has a panel item");
+        let _ = std::fs::remove_dir_all(&dir);
+        if language == "en" {
+            english = problems;
+            continue;
+        }
         let words = |p: &str| p.split('(').next().unwrap_or_default().to_string();
         problems.retain(|p| !english.iter().any(|e| words(e) == words(p)));
         assert!(problems.is_empty(), "{language}: {problems:#?}");
