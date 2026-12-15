@@ -732,7 +732,7 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     // The PLC channel text and address.
     ("channel_text", 1.5, "regular"),
     ("address", 1.5, "regular"),
-    ("terminal_text", 1.0, "regular"),
+    ("terminal_text", 1.2, "regular"),
 ];
 
 fn near(a: f64, b: f64) -> bool {
