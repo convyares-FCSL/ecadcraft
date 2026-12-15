@@ -534,7 +534,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("tag", 2.0, "bold", "yes"),
     ("point_label", 1.8, "regular", "yes"),
-    ("description", 2.4, "regular", "no"),
+    ("description", 2.0, "regular", "no"),
     ("part_number", 1.5, "regular", "no"),
     ("continuation_name", 1.5, "regular", "no"),
     ("reference", 1.5, "regular", "yes"),
@@ -842,7 +842,8 @@ fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     assert!(shown(desc) && shown(part), "{desc} {part}");
     assert_eq!(desc["value"], "Pump contactor");
     assert_eq!(part["value"], "LC1D09");
-    assert_eq!(num(&desc["height"]), 2.4);
+    // The description prints the same size as the tag.
+    assert_eq!(num(&desc["height"]), num(&tag["height"]));
     // Stacked under the tag: each line lower than the one before, the same justification.
     assert!(at(desc).1 < at(tag).1 && at(part).1 < at(desc).1, "{tag} {desc} {part}");
     assert_eq!(desc["justify"], tag["justify"]);
