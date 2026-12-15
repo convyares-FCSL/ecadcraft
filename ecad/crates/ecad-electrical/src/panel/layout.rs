@@ -53,12 +53,15 @@ pub struct FaceLayout {
     pub view: PanelView,
     /// A cropped view's window; `None` shows its faces whole.
     pub window: Option<Window>,
+    /// The page's drawing area, paper millimetres: (left, bottom, right, top) ([`drawing_area`]).
+    pub area: (f64, f64, f64, f64),
     /// Paper millimetres to drawing units (1, or 1/25.4 in an inch project).
     unit: f64,
 }
 
-/// The drawing area of `page`, paper millimetres: (left, bottom, right, top).
-fn area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
+/// The drawing area of `page`, paper millimetres: (left, bottom, right, top): inside the frame's margins, above the
+/// title block's keep-out.
+pub fn drawing_area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
     let spec = sheet_of(doc, page);
     let m = margins_of(doc, page);
     (m.left, m.bottom + keep_out(doc, page), f64::from(spec.width) - m.right, f64::from(spec.height) - m.top)
@@ -104,7 +107,7 @@ fn has_notes(doc: &Document, enc: &Enclosure) -> bool {
 /// The faces of enclosure `enc` on panel layout page `page`; `None` when `page` is not one.
 pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayout> {
     let PageKind::PanelLayout { scale, view, .. } = doc.pages().get(&page)?.kind else { return None };
-    let a = area(doc, page);
+    let a = drawing_area(doc, page);
     // The side column holds the notes and, beside the plate, the cable-entry list.
     let notes = if has_notes(doc, enc) || (view.faces.shows(Face::Plate) && !doc.cables().is_empty()) { NOTE_ROOM } else { 0.0 };
     let unit = unit_scale(doc.settings().length_unit);
@@ -134,7 +137,7 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
             Face::Plate => (origin, None),
             Face::Door => (origin, Some(origin)),
         };
-        return Some(FaceLayout { scale, plate, door, fits: fits_in(a, (bw, bh)), unit, view, window });
+        return Some(FaceLayout { scale, plate, door, fits: fits_in(a, (bw, bh)), unit, view, window, area: a });
     }
     let (w, h) = extent(enc, scale);
     let w = w + notes;
@@ -143,17 +146,17 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     let mid_y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0;
     let plate = (x0, mid_y - enc.plate.height.0 / n / 2.0);
     let door = enc.door.map(|d| (x0 + enc.plate.width.0 / n + FACE_GAP, mid_y - d.height.0 / n / 2.0));
-    Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit, view, window: None })
+    Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit, view, window: None, area: a })
 }
 
 /// Whether both faces of `enc` fit `page`'s drawing area at `scale`.
 pub fn fits_at(doc: &Document, page: PageId, enc: &Enclosure, scale: Scale) -> bool {
-    fits_in(area(doc, page), extent(enc, scale))
+    fits_in(drawing_area(doc, page), extent(enc, scale))
 }
 
 /// The first scale of the list, from 1:1, at which both faces fit `page`'s drawing area.
 pub fn scale_that_fits(doc: &Document, page: PageId, enc: &Enclosure) -> Option<Scale> {
-    let a = area(doc, page);
+    let a = drawing_area(doc, page);
     <Scale as Word>::ALL.iter().copied().find(|s| fits_in(a, extent(enc, *s)))
 }
 
