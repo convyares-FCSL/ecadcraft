@@ -478,8 +478,8 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults, StripPart,
-    TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    BAR_LENGTHS, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel, StripAccessories, StripDefaults,
+    StripPart, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.

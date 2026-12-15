@@ -45,14 +45,6 @@ impl ReportModels {
         sheets
     }
 
-    /// The `jumper_bar.<n>` keys a device that is not a strip carries (kept per device, read on demand).
-    pub fn jumper_bar_keys_off_strip(&self, c: DeviceId) -> Vec<String> {
-        if !self.jumper_bars_off_strip.contains(&c) {
-            return Vec::new();
-        }
-        self.jumper_bar_keys.get(&c).cloned().unwrap_or_default()
-    }
-
     /// One device's row.
     pub fn device(&self, c: DeviceId) -> Option<&DeviceRow> {
         self.devices.get(&c)
@@ -67,6 +59,9 @@ impl ReportModels {
     /// in positions (a three-level terminal is one part), in catalogue order.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
+        if !s.on_bom {
+            return out;
+        }
         for t in &s.types {
             if t.qty() == 0 {
                 continue;

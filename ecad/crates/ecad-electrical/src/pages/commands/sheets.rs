@@ -587,6 +587,9 @@ pub(crate) fn check_free_key(doc: &Document, key: &str) -> Result<(), CmdError> 
 
 /// The value free property `key` stores for `v` (`None` clears it).
 fn free_value(doc: &Document, key: &str, v: Option<&str>) -> Result<Option<String>, CmdError> {
+    if let Some(m) = crate::terminal_strips::parts::moved_project_key(key) {
+        return Err(CmdError::refused(m));
+    }
     let Some(t) = v else { return Ok(None) };
     // The cover's notes, one per line, bounded.
     if key == crate::pages::front::NOTES_KEY {
@@ -601,14 +604,10 @@ fn free_value(doc: &Document, key: &str, v: Option<&str>) -> Result<Option<Strin
         crate::pages::front::check_overrides(t)?;
         return Ok((!t.trim().is_empty()).then(|| t.trim_end().to_string()));
     }
-    // Strip accessory defaults are checked like the strip's.
-    Ok(match crate::terminal_strips::accessories::project_rule(doc, key, Some(t)) {
+    // The registry's terminal defaults (`""` on the separator is none).
+    Ok(match crate::defaults::terminal_blocks::setprop_value(key, Some(t)) {
         Some(r) => r?,
-        // The registry's terminal defaults (`""` on the separator is none).
-        None => match crate::defaults::terminal_blocks::setprop_value(key, Some(t)) {
-            Some(r) => r?,
-            None => value(doc, key, Some(t))?,
-        },
+        None => value(doc, key, Some(t))?,
     })
 }
 

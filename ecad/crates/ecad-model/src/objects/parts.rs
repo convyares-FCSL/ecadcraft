@@ -14,8 +14,10 @@
 //!   silently.
 //! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
 //!   project's, a jumper bar's over its strip's jumper part), each blank field takes the default's field
-//!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). The defaults are stored
-//!   apart; nothing copies them into the part.
+//!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
+//!   order code and description name the default's part, so a part takes them only with that part number (its own
+//!   blank or the same); another part number, or a default with none, gives none of them. The defaults are stored apart; nothing copies
+//!   them into the part.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
@@ -123,8 +125,19 @@ impl PartLine {
     /// let line = own.over(&project);
     /// assert_eq!((line.maker(), line.part_number()), (Some("Maker"), Some("ES-1")));
     /// assert_eq!(own.inherits(&project), vec![PartField::Maker]);
+    /// // Another part number takes no order code from the default.
+    /// let coded = PartLine { bought_from: Some(PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }), ..project.clone() };
+    /// assert_eq!(own.over(&coded).order_code(), None);
     /// ```
     pub fn over(&self, default: &PartLine) -> PartLine {
+        // The default's supplier, order code and description go with its part number only.
+        let same = match (self.part_number(), default.part_number()) {
+            (None, Some(_)) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        let blank = PartLine::default();
+        let named = if same { default } else { &blank };
         let side = |own: &Option<PartRef>, def: &Option<PartRef>| {
             let r = PartRef {
                 company: own.as_ref().and_then(|r| r.company.clone()).or_else(|| def.as_ref().and_then(|r| r.company.clone())),
@@ -134,8 +147,8 @@ impl PartLine {
         };
         PartLine {
             made_by: side(&self.made_by, &default.made_by),
-            bought_from: side(&self.bought_from, &default.bought_from),
-            description: self.description.clone().or_else(|| default.description.clone()),
+            bought_from: side(&self.bought_from, &named.bought_from),
+            description: self.description.clone().or_else(|| named.description.clone()),
             quantity: self.quantity.or(default.quantity),
             unit: self.unit.or(default.unit),
             pack: self.pack.or(default.pack),
@@ -144,7 +157,8 @@ impl PartLine {
 
     /// The fields [`PartLine::over`] takes from `default`: blank here, given there.
     pub fn inherits(&self, default: &PartLine) -> Vec<PartField> {
-        <PartField as crate::naming::words::Word>::ALL.iter().copied().filter(|f| !self.has(*f) && default.has(*f)).collect()
+        let line = self.over(default);
+        <PartField as crate::naming::words::Word>::ALL.iter().copied().filter(|f| !self.has(*f) && line.has(*f)).collect()
     }
 
     /// Whether field `f` is given.

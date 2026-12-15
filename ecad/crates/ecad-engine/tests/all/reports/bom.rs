@@ -293,21 +293,18 @@ fn renumbering_a_strip_keeps_its_part_lines_for() {
 fn strip_parts_take_article_numbers_from_their_own_level() {
     let mut f = fixture(0x47_0e);
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
-    let set = |h: &mut H, c: DeviceId, key: &str, value: &str| {
-        h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
+    let part = |h: &mut H, p: Value| {
+        h.run("strippart", p).unwrap();
     };
     f.h.run("partset", json!({"device": f.x05.hex(), "made_by": {"company": "Maker", "part_number": "TB-4"}, "bought_from": {"company": "Shop", "part_number": "A-0200"}}))
         .unwrap();
-    set(&mut f.h, f.x05, "acc.end", "end_plate");
+    f.h.run("accessory", json!({"strip": f.x05.hex(), "at": "end", "items": ["end_plate"]})).unwrap();
     let x06 = place(&mut f.h, json!({"symbol": "terminal_block", "at": [250, 260], "tag": "X06"}));
     place(&mut f.h, json!({"symbol": "terminal_block", "at": [270, 260], "device": x06.hex()}));
-    set(&mut f.h, x06, "acc.end", "end_plate");
-    set(&mut f.h, x06, "end_plate.part_number", "EP-2");
-    f.h.run(
-        "projectprops",
-        json!({"props": {"strip_end_plate_part_number": "EP-1", "strip_end_plate_article_number": "A-0201", "strip_terminal_block_article_number": "A-0299"}}),
-    )
-    .unwrap();
+    f.h.run("accessory", json!({"strip": x06.hex(), "at": "end", "items": ["end_plate"]})).unwrap();
+    part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "part_number": "EP-2"}));
+    part(&mut f.h, json!({"project": true, "item": "end_plate", "part_number": "EP-1", "order_code": "A-0201"}));
+    part(&mut f.h, json!({"project": true, "item": "terminal_block", "order_code": "A-0299"}));
     let rows = bom(&mut f.h, json!({}));
     let tb = rows.iter().find(|r| r["part_number"] == "TB-4").unwrap();
     assert_eq!(tb["article_number"], "A-0200", "the strip's own terminal part: {tb}");
@@ -315,35 +312,35 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     assert_eq!(row(&rows, "EP-2")["article_number"], "", "a strip's own end plate never shows the project's");
     assert!(!rows.iter().any(|r| r["article_number"] == "A-0299"), "no project part number, no project article number");
     same_as_built(&mut f.h);
-    // The strip's own article key, a link's own part.
-    set(&mut f.h, x06, "end_plate.article_number", "A-0202");
-    set(&mut f.h, f.x05, "jumper_bar.1", "2-3");
-    set(&mut f.h, f.x05, "jumper_bar.1.part_number", "JB-1");
-    set(&mut f.h, f.x05, "jumper_bar.1.article_number", "A-0300");
+    // The strip's own order code, a jumper bar's own part.
+    part(&mut f.h, json!({"strip": x06.hex(), "item": "end_plate", "order_code": "A-0202"}));
+    f.h.run("jumper", json!({"strip": f.x05.hex(), "positions": "2-3"})).unwrap();
+    part(&mut f.h, json!({"strip": f.x05.hex(), "jumper_bar": 1, "part_number": "JB-1", "order_code": "A-0300"}));
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-2")["article_number"], "A-0202");
     assert_eq!(row(&rows, "JB-1")["article_number"], "A-0300");
-    let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "jumper_bar.1.article_number", "value": "x".repeat(65)})).unwrap_err();
+    let e = f.h.run("strippart", json!({"strip": f.x05.hex(), "jumper_bar": 1, "order_code": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
-    // A terminal type's article number is checked as every other, at both levels.
+    // A terminal type's order code is checked as every other, at both levels.
     let head = f.h.head();
-    let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "article_number.terminal_block_fuse", "value": "x".repeat(65)})).unwrap_err();
+    let e = f.h.run("strippart", json!({"strip": f.x05.hex(), "item": "terminal_block_fuse", "order_code": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
-    let e = f.h.run("projectprops", json!({"props": {"strip_terminal_block_fuse_article_number": "x".repeat(65)}})).unwrap_err();
+    let e = f.h.run("strippart", json!({"project": true, "item": "terminal_block_fuse", "order_code": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     assert_eq!(f.h.head(), head, "nothing written");
-    set(&mut f.h, f.x05, "part_number.terminal_block_fuse", "FU-9");
-    set(&mut f.h, f.x05, "article_number.terminal_block_fuse", " A-0500 ");
+    part(&mut f.h, json!({"strip": f.x05.hex(), "item": "terminal_block_fuse", "part_number": "FU-9", "order_code": " A-0500 "}));
     assert_eq!(row(&bom(&mut f.h, json!({})), "FU-9")["article_number"], "A-0500", "trimmed");
     same_as_built(&mut f.h);
-    // `article` writes where each part number lives: the project's default, a strip's own key.
+    // `article` writes where each part number lives: the project's default, a strip's own line.
     let head = f.h.head();
     let v = f.h.run("article", json!({"part_number": "EP-1", "article_number": "A-0210"})).unwrap();
     assert_eq!(f.h.head(), head + 1);
     assert_eq!(v["message"], "Set A-0210 on 1 part (1 strip part).", "{v}");
-    assert_eq!(f.h.doc().display().get("strip_end_plate_article_number").map(String::as_str), Some("A-0210"));
+    let project = f.h.run("strippart", json!({"project": true, "item": "end_plate"})).unwrap();
+    assert_eq!(project["order_code"], "A-0210", "{project}");
     f.h.run("article", json!({"part_number": "jb-1", "article_number": "A-0310"})).unwrap();
-    assert_eq!(f.h.doc().devices()[&f.x05].properties.get("jumper_bar.1.article_number").map(String::as_str), Some("A-0310"));
+    let own = f.h.run("strippart", json!({"strip": f.x05.hex(), "jumper_bar": 1})).unwrap();
+    assert_eq!(own["order_code"], "A-0310", "{own}");
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-1")["article_number"], "A-0210");
     assert_eq!(row(&rows, "JB-1")["article_number"], "A-0310");

@@ -741,7 +741,9 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
             // A jumper bar edit touches the nets of its old and new terminals, so the
             // numbering pass merges or splits their numbers in the same transaction.
             Op::ModifyDevice { id, before, after } => {
-                let bars = crate::connectivity::jumper_bars::changed(before, after).into_iter().chain(crate::connectivity::jumper_bars::changed(after, before));
+                let bars = crate::connectivity::jumper_bars::changed(before, after)
+                    .into_iter()
+                    .chain(crate::connectivity::jumper_bars::changed(after, before));
                 for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, bars) {
                     add(Node::ConnectionPoint(t), &mut nets);
                 }

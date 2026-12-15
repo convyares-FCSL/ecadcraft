@@ -23,11 +23,11 @@ use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Document;
 use crate::error::{ParseError, Parsed};
 use crate::geometry::point::PointKey;
 use crate::naming::id::{ConnectionPointId, DeviceId};
 use crate::objects::devices::{PositionLabel, TerminalStrip};
-use crate::Document;
 
 /// The highest jumper bar number.
 pub const MAX_JUMPER_BAR: u32 = 999;
@@ -186,7 +186,10 @@ impl End {
 pub enum Item {
     One(End),
     /// From `from` to `to`, both included, `from` not after `to`.
-    Range { from: End, to: End },
+    Range {
+        from: End,
+        to: End,
+    },
 }
 
 /// A jumper bar's items.
@@ -286,11 +289,7 @@ pub fn parse(text: &str) -> Result<Positions, ParseError> {
 
 /// The order of two range ends: by level (then clamp) for one position, by position label otherwise.
 fn order_of(a: &End, b: &End) -> Ordering {
-    if a.position == b.position {
-        (a.level(), a.clamp()).cmp(&(b.level(), b.clamp()))
-    } else {
-        cmp_labels(a.position.as_str(), b.position.as_str())
-    }
+    if a.position == b.position { (a.level(), a.clamp()).cmp(&(b.level(), b.clamp())) } else { cmp_labels(a.position.as_str(), b.position.as_str()) }
 }
 
 /// One item of a jumper bar, read for matching.
@@ -594,9 +593,7 @@ pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
 
 /// The terminals of `component` that jumper bars `bars` name.
 pub(crate) fn connection_points_named<'a>(
-    doc: &Document,
-    component: DeviceId,
-    bars: impl IntoIterator<Item = &'a JumperBar>,
+    doc: &Document, component: DeviceId, bars: impl IntoIterator<Item = &'a JumperBar>,
 ) -> Vec<ConnectionPointId> {
     let ms: Vec<Matcher> = bars.into_iter().map(|j| Matcher::of(&j.positions)).collect();
     if ms.is_empty() {
@@ -605,11 +602,16 @@ pub(crate) fn connection_points_named<'a>(
     doc.connection_points_of(component).filter(|(_, x)| ms.iter().any(|m| m.matches_connection_point(x))).map(|(id, _)| id).collect()
 }
 
-/// The jumper bars of device `a` that device `b` does not have the same (by number): what a `ModifyDevice` from `a`
-/// to `b` cuts (and, swapped, joins).
+/// The jumper bars of device `a` whose positions device `b` does not have the same (by number): what a `ModifyDevice`
+/// from `a` to `b` cuts (and, swapped, joins). A part change alone joins and cuts nothing.
 pub(crate) fn changed<'a>(a: &'a crate::Device, b: &crate::Device) -> Vec<&'a JumperBar> {
-    let theirs: std::collections::BTreeMap<u32, &JumperBar> = of(b).collect();
-    of(a).filter(|(n, j)| theirs.get(n) != Some(j)).map(|(_, j)| j).collect()
+    let theirs: std::collections::BTreeMap<u32, &Positions> = of(b).map(|(n, j)| (n, &j.positions)).collect();
+    of(a).filter(|(n, j)| theirs.get(n) != Some(&&j.positions)).map(|(_, j)| j).collect()
+}
+
+/// Whether a `ModifyDevice` from `a` to `b` joins or cuts by jumper bar: some bar's positions differ.
+pub fn positions_differ(a: &crate::Device, b: &crate::Device) -> bool {
+    !changed(a, b).is_empty() || !changed(b, a).is_empty()
 }
 
 #[cfg(test)]

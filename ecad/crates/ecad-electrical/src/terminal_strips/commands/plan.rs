@@ -325,8 +325,8 @@ fn jumper_bar(l: &JumperBarInfo) -> JumperBarPlan {
         bars: l.bars,
         level: l.level,
         levels: l.cross.map(|(lo, hi)| [lo, hi]),
-        part_number: l.part_number.clone(),
-        maker: l.maker.clone(),
+        part_number: l.part_number(),
+        maker: l.part.maker().map(str::to_string),
     }
 }
 
@@ -356,7 +356,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
                 accessory: *acc,
                 gap: (*gap).to_string(),
                 part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
-                maker: s.acc.makers.get(acc.key()).cloned(),
+                maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
             }),
             PlanItem::Block(i, r) => {
                 let mut b = block_plan(r, style);

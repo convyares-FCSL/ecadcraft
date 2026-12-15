@@ -546,7 +546,7 @@ pub trait ReportColumn: Copy {
 }
 
 /// What a transaction could change in the models (see the module's update map).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scope {
     devices: BTreeSet<DeviceId>,
     /// Loose parts made, changed or removed (their BOM entries).
@@ -568,8 +568,10 @@ pub struct Scope {
     sheet: bool,
     /// Colour or reference style changed (no row work).
     styles: bool,
-    /// Project `strip_*` keys that changed (the strips inheriting them).
+    /// Project `terminal_block.*` registry keys that changed (the strips inheriting them).
     strip_keys: BTreeSet<String>,
+    /// The project's strip defaults before and after, when they changed (the strips reading what changed).
+    pub(crate) strip_defaults: Option<(ecad_model::objects::devices::StripDefaults, ecad_model::objects::devices::StripDefaults)>,
     /// Project `connector.*` keys that changed (the connectors inheriting them).
     connector_keys: BTreeSet<String>,
     /// A `bom.*` report setting changed (no row work: the view is re-read).
@@ -600,6 +602,7 @@ impl Scope {
             && !self.sheet
             && !self.styles
             && self.strip_keys.is_empty()
+            && self.strip_defaults.is_none()
             && self.connector_keys.is_empty()
             && !self.bom_view
             && !self.all_wires
@@ -660,6 +663,13 @@ impl Scope {
                     && b.tag != a.tag
                 {
                     self.retagged.insert(*id);
+                }
+                // A strip's own level labels name the wire rows ending on its terminals.
+                let labels = |d: Option<&ecad_model::Device>| d.and_then(|d| d.device_type.as_strip()).map(|s| s.level_labels.clone());
+                if labels(*before) != labels(*after) {
+                    for (t, _) in doc.connection_points_of(*id) {
+                        self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
+                    }
                 }
             }
             Effect::DeviceDefinition { id, .. } => {
@@ -810,6 +820,12 @@ impl Scope {
                     }
                 }
                 self.sheet |= before.sheet != after.sheet;
+                if before.strips != after.strips {
+                    match &mut self.strip_defaults {
+                        Some((_, a)) => *a = after.strips.clone(),
+                        None => self.strip_defaults = Some((before.strips.clone(), after.strips.clone())),
+                    }
+                }
                 self.styles |= before.reference_style != after.reference_style || before.wiring.colour_style() != after.wiring.colour_style();
             }
             // A page changed in place; its number and title are where rows say
@@ -841,19 +857,14 @@ impl Scope {
     }
 
     /// Note what one effect names that only the state after reads (`doc`; call it there, after
-    /// [`Scope::note`]). A level's label, or a separator or level
-    /// names a strip reads, set on a strip changes the wire rows ending on its terminals (only the
-    /// position named by a `block_label.<p>.<n>` key). A connector naming key set on a
-    /// mating connector changes its pins' wire rows.
+    /// [`Scope::note`]). A separator or level names a strip reads, set on a strip, changes the wire rows ending on its
+    /// terminals. A connector naming key set on a mating connector changes its pins' wire rows.
     pub fn note_after(&mut self, doc: &Document, effect: &Effect<'_>) {
         let Effect::Prop { object: ObjectRef::Device(c), key, .. } = effect else { return };
         let key = key.raw;
-        let position = key.strip_prefix(crate::terminal_strips::terminal_blocks::LABEL_PREFIX).and_then(|r| r.rsplit_once('.')).map(|(p, _)| p);
-        if (position.is_some() || crate::defaults::terminal_blocks::is_label_key(key)) && crate::terminal_strips::strip_of(doc, *c).is_some() {
-            for (t, x) in doc.connection_points_of(*c) {
-                if position.is_none_or(|p| x.label.as_deref() == Some(p)) {
-                    self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
-                }
+        if crate::defaults::terminal_blocks::is_label_key(key) && crate::terminal_strips::strip_of(doc, *c).is_some() {
+            for (t, _) in doc.connection_points_of(*c) {
+                self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
             }
         }
         if crate::defaults::connectors::is_naming_key(key) && crate::connectors::connector_of(doc, *c).is_some_and(|x| x.mating) {
@@ -1164,7 +1175,6 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
     match fix {
         Fix::AccessoryOrphan(..)
         | Fix::JumperBarAcrossPartition(..)
-        | Fix::JumperBarOnNonStrip(_)
         | Fix::JumperBarOrphan(..)
         | Fix::MoveToNextFree(_)
         | Fix::MoveToNewPosition(_)

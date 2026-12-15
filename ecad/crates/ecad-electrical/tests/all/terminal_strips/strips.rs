@@ -13,8 +13,7 @@ fn offers_read_and_refuse_with_a_way_forward() {
     assert_eq!(pos("0+2PE"), Ok((2, 2)));
     assert_eq!(pos("12+2PE+4x3"), Ok((18, 2)), "type codes");
     assert!(parse_offer("990+10PE").is_err(), "999 in all");
-    assert_eq!(offer_value(Some("12 + 2 PE")), Ok(Some("12+2PE".into())));
-    assert_eq!(offer_value(Some("  ")), Ok(None));
+    assert_eq!(parse_offer("12 + 2 PE").map(Offer::text), Ok("12+2PE".into()), "written as typed codes, no spaces");
     assert!(parse_offer("12X").unwrap_err().to_string().contains("Write 12, 12+2PE or 12+4x3"));
     assert!(parse_offer("1000").is_err());
     assert!(parse_offer("0").is_err());

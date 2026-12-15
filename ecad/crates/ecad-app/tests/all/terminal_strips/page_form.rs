@@ -170,7 +170,7 @@ fn an_end_plate_is_drawn_only_where_the_strip_stores_one() {
 fn a_long_strip_runs_onto_further_sheets_and_never_splits_a_position() {
     let (mut h, dir, page) = strip_page("strip-pages");
     let x01 = crate::pages::project_panel::doc(&mut h).components_tagged("-X01")[0].hex();
-    h.state_mut().cad.session.execute("setprop", &json!({"device": x01, "key": "terminal_blocks", "value": "60"})).expect("60 positions");
+    h.state_mut().cad.session.execute("strip", &json!({"strip": x01, "offer": "60"})).expect("60 positions");
     h.run_steps(6);
     let mut seen: Vec<String> = Vec::new();
     let mut sheets = 0;

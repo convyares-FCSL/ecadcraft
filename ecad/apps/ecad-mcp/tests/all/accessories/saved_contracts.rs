@@ -6,7 +6,7 @@
 
 use ecad_engine::agent::policy;
 use ecad_mcp::{EcadMcp, Options};
-use ecad_model::{ObjectRef, Op, Transaction};
+use ecad_model::{Op, Transaction};
 use serde_json::{Value, json};
 
 use crate::common::assert_one_by_agent;
@@ -16,8 +16,9 @@ fn hex(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap().to_string()
 }
 
+/// Whether `ops` change strip data `key` ([`crate::common::strip_text`]), or the project's strip defaults (`project`).
 fn sets_key(ops: &[Op], key: &str) -> bool {
-    ops.iter().any(|o| matches!(o, Op::SetProperty { key: k, .. } if k == key))
+    if key == "project" { crate::common::changes_strip_defaults(ops) } else { crate::common::changes_strip(ops, key) }
 }
 
 fn reads(c: &mut Client) -> Value {
@@ -48,16 +49,16 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
 
         // Every strip accessory write, each one transaction by the agent.
         let writes: Vec<(&str, Value, &[&str])> = vec![
-            ("projectprops", json!({"props": {"strip_end_stop_part_number": "ES-1"}}), &["strip_end_stop_part_number"]),
-            ("projectprops", json!({"props": {"strip_jumper_bar": "6"}}), &["strip_jumper_bar"]),
+            ("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-1"}), &["project"]),
+            ("strip", json!({"project": true, "bar_length": 6}), &["project"]),
             ("accessory", json!({"strip": strip, "at": "start", "items": ["end_stop"]}), &["acc.start"]),
             ("accessory", json!({"strip": strip, "at": "end", "add": ["end_plate", "end_stop"]}), &["acc.end"]),
             ("accessory", json!({"strip": strip, "at": "end", "remove": ["end_plate"]}), &["acc.end"]),
             ("accessory", json!({"strip": strip, "at": "end", "items": null}), &["acc.end"]),
             ("accessory", json!({"strip": strip, "at": ["1", "2", "3"], "on": true, "items": ["marker"]}), &["acc.on.1", "acc.on.2", "acc.on.3"]),
-            ("setprop", json!({"device": strip, "key": "acc.after.4", "value": "partition"}), &["acc.after.4"]),
-            ("setprop", json!({"device": strip, "key": "acc.on.4", "value": "marker"}), &["acc.on.4"]),
-            ("setprop", json!({"device": strip, "key": "partition.part_number", "value": "TP-1"}), &["partition.part_number"]),
+            ("accessory", json!({"strip": strip, "at": "4", "items": ["partition"]}), &["acc.after.4"]),
+            ("accessory", json!({"strip": strip, "at": "4", "on": true, "items": ["marker"]}), &["acc.on.4"]),
+            ("strippart", json!({"strip": strip, "item": "partition", "part_number": "TP-1"}), &["partition.part_number"]),
             ("jumper", json!({"connection_points": [terms[0], terms[1]]}), &["jumper_bar.1"]),
             ("jumper", json!({"strip": strip, "positions": "3-4"}), &["jumper_bar.2"]),
             ("jumper", json!({"connection_points": [terms[0], terms[2]], "skip": true}), &["jumper_bar.3"]),
@@ -65,9 +66,9 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
             ("jumper", json!({"jumper_bar": {"strip": strip, "n": 2}, "remove": ["8"]}), &["jumper_bar.2"]),
             ("jumper", json!({"jumper_bar": {"strip": strip, "n": 2}, "split_at": "4"}), &["jumper_bar.2"]),
             ("jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), &["jumper_bar.3"]),
-            ("setprop", json!({"device": strip, "key": "jumper_bar.1", "value": "1-3"}), &["jumper_bar.1"]),
-            ("setprop", json!({"device": strip, "key": "jumper.bar", "value": "4"}), &["jumper.bar"]),
-            ("setprop", json!({"device": strip, "key": "jumper_bar.1.part_number", "value": "JB-RD"}), &["jumper_bar.1.part_number"]),
+            ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "1-3"}), &["jumper_bar.1"]),
+            ("strip", json!({"strip": strip, "bar_length": 4}), &["jumper.bar"]),
+            ("strippart", json!({"strip": strip, "jumper_bar": 1, "part_number": "JB-RD"}), &["jumper_bar.1.part_number"]),
             // Renumber with accessory keys and links: labels 1…8 become 5…12.
             ("renumber", json!({"kind": "terminal_blocks", "start": 5}), &["acc.after.8", "acc.on.8", "jumper_bar.1", "jumper_bar.2"]),
         ];
@@ -79,27 +80,27 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
                 assert!(sets_key(&ops, k), "{cmd} {params}: sets {k} ({label}): {ops:?}");
             }
             assert!(
-                ops.iter()
-                    .filter(|o| matches!(o, Op::SetProperty { key, .. } if key.starts_with("jumper_bar.") || key.starts_with("acc.")))
-                    .all(|o| matches!(o, Op::SetProperty { object: ObjectRef::Device(_), .. })),
-                "accessory and link keys are strip properties: {ops:?}"
+                !ops.iter().any(|o| matches!(o, Op::SetProperty { key, .. } if key.starts_with("jumper_bar.") || key.starts_with("acc."))),
+                "accessories and jumper bars are the strip's data, never properties: {ops:?}"
             );
         }
         // Renumber rewrote the links with their terminals.
         let d = c.doc();
         let sp = ecad_model::DeviceId::from(u128::from_str_radix(&strip, 16).unwrap());
         let links: Vec<String> = d.devices()[&sp]
-            .properties
-            .iter()
-            .filter(|(k, _)| k.starts_with("jumper_bar.") && k[11..].chars().all(|c| c.is_ascii_digit()))
-            .map(|(_, v)| v.replace(' ', ""))
-            .collect();
+            .device_type
+            .as_strip()
+            .map(|s| s.jumper_bars.values().map(|j| j.positions.text().replace(' ', "")).collect())
+            .unwrap_or_default();
         assert!(links.contains(&"5-7".to_string()), "link 1-3 → 5-7: {links:?}");
         // A link that joins two nets records the numbering pass's ops in the same transaction.
         let n = c.log().len();
         c.exec("jumper", json!({"connection_points": [terms[3], terms[2]]}));
         let Transaction { label: _, ops, .. } = assert_one_by_agent(&mut c, n, "jumper 4-3");
-        assert!(ops.iter().any(|o| matches!(o, Op::SetProperty { key, .. } if key.starts_with("jumper_bar."))), "{ops:?}");
+        assert!(
+            ops.iter().any(|o| matches!(o, Op::ModifyDevice { before, after, .. } if before.device_type.as_strip().map(|s| s.jumper_bars.len()) != after.device_type.as_strip().map(|s| s.jumper_bars.len()))),
+            "{ops:?}"
+        );
         // `u` through MCP undoes it.
         c.exec("u", Value::Null);
         assert_eq!(c.log().len(), n + 2);
@@ -121,15 +122,14 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         ("accessory", json!({"strip": strip, "at": "start", "items": ["end_plate"]})),
         ("accessory", json!({"strip": strip, "at": ["5", "6"], "on": true, "items": ["marker"]})),
         ("accessory", json!({"connection_point": terms[0], "items": ["partition"]})),
-        ("setprop", json!({"device": strip, "key": "acc.after.5", "value": "partition"})),
-        ("setprop", json!({"device": strip, "key": "acc.on.5", "value": "marker"})),
-        ("setprop", json!({"device": strip, "key": "end_stop.part_number", "value": "X"})),
-        ("setprop", json!({"device": strip, "key": "marker.per_card", "value": "5"})),
-        ("setprop", json!({"device": strip, "key": "jumper_bar.1", "value": "5-8"})),
-        ("setprop", json!({"device": strip, "key": "jumper_bar.1.maker", "value": "X"})),
-        ("setprop", json!({"device": strip, "key": "jumper.bar", "value": "10"})),
-        ("projectprops", json!({"props": {"strip_end_plate_part_number": "EP-1"}})),
-        ("projectprops", json!({"props": {"strip_jumper_bar": "8"}})),
+        ("accessory", json!({"strip": strip, "at": "5", "items": ["partition"]})),
+        ("strippart", json!({"strip": strip, "item": "end_stop", "part_number": "X"})),
+        ("strip", json!({"strip": strip, "marker_card": 5})),
+        ("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "positions": "5-8"})),
+        ("strippart", json!({"strip": strip, "jumper_bar": 1, "maker": "X"})),
+        ("strip", json!({"strip": strip, "bar_length": 10})),
+        ("strippart", json!({"project": true, "item": "end_plate", "part_number": "EP-1"})),
+        ("strip", json!({"project": true, "bar_length": 8})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 1})),
         ("jumper", json!({"connection_points": [terms[0], terms[3]]})),
         ("jumper", json!({"strip": strip, "positions": "11-12"})),

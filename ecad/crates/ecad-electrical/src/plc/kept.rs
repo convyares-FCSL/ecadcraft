@@ -145,7 +145,9 @@ impl Plc {
                 out.extend(iolist::cards_on_nets_of_connection_points(doc, self, &ts));
             }
             // A jumper bar joins its positions' nets.
-            Effect::Prop { object: ObjectRef::Device(c), key, .. } if ecad_model::connectivity::jumper_bars::jumper_bar_number(key.raw).is_some() => {
+            Effect::Device { id: c, before: Some(before), after: Some(after) }
+                if ecad_model::connectivity::jumper_bars::positions_differ(before, after) =>
+            {
                 out.extend(iolist::cards_on_nets_of(doc, self, Some(*c), None));
             }
             Effect::Device { .. }

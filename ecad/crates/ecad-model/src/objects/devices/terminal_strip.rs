@@ -342,11 +342,7 @@ impl TerminalStrip {
         TerminalStrip {
             fuses: self.fuses.iter().map(|(l, f)| (moved(l), f.clone())).collect(),
             numbering_at: self.numbering_at.iter().map(|(l, n)| (moved(l), *n)).collect(),
-            accessories: StripAccessories {
-                after,
-                markers: self.accessories.markers.iter().map(moved).collect(),
-                ..self.accessories.clone()
-            },
+            accessories: StripAccessories { after, markers: self.accessories.markers.iter().map(moved).collect(), ..self.accessories.clone() },
             level_labels,
             ..self.clone()
         }

@@ -490,16 +490,24 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
     // Erasing a reference's text erases the reference: its point goes too, unless
     // it was erased with it, and the emptied representation is removed below.
+    // One edit per strip: its erased jumper bars, with their own parts, go.
+    let mut by_strip: std::collections::BTreeMap<ecad_model::DeviceId, Vec<u32>> = std::collections::BTreeMap::new();
     for (c, n) in erased_jumper_bars {
-        let props = cx.ledger.document().devices().get(&c).map(|x| x.properties.clone()).unwrap_or_default();
-        let key = ecad_model::connectivity::jumper_bars::key(n);
-        if let Some(v) = props.get(&key) {
-            t.notes.push(format!("Deleted jumper bar {} {v}.", ecad_electrical::devices::tags::tag_words(cx.ledger.document(), c)));
-        }
-        for k in std::iter::once(key.clone()).chain(ecad_electrical::terminal_strips::accessories::FIELDS.iter().map(|f| format!("{key}.{f}"))) {
-            if let Some(before) = props.get(&k).cloned() {
-                t.ops.push(Op::SetProperty { object: ecad_model::ObjectRef::Device(c), key: k, before: Some(before), after: None });
+        by_strip.entry(c).or_default().push(n);
+    }
+    for (c, ns) in by_strip {
+        let doc = cx.ledger.document();
+        let Some(d) = doc.devices().get(&c) else { continue };
+        let Some(s) = d.device_type.as_strip() else { continue };
+        let mut s = s.clone();
+        for n in ns {
+            if let Some(j) = s.jumper_bars.remove(&n) {
+                t.notes.push(format!("Deleted jumper bar {} {}.", ecad_electrical::devices::tags::tag_words(doc, c), j.positions.text()));
             }
+        }
+        let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..d.clone() };
+        if after != *d {
+            t.ops.push(Op::ModifyDevice { id: c, before: d.clone(), after });
         }
     }
     for rid in erased_references {

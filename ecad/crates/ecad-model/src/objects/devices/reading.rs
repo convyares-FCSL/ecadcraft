@@ -43,7 +43,7 @@ const MAX_ASKED: usize = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
     /// The device's type with the fields the text gives (its other rating fields empty).
-    Rating(DeviceType),
+    Rating(Box<DeviceType>),
     /// Ambiguous or incomplete: what is missing, as a question (`the curve (B, C, D, K or Z)…`).
     Ask(String),
     /// A value this device does not have, given twice, or out of range.
@@ -175,7 +175,7 @@ pub fn read(t: &DeviceType, text: &str) -> Reading {
     }
     match missing(&out) {
         Some(q) => Reading::Ask(q.to_string()),
-        None => Reading::Rating(out),
+        None => Reading::Rating(Box::new(out)),
     }
 }
 
@@ -199,10 +199,18 @@ pub enum FuseReadError {
 /// [`FuseReadError`]: what [`read`] asks or refuses, or that the text is no fuse rating.
 pub fn read_fuse(text: &str) -> Result<Fuse, FuseReadError> {
     match read(&DeviceType::Protection(Protection::Fuse(Fuse::default())), text) {
-        Reading::Rating(DeviceType::Protection(Protection::Fuse(f))) if f != Fuse::default() => Ok(f),
+        Reading::Rating(t) => {
+            if let DeviceType::Protection(Protection::Fuse(f)) = *t
+                && f != Fuse::default()
+            {
+                Ok(f)
+            } else {
+                Err(FuseReadError::NotAFuse)
+            }
+        }
         Reading::Ask(q) => Err(FuseReadError::Ask(q)),
         Reading::Refused(m) => Err(FuseReadError::Refused(m)),
-        Reading::Rating(_) | Reading::NotARating => Err(FuseReadError::NotAFuse),
+        Reading::NotARating => Err(FuseReadError::NotAFuse),
     }
 }
 

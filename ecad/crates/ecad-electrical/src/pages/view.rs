@@ -146,11 +146,9 @@ fn unused_after(doc: &Document, id: DefinitionId, effects: &Effects<'_>) -> bool
 
 /// Whether a project property write of `key` is drawn on no page (`false`: on every page).
 fn project_key_drawn_nowhere(key: ecad_model::document::effect::Key<'_>) -> bool {
-    let (area, key) = (key.area, key.raw);
+    let area = key.area;
     // A connector default's pages come from `ConnectorsView`.
     area == ecad_model::naming::keys::Area::Connector
-        // Strip accessory defaults (the plan page is a generated page, kept by its own rule).
-        || crate::terminal_strips::accessories::strip_key_of_project(key).is_some()
 }
 
 /// What a change of the project's data redraws, read in `doc`

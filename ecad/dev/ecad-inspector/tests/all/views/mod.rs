@@ -10,6 +10,7 @@ mod project_lists;
 mod protection;
 mod rev_scheme;
 mod terminal_sides;
+mod terminal_strip;
 mod text_places;
 mod underlay;
 mod unknown_meta;

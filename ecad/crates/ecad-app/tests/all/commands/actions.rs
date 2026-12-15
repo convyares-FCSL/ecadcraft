@@ -84,6 +84,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablecores",
     "accessory",
     "jumper",
+    "strippart",
+    "strip",
     "prerelease",
     "release",
     "pageprops",

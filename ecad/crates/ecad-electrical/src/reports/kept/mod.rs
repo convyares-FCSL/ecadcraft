@@ -104,9 +104,6 @@ pub struct ReportModels {
     half_loc_rows: BTreeMap<LocKey, usize>,
     /// How many times the half rows were grouped (tests: an unrelated edit groups none).
     pub half_groupings: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    /// Devices that are not strips but carry `jumper_bar.<n>` keys.
-    jumper_bars_off_strip: BTreeSet<DeviceId>,
-    jumper_bar_keys: BTreeMap<DeviceId, Vec<String>>,
     /// The `continuation-clash` rows, kept. Worked out again only
     /// when a page is added, removed or renumbered, an issue changes the revision list, or a kept
     /// generated page's sheet count moves.

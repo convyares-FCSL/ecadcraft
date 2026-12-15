@@ -185,6 +185,22 @@ impl ReportModels {
                     fix: Some(Fix::LevelMissing(s.component, u16::try_from(*n).unwrap_or(u16::MAX))),
                 });
             }
+            if s.unknown_types > 0 {
+                let go = s.rows.iter().find(|r| r.go.is_some()).and_then(|r| r.go);
+                let n = s.unknown_types;
+                out.push(Check {
+                    kind: Kind::TerminalTypeUnknown,
+                    page: go.map(|(p, _)| p),
+                    at: go.map(|(_, a)| a),
+                    object: Object::Device(s.component),
+                    which: format!(
+                        "{}: {n} offer or part entr{} name a terminal type no library has; write the offer again with `strip`",
+                        s.tag,
+                        if n == 1 { "y" } else { "ies" }
+                    ),
+                    fix: None,
+                });
+            }
             out.extend(accessory_checks(s));
         }
         // Fuse terminals that are devices of their own, and fuse positions with no
@@ -202,17 +218,6 @@ impl ReportModels {
         if unrated > 0 {
             let which = if unrated == 1 { "1 fuse position has no rating".to_string() } else { format!("{unrated} fuse positions have no rating") };
             out.push(Check { kind: Kind::NoFuseRating, page: None, at: None, object: Object::None, which, fix: Some(Fix::ShowReports) });
-        }
-        for c in &self.jumper_bars_off_strip {
-            let tag = self.devices.get(c).map_or_else(|| "?".to_string(), |d| d.tag.clone());
-            out.push(Check {
-                kind: Kind::JumperBarOnNonStrip,
-                page: None,
-                at: None,
-                object: Object::Device(*c),
-                which: format!("{tag} has jumper bar keys but is not a terminal strip"),
-                fix: Some(Fix::JumperBarOnNonStrip(*c)),
-            });
         }
         if self.strips.acc_no_part > 0 {
             let n = self.strips.acc_no_part;
@@ -360,7 +365,6 @@ impl ReportModels {
             + self.strips.check_warnings
             + self.cable_checks[0]
             + self.cable_checks[1]
-            + self.jumper_bars_off_strip.len()
             + self.article_conflicts.len()
             + self.for_missing.len();
         (self.strips.check_errors, warnings, info)

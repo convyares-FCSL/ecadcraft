@@ -62,7 +62,7 @@ fn a_shown_generated_page_redraws_when_its_content_changes() {
     assert_eq!(n, 0, "an edit no strip shows re-projected the plan page {n} time(s)");
     h.check();
 
-    let (n, named) = counted(&mut h, "setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "10"}));
+    let (n, named) = counted(&mut h, "strip", json!({"strip": strip.hex(), "offer": "10"}));
     let named = named.expect("pages known");
     assert!(named.contains(&plan), "the plan page is named when its strip changes: {named:?}");
     assert_eq!(n, 1, "the plan page re-projects once for its strip");

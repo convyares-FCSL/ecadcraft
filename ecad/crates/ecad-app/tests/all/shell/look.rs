@@ -822,7 +822,7 @@ fn look_check_report_pages() {
         assert!(e.is_none(), "{line}: {e:?}");
         h.run_steps(2);
     };
-    run(&mut h, &format!(r#"setprop {{"device": "{}", "key": "terminal_blocks", "value": "300"}}"#, strip.hex()));
+    run(&mut h, &format!(r#"strip {{"strip": "{}", "offer": "300"}}"#, strip.hex()));
     run(&mut h, r#"newpage {"generated": "terminal_blocks", "number": "400", "title": "Terminal plan"}"#);
     h.run_steps(6);
     let page = *doc(&mut h).page_order().iter().find(|p| ecad_model::document::book::stored_number(&doc(&mut h), **p) == Some("400")).unwrap();

@@ -247,14 +247,6 @@ pub(crate) fn parse_unit(text: &str) -> Result<bool, CmdError> {
 // ---------------------------------------------------------------- text values
 
 /// 1 to `max` characters, trimmed, no control characters; empty clears.
-/// An article number as stored (trimmed; empty clears it).
-///
-/// # Errors
-/// Longer than [`MAX_ARTICLE_CHARS`], or control characters.
-pub(crate) fn article_value(value: Option<&str>) -> Result<Option<String>, CmdError> {
-    plain(ARTICLE_KEY, value, MAX_ARTICLE_CHARS)
-}
-
 pub fn plain(key: &str, value: Option<&str>, max: usize) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
     if v.chars().count() > max || v.chars().any(char::is_control) {
@@ -392,7 +384,7 @@ fn check_for(doc: &Document, c: DeviceId, text: &str) -> Result<Option<String>, 
 }
 
 /// The ops that keep strips' `part.<n>.for` lists on their positions when a renumber plan `ops`
-/// relabels their terminals (as it keeps `jumper_bar.<n>`), and the preview lines
+/// relabels their terminals (as it keeps the strips' jumper bars), and the preview lines
 /// (`-X05: part line 1 for 1, 5-6 → 1-2, 6`). A list naming no relabelled position is left as
 /// typed; names no terminal had stay.
 pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<String>) {
@@ -850,6 +842,8 @@ pub(crate) enum ArticleTarget {
     /// A key of an object (a device's field or part line, a strip's part, the project's strip
     /// default) and what it is (`device`, `line`, `strip`).
     Key(ObjectRef, String, &'static str),
+    /// A strip's part slot, or the project's default for it, at the level its part number is stored at.
+    Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot),
     /// An item: its `article_number`.
     Item(LoosePartId),
 }
@@ -860,13 +854,14 @@ impl ArticleTarget {
         match self {
             ArticleTarget::Key(_, _, w) => w,
             ArticleTarget::Item(_) => "item",
+            ArticleTarget::Strip(..) => "strip",
         }
     }
 }
 
 /// The article keys `article` writes for part number `pn` (and maker `maker`) on `doc`. A strip's
 /// terminal, accessory and jumper parts are written at the level their part number is stored at:
-/// the strip's own key, or the project's `strip_<x>_article_number`.
+/// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
 pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
@@ -886,12 +881,12 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
             out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
         }
         if strip {
-            for (part, mk, article, project_maker) in strip_slots(props) {
-                // The maker as the BOM reads it: the strip's, else the project's.
-                let maker_here =
-                    comp.get(&mk).filter(|v| !v.trim().is_empty()).or_else(|| project_maker.and_then(|k| doc.display().get(&k)).map(String::as_str));
-                if same(comp.get(&part), pn) && maker.is_none_or(|m| same(maker_here, m)) {
-                    out.push(ArticleTarget::Key(ObjectRef::Device(*c), article, "strip"));
+            use crate::terminal_strips::parts::{self, Owner};
+            for slot in parts::slots_of(doc, *c) {
+                let own = parts::own(doc, Owner::Strip(*c), slot);
+                let line = parts::resolved(doc, *c, slot);
+                if own.part_number().is_some() && same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+                    out.push(ArticleTarget::Strip(Owner::Strip(*c), slot));
                 }
             }
         }
@@ -901,53 +896,12 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
             }
         }
     }
-    // The project's strip part defaults (`strip_<code>_part_number`, `strip_<item>_part_number`).
-    for (part, mk, article) in project_strip_slots() {
-        if same(doc.display().get(&part), pn) && maker.is_none_or(|m| same(doc.display().get(&mk), m)) {
-            out.push(ArticleTarget::Key(ObjectRef::Project, article, "strip"));
+    // The project's strip part defaults.
+    for slot in crate::terminal_strips::parts::project_slots() {
+        let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, slot);
+        if same(line.part_number(), pn) && maker.is_none_or(|m| same(line.maker(), m)) {
+            out.push(ArticleTarget::Strip(crate::terminal_strips::parts::Owner::Project, slot));
         }
     }
     out
-}
-
-/// A strip's own part slots: (part number key, maker key, article key, the project's maker key)
-/// of each terminal type, each accessory and each jumper bar's own part
-/// (which has no project default of its own).
-fn strip_slots(props: &Properties) -> Vec<(String, String, String, Option<String>)> {
-    let mut v: Vec<(String, String, String, Option<String>)> = crate::terminal_strips::terminal_blocks::TYPES
-        .iter()
-        .map(|t| {
-            let k = |f: &str| crate::terminal_strips::strip_model::type_key(t, f);
-            (k("part_number"), k("maker"), k(ARTICLE_KEY), Some(format!("strip_{}_maker", t.key_word())))
-        })
-        .collect();
-    let item_keys = |pre: &str| (format!("{pre}.part_number"), format!("{pre}.maker"), format!("{pre}.{ARTICLE_KEY}"));
-    v.extend(crate::terminal_strips::accessories::PART_ITEMS.iter().map(|i| {
-        let (p, m, a) = item_keys(i);
-        let pm = crate::terminal_strips::accessories::project_key(&m);
-        (p, m, a, Some(pm))
-    }));
-    v.extend(ecad_model::connectivity::jumper_bars::of(props).into_iter().map(|(n, _)| {
-        let (p, m, a) = item_keys(&ecad_model::connectivity::jumper_bars::key(n));
-        (p, m, a, None)
-    }));
-    v
-}
-
-/// The project's strip part slots: (part number key, maker key, article key), terminal types as
-/// `strip_<code>_*` and accessories as `strip_<item>_*`.
-fn project_strip_slots() -> Vec<(String, String, String)> {
-    let mut v: Vec<(String, String, String)> = crate::terminal_strips::terminal_blocks::TYPES
-        .iter()
-        .map(|t| {
-            (format!("strip_{}_part_number", t.key_word()), format!("strip_{}_maker", t.key_word()), format!("strip_{}_{ARTICLE_KEY}", t.key_word()))
-        })
-        .collect();
-    let pk = crate::terminal_strips::accessories::project_key;
-    v.extend(
-        crate::terminal_strips::accessories::PART_ITEMS
-            .iter()
-            .map(|i| (pk(&format!("{i}.part_number")), pk(&format!("{i}.maker")), pk(&format!("{i}.{ARTICLE_KEY}")))),
-    );
-    v
 }
