@@ -28,7 +28,7 @@ fn reads(c: &mut Client) -> Value {
         "stripplan": c.exec("stripplan", json!({})),
         "bom": c.exec("bom", json!({})),
         "bom_part": c.exec("bom", json!({"group": "part"})),
-        "checks": c.exec("checks", json!({"kinds": ["accessory-orphan", "no-accessory-part", "jumper-bar-across-partition", "jumper-bar-orphan"]})),
+        "checks": c.exec("checks", json!({"kinds": ["accessory-orphan", "required-blank", "jumper-bar-across-partition", "jumper-bar-orphan"]})),
         "preview": preview,
     })
 }

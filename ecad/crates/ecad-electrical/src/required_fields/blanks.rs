@@ -2,21 +2,23 @@
 //! for the fields the project requires.
 //!
 //! Counted per object type from the document, again for a type only when a commit touches an object
-//! of it (the report models' update calls [`Blanks::recount`]). Wires are counted from their kept
-//! rows (a wire's number and size are derived); a cable's core count and a strip accessory's part number are kept by
+//! of it (the report models' update calls [`Blanks::recount`]). Devices are counted from their kept
+//! rows (only real devices have one, and a row's location and function are the ones its reports show);
+//! wires from their kept rows too (a wire's number and size are derived); a cable's core count and a strip accessory's part number are kept by
 //! their own models and set here ([`Blanks::set`]). Cable types, terminal strips, connectors, PLC
 //! fields and locations and functions are not counted yet ([`counted`]): their switches say so. A device's
 //! rating is not counted here either: `no-rating` lists each device with none.
 
 use std::collections::BTreeMap;
 
+use ecad_model::DeviceId;
 use ecad_model::Document;
-use ecad_model::document::book::Place;
 use ecad_model::objects::fields::{FieldId, Object};
 use ecad_model::objects::panel::PanelItemKind;
 use ecad_model::objects::parts::PartLine;
 
 use crate::checks::Sentence;
+use crate::reports::DeviceRow;
 use crate::required_fields::{Shown, required, shown};
 
 /// Whether the Checks list counts blanks of `field` yet.
@@ -75,17 +77,20 @@ fn line(counts: &mut BTreeMap<FieldId, usize>, l: &PartLine, f: [Option<FieldId>
 }
 
 impl Blanks {
-    /// Every count and the rules, from scratch (`wires`: each wire row's number, type, size, colours and
-    /// potential, `None` when blank).
-    pub fn build<'a>(doc: &Document, wires: impl Iterator<Item = [bool; 5]> + 'a) -> Blanks {
+    /// Every count and the rules, from scratch (`devices`: the kept device rows; `wires`: each wire row's
+    /// number, type, size, colours and potential, `None` when blank).
+    pub fn build<'a>(doc: &Document, devices: &BTreeMap<DeviceId, DeviceRow>, wires: impl Iterator<Item = [bool; 5]> + 'a) -> Blanks {
         let mut b = Blanks::default();
-        b.recount(doc, Touched { devices: true, items: true, panel: true, cables: true, pages: true, rules: true }, Some(wires));
+        let all = Touched { devices: true, items: true, panel: true, cables: true, pages: true, rules: true };
+        b.recount(doc, all, devices, Some(wires));
         b
     }
 
     /// Count again the types `t` names (`wires`: the wire rows' blanks, when they changed). Whether the
     /// rows the Checks list shows changed.
-    pub fn recount<'a>(&mut self, doc: &Document, t: Touched, wires: Option<impl Iterator<Item = [bool; 5]> + 'a>) -> bool {
+    pub fn recount<'a>(
+        &mut self, doc: &Document, t: Touched, devices: &BTreeMap<DeviceId, DeviceRow>, wires: Option<impl Iterator<Item = [bool; 5]> + 'a>,
+    ) -> bool {
         let before = self.clone();
         let keep = |objects: &[Object], counts: &mut BTreeMap<FieldId, usize>| {
             counts.retain(|f, _| !objects.contains(&f.object()));
@@ -93,10 +98,10 @@ impl Blanks {
         let mut c = std::mem::take(&mut self.counts);
         if t.devices {
             keep(&[Object::Device, Object::Part], &mut c);
-            for d in doc.devices().values() {
+            for (row, d) in devices.values().filter_map(|r| Some((r, doc.devices().get(&r.component)?))) {
                 add(&mut c, FieldId::DeviceDescription, d.description.is_none());
-                add(&mut c, FieldId::DeviceLocation, matches!(d.location, Place::Unset));
-                add(&mut c, FieldId::DeviceFunction, matches!(d.function, Place::Unset));
+                add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
+                add(&mut c, FieldId::DeviceFunction, row.function.key.is_none());
                 add(&mut c, FieldId::DeviceRating, d.has_no_rating());
                 add(&mut c, FieldId::DeviceTypeText, d.type_text.is_none());
                 add(&mut c, FieldId::DeviceDatasheet, d.datasheet.is_empty());

@@ -29,7 +29,7 @@ fn reads(c: &mut Client, cable: &str) -> Value {
         "stripplan": c.exec("stripplan", json!({})),
         "cablecores": c.exec("cablecores", json!({"cable": cable})),
         "cablelist": c.exec("cablelist", json!({})),
-        "checks": c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "terminal-block-twice", "too-many-cores", "core-twice", "no-core-count"]})),
+        "checks": c.exec("checks", json!({"kinds": ["too-many-terminal-blocks", "terminal-block-twice", "too-many-cores", "core-twice", "required-blank"]})),
         "preview": preview,
     })
 }

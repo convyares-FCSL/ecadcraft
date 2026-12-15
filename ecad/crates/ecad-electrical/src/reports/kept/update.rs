@@ -176,7 +176,7 @@ impl ReportModels {
         let wires_touched = !scope.wires.is_empty() || scope.all_wires;
         let wires = wires_touched.then(|| self.wires.values().map(super::wire_blanks));
         let mut blanks = std::mem::take(&mut self.blanks);
-        let mut changed = blanks.recount(doc, touched, wires);
+        let mut changed = blanks.recount(doc, touched, &self.devices, wires);
         changed |= blanks.set(ecad_model::objects::fields::FieldId::CableCores, self.cable_checks[2]);
         changed |= blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, self.strips.acc_no_part);
         self.blanks = blanks;
