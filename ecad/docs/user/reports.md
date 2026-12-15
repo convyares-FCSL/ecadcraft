@@ -33,7 +33,17 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 
 ## The BOM
 
+Every part has one shape: who makes it (manufacturer and manufacturer part number), who it is bought from (supplier
+and supplier part number), what it is, how many, in what unit, and the pack size. A device has a main part and
+accessories; a loose item, a cable and a cable type each have one. Any field may be blank while the design is being
+built: a blank shows as `?` on the BOM, so the gap is visible, and whether a part is complete is a Check (see
+[Fields](../reference/fields.md)).
+
 - Devices are listed with their quantity, tags, description, maker and part number.
+- A device's main part is set with `partset {"device": "-K01", "made_by": {"company": "Generic", "part_number":
+  "CT-9A"}, "bought_from": {"company": "…", "part_number": "…"}}` (only the fields given change; `"remove": true`
+  clears the part), or one field at a time: `setprop {"device": "-K01", "key": "maker", "value": "Generic"}` (also
+  `part_number`, `supplier`, `article_number`).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
@@ -46,9 +56,10 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
-memory card, fuse inserts. Each is a **part line** with a part number, maker, description, supplier, article
-number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
-serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
+memory card, fuse inserts. Each is an **accessory** (a part line) with a part number, maker, description, supplier,
+supplier part number, pack, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
+serves, such as `1-2`: its quantity is per fuse). An accessory may come from another maker than the device's main
+part. Line `n` is the device's `n`th accessory: removing one closes the gap. The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
 Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;

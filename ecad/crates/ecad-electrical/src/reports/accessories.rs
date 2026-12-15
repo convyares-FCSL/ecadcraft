@@ -73,8 +73,10 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 bought_from: half_ref(l.supplier.as_deref(), l.article_number.as_deref())?,
                 description: text(l.description.as_deref())?,
                 quantity: given(l.n, Field::Qty).then_some(ecad_model::objects::loose_part::Qty(l.qty.0)),
-                unit: given(l.n, Field::Unit).then(|| {
-                    if l.metres { ecad_model::objects::loose_part::ItemUnit::Metres } else { ecad_model::objects::loose_part::ItemUnit::Pcs }
+                unit: given(l.n, Field::Unit).then_some(if l.metres {
+                    ecad_model::objects::loose_part::ItemUnit::Metres
+                } else {
+                    ecad_model::objects::loose_part::ItemUnit::Pcs
                 }),
                 pack: l.pack,
             };
@@ -143,12 +145,14 @@ pub(crate) fn fold(real: &Document, scratch: &Document, ops: Vec<Op>) -> Result<
                 continue;
             }
         };
-        if !work.contains_key(&c) {
-            let Some(d) = scratch.devices().get(&c) else { continue };
-            work.insert(c, d.clone());
-            order.push(c);
-        }
-        let Some(d) = work.get_mut(&c) else { continue };
+        let d = match work.entry(c) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => {
+                let Some(d) = scratch.devices().get(&c) else { continue };
+                order.push(c);
+                e.insert(d.clone())
+            }
+        };
         match op {
             Op::SetProperty { key, after, .. } => {
                 match after {

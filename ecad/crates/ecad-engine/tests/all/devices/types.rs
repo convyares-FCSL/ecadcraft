@@ -154,7 +154,7 @@ fn text_fields_are_written_as_modify_device() {
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
     assert_eq!(h.doc().loose_parts()[&item].description.as_str(), "Trunking");
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
-    assert_eq!(h.doc().loose_parts()[&item].manufacturer.as_ref().map(|t| t.as_str()), Some("Lapp"));
+    assert_eq!(h.doc().loose_parts()[&item].part.maker(), Some("Lapp"));
     assert!(h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).is_err());
     // Too long for the field: refused with its bound.
     let e = h.run("partset", json!({"device": c.hex(), "made_by": {"company": "Maker", "part_number": "9".repeat(65)}})).unwrap_err();

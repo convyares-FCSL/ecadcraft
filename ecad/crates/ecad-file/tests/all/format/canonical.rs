@@ -142,7 +142,7 @@ fn record_and_definition_hashes_are_pinned() {
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
         // of the plate cropped round it) and a note on a panel item; an additional main symbol; a cable-type and a fuse list
         // page, what a fuse supplies, a revision's checked and approved dates and a cable type's supplier.
-        ("head", "2469bdb622e34c54d0f88eab9041a9259048d792a3d1c7921a470d97d30a9d74"),
+        ("head", "163c676d3756f5e1f8134b5012cbb0c2e58929b1dad22e58adb2b580274b2a5e"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -217,8 +217,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "2469bdb622e34c54d0f88eab9041a9259048d792a3d1c7921a470d97d30a9d74",
-        snapshot: Some("820f7ad8bfd45089ac91155febe59bd21bc0cb3b993af9c7a7fec41197572c9e"),
+        records: "163c676d3756f5e1f8134b5012cbb0c2e58929b1dad22e58adb2b580274b2a5e",
+        snapshot: Some("6fc3ad0d4ff2fe6abb60ce2d271761ce7a0e277736980339eaefb774eabdd87f"),
     },
 ];
 

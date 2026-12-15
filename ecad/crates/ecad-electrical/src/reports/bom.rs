@@ -831,8 +831,8 @@ pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Opt
 
 /// `Slotted trunking 50x75, 3.6 m in +CP1` (the location's code from the list).
 pub(crate) fn item_words(doc: &Document, item: &LoosePart) -> String {
-    let unit = if item.unit == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
-    let (d, q) = (item.description.as_str(), item.qty);
+    let unit = if item.unit() == ecad_model::objects::loose_part::ItemUnit::Metres { " m" } else { "" };
+    let (d, q) = (item.description.as_str(), item.qty());
     match item.location.map(|l| crate::locations::designations::display(doc, "location", &l.hex())) {
         Some(l) => format!("{d}, {q}{unit} in {l}"),
         None => format!("{d}, {q}{unit}"),
@@ -870,8 +870,8 @@ impl ArticleTarget {
 pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
-        let maker_ok = maker.is_none_or(|m| same(p.manufacturer.as_ref(), m));
-        if same(p.part_number.as_ref(), pn) && maker_ok {
+        let maker_ok = maker.is_none_or(|m| same(p.part.maker(), m));
+        if same(p.part.part_number(), pn) && maker_ok {
             out.push(ArticleTarget::Item(*id));
         }
     }

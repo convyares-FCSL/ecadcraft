@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::Device;
 use crate::naming::id::{FunctionId, LocationId};
-use crate::objects::devices::PartText;
 
 /// The most characters a loose part's description has.
 pub const MAX_DESCRIPTION: usize = 200;
@@ -142,34 +141,18 @@ pub const MAX_PACK: u32 = 10_000;
 /// ```
 /// use ecad_model::objects::loose_part::{LooseDescription, LoosePart, Qty};
 /// let p = LoosePart::new(LooseDescription::new("DIN rail").unwrap(), Qty(2000));
-/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","qty":"2"}"#);
-/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","qty":"1","colour":"red"}"#).is_err());
+/// assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"description":"DIN rail","part":{"quantity":"2","unit":"pcs"}}"#);
+/// assert!(serde_json::from_str::<LoosePart>(r#"{"description":"x","colour":"red"}"#).is_err());
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoosePart {
     /// What it is, in words (always given: a BOM line needs it).
     pub description: LooseDescription,
-    /// Its part number.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part_number: Option<PartText>,
-    /// Its maker.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<PartText>,
-    /// Its article number (the supplier's order number).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub article_number: Option<PartText>,
-    /// Who it is ordered from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supplier: Option<PartText>,
-    /// Pieces per pack, when it is bought in packs: its quantity then counts packs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Pack>,
-    /// How many, in [`LoosePart::unit`].
-    pub qty: Qty,
-    /// What [`LoosePart::qty`] counts.
-    #[serde(default, skip_serializing_if = "ItemUnit::is_pcs")]
-    pub unit: ItemUnit,
+    /// What is bought and how many ([`crate::objects::parts::PartLine`]): maker and part number, supplier and order
+    /// code, quantity, unit and pack.
+    #[serde(default, skip_serializing_if = "crate::objects::parts::PartLine::is_blank")]
+    pub part: crate::objects::parts::PartLine,
     /// Where it goes (an entry of the project's location list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationId>,
@@ -183,33 +166,26 @@ impl LoosePart {
     pub fn new(description: LooseDescription, qty: Qty) -> LoosePart {
         LoosePart {
             description,
-            part_number: None,
-            manufacturer: None,
-            article_number: None,
-            supplier: None,
-            pack: None,
-            qty,
-            unit: ItemUnit::Pcs,
+            part: crate::objects::parts::PartLine { quantity: Some(qty), unit: Some(ItemUnit::Pcs), ..Default::default() },
             location: None,
             function: None,
         }
     }
 
-    /// Why it is not well formed, if it is not: a quantity out of range, or a count of pieces
-    /// that is not whole. (Its description is never empty: [`LooseDescription`] holds no empty text.)
+    /// How many, for sums (one when blank).
+    pub fn qty(&self) -> Qty {
+        self.part.count()
+    }
+
+    /// What its quantity counts (pieces when blank).
+    pub fn unit(&self) -> ItemUnit {
+        self.part.counted_in()
+    }
+
+    /// Why it is not well formed, if it is not: its part's quantity, unit or pack
+    /// ([`crate::objects::parts::PartLine::problem`]).
     pub fn problem(&self) -> Option<String> {
-        if self.qty.0 == 0 || self.qty.0 > MAX_QTY_MILLI {
-            return Some(format!("quantity {} is out of range (more than 0, at most 9999)", self.qty));
-        }
-        if self.unit == ItemUnit::Pcs && !self.qty.whole() {
-            return Some(format!("quantity {} pieces is not whole", self.qty));
-        }
-        if let Some(p) = self.pack
-            && (p.get() > MAX_PACK || self.unit != ItemUnit::Pcs)
-        {
-            return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
-        }
-        None
+        self.part.problem()
     }
 }
 
@@ -259,15 +235,16 @@ fn text<const N: usize>(t: &Option<crate::naming::text::Text<N>>) -> Option<Stri
 
 impl Bom for LoosePart {
     fn bom_lines(&self) -> Vec<BomLine> {
+        let own = |v: Option<&str>| v.map(str::to_string);
         vec![BomLine {
             description: Some(self.description.as_str().to_string()),
-            part_number: text(&self.part_number),
-            manufacturer: text(&self.manufacturer),
-            article_number: text(&self.article_number),
-            supplier: text(&self.supplier),
-            pack: self.pack,
-            qty: self.qty,
-            unit: self.unit,
+            part_number: own(self.part.part_number()),
+            manufacturer: own(self.part.maker()),
+            article_number: own(self.part.order_code()),
+            supplier: own(self.part.supplier()),
+            pack: self.part.pack,
+            qty: self.qty(),
+            unit: self.unit(),
         }]
     }
 }
