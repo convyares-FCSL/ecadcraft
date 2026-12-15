@@ -95,7 +95,7 @@ fn kept_is_built(h: &mut H) {
 }
 
 fn orphans(h: &mut H) -> Vec<String> {
-    h.cfg(|p| p.checks().rows().filter(|c| c.kind == Kind::OrphanReference).map(|c| c.which.clone()).collect())
+    h.cfg(|p| p.checks().rows().filter(|c| c.kind == Kind::OrphanReference).map(|c| c.which().clone()).collect())
 }
 
 /// An orphan reference end is a Checks row of its own, kept from each commit's ops: it comes with

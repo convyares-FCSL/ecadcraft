@@ -112,7 +112,7 @@ impl crate::shell::app::App {
             let _ = self.run_value("setprop", json!({"cable": cable.hex(), "key": key, "value": "yes"}));
             return;
         }
-        let check = Check { kind: Kind::CoreOpen, page, at, object, which: label, fix: None };
+        let check = Check { kind: Kind::CoreOpen, page, at, object, said: ecad_electrical::checks::Sentence::subject(label), fix: None };
         self.panel_action(crate::pages::project_panel::Action::GotoCheck(Box::new(check)));
     }
 }

@@ -25,6 +25,7 @@ use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType, Document};
 
+use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use ecad_model::objects::devices::reading::{decimal, pieces};
 
@@ -69,14 +70,21 @@ pub(crate) fn fed(doc: &Document, c: DeviceId) -> Option<Fed> {
     found
 }
 
+/// Why a motor's voltage on a supply is not known or the motor cannot run there.
+enum Unseen {
+    Dc,
+    ThreePhaseOnSingle,
+    NoNeutral,
+}
+
 /// The voltage a motor of `phases` sees on `supply`, or why it is not known or cannot run there.
-fn seen(phases: Phases, supply: &Supply) -> Result<Volts, &'static str> {
+fn seen(phases: Phases, supply: &Supply) -> Result<Volts, Unseen> {
     match (phases, supply) {
-        (_, Supply::Dc { .. }) => Err("is on a DC supply"),
+        (_, Supply::Dc { .. }) => Err(Unseen::Dc),
         (Phases::Three, Supply::Ac3 { line_to_line, .. }) => Ok(*line_to_line),
-        (Phases::Three, Supply::Ac1 { .. }) => Err("is a three-phase motor on a single-phase supply"),
+        (Phases::Three, Supply::Ac1 { .. }) => Err(Unseen::ThreePhaseOnSingle),
         (Phases::Single, Supply::Ac3 { line_to_neutral: Some(v), .. } | Supply::Ac1 { line_to_neutral: v, .. }) => Ok(*v),
-        (Phases::Single, Supply::Ac3 { line_to_neutral: None, .. }) => Err("is single-phase: supply line-to-neutral voltage unknown"),
+        (Phases::Single, Supply::Ac3 { line_to_neutral: None, .. }) => Err(Unseen::NoNeutral),
     }
 }
 
@@ -96,24 +104,34 @@ pub(crate) fn tolerance(doc: &Document) -> f64 {
 /// How motor `tag`'s rating or kind disagrees with what feeds it, in words, a rated voltage
 /// within `tolerance` percent of the supply's agreeing; `None` when it agrees or a value is not
 /// known.
-pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64) -> Option<String> {
+pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64) -> Option<Sentence> {
     let from = format!("{} ({})", fed.potential, fed.supply);
+    let said = |s: Sentence| s.with("tag", tag).with("from", from.clone());
     match seen(motor.phases, &fed.supply) {
-        Err(why) => return Some(format!("{tag} {why}, {from}")),
+        Err(Unseen::Dc) => return Some(said(Sentence::new("{tag} is on a DC supply, {from}"))),
+        Err(Unseen::ThreePhaseOnSingle) => return Some(said(Sentence::new("{tag} is a three-phase motor on a single-phase supply, {from}"))),
+        Err(Unseen::NoNeutral) => return Some(said(Sentence::new("{tag} is single-phase: supply line-to-neutral voltage unknown, {from}"))),
         Ok(v) => {
             if let Some(rated) = motor.rated_voltage
                 && (rated.0 - v.0).abs() > v.0 * tolerance / 100.0
             {
                 let between = match motor.phases {
-                    Phases::Three => "line-to-line",
-                    Phases::Single => "line-to-neutral",
+                    Phases::Three => Fill::Word("line-to-line"),
+                    Phases::Single => Fill::Word("line-to-neutral"),
                 };
-                return Some(format!("{tag} is rated {rated}; its supply gives {v} {between}, {from}"));
+                return Some(
+                    said(Sentence::new("{tag} is rated {rated}; its supply gives {volts} {between}, {from}"))
+                        .with("rated", rated.to_string())
+                        .with("volts", v.to_string())
+                        .with("between", between),
+                );
             }
         }
     }
     match (motor.rated_frequency, fed.supply.frequency()) {
-        (Some(r), Some(s)) if (r.0 - s.0).abs() > FREQUENCY_TOLERANCE => Some(format!("{tag} is rated {r}; its supply is {s}, {from}")),
+        (Some(r), Some(s)) if (r.0 - s.0).abs() > FREQUENCY_TOLERANCE => Some(
+            said(Sentence::new("{tag} is rated {rated}; its supply is {supply}, {from}")).with("rated", r.to_string()).with("supply", s.to_string()),
+        ),
         _ => None,
     }
 }
@@ -210,12 +228,12 @@ mod tests {
         assert!(motor_mismatch("-M1", &m(Phases::Three, 415.0), &fed(THREE), 2.0).is_some(), "the tolerance is the project's");
         assert_eq!(motor_mismatch("-M1", &m(Phases::Single, 230.0), &fed(THREE), 5.0), None, "line-to-neutral as typed");
         assert_eq!(
-            motor_mismatch("-M1", &m(Phases::Three, 230.0), &fed(THREE), 5.0).as_deref(),
+            motor_mismatch("-M1", &m(Phases::Three, 230.0), &fed(THREE), 5.0).map(|s| s.english()).as_deref(),
             Some("-M1 is rated 230 V; its supply gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)")
         );
         let one = Supply::Ac1 { line_to_neutral: Volts(230.0), frequency: None };
         assert_eq!(
-            motor_mismatch("-M1", &Motor::empty(Phases::Three), &fed(one), 5.0).as_deref(),
+            motor_mismatch("-M1", &Motor::empty(Phases::Three), &fed(one), 5.0).map(|s| s.english()).as_deref(),
             Some("-M1 is a three-phase motor on a single-phase supply, L1 (230 V 1~)")
         );
         assert!(motor_mismatch("-M1", &Motor::empty(Phases::Three), &fed(Supply::Dc { nominal: Volts(24.0) }), 5.0).is_some());
@@ -224,7 +242,7 @@ mod tests {
     #[test]
     fn a_single_phase_motor_on_a_supply_with_no_line_to_neutral_voltage_is_a_row_not_a_guess() {
         assert_eq!(
-            motor_mismatch("-M1", &Motor::empty(Phases::Single), &fed(THREE_NO_N), 5.0).as_deref(),
+            motor_mismatch("-M1", &Motor::empty(Phases::Single), &fed(THREE_NO_N), 5.0).map(|s| s.english()).as_deref(),
             Some("-M1 is single-phase: supply line-to-neutral voltage unknown, L1 (400 V 3~)")
         );
         assert_eq!(suggested_voltage(&Motor::empty(Phases::Single), &fed(THREE_NO_N)), None);
@@ -233,7 +251,7 @@ mod tests {
     #[test]
     fn frequencies_are_compared_only_when_both_are_known() {
         let at = |hz: f64| Motor { rated_frequency: Some(Hertz(hz)), ..Motor::empty(Phases::Three) };
-        assert!(motor_mismatch("-M1", &at(60.0), &fed(THREE), 5.0).is_some_and(|w| w.contains("rated 60 Hz")));
+        assert!(motor_mismatch("-M1", &at(60.0), &fed(THREE), 5.0).is_some_and(|w| w.english().contains("rated 60 Hz")));
         assert_eq!(motor_mismatch("-M1", &at(50.0), &fed(THREE), 5.0), None);
         assert_eq!(motor_mismatch("-M1", &at(60.0), &fed(THREE_NO_N), 5.0), None);
     }

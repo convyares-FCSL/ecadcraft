@@ -229,10 +229,10 @@ pub fn full_time(ms: Option<u64>) -> String {
     full_time_in(ms, ms.and_then(local_offset))
 }
 
-/// `g`'s text, `claude · 14 changes · 20:31–20:44`, in local time (` UTC` when the zone cannot be
-/// read).
-pub fn group_text(g: &SessionGroup) -> String {
-    g.text_in(g.from_ms.and_then(local_offset))
+/// The time `g` spans (`20:31–20:44`), in local time ([`group_text`] without its count and its
+/// words, which the language shown puts around them).
+pub fn group_span(g: &SessionGroup) -> String {
+    g.span_in(g.from_ms.and_then(local_offset)).1
 }
 
 /// The graph of the project: one row per node, newest first.

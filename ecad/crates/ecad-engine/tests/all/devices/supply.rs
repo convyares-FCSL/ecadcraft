@@ -99,7 +99,7 @@ fn the_row_follows_a_potential_set_on_another_wire_of_the_net() {
                 ch.sorted(&doc)
                     .iter()
                     .filter(|c| c.kind == ecad_electrical::checks::Kind::SupplyMismatch)
-                    .map(|c| c.which.clone())
+                    .map(|c| c.which().clone())
                     .collect::<Vec<_>>()
             };
             let kept = of(p.checks());

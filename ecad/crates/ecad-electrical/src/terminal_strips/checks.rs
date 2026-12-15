@@ -2,7 +2,7 @@
 //! naming missing positions, and the commands that fix them and the other strip checks (position
 //! clashes, missing levels, fuse devices off a strip).
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::reports::kept;
 
 /// Whether the position before gap `gap` of strip `s` is PE (the end gap: the last position).
@@ -26,13 +26,20 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
     for (i, (spot, items)) in s.acc.orphans.iter().enumerate() {
         let label = spot.label().unwrap_or("?");
         let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
-        let how = if spot.is_on() { "on" } else { "after" };
+        let on = spot.is_on();
         out.push(Check {
             kind: Kind::AccessoryOrphan,
             page: last.map(|(p, _)| p),
             at: last.map(|(_, a)| a),
             object: obj(s.highest()),
-            which: format!("{}: {} {how} {label}, but {} has no position {label}", s.tag, words.join(", "), s.tag),
+            said: if on {
+                Sentence::new("{strip}: {accessories} on {label}, but {strip} has no position {label}")
+            } else {
+                Sentence::new("{strip}: {accessories} after {label}, but {strip} has no position {label}")
+            }
+            .with("strip", s.tag.clone())
+            .with("accessories", Fill::Words(words))
+            .with("label", label),
             fix: Some(Fix::AccessoryOrphan(s.component, u16::try_from(i).unwrap_or(u16::MAX))),
         });
     }
@@ -47,7 +54,10 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
                 page: go.map(|(p, _)| p),
                 at: go.map(|(_, a)| a),
                 object: obj(first),
-                which: format!("{}: jumper bar {} crosses the partition after {at}", s.tag, l.text),
+                said: Sentence::new("{strip}: jumper bar {bar} crosses the partition after {at}")
+                    .with("strip", s.tag.clone())
+                    .with("bar", l.text.clone())
+                    .with("at", at.clone()),
                 fix: Some(Fix::JumperBarAcrossPartition(s.component, n, u16::try_from(i).unwrap_or(u16::MAX))),
             });
         }
@@ -57,7 +67,10 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
                 page: go.map(|(p, _)| p),
                 at: go.map(|(_, a)| a),
                 object: obj(first),
-                which: format!("{}: jumper bar {} names {}, which {} does not have", s.tag, l.text, l.missing.join(", "), s.tag),
+                said: Sentence::new("{strip}: jumper bar {bar} names {names}, which {strip} does not have")
+                    .with("strip", s.tag.clone())
+                    .with("bar", l.text.clone())
+                    .with("names", l.missing.join(", ")),
                 fix: Some(Fix::JumperBarOrphan(s.component, n)),
             });
         }

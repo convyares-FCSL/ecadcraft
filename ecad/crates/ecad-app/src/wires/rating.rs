@@ -263,7 +263,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     // Method (cables).
     if cable && r.basis == Basis::Table {
         let current = r.table_value.map(|t| t.2).unwrap_or("E");
-        let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", dataset::method_words(m))).collect();
+        let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", crate::text::label(dataset::method_words(m)))).collect();
         let options: Vec<&str> = words.iter().map(String::as_str).collect();
         let mut chosen = p.methods.iter().position(|m| *m == current).unwrap_or(usize::MAX);
         ecad_widgets::control::row(ui, tr!("wires.rating.method"), |ui| {

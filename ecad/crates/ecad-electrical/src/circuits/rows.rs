@@ -3,7 +3,7 @@
 use super::kept::*;
 use super::*;
 
-use crate::checks::{Check, Fix, Kind as CheckKind, Object};
+use crate::checks::{Check, Fix, Kind as CheckKind, Object, Sentence};
 
 /// Whether `k` is one of the rated kinds.
 pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
@@ -55,7 +55,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     let dev = r.device.as_ref();
     let i_n = dev.and_then(|d| d.amps);
     let mut out = Vec::new();
-    let mut row = |kind: CheckKind, which: String, fix: Option<Fix>| out.push(Check { kind, page, at, object, which, fix });
+    let mut row = |kind: CheckKind, said: Sentence, fix: Option<Fix>| out.push(Check { kind, page, at, object, said, fix });
     for i in &r.issues {
         match i {
             Issue::Under { larger } => {
@@ -67,75 +67,102 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 };
                 row(
                     CheckKind::RatingUnder,
-                    format!("{who} carries {} A; {} is {} A", fmt_amps(iz, Some(a)), d.tag, crate::devices::ratings::dataset::fmt_num(a)),
+                    Sentence::new("{who} carries {iz} A; {device} is {amps} A")
+                        .with("who", who.clone())
+                        .with("iz", fmt_amps(iz, Some(a)))
+                        .with("device", d.tag.clone())
+                        .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     fix,
                 );
             }
             Issue::TooHot { place, temp, max } => row(
                 CheckKind::RatingTooHot,
-                format!(
-                    "{place} at {} \u{b0}C is not below {who}'s {} \u{b0}C",
-                    crate::devices::ratings::dataset::fmt_num(*temp),
-                    crate::devices::ratings::dataset::fmt_num(*max)
-                ),
+                Sentence::new("{place} at {temp} \u{b0}C is not below {who}'s {max} \u{b0}C")
+                    .with("place", place.clone())
+                    .with("temp", crate::devices::ratings::dataset::fmt_num(*temp))
+                    .with("who", who.clone())
+                    .with("max", crate::devices::ratings::dataset::fmt_num(*max)),
                 show,
             ),
             Issue::LoadOver => {
                 let (Some(l), Some(d), Some(a)) = (r.load.as_ref(), dev, i_n) else { continue };
                 row(
                     CheckKind::RatingLoadOver,
-                    format!(
-                        "{who} load {} A is above {}'s {} A",
-                        crate::devices::ratings::dataset::fmt_num(l.amps),
-                        d.tag,
-                        crate::devices::ratings::dataset::fmt_num(a)
-                    ),
+                    Sentence::new("{who} load {load} A is above {device}'s {amps} A")
+                        .with("who", who.clone())
+                        .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
+                        .with("device", d.tag.clone())
+                        .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     show,
                 );
             }
             Issue::VoltDropOver => {
                 let Some(v) = &r.voltdrop else { continue };
-                let larger = v
-                    .larger
-                    .map(|(sz, p)| format!(" ({} mm\u{b2} would drop {} %)", crate::devices::ratings::dataset::fmt_num(sz), fmt_percent(p)))
-                    .unwrap_or_default();
-                row(
-                    CheckKind::VoltdropOver,
-                    format!(
-                        "{who} drops {} % at {} A; limit {} %{larger}",
-                        fmt_percent(v.percent),
-                        crate::devices::ratings::dataset::fmt_num(v.amps),
-                        crate::devices::ratings::dataset::fmt_num(v.limit)
-                    ),
-                    show,
-                );
+                let said = match v.larger {
+                    Some((sz, p)) => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} % ({size} mm\u{b2} would drop {then} %)")
+                        .with("size", crate::devices::ratings::dataset::fmt_num(sz))
+                        .with("then", fmt_percent(p)),
+                    None => Sentence::new("{who} drops {percent} % at {amps} A; limit {limit} %"),
+                }
+                .with("who", who.clone())
+                .with("percent", fmt_percent(v.percent))
+                .with("amps", crate::devices::ratings::dataset::fmt_num(v.amps))
+                .with("limit", crate::devices::ratings::dataset::fmt_num(v.limit));
+                row(CheckKind::VoltdropOver, said, show);
             }
-            Issue::DeviceMissing(t) => row(
+            Issue::DeviceMissing(hex) => row(
                 CheckKind::RatingDeviceMissing,
-                format!("{who} names {t} as its protection; it is not in the project"),
+                Sentence::new("{who} names device {id} as its protection; it is not in the project").with("who", who.clone()).with("id", hex.clone()),
                 Some(Fix::ClearProtectedBy(s)),
             ),
             Issue::TwoDevices(a, b) => {
-                let used = i_n.map(|x| format!("; {} A ({a}) used", crate::devices::ratings::dataset::fmt_num(x))).unwrap_or_default();
-                row(CheckKind::RatingTwoDevices, format!("{who} is fed by {a} and {b}{used}"), None);
+                let said = match i_n {
+                    Some(x) => {
+                        Sentence::new("{who} is fed by {a} and {b}; {amps} A ({a}) used").with("amps", crate::devices::ratings::dataset::fmt_num(x))
+                    }
+                    None => Sentence::new("{who} is fed by {a} and {b}"),
+                }
+                .with("who", who.clone())
+                .with("a", a.clone())
+                .with("b", b.clone());
+                row(CheckKind::RatingTwoDevices, said, None);
             }
             // The bound, said in words.
-            Issue::NoDevice(true) => {
-                row(CheckKind::RatingNoDevice, format!("{who}: trace stopped after {} nets; set Protected by", trace::MAX_TRACE_NETS), show)
+            Issue::NoDevice(true) => row(
+                CheckKind::RatingNoDevice,
+                Sentence::new("{who}: trace stopped after {nets} nets; set Protected by")
+                    .with("who", who.clone())
+                    .with("nets", trace::MAX_TRACE_NETS),
+                show,
+            ),
+            Issue::NamedDevice(t) => row(
+                CheckKind::RatingNamedDevice,
+                Sentence::new("{who} is protected by {device} by hand; {device} is not a protective device")
+                    .with("who", who.clone())
+                    .with("device", t.clone()),
+                None,
+            ),
+            Issue::NoTableChosen => {
+                row(CheckKind::RatingNoTable, Sentence::new("{who}: No rating table chosen").with("who", who.clone()), Some(Fix::ChooseRatingTable))
             }
-            Issue::NamedDevice(t) => {
-                row(CheckKind::RatingNamedDevice, format!("{who} is protected by {t} by hand; {t} is not a protective device"), None)
-            }
-            Issue::NoTableChosen => row(CheckKind::RatingNoTable, format!("{who}: No rating table chosen"), Some(Fix::ChooseRatingTable)),
-            Issue::NoTable(why) => {
+            Issue::NoTable(said) => {
                 let fix = if r.basis == Basis::Table && has_datasheet(doc, s) { Some(Fix::SetBasis(s, Basis::Datasheet)) } else { None };
-                row(CheckKind::RatingNoTable, format!("{who}: {why}"), fix);
+                row(CheckKind::RatingNoTable, said.clone().with("who", who.clone()), fix);
             }
-            Issue::BadValue(key, v) => row(CheckKind::RatingBadValue, format!("{who} has {key} '{v}', which ECAD does not read"), show),
-            Issue::SupplyMixed(what) => row(CheckKind::RatingSupplyMixed, format!("{who}'s cores carry {what}"), None),
-            Issue::SupplyNoVoltage(what) => row(
+            Issue::SupplyMixed(what) => row(
+                CheckKind::RatingSupplyMixed,
+                Sentence::new("{who}'s cores carry {what}").with("who", who.clone()).with("what", what.clone()),
+                None,
+            ),
+            Issue::SupplyNoVoltage(names, supply) => row(
                 CheckKind::RatingSupplyNoVoltage,
-                format!("{who} is on {what} with a neutral; type its line-to-neutral voltage for a volt drop"),
+                match supply {
+                    Some(s) => Sentence::new("{who} is on {names} of {supply} with a neutral; type its line-to-neutral voltage for a volt drop")
+                        .with("supply", s.clone()),
+                    None => Sentence::new("{who} is on {names} with a neutral; type its line-to-neutral voltage for a volt drop"),
+                }
+                .with("who", who.clone())
+                .with("names", names.clone()),
                 Some(Fix::OpenPotentials),
             ),
             _ => {}
@@ -152,49 +179,53 @@ pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     }
 }
 
-pub(super) fn plural(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
 /// The project-wide rows: the count kinds, each unread device once, and the
 /// rating table's own rows. Built from [`Kept`]'s tallies; nothing is rescanned.
 pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
     let t = k.tally_now();
     let mut out = Vec::new();
-    let mut row = |kind: CheckKind, which: String, fix: Option<Fix>| out.push(Check { kind, page: None, at: None, object: Object::None, which, fix });
+    let mut row = |kind: CheckKind, said: Sentence, fix: Option<Fix>| out.push(Check { kind, page: None, at: None, object: Object::None, said, fix });
     if t.bundling_unset > 0 {
-        let verb = if t.bundling_unset == 1 { "has" } else { "have" };
-        row(
-            CheckKind::RatingBundlingUnset,
-            format!("{} {verb} no bundling factor (\u{d7} 1.00 used)", plural(t.bundling_unset, "panel wire", "panel wires")),
-            Some(Fix::ChooseRatingTable),
-        );
+        let said = if t.bundling_unset == 1 {
+            Sentence::new("1 panel wire has no bundling factor (\u{d7} 1.00 used)")
+        } else {
+            Sentence::new("{n} panel wires have no bundling factor (\u{d7} 1.00 used)").with("n", t.bundling_unset)
+        };
+        row(CheckKind::RatingBundlingUnset, said, Some(Fix::ChooseRatingTable));
     }
     if t.no_device > 0 {
-        row(
-            CheckKind::RatingNoDevice,
-            format!("{} no protective device upstream", plural(t.no_device, "rated wire or cable has", "rated wires and cables have")),
-            Some(Fix::ShowRatedWires),
-        );
+        let said = if t.no_device == 1 {
+            Sentence::new("1 rated wire or cable has no protective device upstream")
+        } else {
+            Sentence::new("{n} rated wires and cables have no protective device upstream").with("n", t.no_device)
+        };
+        row(CheckKind::RatingNoDevice, said, Some(Fix::ShowRatedWires));
     }
     // Rated subjects lacking a value, and protected wires with no rating data.
     let no_data = t.no_data + k.unrated();
     if no_data > 0 {
-        row(
-            CheckKind::RatingNoData,
-            format!("{} no rating data", plural(no_data, "protected wire or cable has", "protected wires and cables have")),
-            Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)),
-        );
+        let said = if no_data == 1 {
+            Sentence::new("1 protected wire or cable has no rating data")
+        } else {
+            Sentence::new("{n} protected wires and cables have no rating data").with("n", no_data)
+        };
+        row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
     }
     if t.assumed > 0 {
-        row(
-            CheckKind::RatingAssumed,
-            format!("{} no cable type; Cu, 70 \u{b0}C, class 5 assumed", plural(t.assumed, "cable has", "cables have")),
-            Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Cable)),
-        );
+        let said = if t.assumed == 1 {
+            Sentence::new("1 cable has no cable type; Cu, 70 \u{b0}C, class 5 assumed")
+        } else {
+            Sentence::new("{n} cables have no cable type; Cu, 70 \u{b0}C, class 5 assumed").with("n", t.assumed)
+        };
+        row(CheckKind::RatingAssumed, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Cable)));
     }
     if t.no_current > 0 {
-        row(CheckKind::RatingNoCurrent, format!("{} no load and no device; no volt drop", plural(t.no_current, "cable has", "cables have")), None);
+        let said = if t.no_current == 1 {
+            Sentence::new("1 cable has no load and no device; no volt drop")
+        } else {
+            Sentence::new("{n} cables have no load and no device; no volt drop").with("n", t.no_current)
+        };
+        row(CheckKind::RatingNoCurrent, said, None);
     }
     for (c, text) in k.unread() {
         let tag = crate::devices::tags::tag_words(doc, c);
@@ -205,7 +236,12 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             page,
             at,
             object: Object::Device(c),
-            which: if text.is_empty() { format!("{tag} has no rated current") } else { format!("{tag}'s rating '{text}' has no rated current") },
+            said: if text.is_empty() {
+                Sentence::new("{tag} has no rated current")
+            } else {
+                Sentence::new("{tag}'s rating '{text}' has no rated current").with("text", text)
+            }
+            .with("tag", tag),
             fix: None,
         });
     }
@@ -219,17 +255,19 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             page,
             at,
             object: Object::Aid(c),
-            which: format!(
-                "{} has panel temperature '{v}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)",
-                if loc.is_empty() { "A location box" } else { loc.as_str() }
-            ),
+            said: if loc.is_empty() {
+                Sentence::new("A location box has panel temperature '{value}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)")
+            } else {
+                Sentence::new("{box} has panel temperature '{value}', which ECAD does not read (\u{2212}40 to 90 \u{b0}C)").with("box", loc)
+            }
+            .with("value", v),
             fix: None,
         });
     }
     for i in k.table_rows() {
-        let (kind, which) = match i {
-            Issue::BadValue(_, w) | Issue::NoTable(w) => (CheckKind::RatingTableBadRow, w.clone()),
-            Issue::NoData(w) => (CheckKind::RatingTableOdd, w.clone()),
+        let (kind, said) = match i {
+            Issue::TableBad(w) => (CheckKind::RatingTableBadRow, w.clone()),
+            Issue::TableOdd(w) => (CheckKind::RatingTableOdd, w.clone()),
             _ => continue,
         };
         out.push(Check {
@@ -237,7 +275,7 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
             page: None,
             at: None,
             object: Object::None,
-            which,
+            said,
             fix: Some(Fix::OpenStandards(ecad_model::StyleCatalogue::RatingTable)),
         });
     }

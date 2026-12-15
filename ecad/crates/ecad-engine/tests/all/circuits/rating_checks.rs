@@ -482,7 +482,7 @@ fn the_trace_bound_is_said_in_words() {
     r.issues = vec![circuits::Issue::NoDevice(true)];
     let rows = circuits::rows::rows(&doc, &r);
     assert_eq!(rows.len(), 1);
-    assert!(rows[0].which.ends_with("trace stopped after 64 nets; set Protected by"), "{}", rows[0].which);
+    assert!(rows[0].which().ends_with("trace stopped after 64 nets; set Protected by"), "{}", rows[0].which());
 }
 
 #[test]

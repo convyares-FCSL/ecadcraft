@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, StyleRef, Subject};
 
 use crate::cables::slash::MAX_CABLE_MEMBERS;
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 use crate::locations::designations::{self, Aspect};
 use crate::styles::cable;
 
@@ -498,15 +498,17 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     let name = crate::cables::cable_title(doc, k);
     for (field, v) in bad_values(doc, k) {
         let what = match field {
-            CableField::Length => format!("{name}'s length {v:?} is not a number of metres; it is ignored."),
-            _ => format!("{name}'s {} {v:?} is not a value ECAD reads; it is ignored.", field.label().to_lowercase()),
-        };
+            CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
+            _ => Sentence::new("{name}'s {field} {value} is not a value ECAD reads; it is ignored.").with("field", field.label().to_lowercase()),
+        }
+        .with("name", name.clone())
+        .with("value", format!("{v:?}"));
         out.push(Check {
             kind: Kind::CableBadValue,
             page: None,
             at: None,
             object: Object::Cable(k),
-            which: what,
+            said: what,
             fix: Some(Fix::ShowCableField(k, field)),
         });
     }
@@ -524,7 +526,9 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             page: None,
             at: None,
             object: Object::Cable(k),
-            which: format!("{name}'s core {} is its drain, but the cable has no screen.", drains.join(", ")),
+            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
+                .with("name", name.clone())
+                .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
     }
@@ -541,7 +545,11 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             page,
             at,
             object: Object::Cable(k),
-            which: format!("{name}'s {} is planned {plan} but drawn at {drawn_at}.", side.words()),
+            said: Sentence::new("{name}'s {end} is planned {plan} but drawn at {drawn}.")
+                .with("name", name.clone())
+                .with("end", Fill::Word(side.words()))
+                .with("plan", plan)
+                .with("drawn", drawn_at),
             fix: Some(Fix::UseDrawing(k, side)),
         });
     }
@@ -553,7 +561,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
                 page,
                 at,
                 object: Object::Cable(k),
-                which: format!("{name} has no gland size at the {}.", side.words()),
+                said: Sentence::new("{name} has no gland size at the {end}.").with("name", name.clone()).with("end", Fill::Word(side.words())),
                 fix: Some(Fix::ShowCableField(k, CableField::Gland(side))),
             });
         }

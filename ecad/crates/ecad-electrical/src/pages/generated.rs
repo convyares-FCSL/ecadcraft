@@ -244,9 +244,16 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
                     page: Some(*other),
                     at: None,
                     object: Object::None,
-                    which: {
+                    said: {
                         let theirs = doc.pages().get(other).map(|x| x.title.as_str()).unwrap_or_default();
-                        format!("{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.")
+                        crate::checks::Sentence::new(
+                            "{title} ({number}) runs to {last} and meets page {taken} ({theirs}). Renumber pages to make room.",
+                        )
+                        .with("title", title)
+                        .with("number", number.clone())
+                        .with("last", last.clone())
+                        .with("taken", taken)
+                        .with("theirs", theirs)
                     },
                     fix: Some(Fix::RenumberPage(*other)),
                 });

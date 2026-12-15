@@ -1,0 +1,145 @@
+//! A check's sentence is data (`ecad_electrical::checks::Sentence`): its English template is the key of a message
+//! with the same `{placeholders}` in French and German, and it reads through that message when shown.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use ecad_app::text;
+use ecad_electrical::checks::{Fill, Sentence, placeholders};
+
+/// The `.rs` files of `dir`, recursively.
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            sources(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p);
+        }
+    }
+}
+
+/// The string literal at the start of `rest` (after spaces and line ends), unescaped; `None` when `rest` does not start with one.
+fn literal(rest: &str) -> Option<String> {
+    let rest = rest.trim_start().strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'u' => {
+                    let hex: String = chars.by_ref().skip(1).take_while(|c| *c != '}').collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                '"' => out.push('"'),
+                '\'' => out.push('\''),
+                '\\' => out.push('\\'),
+                'n' => out.push('\n'),
+                _ => return None,
+            },
+            c => out.push(c),
+        }
+    }
+    None
+}
+
+/// Every `{marker}"literal"` in Core's sources: (the literal, its file). A marker not followed by a literal is a failure:
+/// a template is written where it is used, so a scan finds it.
+fn literals_after(marker: &str) -> Vec<(String, String)> {
+    let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-electrical/src");
+    let mut files = Vec::new();
+    sources(&core, &mut files);
+    let mut out = Vec::new();
+    for f in files {
+        // The type's own file shows how it is used.
+        if f.file_name().is_some_and(|n| n == "sentence.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&f).unwrap();
+        // Unit tests inside a source file are not messages.
+        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+        for (at, _) in text.match_indices(marker) {
+            let rest = &text[at + marker.len()..];
+            // A word that comes from a function (`side.words()`, `aspect.word()`) is not a literal here: the screen
+            // guard in `languages.rs` reads it in each language.
+            let Some(lit) = literal(rest) else { continue };
+            out.push((lit, f.file_name().unwrap().to_string_lossy().to_string()));
+        }
+    }
+    out
+}
+
+fn names(t: &str) -> BTreeSet<String> {
+    placeholders(t).into_iter().map(str::to_string).collect()
+}
+
+/// Every sentence Core builds has a message: its English template carried by one message, and its French and German
+/// with the same placeholders.
+#[test]
+fn every_sentence_template_has_a_message_with_the_same_placeholders_in_french_and_german() {
+    let (fr, de) = (text::messages("fr"), text::messages("de"));
+    let find = |all: &[(&'static str, &'static str)], id: &str| all.iter().find(|(i, _)| *i == id).map(|(_, t)| *t);
+    let mut problems = Vec::new();
+    let templates = literals_after("Sentence::new(");
+    assert!(templates.len() > 150, "the scan finds the templates ({} found)", templates.len());
+    for (t, file) in templates.into_iter().filter(|(t, _)| !t.is_empty() && t != "{subject}") {
+        let Some(id) = text::template_id(&t) else {
+            problems.push(format!("{file}: no message with the English {t:?}"));
+            continue;
+        };
+        for (language, all) in [("fr", &fr), ("de", &de)] {
+            match find(all, id) {
+                None => problems.push(format!("{file}: {id} has no {language} text ({t:?})")),
+                Some(x) if names(x) != names(&t) => {
+                    problems.push(format!("{file}: {id} in {language} has the placeholders {:?}, English {:?}", names(x), names(&t)))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// Every catalog word a sentence names by a literal is a message in French and German.
+#[test]
+fn every_word_a_sentence_names_is_a_message_in_french_and_german() {
+    let (fr, de) = (text::messages("fr"), text::messages("de"));
+    let mut problems = Vec::new();
+    for (w, file) in literals_after("Fill::Word(") {
+        match text::id_of(&w) {
+            None => problems.push(format!("{file}: no message with the English {w:?}")),
+            Some(id) => {
+                for (language, all) in [("fr", &fr), ("de", &de)] {
+                    if !all.iter().any(|(i, _)| *i == id) {
+                        problems.push(format!("{file}: {id} has no {language} text ({w:?})"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// A sentence shows in the language chosen through its message, with its names kept, its words and nested sentences
+/// translated and its numbers as they are; in English, and for a row that only names its subject, as written.
+#[test]
+fn a_sentence_reads_through_its_message_in_the_language_shown() {
+    let s = Sentence::new("{tag} has no rating").with("tag", "-Q1");
+    assert_eq!(text::said(&s), "-Q1 has no rating");
+    let fr = text::scope("fr", || text::said(&s));
+    let de = text::scope("de", || text::said(&s));
+    assert!(fr.contains("-Q1") && de.contains("-Q1"), "the tag is kept: {fr} / {de}");
+    assert!(fr != "-Q1 has no rating" && de != "-Q1 has no rating" && fr != de, "{fr} / {de}");
+    // A word and a nested sentence are translated; a name is not.
+    let on = Sentence::new("{run} on {code}").with("run", Sentence::new("Rail {n}").with("n", 2usize)).with("code", "+CP1");
+    assert_eq!(text::said(&on), "Rail 2 on +CP1");
+    let de_on = text::scope("de", || text::said(&on));
+    assert!(de_on.contains("Tragschiene 2") && de_on.contains("+CP1"), "{de_on}");
+    let off = Sentence::new("{tag} is off {face} by {past}").with("tag", "-F1").with("face", Fill::Word("the door")).with("past", "3 mm");
+    let fr_off = text::scope("fr", || text::said(&off));
+    assert!(fr_off.contains("la porte") && fr_off.contains("-F1") && fr_off.contains("3 mm"), "{fr_off}");
+    // A name alone is the same in every language.
+    let net = Sentence::subject("24V-01");
+    assert_eq!(text::scope("de", || text::said(&net)), "24V-01");
+}

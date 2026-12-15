@@ -946,7 +946,7 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
     Section {
         title: tr!("cables.detail.rating"),
-        hint: r.summary(),
+        hint: if r.iz.is_none() && r.voltdrop.is_none() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()
     }

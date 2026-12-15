@@ -32,7 +32,7 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
                 Some(Device { component: c, fuse, tag, amps, how: How::Named })
             }
             None => {
-                issues.push(Issue::DeviceMissing(format!("device {}", named.device.hex())));
+                issues.push(Issue::DeviceMissing(named.device.hex()));
                 None
             }
         };
@@ -83,6 +83,6 @@ mod tests {
         });
         let mut issues = Vec::new();
         assert_eq!(device_of(&doc, RatedSubject::Wire(c), &Found::default(), &mut issues), None);
-        assert_eq!(issues, vec![Issue::DeviceMissing(format!("device {}", gone.hex()))]);
+        assert_eq!(issues, vec![Issue::DeviceMissing(gone.hex())]);
     }
 }

@@ -104,7 +104,7 @@ fn a_cables_supply_comes_from_its_cores_potentials() {
     // And L1 now differs from L2 and L3: the three-core cable is mixed and falls back to the default.
     let r = rows(&mut h, "rating-supply-mixed");
     assert_eq!(r.len(), 1, "{r:?}");
-    assert!(r[0].ends_with("cores carry L1 (400 V 3~), L2 (400/230 V 3~ 50 Hz) and L3 (400/230 V 3~ 50 Hz)"), "{r:?}");
+    assert!(r[0].ends_with("cores carry L1 (400 V 3~), L2 (400/230 V 3~ 50 Hz), L3 (400/230 V 3~ 50 Hz)"), "{r:?}");
     let v = voltdrop(&mut h, three);
     assert_eq!(v["supply_from"].as_str(), Some("project default"), "{v}");
 
@@ -118,5 +118,5 @@ fn a_cables_supply_comes_from_its_cores_potentials() {
     supplies(&mut h, &[("L1", "400/230 V 3~ 50 Hz")]);
     cable(&mut h, 300.0, &["L1", "24V"], "-W03");
     let r = rows(&mut h, "rating-supply-mixed");
-    assert_eq!(r, vec!["-W03's cores carry L1 (400/230 V 3~ 50 Hz) and 24V (24 V DC)".to_string()]);
+    assert_eq!(r, vec!["-W03's cores carry L1 (400/230 V 3~ 50 Hz), 24V (24 V DC)".to_string()]);
 }

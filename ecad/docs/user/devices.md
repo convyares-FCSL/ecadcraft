@@ -56,6 +56,11 @@ command line says so.
   terminals).
 - **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
   the main one; the main one it had becomes additional.
+- An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn
+  again with a symbol of your own is drawn twice. To keep only your symbol, delete the first drawing and
+  use **Make main symbol** on yours.
+- Like every placement, `place` answers with the new symbol's own points, in its order, by its keys
+  and labels.
 - If the main symbol is deleted, Checks lists *Additional main symbol without a main symbol*, with
   **Make main symbol** as its fix.
 

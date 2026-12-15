@@ -21,6 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use ecad_model::document::book::{FUNCTION_KEY, LOCATION_KEY, Place};
 use ecad_model::{
     Aid, AidId, Device, Document, FunctionId, IdAllocator, Ledger, ListCode, ListDescription, ListEntry, LocationBox, LocationId, ObjectRef, Op,
@@ -553,30 +554,39 @@ impl Counts {
 
     /// `12 devices and 1 box`, for refusals and notes.
     pub fn words(&self) -> String {
+        self.sentence().english()
+    }
+
+    /// `12 devices and 1 box` as a sentence: what uses the entry, each kind with its count.
+    pub fn sentence(&self) -> Sentence {
         let mut parts = Vec::new();
-        let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
-        if self.devices > 0 {
-            parts.push(n(self.devices, "device", "devices"));
+        match self.devices {
+            0 => {}
+            1 => parts.push(Sentence::new("1 device")),
+            n => parts.push(Sentence::new("{n} devices").with("n", n)),
         }
-        if self.overrides > 0 {
-            parts.push(n(self.overrides, "device part", "device parts"));
+        match self.overrides {
+            0 => {}
+            1 => parts.push(Sentence::new("1 device part")),
+            n => parts.push(Sentence::new("{n} device parts").with("n", n)),
         }
-        if self.boxes > 0 {
-            parts.push(n(self.boxes, "box", "boxes"));
+        match self.boxes {
+            0 => {}
+            1 => parts.push(Sentence::new("1 box")),
+            n => parts.push(Sentence::new("{n} boxes").with("n", n)),
         }
-        if self.pages > 0 {
-            parts.push(n(self.pages, "page", "pages"));
+        match self.pages {
+            0 => {}
+            1 => parts.push(Sentence::new("1 page")),
+            n => parts.push(Sentence::new("{n} pages").with("n", n)),
         }
         if self.project {
-            parts.push("the project".into());
+            parts.push(Sentence::new("the project"));
         }
-        match parts.len() {
-            0 => "nothing".into(),
-            1 => parts.remove(0),
-            _ => {
-                let last = parts.pop().unwrap_or_default();
-                format!("{} and {last}", parts.join(", "))
-            }
+        match parts.pop() {
+            None => Sentence::new("nothing"),
+            Some(last) if parts.is_empty() => last,
+            Some(last) => Sentence::new("{rest} and {last}").with("rest", Fill::Saids(parts)).with("last", last),
         }
     }
 }

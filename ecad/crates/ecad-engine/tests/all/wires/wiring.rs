@@ -62,7 +62,7 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> ecad_model::Connect
 }
 
 fn rows(doc: &Document, ch: &Checks) -> Vec<String> {
-    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which, c.locator(doc))).collect()
+    ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which(), c.locator(doc))).collect()
 }
 
 /// A T drawn with join off is a line with a free end and a Checks row with Join; joined (the row's
@@ -341,8 +341,8 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     let r = h.run("place", json!({"symbol": "continuation", "at": [0, 30], "name": "Motor-run"})).unwrap();
     // A continuation is a named point, an aid: a line to a lonely one carries no wire.
     line(&mut h, &[(0.0, 0.0), (0.0, 30.0)], json!({}));
-    assert!(kept(&mut h).iter().any(|c| c.which == "Motor-run"), "the name is not in the table");
-    let row = kept(&mut h).into_iter().find(|c| c.which == "Motor-run").unwrap();
+    assert!(kept(&mut h).iter().any(|c| c.which() == "Motor-run"), "the name is not in the table");
+    let row = kept(&mut h).into_iter().find(|c| c.which() == "Motor-run").unwrap();
     assert_eq!(row.severity(), ecad_electrical::checks::Severity::Warning);
     assert!(matches!(row.object, ecad_electrical::checks::Object::ConnectionPoint(_)), "the arrow's point: {r}");
     assert!(row.page.is_some() && row.at.is_some());

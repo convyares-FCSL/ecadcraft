@@ -330,6 +330,14 @@ pub struct DesignationRow {
     pub uses: String,
 }
 
+impl DesignationRow {
+    /// What uses it, as a sentence the language shown can say (`uses` is its English).
+    pub fn said(&self) -> crate::checks::Sentence {
+        designations::Counts { devices: self.devices, boxes: self.boxes, pages: self.pages, overrides: self.overrides, project: self.default }
+            .sentence()
+    }
+}
+
 /// One aspect's list.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq, Default)]
 pub struct DesignationList {

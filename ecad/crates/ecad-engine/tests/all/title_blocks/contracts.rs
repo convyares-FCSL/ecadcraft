@@ -494,7 +494,7 @@ fn an_out_of_bounds_block_size_is_reported() {
         parts.styles.entry(ecad_model::StyleCatalogue::Frame).or_default().insert(ecad_model::StyleRef::Own(5), rec);
     });
     let rows = ecad_electrical::title_blocks::checks::rows(&doc, &ecad_drawing_style::REGISTRY, &ecad_engine::styles::draw::LOOK);
-    assert!(rows.iter().any(|r| r.which.contains("Huge's title block size is out of bounds")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.which().contains("Huge's title block size is out of bounds")), "{rows:?}");
 }
 
 fn frame_of(r: &mut ecad_model::StyleRecord) -> &mut ecad_model::objects::styles::FrameStyle {

@@ -334,7 +334,7 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     // One Checks row for the page, kept up to date as colours change.
     let full: Vec<_> = ecad_engine::checks::all(&doc, 0.01).into_iter().filter(|c| c.kind == Kind::DashesLeftOut).collect();
     assert_eq!(full.len(), 1, "{full:?}");
-    assert_eq!((full[0].page, full[0].which.as_str()), (Some(page), "2 wires"));
+    assert_eq!((full[0].page, full[0].which().as_str()), (Some(page), "2 wires"));
     assert_eq!(h.cfg(|p| p.checks().rows().filter(|r| r.kind == Kind::DashesLeftOut).count()), 1, "the live Checks has it");
     for w in &wires[5..] {
         h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": null})).unwrap();

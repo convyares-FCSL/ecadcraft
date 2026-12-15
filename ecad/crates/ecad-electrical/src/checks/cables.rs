@@ -12,8 +12,8 @@ pub fn reference_checks(doc: &Document, k: CableId) -> Vec<Check> {
         ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
         _ => None,
     });
-    let which = format!("{} /?", crate::cables::cable_title(doc, k));
-    vec![Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(*rid), which, fix: None }]
+    let said = Sentence::subject(format!("{} /?", crate::cables::cable_title(doc, k)));
+    vec![Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(*rid), said, fix: None }]
 }
 
 /// The checks of cable `k`: a provisional tag; a tag another cable or a device holds.
@@ -30,7 +30,14 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     let drawn = crate::cables::is_drawn(doc, k);
     if !drawn && doc.cables().contains_key(&k) {
         let name = crate::cables::cable_title(doc, k);
-        out.push(Check { kind: Kind::CableNotDrawn, page: None, at: None, object: Object::Cable(k), which: name, fix: Some(Fix::AssignCable(k)) });
+        out.push(Check {
+            kind: Kind::CableNotDrawn,
+            page: None,
+            at: None,
+            object: Object::Cable(k),
+            said: Sentence::subject(name),
+            fix: Some(Fix::AssignCable(k)),
+        });
     }
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
@@ -41,13 +48,13 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
         let name = crate::cables::cable_title(doc, k);
         for (i, o) in open.into_iter().enumerate() {
             // An unwired core is "not assigned": the row names the cable and the core.
-            let which = format!("{name} {}", o.label);
+            let said = Sentence::subject(format!("{name} {}", o.label));
             out.push(Check {
                 kind: Kind::CoreOpen,
                 page,
                 at,
                 object: Object::Cable(k),
-                which,
+                said,
                 fix: Some(Fix::CoreOpen(k, u16::try_from(i).unwrap_or(u16::MAX))),
             });
         }
@@ -59,12 +66,33 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
     }
     let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
     if cable.is_provisional() {
-        out.push(Check { kind: Kind::ProvisionalTag, page, at, object: Object::Cable(k), which: t.clone(), fix: Some(Fix::Finalise) });
+        out.push(Check {
+            kind: Kind::ProvisionalTag,
+            page,
+            at,
+            object: Object::Cable(k),
+            said: Sentence::subject(t.clone()),
+            fix: Some(Fix::Finalise),
+        });
     }
     if doc.cables_with(&key).len() > 1 {
-        out.push(Check { kind: Kind::DuplicateTag, page, at, object: Object::Cable(k), which: format!("Two cables share {t}"), fix: None });
+        out.push(Check {
+            kind: Kind::DuplicateTag,
+            page,
+            at,
+            object: Object::Cable(k),
+            said: Sentence::new("Two cables share {tag}").with("tag", t.clone()),
+            fix: None,
+        });
     } else if !doc.components_with(&key).is_empty() {
-        out.push(Check { kind: Kind::DuplicateTag, page, at, object: Object::Cable(k), which: format!("A cable and a device share {t}"), fix: None });
+        out.push(Check {
+            kind: Kind::DuplicateTag,
+            page,
+            at,
+            object: Object::Cable(k),
+            said: Sentence::new("A cable and a device share {tag}").with("tag", t.clone()),
+            fix: None,
+        });
     }
     out
 }
@@ -80,8 +108,11 @@ pub(super) fn core_place_checks(doc: &Document, k: ecad_model::CableId, out: &mu
         if let ecad_model::CorePosition::Wire(w) = m.position {
             if let Some(now) = wire_core_stale(doc, w) {
                 let (page, at) = if doc.wires().contains_key(&w) { conductor_place(doc, w, None) } else { (None, None) };
-                let which = format!("{name} core {core}: stored on a wire, but {now}.");
-                out.push(Check { kind: Kind::CorePlaceStale, page, at, object: Object::Cable(k), which, fix: None });
+                let said = Sentence::new("{name} core {core}: stored on a wire, but {now}.")
+                    .with("name", name.clone())
+                    .with("core", core.clone())
+                    .with("now", Fill::Word(now));
+                out.push(Check { kind: Kind::CorePlaceStale, page, at, object: Object::Cable(k), said, fix: None });
             }
             continue;
         }
@@ -89,17 +120,26 @@ pub(super) fn core_place_checks(doc: &Document, k: ecad_model::CableId, out: &mu
         let (page, at) = route_place(doc, route, None);
         let found = ecad_model::connectivity::wire_order::core_position(doc, route);
         if found != m.position {
-            let now = match found {
-                ecad_model::CorePosition::Wire(_) => "its line now carries a wire".to_string(),
-                ecad_model::CorePosition::Route { landed: None, .. } => "its line has no end landed".to_string(),
-                ecad_model::CorePosition::Route { landed: Some(t), .. } => format!("its line is landed at {}", wires::words::point_words(doc, t)),
-                ecad_model::CorePosition::Unplaced => "its line is gone".to_string(),
-            };
-            let which = format!("{name} core {core}: stored on a line, but {now}.");
-            out.push(Check { kind: Kind::CorePlaceStale, page, at, object: Object::Cable(k), which, fix: None });
+            let said = match found {
+                ecad_model::CorePosition::Route { landed: Some(t), .. } => {
+                    Sentence::new("{name} core {core}: stored on a line, but its line is landed at {point}.")
+                        .with("point", wires::words::point_words(doc, t))
+                }
+                ecad_model::CorePosition::Wire(_) => Sentence::new("{name} core {core}: stored on a line, but its line now carries a wire."),
+                ecad_model::CorePosition::Route { landed: None, .. } => {
+                    Sentence::new("{name} core {core}: stored on a line, but its line has no end landed.")
+                }
+                ecad_model::CorePosition::Unplaced => Sentence::new("{name} core {core}: stored on a line, but its line is gone."),
+            }
+            .with("name", name.clone())
+            .with("core", core.clone());
+            out.push(Check { kind: Kind::CorePlaceStale, page, at, object: Object::Cable(k), said, fix: None });
         } else if let Some(t) = landed {
-            let which = format!("{name} core {core} is landed at {} only.", wires::words::point_words(doc, t));
-            out.push(Check { kind: Kind::CoreOneEnd, page, at, object: Object::Cable(k), which, fix: None });
+            let said = Sentence::new("{name} core {core} is landed at {point} only.")
+                .with("name", name.clone())
+                .with("core", core.clone())
+                .with("point", wires::words::point_words(doc, t));
+            out.push(Check { kind: Kind::CoreOneEnd, page, at, object: Object::Cable(k), said, fix: None });
         }
     }
 }

@@ -30,7 +30,14 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         // Located only when there is a row to show (a build visits every device).
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         if device.is_provisional() {
-            out.push(Check { kind: Kind::ProvisionalTag, page, at, object: Object::Device(c), which: t.clone(), fix: Some(Fix::Finalise) });
+            out.push(Check {
+                kind: Kind::ProvisionalTag,
+                page,
+                at,
+                object: Object::Device(c),
+                said: Sentence::subject(t.clone()),
+                fix: Some(Fix::Finalise),
+            });
         }
         if !doc.cables_with(&key).is_empty() {
             out.push(Check {
@@ -38,7 +45,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("A cable and a device share {t}"),
+                said: Sentence::new("A cable and a device share {tag}").with("tag", t.clone()),
                 fix: None,
             });
         }
@@ -49,14 +56,16 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let parent = doc.devices().get(&p.device);
         let orphan = match parent {
-            None => Some(format!("{who} belongs to a device that no longer exists")),
-            Some(x) if x.part_of.is_some() => {
-                Some(format!("{who} belongs to {}, which is itself a sub-part", crate::devices::tags::tag_words(doc, p.device)))
-            }
+            None => Some(Sentence::new("{who} belongs to a device that no longer exists").with("who", who.clone())),
+            Some(x) if x.part_of.is_some() => Some(
+                Sentence::new("{who} belongs to {parent}, which is itself a sub-part")
+                    .with("who", who.clone())
+                    .with("parent", crate::devices::tags::tag_words(doc, p.device)),
+            ),
             Some(_) => None,
         };
-        if let Some(which) = orphan {
-            out.push(Check { kind: Kind::SubpartOrphan, page, at, object: Object::Device(c), which, fix: None });
+        if let Some(said) = orphan {
+            out.push(Check { kind: Kind::SubpartOrphan, page, at, object: Object::Device(c), said, fix: None });
         }
         let key = ecad_model::objects::sub_part::name_key(p.name.as_str());
         let twice = doc.sub_parts_of(p.device).any(|s| {
@@ -68,13 +77,15 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
                     .is_some_and(|q| ecad_model::objects::sub_part::name_key(q.name.as_str()) == key)
         });
         if parent.is_some() && twice {
-            let which = format!("{} has two sub-parts named {}", crate::devices::tags::tag_words(doc, p.device), p.name);
-            out.push(Check { kind: Kind::SubpartTwice, page, at, object: Object::Device(c), which, fix: None });
+            let said = Sentence::new("{who} has two sub-parts named {name}")
+                .with("who", crate::devices::tags::tag_words(doc, p.device))
+                .with("name", p.name.to_string());
+            out.push(Check { kind: Kind::SubpartTwice, page, at, object: Object::Device(c), said, fix: None });
         }
     }
     // Drawn beyond the part's offer, ringed at the first such pole.
-    for (which, page, at) in crate::references::devices::read::count_checks(doc, c) {
-        out.push(Check { kind: Kind::TooManyContacts, page, at, object: Object::Device(c), which, fix: None });
+    for (said, page, at) in crate::references::devices::read::count_checks(doc, c) {
+        out.push(Check { kind: Kind::TooManyContacts, page, at, object: Object::Device(c), said, fix: None });
     }
     // Checks read only the typed rating; a note is not a rating.
     if let Some(d) = doc.devices().get(&c)
@@ -82,56 +93,52 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
     {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let tag = crate::devices::tags::tag_words(doc, c);
-        let which = match &d.rating_note {
-            Some(n) => format!("{tag} has no rating ('{n}' is a note)"),
-            None => format!("{tag} has no rating"),
+        let said = match &d.rating_note {
+            Some(n) => Sentence::new("{tag} has no rating ('{note}' is a note)").with("tag", tag).with("note", n.to_string()),
+            None => Sentence::new("{tag} has no rating").with("tag", tag),
         };
-        out.push(Check { kind: Kind::NoRating, page, at, object: Object::Device(c), which, fix: None });
+        out.push(Check { kind: Kind::NoRating, page, at, object: Object::Device(c), said, fix: None });
     }
     // A busbar is drawn by its runs: one with none is in the BOM but on no page.
     if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_)))
         && !doc.wires().values().any(|w| w.busbar == Some(c))
     {
-        let which = format!("{} has no runs drawn", crate::devices::tags::tag_words(doc, c));
-        out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), which, fix: None });
+        let said = Sentence::new("{tag} has no runs drawn").with("tag", crate::devices::tags::tag_words(doc, c));
+        out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
     // A motor's rating against the supply typed on its potentials.
     if let Some(m) = crate::devices::supply::motor_of(doc, c)
         && let Some(fed) = crate::devices::supply::fed(doc, c)
-        && let Some(which) =
+        && let Some(said) =
             crate::devices::supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, crate::devices::supply::tolerance(doc))
     {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
-        out.push(Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), which, fix: None });
+        out.push(Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None });
     }
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
-        let which = format!("{} has {stored} ways; its symbol draws {drawn}", crate::devices::tags::tag_words(doc, c));
-        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), which, fix: None });
+        let said = Sentence::new("{who} has {stored} ways; its symbol draws {drawn}")
+            .with("who", crate::devices::tags::tag_words(doc, c))
+            .with("stored", stored)
+            .with("drawn", drawn);
+        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), said, fix: None });
     }
     for (t, stored) in crate::symbols::rules::pe_mismatches(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let point = format!("{}:{}", crate::devices::tags::tag_words(doc, c), crate::devices::merge::label_of(doc, t));
-        let which = if stored {
-            format!("{point} is a protective earth point; its symbol draws none")
+        let said = if stored {
+            Sentence::new("{point} is a protective earth point; its symbol draws none").with("point", point)
         } else {
-            format!("{point} is not a protective earth point; its symbol draws one")
+            Sentence::new("{point} is not a protective earth point; its symbol draws one").with("point", point)
         };
-        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), which, fix: None });
+        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), said, fix: None });
     }
     // A connector's mating checks.
     out.extend(crate::connectors::checks(doc, c));
     // A table the user placed over the title block stays there.
-    if let Some((which, page, at)) = crate::references::devices::read::title_check(doc, c, m) {
-        out.push(Check {
-            kind: Kind::TableOverTitle,
-            page: Some(page),
-            at: Some(at),
-            object: Object::Device(c),
-            which,
-            fix: Some(Fix::MoveTable(c)),
-        });
+    if let Some((said, page, at)) = crate::references::devices::read::title_check(doc, c, m) {
+        out.push(Check { kind: Kind::TableOverTitle, page: Some(page), at: Some(at), object: Object::Device(c), said, fix: Some(Fix::MoveTable(c)) });
     }
     out
 }
@@ -156,7 +163,7 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
                 page,
                 at,
                 object: Object::Device(c),
-                which: format!("{who}'s {} is no longer in the list", a.word()),
+                said: Sentence::new("{who}'s {aspect} is no longer in the list").with("who", who.clone()).with("aspect", Fill::Word(a.word())),
                 fix: Some(Fix::SetDesignation(c, a)),
             });
         }
@@ -175,13 +182,20 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
         }
         // **Use +CP1** when every symbol is in one context that has a value.
         let shared = contexts.first().filter(|f| f.value.is_some() && contexts.iter().all(|x| x.key == f.key)).and_then(|f| f.value.clone());
-        let use_words = shared.map(|s| format!(" (all of them are in {s})")).unwrap_or_default();
+        let base = || Sentence::new("{who} is {code}, but none of its symbols is in {code}").with("who", who.clone()).with("code", code.clone());
+        let said = match shared {
+            Some(s) => Sentence::new("{who} is {code}, but none of its symbols is in {code} (all of them are in {shared})")
+                .with("who", who.clone())
+                .with("code", code.clone())
+                .with("shared", s),
+            None => base(),
+        };
         out.push(Check {
             kind: if a == Aspect::Location { Kind::LocationUnused } else { Kind::FunctionUnused },
             page,
             at,
             object: Object::Device(c),
-            which: format!("{who} is {code}, but none of its symbols is in {code}{use_words}"),
+            said,
             fix: contexts.first().filter(|f| f.value.is_some() && contexts.iter().all(|x| x.key == f.key)).map(|_| Fix::UseContext(c, a)),
         });
     }
@@ -203,7 +217,7 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
                 page: Some(r.page),
                 at: crate::locations::anchor(doc, r),
                 object: Object::Device(c),
-                which: format!("{who}: {}", words.words()),
+                said: Sentence::new("{who}: {kind}").with("who", who.clone()).with("kind", Fill::Word(words.words())),
                 fix: Some(Fix::SetDesignation(c, a)),
             });
         }
@@ -222,7 +236,10 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             page: Some(r.page),
             at: crate::references::devices::classify::anchor(doc, r),
             object: Object::Device(c),
-            which: format!("{who} has two {}s ({})", crate::devices::tags::head_noun(doc, *second), wheres.join(", ")),
+            said: Sentence::new("{who} has two {nouns} ({places})")
+                .with("who", who.clone())
+                .with("nouns", Fill::Word(crate::devices::tags::head_nouns(doc, *second)))
+                .with("places", wheres.join(", ")),
             fix: None,
         });
     }
@@ -236,7 +253,7 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             page: Some(r.page),
             at: crate::references::devices::classify::anchor(doc, r),
             object: Object::Device(c),
-            which: format!("{who} has additional main symbols but no main symbol"),
+            said: Sentence::new("{who} has additional main symbols but no main symbol").with("who", who.clone()),
             fix: Some(Fix::MainSymbol(*first)),
         });
     }
@@ -258,7 +275,7 @@ pub(crate) fn designation_rows(doc: &Document) -> Vec<Check> {
                     page: None,
                     at: None,
                     object: Object::None,
-                    which: format!("Two {} are called {code}", a.plural()),
+                    said: Sentence::new("Two {aspects} are called {code}").with("aspects", Fill::Word(a.plural())).with("code", code),
                     fix: Some(Fix::ShowDesignations),
                 });
             }
