@@ -166,7 +166,14 @@ right-hand panel for a device of each tag prefix, in German and French, paints n
 edge or over another word, beyond what the English panel does too (a project's own long text); the same for a cable's
 details, a panel layout item and the PLC cards of a rack. A checkbox or radio label wraps onto more lines, a segmented
 control takes less padding and then a smaller type, and the Rating rows' labels wrap, so none of them widens the panel.
-A text field is not counted: it scrolls what is typed in it.
+The guard reads the selection cards one at a time (Page, Device, Symbol, Checks, each open on its own so it has the whole
+column), so a word in any card is held to it, and the no-English guard reads the same cards for every scenario. The same
+guard walks every page of Settings at three window widths, in English, German and French: the table toolbar (filter,
+chips, Group) wraps onto a second line beside the row count and Copy as CSV, the Standards table leaves out its Key and
+Group columns in a narrow window and the detail takes a smaller share, a segmented control with a longer word shares the
+row by word width, and a form label in Settings wraps. A text field is not counted: it scrolls what is typed in it. What
+the Settings pages still do at a laptop's width in English (the Pages tab's lists, the Project page's numbering rows) is
+on the Later list; German and French must not add to it.
 
 What is written to a file or printed does not depend on the UI language: the CSV of a report and the Print Book PDF are
 Core's English with an English or a German UI (`settings::languages`, which compares what each PDF page draws). The
