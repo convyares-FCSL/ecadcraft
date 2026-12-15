@@ -164,7 +164,7 @@ pub fn checks_table(doc: &Document, rows: &[Check], accepted: bool) -> Table {
         .map(|c| {
             let g = group_of(c);
             let acc = if accepted && c.severity() == Severity::Error { "yes" } else { "" };
-            (g, vec![cell(c.severity().name()), cell(g.words()), cell(c.kind.words()), cell(&c.locator(doc)), cell(&c.which), cell(acc)])
+            (g, vec![cell(c.severity().name()), cell(g.words()), cell(c.kind.words()), cell(&c.locator(doc)), cell(&c.which()), cell(acc)])
         })
         .collect();
     out.sort_by_key(|(g, _)| *g);

@@ -34,9 +34,10 @@ pub(crate) fn route_place(doc: &Document, r: RouteId, end: Option<End>) -> (Opti
     (Some(route.page), at)
 }
 
-/// A route's words: the words of the wire it stands for, else `a wire with no connection point`.
-pub(super) fn route_words(doc: &Document, r: RouteId) -> String {
-    wires::routes::wire_of_route(doc, r).map_or_else(|| "a wire with no connection point".into(), |w| conductor_words(doc, w))
+/// A route's sentence: the words of the wire it stands for, else `a wire with no connection point`.
+pub(super) fn route_sentence(doc: &Document, r: RouteId) -> Sentence {
+    wires::routes::wire_of_route(doc, r)
+        .map_or_else(|| Sentence::new("a wire with no connection point"), |w| Sentence::subject(conductor_words(doc, w)))
 }
 
 /// Where a connection point is shown first (book order).

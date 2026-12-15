@@ -219,13 +219,13 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity
-            && r.check.which.starts_with("-Q03")
+            && r.check.which().starts_with("-Q03")
             && matches!(r.check.fix, Some(ecad_electrical::checks::Fix::ShowPower(_)))),
         "{rows:?}"
     );
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerNoSupply
-            && r.check.which.starts_with("L1 ")
+            && r.check.which().starts_with("L1 ")
             && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)),
         "{rows:?}"
     );
@@ -238,7 +238,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(rows.iter().any(|r| r.check.kind == Kind::NoFunction), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");
     assert!(rows.iter().any(|r| r.check.kind == Kind::NoPartNumber), "{rows:?}");
-    let pe = rows.iter().find(|r| r.check.which == "-M01:PE").unwrap().clone();
+    let pe = rows.iter().find(|r| r.check.which() == "-M01:PE").unwrap().clone();
     assert_eq!(pe.locator, "4/C2");
     click(&mut h, &panel::row_label(&pe));
     assert_eq!(h.state().panel.active, Some(p4));

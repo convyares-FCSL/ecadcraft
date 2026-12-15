@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::checks::{Fill, Sentence};
 use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::{DeviceId, Document, ObjectRef};
 use serde_json::{Value, json};
@@ -299,7 +300,7 @@ impl Plc {
                 page: card.page,
                 at: None,
                 object: Object::Device(card.id),
-                which: format!("{} names a rack that is not in the project", card.tag),
+                said: Sentence::new("{card} names a rack that is not in the project").with("card", card.tag.clone()),
                 fix: Some(Fix::Plc(card.id, PlcFix::RackMissing)),
             });
         }
@@ -314,7 +315,12 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    which: format!("{} is in slot {s}; {} has slots {}–{last}", card.tag, rack.tag, rack.first),
+                    said: Sentence::new("{card} is in slot {slot}; {rack} has slots {first}–{last}")
+                        .with("card", card.tag.clone())
+                        .with("slot", s)
+                        .with("rack", rack.tag.clone())
+                        .with("first", rack.first)
+                        .with("last", last),
                     fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
                 }),
                 None => out.push(Check {
@@ -322,7 +328,7 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    which: format!("{} is in {} but in no slot", card.tag, rack.tag),
+                    said: Sentence::new("{card} is in {rack} but in no slot").with("card", card.tag.clone()).with("rack", rack.tag.clone()),
                     fix: Some(Fix::Plc(card.id, PlcFix::SlotRange)),
                 }),
             }
@@ -340,7 +346,10 @@ impl Plc {
                     page: later.page,
                     at: None,
                     object: Object::Device(later.id),
-                    which: format!("{} slot {s} holds {}", rack.tag, names.join(" and ")),
+                    said: Sentence::new("{rack} slot {slot} holds {cards}")
+                        .with("rack", rack.tag.clone())
+                        .with("slot", s)
+                        .with("cards", names.join(", ")),
                     fix: Some(Fix::Plc(later.id, PlcFix::NextFreeSlot)),
                 });
             }
@@ -372,7 +381,10 @@ impl Plc {
                     page: Some(page),
                     at: None,
                     object: Object::Device(card.id),
-                    which: format!("{} channel {} is drawn twice ({})", card.tag, i + first, places.join(", ")),
+                    said: Sentence::new("{card} channel {channel} is drawn twice ({places})")
+                        .with("card", card.tag.clone())
+                        .with("channel", i + first)
+                        .with("places", places.join(", ")),
                     fix: Some(Fix::Plc(card.id, PlcFix::ChannelTwice(*i))),
                 });
             }
@@ -388,7 +400,11 @@ impl Plc {
                         page: Some(*page),
                         at: None,
                         object: Object::Device(card.id),
-                        which: format!("{} is a {}; channel {} is drawn as {}", card.tag, card.ty.noun(), i + first, t.code()),
+                        said: Sentence::new("{card} is a {noun}; channel {channel} is drawn as {drawn}")
+                            .with("card", card.tag.clone())
+                            .with("noun", Fill::Word(card.ty.noun()))
+                            .with("channel", i + first)
+                            .with("drawn", t.code()),
                         fix: None,
                     });
                 }
@@ -400,7 +416,10 @@ impl Plc {
                 page: card.page,
                 at: None,
                 object: Object::Device(card.id),
-                which: format!("{} has channel {} drawn; it has {} channels", card.tag, h + first, card.channels),
+                said: Sentence::new("{card} has channel {channel} drawn; it has {n} channels")
+                    .with("card", card.tag.clone())
+                    .with("channel", h + first)
+                    .with("n", card.channels),
                 fix: Some(Fix::Plc(card.id, PlcFix::ChannelOver(h))),
             });
         }
@@ -418,7 +437,7 @@ impl Plc {
                     page: card.page,
                     at: None,
                     object: Object::Device(card.id),
-                    which: format!("{}'s block passes byte {}", card.tag, address::MAX_BYTE),
+                    said: Sentence::new("{card}'s block passes byte {byte}").with("card", card.tag.clone()).with("byte", address::MAX_BYTE),
                     fix: Some(Fix::Plc(card.id, PlcFix::Unpin)),
                 });
             }
@@ -435,21 +454,20 @@ impl Plc {
             for (k, (later, (s, n))) in spans.iter().enumerate() {
                 let earlier = spans.iter().take(k).find(|(_, (s2, n2))| s2.saturating_add(*n2) > *s && *s2 < s.saturating_add(*n));
                 if let Some((e, span)) = earlier {
-                    let dir = if output { "outputs" } else { "inputs" };
+                    let dir = Fill::Word(if output { "outputs" } else { "inputs" });
                     let free = spans.iter().map(|(_, (a, b))| a.saturating_add(*b)).max().unwrap_or(0);
                     out.push(Check {
                         kind: Kind::AddressOverlap,
                         page: later.page,
                         at: None,
                         object: Object::Device(later.id),
-                        which: format!(
-                            "{} {dir} {} overlap {} {dir} {} ({})",
-                            later.tag,
-                            address::block_words(style, output, (*s, *n)),
-                            e.tag,
-                            address::block_words(style, output, *span),
-                            rack.tag
-                        ),
+                        said: Sentence::new("{later} {dir} {block} overlap {earlier} {dir} {earlier_block} ({rack})")
+                            .with("later", later.tag.clone())
+                            .with("dir", dir)
+                            .with("block", address::block_words(style, output, (*s, *n)))
+                            .with("earlier", e.tag.clone())
+                            .with("earlier_block", address::block_words(style, output, *span))
+                            .with("rack", rack.tag.clone()),
                         fix: Some(Fix::Plc(later.id, PlcFix::Overlap(free))),
                     });
                 }
@@ -470,10 +488,14 @@ impl Plc {
             if who.len() < 2 || !who.iter().any(|(_, _, t)| *t) {
                 continue;
             }
-            let words: Vec<String> = who
+            let words: Vec<Sentence> = who
                 .iter()
                 .take(4)
-                .map(|(c, i, t)| format!("{} channel {}{}", c.tag, i + channels::first_number(doc, c.id), if *t { " (typed)" } else { "" }))
+                .map(|(c, i, t)| {
+                    if *t { Sentence::new("{card} channel {channel} (typed)") } else { Sentence::new("{card} channel {channel}") }
+                        .with("card", c.tag.clone())
+                        .with("channel", i + channels::first_number(doc, c.id))
+                })
                 .collect();
             if let Some((c, i, _)) = who.iter().find(|(_, _, t)| *t) {
                 out.push(Check {
@@ -481,7 +503,7 @@ impl Plc {
                     page: c.page,
                     at: None,
                     object: Object::Device(c.id),
-                    which: format!("{a} is the address of {}", words.join(" and ")),
+                    said: Sentence::new("{address} is the address of {channels}").with("address", a).with("channels", Fill::Saids(words)),
                     fix: Some(Fix::Plc(c.id, PlcFix::ClearTyped(*i))),
                 });
             }
@@ -493,26 +515,27 @@ impl Plc {
         let mut out: Vec<Check> = self.checks.values().flatten().cloned().collect();
         let n = self.unracked.len();
         if n > 0 {
-            let which = if n == 1 { "1 PLC card is in no rack".to_string() } else { format!("{n} PLC cards are in no rack") };
+            let said = if n == 1 { Sentence::new("1 PLC card is in no rack") } else { Sentence::new("{n} PLC cards are in no rack").with("n", n) };
             out.push(Check {
                 kind: Kind::Unracked,
                 page: None,
                 at: None,
                 object: Object::None,
-                which,
+                said,
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::Unracked)),
             });
         }
         out.extend(self.signal_checks());
         let n: usize = self.no_address.values().sum();
         if n > 0 {
-            let which = if n == 1 { "1 used channel has no address".to_string() } else { format!("{n} used channels have no address") };
+            let said =
+                if n == 1 { Sentence::new("1 used channel has no address") } else { Sentence::new("{n} used channels have no address").with("n", n) };
             out.push(Check {
                 kind: Kind::NoAddress,
                 page: None,
                 at: None,
                 object: Object::None,
-                which,
+                said,
                 fix: Some(Fix::Plc(DeviceId(0), PlcFix::NoAddress)),
             });
         }
@@ -540,7 +563,7 @@ impl Plc {
                         page: card.page,
                         at: None,
                         object: Object::Device(card.id),
-                        which: format!("{} channel {}", card.tag, i + card.first),
+                        said: Sentence::new("{card} channel {channel}").with("card", card.tag.clone()).with("channel", i + card.first),
                         fix: Some(Fix::Plc(card.id, PlcFix::Rename(*i))),
                     });
                 }
@@ -548,16 +571,20 @@ impl Plc {
         }
         for tags in by_plc.values() {
             for holders in tags.values().filter(|h| h.len() > 1) {
-                let words = |(c, i): &(&CardData, u32)| format!("{} channel {}", c.tag, i + c.first);
+                let words =
+                    |(c, i): &(&CardData, u32)| Sentence::new("{card} channel {channel}").with("card", c.tag.clone()).with("channel", i + c.first);
                 for (k, h) in holders.iter().enumerate() {
-                    let others: Vec<String> = holders.iter().enumerate().filter(|(j, _)| *j != k).take(3).map(|(_, o)| words(o)).collect();
+                    let others: Vec<Sentence> = holders.iter().enumerate().filter(|(j, _)| *j != k).take(3).map(|(_, o)| words(o)).collect();
                     let tag = h.0.chans.get(&h.1).and_then(|x| x.tag.clone()).unwrap_or_default();
                     out.push(Check {
                         kind: Kind::PlcTagTwice,
                         page: h.0.page,
                         at: None,
                         object: Object::Device(h.0.id),
-                        which: format!("{}: \"{tag}\" is also the tag of {}", words(h), others.join(" and ")),
+                        said: Sentence::new("{channel}: \"{tag}\" is also the tag of {others}")
+                            .with("channel", words(h))
+                            .with("tag", tag)
+                            .with("others", Fill::Saids(others)),
                         fix: Some(Fix::Plc(h.0.id, PlcFix::Rename(h.1))),
                     });
                 }

@@ -281,7 +281,7 @@ fn check_fixes_are_off_while_an_old_revision_is_shown() {
     h.state_mut().show_checks();
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
-    let (fixable, which) = rows.iter().find_map(|r| r.check.fix.map(|f| (f, r.check.which.clone()))).expect("the demo has a check with a fix");
+    let (fixable, which) = rows.iter().find_map(|r| r.check.fix.map(|f| (f, r.check.which()))).expect("the demo has a check with a fix");
     // The screen's table, filtered to that check's object (it draws the rows in view).
     h.state_mut().panel.checks.table.query = which;
     h.run_steps(3);

@@ -90,8 +90,8 @@ Headless tests in `ecad-app` (`settings::languages`) draw the app in French and 
 - one opens every workspace and tab on the demo project, the left panels and the right panel for a device of each
   tag prefix, in English and in the language, and fails on any word that is the same in both and is not the
   project's own data (names, descriptions, built-in style and frame names), a number or a word the language
-  shares (`SAME_IN`). Sentences Core writes in English are listed in `CORE_ENGLISH` until they carry a template and
-  values;
+  shares (`SAME_IN`). Nothing else is excused: a sentence Core writes is a [`Sentence`](#a-sentence-is-data), so it
+  reaches the screen through the catalog;
 - one checks that every label in the tool strip and the inspector's rail fits inside it and clear of a flyout's
   corner mark, and one that the Book's foot shows every button whole.
 
@@ -101,8 +101,41 @@ broken placeholder cannot reach the screen as typed text.
 
 A check kind's words are message `checks.kind.<its name>` (`ecad_app::checks::kind_words`; a catalog test keeps
 each one's English equal to `Kind::words`), and a row shows them unless it says a sentence of its own
-(`Check::own_sentence`, English until the checks give their values as data). A History step's label is the English
+(`Check::own_sentence`, a [`Sentence`](#a-sentence-is-data)). A History step's label is the English
 its command recorded, shown through `text::label`, so a label with a message of its own is translated.
+
+## A sentence is data
+
+A **sentence** is what a Checks row says of its own (`-X10's halves differ: …`, `+CP1 makes 12 W; it can lose 9 W`),
+and any other sentence Core builds from values (an open core, what uses a list entry, an underlay's status). It is
+`ecad_electrical::checks::Sentence`: an English **template** with `{name}` placeholders, and the **values** each
+stands for, typed by what they are:
+
+| Fill | Holds | Shown |
+| --- | --- | --- |
+| `Text` | a tag, net, wire, place or any text the author wrote or Core made from names | as it is, never translated |
+| `Number` | a number with at most so many decimals | as digits |
+| `Word` / `Words` | an English word of the catalog (`the door`, `line-to-line`), or a list of them | translated |
+| `Said` / `Saids` | a phrase that is a sentence of its own (`Rail 2`), or a list of them | through its own message |
+
+A check builds it where it finds the problem: `Sentence::new("{who} has no rating").with("who", tag)`. The template is
+written as a string literal right there, so a reader sees the English; where the English differs by count or
+case (`1 device has…`, `3 devices have…`) there is one template for each, chosen by the code, never a word
+patched into the middle of a sentence. `Check.said` holds it (`Sentence::subject(name)` for a row that only names
+its net, wire or point); `Check::which()` and `Display` give the English for CSV, the agent and refusals. Nothing
+of it is stored in the `.ecad`: it is built when the check is and rendered when shown.
+
+The template is also the **catalog key**. `ecad_app::text::said(&sentence)` finds the message with that English
+(`checks.which.*`, or the one message that carries the same text) and fills it from the values, so a translation can
+reorder the placeholders. With no message the sentence reads in English, and a test fails first:
+`settings::sentences` reads every `Sentence::new("…")` and `Fill::Word("…")` literal in `ecad-electrical` and
+requires a message in French and German with the same placeholders. So a feature that adds a check sentence adds
+its message, `{locale: {id: text}}` as always, to its pending file (id `checks.which.<what it says>`).
+
+What is still written in English as a value: names Core derives with an English word in them (`Cable C1`, `wire`),
+text a dataset or a refusal gives (a rating table's reason, a stored value's `{v:?}`), and the Properties panel's
+summaries (`3 wires · 4 connection points`), which `text::sentence` still reads by pattern. Each of those goes to a
+`Sentence` when it is next touched; none is stored.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
 text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the

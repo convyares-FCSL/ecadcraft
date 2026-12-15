@@ -220,10 +220,9 @@ impl SessionGroup {
         matches!(self.author, ecad_model::Author::Agent(_)) && self.seqs.len() > 1
     }
 
-    /// `claude · 14 changes · 20:31–20:44`, with the zone's offset given (`None`: UTC, labelled).
-    pub fn text_in(&self, offset: Option<i64>) -> String {
-        let n = self.seqs.len();
-        let changes = if n == 1 { "1 change".to_string() } else { format!("{n} changes") };
+    /// How many changes it groups, and the time it spans (`20:31–20:44`, one time when both ends read the same,
+    /// ` UTC` after it when the zone's offset is not given; empty with no times).
+    pub fn span_in(&self, offset: Option<i64>) -> (usize, String) {
         let clock = |ms: u64| {
             let (_, _, _, h, mi) = civil(shifted(ms, offset));
             format!("{h:02}:{mi:02}")
@@ -234,9 +233,16 @@ impl SessionGroup {
             _ => String::new(),
         };
         let utc = if offset.is_none() && !span.is_empty() { " UTC" } else { "" };
+        (self.seqs.len(), if span.is_empty() { span } else { format!("{span}{utc}") })
+    }
+
+    /// `claude · 14 changes · 20:31–20:44`, with the zone's offset given (`None`: UTC, labelled).
+    pub fn text_in(&self, offset: Option<i64>) -> String {
+        let (n, span) = self.span_in(offset);
+        let changes = if n == 1 { "1 change".to_string() } else { format!("{n} changes") };
         let mut parts = vec![author_text(&self.author), changes];
         if !span.is_empty() {
-            parts.push(format!("{span}{utc}"));
+            parts.push(span);
         }
         parts.join(" \u{b7} ")
     }

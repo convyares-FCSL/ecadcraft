@@ -156,7 +156,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04 and -A05"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04, -A05"), "{rows:?}");
     let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
@@ -180,7 +180,7 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     hand_made(&mut h, vec![op]);
     let rows = built_rows(&mut h, Kind::RackMissing);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].which, "-A03 names a rack that is not in the project");
+    assert_eq!(rows[0].which(), "-A03 names a rack that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
     h.cfg(|p| p.forget_reports());
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);
@@ -683,7 +683,7 @@ fn slot_twice_row_and_fix() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-A01 slot 3 holds -A04 and -A07"), "{t}");
+    assert!(t.contains("-A01 slot 3 holds -A04, -A07"), "{t}");
     assert_eq!(rows[0]["severity"], "error");
     rows_have_a_way_out(&mut h, "slot-twice");
     let a07 = by_tag(&h.doc(), "-A07");
