@@ -41,7 +41,7 @@ pub const WINDOW_ONLY: &[(&str, &str)] = &[
 ];
 
 /// Action-table rows an agent cannot do yet, by action id, with what is missing.
-pub const GAPS: &[(&str, &str)] = &[("text.cloud", "revcloud is not offered to agents (reviewed and left out with the other markup)")];
+pub const GAPS: &[(&str, &str)] = &[];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
 const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";

@@ -36,7 +36,11 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
         name: "Coil".parse().unwrap(),
         origin: None,
         graphics: vec![
-            Primitive::Polyline { vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)], closed: true },
+            Primitive::Polyline {
+                vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)],
+                closed: true,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            },
             Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
         ],
         connection_points: vec![
@@ -208,7 +212,11 @@ pub(crate) fn fixture() -> Fixture {
             Op::AddRoute { id: route, route: Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
             Op::AddItem {
                 id: item,
-                item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false }) },
+                item: Item {
+                    page,
+                    style: style(layer),
+                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+                },
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -411,6 +419,17 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateDevice { id: bar, device: Device { device_type: DeviceType::Busbar(busbar), ..Device::default() } },
             Op::CreateWire { id: run, wire: Wire { busbar: Some(bar), ..Wire::new(run_net, run_conductor, t2[1], t3[0]) } },
         ],
+    );
+    // A revision cloud: a closed polyline whose segments bulge.
+    let cloud: ItemId = f.ids.fresh();
+    let outline = vec![Pt::new(10.0, 40.0), Pt::new(60.0, 40.0), Pt::new(60.0, 70.0), Pt::new(10.0, 70.0)];
+    let bulges = ecad_model::Bulges::from_values([0.52, 0.52, 0.52, -0.52]);
+    f.commit(
+        "REVCLOUD",
+        vec![Op::AddItem {
+            id: cloud,
+            item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges }) },
+        }],
     );
     // An analogue input card's channel 0, with the voltage input, its return and the sensor supply.
     let ai: DeviceId = f.ids.fresh();

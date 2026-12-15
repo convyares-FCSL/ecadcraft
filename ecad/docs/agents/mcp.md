@@ -144,7 +144,7 @@ serves headless and live, so the same project state gives the same reply text in
   (`ecad_engine::agent::upstream`), each marked read or write. Every other command is refused in every mode
   (`Refused: <COMMAND> is not available to agents. …`). The CADCraft commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
-  - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `mtext`, `textedit`, `move`, `copy`, `rotate`,
+  - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `mtext`, `textedit`, `revcloud`, `move`, `copy`, `rotate`,
     `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `-array`, `u`, `undo`,
     `redo`, `mredo`.
   A test fails when an upstream sync adds a command nobody has classified (offered, never, or not offered).

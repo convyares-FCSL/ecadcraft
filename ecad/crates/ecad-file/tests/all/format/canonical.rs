@@ -147,7 +147,8 @@ fn record_and_definition_hashes_are_pinned() {
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
         // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
         // labels) and the project's strip defaults. An AI card's channel points (U+, U-, Uv, I+).
-        ("head", "f0c07fbb933fefa1efaf81f7dbd9514d663ff601f4ed4e9e19cfdad2bfb0c323"),
+        // A revision cloud: a closed polyline whose segments bulge.
+        ("head", "020b2a53be9202210b5c5c405efe59783f07ed04cfe2bd73ecbadaf870cfe18c"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -227,8 +228,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "f0c07fbb933fefa1efaf81f7dbd9514d663ff601f4ed4e9e19cfdad2bfb0c323",
-        snapshot: Some("57c16390d8ace00f5555597939e46a628e8885871d2bab2d5ef5483b9cdf8481"),
+        records: "020b2a53be9202210b5c5c405efe59783f07ed04cfe2bd73ecbadaf870cfe18c",
+        snapshot: Some("edadfa5504e6a38ece23608ba3f18db7c23836cbf8f303aed4c747f3c76c9d39"),
     },
 ];
 

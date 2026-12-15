@@ -989,7 +989,7 @@ fn moving_pages_and_folders_keeps_the_models_equal_to_a_rebuild() {
 
 fn outline(doc: &Document, item: ItemId) -> (Vec<Pt>, bool) {
     match &doc.items()[&item].kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed }) => (vertices.clone(), *closed),
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed, .. }) => (vertices.clone(), *closed),
         k => panic!("not a polyline: {k:?}"),
     }
 }

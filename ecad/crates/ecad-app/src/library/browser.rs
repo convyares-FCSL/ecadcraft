@@ -340,7 +340,7 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
             Primitive::Line { a, b } => {
                 p.line_segment([at(*a), at(*b)], st);
             }
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 let pts: Vec<Pos2> = vertices.iter().map(|v| at(*v)).collect();
                 p.add(if *closed { egui::Shape::closed_line(pts, st) } else { egui::Shape::line(pts, st) });
             }

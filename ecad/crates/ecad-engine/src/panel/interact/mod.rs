@@ -114,7 +114,7 @@ impl PanelPage {
     pub(crate) fn outline(&self, face: Face, r: &Rect) -> Option<EntityKind> {
         let corners = [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)];
         let vertices: Option<Vec<Pt>> = corners.iter().map(|(x, y)| self.page_pt(face, FacePt::new(*x, *y))).collect();
-        Some(kind_for_primitive(&Primitive::Polyline { vertices: vertices?, closed: true }))
+        Some(kind_for_primitive(&Primitive::Polyline { vertices: vertices?, closed: true, bulges: ecad_model::Bulges::STRAIGHT }))
     }
 
     /// A circle of `diameter` millimetres centred at `c` on `face`.

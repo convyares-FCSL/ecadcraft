@@ -377,7 +377,7 @@ impl Builder {
                 if let Some(a) = self.pending.first().copied() {
                     if (a.x - at.x).abs() > 1e-9 && (a.y - at.y).abs() > 1e-9 {
                         let v = vec![a, Pt::new(at.x, a.y), at, Pt::new(a.x, at.y)];
-                        self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: true });
+                        self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
                     }
                     self.pending.clear();
                 } else {
@@ -434,7 +434,7 @@ impl Builder {
     fn finish(&mut self) {
         if self.tool == Tool::Polyline && self.pending.len() >= 2 {
             let v = std::mem::take(&mut self.pending);
-            self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: false });
+            self.draft.add_graphic(Primitive::Polyline { vertices: v, closed: false, bulges: ecad_model::Bulges::STRAIGHT });
         }
         self.pending.clear();
     }
@@ -557,7 +557,7 @@ fn text_size(value: &str, height: f64) -> (f64, f64) {
 fn near(g: &Primitive, p: Pt, tol: f64) -> bool {
     match g {
         Primitive::Line { a, b } => seg_dist(*a, *b, p) <= tol,
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let n = vertices.len();
             let segs = if *closed { n } else { n.saturating_sub(1) };
             (0..segs).any(|k| match (vertices.get(k), vertices.get((k + 1) % n.max(1))) {
@@ -583,7 +583,7 @@ fn snap_points(d: &Draft) -> Vec<Pt> {
     for g in &d.shape.graphics {
         match g {
             Primitive::Line { a, b } => out.extend([*a, *b, Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)]),
-            Primitive::Polyline { vertices, closed } => {
+            Primitive::Polyline { vertices, closed, .. } => {
                 out.extend(vertices.iter().copied());
                 let n = vertices.len();
                 let segs = if *closed { n } else { n.saturating_sub(1) };
@@ -700,7 +700,7 @@ fn paint_prim(p: &egui::Painter, b: &Builder, rect: Rect, g: &Primitive, stroke:
         Primitive::Line { a, b: e } => {
             p.line_segment([s(*a), s(*e)], stroke);
         }
-        Primitive::Polyline { vertices, closed } => {
+        Primitive::Polyline { vertices, closed, .. } => {
             let pts: Vec<Pos2> = vertices.iter().map(|v| s(*v)).collect();
             if *closed {
                 p.add(Shape::closed_line(pts, stroke));

@@ -838,7 +838,7 @@ fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 }
 
 fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
-    Primitive::Polyline { vertices: vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1)], closed: true }
+    Primitive::Polyline { vertices: vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1)], closed: true, bulges: ecad_model::Bulges::STRAIGHT }
 }
 
 fn circle(c: (f64, f64), radius: f64) -> Primitive {

@@ -623,7 +623,7 @@ fn segments(graphics: &[ecad_model::Primitive]) -> Vec<(Pt, Pt)> {
     for g in graphics {
         match g {
             P::Line { a, b } => out.push((*a, *b)),
-            P::Polyline { vertices, closed } => {
+            P::Polyline { vertices, closed, .. } => {
                 out.extend(vertices.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))));
                 if *closed && let (Some(f), Some(l)) = (vertices.first(), vertices.last()) {
                     out.push((*l, *f));

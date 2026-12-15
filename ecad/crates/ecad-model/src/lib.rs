@@ -46,8 +46,8 @@ pub use crate::document::doc::device::{
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
-    Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page,
-    Primitive, Representation, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
+    Bulge, Bulges, Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_DESCRIPTION, MAX_FOLDER_NAME, MAX_LAYER_NAME,
+    Page, Primitive, Representation, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces};

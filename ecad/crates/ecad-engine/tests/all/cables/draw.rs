@@ -1631,6 +1631,7 @@ fn nan_infinite_and_overflowing_geometry_never_panics() {
             Primitive::Polyline {
                 vertices: vec![Pt::new(0.0, 5.0), Pt::new(1.7e308, 5.0), Pt::new(-1.7e308, 5.0), Pt::new(120.0, 5.0)],
                 closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
             },
         ),
         ("zero length", Primitive::Line { a: Pt::new(0.0, 5.0), b: Pt::new(0.0, 5.0) }),

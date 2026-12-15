@@ -265,7 +265,11 @@ fn each_seeded_fault_appears_once_where_it_is() {
         }
         let route = doc.routes()[&r].clone();
         let after = ecad_model::Item {
-            kind: ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices: points.clone(), closed: false }),
+            kind: ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline {
+                vertices: points.clone(),
+                closed: false,
+                bulges: ecad_model::Bulges::STRAIGHT,
+            }),
             ..before.clone()
         };
         let moved = ecad_model::Route { points, ..route.clone() };

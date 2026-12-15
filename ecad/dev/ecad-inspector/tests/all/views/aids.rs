@@ -187,7 +187,14 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
         "box",
         vec![
             Op::CreateAid { id: a, aid: boxed.clone() },
-            Op::AddItem { id: i, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true }) } },
+            Op::AddItem {
+                id: i,
+                item: Item {
+                    page,
+                    style,
+                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
+                },
+            },
             Op::LinkRepresentation {
                 id: r,
                 rep: Representation {

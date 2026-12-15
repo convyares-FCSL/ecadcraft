@@ -9,6 +9,7 @@ mod power;
 mod project_lists;
 mod protection;
 mod rev_scheme;
+mod revision_cloud;
 mod terminal_sides;
 mod terminal_strip;
 mod text_places;

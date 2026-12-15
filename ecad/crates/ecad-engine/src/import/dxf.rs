@@ -252,14 +252,21 @@ impl Walk<'_> {
                 None => self.skip("texts with an alignment not kept"),
             },
             EntityKind::LwPolyline(p) if p.vertices.iter().all(|v| v.bulge == 0.0) => {
-                self.push(Primitive::Polyline { vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(), closed: p.closed }, layer);
+                self.push(
+                    Primitive::Polyline {
+                        vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(),
+                        closed: p.closed,
+                        bulges: ecad_model::Bulges::STRAIGHT,
+                    },
+                    layer,
+                );
             }
             EntityKind::LwPolyline(_) => self.prims(kind, layer),
             EntityKind::Solid(s) | EntityKind::Trace(s) => {
                 // DXF corner order 1, 2, 4, 3 around the outline.
                 let order = [0usize, 1, 3, 2];
                 let v: Vec<Pt> = order.iter().filter_map(|i| s.corners.get(*i)).map(|c| Pt::new(c.x, c.y)).collect();
-                self.push(Primitive::Polyline { vertices: v, closed: true }, layer);
+                self.push(Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT }, layer);
             }
             EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) if self.caps.curves => self.prims(kind, layer),
             EntityKind::MText(t) if self.caps.curves => {
@@ -322,11 +329,25 @@ impl Walk<'_> {
                     let mut pts = Vec::new();
                     el.tessellate(0.05, &mut pts);
                     let closed = el.is_full();
-                    self.push(Primitive::Polyline { vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(), closed }, layer);
+                    self.push(
+                        Primitive::Polyline {
+                            vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(),
+                            closed,
+                            bulges: ecad_model::Bulges::STRAIGHT,
+                        },
+                        layer,
+                    );
                 }
                 Prim::Spline(sp) if self.caps.curves => {
                     let pts = sp.tessellate(0.05);
-                    self.push(Primitive::Polyline { vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(), closed: false }, layer);
+                    self.push(
+                        Primitive::Polyline {
+                            vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(),
+                            closed: false,
+                            bulges: ecad_model::Bulges::STRAIGHT,
+                        },
+                        layer,
+                    );
                 }
                 _ => self.skip("curves"),
             }

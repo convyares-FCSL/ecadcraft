@@ -12,7 +12,7 @@ pub(super) fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
 }
 
 pub(super) fn poly(v: &[(f64, f64)], closed: bool) -> Primitive {
-    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed }
+    Primitive::Polyline { vertices: v.iter().map(|(x, y)| p(*x, *y)).collect(), closed, bulges: ecad_model::Bulges::STRAIGHT }
 }
 
 pub(super) fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
@@ -33,7 +33,7 @@ fn shifted(prims: Vec<Primitive>, dx: f64) -> Vec<Primitive> {
         .into_iter()
         .map(|g| match g {
             Primitive::Line { a, b } => Primitive::Line { a: m(&a), b: m(&b) },
-            Primitive::Polyline { vertices, closed } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed },
+            Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.iter().map(m).collect(), closed, bulges },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(&center), radius },
             other @ (Primitive::Arc { .. } | Primitive::Text { .. } | Primitive::Point { .. }) => other,
         })
