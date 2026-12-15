@@ -63,7 +63,9 @@ use crate::records;
 ///   `contact_table_descriptions` (`shown` or `hidden`, left out for the project's default). A definition's text slot may
 ///   place `contact_label.1` to `.3` or `contact_place` (a contact table row's labels and place). A device type
 ///   `busbar` (`{"busbar": {poles?, rated_current?}}`), a wire's `busbar` (the busbar device it is a run of, left out when
-///   none) and the settings' `busbar_prefix` (left out for the built-in `WB`).
+///   none) and the settings' `busbar_prefix` (left out for the built-in `WB`). A terminal strip's typed
+///   data: `jumper_bars`, `accessories`, `parts`, `terminal_parts`, `offer`, `bar_length`, `marker_card` and
+///   `level_labels`; the project settings' `strips` defaults, replacing the free-text strip keys.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

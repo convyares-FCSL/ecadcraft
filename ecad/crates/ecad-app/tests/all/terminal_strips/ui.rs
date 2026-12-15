@@ -73,7 +73,7 @@ fn terminal_strips_in_the_app() {
     terms.sort();
     assert_eq!(terms.len(), 4);
     ok(&mut h, &format!(r#"bridge {{"from":"{}","to":"{}"}}"#, terms[2].1.hex(), terms[3].1.hex()));
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"8+1PE"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"8+1PE"}}"#, x1.hex()));
     view(&mut h, 60.0, 30.0, 300.0, 250.0);
     save(&h, &deltas, "028-strip.png");
     // Properties of a terminal: the offer, the counts, Show plan.
@@ -82,7 +82,7 @@ fn terminal_strips_in_the_app() {
     h.run_steps(4);
     let sections = h.state().props.lock().unwrap().view.sections.clone();
     let rows: Vec<_> = sections.iter().flat_map(|s| s.rows.iter()).collect();
-    assert!(rows.iter().any(|r| r.key == "terminal_blocks" && r.value == "8+1PE"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.key == ecad_electrical::terminal_strips::parts::OFFER_ROW && r.value == "8+1PE"), "{rows:?}");
     assert!(rows.iter().any(|r| r.key == "terminal_block_counts" && r.value == "4 drawn, 5 spare"), "{rows:?}");
     // Reports ▸ Terminals and ▸ Cables.
     h.state_mut().show_plan(Some(x1));
@@ -103,7 +103,7 @@ fn terminal_strips_in_the_app() {
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies, "an unrelated edit copies nothing");
         let offer = if strip.is_some() { "9" } else { "8+1PE" };
-        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"{offer}"}}"#, x1.hex()));
+        ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"{offer}"}}"#, x1.hex()));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies + 1, "the strip's own edit copies once");
     }
@@ -156,7 +156,7 @@ fn terminal_strips_in_the_app() {
     let page1 = doc(&mut h).page_order()[0];
     h.state_mut().show_page(page1).unwrap();
     h.run_steps(2);
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"2"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"strip {{"strip":"{}","offer":"2"}}"#, x1.hex()));
     h.state_mut().panel.tab = project_panel::Tab::Checks;
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
@@ -164,5 +164,5 @@ fn terminal_strips_in_the_app() {
     save(&h, &deltas, "028-checks.png");
     h.state_mut().panel_action(project_panel::Action::OfferDrawn(x1));
     h.run_steps(3);
-    assert_eq!(doc(&mut h).devices()[&x1].properties["terminal_blocks"], "4");
+    assert_eq!(ecad_electrical::terminal_strips::offer_of(&doc(&mut h), x1).map(|o| o.text()).as_deref(), Some("4"));
 }

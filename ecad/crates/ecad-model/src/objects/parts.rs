@@ -12,6 +12,12 @@
 //! - A device has a main part (`None`: no part chosen yet, its own slot) and [`Accessory`] lines; an accessory may
 //!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
 //!   silently.
+//! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
+//!   project's, a jumper bar's over its strip's jumper part), each blank field takes the default's field
+//!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
+//!   order code and description name the default's part, so a part takes them only with that part number (its own
+//!   blank or the same); another part number, or a default with none, gives none of them. The defaults are stored apart; nothing copies
+//!   them into the part.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
@@ -106,6 +112,69 @@ impl PartLine {
         *self == PartLine::default()
     }
 
+    /// This part over a default one, field by field: each blank field of its own takes the default's
+    /// ([`PartField`]: the maker and its part number, the supplier and its order code, the description, quantity,
+    /// unit and pack each count as one field). The one rule for every part with a default (a strip's accessory over
+    /// the project's); [`PartLine::inherits`] names the fields that came from the default.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::parts::{PartField, PartLine, PartRef};
+    /// let own = PartLine { made_by: Some(PartRef { company: None, part_number: Some("ES-1".parse().unwrap()) }), ..PartLine::default() };
+    /// let project = PartLine { made_by: Some(PartRef { company: Some("Maker".parse().unwrap()), part_number: Some("ES-9".parse().unwrap()) }), ..PartLine::default() };
+    /// let line = own.over(&project);
+    /// assert_eq!((line.maker(), line.part_number()), (Some("Maker"), Some("ES-1")));
+    /// assert_eq!(own.inherits(&project), vec![PartField::Maker]);
+    /// // Another part number takes no order code from the default.
+    /// let coded = PartLine { bought_from: Some(PartRef { company: None, part_number: Some("A-1".parse().unwrap()) }), ..project.clone() };
+    /// assert_eq!(own.over(&coded).order_code(), None);
+    /// ```
+    pub fn over(&self, default: &PartLine) -> PartLine {
+        // The default's supplier, order code and description go with its part number only.
+        let same = match (self.part_number(), default.part_number()) {
+            (None, Some(_)) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        let blank = PartLine::default();
+        let named = if same { default } else { &blank };
+        let side = |own: &Option<PartRef>, def: &Option<PartRef>| {
+            let r = PartRef {
+                company: own.as_ref().and_then(|r| r.company.clone()).or_else(|| def.as_ref().and_then(|r| r.company.clone())),
+                part_number: own.as_ref().and_then(|r| r.part_number.clone()).or_else(|| def.as_ref().and_then(|r| r.part_number.clone())),
+            };
+            (!r.is_blank()).then_some(r)
+        };
+        PartLine {
+            made_by: side(&self.made_by, &default.made_by),
+            bought_from: side(&self.bought_from, &named.bought_from),
+            description: self.description.clone().or_else(|| named.description.clone()),
+            quantity: self.quantity.or(default.quantity),
+            unit: self.unit.or(default.unit),
+            pack: self.pack.or(default.pack),
+        }
+    }
+
+    /// The fields [`PartLine::over`] takes from `default`: blank here, given there.
+    pub fn inherits(&self, default: &PartLine) -> Vec<PartField> {
+        let line = self.over(default);
+        <PartField as crate::naming::words::Word>::ALL.iter().copied().filter(|f| !self.has(*f) && line.has(*f)).collect()
+    }
+
+    /// Whether field `f` is given.
+    pub fn has(&self, f: PartField) -> bool {
+        match f {
+            PartField::Maker => self.maker().is_some(),
+            PartField::PartNumber => self.part_number().is_some(),
+            PartField::Supplier => self.supplier().is_some(),
+            PartField::OrderCode => self.order_code().is_some(),
+            PartField::Description => self.description.is_some(),
+            PartField::Quantity => self.quantity.is_some(),
+            PartField::Unit => self.unit.is_some(),
+            PartField::Pack => self.pack.is_some(),
+        }
+    }
+
     /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too large
     /// or not of pieces. (Blank fields are well formed: Checks judge completeness.)
     pub fn problem(&self) -> Option<String> {
@@ -124,6 +193,21 @@ impl PartLine {
             return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
         }
         None
+    }
+}
+
+crate::word_enum! {
+    /// One field of a [`PartLine`], as [`PartLine::over`] inherits it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum PartField {
+        Maker,
+        PartNumber,
+        Supplier,
+        OrderCode,
+        Description,
+        Quantity,
+        Unit,
+        Pack,
     }
 }
 

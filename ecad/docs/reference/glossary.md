@@ -21,8 +21,8 @@ These names hold in code as well as on screen.
 **In code and files** the connection point is `ConnectionPoint` / `ConnectionPointId`, its ops
 `AddConnectionPoint` and `RemoveConnectionPoint`, its file chunk `connection_point`, the command
 `addconnectionpoint`, and JSON parameters and answers say `connection_point(s)`. A terminal strip is a device
-whose type is `DeviceType::TerminalStrip`; its blocks are its positions, and its jumper bars are the keys
-`jumper_bar.<n>` and the parameter `jumper_bar`. Cross-references are `references` (commands `references`,
+whose type is `DeviceType::TerminalStrip`; its blocks are its positions, and its jumper bars are `TerminalStrip.jumper_bars`
+and the parameter `jumper_bar`. Cross-references are `references` (commands `references`,
 `cablereferences`). A device is `Device` / `DeviceId`, with the ops `CreateDevice`, `DeleteDevice`,
 `SetDeviceDefinition` and `ModifyDevice`; what it is lives in its `DeviceType`. A conductor is a `Wire` /
 `WireId` in code, its ops `CreateWire`, `DeleteWire` and `ModifyWire`, its file chunk `wire`; JSON parameters and
@@ -168,7 +168,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **marker** | The label clipped onto one terminal block, bought as cards of several. |
 | **strip label** | The marker that carries the strip's tag, usually on an end stop. |
 | **gap** | Where a plate or stop sits: start, after a position, or end. |
-| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, key `jumper_bar.<n>`) and draws it as a dashed line through the blocks on every page. |
+| **jumper bar** | A plug-in or screw bridge between terminal blocks of one strip: a part, not a wire. ECAD stores it on the strip as positions joined into one net (`1-4`, `7, 9, 11`, `TerminalStrip.jumper_bars`) and draws it as a dashed line through the blocks on every page. |
 | **bar** | One jumper bar as bought (10-way unless the strip or project says otherwise); a jumper bar needs span ÷ bar size, rounded up. |
 
 ## Multi-level terminal blocks
@@ -179,7 +179,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** | One deck of a position, with its clamps (two connection points; a fuse or disconnect level does not join them). Numbered 1… from the top deck. A level drawn with one clamp is a Checks error. |
 | **terminal block type** | What a position is: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sensor, disconnect, fuse. |
 | **level name** | A level's short name in its label: `L`, `N`, `PE`; `S`, `+`, `-`; `1`, `2`, `3`. A default a project or strip can change. |
-| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (key `block_label.<p>.<n>`). |
+| **terminal label** | What the page and the plan show for one level: the position, the separator and the level name (`1.L`), or the level's own label (`TerminalStrip.level_labels`). |
 | **internal bridge** | Levels of one position joined inside the block by its type (a bridged two-level terminal block). |
 | **free level** | A level of a drawn position that no symbol draws yet. |
 

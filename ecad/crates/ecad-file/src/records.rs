@@ -607,6 +607,10 @@ pub struct ProjectSettings {
     /// The diversity groups, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
     pub power: m::objects::power::PowerSettings,
+    /// What every terminal strip's blank part fields, bar length and marker card take, the model's strict record; left out
+    /// while empty.
+    #[serde(default, skip_serializing_if = "m::objects::devices::StripDefaults::is_empty")]
+    pub strips: m::objects::devices::StripDefaults,
 }
 
 /// Where contact mirror tables go by default.
@@ -1472,6 +1476,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ContactMirror::Off => ContactMirror::Off,
             },
             power: s.power.clone(),
+            strips: s.strips.clone(),
         }
     }
 }
@@ -1795,6 +1800,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ContactMirror::Off => m::ContactMirror::Off,
             },
             power: s.power,
+            strips: s.strips,
         }
     }
 }

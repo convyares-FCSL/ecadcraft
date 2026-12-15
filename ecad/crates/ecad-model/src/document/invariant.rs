@@ -441,6 +441,9 @@ impl Document {
         if let Some(p) = self.settings.power.problem() {
             return bad(p);
         }
+        if let Some(p) = self.settings.strips.problem() {
+            return bad(p);
+        }
         for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {
             self.check_user_values(*id, d)?;
         }

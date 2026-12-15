@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Document;
 use crate::connectivity::{self, NetData, NetKey, Node, split_number};
-use crate::document::op::{ObjectRef, Op};
+use crate::document::op::Op;
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
@@ -745,6 +745,16 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
             }
+            // A jumper bar edit touches the nets of its old and new terminals, so the
+            // numbering pass merges or splits their numbers in the same transaction.
+            Op::ModifyDevice { id, before, after } => {
+                let bars = crate::connectivity::jumper_bars::changed(before, after)
+                    .into_iter()
+                    .chain(crate::connectivity::jumper_bars::changed(after, before));
+                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, bars) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                }
+            }
             // Another definition may bridge other points.
             Op::SetDeviceDefinition { id, .. } => {
                 for (t, _) in doc.connection_points_of(*id) {
@@ -782,17 +792,6 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 for k in [before, after].into_iter().filter_map(connectivity::continuation_key) {
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
-                }
-            }
-            // A link edit touches the nets of its old and new terminals, so the
-            // numbering pass merges or splits their numbers in the same transaction.
-            Op::SetProperty { object: ObjectRef::Device(c), key, before, after }
-                if crate::connectivity::jumper_bars::jumper_bar_number(key).is_some() =>
-            {
-                for v in [before, after] {
-                    for t in crate::connectivity::jumper_bars::connection_points_named(doc, *c, v.as_deref()) {
-                        add(Node::ConnectionPoint(t), &mut nets);
-                    }
                 }
             }
             // Switching what a number counts renumbers every net in the same edit.

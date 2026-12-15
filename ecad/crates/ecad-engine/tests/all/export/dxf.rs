@@ -215,7 +215,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     }
     let v = h.run("terminalblocks", json!({"from": [90, 150], "to": [120, 150]})).unwrap();
     let strip: ecad_model::DeviceId = id(&v, "strip");
-    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "120"})).unwrap();
+    h.run("strip", json!({"strip": strip.hex(), "offer": "120"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "number": "400"})).unwrap(), "page");
     let doc = h.doc();
     let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));

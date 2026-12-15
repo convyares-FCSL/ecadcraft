@@ -145,7 +145,9 @@ fn record_and_definition_hashes_are_pinned() {
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
         // A busbar (poles, rated current) with a run linked to it, and a busbar tag prefix.
-        ("head", "7ecbfd1a7dfb6f900d60a17b7db51d4d3d176b839aa4eefdc5a5ae740aa7a42e"),
+        // A terminal strip's typed data (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level
+        // labels) and the project's strip defaults.
+        ("head", "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -175,7 +177,8 @@ fn record_and_definition_hashes_are_pinned() {
 // and a rail's or trunking run's `part` as a part line. Also typed: the project's tag high-water marks (`numbering_high`), a
 // device's `part_locations`, a cable's planned `ends` and `designation`, and potentials by id (a table row's `id`; a
 // wire's, route's and wire type's `potential`); the offer's `co` pole kind, a switching device's
-// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`.
+// `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
+// (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -224,8 +227,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "7ecbfd1a7dfb6f900d60a17b7db51d4d3d176b839aa4eefdc5a5ae740aa7a42e",
-        snapshot: Some("ff3e7fef532b842178b67d44f2a862b4957af11ddb2b9db2ab21806c7336871b"),
+        records: "2c728380a7f8e3f914e0b4abad2ad58962d755918ee31ceb3249f64089d55bf9",
+        snapshot: Some("85e4a8add9aa7f3efa76e76abe1c57c0cc8a45885eed49a423c3505ccc6c6ab4"),
     },
 ];
 

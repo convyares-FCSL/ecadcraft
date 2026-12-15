@@ -493,9 +493,8 @@ impl App {
                     .ok()
                 });
                 if let Some(v) = value {
-                    let _ = self.run_typed::<ecad_electrical::properties::commands::Setprop>(
-                        &ecad_electrical::properties::commands::SetpropParams::device(c, "terminal_blocks", Some(v)),
-                    );
+                    use ecad_electrical::terminal_strips::commands::strip::{Strip, StripParams};
+                    let _ = self.run_typed::<Strip>(&StripParams { strip: Some(c), offer: Some(Some(v)), ..StripParams::default() });
                 }
             }
             A::RenumberStrip(c) => {

@@ -290,8 +290,7 @@ impl ChecksPanel {
                 _,
             ) => Action::RatingFix(f),
             (
-                Fix::JumperBarOnNonStrip(_)
-                | Fix::MoveToNextFree(_)
+                Fix::MoveToNextFree(_)
                 | Fix::MoveToNewPosition(_)
                 | Fix::FuseDevices
                 | Fix::Plc(..)

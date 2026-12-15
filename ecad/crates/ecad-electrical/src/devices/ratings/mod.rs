@@ -68,7 +68,7 @@ fn read_rated(t: &DeviceType, who: &str, text: Option<&str>) -> Result<(DeviceTy
         | DeviceType::Busbar(_) => {
             let Some(text) = text else { return Ok((t.unrated(), None)) };
             match read(t, text) {
-                Reading::Rating(r) => Ok((r, None)),
+                Reading::Rating(r) => Ok((*r, None)),
                 Reading::Ask(q) => Err(CmdError::refused(format!("{who}'s rating '{text}' needs {q}"))),
                 Reading::Refused(m) => Err(CmdError::refused(format!("{who}'s rating '{text}': {m}."))),
                 Reading::NotARating => Ok((t.unrated(), Some(note(text)?))),

@@ -6,7 +6,7 @@
 
 use ecad_engine::agent::policy;
 use ecad_mcp::{EcadMcp, Options};
-use ecad_model::{Author, ObjectRef, Op};
+use ecad_model::{Author, Op};
 use serde_json::{Value, json};
 
 use crate::mcp_contracts::{AGENT, Client, TempDir};
@@ -51,16 +51,11 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         assert_eq!(terms.len(), 4, "{f}");
         c.exec("bridge", json!({"from": terms[2], "to": terms[3]}));
         assert!(by_agent(&mut c).0.starts_with("Bridge -X01:3"));
-        // PE keys of the BOM by the agent.
-        for (k, v) in [("part_number.terminal_block_pe", "PE-4"), ("maker.terminal_block_pe", "Acme")] {
-            c.exec("setprop", json!({"device": strip, "key": k, "value": v}));
-            let (_, ops) = by_agent(&mut c);
-            assert!(
-                matches!(&ops[..], [Op::SetProperty { object: ObjectRef::Device(_), key, after: Some(a), .. }] if key == k && a == v),
-                "{k}: {ops:?}"
-            );
-        }
-        c.exec("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "6+1PE"}));
+        // The PE terminals' part for the BOM by the agent: one ModifyDevice.
+        c.exec("strippart", json!({"strip": strip, "item": "PE", "part_number": "PE-4", "maker": "Acme"}));
+        let (_, ops) = by_agent(&mut c);
+        assert!(matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "part_number.terminal_block_pe"), "{ops:?}");
+        c.exec("strip", json!({"strip": strip, "offer": "6+1PE"}));
         by_agent(&mut c);
         c.exec("setprop", json!({"cable": cable, "key": "cores", "value": "3G"}));
         by_agent(&mut c);
@@ -90,9 +85,9 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         ("bridge", json!({"from": terms[0], "to": terms[1]})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 9})),
         ("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [strip]})),
-        ("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "12"})),
-        ("setprop", json!({"device": strip, "key": "part_number.terminal_block_pe", "value": "X"})),
-        ("setprop", json!({"device": strip, "key": "maker.terminal_block_pe", "value": "X"})),
+        ("strip", json!({"strip": strip, "offer": "12"})),
+        ("strippart", json!({"strip": strip, "item": "PE", "part_number": "X"})),
+        ("strippart", json!({"strip": strip, "item": "PE", "maker": "X"})),
         ("setprop", json!({"cable": cable, "key": "cores", "value": "7G"})),
         ("cablecore", json!({"cable": cable, "cores": ["1", "2", "3", "GNYE"]})),
         ("newpage", json!({"generated": "terminal_blocks", "strip": strip})),

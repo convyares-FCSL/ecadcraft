@@ -7,7 +7,7 @@
 //!    every other continuation with the same name key ([`name_key`]): the name group is a node;
 //! 3. a definition's bridges ([`crate::Definition::bridges`]) join a component's terminals whose
 //!    keys are in one group;
-//! 4. a component's links (`jumper_bar.<n>` properties, [`crate::connectivity::jumper_bars`]) join its terminals
+//! 4. a terminal strip's jumper bars ([`crate::connectivity::jumper_bars`]) join its terminals
 //!    whose labels the link names;
 //! 5. a route joins the connection points its ends land on and the routes it
 //!    lands on (a T): the route is a node.
@@ -43,7 +43,7 @@ pub mod wire_order;
 pub mod wiring;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use crate::document::op::{ObjectRef, Op};
+use crate::document::op::Op;
 use crate::geometry::point::PointKey;
 use crate::naming::id::{ConnectionPointId, RouteId, WireId};
 use crate::{Document, Wire};
@@ -340,8 +340,8 @@ impl Connectivity {
         // Link edges, worked out once per component with links (a chain per link).
         let mut link_edges: HashMap<ConnectionPointId, Vec<ConnectionPointId>> = HashMap::new();
         for (id, comp) in &doc.devices {
-            for (_, p) in crate::connectivity::jumper_bars::of(&comp.properties) {
-                let m = crate::connectivity::jumper_bars::Matcher::of(&p);
+            for (_, j) in crate::connectivity::jumper_bars::of(comp) {
+                let m = crate::connectivity::jumper_bars::Matcher::of(&j.positions);
                 let members: Vec<ConnectionPointId> =
                     doc.connection_points_of(*id).filter(|(_, x)| m.matches_connection_point(x)).map(|(t, _)| t).collect();
                 for w in members.windows(2) {
@@ -630,7 +630,7 @@ impl Connectivity {
     /// | `SetProperty` conductor `wire_number`, `wire_number_fixed`, `potential` | the net's counts and the number index |
     /// | `EmbedDefinition` / `RemoveDefinition` with bridges | its components' bridged terminals joined / cut |
     /// | `SetDeviceDefinition` | its terminals cut, then joined under the new definition |
-    /// | `SetProperty` component `jumper_bar.<n>` | the terminals of the old value cut, of the new joined |
+    /// | `ModifyDevice` of a strip whose jumper bars changed | the terminals of each old jumper bar cut, of each new one joined |
     /// | `LinkRepresentation` / `UnlinkRepresentation` / `ModifyItem` / `AddItem` / `RemoveItem` of a symbol whose definition has bridges | the level terminals it shows, and their position mates, joined / cut |
     /// | every other op | nothing |
     pub(crate) fn before_op(&mut self, doc: &Document, op: &Op) {
@@ -697,10 +697,9 @@ impl Connectivity {
                 }
             }
             // The terminals a link joined are on the sides of a cut.
-            Op::SetProperty { object: ObjectRef::Device(id), key, before, .. }
-                if crate::connectivity::jumper_bars::jumper_bar_number(key).is_some() =>
-            {
-                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, before.as_deref()) {
+            Op::ModifyDevice { id, before, after } => {
+                let gone = crate::connectivity::jumper_bars::changed(before, after);
+                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, gone) {
                     self.cut(&Node::ConnectionPoint(t));
                 }
             }
@@ -764,10 +763,9 @@ impl Connectivity {
                     }
                 }
             }
-            Op::SetProperty { object: ObjectRef::Device(id), key, after, .. }
-                if crate::connectivity::jumper_bars::jumper_bar_number(key).is_some() =>
-            {
-                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, after.as_deref()) {
+            Op::ModifyDevice { id, before, after } => {
+                let made = crate::connectivity::jumper_bars::changed(after, before);
+                for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, made) {
                     self.ensure(doc, Node::ConnectionPoint(t));
                 }
             }

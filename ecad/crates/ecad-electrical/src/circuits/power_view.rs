@@ -297,13 +297,6 @@ impl PowerScope {
                     }
                 }
             }
-            Effect::Prop { object: ObjectRef::Device(c), key, .. } => {
-                if ecad_model::naming::keys::area_of(key.raw) == ecad_model::naming::keys::Area::JumperBar {
-                    for (t, _) in doc.connection_points_of(*c) {
-                        self.point(doc, t);
-                    }
-                }
-            }
             Effect::DeviceLink { .. } => {}
             // A symbol given another definition can change what its device's points are (a plain
             // terminal block to a fuse): re-walk through them. A move or a new item changes nothing.
