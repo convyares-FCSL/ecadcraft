@@ -444,6 +444,12 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             after: Some(record()),
         },
         Op::SetStandard { before: None, after: Some(header(b)) },
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+        },
         Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
@@ -567,6 +573,19 @@ fn failing(b: &mut Base) -> Vec<Op> {
             after: None,
         },
         Op::SetStandard { before: Some(header(b)), after: None },
+        // A company rule with no standard; a project rule with nothing in it.
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Standard,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: Some(true), name: None }),
+        },
+        Op::SetFieldRule {
+            at: ecad_model::objects::fields::RuleLevel::Project,
+            field: ecad_model::objects::fields::FieldId::PartOrderCode,
+            before: None,
+            after: Some(ecad_model::objects::fields::FieldRule { required: None, name: None }),
+        },
         Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
         // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },

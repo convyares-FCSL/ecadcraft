@@ -40,6 +40,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
+use ecad_model::objects::fields::FieldId;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
 use crate::checks::{Check, Fix, Kind, Object};
@@ -487,6 +488,10 @@ impl BomView {
 pub struct Table {
     pub headers: Vec<&'static str>,
     pub rows: Vec<Vec<Cell>>,
+    /// Per column, the name the project shows its field by when a level renamed it (Settings ▸ Checks);
+    /// shorter than `headers`, or `None`, where the column keeps its own header. Shown in place of the
+    /// header by the app and the CSV ([`Table::heading`]); `headers` stays the column's identity.
+    pub names: Vec<Option<String>>,
 }
 
 /// One cell: its text and, when flagged (`?`), why.
@@ -518,6 +523,29 @@ impl Cell {
 }
 
 impl Table {
+    /// The heading column `i` is shown under: the project's name for its field, else its own header
+    /// (an English key, translated where shown).
+    pub fn heading(&self, i: usize) -> &str {
+        match self.names.get(i) {
+            Some(Some(n)) => n,
+            _ => self.headers.get(i).copied().unwrap_or_default(),
+        }
+    }
+
+    /// Whether column `i` shows a name the project gave (shown as typed, never translated).
+    pub fn named(&self, i: usize) -> bool {
+        matches!(self.names.get(i), Some(Some(_)))
+    }
+
+    /// The table with each of `columns`' fields that `names` renames shown by that name.
+    pub(crate) fn with_names<C: ReportColumn>(mut self, columns: &[C], names: &BTreeMap<FieldId, String>) -> Table {
+        self.names = columns.iter().map(|c| c.field().and_then(|f| names.get(&f).cloned())).collect();
+        if self.names.iter().all(Option::is_none) {
+            self.names.clear();
+        }
+        self
+    }
+
     /// How many flagged cells.
     pub fn flagged(&self) -> usize {
         self.rows.iter().flatten().filter(|c| c.flag.is_some()).count()
@@ -529,6 +557,7 @@ impl Table {
         Table {
             headers: columns.iter().map(|c| c.header()).collect(),
             rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
+            names: Vec::new(),
         }
     }
 }
@@ -537,8 +566,12 @@ impl Table {
 /// `CableColumn`, the BOM's `BomColumn`). One list of them makes a table's headers and cells
 /// ([`Table::of_columns`]) and its rows' keys for an agent ([`rows`]).
 pub trait ReportColumn: Copy {
-    /// The header: the table, the CSV and the app show it.
+    /// The header: the table, the CSV and the app show it (unless the project renamed its field).
     fn header(self) -> &'static str;
+    /// The field the column shows, whose display name (Settings ▸ Checks) it is headed by when one is given.
+    fn field(self) -> Option<FieldId> {
+        None
+    }
     /// The key of its cell in an agent's JSON row.
     fn key(self) -> Cow<'static, str>;
     /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
@@ -1091,7 +1124,7 @@ pub fn csv(t: &Table, excel_safe: bool) -> String {
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
     };
     let mut out = String::from("\u{feff}");
-    out.push_str(&t.headers.iter().map(|h| cell(h)).collect::<Vec<_>>().join(","));
+    out.push_str(&(0..t.headers.len()).map(|i| cell(t.heading(i))).collect::<Vec<_>>().join(","));
     out.push_str("\r\n");
     for r in &t.rows {
         out.push_str(&r.iter().map(|c| cell(&c.text)).collect::<Vec<_>>().join(","));

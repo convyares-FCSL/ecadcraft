@@ -650,7 +650,7 @@ fn a_project_always_opens_on_draw() {
     use ecad_app::pages::project_panel::Action;
     use ecad_app::shell::state::{ShellState, Workspace};
     let mut t = new_app(None);
-    t.set_workspace(Workspace::Publish);
+    t.set_workspace(Workspace::Release);
     t.panel_action(Action::NewProject);
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
     let stored = ShellState { workspace: Workspace::Devices, ..ShellState::default() }.to_stored();
@@ -666,7 +666,7 @@ fn a_project_always_opens_on_draw() {
     t.files.list_projects = ecad_files;
     edit(&mut t);
     save_via_dialog(&mut t, &path);
-    for (from, by_list) in [(Workspace::Draw, true), (Workspace::Devices, true), (Workspace::Wiring, false), (Workspace::Publish, false)] {
+    for (from, by_list) in [(Workspace::Draw, true), (Workspace::Devices, true), (Workspace::Wiring, false), (Workspace::Release, false)] {
         t.set_workspace(from);
         one_frame(&mut t, &ctx);
         t.panel_action(Action::OpenProject);

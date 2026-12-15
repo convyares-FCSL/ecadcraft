@@ -365,12 +365,10 @@ pub fn caption_text(
 // ---------------------------------------------------------------- Properties
 
 /// Properties ▸ Card and ▸ Rack rows of device `c`: a card's Rack (its tag,
-/// never the ID), Slot and Channels; a rack's Slots and First slot (registry values at object
-/// level, faint when inherited).
+/// never the ID), Slot and Channels; a rack's Slots and First slot (its own typed fields, faint when
+/// they follow the project's).
 pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::properties::Row>) {
     let Some(ty) = card_type_of(doc, c) else { return };
-    let props = doc.devices().get(&c).map(|x| &x.properties);
-    let own = |k: &str| props.and_then(|p| p.get(k)).cloned();
     let row = |key: &str, label: &str, value: String, inherited: bool, choices: Vec<String>| crate::properties::Row {
         kind: crate::properties::RowKind::Value,
         key: key.into(),
@@ -388,12 +386,13 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     };
     if ty.is_rack() {
         let (first, n) = rack::slot_range(doc, c);
-        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own(crate::defaults::plc::SLOTS.key).is_none(), Vec::new()));
+        let own = edit::station_of(doc, c);
+        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own.is_none_or(|s| s.slots.is_none()), Vec::new()));
         rows.push(row(
             crate::defaults::plc::SLOT_FIRST.key,
             "First slot",
             first.to_string(),
-            own(crate::defaults::plc::SLOT_FIRST.key).is_none(),
+            own.is_none_or(|s| s.first_slot.is_none()),
             vec!["0".into(), "1".into()],
         ));
         return;

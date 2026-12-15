@@ -65,6 +65,9 @@ pub struct ReportModels {
     box_checks: BTreeMap<PageId, Vec<Check>>,
     /// Blank counts of the fields the Checks list's `required-blank` rows read, and the project's rules.
     pub(crate) blanks: crate::required_fields::blanks::Blanks,
+    /// The fields a level renamed, by the name shown (report headings, [`Table::with_names`]); worked out again
+    /// when the field rules change.
+    pub(crate) field_names: BTreeMap<ecad_model::objects::fields::FieldId, String>,
     /// The terminal strips.
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC racks and cards.
@@ -188,6 +191,7 @@ impl ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         o.build_id = BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         o.refresh_continuation(doc);
+        o.field_names = crate::required_fields::renamed(doc);
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set(ecad_model::objects::fields::FieldId::CableCores, o.cable_checks[2]);
         o.blanks.set(ecad_model::objects::fields::FieldId::StripAccessoryNumber, o.strips.acc_no_part);

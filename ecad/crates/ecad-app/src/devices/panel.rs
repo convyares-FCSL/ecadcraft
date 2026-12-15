@@ -229,6 +229,21 @@ pub struct DevicesPanel {
     /// they were made from.
     pub panel: Option<PanelGroups>,
     panel_seen: Option<(u64, u64, Option<ecad_model::PageId>)>,
+    /// The fields the project shows by another name (Settings ▸ Checks): the editor's labels use them.
+    names: std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>,
+}
+
+/// The field a Properties row edits, for its display name.
+fn field_of(key: &str) -> Option<ecad_model::objects::fields::FieldId> {
+    use ecad_model::objects::fields::FieldId as F;
+    match key {
+        "description" => Some(F::DeviceDescription),
+        "maker" => Some(F::PartMaker),
+        "part_number" => Some(F::PartNumber),
+        "location" => Some(F::DeviceLocation),
+        "function" => Some(F::DeviceFunction),
+        _ => None,
+    }
 }
 
 impl Default for DevicesPanel {
@@ -236,6 +251,7 @@ impl Default for DevicesPanel {
         let mut table = ecad_widgets::table::Table::new("ecad.devices", tr!("devices.panel.devices"));
         table.empty = tr!("devices.panel.no_devices_yet");
         Self {
+            names: Default::default(),
             filter: String::new(),
             list: Default::default(),
             source: Default::default(),
@@ -288,6 +304,7 @@ impl DevicesPanel {
             ecad_widgets::table::Changed::Nothing => {}
         }
         self.table.update(&self.source, changed);
+        self.names = ecad_electrical::required_fields::renamed(doc);
         if self.selected.is_some_and(|c| !self.source.contains_key(c)) {
             self.selected = None;
         }
@@ -873,10 +890,12 @@ impl DevicesPanel {
                 }
                 _ => (String::new(), ""),
             };
-            let label = tr!("devices.panel.name_field", name = name.to_string());
+            // A field the project renamed is labelled by that name, as typed.
+            let shown = field_of(key).and_then(|f| self.names.get(&f)).map_or_else(|| crate::text::label(name).to_string(), Clone::clone);
+            let label = tr!("devices.panel.name_field", name = shown.clone());
             let field = ui
                 .add_enabled_ui(writable, |ui| {
-                    ecad_widgets::control::row(ui, name, |ui| {
+                    ecad_widgets::control::row(ui, &shown, |ui| {
                         ecad_widgets::control::TextEntry::new(&mut text, &label)
                             .id(egui::Id::unique(("ecad.devices.prop", *key)))
                             .placeholder(&placeholder)

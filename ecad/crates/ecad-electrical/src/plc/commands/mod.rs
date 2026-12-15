@@ -21,8 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::book::Book;
 use ecad_model::{
-    ChannelRole, ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Placement, Pt, Style, Subject,
-    Word,
+    ChannelRole, ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, Op, PageId, Placement, Pt, Style, Subject, Word,
 };
 
 use crate::defaults;
@@ -243,12 +242,6 @@ pub(crate) struct AddressPlan {
 /// or size out of range.
 pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<AddressPlan, CmdError> {
     let mut ops = Vec::new();
-    let set = |ops: &mut Vec<Op>, c: DeviceId, key: &str, after: Option<String>| {
-        let before = doc.devices().get(&c).and_then(|x| x.properties.get(key)).cloned();
-        if before != after {
-            ops.push(Op::SetProperty { object: ObjectRef::Device(c), key: key.into(), before, after });
-        }
-    };
     let word = |v: &Option<String>| v.as_deref().map(|s| s.trim().to_string());
     if let Some(rv) = &input.rack {
         let r = rack_named(doc, rv)?;
@@ -258,17 +251,15 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
             let style = v.map(crate::plc::address::Style::stored);
             crate::plc::edit::station(doc, &mut ops, r, |s| s.address_style = style);
         }
-        for (key, value, entry) in
-            [("input_start", &input.input_start, &defaults::plc::START_INPUT), ("output_start", &input.output_start, &defaults::plc::START_OUTPUT)]
-        {
+        for (key, value, input_side) in [("input_start", &input.input_start, true), ("output_start", &input.output_start, false)] {
             let Some(v) = value else { continue };
-            let value = word(v);
-            if let Some(x) = &value
-                && entry.parse(x).is_none()
-            {
-                return Err(CmdError::refused(format!("`{key}` {x} is not a value of {}.", entry.key)));
-            }
-            set(&mut ops, r, entry.key, value);
+            let n = match word(v).filter(|x| !x.is_empty()) {
+                None => None,
+                Some(x) => Some(ecad_model::naming::words::uint(&x, crate::plc::address::MAX_BYTE).filter(|_| x.len() <= 5).ok_or_else(|| {
+                    CmdError::refused(format!("`{key}` {x} is not a whole number of bytes from 0 to {}.", crate::plc::address::MAX_BYTE))
+                })?),
+            };
+            crate::plc::edit::station(doc, &mut ops, r, |s| if input_side { s.start.input = n } else { s.start.output = n });
         }
         if input.fix && input.clear {
             return Err(CmdError::input("`fix` pins every card; `clear` unpins them: give one."));

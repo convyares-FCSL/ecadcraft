@@ -1,7 +1,8 @@
 //! The rows of `setprop` for a PLC station's and a
 //! module's keys. Each key that became a [`ecad_model::objects::plc::PlcRack`] or
-//! [`ecad_model::objects::plc::PlcModule`] field builds one `ModifyDevice`; the registry's object-level
-//! `plc.*` entries stay values of their own (`crate::plc::setprop_rule`).
+//! [`ecad_model::objects::plc::PlcModule`] field builds one `ModifyDevice`, the value read here and stored
+//! typed; the registry's other object-level `plc.*` entries (display choices) stay values of their own
+//! (`crate::plc::setprop_rule`).
 //!
 //! | Key | On | Field |
 //! | --- | --- | --- |
@@ -15,6 +16,10 @@
 //! | `plc.network`, `plc.network.address` | station | its network and address there |
 //! | `plc.cpu.family` | station with a CPU | the CPU's family |
 //! | `plc.address.style` | station | its own address style (none: the project's) |
+//! | `plc.slots`, `plc.slot.first` | station | its slot count and first slot (none: the project's) |
+//! | `plc.address.start.input`, `.output` | station | its first input and output byte (none: the project's) |
+//! | `plc.channel.first`, `plc.pins` | module | its first channel and pin layout (none: the project's) |
+//! | `plc.address.analog.bytes`, `plc.address.iol.bytes` | module | its bytes a channel, the one its channels are (none: the project's) |
 
 use ecad_model::objects::plc::{NetAddress, PlcModule, PlcRack, Protocol, RackHead, Signal};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, Word};
@@ -42,11 +47,54 @@ pub(crate) const CPU_FAMILY: &str = "plc.cpu.family";
 /// The `setprop` key of a station's own address style.
 pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 
+use crate::defaults::plc as d;
+
 /// The PLC module keys `setprop` sets here (besides the channel keys).
-const MODULE_KEYS: [&str; 9] =
-    [rack::RACK_KEY, rack::SLOT_KEY, rack::CHANNELS_KEY, SIGNAL, address::START_KEY, address::SIZE_KEY, SAFETY_RATED, EX_I, CALIBRATION];
+const MODULE_KEYS: [&str; 13] = [
+    rack::RACK_KEY,
+    rack::SLOT_KEY,
+    rack::CHANNELS_KEY,
+    SIGNAL,
+    address::START_KEY,
+    address::SIZE_KEY,
+    SAFETY_RATED,
+    EX_I,
+    CALIBRATION,
+    d::CHANNEL_FIRST_KEY,
+    d::PINS_KEY,
+    d::ANALOG_BYTES_KEY,
+    d::IOL_BYTES_KEY,
+];
 /// The PLC station keys `setprop` sets here.
-const STATION_KEYS: [&str; 5] = [NETWORK, NETWORK_ADDRESS, CPU_FAMILY, ADDRESS_STYLE, PROTOCOL];
+const STATION_KEYS: [&str; 9] =
+    [NETWORK, NETWORK_ADDRESS, CPU_FAMILY, ADDRESS_STYLE, PROTOCOL, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
+
+/// Whether `key` is a PLC default a rack or card holds its own of in a typed field (set with
+/// `setprop`, never as an object-level registry value).
+pub(crate) fn is_typed_default(key: &str) -> bool {
+    [
+        d::SLOTS_KEY,
+        d::SLOT_FIRST_KEY,
+        d::START_INPUT_KEY,
+        d::START_OUTPUT_KEY,
+        d::CHANNEL_FIRST_KEY,
+        d::PINS_KEY,
+        d::ANALOG_BYTES_KEY,
+        d::IOL_BYTES_KEY,
+    ]
+    .contains(&key)
+}
+
+/// A whole number from `min` to `max` typed for `key`, or none for a cleared value.
+fn count(key: &str, v: Option<&str>, min: u32, max: u32) -> Result<Option<u32>, CmdError> {
+    match v {
+        None => Ok(None),
+        Some(t) => ecad_model::naming::words::uint(t, max)
+            .filter(|n| *n >= min && t.len() <= 5)
+            .map(Some)
+            .ok_or_else(|| CmdError::refused(format!("{key} is a whole number from {min} to {max}."))),
+    }
+}
 
 /// These rows, asked before [`crate::properties::commands::PROP_RULES`].
 pub(crate) static RULES: &[PropRule] = &[
@@ -206,6 +254,19 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
         SAFETY_RATED => module.attributes.safety_rated = yes_no(key, v)?,
         EX_I => module.attributes.intrinsically_safe = yes_no(key, v)?,
         CALIBRATION => module.attributes.calibration_certificate = yes_no(key, v)?,
+        k if k == d::CHANNEL_FIRST_KEY => module.first_channel = word(key, v)?,
+        k if k == d::PINS_KEY => module.pins = word(key, v)?,
+        k if k == d::ANALOG_BYTES_KEY || k == d::IOL_BYTES_KEY => {
+            // One field: the card's type says which its channels are.
+            let iol = crate::plc::card_type_of(doc, c) == Some(crate::plc::rack::CardType::Iol);
+            let own = if iol { &d::IOL_BYTES } else { &d::ANALOG_BYTES };
+            if k != own.key {
+                let what = if iol { "IO-Link ports" } else { "not IO-Link ports" };
+                return Err(CmdError::refused(format!("{who}'s channels are {what}: set its bytes a channel with {}.", own.key)));
+            }
+            let max = if iol { u32::from(ecad_model::objects::plc::MAX_CHANNEL_BYTES) } else { 16 };
+            module.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
+        }
         PROTOCOL => match &mut module.function {
             ecad_model::objects::plc::ModuleFunction::Communication(ecad_model::objects::plc::Communication::Link(x)) => {
                 x.protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
@@ -262,6 +323,12 @@ fn plan_station(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) ->
                 ),
             };
         }
+        k if k == d::SLOTS_KEY => {
+            s.slots = count(key, v, 1, u32::from(ecad_model::objects::plc::MAX_SLOT))?.and_then(|n| u16::try_from(n).ok());
+        }
+        k if k == d::SLOT_FIRST_KEY => s.first_slot = word(key, v)?,
+        k if k == d::START_INPUT_KEY => s.start.input = count(key, v, 0, address::MAX_BYTE)?,
+        k if k == d::START_OUTPUT_KEY => s.start.output = count(key, v, 0, address::MAX_BYTE)?,
         _ => return Err(CmdError::input("not a station key")),
     }
     let mut ops = Vec::new();

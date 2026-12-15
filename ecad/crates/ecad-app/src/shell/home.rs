@@ -160,6 +160,12 @@ impl App {
         self.shell.home.open || !self.project_open()
     }
 
+    /// Show Home over the project at `view` (the Help menu's What's new and About ECAD).
+    pub fn open_home_at(&mut self, view: View) {
+        self.shell.home.view = view;
+        self.shell.home.open = true;
+    }
+
     /// Show Home over the open project, or go back to the project.
     pub fn set_home(&mut self, open: bool) {
         self.shell.home.open = open;

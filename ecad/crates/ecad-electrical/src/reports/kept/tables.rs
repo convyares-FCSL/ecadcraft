@@ -16,7 +16,7 @@ impl ReportModels {
     pub fn bom_table_with(&self, group: Group, view: BomView, csv: bool) -> Table {
         let nested = view.nested && group == Group::Location;
         let columns = BomColumn::columns(group, &view, csv);
-        Table::of_columns(&columns, self.bom_with(group, nested), |c, r| c.cell(r, &self.row_who(r), csv))
+        Table::of_columns(&columns, self.bom_with(group, nested), |c, r| c.cell(r, &self.row_who(r), csv)).with_names(&columns, &self.field_names)
     }
 
     /// Who a row's `?` hover names: the first tag, `Line 2 of -K03` for a nested line, or the item.
@@ -41,7 +41,7 @@ impl ReportModels {
 
     /// The wire report as a table: every [`WireColumn`].
     pub fn wire_table(&self) -> Table {
-        Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r))
+        Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r)).with_names(WireColumn::ALL, &self.field_names)
     }
 
     /// The cable report as a table; `Maker`, `Length` and `Designation` follow when any cable
@@ -71,7 +71,8 @@ impl ReportModels {
     /// The cable report, with or without the cables not drawn yet (the choice made when the report is
     /// generated), in its columns [`ReportModels::cable_columns`].
     pub fn cable_table_with(&self, include_not_drawn: bool) -> Table {
-        Table::of_columns(&self.cable_columns(include_not_drawn), self.cables_listed(include_not_drawn), |c, r| c.cell(r))
+        let columns = self.cable_columns(include_not_drawn);
+        Table::of_columns(&columns, self.cables_listed(include_not_drawn), |c, r| c.cell(r)).with_names(&columns, &self.field_names)
     }
 }
 
@@ -87,6 +88,7 @@ impl ReportModels {
     pub fn terminal_block_table_with(&self, strip: Option<DeviceId>, accessories: bool) -> (Table, Vec<Option<(PageId, Pt)>>) {
         let style = self.style;
         let mut t = Table {
+            names: Vec::new(),
             headers: vec![
                 "Strip",
                 "Clamp 1 target",
@@ -188,6 +190,7 @@ impl ReportModels {
     pub fn terminal_block_plan_csv(&self) -> Table {
         let style = self.style;
         let mut t = Table {
+            names: Vec::new(),
             headers: vec![
                 "tag",
                 "location",
@@ -264,7 +267,7 @@ impl ReportModels {
     /// tag order with its cores (`cablecores`' keys: `label`, `state`, `wire`, `from`, `to`), an
     /// over core after the offered ones; an absent value is an empty cell.
     pub fn cable_schedule_csv(&self) -> Table {
-        let mut t = Table { headers: vec!["cable", "type", "offer", "label", "state", "wire", "from", "to"], rows: Vec::new() };
+        let mut t = Table { names: Vec::new(), headers: vec!["cable", "type", "offer", "label", "state", "wire", "from", "to"], rows: Vec::new() };
         for r in self.cables() {
             let head = [
                 Cell::ok(r.tag.clone().unwrap_or_default()),
@@ -320,7 +323,7 @@ impl ReportModels {
     /// in row order.
     pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {
         use crate::cables::cores::CoreState;
-        let mut t = Table { headers: CoreColumn::headers(), rows: Vec::new() };
+        let mut t = Table { names: Vec::new(), headers: CoreColumn::headers(), rows: Vec::new() };
         let mut states = Vec::new();
         let Some(r) = self.cables.get(&k) else { return (t, states) };
         let style = self.style;

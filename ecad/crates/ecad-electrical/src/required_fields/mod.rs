@@ -44,6 +44,25 @@ pub fn shown(doc: &Document, field: FieldId) -> (Shown, RuleSource) {
     }
 }
 
+/// Every field a level renamed, with the name it is shown by.
+pub fn renamed(doc: &Document) -> std::collections::BTreeMap<FieldId, String> {
+    FieldId::ALL
+        .into_iter()
+        .filter_map(|f| match shown(doc, f).0 {
+            Shown::Named(n) => Some((f, n)),
+            Shown::Own(_) => None,
+        })
+        .collect()
+}
+
+/// `heading` (a column's own English) as `doc` shows it: the name a level gave `field`, else `heading`.
+pub fn heading(doc: &Document, field: FieldId, heading: &str) -> String {
+    match shown(doc, field).0 {
+        Shown::Named(n) => n,
+        Shown::Own(_) => heading.to_string(),
+    }
+}
+
 /// The word of a source: `builtin`, `standard` or `project`.
 pub fn source_word(s: RuleSource) -> &'static str {
     match s {

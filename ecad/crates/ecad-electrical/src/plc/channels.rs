@@ -97,10 +97,11 @@ fn cells_words(t: CardType) -> String {
     v.join(", ")
 }
 
-/// The first channel number shown on card `c` (`plc.channel.first`, 0 or 1).
+/// The first channel number shown on card `c`: its own, else the project's `plc.channel.first` (0 or 1).
 pub fn first_number(doc: &Document, c: DeviceId) -> u32 {
-    let at = Scope { component: Some(c), ..Scope::project() };
-    u32::from(ecad_model::registry::resolve(doc, &defaults::plc::CHANNEL_FIRST, at).choice() == Some(defaults::plc::ChannelFirst::One))
+    let own = crate::plc::edit::module_of(doc, c).and_then(|m| m.first_channel);
+    own.or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::CHANNEL_FIRST, Scope::project()).choice())
+        .map_or(0, defaults::plc::FirstNumber::number)
 }
 
 /// Where channel `i` of card `c` is drawn, in words (`105-C-2`, or `page 3`).
@@ -116,8 +117,9 @@ fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
 /// The pins a new channel `i` of card `c` gets for `roles` (one channel's points, in order): from the pin layout,
 /// or the next free whole number when the computed one is taken (`used`, which gains them).
 pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
-    let at = Scope { component: c, ..Scope::project() };
-    let by_channel = ecad_model::registry::resolve(doc, &defaults::plc::PINS, at).choice() == Some(defaults::plc::PlcPins::Channel);
+    let own = c.and_then(|c| crate::plc::edit::module_of(doc, c)).and_then(|m| m.pins);
+    let layout = own.or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::PINS, Scope::project()).choice());
+    let by_channel = layout == Some(defaults::plc::PinLayout::Channel);
     let r_count = u32::try_from(roles.len()).unwrap_or(1).max(1);
     let n = n.max(i.saturating_add(1));
     let mut out = Vec::new();

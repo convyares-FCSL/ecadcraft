@@ -750,8 +750,7 @@ fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn eca
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let Some(tag) = c.tag_shown() else { return Vec::new() };
     let kind = c
-        .properties
-        .get("type")
+        .get(ecad_model::document::doc::cable::TYPE_KEY)
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .or_else(|| crate::styles::cable::offer(doc, cable).map(|(_, _, text)| text));

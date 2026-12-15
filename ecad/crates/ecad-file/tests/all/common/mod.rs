@@ -231,7 +231,11 @@ pub(crate) fn fixture() -> Fixture {
                     connection_points: Default::default(),
                 },
             },
-            Op::CreateWire { id: w, wire: Wire::new(net, conductor, t1[0], t2[0]) },
+            // Its run length: a typed field (12.5 m).
+            Op::CreateWire {
+                id: w,
+                wire: Wire { length: Some(ecad_model::objects::loose_part::Qty(12_500)), ..Wire::new(net, conductor, t1[0], t2[0]) },
+            },
         ],
     );
     let cable: CableId = f.ids.fresh();
@@ -256,6 +260,13 @@ pub(crate) fn fixture() -> Fixture {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
                     designation: ecad_model::CableDesignation::new("Pump feed").ok(),
+                    // Its type as written, and the cores its notation names (read once by the command).
+                    type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
+                    type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
+                        n: 7,
+                        earth: ecad_model::objects::styles::cable::Earth::With,
+                        size: ecad_model::objects::wire::WireSize::parse("1.5"),
+                    }),
                     ends: ecad_model::CableEnds {
                         from: ecad_model::document::doc::cable::EndPlan { gland: "M20".parse().ok(), ..Default::default() },
                         ..Default::default()
@@ -537,6 +548,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 supply: None,
                 backplane_budget: None,
                 power: None,
+                slots: Some(12),
+                first_slot: Some(ecad_model::objects::plc::FirstNumber::Zero),
+                start: ecad_model::objects::plc::IoStart { input: Some(0), output: Some(256) },
             }),
         ),
         (
@@ -549,6 +563,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address: AddressPin { start: Some(4), size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
+                first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
+                pins: Some(ecad_model::objects::plc::PinLayout::Channel),
+                channel_bytes: Some(4),
             }),
         ),
         (

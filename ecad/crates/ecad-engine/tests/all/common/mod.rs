@@ -667,12 +667,26 @@ pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMa
         put("plc.slot".into(), m.slot.map(|s| s.to_string()));
         put("plc.addr.start".into(), m.address.start.map(|s| s.to_string()));
         put("plc.addr.size".into(), m.address.size.map(|s| s.to_string()));
+        put("plc.channel.first".into(), m.first_channel.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.pins".into(), m.pins.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.channel_bytes".into(), m.channel_bytes.map(|s| s.to_string()));
         for (i, ch) in m.channels() {
             put(format!("plc.ch.{i}.text"), ch.text.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.address"), ch.address.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.tag"), ch.tag.as_ref().map(ToString::to_string));
             put(format!("plc.ch.{i}.safe"), ch.safe.as_ref().map(ToString::to_string));
         }
+    }
+    if let ecad_model::DeviceType::PlcRack(r) = &d.device_type {
+        let mut put = |k: &str, v: Option<String>| {
+            if let Some(v) = v {
+                out.insert(k.to_string(), v);
+            }
+        };
+        put("plc.slots", r.slots.map(|s| s.to_string()));
+        put("plc.slot.first", r.first_slot.map(|s| ecad_model::Word::word(s).to_string()));
+        put("plc.address.start.input", r.start.input.map(|s| s.to_string()));
+        put("plc.address.start.output", r.start.output.map(|s| s.to_string()));
     }
     out
 }
@@ -694,8 +708,18 @@ pub(crate) fn plc_value(doc: &Document, c: DeviceId, k: &str) -> Option<String> 
 pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>) -> ecad_model::Op {
     let before = doc.devices()[&c].clone();
     let mut after = before.clone();
-    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
     let num = |v: Option<&str>| v.map(|t| t.parse::<u32>().unwrap());
+    if let ecad_model::DeviceType::PlcRack(r) = &mut after.device_type {
+        match k {
+            "plc.slots" => r.slots = num(value).map(|n| u16::try_from(n).unwrap()),
+            "plc.slot.first" => r.first_slot = value.map(|t| <ecad_model::objects::plc::FirstNumber as ecad_model::Word>::parse(t).unwrap()),
+            "plc.address.start.input" => r.start.input = num(value),
+            "plc.address.start.output" => r.start.output = num(value),
+            _ => panic!("not a station field: {k}"),
+        }
+        return ecad_model::Op::ModifyDevice { id: c, before, after };
+    }
+    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("{c:?} is not a module") };
     match k {
         "plc.rack" => m.rack = value.map(|t| DeviceId::parse(t).unwrap()),
         "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),

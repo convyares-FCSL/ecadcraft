@@ -201,8 +201,7 @@ impl RatedSubject {
 ///
 /// # Semantics
 /// [`evaluate`], the volt drop and the protection side read a subject only through this trait, so
-/// a wire and a cable are rated by the same code. `length` and `type` are a cable's properties
-/// until they get types of their own.
+/// a wire and a cable are rated by the same code.
 pub trait Circuit {
     /// Its own rating inputs; each overrides the project's.
     fn inputs(&self) -> &CircuitInputs;
@@ -210,14 +209,11 @@ pub trait Circuit {
     fn load(&self) -> Option<f64>;
     /// Its length in metres.
     fn length(&self) -> Option<f64>;
-    /// Its free-text type (`4G2.5`), read for a size when it has no cable type.
-    fn type_text(&self) -> Option<&str>;
+    /// The cross-section its type's notation names, in mm² (a cable's [`ecad_model::Cable::type_cores`]), used for a
+    /// size when it has no cable type; a wire's size is its own.
+    fn notation_size(&self) -> Option<f64>;
     /// The device it names as its protection, over the trace's.
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy>;
-}
-
-fn named<'a>(p: &'a ecad_model::Properties, key: &str) -> Option<&'a str> {
-    p.get(key).map(String::as_str).filter(|v| !v.trim().is_empty())
 }
 
 impl Circuit for ecad_model::objects::wire::Wire {
@@ -228,10 +224,10 @@ impl Circuit for ecad_model::objects::wire::Wire {
         self.load.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
-        named(&self.display, "length").and_then(crate::devices::ratings::parse::length_m)
+        self.length.map(|l| l.0 as f64 / 1000.0)
     }
-    fn type_text(&self) -> Option<&str> {
-        named(&self.display, "type")
+    fn notation_size(&self) -> Option<f64> {
+        None
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by
@@ -248,8 +244,8 @@ impl Circuit for ecad_model::Cable {
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
     }
-    fn type_text(&self) -> Option<&str> {
-        named(&self.properties, "type")
+    fn notation_size(&self) -> Option<f64> {
+        self.type_cores.as_ref().and_then(ecad_model::objects::styles::cable::CoreOffer::size).and_then(ecad_model::objects::wire::WireSize::mm2)
     }
     fn protected_by(&self) -> Option<ecad_model::objects::wire::ProtectedBy> {
         self.protected_by

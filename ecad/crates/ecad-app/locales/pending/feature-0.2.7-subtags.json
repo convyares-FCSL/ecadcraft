@@ -69,7 +69,44 @@
     "checks.which.field_tag": "Tag",
     "checks.which.1_strip_accessory_has_no_field": "1 strip accessory has no {field}",
     "checks.which.n_strip_accessories_have_no_field": "{n} strip accessories have no {field}",
-    "checks.which.field_accessory_part_number": "Accessory part number"
+    "checks.which.field_accessory_part_number": "Accessory part number",
+    "settings.checks.about": "Which fields a complete object needs. Blank fields are always allowed; a required field left blank is listed in Checks.",
+    "settings.checks.required": "Required",
+    "settings.checks.renamed": "Renamed",
+    "settings.checks.shown_as": "Shown as",
+    "settings.checks.show": "Show fields",
+    "settings.checks.find": "Find a field",
+    "settings.checks.not_counted": "not counted yet",
+    "settings.checks.count_note": "n/m: required / all fields",
+    "settings.checks.none_shown": "No field matches.",
+    "settings.checks.reset_hover": "Remove this project's rule: the company's value applies",
+    "settings.checks.company_defaults": "COMPANY DEFAULTS",
+    "settings.checks.apply_company_defaults": "Apply company defaults…",
+    "settings.checks.identity_line": "Always needed, so no switch: {fields}.",
+    "settings.checks.blank_note": "An empty Shown as uses the field's own name.",
+    "settings.checks.identity_part": "the device it belongs to",
+    "settings.checks.identity_item": "Item id",
+    "settings.checks.identity_panel_part": "the enclosure's location; a run's id",
+    "settings.checks.identity_wire": "its ends",
+    "settings.checks.identity_cable_type": "Name of the cable type",
+    "settings.checks.identity_strip": "strip tag, terminal position and level",
+    "settings.checks.identity_connector": "tag, halves and pins",
+    "settings.checks.identity_plc": "channel number",
+    "settings.checks.identity_page": "page number",
+    "settings.checks.identity_designation": "code",
+    "settings.checks.standard_line": {
+      "one": "Standard: {name} (the company's values). This project changes {n} field.",
+      "other": "Standard: {name} (the company's values). This project changes {n} fields."
+    },
+    "settings.checks.no_standard_line": {
+      "one": "No standard: the built-in choices are the company's. This project changes {n} field.",
+      "other": "No standard: the built-in choices are the company's. This project changes {n} fields."
+    },
+    "settings.checks.apply_confirm": {
+      "one": "Remove this project's {n} change, so every field follows the company's values? One step; undo brings it back.",
+      "other": "Remove this project's {n} changes, so every field follows the company's values? One step; undo brings them back."
+    },
+    "settings.checks.rating_note": "each device listed: Device with no rating"
   },
   "fr": {
     "cmd.subpart": "Sous-élément",
@@ -141,7 +178,44 @@
     "checks.which.field_tag": "Repère",
     "checks.which.1_strip_accessory_has_no_field": "1 accessoire de bornier sans {field}",
     "checks.which.n_strip_accessories_have_no_field": "{n} accessoires de bornier sans {field}",
-    "checks.which.field_accessory_part_number": "Référence de l'accessoire"
+    "checks.which.field_accessory_part_number": "Référence de l'accessoire",
+    "settings.checks.about": "Les champs dont un objet complet a besoin. Un champ vide est toujours permis ; un champ requis laissé vide est listé dans les vérifications.",
+    "settings.checks.required": "Requis",
+    "settings.checks.renamed": "Renommés",
+    "settings.checks.shown_as": "Affiché comme",
+    "settings.checks.show": "Afficher les champs",
+    "settings.checks.find": "Chercher un champ",
+    "settings.checks.not_counted": "pas encore compté",
+    "settings.checks.count_note": "n/m : requis / tous les champs",
+    "settings.checks.none_shown": "Aucun champ ne correspond.",
+    "settings.checks.reset_hover": "Retirer la règle du projet : la valeur de l'entreprise s'applique",
+    "settings.checks.company_defaults": "VALEURS DE L'ENTREPRISE",
+    "settings.checks.apply_company_defaults": "Appliquer les valeurs de l'entreprise…",
+    "settings.checks.identity_line": "Toujours nécessaire, donc sans interrupteur : {fields}.",
+    "settings.checks.blank_note": "Un « Affiché comme » vide garde le nom du champ.",
+    "settings.checks.identity_part": "l'appareil auquel elle appartient",
+    "settings.checks.identity_item": "Identifiant de l'article",
+    "settings.checks.identity_panel_part": "l'emplacement de l'armoire ; l'identifiant d'un tronçon",
+    "settings.checks.identity_wire": "ses extrémités",
+    "settings.checks.identity_cable_type": "Nom du type de câble",
+    "settings.checks.identity_strip": "repère du bornier, position et niveau de la borne",
+    "settings.checks.identity_connector": "repère, moitiés et broches",
+    "settings.checks.identity_plc": "numéro de voie",
+    "settings.checks.identity_page": "numéro de page",
+    "settings.checks.identity_designation": "code",
+    "settings.checks.standard_line": {
+      "one": "Norme : {name} (les valeurs de l'entreprise). Ce projet change {n} champ.",
+      "other": "Norme : {name} (les valeurs de l'entreprise). Ce projet change {n} champs."
+    },
+    "settings.checks.no_standard_line": {
+      "one": "Aucune norme : les choix intégrés valent pour l'entreprise. Ce projet change {n} champ.",
+      "other": "Aucune norme : les choix intégrés valent pour l'entreprise. Ce projet change {n} champs."
+    },
+    "settings.checks.apply_confirm": {
+      "one": "Retirer {n} changement du projet, pour que chaque champ suive les valeurs de l'entreprise ? Une étape ; annuler le rétablit.",
+      "other": "Retirer les {n} changements du projet, pour que chaque champ suive les valeurs de l'entreprise ? Une étape ; annuler les rétablit."
+    },
+    "settings.checks.rating_note": "chaque appareil listé : Appareil sans calibre"
   },
   "de": {
     "cmd.subpart": "Unterteil",
@@ -213,6 +287,43 @@
     "checks.which.field_tag": "Kennzeichen",
     "checks.which.1_strip_accessory_has_no_field": "1 Klemmleistenzubehör ohne {field}",
     "checks.which.n_strip_accessories_have_no_field": "{n} Klemmleistenzubehörteile ohne {field}",
-    "checks.which.field_accessory_part_number": "Zubehörteilenummer"
+    "checks.which.field_accessory_part_number": "Zubehörteilenummer",
+    "settings.checks.about": "Welche Felder ein vollständiges Objekt braucht. Leere Felder sind immer erlaubt; ein leeres Pflichtfeld wird in den Prüfungen gelistet.",
+    "settings.checks.required": "Pflicht",
+    "settings.checks.renamed": "Umbenannt",
+    "settings.checks.shown_as": "Angezeigt als",
+    "settings.checks.show": "Felder zeigen",
+    "settings.checks.find": "Feld suchen",
+    "settings.checks.not_counted": "noch nicht gezählt",
+    "settings.checks.count_note": "n/m: Pflicht / alle Felder",
+    "settings.checks.none_shown": "Kein Feld passt.",
+    "settings.checks.reset_hover": "Regel des Projekts entfernen: der Wert der Firma gilt",
+    "settings.checks.company_defaults": "FIRMENVORGABEN",
+    "settings.checks.apply_company_defaults": "Firmenvorgaben anwenden…",
+    "settings.checks.identity_line": "Immer nötig, daher ohne Schalter: {fields}.",
+    "settings.checks.blank_note": "Ein leeres „Angezeigt als“ nutzt den eigenen Namen des Felds.",
+    "settings.checks.identity_part": "das Gerät, zu dem es gehört",
+    "settings.checks.identity_item": "Artikel-ID",
+    "settings.checks.identity_panel_part": "Ort des Gehäuses; ID eines Abschnitts",
+    "settings.checks.identity_wire": "seine Enden",
+    "settings.checks.identity_cable_type": "Name des Kabeltyps",
+    "settings.checks.identity_strip": "Leistenkennzeichen, Klemmenposition und Ebene",
+    "settings.checks.identity_connector": "Kennzeichen, Hälften und Pins",
+    "settings.checks.identity_plc": "Kanalnummer",
+    "settings.checks.identity_page": "Seitennummer",
+    "settings.checks.identity_designation": "Code",
+    "settings.checks.standard_line": {
+      "one": "Standard: {name} (die Werte der Firma). Dieses Projekt ändert {n} Feld.",
+      "other": "Standard: {name} (die Werte der Firma). Dieses Projekt ändert {n} Felder."
+    },
+    "settings.checks.no_standard_line": {
+      "one": "Kein Standard: die eingebauten Vorgaben gelten für die Firma. Dieses Projekt ändert {n} Feld.",
+      "other": "Kein Standard: die eingebauten Vorgaben gelten für die Firma. Dieses Projekt ändert {n} Felder."
+    },
+    "settings.checks.apply_confirm": {
+      "one": "{n} Änderung des Projekts entfernen, damit jedes Feld den Werten der Firma folgt? Ein Schritt; Rückgängig stellt sie wieder her.",
+      "other": "Die {n} Änderungen des Projekts entfernen, damit jedes Feld den Werten der Firma folgt? Ein Schritt; Rückgängig stellt sie wieder her."
+    },
+    "settings.checks.rating_note": "jedes Gerät gelistet: Betriebsmittel ohne Bemessungswert"
   }
 }

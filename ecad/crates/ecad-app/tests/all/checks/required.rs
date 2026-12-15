@@ -80,3 +80,38 @@ fn a_field_rule_is_refused_in_plain_words() {
         assert!(e.contains(says), "{p}: {e}");
     }
 }
+
+/// The headings of the kept BOM table, its CSV's first line and the generated BOM page's columns.
+fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.configure(&mut t.cad.session, |p| {
+        p.reports();
+        let d = p.ledger.document().clone();
+        let o = p.kept_reports().unwrap();
+        let table = o.bom_table(ecad_electrical::reports::Group::Location);
+        let heads = (0..table.headers.len()).map(|i| table.heading(i).to_string()).collect();
+        let csv = ecad_electrical::reports::csv(&table, true).lines().next().unwrap_or_default().to_string();
+        let page =
+            *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(&d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
+        let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::BomLocation, Some(o));
+        (heads, csv, laid.cols.iter().map(|(n, _)| n.clone()).collect())
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_renamed_field_heads_the_bom_its_csv_and_its_page_until_reset() {
+    let (mut h, _, _) = demo("required-names");
+    let (heads, csv, page) = bom_headings(&mut h);
+    assert!(heads.iter().any(|x| x == "Maker") && csv.contains("Maker") && page.iter().any(|x| x == "Maker"), "{heads:?} {csv} {page:?}");
+    run(&mut h, "fieldrule", json!({"field": "part.maker", "name": "Brand"}));
+    let (heads, csv, page) = bom_headings(&mut h);
+    for (what, has) in [("table", heads.iter().any(|x| x == "Brand")), ("csv", csv.contains("Brand")), ("page", page.iter().any(|x| x == "Brand"))] {
+        assert!(has, "the {what} is headed by the project's name: {heads:?} {csv} {page:?}");
+    }
+    assert!(!heads.iter().any(|x| x == "Maker") && !csv.contains("Maker"), "the own heading is gone: {heads:?} {csv}");
+    run(&mut h, "fieldrule", json!({"field": "part.maker", "reset": true}));
+    let (heads, _, page) = bom_headings(&mut h);
+    assert!(heads.iter().any(|x| x == "Maker") && page.iter().any(|x| x == "Maker"), "reset: its own heading again");
+}

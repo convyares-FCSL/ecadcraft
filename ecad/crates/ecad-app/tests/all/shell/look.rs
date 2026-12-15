@@ -368,7 +368,7 @@ fn look_check_other_screens() {
     let _ = shot(&h, &deltas, &out.join("look-screen-home.png"));
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    for w in [Workspace::Devices, Workspace::Wiring, Workspace::Calculations, Workspace::Publish, Workspace::Library] {
+    for w in [Workspace::Devices, Workspace::Wiring, Workspace::Calculations, Workspace::Release, Workspace::Library] {
         h.state_mut().choose_workspace(w);
         h.run_steps(6);
         for tab in w.tabs().iter().copied().filter(|t| *t != Tab::View) {
@@ -499,8 +499,8 @@ fn look_check_publish_export() {
     h.run_steps(3);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
-    h.state_mut().choose_workspace(Workspace::Publish);
-    h.state_mut().shell.state.set_tab(Tab::Output);
+    h.state_mut().choose_workspace(Workspace::Release);
+    h.state_mut().shell.state.set_tab(Tab::Publish);
     h.run_steps(10);
     h.get_by_label("PDF").click();
     h.run_steps(10);
@@ -772,7 +772,7 @@ fn look_check_settings() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Look check: Publish > Revisions with the pending revision typed.
+/// Look check: Release > Revisions with the pending revision typed.
 #[test]
 fn look_check_revisions() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
@@ -832,7 +832,7 @@ fn look_check_report_pages() {
     h.state_mut().fit_sheet();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-reports-book.png"));
-    h.state_mut().set_workspace(Workspace::Publish);
+    h.state_mut().set_workspace(Workspace::Release);
     for _ in 0..8 {
         h.run_steps(4);
     }

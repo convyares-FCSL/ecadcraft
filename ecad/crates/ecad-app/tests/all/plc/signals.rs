@@ -136,7 +136,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let head = v.head.clone().unwrap();
     assert_eq!(head.title, "Slot: 2, Tag: -A03, Desc: Outputs, pumps and valves");
     assert!(head.words.starts_with("16 channels, 9 in use, drawn in detail on page "), "{}", head.words);
-    let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title).collect();
+    let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title.as_ref()).collect();
     assert_eq!(
         titles,
         ["Ch", "Address", "Tag", "Description", "Type", "Signal", "Min", "Max", "Unit", "Safe state", "Safety", "Not used", "Drives", "Page"],

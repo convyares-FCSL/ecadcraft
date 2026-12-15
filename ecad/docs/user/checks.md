@@ -9,7 +9,7 @@ stored.
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
   `No problems`. Click it to open the Checks screen from anywhere.
-- **The Checks screen** (Publish ▸ **Checks**, beside Output and Revisions): every check in the project as a
+- **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
@@ -25,15 +25,29 @@ The Release dialog shows the same checks grouped for a release; see [releases.md
 ## Required fields
 
 Any field but an object's identity may be left blank while you work. Whether a complete object needs a
-field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`). A required field that
+field is a setting per field: **Required** (Settings ▸ Checks; typed `fieldrule`).
+
+Settings ▸ Checks lists the object types on the left, each with how many of its fields are required
+(`4/6`), and the chosen type's fields on the right: **Field**, its **Required** switch, **Shown as** (empty:
+the field's own name), **From** (Built-in, Standard or Project: the level the value comes from) and, on a
+field the project changes, **Reset** (the company's value applies again). The chips over the table show
+all fields, the required ones, the renamed ones, or the ones this project changes; Find narrows them by
+name. Under the table are the type's identity fields, always needed, so they have no switch. At the top
+the company line names the standard and how many fields the project changes; **Apply company
+defaults…** asks first, then removes every project change in one step (undo brings them back). Each
+switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
 objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
 the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
 not required lists nothing. The fields and their built-in choice are in
 [the field reference](../reference/fields.md).
 
 Each field may also be given the name it is shown by (a company may call Supplier part number
-"Article No"); the stored field keeps its own. The Checks rows use the name now; BOM and report
-headings, the CSV and panel labels do not use it yet.
+"Article No"); the stored field keeps its own. The name is used wherever the field is a heading or a
+label: the Checks rows, the BOM, wire and cable reports and their CSV (the BOM's Maker, Part number,
+Supplier and Article number columns are the part line's fields; the cable report's Type, Cores, Maker,
+Length and Shield the cable's; the wire report's Wire number, Cross-section, Colour and Potential the
+wire's), the generated BOM and cable pages, and the device editor's Description, Maker, Part number,
+Location and Function. A name is shown as typed, in every language.
 
 Both are kept at two levels: the company's, in the project's standard, and the project's own over
 them. `fieldrule {"field": "part.order_code", "required": "yes", "name": "Article No"}` sets the

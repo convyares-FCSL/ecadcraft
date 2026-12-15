@@ -195,6 +195,13 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
     if level == Level::Standard && doc.standard().is_none() {
         return Err(CmdError::refused(STANDARD_READ_ONLY));
     }
+    if level == Level::Object && crate::properties::commands::plc::is_typed_default(entry.key) {
+        return Err(CmdError::refused(format!(
+            "{} A PLC rack's or card's own value is its field: setprop {{\"device\": …, \"key\": \"{}\"}}.",
+            level_refused(entry, level),
+            entry.key
+        )));
+    }
     if !entry.allows(level) {
         return Err(CmdError::refused(level_refused(entry, level)));
     }

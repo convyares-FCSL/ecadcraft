@@ -259,7 +259,7 @@ fn the_power_and_potentials_headings_follow_a_change_of_language() {
     use ecad_app::power::list::PowerView;
     use ecad_app::settings::potentials::Potentials;
     use ecad_widgets::table::Column;
-    let titles = |c: &[Column]| c.iter().map(|c| c.title).collect::<Vec<_>>();
+    let titles = |c: &[Column]| c.iter().map(|c| c.title.to_string()).collect::<Vec<_>>();
     let mut h = narrow(1600.0);
     let dir = std::env::temp_dir().join(format!("ecad-power-language-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

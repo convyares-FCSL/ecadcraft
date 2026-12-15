@@ -112,9 +112,11 @@ pub fn pinned(doc: &Document, c: DeviceId) -> Option<u32> {
 
 /// The bytes one analogue or IO-Link channel of card `c` takes.
 pub(crate) fn word_size(doc: &Document, c: DeviceId, ty: CardType) -> u32 {
-    let at = Scope { component: Some(c), ..Scope::project() };
+    if let Some(n) = crate::plc::edit::module_of(doc, c).and_then(|m| m.channel_bytes) {
+        return u32::from(n);
+    }
     let e = if ty == CardType::Iol { &defaults::plc::IOL_BYTES } else { &defaults::plc::ANALOG_BYTES };
-    let n = ecad_model::registry::resolve(doc, e, at).number();
+    let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
     if n.is_finite() && n >= 1.0 { (n as u32).min(32) } else { 2 }
 }
 
@@ -153,12 +155,15 @@ pub type Member = (DeviceId, CardType, u32, u32);
 
 /// The blocks of a rack's cards, `members` in slot order.
 pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<DeviceId, Block> {
-    let at = Scope { component: Some(r), ..Scope::project() };
-    let start = |e: &ecad_model::registry::Entry| {
-        let n = ecad_model::registry::resolve(doc, e, at).number();
-        if n.is_finite() && n >= 0.0 { (n as u32).min(MAX_BYTE) } else { 0 }
+    let own = crate::plc::edit::station_of(doc, r).map(|s| s.start).unwrap_or_default();
+    let start = |own: Option<u32>, e: &ecad_model::registry::Entry| {
+        own.unwrap_or_else(|| {
+            let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
+            if n.is_finite() && n >= 0.0 { n as u32 } else { 0 }
+        })
+        .min(MAX_BYTE)
     };
-    let (mut cin, mut cout) = (start(&defaults::plc::START_INPUT), start(&defaults::plc::START_OUTPUT));
+    let (mut cin, mut cout) = (start(own.input, &defaults::plc::START_INPUT), start(own.output, &defaults::plc::START_OUTPUT));
     let mut out = BTreeMap::new();
     for (c, ty, n, _) in members {
         let (si, so) = sizes(doc, *c, *ty, *n);

@@ -350,13 +350,21 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
     let moved: Vec<(String, String)> = cable
         .properties
         .iter()
-        .filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.") || k.as_str() == ecad_model::document::doc::cable::DESIGNATION_KEY)
+        .filter(|(k, _)| {
+            k.starts_with("gland.")
+                || k.starts_with("end.")
+                || k.as_str() == ecad_model::document::doc::cable::DESIGNATION_KEY
+                || k.as_str() == ecad_model::document::doc::cable::TYPE_KEY
+        })
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
+    cable.type_text = None;
     for (k, v) in moved {
         cable.properties.remove(&k);
         let _ = cable.set_value(&k, Some(&v));
     }
+    // The cores its type's notation names: read here, once, never on a read.
+    crate::cables::cores::set_type_cores(&mut cable);
     cable
 }
 
@@ -492,6 +500,7 @@ pub(crate) fn edit_ops(
         }
     }
     after.extend(cab.designation.as_ref().map(|d| (ecad_model::document::doc::cable::DESIGNATION_KEY.to_string(), d.to_string())));
+    after.extend(cab.type_text.as_ref().map(|d| (ecad_model::document::doc::cable::TYPE_KEY.to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
     let mut changed = Vec::new();
@@ -545,7 +554,7 @@ pub(crate) fn edit_ops(
     if set.cable_type.is_some() && set.kind.is_none() {
         let old_type = cab.cable_type.clone();
         let old_notation = old_type.as_ref().and_then(|id| type_notation(doc, id));
-        let current = cab.properties.get(CableField::Type.key()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let current = cab.get(CableField::Type.key()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if current.is_none() || current == old_notation {
             let new = after.get(CableField::CableType.key()).and_then(|v| StyleRef::parse(v)).and_then(|id| type_notation(doc, &id));
             match new {

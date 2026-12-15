@@ -100,6 +100,9 @@ pub struct Wire {
     /// number. Left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar: Option<DeviceId>,
+    /// Its run length in metres (thousandths, as a cable's): what a volt drop uses. Left out when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<crate::objects::loose_part::Qty>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
     #[merge(with = crate::merge::fields::props)]
@@ -124,6 +127,7 @@ impl Wire {
             load: None,
             protected_by: None,
             busbar: None,
+            length: None,
             display: Properties::default(),
         }
     }

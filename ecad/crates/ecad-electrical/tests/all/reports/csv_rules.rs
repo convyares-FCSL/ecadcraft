@@ -8,6 +8,7 @@ use ecad_electrical::reports::{Cell, Table, csv};
 fn csv_quotes_and_neutralises_formula_starts() {
     let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), flag: None }).collect::<Vec<_>>();
     let t = Table {
+        names: Vec::new(),
         headers: vec!["A", "B", "C"],
         rows: vec![
             row(&["a,b", "say \"hi\"", "two\nlines"]),
@@ -32,7 +33,7 @@ fn csv_quotes_and_neutralises_formula_starts() {
 #[test]
 fn csv_neutralises_full_width_formula_starts() {
     let row = |v: &[&str]| v.iter().map(|t| Cell { text: (*t).to_string(), flag: None }).collect::<Vec<_>>();
-    let t = Table { headers: vec!["A", "B", "C", "D"], rows: vec![row(&["＠SUM(A1)", "＝1+1", "＋CP1", "－K01"])] };
+    let t = Table { names: Vec::new(), headers: vec!["A", "B", "C", "D"], rows: vec![row(&["＠SUM(A1)", "＝1+1", "＋CP1", "－K01"])] };
     let out = csv(&t, true);
     assert!(out.contains("'＠SUM(A1),'＝1+1,'＋CP1,'－K01\r\n"), "{out:?}");
 }
@@ -41,6 +42,7 @@ fn csv_neutralises_full_width_formula_starts() {
 #[test]
 fn csv_is_excel_safe_and_quoted() {
     let t = Table {
+        names: Vec::new(),
         headers: vec!["Tags", "Description"],
         rows: vec![vec![cell("-K01, -K02"), cell("Say \"hi\"")], vec![cell("+CP1"), cell("=SUM(A1)")]],
     };

@@ -101,7 +101,9 @@ fn the_replaced_keys_are_reserved() {
     for k in ["plc.rack", "plc.slot", "plc.channels", "plc.addr.start", "plc.addr.size", "plc.kind", "plc.ch.3.text", "plc.ch.0.tag"] {
         assert!(is_reserved_on(Holder::Device, k), "{k}");
     }
-    assert!(!is_reserved_on(Holder::Device, "plc.slots"), "a registry entry stays a value");
+    // A rack's own slots became its field too; a display choice stays a value.
+    assert!(is_reserved_on(Holder::Device, "plc.slots"), "plc.slots");
+    assert!(!is_reserved_on(Holder::Device, "plc.text.channel.show"), "a registry entry stays a value");
 }
 
 /// A station's network address: an IPv4 address in its one written form, or a node number.

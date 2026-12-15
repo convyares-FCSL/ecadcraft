@@ -273,7 +273,7 @@ impl App {
                 }
                 Some(crate::settings::sheets::Out::Release(rev)) => {
                     self.open_release(rev);
-                    self.publish_view(shell::PublishTab::Release);
+                    self.release_view(shell::ReleaseTab::Revisions);
                 }
                 Some(crate::settings::sheets::Out::OpenFolder(f)) => {
                     if let Err(e) = crate::history::release_dialog::open_folder(&f)

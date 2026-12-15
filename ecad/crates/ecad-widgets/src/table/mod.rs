@@ -180,7 +180,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         for c in &titled {
                             let mut on = !hidden.contains(&c.id.0);
                             let last = on && shown <= 1;
-                            let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { c.title } else { c.long });
+                            let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { &c.title } else { c.long });
                             if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
                                 if on {
                                     hidden.retain(|h| *h != c.id.0);
@@ -489,7 +489,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             return;
         }
         let now = match self.view.group_by().and_then(|g| groupable.iter().find(|c| c.id == g)) {
-            Some(c) => crate::i18n::t(ui.ctx(), c.title),
+            Some(c) => crate::i18n::t(ui.ctx(), &c.title),
             None => crate::i18n::t(ui.ctx(), "None"),
         };
         let mut pick = None;
@@ -499,7 +499,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 pick = Some(None);
             }
             for c in &groupable {
-                if ui.button(crate::i18n::t(ui.ctx(), c.title)).clicked() {
+                if ui.button(crate::i18n::t(ui.ctx(), &c.title)).clicked() {
                     pick = Some(Some(c.id));
                 }
             }
@@ -621,7 +621,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
         // so a longer heading in another language is not cut off.
         let heading = |c: &Column| {
-            let title = crate::i18n::t(ui.ctx(), c.title);
+            let title = crate::i18n::t(ui.ctx(), &c.title);
             let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(s.text_2));
             (g.size().x + 2.0 * space::M + size::ICON).ceil()
         };
@@ -714,7 +714,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                         }
                     }
                     let rect = Rect::from_min_max(pos2(full.left(), full.bottom() - size::ROW_TABLE), full.max);
-                    let title = crate::i18n::t(ui.ctx(), c.title);
+                    let title = crate::i18n::t(ui.ctx(), &c.title);
                     let r = ui.interact(rect, self.id.with(("head", c.id)), Sense::click());
                     if r.secondary_clicked() {
                         open_chooser = true;
@@ -900,7 +900,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                         let label = crate::i18n::format(
                                             ui.ctx(),
                                             "Edit {column}",
-                                            &[("column", crate::i18n::t(ui.ctx(), c.title).to_string())],
+                                            &[("column", crate::i18n::t(ui.ctx(), &c.title).to_string())],
                                         );
                                         let mut child = ui.new_child(
                                             egui::UiBuilder::new()

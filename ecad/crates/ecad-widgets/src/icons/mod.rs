@@ -34,7 +34,7 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::WorkspaceDraw => workspaces::draw(&mut pen),
         Icon::WorkspaceLists => workspaces::lists(&mut pen),
         Icon::WorkspaceLibrary => workspaces::library(&mut pen),
-        Icon::WorkspacePublish => workspaces::publish(&mut pen),
+        Icon::WorkspaceRelease => workspaces::release(&mut pen),
         Icon::Search => shell::search(&mut pen),
         Icon::Checks => shell::checks(&mut pen),
         Icon::Agent => shell::agent(&mut pen),

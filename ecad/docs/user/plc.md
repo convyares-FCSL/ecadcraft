@@ -78,7 +78,8 @@ placed at the end of the cells it closes the box.
 - Each cell shows its channel number, its address and its description written upwards under it; a
   drawn spare reads `Spare`.
 - A channel point's label is its **pin** (`-A02:4`), given once and never renumbered: role by role, or
-  channel by channel with the project default **Pin layout of a card**.
+  channel by channel with the project default **Pin layout of a card**, or the card's own
+  (`setprop {"device": "-A02", "key": "plc.pins", "value": "channel"}`).
 - A wire on a channel that goes on through the card to another point is kept, never cut, and listed in
   Checks.
 
@@ -210,7 +211,18 @@ plcpage {"card": "<id>"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
+setprop {"device": "-A01", "key": "plc.slots", "value": "12"}
 ```
+
+**A rack's or card's own values.** The project defaults in Settings ▸ Standards ▸ PLC (slots in a rack, first
+slot, first input and output byte, first channel, pin layout, bytes per analogue channel or IO-Link port) apply to
+every rack and card that has none of its own. A rack's own slots, first slot and first input/output byte, and a
+card's own first channel, pin layout and bytes a channel, are set with `setprop` on that device under the same
+keys (`plc.slots`, `plc.slot.first`, `plc.address.start.input`, `plc.address.start.output`,
+`plc.channel.first`, `plc.pins`, `plc.address.analog.bytes` on a card whose channels are not IO-Link ports,
+`plc.address.iol.bytes` on an IO-Link master); an empty value goes back to the project's. `plcaddress` sets a
+rack's starts too (`input_start`, `output_start`). They are typed values of the rack or card, so
+`setdefault` at object level refuses them and names `setprop`.
 
 `plcracks`, `iolist`, `plcexport` and `plcimport` with `dry_run` only read. `plcimport` also takes
 `text` instead of `path` and `what` (`both`, `tags` or `descriptions`).

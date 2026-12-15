@@ -223,14 +223,22 @@ pub(crate) fn slot_of(doc: &Document, c: DeviceId) -> Option<u32> {
     edit::module_of(doc, c).and_then(|m| m.slot).map(u32::from)
 }
 
-/// A rack's slot range: its first slot and how many (registry, rack level allowed).
+/// A rack's slot range: its first slot and how many, each its own, else the project's.
 pub(crate) fn slot_range(doc: &Document, rack: DeviceId) -> (u32, u32) {
-    let at = Scope { component: Some(rack), ..Scope::project() };
-    let n = ecad_model::registry::resolve(doc, &defaults::plc::SLOTS, at).number();
-    let first = ecad_model::registry::resolve(doc, &defaults::plc::SLOT_FIRST, at).word();
-    // The registry only returns values in range; the casts are of 1–999 and 0/1.
-    let n = if n.is_finite() && n >= 1.0 { (n as u32).min(MAX_SLOT) } else { 32 };
-    (if first == "0" { 0 } else { 1 }, n)
+    let own = edit::station_of(doc, rack);
+    let n = own.and_then(|s| s.slots).map_or_else(
+        || {
+            let n = ecad_model::registry::resolve(doc, &defaults::plc::SLOTS, Scope::project()).number();
+            // The registry only returns values in range; the cast is of 1–999.
+            if n.is_finite() && n >= 1.0 { n as u32 } else { 32 }
+        },
+        u32::from,
+    );
+    let first = own
+        .and_then(|s| s.first_slot)
+        .or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::SLOT_FIRST, Scope::project()).choice())
+        .map_or(1, defaults::plc::FirstNumber::number);
+    (first, n.min(MAX_SLOT))
 }
 
 /// Card `c`'s channel count, over all its channel groups.
