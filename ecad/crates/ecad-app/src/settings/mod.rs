@@ -295,13 +295,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, sec.label()));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
-        ui.painter().with_clip_rect(about).text(
-            pos2(about.left(), y + 2.0),
-            egui::Align2::LEFT_CENTER,
-            sec.about(),
-            bar::font(ui, ui_type::BODY),
-            ecad_widgets::color(s.text_2),
+        // On two lines at most where a longer language does not fit one, the second ending in an ellipsis.
+        let ink = ecad_widgets::color(s.text_2);
+        let mut job = egui::text::LayoutJob::single_section(
+            sec.about().to_string(),
+            egui::text::TextFormat { font_id: bar::font(ui, ui_type::BODY), color: ink, ..Default::default() },
         );
+        job.wrap = egui::text::TextWrapping { max_width: about.width(), max_rows: 2, break_anywhere: false, overflow_character: Some('\u{2026}') };
+        let galley = ui.painter().layout_job(job);
+        ui.painter().galley(pos2(about.left(), y + 2.0 - galley.size().y / 2.0), galley, ink);
         ui.painter().hline(
             head.x_range(),
             head.bottom() - 0.5,

@@ -116,34 +116,37 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
         let label = if i == 0 { tr!("settings.rev_scheme.scheme").to_string() } else { String::new() };
         crate::settings::row(ui, &label, |ui| {
             ui.add_enabled_ui(!read_only, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = space::S;
-                    ecad_widgets::prim::body(ui, &n.to_string(), true);
-                    Segmented::new(&mut s.kind, &kinds).name(&id("kind")).show(ui);
-                    let prefix = tr!("settings.rev_scheme.prefix");
-                    ecad_widgets::prim::body(ui, prefix, true);
-                    TextEntry::new(&mut s.prefix, prefix).author_id(&id("prefix")).width(44.0).char_limit(4).show(ui);
-                    if s.kind == 0 {
-                        let digits = tr!("settings.rev_scheme.digits");
-                        ecad_widgets::prim::body(ui, digits, true);
-                        TextEntry::new(&mut s.digits, digits).author_id(&id("digits")).width(34.0).char_limit(1).show(ui);
-                        ecad_widgets::prim::body(ui, tr!("settings.rev_scheme.first"), true);
-                        Segmented::new(&mut s.first, &firsts).name(&id("first")).show(ui);
-                    } else {
-                        let dash = tr!("settings.rev_scheme.dash_first");
-                        Toggle::new(&mut s.dash_first, dash).author_id(&id("dash")).show(ui);
-                        ecad_widgets::prim::body(ui, dash, true);
-                        let skip = tr!("settings.rev_scheme.skip");
-                        ecad_widgets::prim::body(ui, skip, true);
-                        TextEntry::new(&mut s.skip, skip).author_id(&id("skip")).width(64.0).show(ui);
-                    }
-                    if many {
-                        let x = ui.add(Button::new("\u{d7}").small()).on_hover_text(tr!("settings.rev_scheme.remove", n = n.to_string()));
-                        ecad_widgets::prim::author_id(&x, &id("remove"));
-                        if x.clicked() {
-                            remove = Some(i);
+                // A column of its own (a wrapped line inside the row's own line would start at the label).
+                ui.vertical(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = space::S;
+                        word(ui, &n.to_string());
+                        Segmented::new(&mut s.kind, &kinds).name(&id("kind")).show(ui);
+                        let prefix = tr!("settings.rev_scheme.prefix");
+                        word(ui, prefix);
+                        TextEntry::new(&mut s.prefix, prefix).author_id(&id("prefix")).width(44.0).char_limit(4).show(ui);
+                        if s.kind == 0 {
+                            let digits = tr!("settings.rev_scheme.digits");
+                            word(ui, digits);
+                            TextEntry::new(&mut s.digits, digits).author_id(&id("digits")).width(34.0).char_limit(1).show(ui);
+                            word(ui, tr!("settings.rev_scheme.first"));
+                            Segmented::new(&mut s.first, &firsts).name(&id("first")).show(ui);
+                        } else {
+                            let dash = tr!("settings.rev_scheme.dash_first");
+                            Toggle::new(&mut s.dash_first, dash).author_id(&id("dash")).show(ui);
+                            word(ui, dash);
+                            let skip = tr!("settings.rev_scheme.skip");
+                            word(ui, skip);
+                            TextEntry::new(&mut s.skip, skip).author_id(&id("skip")).width(64.0).show(ui);
                         }
-                    }
+                        if many {
+                            let x = ui.add(Button::new("\u{d7}").small()).on_hover_text(tr!("settings.rev_scheme.remove", n = n.to_string()));
+                            ecad_widgets::prim::author_id(&x, &id("remove"));
+                            if x.clicked() {
+                                remove = Some(i);
+                            }
+                        }
+                    });
                 });
             });
         });
@@ -176,4 +179,12 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
         }
     }
     ecad_widgets::prim::note(ui, tr!("settings.rev_scheme.note"), Tone::Neutral);
+}
+
+/// A word in a stage's line, which wraps between its controls: one line of its own (a wrapping label would take the
+/// rest of the line and push the controls under it).
+fn word(ui: &mut egui::Ui, words: &str) {
+    let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY);
+    let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+    ui.add(egui::Label::new(egui::RichText::new(words).font(font).color(ink)).extend());
 }

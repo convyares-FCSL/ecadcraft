@@ -25,6 +25,8 @@ use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
 
 /// The title block preview, and a field's box in it (smallest width, height).
 const PREVIEW_H: f32 = 172.0;
+/// The smallest size a title block cell's value is shrunk to before it is cut short.
+const MIN_VALUE_SIZE: f32 = 11.0;
 const TITLE_FIELD: egui::Vec2 = egui::vec2(10.0, 20.0);
 const HAIRLINE: f32 = ecad_widgets::tokens::line::HAIRLINE_PX;
 
@@ -318,7 +320,6 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
                 p.vline(x, y0..=y1, st);
             }
             p.text(pos2(x + space::M, y0 + space::M), egui::Align2::LEFT_TOP, *label, label_font.clone(), dim);
-            let cell = Rect::from_min_max(pos2(x, y0), pos2(x + cw, y1));
             if value.is_empty() {
                 dashed_rect(
                     p,
@@ -329,13 +330,22 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
                     dim,
                 );
             } else {
-                p.with_clip_rect(cell.shrink(2.0)).text(
-                    pos2(x + space::M, y1 - space::M),
-                    egui::Align2::LEFT_BOTTOM,
-                    *value,
-                    ecad_widgets::style::ui_font(big),
-                    ink,
-                );
+                // A value wider than its cell is set smaller until it fits (as a title block's own cells do), never below a
+                // readable size; what still does not fit ends in an ellipsis.
+                let room = cw - 2.0 * space::M;
+                let mut size = big;
+                let mut galley = ui.fonts_mut(|f| f.layout_no_wrap((*value).to_string(), ecad_widgets::style::ui_font(size), ink));
+                if galley.size().x > room {
+                    size = (big * room / galley.size().x).max(MIN_VALUE_SIZE);
+                    galley = ui.fonts_mut(|f| f.layout_no_wrap((*value).to_string(), ecad_widgets::style::ui_font(size), ink));
+                }
+                if galley.size().x > room {
+                    let job = egui::text::LayoutJob::simple_singleline((*value).to_string(), ecad_widgets::style::ui_font(size), ink);
+                    let mut job = job;
+                    job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                    galley = ui.fonts_mut(|f| f.layout_job(job));
+                }
+                p.galley(pos2(x + space::M, y1 - space::M - galley.size().y), galley, ink);
             }
             x += cw;
         }
