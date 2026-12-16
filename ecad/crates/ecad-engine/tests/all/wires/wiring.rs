@@ -1694,3 +1694,28 @@ fn hostile_input_refused_without_panic() {
 }
 
 // ---------- save helpers ----------
+
+/// Renumbering goes potential by potential in the potentials table's order before the place on the page: two
+/// potentials sharing one prefix (one sequence), the later one's wire drawn first and leftmost, number the earlier
+/// potential's wire first. Reordering the table reorders the numbers.
+#[test]
+fn renumbering_takes_the_potentials_in_table_order_before_the_place() {
+    let mut h = H::new(0x22_0c);
+    let mut table: Vec<Value> = h.run("wiresettings", json!({})).unwrap()["potentials"].as_array().unwrap().clone();
+    table.push(json!({"name": "ALPHA", "prefix": "Q"}));
+    table.push(json!({"name": "BETA", "prefix": "Q"}));
+    h.run("wiresettings", json!({"potentials": table.clone()})).unwrap();
+    let beta = wire(&mut h, &[(0.0, 0.0), (0.0, 40.0)], json!({"potential": "BETA"}));
+    let alpha = wire(&mut h, &[(100.0, 0.0), (100.0, 40.0)], json!({"potential": "ALPHA"}));
+    let seq = |h: &mut H, w: WireId| {
+        let n = ecad_model::connectivity::wiring::wire_number(&h.doc(), w).unwrap_or_default();
+        n.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<u64>().unwrap_or_else(|_| panic!("a number: {n}"))
+    };
+    h.run("renumberwires", json!({"scope": "all"})).unwrap();
+    assert!(seq(&mut h, alpha) < seq(&mut h, beta), "ALPHA comes first in the table");
+    let n = table.len();
+    table.swap(n - 2, n - 1);
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    h.run("renumberwires", json!({"scope": "all"})).unwrap();
+    assert!(seq(&mut h, beta) < seq(&mut h, alpha), "BETA first once the table says so");
+}

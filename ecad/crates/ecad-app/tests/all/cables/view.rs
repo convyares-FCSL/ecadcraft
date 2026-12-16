@@ -595,3 +595,36 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     assert_eq!(head(&mut h), before + 2);
     assert!(ecad_app::commands::actions::find("cable.astext").is_some_and(|a| a.matches("cable text")), "Ctrl+K finds it");
 }
+
+/// The demo's -W01 drawn as text: every core it draws reads all three parts, the cable's tag, the core's colour from
+/// its cable type, and the type's size (`-W01 / BN1 / 1.5`), not the tag alone.
+#[test]
+fn a_typed_cable_drawn_as_text_reads_tag_colour_and_size_on_each_core() {
+    use crate::pages::project_panel::doc;
+    let (_tmp, mut h, _) = crate::shell::on_the_demo::demo("cable-text-parts");
+    let d = doc(&mut h);
+    let (k, cores) = d
+        .cables()
+        .iter()
+        .find(|(_, c)| c.tag_shown().as_deref() == Some("-W01"))
+        .map(|(k, c)| (*k, c.cores.iter().filter_map(|m| m.wire()).collect::<Vec<_>>()))
+        .expect("-W01");
+    h.state_mut().cad.run("cableview", json!({"cable": k.hex(), "view": "text"})).unwrap();
+    h.run_steps(2);
+    let d = doc(&mut h);
+    let lines: Vec<String> = d
+        .page_order()
+        .iter()
+        .flat_map(|p| ecad_engine::wires::draw::labels_on_page(&d, *p))
+        .filter(|l| cores.contains(&l.conductor))
+        .map(|l| l.text)
+        .collect();
+    assert!(!lines.is_empty(), "the cores are drawn");
+    let colours = ["BN", "BK", "GY", "GNYE"];
+    for line in &lines {
+        let parts: Vec<&str> = line.split(" / ").collect();
+        assert_eq!(parts.len(), 3, "tag, colour, size: {line}");
+        assert_eq!((parts[0], parts[2]), ("-W01", "1.5"), "{line}");
+        assert!(colours.iter().any(|c| parts[1].starts_with(c)), "a colour of its type: {line}");
+    }
+}

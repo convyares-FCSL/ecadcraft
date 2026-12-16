@@ -203,8 +203,15 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextplaceParams {
-    /// The symbol (a location box, for box_label).
-    pub representation: RepresentationId,
+    /// The symbol (a location box, for box_label; the wire's line, for wire_label, which also takes `wire` or `route`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub representation: Option<RepresentationId>,
+    /// For wire_label: the wire whose label it is, when it is drawn as one line (on one page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<ecad_model::WireId>,
+    /// For wire_label: the line (route) whose wire's label it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<ecad_model::RouteId>,
     /// Which text: the tag (default), a connection point's label, the rating (a fuse terminal's), or a location box's
     /// label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -237,7 +244,9 @@ impl TextplaceParams {
     pub fn of(rep: RepresentationId, of: TextOf) -> TextplaceParams {
         let (kind, connection_point) = placed_text(of);
         TextplaceParams {
-            representation: rep,
+            representation: Some(rep),
+            wire: None,
+            route: None,
             kind: Some(kind),
             connection_point,
             anchor: None,
@@ -290,7 +299,7 @@ impl Generic for Textplace {
         if p.kind == Some(PlacedText::WireLabel) {
             return place_wire_label(&p, cx);
         }
-        let rep = p.representation;
+        let rep = p.representation.ok_or(CmdError::refused(NEEDS_REPRESENTATION))?;
         let kind = p.kind.unwrap_or_default();
         let connection_point = p.connection_point;
         let asked = asked(&p)?;
@@ -437,14 +446,53 @@ pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wi
 /// The refusal of a representation that is not a wire's line.
 pub(crate) const NOT_A_LINE: &str = "A wire label belongs to a wire's line: give the representation of the line.";
 
+/// The refusal of a call that names no representation for a text that needs one.
+pub(crate) const NEEDS_REPRESENTATION: &str = "Name the symbol's `representation`.";
+/// The refusal of a wire label call that names none or more than one of `representation`, `wire` and `route`.
+pub(crate) const ONE_LINE_ONLY: &str = "A wire label is named by one of `representation` (the line's), `route` or `wire`.";
+
+/// The representation of the line whose wire label a `textplace` call names: `representation` as given, the one
+/// representation of `route`, or the one line that draws `wire`.
+///
+/// # Errors
+/// None or more than one of the three given; no such route or wire; a wire drawn as no line, or as several (on other
+/// pages, or in parts), which the refusal says in words.
+fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId, CmdError> {
+    let lines_of = |r: ecad_model::RouteId| doc.representations_of(Subject::Route(r)).map(|(id, _)| id).collect::<Vec<_>>();
+    match (p.representation, p.route, p.wire) {
+        (Some(rep), None, None) => Ok(rep),
+        (None, Some(r), None) => {
+            if !doc.routes().contains_key(&r) {
+                return Err(CmdError::refused("No such line."));
+            }
+            lines_of(r).first().copied().ok_or(CmdError::refused(NOT_A_LINE))
+        }
+        (None, None, Some(w)) => {
+            if !doc.wires().contains_key(&w) {
+                return Err(CmdError::NotFound(ecad_model::Noun::Wire));
+            }
+            let lines: Vec<RepresentationId> = crate::wires::routes::routes_of_wire(doc, w).into_iter().flat_map(lines_of).collect();
+            match lines.as_slice() {
+                [one] => Ok(*one),
+                [] => Err(CmdError::refused("That wire is drawn as no line, so it has no label to place.")),
+                many => Err(CmdError::refused(format!(
+                    "That wire is drawn as {} lines (on several pages or in parts); name the one with its `route`.",
+                    many.len()
+                ))),
+            }
+        }
+        _ => Err(CmdError::refused(ONE_LINE_ONLY)),
+    }
+}
+
 /// `textplace` for a wire label: the label of line `rep` goes to the place on the line nearest page point `at`
 /// (stored as millimetres along the line), or back to the automatic place with `reset`.
 ///
 /// # Errors
 /// The representation is not a line, `anchor`, `justify` or `shown` given, or nothing asked.
 fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
-    let rep = p.representation;
     let doc = cx.doc;
+    let rep = resolve_line(doc, p)?;
     if p.anchor.is_some() || p.justify.is_some() || p.shown.is_some() || p.rotation.is_some() {
         return Err(CmdError::refused(WIRE_LABEL_ONLY_AT));
     }

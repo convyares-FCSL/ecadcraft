@@ -3,18 +3,24 @@
     "commands.actions.link_symbols": "Link symbols",
     "commands.actions.unlink_symbols": "Unlink symbols",
     "cmd.linksymbols": "Link Symbols",
-    "cmd.unlinksymbols": "Unlink Symbols"
+    "cmd.unlinksymbols": "Unlink Symbols",
+    "devices.renumber_dialog.potential_page_columns": "potential · page · down each column",
+    "devices.renumber_dialog.potential_page_rows": "potential · page · along each row"
   },
   "fr": {
     "commands.actions.link_symbols": "Lier les symboles",
     "commands.actions.unlink_symbols": "Délier les symboles",
     "cmd.linksymbols": "Lier les symboles",
-    "cmd.unlinksymbols": "Délier les symboles"
+    "cmd.unlinksymbols": "Délier les symboles",
+    "devices.renumber_dialog.potential_page_columns": "potentiel · page · colonne par colonne",
+    "devices.renumber_dialog.potential_page_rows": "potentiel · page · ligne par ligne"
   },
   "de": {
     "commands.actions.link_symbols": "Symbole verbinden",
     "commands.actions.unlink_symbols": "Symbolverbindung lösen",
     "cmd.linksymbols": "Symbole verbinden",
-    "cmd.unlinksymbols": "Symbolverbindung lösen"
+    "cmd.unlinksymbols": "Symbolverbindung lösen",
+    "devices.renumber_dialog.potential_page_columns": "Potenzial · Seite · spaltenweise",
+    "devices.renumber_dialog.potential_page_rows": "Potenzial · Seite · zeilenweise"
   }
 }
