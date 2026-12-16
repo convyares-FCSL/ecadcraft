@@ -1,16 +1,17 @@
-//! Jumper bar lines: the dashed line a strip's jumper bar draws through its
-//! terminals on every page that shows them. Derived on every draw of the page, never stored and
-//! never edited as geometry; erasing one deletes its jumper bar.
+//! Jumper bar lines: the short dashed pieces a strip's jumper bar draws at its terminals on every page that shows
+//! them. Derived on every draw of the page, never stored and never edited as geometry; erasing one deletes its jumper
+//! bar.
 //!
 //! # Semantics
-//! - Through the jumper bar's terminals on this page in plan order; between two that are not in one
-//!   row or column, an orthogonal dog-leg.
-//! - A terminal drawn as a circle with a point on each side is never crossed: the line runs from circle to
-//!   circle, edge to edge, as a wire does.
-//! - Lane `k` (from the strip's jumper bars, greedy by first position then number, as the plan's) is
-//!   offset `k × 1.5 mm` up for a horizontal row, left for a vertical one.
-//! - Where the jumper bar goes on past the first or last terminal shown here, a 4 mm stub in the line's
-//!   direction; one terminal shown: a stub to the right.
+//! - Local to each terminal, never routed: each terminal of the bar drawn on the page draws a level piece at its
+//!   centre height, to the left when the bar joins it to the position before it in strip order, to the right when to
+//!   the position after it, both ways when both, and none past a bar's end.
+//! - A piece reaches halfway to its neighbour when that neighbour is drawn beside it on the row (same height, at most
+//!   nothing of that level between, however far apart), so neighbours join into one line through their centres;
+//!   otherwise it is a [`STUB_MM`] stub toward that side. No elbows, and no line between rows or pages.
+//! - Levels of one position joined by a bar: each level shown draws a stub to its right.
+//! - Lane `k` (from the strip's jumper bars, greedy by first position then number, as the plan's) is offset
+//!   `k × 1.5 mm` up.
 //!
 //! # Update map
 //! The lines of a page are part of its projection, which is redrawn when an op touches the page
@@ -25,6 +26,9 @@ use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
 pub const STUB_MM: f64 = 4.0;
+/// The strip line's dash: its linetype's pattern at this scale, short enough that a run between two terminals 5 mm
+/// apart reads as dashed on the printed page.
+pub const DASH_SCALE: f64 = 0.2;
 /// The layer the lines are drawn on.
 pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
@@ -37,16 +41,6 @@ pub struct JumperBarPart {
     pub n: u32,
     pub a: Pt,
     pub b: Pt,
-}
-
-fn stub(p: Pt, toward: Pt, back: bool) -> Pt {
-    let (dx, dy) = (toward.x - p.x, toward.y - p.y);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len < 1e-9 || !len.is_finite() {
-        return Pt::new(p.x + STUB_MM, p.y);
-    }
-    let s = if back { -STUB_MM } else { STUB_MM };
-    Pt::new(p.x + dx / len * s, p.y + dy / len * s)
 }
 
 /// The jumper bar lines of every strip shown on `page`.
@@ -77,26 +71,14 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
                 drawn.entry((crate::terminal_strips::terminal_blocks::position_label(doc, t), level)).or_default().push(at);
             }
         }
-        let rings: Vec<Pt> = drawn.values().filter(|v| v.len() == EDGES).map(|v| centre(v)).collect();
         let here: BTreeMap<(String, u32), Pt> = drawn.iter().map(|(k, v)| (k.clone(), centre(v))).collect();
-        // Every segment leaves a terminal's circle at its edge and never runs inside it.
         let out_start = out.len();
-        // Cross-level jumper bars: a dog-leg between the levels shown, else stubs.
+        // Cross-level jumper bars (levels of one position): each level shown draws a stub to its right.
         for (n, p) in &found {
             for sp in p.spans() {
                 let jumper_bars::Span::Levels { position, lo, hi } = sp else { continue };
-                let pts: Vec<Pt> = (lo..=hi).filter_map(|l| here.get(&(position.clone(), l)).copied()).collect();
-                if pts.len() >= 2 {
-                    for w in pts.windows(2) {
-                        let (Some(a), Some(b)) = (w.first(), w.get(1)) else { continue };
-                        let knee = Pt::new(a.x + STUB_MM, a.y);
-                        let knee2 = Pt::new(a.x + STUB_MM, b.y);
-                        out.push(JumperBarPart { strip: c, n: *n, a: *a, b: knee });
-                        out.push(JumperBarPart { strip: c, n: *n, a: knee, b: knee2 });
-                        out.push(JumperBarPart { strip: c, n: *n, a: knee2, b: *b });
-                    }
-                } else if let Some(a) = pts.first() {
-                    out.push(JumperBarPart { strip: c, n: *n, a: *a, b: Pt::new(a.x + STUB_MM, a.y) });
+                for at in (lo..=hi).filter_map(|l| here.get(&(position.clone(), l)).copied()) {
+                    out.push(JumperBarPart { strip: c, n: *n, a: at, b: Pt::new(at.x + STUB_MM, at.y) });
                 }
             }
         }
@@ -128,50 +110,42 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
                     lanes.len() - 1
                 }
             };
-            let shown: Vec<(usize, Pt)> = sel.iter().enumerate().filter_map(|(i, l)| here.get(&(l.clone(), level)).map(|p| (i, *p))).collect();
-            let (Some((fi, fp)), Some((li, lp))) = (shown.first().copied(), shown.last().copied()) else { continue };
-            let horizontal = shown.len() < 2 || (lp.x - fp.x).abs() >= (lp.y - fp.y).abs();
             let off = lane as f64 * LANE_MM;
-            let shift = |p: Pt| if horizontal { Pt::new(p.x, p.y + off) } else { Pt::new(p.x - off, p.y) };
-            let mut seg = |a: Pt, b: Pt| out.push(JumperBarPart { strip: c, n, a: shift(a), b: shift(b) });
-            for w in shown.windows(2) {
-                let (Some((_, a)), Some((_, b))) = (w.first(), w.get(1)) else { continue };
-                if (a.x - b.x).abs() < 1e-6 || (a.y - b.y).abs() < 1e-6 {
-                    seg(*a, *b);
-                } else {
-                    let knee = if horizontal { Pt::new(b.x, a.y) } else { Pt::new(a.x, b.y) };
-                    seg(*a, knee);
-                    seg(knee, *b);
+            // Each terminal of the bar drawn here: a piece from its centre toward the positions it is jumpered to, to
+            // halfway to that neighbour when it is drawn beside it on the row, else a stub.
+            let at = |i: usize| sel.get(i).and_then(|l| here.get(&(l.clone(), level))).copied();
+            for (i, p) in (0..sel.len()).filter_map(|i| at(i).map(|p| (i, p))) {
+                let y = p.y + off;
+                if let Some(prev) = i.checked_sub(1) {
+                    let to = match at(prev).filter(|q| beside(&here, level, *q, p)) {
+                        Some(q) => (q.x + p.x) / 2.0,
+                        None => p.x - STUB_MM,
+                    };
+                    out.push(JumperBarPart { strip: c, n, a: Pt::new(to, y), b: Pt::new(p.x, y) });
+                }
+                if i + 1 < sel.len() {
+                    let to = match at(i + 1).filter(|q| beside(&here, level, p, *q)) {
+                        Some(q) => (q.x + p.x) / 2.0,
+                        None => p.x + STUB_MM,
+                    };
+                    out.push(JumperBarPart { strip: c, n, a: Pt::new(p.x, y), b: Pt::new(to, y) });
                 }
             }
-            // Continuation stubs where the jumper bar goes on beyond what this page shows.
-            if shown.len() == 1 {
-                if sel.len() > 1 {
-                    let to = if horizontal { Pt::new(fp.x + 1.0, fp.y) } else { Pt::new(fp.x, fp.y + 1.0) };
-                    seg(fp, stub(fp, to, false));
-                }
-                continue;
-            }
-            if fi > 0 {
-                seg(fp, stub(fp, lp, true));
-            }
-            if li + 1 < sel.len() {
-                seg(lp, stub(lp, fp, true));
-            }
         }
-        for part in out.iter_mut().skip(out_start) {
-            for ring in &rings {
-                part.a = leave(part.a, part.b, *ring);
-                part.b = leave(part.b, part.a, *ring);
-            }
-        }
+        // Pieces that meet on a row become one line, so its dashes run unbroken.
+        let mine = out.split_off(out_start);
+        out.extend(straight_runs(mine));
         out.retain(|p| (p.a.x - p.b.x).hypot(p.a.y - p.b.y) > 1e-9);
     }
     out
 }
 
-/// The points of a terminal drawn with one on each side of its circle.
-const EDGES: usize = 4;
+/// Whether the terminals of level `level` drawn at `left` and `right` sit beside each other on one row: left to right at
+/// the same height, with no other terminal of that level drawn between them.
+fn beside(here: &BTreeMap<(String, u32), Pt>, level: u32, left: Pt, right: Pt) -> bool {
+    let row = (left.y - right.y).abs() < 1e-6 && right.x > left.x;
+    row && !here.iter().any(|((_, l), p)| *l == level && (p.y - left.y).abs() < 1e-6 && p.x > left.x + 1e-6 && p.x < right.x - 1e-6)
+}
 
 /// The mean of `pts`: a four-sided terminal's circle centre, or a one-point terminal's point.
 fn centre(pts: &[Pt]) -> Pt {
@@ -179,24 +153,32 @@ fn centre(pts: &[Pt]) -> Pt {
     Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
 }
 
-/// `from` moved toward `to` to where the segment leaves the terminal circle at `ring`; `from` itself when it is
-/// outside the circle.
-fn leave(from: Pt, to: Pt, ring: Pt) -> Pt {
-    let r = crate::symbols::printed::TERMINAL_RADIUS;
-    let (fx, fy) = (from.x - ring.x, from.y - ring.y);
-    if fx * fx + fy * fy >= r * r - 1e-12 {
-        return from;
+/// `parts` with each segment that carries on another of the same jumper bar in the same direction joined to it.
+fn straight_runs(parts: Vec<JumperBarPart>) -> Vec<JumperBarPart> {
+    let mut out: Vec<JumperBarPart> = Vec::with_capacity(parts.len());
+    for p in parts {
+        if let Some(last) = out.last_mut()
+            && last.strip == p.strip
+            && last.n == p.n
+            && same(last.b, p.a)
+            && in_line(last.a, last.b, p.b)
+        {
+            last.b = p.b;
+            continue;
+        }
+        out.push(p);
     }
-    let (dx, dy) = (to.x - from.x, to.y - from.y);
-    let a = dx * dx + dy * dy;
-    if a < 1e-18 {
-        return from;
-    }
-    // |from + t·d − ring| = r, the root past `from`.
-    let b = 2.0 * (fx * dx + fy * dy);
-    let cc = fx * fx + fy * fy - r * r;
-    let t = ((-b + (b * b - 4.0 * a * cc).max(0.0).sqrt()) / (2.0 * a)).min(1.0);
-    Pt::new(from.x + t * dx, from.y + t * dy)
+    out
+}
+
+fn same(a: Pt, b: Pt) -> bool {
+    (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6
+}
+
+/// Whether `c` carries on the segment `a`–`b` in its direction.
+fn in_line(a: Pt, b: Pt, c: Pt) -> bool {
+    let (dx, dy, ex, ey) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
+    (dx * ey - dy * ex).abs() < 1e-6 && dx * ex + dy * ey > 0.0
 }
 
 /// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.

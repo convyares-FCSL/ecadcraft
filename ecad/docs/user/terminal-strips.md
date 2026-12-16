@@ -38,6 +38,8 @@ Types: feed-through, PE, two-level, two-level bridged, three-level, L/N/PE, sens
 For a multi-level type, place each level with its own line: for example `LNPE` with level `L` across the
 L wires, then `N`, then `PE`. One strip results, with labels `1.L`, `1.N`, `1.PE` and so on. The
 separator between position and level is a project default (`terminal_block.level.separator`, `.`).
+A level's label names its level, so a level is drawn as its circle alone. Where a level's labels are hidden, short
+ticks above its circle show the level instead (one for level 1, two for level 2, …).
 A **two-deck sensor** terminal (`SEN2`, a double-deck 3-wire sensor terminal) has six levels: each deck's S, +
 and −, named by deck number and role, so its labels are `1.1S`, `1.1+`, `1.1-`, `1.2S`, `1.2+`, `1.2-`. Renaming
 the roles (`terminal_block.terminal_block_sensor2.levels`, `S,+,-`) renames them on both decks.
@@ -112,8 +114,12 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
 ## Jumper bars
 
 A jumper bar joins positions of one strip into one net. It is a part owned by the strip, not a wire,
-and is drawn as a dashed line between its terminal blocks on every page, from circle to circle, edge to edge:
-like a wire, it never crosses a terminal's circle.
+and is drawn, on every page, at its terminals: each terminal in the bar draws a short dashed piece at its centre
+height, toward the position before it and the one after it that the bar joins it to. Terminals drawn beside each
+other on a row (nothing of that level between them) join into one dashed line through their centres; a terminal whose
+joined neighbour is drawn elsewhere (another row or page) shows just a stub toward that side. Nothing is drawn between
+rows or across the sheet. On a row with a line each position's label sits below right of its circle, clear of the line
+(unless it was placed by hand).
 
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.

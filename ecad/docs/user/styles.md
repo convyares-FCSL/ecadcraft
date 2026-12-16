@@ -156,12 +156,15 @@ The text then follows its symbol. Free text is moved with MOVE; texts ECAD deriv
 A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
 point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
 and mirrors with the symbol: a tag on `e` of a contact sits above it once the contact is turned 90° counter-clockwise.
-The text itself always reads upright. A text can also be **hidden** on its own symbol: it is not drawn or printed,
+The text itself reads upright, or upwards when it is **turned** a quarter (`rotation: 90`): a turned tag takes its
+description and part number lines with it, side by side, and never reads upside down whatever way the symbol is turned.
+A symbol's own text slot drawn at 90° reads upwards the same way. A text can also be **hidden** on its own symbol: it is not drawn or printed,
 and reports, the wire list, search and `pagetexts` still list it.
 
 Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
 `{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types

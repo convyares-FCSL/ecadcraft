@@ -309,12 +309,17 @@ pub(crate) fn fixture() -> Fixture {
         .map(|(id, r)| (id, r.clone()))
         .expect("c1's symbol");
     let mut after = before.clone();
-    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
-    after
-        .texts
-        .labels
-        .insert(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false });
+    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: ecad_model::TextTurn::Quarter });
+    after.texts.labels.insert(
+        PointKey::def("A1"),
+        TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, ..TextPlace::default() },
+    );
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
+    // A location box whose label runs up its right edge.
+    let boxed: ecad_model::AidId = f.ids.fresh();
+    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
+    let values = ecad_model::LocationBox { label: Some(label), ..ecad_model::LocationBox::default() };
+    f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };

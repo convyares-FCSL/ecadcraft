@@ -22,16 +22,20 @@ pub(crate) const NO_KEY: &str = "That connection point has no key in its symbol,
 pub(crate) const ANCHOR_OR_AT: &str = "Give an anchor or a point (at), not both.";
 pub(crate) const JUSTIFY_WITH_AT: &str = "justify goes with at.";
 pub(crate) const RESET_ALONE: &str = "reset puts the text back at its default place: give no anchor or at with it.";
-pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), shown or reset.";
+pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), a rotation, shown or reset.";
+
+pub(crate) const BOX_LABEL_PLACE: &str = "A location box's label takes an anchor inside the box, a rotation, or reset: not at, justify or shown.";
+pub(crate) const NOT_A_BOX: &str = "box_label needs a location box's representation.";
 
 ecad_model::word_enum! {
-    /// Which of a symbol's own texts a call places: its tag (with its description and part number lines), or one of
-    /// its connection point labels.
+    /// Which text a call places: a symbol's tag (with its description and part number lines), one of its connection
+    /// point labels, or a location box's label.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
     pub enum PlacedText {
         #[default]
         Tag,
         PointLabel,
+        BoxLabel,
     }
 }
 
@@ -60,6 +64,7 @@ pub(crate) fn target(
     };
     match kind {
         PlacedText::Tag => Ok(Target { component: c, of: TextOf::Tag, key: None }),
+        PlacedText::BoxLabel => Err(CmdError::refused(NOT_A_BOX)),
         PlacedText::PointLabel => {
             let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
             if doc.connection_points().get(&t).is_none_or(|x| x.device() != Some(c)) {
@@ -78,6 +83,7 @@ pub(crate) fn target(
 pub(crate) struct Asked {
     pub place: Option<Option<AskedPlace>>,
     pub shown: Option<bool>,
+    pub rotation: Option<ecad_model::TextTurn>,
 }
 
 /// A place a call gives: an anchor, or a page point with a justification (`None`: as the text is drawn now).
@@ -108,10 +114,10 @@ pub(crate) fn asked(p: &TextplaceParams) -> Result<Asked, CmdError> {
         (None, Some(at)) => Some(Some(AskedPlace::At(at.0, p.justify))),
         (None, None) => None,
     };
-    if place.is_none() && p.shown.is_none() {
+    if place.is_none() && p.shown.is_none() && p.rotation.is_none() {
         return Err(CmdError::refused(NOTHING_TO_DO));
     }
-    Ok(Asked { place, shown: p.shown })
+    Ok(Asked { place, shown: p.shown, rotation: p.rotation })
 }
 
 /// What a call records.
@@ -145,7 +151,7 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
             Some(Place::At { at, justify: justify.or(current).unwrap_or(Justify::LeftTop) })
         }
     };
-    let after = TextPlace { place, shown: asked.shown.unwrap_or(before.shown) };
+    let after = TextPlace { place, shown: asked.shown.unwrap_or(before.shown), rotation: asked.rotation.unwrap_or(before.rotation) };
     let mut new = r.clone();
     match &t.key {
         None => new.texts.set_tag(Some(after)),
@@ -161,7 +167,8 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
         (Some(None), _) => "Reset",
         (Some(Some(_)), _) => "Place",
         (None, Some(false)) => "Hide",
-        (None, _) => "Show",
+        (None, Some(true)) => "Show",
+        (None, None) => "Turn",
     };
     let op = (new != *r).then(|| Op::ModifyRepresentation { id: rep, before: r.clone(), after: new });
     Ok(PlacePlan { op, label: format!("{verb} {}", what.trim_end()) })
@@ -169,19 +176,22 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
 
 /// Places a symbol's tag or one of its connection point labels, hides or shows it, or puts it back at its default
 /// place. The place is stored on the symbol in its own frame, so it turns and mirrors with the symbol; the text
-/// itself always reads upright.
+/// itself reads upright, or upwards with `rotation: 90` (a tag turns with its description and part number lines), never
+/// upside down. With `kind: box_label` and a location box's representation it places the box's label instead: `anchor`
+/// is the side or corner of the box it sits inside (default top left), stored on the box.
 ///
 /// Give `anchor` (beside the symbol, or beside the point for a label, on that side), or `at` (a page point, with
-/// `justify`), or `reset: true` (the default place); `shown` may come with any of them or alone. A hidden text is
+/// `justify`), or `reset: true` (the default place); `shown` and `rotation` may come with any of them or alone; `reset`
+/// keeps the turn. A hidden text is
 /// not drawn or printed and is still listed by reports, the wire list, search and `pagetexts`. Refused: `anchor`
 /// with `at`, `justify` without `at`, `reset` with a place, nothing asked, a representation that is not a device's
 /// symbol, and a point label without its connection point.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextplaceParams {
-    /// The symbol.
+    /// The symbol (a location box, for box_label).
     pub representation: RepresentationId,
-    /// Which text: the tag (default) or a connection point's label.
+    /// Which text: the tag (default), a connection point's label, or a location box's label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<PlacedText>,
     /// The connection point whose label it is (point_label).
@@ -202,6 +212,9 @@ pub struct TextplaceParams {
     /// Back to the default place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset: Option<bool>,
+    /// The text's turn on the page: 0 (upright) or 90 (reading upwards).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<ecad_model::TextTurn>,
 }
 
 impl TextplaceParams {
@@ -211,7 +224,17 @@ impl TextplaceParams {
             TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
             _ => (PlacedText::Tag, None),
         };
-        TextplaceParams { representation: rep, kind: Some(kind), connection_point, anchor: None, at: None, justify: None, shown: None, reset: None }
+        TextplaceParams {
+            representation: rep,
+            kind: Some(kind),
+            connection_point,
+            anchor: None,
+            at: None,
+            justify: None,
+            shown: None,
+            reset: None,
+            rotation: None,
+        }
     }
 }
 
@@ -232,6 +255,8 @@ pub struct TextplaceReply {
     pub shown: bool,
     /// Whether its place is stored on the symbol.
     pub stored: bool,
+    /// Its turn on the page: 0 or 90.
+    pub rotation: ecad_model::TextTurn,
     /// Whether anything changed.
     pub changed: bool,
 }
@@ -256,6 +281,12 @@ impl Generic for Textplace {
         let asked = asked(&p)?;
         let look = cx.look;
         let doc = cx.doc;
+        if kind == PlacedText::BoxLabel {
+            if p.at.is_some() || p.justify.is_some() || p.shown.is_some() {
+                return Err(CmdError::refused(BOX_LABEL_PLACE));
+            }
+            return box_label(doc, rep, asked);
+        }
         let t = target(doc, rep, kind, connection_point)?;
         let current = drawn(doc, rep, &t, look).map(|x| Justify::of(x.text.halign, x.text.valign));
         let plan = plan(doc, rep, &t, asked, current)?;
@@ -278,10 +309,54 @@ impl Generic for Textplace {
                 justify: text.as_ref().map(|x| Justify::of(x.text.halign, x.text.valign).code()),
                 shown: text.as_ref().is_some_and(|x| x.shown),
                 stored: stored.is_some_and(|s| s.place.is_some()),
+                rotation: text.as_ref().map(|x| x.text.rotation).unwrap_or_default(),
                 changed,
             }
         }))
     }
+}
+
+/// `textplace {kind: box_label}`: the label of location box `rep` placed inside the box at an anchor, turned, or put
+/// back in its top-left corner (`reset`), stored on the box by one `ModifyAid`.
+fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outcome<TextplaceReply>, CmdError> {
+    let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
+    let Subject::Aid(aid) = r.subject else { return Err(CmdError::refused(NOT_A_BOX)) };
+    let Some(before @ ecad_model::Aid::Box(x)) = doc.aids().get(&aid) else { return Err(CmdError::refused(NOT_A_BOX)) };
+    if r.role != ecad_model::Role::LocationBox {
+        return Err(CmdError::refused(NOT_A_BOX));
+    }
+    let before = before.clone();
+    let now = x.label;
+    let anchor = match asked.place {
+        Some(Some(AskedPlace::Anchor(c))) => Some(c),
+        Some(None) => None,
+        _ => now.map(|l| l.anchor),
+    };
+    let rotation = asked.rotation.or(now.map(|l| l.rotation)).unwrap_or_default();
+    // The default (top left, upright) is stored as nothing.
+    let label = Some(ecad_model::BoxLabel { anchor: anchor.unwrap_or(Compass8::Nw), rotation })
+        .filter(|l| !(l.anchor == Compass8::Nw && l.rotation.is_upright()));
+    let mut after = x.clone();
+    after.label = label;
+    let changed = after != *x;
+    let op = changed.then_some(Op::ModifyAid { id: aid, before, after: ecad_model::Aid::Box(after) });
+    let words = crate::locations::box_of_rep(doc, rep, r).map(|b| crate::locations::label_of(&b).0).unwrap_or_default();
+    let verb = if asked.place == Some(None) { "Reset" } else { "Place" };
+    Ok(Outcome::edit_then(format!("{verb} label of location box {words}"), op.into_iter().collect(), move |doc| {
+        let b = doc.representations().get(&rep).and_then(|r| crate::locations::box_of_rep(doc, rep, r));
+        let drawn = b.as_ref().map(crate::locations::drawn_label);
+        TextplaceReply {
+            representation: rep,
+            kind: PlacedText::BoxLabel,
+            anchor: b.as_ref().and_then(|b| b.label).map(|l| l.anchor),
+            at: drawn.as_ref().map(|l| Point(l.at)),
+            justify: drawn.as_ref().map(|l| Justify::of(l.halign, l.valign).code()),
+            shown: true,
+            stored: b.as_ref().is_some_and(|b| b.label.is_some()),
+            rotation: drawn.map(|l| l.rotation).unwrap_or_default(),
+            changed,
+        }
+    }))
 }
 
 /// What dragging text `of` of symbol `rep` by `by` (page millimetres) records: the text snaps to an anchor when
@@ -306,7 +381,7 @@ pub fn dragged(doc: &Document, rep: RepresentationId, of: TextOf, by: ecad_model
             AskedPlace::At(ecad_model::Pt::new(at.x + by.x, at.y + by.y), current)
         }
     };
-    let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None }, current)?;
+    let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None, rotation: None }, current)?;
     Ok(plan.op.map(|op| (op, plan.label)))
 }
 

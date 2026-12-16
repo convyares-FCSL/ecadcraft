@@ -51,7 +51,7 @@ pub use crate::document::doc::drawing::{
     Page, Primitive, Representation, Style, Subject, SymbolDescription, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
-pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces};
+pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces, TextTurn};
 pub use crate::document::invariant::Touched;
 pub use crate::document::ledger::Ledger;
 pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
@@ -73,7 +73,7 @@ pub use crate::naming::id::{
     UnderlayId, UserFieldId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
-pub use crate::objects::aid::{Aid, AidKind, LocationBox};
+pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::role::{PartPlace, PartRole, Role};

@@ -157,7 +157,7 @@ fn renaming_an_entry_renames_it_everywhere() {
     let d = h.doc();
     assert_eq!(code(&d, k).as_deref(), Some("+CP10"));
     assert!(texts(&d, p110).contains(&"+CP10-K01".to_string()), "{:?}", texts(&d, p110));
-    let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, p110).into_iter().map(|(_, t, _)| t).collect();
+    let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, p110).into_iter().map(|l| l.text).collect();
     assert_eq!(labels, ["+CP10"]);
     h.cmdline("u");
     assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));

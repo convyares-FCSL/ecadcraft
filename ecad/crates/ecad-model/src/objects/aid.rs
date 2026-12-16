@@ -70,6 +70,19 @@ pub struct LocationBox {
     /// Its own location style; `None`: the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// Where its label sits; `None`: inside its top-left corner, upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<BoxLabel>,
+}
+
+/// Where a location box's label sits: inside the box at a side or corner (`e`: along the right edge), and how it
+/// is turned (`90`: reading upwards, as along a side edge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoxLabel {
+    pub anchor: crate::Compass8,
+    #[serde(default, skip_serializing_if = "crate::TextTurn::is_upright")]
+    pub rotation: crate::TextTurn,
 }
 
 /// An aid's kind, without its data.
