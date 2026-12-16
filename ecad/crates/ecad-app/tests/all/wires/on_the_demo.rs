@@ -484,3 +484,96 @@ fn merging_two_nets_is_only_offered_where_an_arrow_can_land() {
     let merged = run(&mut h, picks[1], true).unwrap_err();
     assert!(merged.contains("free wire end") && !merged.contains("draw a continuation"), "{merged}");
 }
+
+/// A wire's label can be placed along its own wire (`textplace` kind `wire_label`, `at` a page point): it stays on the
+/// wire, moves along it, and `reset` gives it back to the automatic place.
+#[test]
+fn a_wire_label_is_moved_along_its_wire_and_stays_on_it() {
+    use ecad_model::Pt;
+    let (_tmp, mut h, _) = demo("label-along");
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let mut labels = ecad_engine::wires::draw::labels_on_page(&d, page);
+    labels.sort_by_key(|l| (l.conductor, l.rep));
+    // A label on a wire long enough to move along.
+    let (l, route) = labels
+        .iter()
+        .find_map(|l| {
+            let r = d.routes_on(page).find(|r| d.representations_of(ecad_model::Subject::Route(*r)).any(|(rid, _)| rid == l.rep))?;
+            let route = d.routes().get(&r)?.clone();
+            let len = route.along(l.at)?.1;
+            (len > 40.0).then(|| (l.clone(), (r, route)))
+        })
+        .expect("a wire label on a long wire");
+    let (rid, route) = route;
+    let dist = |route: &ecad_model::Route, p: Pt| -> f64 {
+        route
+            .points
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let len2 = (b.x - a.x).powi(2) + (b.y - a.y).powi(2);
+                let t = if len2 > 0.0 { (((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2).clamp(0.0, 1.0) } else { 0.0 };
+                Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t).dist(p)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let before_s = route.along(l.at).unwrap().0;
+    let len = route.along(l.at).unwrap().1;
+    // Ask for a place a third of the wire further on (or back).
+    let target_s = if before_s + len / 3.0 < len { before_s + len / 3.0 } else { before_s - len / 3.0 };
+    let (_, _, want) = route.point_at(target_s).expect("a point on the wire");
+    h.state_mut().cad.run("textplace", json!({"representation": l.rep.hex(), "kind": "wire_label", "at": [want.x, want.y]})).unwrap();
+    let d = doc(&mut h);
+    let moved =
+        ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|x| x.conductor == l.conductor && x.rep == l.rep).expect("the label");
+    let r2 = d.routes().get(&rid).unwrap();
+    let s = r2.along(moved.at).unwrap().0;
+    assert!((s - target_s).abs() < 3.0, "the label moved to {target_s:.1} mm along the wire, it is at {s:.1}");
+    assert!((s - before_s).abs() > len / 6.0, "it moved along the wire");
+    assert!((dist(r2, moved.at) - dist(&route, l.at)).abs() < 3.0, "it stays as close to the wire as before");
+    // Reset: back to the automatic place.
+    h.state_mut().cad.run("textplace", json!({"representation": l.rep.hex(), "kind": "wire_label", "reset": true})).unwrap();
+    let d = doc(&mut h);
+    assert_eq!(d.routes().get(&rid).unwrap().label_at, None, "reset clears the stored place");
+    let back = ecad_engine::wires::draw::labels_on_page(&d, page).into_iter().find(|x| x.conductor == l.conductor && x.rep == l.rep).unwrap();
+    assert!(back.at.dist(l.at) < 1e-6, "the automatic place is back");
+}
+
+/// A wire label picked and dragged along the canvas lands on its wire at the place it was dropped: one step, and it
+/// stays on the wire.
+#[test]
+fn dragging_a_wire_label_moves_it_along_its_wire() {
+    use crate::canvas::mouse::screen;
+    use crate::common::click;
+    let (_tmp, mut h, _) = demo("label-drag");
+    let d = doc(&mut h);
+    let page = d.page_order()[0];
+    let mut labels = ecad_engine::wires::draw::labels_on_page(&d, page);
+    labels.sort_by_key(|l| (l.conductor, l.rep));
+    let (l, route, rid) = labels
+        .iter()
+        .find_map(|l| {
+            let r = d.routes_on(page).find(|r| d.representations_of(ecad_model::Subject::Route(*r)).any(|(rid, _)| rid == l.rep))?;
+            let route = d.routes().get(&r)?.clone();
+            (route.along(l.at)?.1 > 40.0).then(|| (l.clone(), route, r))
+        })
+        .expect("a wire label on a long wire");
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [l.at.x - 40.0, l.at.y - 30.0], "p2": [l.at.x + 40.0, l.at.y + 30.0]})).unwrap();
+    h.run_steps(3);
+    let s0 = route.along(l.at).unwrap();
+    let to_s = if s0.0 + 15.0 < s0.1 { s0.0 + 15.0 } else { s0.0 - 15.0 };
+    let (_, _, want) = route.point_at(to_s).unwrap();
+    // Pick the label (a click on its text), then move it as a drag does: by the distance to the place on the wire.
+    let on = screen(&h, l.at.x, l.at.y + l.height / 2.0);
+    click(&mut h, on);
+    let picked: Vec<u64> = h.state().cad.session.selection().iter().map(|x| x.0).collect();
+    assert!(!picked.is_empty(), "the click picks the label");
+    let before = crate::canvas::mouse::head(&mut h);
+    ok(&mut h, &format!("move {{\"handles\":{},\"delta\":[{},{}]}}", serde_json::to_string(&picked).unwrap(), want.x - l.at.x, want.y - l.at.y));
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one change: the label's place");
+    h.run_steps(2);
+    let d = doc(&mut h);
+    let s = d.routes().get(&rid).and_then(|r| r.label_at);
+    assert!(s.is_some_and(|s| (s - to_s).abs() < 4.0), "the label was dropped near {to_s:.1} mm along its wire: {s:?}");
+}

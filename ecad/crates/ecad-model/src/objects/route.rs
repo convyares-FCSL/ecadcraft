@@ -39,6 +39,11 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
+    /// Where its wire label sits: millimetres along the route from its first point, set by moving the label along the
+    /// wire (`textplace`, a drag). Left out for the automatic place; ignored while it is no longer on the route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "label place", show = crate::merge::shown::label_place)]
+    pub label_at: Option<f64>,
 }
 
 /// What one end of a route lands on.
@@ -82,12 +87,14 @@ pub enum RouteError {
     NotFinite,
     #[error("a route's end lands on the route itself")]
     OnItself,
+    #[error("a route's label place is a distance along it, 0 or more")]
+    BadLabelPlace,
 }
 
 impl Route {
     /// A route on `page` through `points`, with its ends.
     pub fn new(page: PageId, points: Vec<Pt>, ends: [RouteEnd; 2]) -> Self {
-        Route { page, points, ends, potential: None }
+        Route { page, points, ends, potential: None, label_at: None }
     }
 
     /// Its first and its last point.
@@ -120,7 +127,29 @@ impl Route {
         if self.ends.iter().any(|e| e.route() == Some(id)) {
             return Err(RouteError::OnItself);
         }
+        if self.label_at.is_some_and(|s| !s.is_finite() || s < 0.0) {
+            return Err(RouteError::BadLabelPlace);
+        }
         Ok(())
+    }
+
+    /// The point `s` millimetres along the route from its first point, with the segment it lies on; `None` past the
+    /// route's end or on a route with no length.
+    pub fn point_at(&self, s: f64) -> Option<(Pt, Pt, Pt)> {
+        if !s.is_finite() || s < 0.0 {
+            return None;
+        }
+        let mut left = s;
+        for w in self.points.windows(2) {
+            let (Some(a), Some(b)) = (w.first().copied(), w.get(1).copied()) else { continue };
+            let len = a.dist(b);
+            if len > 0.0 && left <= len {
+                let t = left / len;
+                return Some((a, b, Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }));
+            }
+            left -= len;
+        }
+        None
     }
 
     /// Its values in words, in a fixed order, for change lists, diffs and the inspector.
@@ -150,6 +179,26 @@ impl Route {
             RouteEnd::Free => "free".into(),
         };
         let pts: Vec<String> = self.points.iter().map(|p| format!("({}, {})", p.x, p.y)).collect();
-        vec![("page", self.page.to_string()), ("points", pts.join(" ")), ("start", end(&self.ends[0])), ("end", end(&self.ends[1]))]
+        let mut v = vec![("page", self.page.to_string()), ("points", pts.join(" ")), ("start", end(&self.ends[0])), ("end", end(&self.ends[1]))];
+        if let Some(s) = self.label_at {
+            v.push(("label at", format!("{s:.1} mm along")));
+        }
+        v
+    }
+}
+
+#[cfg(test)]
+mod label_place_tests {
+    use super::*;
+
+    /// A place along the route is a point on it, on the segment it lies on; past the end there is none (the label then
+    /// goes back to its automatic place).
+    #[test]
+    fn a_place_along_a_route_is_on_it_and_none_past_its_end() {
+        let r = Route::new(PageId(1), vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)], [RouteEnd::Free, RouteEnd::Free]);
+        let (a, b, p) = r.point_at(15.0).expect("on the second segment");
+        assert_eq!((a, b), (Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)));
+        assert!((p.x - 10.0).abs() < 1e-9 && (p.y - 5.0).abs() < 1e-9);
+        assert!(r.point_at(25.0).is_none() && r.point_at(-1.0).is_none());
     }
 }

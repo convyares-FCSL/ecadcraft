@@ -488,3 +488,36 @@ fn a_routes_potential_is_shown_raw_and_readable() {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
 }
+
+/// A route's `label_at` (where its wire label sits along it) is in the Readable view of the `AddRoute` that records it
+/// and of the `ModifyRoute` that resets it, and the Raw view is the stored bytes.
+#[test]
+fn a_routes_label_place_is_shown_raw_and_readable() {
+    use ecad_model::{PageId, Pt, Route, RouteEnd, RouteId};
+    let dir = TempDir::new("route-label-at");
+    let mut l = history();
+    let page: PageId = *l.document().page_order().first().unwrap();
+    let mut ids = IdAllocator::seeded(92);
+    let r: RouteId = ids.fresh();
+    let line = Route { label_at: Some(12.5), ..Route::new(page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free; 2]) };
+    l.commit(Author::User, "draw", vec![Op::AddRoute { id: r, route: line.clone() }]).unwrap();
+    let reset = Route { label_at: None, ..line.clone() };
+    l.commit(Author::User, "reset", vec![Op::ModifyRoute { id: r, before: line, after: reset }]).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let rows = rows["ok"]["rows"].as_array().cloned().unwrap_or_default();
+    let keys: Vec<String> = rows.iter().rev().take(2).filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
+    let mut text = String::new();
+    for key in &keys {
+        let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+        text.push_str(&readable["ok"]["decoded"].to_string());
+        let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+        assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row of {key}");
+    }
+    for want in ["AddRoute", "ModifyRoute", "label_at", "12.5"] {
+        assert!(text.contains(want), "{want} in the readable records: {text}");
+    }
+}

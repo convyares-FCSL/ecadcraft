@@ -211,7 +211,11 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            Op::AddRoute { id: route, route: Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            // Its wire label placed 20 mm along it.
+            Op::AddRoute {
+                id: route,
+                route: Route { label_at: Some(20.0), ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            },
             Op::AddItem {
                 id: item,
                 item: Item {
