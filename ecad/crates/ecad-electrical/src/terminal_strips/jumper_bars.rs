@@ -25,7 +25,7 @@ use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
-pub const STUB_MM: f64 = 4.0;
+pub const STUB_MM: f64 = 6.0;
 /// The strip line's dash: its linetype's pattern at this scale, short enough that a run between two terminals 5 mm
 /// apart reads as dashed on the printed page.
 pub const DASH_SCALE: f64 = 0.2;
