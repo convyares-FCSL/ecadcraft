@@ -584,11 +584,11 @@ fn wire_from_an_arrows_tip(h: &mut H, page: ecad_model::PageId, tag: &str, name:
     let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
     run(h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": tag}));
     run(h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": name}));
-    run(h, "wire", json!({"points": [[170, 125], [170, 105]]}));
+    run(h, "wire", json!({"points": [[170, 127], [170, 105]]}));
     h.run_steps(3);
     let d = doc(h);
     d.routes_on(page)
-        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 125.0).abs() < 0.01))
+        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 127.0).abs() < 0.01))
         .expect("the wire's route")
 }
 
@@ -666,4 +666,30 @@ fn checks_list_an_arrow_with_wires_on_both_its_places() {
     assert_eq!(rows(&mut h), 1, "wires on the tip and the tail");
     cfg(&mut h, None);
     assert_eq!(rows(&mut h), 0, "lifted off again");
+}
+
+/// A wire's label is placed through the JSON form alone, naming the wire or its line (no representation id needed), and
+/// a call that names none or two of them is refused in words.
+#[test]
+fn a_wire_label_is_placed_by_the_wires_or_the_lines_id() {
+    let (_tmp, mut h, _) = demo("label-by-id");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [240, 130], "tag": "K21"})).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [240, 60], "tag": "K22"})).unwrap();
+    let w = run(&mut h, "wire", json!({"points": [[240, 125], [240, 65]]})).unwrap();
+    let (route, wire) = (w["route"].as_str().unwrap().to_string(), w["wire"].as_str().expect("the line carries a wire").to_string());
+    let y_of = |v: &serde_json::Value| v["at"][1].as_f64().unwrap();
+    let by_route = run(&mut h, "textplace", json!({"kind": "wire_label", "route": route, "at": [240, 90]})).unwrap();
+    assert!(by_route["stored"] == json!(true) && (y_of(&by_route) - 90.0).abs() < 3.0, "{by_route}");
+    let by_wire = run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire, "at": [240, 110]})).unwrap();
+    assert!((y_of(&by_wire) - 110.0).abs() < 3.0 && y_of(&by_wire) > y_of(&by_route), "the wire's label moved along: {by_wire}");
+    let reset = run(&mut h, "textplace", json!({"kind": "wire_label", "wire": wire, "reset": true})).unwrap();
+    assert_eq!(reset["stored"], json!(false), "{reset}");
+    for bad in [json!({"kind": "wire_label", "at": [240, 90]}), json!({"kind": "wire_label", "wire": wire, "route": route, "at": [240, 90]})] {
+        let e = run(&mut h, "textplace", bad).expect_err("one of representation, route and wire only").to_string();
+        assert!(e.contains("one of"), "{e}");
+    }
 }
