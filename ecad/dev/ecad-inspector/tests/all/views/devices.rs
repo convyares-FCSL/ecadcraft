@@ -246,6 +246,19 @@ fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
 }
 
+/// A strip's hidden jumper bar (`shown: false`) shows in the readable log and the Readable row view, and the Raw view is
+/// the stored bytes.
+#[test]
+fn a_hidden_jumper_bar_is_shown_raw_and_readable() {
+    use ecad_model::connectivity::jumper_bars::{self, JumperBar};
+    use ecad_model::objects::devices::TerminalStrip;
+    let before = Device { device_type: DeviceType::TerminalStrip(TerminalStrip::default()), ..Device::default() };
+    let mut s = TerminalStrip::default();
+    s.jumper_bars.insert(1, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("1-4").unwrap()) });
+    let after = Device { device_type: DeviceType::TerminalStrip(s), ..before.clone() };
+    shown_raw_and_readable("hidden-jumper-bar", 83, before, after, &["terminal_strip", "jumper_bars", "shown"], "shown");
+}
+
 /// A strip's terminal numbering (its own and a position's) shows in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]

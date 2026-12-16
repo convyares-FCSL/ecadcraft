@@ -121,6 +121,8 @@ joined neighbour is drawn elsewhere (another row or page) shows just a stub towa
 rows or across the sheet. On a row with a line each position's label sits below right of its circle, clear of the line
 (unless it was placed by hand).
 
+To keep a jumper bar but stop drawing it, hide it: **Hide** in the Jumper tool before you finish, or `jumper {"jumper_bar": {...}, "shown": false}`. A hidden jumper bar still joins its positions into one net and is still on the parts list. Erasing a drawn jumper bar line deletes the jumper bar.
+
 1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the

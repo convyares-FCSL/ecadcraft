@@ -1417,3 +1417,35 @@ fn erase_on_a_jumper_bar_line_says_deleted_jumper_bar() {
     let said = format!("{v} {}", last_echo(&a.h));
     assert!(said.contains("Deleted jumper bar -X01 1-2"), "{said}");
 }
+
+/// A hidden jumper bar draws nothing but still joins its positions into one net and is still bought; showing it
+/// draws it again. The Jumper tool's Hide makes it hidden from the start.
+#[test]
+fn a_hidden_jumper_bar_still_joins_its_nets() {
+    let mut a = fixture_json(0x7030_0031, true);
+    a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": "1-4"})).unwrap();
+    let bar = json!({"strip": a.x1.hex(), "n": 1});
+    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    assert_eq!((r["shown"].as_bool(), r["changed"].as_bool()), (Some(false), Some(true)), "{r}");
+    assert!(r["bars"].as_u64().unwrap_or(0) > 0, "still bought: {r}");
+    assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "a hidden jumper bar draws nothing");
+    let n: Vec<Value> = a.t.iter().take(4).map(|t| net_number(&mut a.h, *t)).collect();
+    assert!(n.iter().all(|x| *x == n[0]) && !n[0].is_null(), "one net on 1-4 while hidden: {n:?}");
+    same_as_built(&mut a.h);
+    // The same again changes nothing.
+    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    assert_eq!(r["changed"].as_bool(), Some(false), "{r}");
+    a.h.run("jumper", json!({"jumper_bar": bar, "shown": true})).unwrap();
+    assert!(!jumper_bar_lines(&mut a.h, a.page).is_empty(), "shown again, drawn again");
+    // The tool: Hide, then a range 1 to 2 on another jumper bar.
+    a.h.run("jumper", json!({"jumper_bar": bar, "delete": true})).unwrap();
+    let at = [centre(&mut a.h, a.page, a.t[0]), centre(&mut a.h, a.page, a.t[1])];
+    a.h.s.start("jumper").unwrap();
+    a.h.s.input(Input::Keyword("Hide".into())).unwrap();
+    click(&mut a.h, at[0]).unwrap();
+    click(&mut a.h, at[1]).unwrap();
+    a.h.s.input(Input::Enter).unwrap();
+    assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "made hidden by the tool");
+    assert_eq!(net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[1]), "still one net");
+    a.h.check();
+}

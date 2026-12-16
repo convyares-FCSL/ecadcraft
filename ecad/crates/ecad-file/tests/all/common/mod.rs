@@ -1121,7 +1121,7 @@ pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
     ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
 }
 
-/// A terminal strip with each kind of typed data set: a jumper bar with its own part, accessories at the start and
+/// A terminal strip with each kind of typed data set: a jumper bar with its own part, a hidden one, accessories at the start and
 /// after a position, a marker, an accessory part, a terminal type's offer and part, both sizes and a level's label.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::connectivity::jumper_bars::{self, JumperBar};
@@ -1131,6 +1131,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     let mut bar = JumperBar::of(jumper_bars::parse("1-4").unwrap());
     bar.part = Some(strip_part("JB-1"));
     s.jumper_bars.insert(1, bar);
+    s.jumper_bars.insert(2, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("6-7").unwrap()) });
     s.accessories.start = vec![GapItem::EndStop];
     s.accessories.after.insert(label("4"), vec![GapItem::Partition]);
     s.accessories.markers.insert(label("2"));

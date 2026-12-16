@@ -32,7 +32,7 @@ pub const DASH_SCALE: f64 = 0.2;
 /// The layer the lines are drawn on.
 pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
-pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split or Delete (Jumper), or erase it to delete the jumper bar.";
+pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
 
 /// One segment of a jumper bar line.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +57,8 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
     let mut out = Vec::new();
     for c in strips {
         let Some(comp) = doc.devices().get(&c) else { continue };
-        let found: Vec<(u32, &jumper_bars::Positions)> = jumper_bars::of(comp).map(|(n, j)| (n, &j.positions)).collect();
+        // A hidden jumper bar draws nothing (it still joins its nets).
+        let found: Vec<(u32, &jumper_bars::Positions)> = jumper_bars::of(comp).filter(|(_, j)| j.shown).map(|(n, j)| (n, &j.positions)).collect();
         if found.is_empty() || crate::terminal_strips::strip_of(doc, c).is_none() {
             continue;
         }
