@@ -247,6 +247,13 @@ impl Connector {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse
             | K::Plcim
@@ -752,6 +759,13 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => crate::terminal_strips::terminal_blocks::graphics(key).unwrap_or_else(|| sized_graphics(key)),
     }
@@ -907,6 +921,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => crate::terminal_strips::terminal_blocks::connection_points(key).unwrap_or_else(|| sized_connection_points(key, &t)),
     }

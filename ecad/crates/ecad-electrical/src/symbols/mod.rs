@@ -265,6 +265,19 @@ ecad_model::word_enum! {
         #[strum(serialize = "terminal_block_sensor.3")]
         TerminalBlockSensorL3,
         TerminalBlockSensor,
+        #[strum(serialize = "terminal_block_sensor2.1")]
+        TerminalBlockSensor2L1,
+        #[strum(serialize = "terminal_block_sensor2.2")]
+        TerminalBlockSensor2L2,
+        #[strum(serialize = "terminal_block_sensor2.3")]
+        TerminalBlockSensor2L3,
+        #[strum(serialize = "terminal_block_sensor2.4")]
+        TerminalBlockSensor2L4,
+        #[strum(serialize = "terminal_block_sensor2.5")]
+        TerminalBlockSensor2L5,
+        #[strum(serialize = "terminal_block_sensor2.6")]
+        TerminalBlockSensor2L6,
+        TerminalBlockSensor2,
         TerminalBlockDisconnect,
         TerminalBlockFuse,
         Plcim,
@@ -331,6 +344,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse => DeviceGroup::TerminalStrip,
             K::Socket2
@@ -494,6 +514,13 @@ impl StarterKey {
             | K::TerminalBlockSensorL2
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
+            | K::TerminalBlockSensor2L1
+            | K::TerminalBlockSensor2L2
+            | K::TerminalBlockSensor2L3
+            | K::TerminalBlockSensor2L4
+            | K::TerminalBlockSensor2L5
+            | K::TerminalBlockSensor2L6
+            | K::TerminalBlockSensor2
             | K::TerminalBlockDisconnect
             | K::TerminalBlockFuse
             | K::Plcim
@@ -567,42 +594,13 @@ pub struct Starter {
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
     /// The family Find Symbol groups it in and also matches by its word.
-    pub family: Family,
+    pub family: ecad_model::SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
     /// spare connector pins, spare fuse outputs, a card's supply points.
     pub quiet: Quiet,
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
-}
-
-/// A catalogue family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Family {
-    /// The 21 basic symbols.
-    Basic,
-    Contacts,
-    Protection,
-    Sensors,
-    Actuators,
-    Connectors,
-    Plc,
-}
-
-impl Family {
-    /// The word a search matches (`contacts`, `protection`…); empty for [`Family::Basic`], which no
-    /// word finds.
-    pub fn word(self) -> &'static str {
-        match self {
-            Family::Basic => "",
-            Family::Contacts => "contacts",
-            Family::Protection => "protection",
-            Family::Sensors => "sensors",
-            Family::Actuators => "actuators",
-            Family::Connectors => "connectors",
-            Family::Plc => "plc",
-        }
-    }
 }
 
 /// Which connection points of a symbol are quiet.

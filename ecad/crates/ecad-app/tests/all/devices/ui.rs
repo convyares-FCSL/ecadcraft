@@ -53,7 +53,7 @@ fn every_starter_symbol_on_one_page() {
         // Level starters join strips as positions (tested in `levels_contracts`).
         .filter(|s| {
             s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_electrical::symbols::Family::Basic
+                && s.family == ecad_model::SymbolFamily::Basic
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         });
     for (i, s) in devices.enumerate() {

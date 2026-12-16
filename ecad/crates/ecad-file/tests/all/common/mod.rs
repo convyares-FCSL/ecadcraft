@@ -195,7 +195,9 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Embed", vec![Op::EmbedDefinition { id: d1, definition: embedded }]);
     let (c1, t1) = f.place(d1, Pt::new(100.0, 0.0), std::f64::consts::FRAC_PI_2);
     let (c2, t2) = f.place(d1, Pt::new(150.0, 0.0), 0.0);
-    let newer = from_library(coil(4.0), DefinitionId(0x77), 9);
+    let mut newer_def = coil(4.0);
+    newer_def.defaults.family = Some(ecad_model::SymbolFamily::Contacts);
+    let newer = from_library(newer_def, DefinitionId(0x77), 9);
     f.commit("Embed newer", vec![Op::EmbedDefinition { id: d2, definition: newer }]);
     let (c3, t3) = f.place(d2, Pt::new(200.0, 0.0), std::f64::consts::PI);
     f.c1 = c1;

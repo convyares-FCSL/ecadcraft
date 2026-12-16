@@ -6,7 +6,7 @@ use crate::plc::rack::CardType as CT;
 
 /// A PLC channel cell: `Kind::Channel`, every point quiet.
 pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], t: CT, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::Channel(t), id).of(Family::Plc).quiet_at(Quiet::All)
+    st(key, name, aliases, Kind::Channel(t), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
 }
 
 /// A cell's width and its points (role, x): its card type's data ([`crate::plc::points::cell_shape`]).
@@ -165,6 +165,13 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse
         | K::Plcim

@@ -192,6 +192,13 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::TerminalBlockSensorL2
         | K::TerminalBlockSensorL3
         | K::TerminalBlockSensor
+        | K::TerminalBlockSensor2L1
+        | K::TerminalBlockSensor2L2
+        | K::TerminalBlockSensor2L3
+        | K::TerminalBlockSensor2L4
+        | K::TerminalBlockSensor2L5
+        | K::TerminalBlockSensor2L6
+        | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
         | K::TerminalBlockFuse => vec![tag, description, rating],
     };

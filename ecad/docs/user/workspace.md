@@ -54,11 +54,12 @@ remembered. See [The panels](panels.md).
   place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
   on that page. **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
-  Connectors, PLC), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by name,
-  key, alias, type or tag letter and unfolds every type with a match. The **Built-in** chip under it shows or hides
-  the built-in symbols. A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
+  Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
+  name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
+  under it show or hide the built-in symbols and the project's own (their newest versions; one given no type is
+  under Other). A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
   or Enter on the tile with the keyboard, starts placing it, as choosing it in the Place picker does. Tab reaches
-  the search, the chip, the headings and the tiles; the arrows move between tiles.
+  the search, the chips, the headings and the tiles; the arrows move between tiles.
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
 

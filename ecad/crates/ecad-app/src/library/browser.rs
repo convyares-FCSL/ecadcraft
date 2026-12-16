@@ -12,7 +12,8 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
-use ecad_electrical::symbols::{self, Family, Starter};
+use ecad_electrical::symbols::{self, Starter};
+use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
@@ -139,14 +140,15 @@ pub enum SourceFilter {
 }
 
 /// The families in tree order, with their names.
-pub const FAMILIES: [(Family, &str); 7] = [
-    (Family::Basic, "Basic"),
-    (Family::Contacts, "Contacts"),
-    (Family::Protection, "Protection"),
-    (Family::Sensors, "Sensors"),
-    (Family::Actuators, "Actuators"),
-    (Family::Connectors, "Connectors"),
-    (Family::Plc, "PLC"),
+pub const FAMILIES: [(SymbolFamily, &str); 8] = [
+    (SymbolFamily::Basic, "Basic"),
+    (SymbolFamily::Contacts, "Contacts"),
+    (SymbolFamily::Protection, "Protection"),
+    (SymbolFamily::Sensors, "Sensors"),
+    (SymbolFamily::Actuators, "Actuators"),
+    (SymbolFamily::Connectors, "Connectors"),
+    (SymbolFamily::Plc, "PLC"),
+    (SymbolFamily::Other, "Other"),
 ];
 
 /// The browser's state between frames.
@@ -188,7 +190,7 @@ pub struct Listing {
     pub entries: Vec<Entry>,
 }
 
-fn family_index(f: Family) -> u8 {
+fn family_index(f: SymbolFamily) -> u8 {
     FAMILIES.iter().position(|(x, _)| *x == f).map_or(0, |i| i as u8)
 }
 

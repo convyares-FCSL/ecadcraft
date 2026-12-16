@@ -331,7 +331,7 @@ pub fn level_word(doc: &Document, c: Option<DeviceId>, t: &tt::BlockType, word: 
     }
     let names: Vec<String> = match c {
         Some(c) => tt::level_names(doc, c, t),
-        None => t.levels.iter().map(|x| x.to_string()).collect(),
+        None => t.builtin_level_names(),
     };
     if let Some(i) = names.iter().position(|n| n.eq_ignore_ascii_case(w)) {
         return Ok(u32::try_from(i + 1).ok());

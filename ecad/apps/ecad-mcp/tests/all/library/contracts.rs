@@ -3,7 +3,8 @@
 //! embedding its definition once; a change-over join and ratings are recorded the same way; every
 //! one is refused with writes off; hostile keys and ratings get an error, never a panic.
 
-use ecad_electrical::symbols::{Family, STARTER_LIBRARY, StarterKey};
+use ecad_electrical::symbols::{STARTER_LIBRARY, StarterKey};
+use ecad_model::SymbolFamily;
 
 use ecad_electrical::symbols::catalogue::STARTERS;
 use ecad_engine::agent::policy;
@@ -33,7 +34,7 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
     let mut c = writer(WRITER_SEED);
     let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
     // Channel cells join cards, so they are left out here (`plc_contracts` places them).
-    for (i, s) in STARTERS.iter().filter(|s| s.family != Family::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).enumerate() {
+    for (i, s) in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).enumerate() {
         let at = json!([80.0 * (i % 8) as f64, -80.0 * (i / 8) as f64]);
         let n = c.log().len();
         let r = c.exec("place", json!({"symbol": s.key, "at": at}));

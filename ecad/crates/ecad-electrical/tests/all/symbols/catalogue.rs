@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::symbols::{anchors::*, catalogue::*, project::*, rules::*, *};
-use ecad_model::{Pt, Word};
+use ecad_model::{Pt, SymbolFamily, Word};
 
 /// The first definition id of the starter catalogue.
 const DEF_BASE: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
@@ -133,6 +133,13 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("terminal_block_sensor", 0x0000_ecad_0018_5ea1_0000_0000_0001_0512),
     ("terminal_block_disconnect", 0x0000_ecad_0018_5ea1_0000_0000_0001_0513),
     ("terminal_block_fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
+    ("terminal_block_sensor2.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0515),
+    ("terminal_block_sensor2.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0516),
+    ("terminal_block_sensor2.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0517),
+    ("terminal_block_sensor2.4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0518),
+    ("terminal_block_sensor2.5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0519),
+    ("terminal_block_sensor2.6", 0x0000_ecad_0018_5ea1_0000_0000_0001_051a),
+    ("terminal_block_sensor2", 0x0000_ecad_0018_5ea1_0000_0000_0001_051b),
     ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
     ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
     ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
@@ -189,18 +196,18 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 20 basic symbols (with the continuation and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
+    // 18 + 11 + 27 + 8, the multi-level terminal blocks (27), connector pins (3), PLC modules (3)
     // and channel cells (7).
-    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 20 + 3 + 3 + 7);
+    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 27 + 3 + 3 + 7);
     // A family's definition IDs sit in its block.
-    for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
+    for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
         let block = match s.family {
-            Family::Contacts | Family::Protection => 0x100,
-            Family::Sensors | Family::Actuators => 0x200,
-            Family::Connectors => 0x300,
-            Family::Plc => 0x400,
-            Family::Basic => 0,
+            SymbolFamily::Contacts | SymbolFamily::Protection => 0x100,
+            SymbolFamily::Sensors | SymbolFamily::Actuators => 0x200,
+            SymbolFamily::Connectors => 0x300,
+            SymbolFamily::Plc => 0x400,
+            SymbolFamily::Basic | SymbolFamily::Other => 0,
         };
         assert!(n > block && n < block + 0x100, "{} id {n:#x} outside its block", s.key);
     }
@@ -304,7 +311,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
         let s = by_key(key).unwrap();
         assert_eq!(s.labels().join("/"), *labels, "{key}");
     }
-    assert_eq!(STARTERS.iter().filter(|s| s.family != Family::Basic).count(), NEW.len());
+    assert_eq!(STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).count(), NEW.len());
 }
 
 /// The 21 basic starters keep their content hashes
@@ -336,7 +343,7 @@ fn the_basic_starters_keep_their_content_hashes() {
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
         .iter()
-        .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
+        .filter(|s| s.family == SymbolFamily::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
         .collect();
     assert_eq!(basic.len(), want.len());
     let changed: Vec<String> = want

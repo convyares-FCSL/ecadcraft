@@ -43,3 +43,81 @@ fn a_strip_takes_its_pages_function_and_location_and_keeps_a_pe_block() {
     assert_eq!(types.len(), 3, "{types:?}");
     assert_eq!(types.iter().filter(|(_, k)| *k == StarterKey::TerminalBlockPe).count(), 1, "one PE position: {types:?}");
 }
+
+/// A two-deck sensor terminal on the demo: one position holds two decks of S, + and −, each level labelled from
+/// its deck number and role (`1.1S` … `1.2-`) in the strip plan and on the strip page, as a double-deck 3-wire
+/// sensor terminal is printed.
+#[test]
+fn a_two_deck_sensor_terminal_labels_each_deck_and_role() {
+    let tmp = tempfile::Builder::new().prefix("ecad-strip-demo-sen2-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"newpage {"title":"Sensors"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    for x in [100, 120] {
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},100],[{x},400]]}}"#));
+    }
+    // One fence per level, top deck first, across the same two wires: positions 1 and 2 take all six levels.
+    let levels = ["1S", "1+", "1-", "2S", "2+", "2-"];
+    let mut strip: Option<ecad_model::DeviceId> = None;
+    for (i, level) in levels.iter().enumerate() {
+        let y = 120 + 40 * i;
+        let mut p = json!({"type": "SEN2", "level": level, "from": [90, y], "to": [130, y]});
+        if let Some(s) = strip {
+            p["strip"] = json!(s);
+        }
+        let placed = h.state_mut().cad.run("terminalblocks", p).unwrap_or_else(|e| panic!("level {level}: {e}"));
+        strip = Some(serde_json::from_value(placed["strip"].clone()).unwrap());
+    }
+    let strip = strip.unwrap();
+    let d = doc(&mut h);
+    let ps = positions(&d, strip);
+    assert_eq!(ps.len(), 2, "two positions");
+    assert!(ps.iter().all(|p| p.ty.count() == 6 && p.levels.len() == 6), "each position has its six levels");
+    let plan = h.state_mut().cad.run("stripplan", json!({"strip": strip, "limit": 100})).unwrap();
+    let labels: Vec<String> = plan["strips"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] != "accessory")
+        .filter_map(|r| r["label"].as_str().map(String::from))
+        .collect();
+    for p in ["1", "2"] {
+        for l in levels {
+            let want = format!("{p}.{l}");
+            assert!(labels.contains(&want), "the plan prints {want}: {labels:?}");
+        }
+    }
+    // The strip page prints the same labels, sheet by sheet.
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::NewStripPage);
+    h.run_steps(6);
+    let strip_page = *doc(&mut h).page_order().last().unwrap();
+    let mut printed = Vec::new();
+    for i in 0..8 {
+        h.state_mut().show_page(strip_page).unwrap();
+        if !h.state_mut().show_sheet(strip_page, i) && i > 0 {
+            break;
+        }
+        h.run_steps(4);
+        let Ok(d) = h.state().cad.session.doc() else { continue };
+        printed.extend(d.model.iter().filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            _ => None,
+        }));
+    }
+    for p in ["1", "2"] {
+        for l in levels {
+            let want = format!("{p}.{l}");
+            assert!(printed.contains(&want), "the strip page prints {want}: {printed:?}");
+        }
+    }
+    // A terminal strip's tag, as every other terminal type's.
+    let tag = ecad_electrical::devices::tags::tag_of(&doc(&mut h), strip).map(String::from);
+    assert!(tag.as_deref().is_some_and(|t| t.starts_with("-X")), "{tag:?}");
+}

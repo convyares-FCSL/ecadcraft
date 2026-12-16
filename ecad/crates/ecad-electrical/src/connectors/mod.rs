@@ -151,7 +151,7 @@ impl FamilyRules for ConnectorFamily {
 /// The family of a connector starter (`None` for a pin, which has none, and for other symbols).
 pub fn family_of(s: &Starter) -> Option<ConnectorFamily> {
     let k = s.key;
-    if PIN_KEYS.contains(&k) || s.family != symbols::Family::Connectors {
+    if PIN_KEYS.contains(&k) || s.family != ecad_model::SymbolFamily::Connectors {
         return None;
     }
     use StarterKey as K;

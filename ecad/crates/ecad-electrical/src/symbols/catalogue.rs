@@ -2,14 +2,14 @@
 
 use super::*;
 use crate::plc::rack::CardType as CT;
-use ecad_model::Join;
 use ecad_model::objects::devices::PoleKind;
+use ecad_model::{Join, SymbolFamily};
 
 const fn def_id(n: u128) -> DefinitionId {
     DefinitionId(0x0000_ecad_0018_5ea1_0000_0000_0001_0000 + n)
 }
 
-/// A catalogue entry of the [`Family::Basic`] family with no quiet points; [`Starter::of`],
+/// A catalogue entry of the [`SymbolFamily::Basic`] family with no quiet points; [`Starter::of`],
 /// [`Starter::quiet_at`] and [`Starter::with_poles`] set the rest. A contact draws one pole, normally
 /// open when it makes; a change-over draws one change-over pole.
 pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&'static str], kind: Kind, id: DefinitionId) -> Starter {
@@ -19,7 +19,7 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         Kind::ChangeOver => &[(PoleKind::Co, false)],
         Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } => &[],
     };
-    Starter { key, name, aliases, kind, id, family: Family::Basic, quiet: Quiet::None, poles }
+    Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles }
 }
 
 /// Three normally-open power poles: a contactor's main contacts.
@@ -32,7 +32,7 @@ impl Starter {
         Starter { poles, ..self }
     }
 
-    pub(super) const fn of(self, family: Family) -> Starter {
+    pub(super) const fn of(self, family: SymbolFamily) -> Starter {
         Starter { family, ..self }
     }
 
@@ -83,12 +83,12 @@ const PIN_P: &[&str] = &["plug pin", "male pin", "connector pin", "connector"];
 
 /// A connector body: a head, every pin quiet (prefix `X`, `defaults::symbols`).
 const fn conn(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
-    st(key, name, aliases, HEAD, id).of(Family::Connectors).quiet_at(Quiet::All)
+    st(key, name, aliases, HEAD, id).of(SymbolFamily::Connectors).quiet_at(Quiet::All)
 }
 
 /// A mating connector half or pin: every pin quiet.
 const fn half(key: StarterKey, name: &'static str, aliases: &'static [&'static str], side: Side, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::ConnectorHalf { side }, id).of(Family::Connectors).quiet_at(Quiet::All)
+    st(key, name, aliases, Kind::ConnectorHalf { side }, id).of(SymbolFamily::Connectors).quiet_at(Quiet::All)
 }
 
 const S: Side = Side::Socket;
@@ -116,7 +116,7 @@ const fn pc(n: u128) -> DefinitionId {
 
 /// A PLC card body: a head (prefix `A`, `defaults::symbols`).
 const fn card(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
-    st(key, name, aliases, HEAD, id).of(Family::Plc)
+    st(key, name, aliases, HEAD, id).of(SymbolFamily::Plc)
 }
 
 /// The catalogue, in table order. A definition ID is never
@@ -144,40 +144,42 @@ pub const STARTERS: &[Starter] = &[
     st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(crate::plc::rack::CardType::Dq), def_id(18)),
     st(K::Continuation, "Continuation", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
     // ---- Contacts and protection.
-    st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1)).of(Family::Contacts),
-    st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(Family::Contacts),
-    st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(Family::Contacts),
-    st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(Family::Protection),
-    st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(Family::Protection),
-    st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(Family::Protection),
-    st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(Family::Contacts),
-    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).of(Family::Contacts),
-    st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(Family::Protection),
-    st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank10, "Fuse bank, 10-way", FUSE_BANK, HEAD, cp(13)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank12, "Fuse bank, 12-way", FUSE_BANK, HEAD, cp(14)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
+        .of(SymbolFamily::Contacts),
+    st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(SymbolFamily::Contacts),
+    st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(SymbolFamily::Contacts),
+    st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(SymbolFamily::Protection),
+    st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolFamily::Protection),
+    st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(SymbolFamily::Protection),
+    st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(SymbolFamily::Contacts),
+    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).of(SymbolFamily::Contacts),
+    st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(SymbolFamily::Protection),
+    st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank10, "Fuse bank, 10-way", FUSE_BANK, HEAD, cp(13)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank12, "Fuse bank, 12-way", FUSE_BANK, HEAD, cp(14)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     // ---- Power circuit switchgear: the main isolator, breakers and the motor's protection.
-    st(K::Isolator3, "Switch-disconnector, 3-pole", ISOLATOR, HEAD, cp(15)).of(Family::Protection),
-    st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(Family::Protection),
-    st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(Family::Protection),
-    st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(Family::Protection),
+    st(K::Isolator3, "Switch-disconnector, 3-pole", ISOLATOR, HEAD, cp(15)).of(SymbolFamily::Protection),
+    st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(SymbolFamily::Protection),
+    st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(SymbolFamily::Protection),
+    st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(SymbolFamily::Protection),
     // ---- Sensors and field devices.
-    st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(Family::Sensors),
-    st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(Family::Sensors),
-    st(K::Floatnc, "Float switch, NC", &["float", "level", "sensor"], Kind::Contact { make: false }, sa(3)).of(Family::Sensors),
+    st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(SymbolFamily::Sensors),
+    st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(SymbolFamily::Sensors),
+    st(K::Floatnc, "Float switch, NC", &["float", "level", "sensor"], Kind::Contact { make: false }, sa(3)).of(SymbolFamily::Sensors),
     st(K::Rollerno, "Position switch with roller, NO", &["roller", "limit", "position", "sensor"], Kind::Contact { make: true }, sa(4))
-        .of(Family::Sensors),
+        .of(SymbolFamily::Sensors),
     st(K::Rollernc, "Position switch with roller, NC", &["roller", "limit", "position", "sensor"], Kind::Contact { make: false }, sa(5))
-        .of(Family::Sensors),
+        .of(SymbolFamily::Sensors),
     st(K::Interlocknc, "Interlock switch, NC", &["interlock", "guard", "safety", "door switch", "sensor"], Kind::Contact { make: false }, sa(6))
-        .of(Family::Sensors),
-    st(K::Interlockno, "Interlock switch, NO", &["interlock", "guard", "safety", "sensor"], Kind::Contact { make: true }, sa(7)).of(Family::Sensors),
-    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(Family::Actuators),
-    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(Family::Actuators),
-    st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(Family::Sensors),
-    st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(Family::Actuators),
+        .of(SymbolFamily::Sensors),
+    st(K::Interlockno, "Interlock switch, NO", &["interlock", "guard", "safety", "sensor"], Kind::Contact { make: true }, sa(7))
+        .of(SymbolFamily::Sensors),
+    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators),
+    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators),
+    st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolFamily::Sensors),
+    st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolFamily::Actuators),
     // ---- Connector bodies; halves only, mating is M1 1.11.
     // The mating halves are connector halves, version 2.
     half(K::Socket2, "Socket, 2-pin", SOCKET, S, cn(1)),
@@ -240,6 +242,13 @@ pub const STARTERS: &[Starter] = &[
     lvl(K::TerminalBlockSensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
     lvl(K::TerminalBlockSensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
     lvl(K::TerminalBlockSensor, "Sensor terminal", SENSOR, mt(18)),
+    lvl(K::TerminalBlockSensor2L1, "Sensor terminal, two decks, level 1S", SENSOR2, mt(21)),
+    lvl(K::TerminalBlockSensor2L2, "Sensor terminal, two decks, level 1+", SENSOR2, mt(22)),
+    lvl(K::TerminalBlockSensor2L3, "Sensor terminal, two decks, level 1-", SENSOR2, mt(23)),
+    lvl(K::TerminalBlockSensor2L4, "Sensor terminal, two decks, level 2S", SENSOR2, mt(24)),
+    lvl(K::TerminalBlockSensor2L5, "Sensor terminal, two decks, level 2+", SENSOR2, mt(25)),
+    lvl(K::TerminalBlockSensor2L6, "Sensor terminal, two decks, level 2-", SENSOR2, mt(26)),
+    lvl(K::TerminalBlockSensor2, "Sensor terminal, two decks", SENSOR2, mt(27)),
     lvl(K::TerminalBlockDisconnect, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
     lvl(K::TerminalBlockFuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
     // ---- A head module (a rack of its own), a power module and a
@@ -262,6 +271,7 @@ const TWO: &[&str] = &["two-level", "double-deck", "stacked", "terminal"];
 const THREE: &[&str] = &["three-level", "stacked", "terminal"];
 const LNPE: &[&str] = &["installation terminal", "l/n/pe", "stacked", "terminal"];
 const SENSOR: &[&str] = &["sensor terminal", "three-level", "stacked", "terminal"];
+const SENSOR2: &[&str] = &["sensor terminal", "two-deck", "double-deck", "six-level", "stacked", "terminal"];
 
 /// Multi-level terminal starters: `0x500 + n`.
 const fn mt(n: u128) -> DefinitionId {

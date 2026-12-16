@@ -844,7 +844,7 @@ fn look_check_symbol_library() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     h.state_mut().set_left_tab(LeftTab::SymbolLibrary);
-    h.state_mut().shell.tools.symbol_library.open = Some(ecad_electrical::symbols::Family::Contacts);
+    h.state_mut().shell.tools.symbol_library.open = Some(ecad_model::SymbolFamily::Contacts);
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-symbol-library-contacts.png"));
     h.state_mut().shell.tools.symbol_library.query = "motor".into();

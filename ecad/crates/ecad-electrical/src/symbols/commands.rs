@@ -379,6 +379,10 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
 /// Its content hash could not be computed (not for checked content).
 pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>) -> Result<Definition, CmdError> {
     let mut d = c.definition()?;
+    if seq == 1 && d.defaults.family.is_none() {
+        // A copy of a built-in takes its starter's type when it is made.
+        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.family);
+    }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol could not be prepared ({e}).")))?;
