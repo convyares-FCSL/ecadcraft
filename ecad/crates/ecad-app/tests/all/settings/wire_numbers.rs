@@ -9,6 +9,8 @@ use crate::canvas::mouse::{doc, harness_with, head, ok};
 #[test]
 fn wire_numbers_one_per_wire_from_project_settings_in_one_transaction() {
     let mut h = harness_with(None);
+    // Numbered as wires are drawn (new projects leave it off).
+    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     crate::common::points_at(h.state_mut(), &[(0.0, 0.0), (30.0, 0.0), (60.0, 0.0)]);
     ok(&mut h, r#"wire {"points":[[0,0],[30,0]],"potential":"24V"}"#);
     ok(&mut h, r#"wire {"points":[[30,0],[60,0]],"potential":"24V"}"#);

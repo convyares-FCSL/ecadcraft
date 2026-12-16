@@ -547,6 +547,9 @@ impl crate::shell::app::App {
             }
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
+            App::NumberWires(run) => {
+                let _ = self.run_line(&format!("renumberwires {}", run.params()));
+            }
             App::Finalise => self.open_renumber(true, false, None),
             // New symbol.
             App::NewSymbol => self.new_symbol(),

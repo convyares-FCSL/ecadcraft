@@ -512,6 +512,14 @@ fn number_by_switches_every_shown_number_between_net_and_conductor_in_one_edit()
     use ecad_model::connectivity::wiring::{self, NumberBy};
     let mut ids = IdAllocator::seeded(43);
     let mut l = Ledger::new(43);
+    // Numbers given as wires are drawn.
+    let on = Op::SetProperty {
+        object: ecad_model::ObjectRef::Project,
+        key: wiring::NUMBER_AUTO_KEY.into(),
+        before: None,
+        after: Some(ecad_model::naming::words::flag_word(true).to_string()),
+    };
+    l.commit(Author::User, "automatic numbering", vec![on]).unwrap();
     let (p, a, b) = page_with_points(&mut l, &mut ids);
     let (_, c, _) = page_with_points(&mut l, &mut ids);
     let (r1, r2): (ecad_model::RouteId, ecad_model::RouteId) = (ids.fresh(), ids.fresh());

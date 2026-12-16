@@ -93,7 +93,7 @@ fn draw_category(h: &mut H, c: WireId) -> Option<String> {
 /// row shows Category "24 V DC".
 #[test]
 fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
-    let mut h = H::new(0x50b_1101);
+    let mut h = H::numbered(0x50b_1101);
     let rows = styles(&mut h, "wire");
     assert_eq!(rows.len(), 12, "{rows:?}");
     let mut part_numbers = Vec::new();
@@ -162,7 +162,7 @@ fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
 /// own `colour`; Reset (clearing it) makes it follow the category again.
 #[test]
 fn a_category_colour_reaches_every_user_but_an_overridden_one() {
-    let mut h = H::new(0x50b_1201);
+    let mut h = H::numbered(0x50b_1201);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     let b = wire_at(&mut h, 40.0, Some("24V"));
@@ -190,7 +190,7 @@ fn a_category_colour_reaches_every_user_but_an_overridden_one() {
 /// marker on an overridden cell; the "No colour…" wording names the category.
 #[test]
 fn the_wire_report_shows_category_and_resolved_values() {
-    let mut h = H::new(0x50b_1202);
+    let mut h = H::numbered(0x50b_1202);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let r = wire_row(&mut h, w);
     assert_eq!((s(&r["colour"]), s(&r["cross_section"]), s(&r["category"])), ("BU".into(), "0.5".into(), "24 V DC".into()), "{r}");
@@ -209,7 +209,7 @@ fn the_wire_report_shows_category_and_resolved_values() {
 /// potential, the potential is never changed and the result says so.
 #[test]
 fn category_on_a_conductor_and_the_potential_rule() {
-    let mut h = H::new(0x50b_1301);
+    let mut h = H::numbered(0x50b_1301);
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
     let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "wire"); // a tee: its own conductor
@@ -248,7 +248,7 @@ fn category_on_a_conductor_and_the_potential_rule() {
 /// leaves conductors with their own category alone.
 #[test]
 fn a_potential_change_moves_only_unassigned_conductors() {
-    let mut h = H::new(0x50b_1302);
+    let mut h = H::numbered(0x50b_1302);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);

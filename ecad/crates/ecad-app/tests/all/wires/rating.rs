@@ -122,6 +122,9 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     let (_, w01) = rated(&mut h, &dir);
+    // Cores numbered, so each core's wire columns have a number to swap.
+    ok(&mut h, r#"setdefault {"key":"wiring.number_cores","value":"yes"}"#);
+    ok(&mut h, r#"renumberwires {}"#);
     ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let d = doc(&mut h);
     let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)

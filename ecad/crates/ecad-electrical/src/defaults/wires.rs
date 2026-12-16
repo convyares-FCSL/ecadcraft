@@ -173,6 +173,57 @@ pub fn cable_list_ends(doc: &ecad_model::Document) -> CableListEnds {
     ecad_model::registry::resolve(doc, &CABLE_LIST_ENDS, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// The project only: the numbering pass in `ecad_model` reads these three from the project
+/// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
+const PROJECT: &[Level] = &[Level::Project];
+
+/// `wiring.number_auto`: whether drawing wires numbers them; `no` (a numbering run numbers them).
+pub static WIRING_NUMBER_AUTO: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_AUTO_KEY,
+    label: "Number wires as they are drawn",
+    group: "Wire numbers",
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.number_cores`: whether cable cores carry wire numbers; `no`.
+pub static WIRING_NUMBER_CORES: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_CORES_KEY,
+    label: "Number cable cores",
+    group: "Wire numbers",
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.number_order`: where a numbering run goes on a page after the potential and the page, `columns` (top to
+/// bottom, then left to right) or `rows` (left to right, then down).
+pub static WIRING_NUMBER_ORDER: Entry = Entry {
+    key: ecad_model::connectivity::wiring::NUMBER_ORDER_KEY,
+    label: "Numbering order",
+    group: "Wire numbers",
+
+    kind: Kind::Choice(<ecad_model::connectivity::wiring::NumberOrder as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: PROJECT,
+    project: ProjectSource::Property,
+};
+
 /// Every entry of this file, in the order `defaults` lists them.
-pub static ENTRIES: &[&Entry] =
-    &[&WIRE_JOIN, &WIRING_LABEL_RULE, &WIRING_LABEL_MIN_LENGTH, &WIRING_LABEL_FORM, &CABLE_DRAIN_LABEL, &CABLE_SLASH_LENGTH, &CABLE_LIST_ENDS];
+pub static ENTRIES: &[&Entry] = &[
+    &WIRE_JOIN,
+    &WIRING_LABEL_RULE,
+    &WIRING_LABEL_MIN_LENGTH,
+    &WIRING_LABEL_FORM,
+    &WIRING_NUMBER_AUTO,
+    &WIRING_NUMBER_CORES,
+    &WIRING_NUMBER_ORDER,
+    &CABLE_DRAIN_LABEL,
+    &CABLE_SLASH_LENGTH,
+    &CABLE_LIST_ENDS,
+];

@@ -15,7 +15,7 @@ struct F {
 }
 
 fn fixture(seed: u64) -> F {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     placed(&mut h, "plcai", 140.0, 400.0);

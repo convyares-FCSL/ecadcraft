@@ -252,6 +252,8 @@ fn assert_category_from_potential(h: &mut H, label: &str, category: &str) {
 #[test]
 fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
+    // Numbered as wires are drawn (new projects leave it off).
+    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     landed_wire(&mut h, 120.0, "24V");
     assert_category_from_potential(&mut h, "24V", "24 V DC");
 }

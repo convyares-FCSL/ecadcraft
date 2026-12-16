@@ -835,7 +835,7 @@ struct C {
 const XS: [f64; 3] = [100.0, 110.0, 120.0];
 
 fn fixture_c(seed: u64) -> C {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     let p100 = newpage(&mut h, "100", "Sensor");
     let w = drops(&mut h, &XS);
     let p101 = newpage(&mut h, "101", "Field");

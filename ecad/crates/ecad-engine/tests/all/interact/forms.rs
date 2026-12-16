@@ -553,6 +553,7 @@ fn hostile_input_is_refused_without_a_commit() {
 #[test]
 fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let mut h = new_h();
+    h.number_as_drawn();
     quick(&mut h);
     h.run("wire", json!({"points": [[40, 10], [70, 10], [70, 0], [95, 0]]})).unwrap();
     h.run("wire", json!({"points": [[0, 30], [20, 30]]})).unwrap();

@@ -32,7 +32,7 @@ struct F {
 }
 
 fn fixture(seed: u64) -> F {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     h.first_page();
     for i in 0..6 {
         let x = 50.0 + 40.0 * f64::from(i);
@@ -471,7 +471,7 @@ struct A {
 /// Fixture T with its strip, bridge and offer: `-X01:1…4` on the first page, a wire bridge 3–4,
 /// `terminals 12+2PE`, one PE terminal. `parts` adds fixture A's project defaults.
 fn fixture_json(seed: u64, parts: bool) -> A {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     let page = h.first_page();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 150], [400, 280]]})).unwrap();
     h.run("locationbox", json!({"location": "+FIELD", "corners": [[20, 20], [400, 140]]})).unwrap();

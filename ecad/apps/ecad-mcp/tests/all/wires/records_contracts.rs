@@ -143,6 +143,8 @@ fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
 #[test]
 fn number_by_through_mcp_renumbers_in_the_settings_edit_as_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-number-by", 722, Options { write: true, agent: None }).unwrap());
+    // Numbered as wires are drawn (new projects leave it off).
+    c.exec("setdefault", json!({"key": "wiring.number_auto", "value": "yes"}));
     let _ = c.points_at(&[(0.0, 0.0), (30.0, 0.0), (60.0, 0.0)]);
     c.exec("wire", json!({"points": [[0, 0], [30, 0]]}));
     c.exec("wire", json!({"points": [[30, 0], [60, 0]]}));

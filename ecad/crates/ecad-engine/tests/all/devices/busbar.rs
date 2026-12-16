@@ -32,7 +32,7 @@ fn not_drawn(h: &mut H) -> usize {
 
 #[test]
 fn a_comb_busbar_is_one_part_with_a_tag_and_no_wires_to_cut() {
-    let mut h = H::new(7401);
+    let mut h = H::numbered(7401);
     let runs = comb(&mut h);
     assert!(runs.iter().all(|w| number(&mut h, *w).is_some()), "drawn as wires, they are numbered");
     let v = h.run("busbar", json!({"wires": runs.map(|w| w.hex())})).unwrap();

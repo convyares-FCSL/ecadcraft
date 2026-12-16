@@ -27,6 +27,8 @@ fn sets(ops: &[Op], key: &str) -> bool {
 #[test]
 fn accessory_and_jumper_commands_through_execute() {
     let mut c = writer(WRITER_SEED);
+    // Numbered as wires are drawn (new projects leave it off).
+    c.exec("setdefault", json!({"key": "wiring.number_auto", "value": "yes"}));
     for x in [100, 120, 140, 160] {
         c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
     }

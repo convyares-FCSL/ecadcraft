@@ -10,6 +10,16 @@ use ecad_model::{
     IdAllocator, Ledger, Op, Page, PageId, Wire, WireId,
 };
 
+/// The op turning the numbering property `key` on in a project that has never set it.
+fn on(key: &str) -> Op {
+    Op::SetProperty {
+        object: ecad_model::ObjectRef::Project,
+        key: key.into(),
+        before: None,
+        after: Some(ecad_model::naming::words::flag_word(true).to_string()),
+    }
+}
+
 /// A small project driven through the ledger, with the numbering pass as ECAD commits run it.
 struct P {
     ledger: Ledger,
@@ -17,7 +27,15 @@ struct P {
 }
 
 impl P {
+    /// A project numbering its wires as they are drawn: the pass's rules below are written for it.
     fn new() -> Self {
+        let mut p = P::new_project();
+        p.commit(vec![on(wiring::NUMBER_AUTO_KEY)]);
+        p
+    }
+
+    /// A project as new projects start: automatic numbering off.
+    fn new_project() -> Self {
         let mut p = P { ledger: Ledger::new(7), ids: IdAllocator::seeded(11) };
         let page: PageId = p.ids.fresh();
         p.commit(vec![Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 }]);
@@ -293,6 +311,8 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
 #[test]
 fn a_cable_core_runs_its_net_through() {
     let mut p = P::new();
+    // Cores numbered: the core shows its net's number.
+    p.commit(vec![on(wiring::NUMBER_CORES_KEY)]);
     let (_, x) = p.device(2);
     let (_, m) = p.device(2);
     let core1 = p.wire(x[0], m[0]);
@@ -432,6 +452,70 @@ fn renumber_unnumbered_numbers_only_nets_without_a_number() {
     assert_eq!(p.number(w).as_deref(), Some("02"));
     assert_eq!(p.number(numbered).as_deref(), Some("01"));
     assert_eq!(wiring::unnumbered_nets(p.doc()), 0);
+}
+
+/// Automatic numbering off (how a project starts): drawing numbers nothing until a numbering run, and after it a wire
+/// joining a numbered net takes that net's number while a new net stays unnumbered.
+#[test]
+fn with_automatic_numbering_off_only_a_numbering_run_gives_numbers() {
+    let mut p = P::new_project();
+    let (_, k) = p.device(4);
+    let a = p.wire(k[0], k[1]);
+    assert_eq!(p.number(a), None);
+    assert_eq!(wiring::unnumbered_nets(p.doc()), 1);
+    let ops = wiring::renumber(p.doc(), false);
+    p.commit(ops);
+    let given = p.number(a);
+    assert!(given.is_some());
+    let joined = p.loose(k[1]);
+    assert_eq!(p.number(joined), given);
+    let new = p.wire(k[2], k[3]);
+    assert_eq!(p.number(new), None);
+    assert_eq!(p.number(a), given);
+}
+
+/// Cores not numbered (the default): a wire that becomes a core gives its number up, the plain wire of its net keeps
+/// one, and no run numbers the core.
+#[test]
+fn cable_cores_carry_no_number_unless_cores_are_numbered() {
+    let mut p = P::new();
+    let (_, x) = p.device(2);
+    let (_, m) = p.device(2);
+    let core = p.wire(x[0], m[0]);
+    assert!(p.number(core).is_some(), "a plain wire is numbered");
+    let cable: ecad_model::CableId = p.ids.fresh();
+    p.commit(vec![Op::CreateCable {
+        id: cable,
+        cable: ecad_model::Cable { cores: vec![ecad_model::Core::on_wire(core, None)], ..Default::default() },
+    }]);
+    let field = p.loose(x[0]);
+    assert!(p.same_net(core, field));
+    assert_eq!(p.number(core), None);
+    assert!(p.number(field).is_some());
+    let ops = wiring::renumber(p.doc(), true);
+    p.commit(ops);
+    assert_eq!(p.number(core), None);
+    assert!(p.number(field).is_some());
+}
+
+/// Renumber all keeps a typed number; clear and renumber takes it off and numbers every net anew.
+#[test]
+fn clear_and_renumber_takes_typed_numbers_off_too() {
+    let mut p = P::new();
+    let (_, k) = p.device(4);
+    let a = p.wire(k[0], k[1]);
+    let b = p.wire(k[2], k[3]);
+    p.fix(a, "50");
+    let ops = wiring::renumber(p.doc(), true);
+    p.commit(ops);
+    assert_eq!(p.number(a).as_deref(), Some("50"));
+    assert!(p.fixed(a));
+    let ops = wiring::renumber_cleared(p.doc());
+    p.commit(ops);
+    assert!(!p.fixed(a) && !p.fixed(b));
+    assert!(p.number(a).is_some() && p.number(b).is_some());
+    assert_ne!(p.number(a), p.number(b));
+    assert_ne!(p.number(a).as_deref(), Some("50"));
 }
 
 #[test]

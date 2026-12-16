@@ -674,6 +674,20 @@ pub fn renumber(doc: &Document, all: bool) -> (Vec<Op>, usize) {
     (ops, nets.len())
 }
 
+/// `renumberwires {clear_fixed}`: every number off, fixed ones too, then every wire numbered; the ops and how many
+/// nets they change.
+pub fn renumber_cleared(doc: &Document) -> (Vec<Op>, usize) {
+    let ops = wiring::renumber_cleared(doc);
+    let nets: BTreeSet<NetKey> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::ModifyWire { id, .. } => doc.connectivity().net_of_conductor(*id),
+            _ => None,
+        })
+        .collect();
+    (ops, nets.len())
+}
+
 /// What `joinwires` did.
 #[derive(Debug, Clone)]
 pub enum Joined {

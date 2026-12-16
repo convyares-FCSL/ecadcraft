@@ -140,7 +140,7 @@ pub const fn of_app(app: App) -> Reach {
         App::NewFolder => Command("newfolder"),
         App::FindSymbol => Command("symbols"),
         App::Renumber => Command("renumber"),
-        App::RenumberWires => Command("renumberwires"),
+        App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
         App::Finalise => Command("finalise"),
         // The action names the command its template types: [`of_action`] reads it.
         App::Template => Window("types the action's own command in the command field"),

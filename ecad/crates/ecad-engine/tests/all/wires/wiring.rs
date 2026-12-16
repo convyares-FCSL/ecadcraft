@@ -114,7 +114,7 @@ fn a_tee_needs_a_junction_and_a_crossing_never_connects() {
 /// at 0, 90, 180, 270, 45 and 135°.
 #[test]
 fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
-    let mut h = H::new(0x22_02);
+    let mut h = H::numbered(0x22_02);
     let page = h.first_page();
     let mut ws = Vec::new();
     for (i, (dx, dy)) in [(20.0, 0.0), (0.0, 20.0), (-20.0, 0.0), (0.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].into_iter().enumerate() {
@@ -152,7 +152,7 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
 /// number survives adds, deletes, merges and undo; a used number is refused.
 #[test]
 fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
-    let mut h = H::new(0x22_03);
+    let mut h = H::numbered(0x22_03);
     let t: Vec<_> = (0..6).map(|i| connection_point(&mut h, (20.0 * i as f64, 0.0), "X1")).collect();
     let _ = &t;
     let a = wire(&mut h, &[(0.0, 0.0), (20.0, 0.0)], json!({}));
@@ -454,7 +454,7 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
 fn a_wires_properties_show_and_edit_its_net() {
     use ecad_electrical::properties::{PropsView, edit_line};
     use ecad_engine::properties::props;
-    let mut h = H::new(0x22_07);
+    let mut h = H::numbered(0x22_07);
     let page = h.first_page();
     h.run("place", json!({"symbol": "continuation", "at": [0, 0], "name": "24V"})).unwrap();
     connection_point(&mut h, (60.0, 0.0), "X1");
@@ -519,7 +519,7 @@ fn a_wires_properties_show_and_edit_its_net() {
 /// three-letter (`BLU`, `BRN`, `GRN/YEL`), and free text stays as typed.
 #[test]
 fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
-    let mut h = H::new(0x22_08);
+    let mut h = H::numbered(0x22_08);
     let page = h.first_page();
     let a = wire(&mut h, &[(0.0, 0.0), (40.0, 0.0)], json!({"potential": "24V"}));
     let b = wire(&mut h, &[(0.0, 20.0), (40.0, 20.0)], json!({"potential": "PE"}));
@@ -577,7 +577,9 @@ fn labels_are_small_and_never_touch() {
 /// return. Display only: nothing is recorded.
 #[test]
 fn a_fan_view_hides_its_members_labels() {
-    let mut h = H::new(0x22_0a);
+    let mut h = H::numbered(0x22_0a);
+    // Cores numbered, so each core has a label to hide.
+    h.run("setdefault", json!({"key": ecad_model::connectivity::wiring::NUMBER_CORES_KEY, "value": "yes"})).unwrap();
     let page = h.first_page();
     for i in 0..3 {
         let x = 10.0 * i as f64;
@@ -725,7 +727,7 @@ fn undo_is_one_step(h: &mut H, before: &Document) {
 /// one net.
 #[test]
 fn end_to_end_is_one_conductor_one_net() {
-    let mut h = H::new(0x7032_0001);
+    let mut h = H::numbered(0x7032_0001);
     let page = h.first_page();
     let (_, t1, _) = connection_point_json(&mut h, (0.0, 0.0), "X1");
     let (_, t2, _) = connection_point_json(&mut h, (50.0, -20.0), "X2");
@@ -1365,7 +1367,7 @@ fn label_rule_on_a_bus_with_short_drops() {
 /// A net drawn on two pages is labelled on each.
 #[test]
 fn a_net_on_two_pages_is_labelled_on_each() {
-    let mut h = H::new(0x7032_0151);
+    let mut h = H::numbered(0x7032_0151);
     let p1 = h.first_page();
     // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0)]);
@@ -1386,7 +1388,7 @@ fn a_net_on_two_pages_is_labelled_on_each() {
 /// `H::check` compares against a fresh projection).
 #[test]
 fn update_map_nets_joined_on_another_page_reproject_labels() {
-    let mut h = H::new(0x7032_0170);
+    let mut h = H::numbered(0x7032_0170);
     let p1 = h.first_page();
     // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0), (0.0, 50.0)]);

@@ -486,13 +486,18 @@ pub enum Scope {
     All,
 }
 
-/// Numbers the wires; fixed numbers never change.
+/// Numbers the wires, potential first, then page, then place (`wiring.number_order`); fixed numbers never change
+/// unless `clear_fixed`.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenumberwiresParams {
     /// Which wires (default "unnumbered").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,
+    /// Clear and renumber: take every number off first, typed (fixed) ones too, then number every wire. Only with
+    /// `scope` "all".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_fixed: Option<bool>,
 }
 
 /// What `renumberwires` did.
@@ -756,7 +761,12 @@ impl Generic for Renumberwires {
     const TITLE: &'static str = "Renumber Wires";
 
     fn run(p: RenumberwiresParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberwiresReply>, CmdError> {
-        let (ops, nets) = rules::renumber(cx.doc, p.scope == Some(Scope::All));
+        let all = p.scope == Some(Scope::All);
+        let clear = p.clear_fixed.unwrap_or(false);
+        if clear && !all {
+            return Err(CmdError::input("`clear_fixed` clears every number: give `scope` \"all\" with it."));
+        }
+        let (ops, nets) = if clear { rules::renumber_cleared(cx.doc) } else { rules::renumber(cx.doc, all) };
         if ops.is_empty() {
             return Ok(Outcome::answer(RenumberwiresReply { renumbered: 0 }));
         }

@@ -140,6 +140,8 @@ mod hover_and_marks {
     #[test]
     fn a_connection_point_wins_the_hover_at_every_zoom_on_rotated_and_mirrored_coils() {
         let mut h = harness();
+        // Numbered as wires are drawn (new projects leave it off).
+        crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
         let terms = scene(&mut h);
         assert_eq!(terms.len(), 6, "{terms:?}");
         h.state_mut().cad.session.set_selection(Vec::new());

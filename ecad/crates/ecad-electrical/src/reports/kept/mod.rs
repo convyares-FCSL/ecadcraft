@@ -353,7 +353,8 @@ impl ReportModels {
     }
 }
 
-/// A wire row's blank number, type, size, colours and potential (the required-blank counts).
+/// A wire row's blank number, type, size, colours and potential (the required-blank counts). A core the project does
+/// not number has no number to miss.
 fn wire_blanks(r: &WireRow) -> [bool; 5] {
-    [r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
+    [r.takes_number && r.wire_number.is_none(), r.category.is_none(), r.cross_section.is_none(), r.colour.is_none(), r.potential.is_none()]
 }

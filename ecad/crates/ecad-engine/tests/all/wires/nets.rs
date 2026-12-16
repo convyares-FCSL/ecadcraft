@@ -490,7 +490,7 @@ fn renaming_a_continuation_leaves_the_core_on_its_lines() {
 /// and their placement box is as wide as that font draws them.
 #[test]
 fn wire_labels_take_the_wire_label_text_style() {
-    let mut h = H::new(0x3216);
+    let mut h = H::numbered(0x3216);
     let page = h.first_page();
     h.points_at(&[(0.0, 0.0), (60.0, 0.0)]);
     wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)], json!({}));

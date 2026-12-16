@@ -608,6 +608,7 @@ impl ReportModels {
             WireRow {
                 conductor: w,
                 wire_number: ecad_model::connectivity::wiring::wire_number(doc, w),
+                takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
                 from,
                 to,
                 cross_section,

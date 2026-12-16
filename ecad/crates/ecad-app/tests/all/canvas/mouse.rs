@@ -156,6 +156,8 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
 #[test]
 fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     let mut h = harness();
+    // Numbered as wires are drawn (new projects leave it off).
+    crate::canvas::mouse::ok(&mut h, r#"setdefault {"key":"wiring.number_auto","value":"yes"}"#);
     component_and_coil(&mut h);
     assert!(h.state_mut().submit_command(r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#).is_none());
     // Nothing selected, nothing running: hovering shows the tooltip after the delay (0 here).

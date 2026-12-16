@@ -289,6 +289,9 @@ impl EndCell {
 pub struct WireRow {
     pub conductor: WireId,
     pub wire_number: Option<String>,
+    /// Whether it is given a wire number: false for a cable core while the project does not number cores
+    /// (`wiring.number_cores`), which is named by its cable and core instead.
+    pub takes_number: bool,
     pub from: EndCell,
     pub to: EndCell,
     pub cross_section: Option<String>,

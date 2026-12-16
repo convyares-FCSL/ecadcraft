@@ -222,6 +222,9 @@ fn a_new_number_terminal_splits_the_wire_number_at_x02() {
     use ecad_model::connectivity::wiring::wire_number;
     use ecad_model::geometry::point::{Compass, PointKey};
     let (_tmp, mut h, _) = demo("b4");
+    // -X02's first clamps carry the cable's cores: number them, so the split has a number to share.
+    ok(&mut h, r#"setdefault {"key":"wiring.number_cores","value":"yes"}"#);
+    ok(&mut h, r#"renumberwires {}"#);
     let d = doc(&mut h);
     let strip = d.devices().iter().find(|(_, x)| x.tag() == Some("-X02")).map(|(k, _)| *k).expect("-X02");
     // The wires at -X02:1's top and bottom points.

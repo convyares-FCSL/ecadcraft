@@ -6,6 +6,9 @@
 // Pages: power distribution, motor starter, control, field; the panel layout of +CP1; generated report pages.
 
 {"command":"projectprops","params":{"location":"+CP1"}}
+// The demo numbers its wires as they are drawn (Settings ▸ Wires and cables ▸ Wire numbers; new projects leave it
+// off and number with a numbering run).
+{"command":"setdefault","params":{"key":"wiring.number_auto","value":"yes"}}
 
 // ---------------------------------------------------------------- page 1: Power distribution
 // Incoming supply on -X01, the main isolator, the L1-L3, N and PE buses across the sheet, and the 24 V supply.

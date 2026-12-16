@@ -312,6 +312,8 @@ pub enum App {
     /// The Renumber dialog (devices; wires; finalising).
     Renumber,
     RenumberWires,
+    /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
+    NumberWires(WireRun),
     Finalise,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
@@ -333,6 +335,28 @@ pub enum App {
     /// A flyout item whose tool does not exist yet. It never runs: it
     /// is greyed, and its hover says so ([`COMING`]).
     Coming,
+}
+
+/// Which numbering run [`App::NumberWires`] makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireRun {
+    /// Number only the wires with no number.
+    Unnumbered,
+    /// Renumber every automatic number; typed (fixed) numbers stay.
+    All,
+    /// Take every number off, typed ones too, then number every wire.
+    Clear,
+}
+
+impl WireRun {
+    /// The `renumberwires` input it runs.
+    pub fn params(self) -> serde_json::Value {
+        match self {
+            WireRun::Unnumbered => serde_json::json!({"scope": "unnumbered"}),
+            WireRun::All => serde_json::json!({"scope": "all"}),
+            WireRun::Clear => serde_json::json!({"scope": "all", "clear_fixed": true}),
+        }
+    }
 }
 
 /// How an action runs its command on the object (or the selection).
@@ -991,6 +1015,30 @@ pub const ACTIONS: &[Action] = &[
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),
     search_only("numbering.renumber", "renumber", Params::App(App::Renumber), "Renumber", Icon::Number, &["tags", "devices"]),
     search_only("numbering.wires", "renumberwires", Params::App(App::RenumberWires), "Renumber wires", Icon::Number, &["wire numbers"]),
+    search_only(
+        "numbering.wires.unnumbered",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::Unnumbered)),
+        "Number unnumbered wires",
+        Icon::Number,
+        &["wire numbers", "unassigned"],
+    ),
+    search_only(
+        "numbering.wires.all",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::All)),
+        "Renumber all wires",
+        Icon::Number,
+        &["wire numbers"],
+    ),
+    search_only(
+        "numbering.wires.clear",
+        "renumberwires",
+        Params::App(App::NumberWires(WireRun::Clear)),
+        "Clear and renumber wires",
+        Icon::Number,
+        &["wire numbers", "fixed"],
+    ),
     search_only("numbering.finalise", "finalise", Params::App(App::Finalise), "Finalise numbering", Icon::Number, &["provisional"]),
     // The card commands, found with Ctrl+K until a card wheel.
     group_app(

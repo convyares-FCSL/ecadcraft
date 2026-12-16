@@ -408,6 +408,8 @@ pub fn labels_measured(
         let w = if w.is_finite() && w > 0.0 { w } else { label.text.chars().count() as f64 * h * 0.8 };
         // Inline: the number's box straddles the wire, as long as the reference box or the number needs.
         let shape = match form {
+            // With no number shown there is nothing for a box to hold: the size and colour run above the wire.
+            _ if label.number.is_empty() => LabelShape::Above,
             ecad_model::connectivity::wiring::LabelForm::Above => LabelShape::Above,
             ecad_model::connectivity::wiring::LabelForm::Inline => {
                 let wn = match &own {

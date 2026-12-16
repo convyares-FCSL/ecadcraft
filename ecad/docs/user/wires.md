@@ -135,8 +135,25 @@ the same step.
 
 ## Wire numbers
 
+A wire number is the mark a technician puts on a real wire; the net carries it. Numbers come from a **numbering run**,
+which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
+**Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
+
+- **Number unnumbered wires** (Ctrl+K): numbers only the wires that have none.
+- **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
+- **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
+
+A run goes potential by potential (in the Potentials table's order, wires with none last), then page by page in book
+order, then down each column of the page's frame grid and top to bottom (or along each row, left to right:
+**Numbering order**). Each potential keeps its own sequence and prefix, and the number's form follows the settings
+below. One run is one undo step.
+
+**Cable cores** carry no wire number unless **Number cable cores** is on: a core is named by its cable and core
+(see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
+
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
-one), its potential, its cross-section and colour. The potential is left out when the number already comes from
+one), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
+its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from
 it: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed number on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
 24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
@@ -148,12 +165,13 @@ renumbers another net.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair
   of continuation arrows when that is electrically sensible, and says why not otherwise.
-- **Renumber wires:** Ctrl+K **Renumber wires**, or the Renumber dialog with **Wires**
+- **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
 - **Cross-section and colour** are set per wire in the inspector; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 
-Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"all"}`,
+Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
+`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
 `nets {"number":"24V-04"}` (read only),
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
 `setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, kept for the rating; the
@@ -200,13 +218,17 @@ colour, are in Properties: the wire wheel's **Wire settings** opens them):
 | **Labels** | **One per net per page** (default) or **Every wire** |
 | **Shortest wire** | with Every wire: wires shorter than this get no label |
 | **Wire numbers** | **One per net** (every wire shows the net's number) or **One per wire** (each its own, in the net's wire order; the first keeps the net's number) |
+| **Number wires as they are drawn** | off (default): only a numbering run or a typed number numbers a wire; on: every new net is numbered as it is drawn |
+| **Number cable cores** | off (default) or on |
+| **Numbering order** | **columns** (default: down each column, then the next to the right) or **rows** (along each row, then the next down) |
 
 Switching wire numbers renumbers every net in the same undo step; fixed numbers stay.
 
 Typed: `wiresettings` with `scheme` (`potential`: `24V-07`; `page`: `24V-105.03`; `page-column`:
 one sequence per page and column), `digits`, `colour_style` (`code2`, `code3`, `name`),
 `label_height`, `label_rule` (`net`, `each`), `label_min_length` and `number_by` (`net`,
-`conductor`).
+`conductor`). The three numbering switches are project settings: `setdefault {"key":"wiring.number_auto","value":"yes"}`,
+`wiring.number_cores` (`yes`, `no`) and `wiring.number_order` (`columns`, `rows`).
 
 ## Checks about wires
 

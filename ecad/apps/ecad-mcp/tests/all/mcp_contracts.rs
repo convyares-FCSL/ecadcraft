@@ -1085,6 +1085,8 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
 fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     use ecad_model::Op;
     let mut c = writer(SEED);
+    // Numbered as wires are drawn (new projects leave it off).
+    c.exec("setdefault", json!({"key": "wiring.number_auto", "value": "yes"}));
     let one = |c: &mut Client, cmd: &str, params: Value| -> (Value, Transaction) {
         let before = c.log().len();
         let r = c.exec(cmd, params.clone());

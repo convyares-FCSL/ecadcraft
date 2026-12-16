@@ -416,7 +416,7 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
 /// number and the clamp 1 cells keep theirs.
 #[test]
 fn a_jumper_bar_on_clamp_2_keeps_its_clamp() {
-    let mut h = H::new(0x0360_000d);
+    let mut h = H::numbered(0x0360_000d);
     for x in [10.0, 20.0, 30.0] {
         h.wire_pp(&[(x, 0.0), (x, 80.0)]).unwrap();
     }
@@ -687,7 +687,7 @@ const P_XS: [f64; 4] = [200.0, 210.0, 220.0, 230.0];
 const M_XS: [f64; 4] = [300.0, 310.0, 320.0, 330.0];
 
 fn fixture_m(seed: u64) -> M {
-    let mut h = H::new(seed);
+    let mut h = H::numbered(seed);
     let p1 = h.first_page();
     h.run("renamepage", json!({"page": p1.hex(), "title": "Supply"})).unwrap();
     drops(&mut h, &L_XS);

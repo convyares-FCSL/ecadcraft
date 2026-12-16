@@ -86,6 +86,21 @@ impl H {
         h
     }
 
+    /// [`H::new`] numbering wires as they are drawn (`wiring.number_auto` on; new projects start with it off), for
+    /// tests of what the numbering pass does as wires are drawn. The trail starts after the setting.
+    pub(crate) fn numbered(seed: u64) -> H {
+        let mut h = H::new(seed);
+        h.number_as_drawn();
+        h
+    }
+
+    /// Turn automatic wire numbering on (`wiring.number_auto`), restarting the trail there.
+    pub(crate) fn number_as_drawn(&mut self) {
+        self.run("setdefault", serde_json::json!({"key": ecad_model::connectivity::wiring::NUMBER_AUTO_KEY, "value": "yes"})).unwrap();
+        let d = self.doc();
+        self.trail = vec![d];
+    }
+
     /// Take over a project made by [`ecad_engine::dev::test_support::ProjectBuilder`], with its trail started
     /// at the built document and the harness checks run once.
     pub(crate) fn from_built(b: ecad_engine::dev::test_support::Built) -> H {

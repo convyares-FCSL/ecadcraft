@@ -9,6 +9,9 @@
 //!   grid, then top to bottom and left to right, then ID. Each item has one anchor: a device's
 //!   `main` representation (else its first in drawing order), a cable's first representation, a
 //!   net's first conductor's route start. An item with no anchor sorts last.
+//! - **Wires** are numbered potential by potential first (the potentials table's order, none last), then in drawing
+//!   order, read down columns or along rows as the project's `wiring.number_order` says
+//!   ([`crate::connectivity::wiring::NumberOrder`]).
 //! - **Numbers**: per tag prefix (devices and cables share one namespace) or per
 //!   wire-number scope, `start`, `start + 1`, … in drawing order, skipping every number taken by an
 //!   item not being renumbered (fixed, out of scope, the kind not chosen). A plan never produces a
@@ -255,6 +258,41 @@ impl PartialEq for Order {
 }
 
 impl Eq for Order {}
+
+/// A drawing-order key read down columns ([`Order`]'s own order) or along rows: the page, then the frame grid's row
+/// and column, then left to right and top to bottom.
+#[derive(Debug, Clone, Copy)]
+struct PlaceKey {
+    order: Order,
+    rows_first: bool,
+}
+
+impl PlaceKey {
+    fn along_rows(&self, o: &PlaceKey) -> std::cmp::Ordering {
+        let (a, b) = (&self.order, &o.order);
+        (a.none, a.page, a.row, a.column).cmp(&(b.none, b.page, b.row, b.column)).then(a.x.total_cmp(&b.x)).then(a.ny.total_cmp(&b.ny))
+    }
+}
+
+impl Ord for PlaceKey {
+    fn cmp(&self, o: &PlaceKey) -> std::cmp::Ordering {
+        if self.rows_first { self.along_rows(o) } else { self.order.cmp(&o.order) }
+    }
+}
+
+impl PartialOrd for PlaceKey {
+    fn partial_cmp(&self, o: &PlaceKey) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+impl PartialEq for PlaceKey {
+    fn eq(&self, o: &PlaceKey) -> bool {
+        self.cmp(o).is_eq()
+    }
+}
+
+impl Eq for PlaceKey {}
 
 /// Most numbers a run hands out per prefix before it gives up (bounded skipping of taken numbers).
 const MAX_SKIPS: u64 = 1_000_000;
@@ -875,8 +913,16 @@ fn plan_wires(doc: &Document, req: &Request, places: &mut Places<'_>, pages: Opt
             }
         }
     }
+    // Potential first (in the potentials table's order, none last), then the page and the place on it
+    // (`wiring.number_order`).
+    let rows_first = wiring::Numbering::of(doc).order == wiring::NumberOrder::Rows;
     let key = |a: &Option<(PageId, Pt, Order)>| a.map_or(Order { none: true, ..Order::default() }, |x| x.2);
-    chosen.sort_by(|a, b| key(&a.2).cmp(&key(&b.2)).then(wiring::first_wire(doc, &a.1).cmp(&wiring::first_wire(doc, &b.1))));
+    let pots = &doc.settings.wiring.potentials;
+    let pot_rank = |net: &NetData| {
+        let name = wiring::net_potential(doc, net).name;
+        name.and_then(|n| pots.iter().position(|p| p.name.as_str() == n)).unwrap_or(usize::MAX)
+    };
+    chosen.sort_by_cached_key(|u| (pot_rank(&u.1), PlaceKey { order: key(&u.2), rows_first }, wiring::first_wire(doc, &u.1)));
     let row = |places: &mut Places<'_>, net: &NetData, anchor: Option<(PageId, Pt, Order)>, old: String, new: String, mark: Mark| {
         let (page, point, order) = match anchor {
             Some((pg, at, o)) => (Some(pg), Some(at), o),
