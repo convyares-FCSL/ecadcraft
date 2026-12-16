@@ -166,11 +166,32 @@ pub fn kind_words(power: bool, kind: PoleKind) -> String {
 }
 
 /// The labels the next contact of kind `make` joining `c` takes from its offer: the first offered auxiliary pole of
-/// that kind whose labels are free. `None` when `c` has no readable offer or no such pole is free.
+/// that kind still free, its numbers as offered. Poles offered with the same numbers are blocks marked alike (an
+/// emergency stop's `1/2 NC, 1/2 NC`): the k-th of them is free while fewer than k points of `c` carry each of its
+/// labels. `used` adds labels given in the same transaction. `None` when `c` has no readable offer or no such pole
+/// is free.
 pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<String>) -> Option<Vec<String>> {
     let (_, offer) = offer_of(doc, c)?;
     let kind = if make { PoleKind::No } else { PoleKind::Nc };
-    offer.iter().find(|o| !o.power && o.kind == kind && !used.contains(&o.labels[0]) && !used.contains(&o.labels[1])).map(|o| o.labels.to_vec())
+    let drawn = |l: &str| {
+        let n = doc.connection_points_of(c).filter(|(_, t)| t.label.as_ref().is_some_and(|x| x == l)).count();
+        if n == 0 && used.contains(l) { 1 } else { n }
+    };
+    let mut alike: BTreeMap<&[String], usize> = BTreeMap::new();
+    offer
+        .iter()
+        .filter(|o| !o.power && o.kind == kind)
+        .find(|o| {
+            let k = alike.entry(o.labels.as_slice()).or_default();
+            *k += 1;
+            o.labels.iter().all(|l| drawn(l) < *k)
+        })
+        .map(|o| o.labels.to_vec())
+}
+
+/// Whether device `c`'s offer has an auxiliary contact (NO or NC) a contact joining it could take.
+pub fn offers_auxiliary(doc: &Document, c: DeviceId) -> bool {
+    offer_of(doc, c).is_some_and(|(_, o)| o.iter().any(|p| !p.power && matches!(p.kind, PoleKind::No | PoleKind::Nc)))
 }
 
 /// The echo after a join that went beyond the offer, if it did.

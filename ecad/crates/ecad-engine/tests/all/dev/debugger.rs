@@ -785,3 +785,29 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
         assert!(objects::printable(&rec.shown).contains(field_name), "the record holds {field_name}");
     }
 }
+
+/// A fuse terminal's rating place in the debugger: the `textplace` edit's Readable view shows the symbol's `rating`
+/// place and that it is hidden, and the saved record decodes and holds it (Raw).
+#[test]
+fn a_fuse_terminals_rating_place_reads_raw_and_readable() {
+    let d = TempDir::new("fuse-rating");
+    let (mut h, _c1, _c2, _w) = small_project(53);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("fuse-rating.ecad")})).unwrap();
+    h.run("wire", json!({"points": [[200, 100], [200, 0]]})).unwrap();
+    let placed = h.run("terminalblocks", json!({"type": "FUSE", "from": [190, 50], "to": [210, 50]})).unwrap();
+    let point: ecad_model::ConnectionPointId = serde_json::from_value(placed["connection_points"][0]["connection_point"].clone()).unwrap();
+    let rep = h.doc().representations_showing(point).next().map(|(id, _)| id).expect("the fuse terminal's symbol");
+    h.run("textplace", json!({"representation": rep.hex(), "kind": "rating", "anchor": "e", "shown": false})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyRepresentation { .. }))).expect("the edit").seq;
+    let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
+    let after = views.iter().find(|v| v.name == "ModifyRepresentation").and_then(|v| v.after.clone()).expect("the symbol");
+    assert!(after.to_string().contains(r#""rating":{"place":{"anchor":"e"},"shown":false}"#), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("rating"), "the record holds it");
+}

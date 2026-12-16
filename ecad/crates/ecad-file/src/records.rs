@@ -272,6 +272,9 @@ pub struct Route {
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
+    /// Where its wire label sits, millimetres along it from its first point; left out for the automatic place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_at: Option<f64>,
 }
 
 /// What one end of a route lands on.
@@ -1361,7 +1364,7 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential }
+        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential, label_at: r.label_at }
     }
 }
 
@@ -1372,7 +1375,13 @@ impl From<Route> for m::Route {
             RouteEnd::On { route, at } => m::RouteEnd::On { route, at: mpt(at) },
             RouteEnd::Free => m::RouteEnd::Free,
         };
-        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end), potential: r.potential }
+        m::Route {
+            page: r.page,
+            points: r.points.into_iter().map(mpt).collect(),
+            ends: r.ends.map(end),
+            potential: r.potential,
+            label_at: r.label_at,
+        }
     }
 }
 

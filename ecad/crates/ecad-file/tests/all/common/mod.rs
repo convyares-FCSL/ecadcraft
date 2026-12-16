@@ -211,7 +211,11 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            Op::AddRoute { id: route, route: Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            // Its wire label placed 20 mm along it.
+            Op::AddRoute {
+                id: route,
+                route: Route { label_at: Some(20.0), ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            },
             Op::AddItem {
                 id: item,
                 item: Item {
@@ -302,7 +306,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         }],
     );
-    // A symbol's text places: an anchored tag and a hidden label at a point.
+    // A symbol's text places: an anchored tag, a hidden label at a point and a hidden rating at an anchor.
     let (rid, before) = f
         .ledger
         .document()
@@ -312,6 +316,7 @@ pub(crate) fn fixture() -> Fixture {
         .expect("c1's symbol");
     let mut after = before.clone();
     after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
+    after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false });
     after
         .texts
         .labels
