@@ -411,7 +411,7 @@ fn typed_search_then_device_then_click_records_the_json_join() {
     typed(&mut h, "cont");
     assert!(h.s.log.iter().any(|l| l.starts_with("\"cont\" matches")), "several matches are listed");
     typed(&mut h, "no");
-    assert_eq!(prompt(&h), "Specify insertion point (new device -K02, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(&h), "Specify insertion point (new device -K02, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
     typed(&mut h, "D");
     assert_eq!(prompt(&h), "Enter device to join or [-K01/New] <-K01>:");
     typed(&mut h, "");
@@ -485,7 +485,12 @@ fn device_properties_renames_and_asks_before_merging() {
     let h = f.h.handle_of(f.p1, sym);
     f.h.s.input(Input::Pick(vec![h])).unwrap();
     assert!(f.h.s.log.iter().any(|l| l == "Tag: -K02"));
-    assert!(prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function]"), "{}: {:?}", prompt(&f.h), f.h.s.log);
+    assert!(
+        prompt(&f.h).starts_with("Enter property to change [Tag/Description/Maker/Part/Location/Function/Contacts]"),
+        "{}: {:?}",
+        prompt(&f.h),
+        f.h.s.log
+    );
     typed(&mut f.h, "Maker");
     typed(&mut f.h, "Acme");
     assert!(f.h.s.log.iter().any(|l| l == "Maker of -K02 set to \"Acme\"."), "{:?}", f.h.s.log);
@@ -737,4 +742,50 @@ fn place_without_a_symbol_never_takes_a_users_definition_named_two_point_coil() 
     assert_eq!(coil.connection_points.len(), 2, "the built-in coil, A1 and A2");
     assert!(coil.origin.is_some(), "the built-in coil has its fixed origin");
     assert_eq!(doc.definitions()[&mine].name, "Two-point coil", "left as it is");
+}
+
+/// Place Symbol's Contacts keyword gives the new device its offer, so its first contact takes the offer's numbers
+/// (as `place {contacts}`); unreadable text is refused at the prompt and asked again.
+#[test]
+fn place_symbols_contacts_keyword_gives_the_new_device_its_offer() {
+    let mut h = new_h();
+    h.s.start("place").unwrap();
+    typed(&mut h, "nc");
+    assert!(prompt(&h).contains("/Contacts]"), "{}", prompt(&h));
+    typed(&mut h, "C");
+    assert_eq!(prompt(&h), "Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC):");
+    let head = h.head();
+    typed(&mut h, "3X");
+    assert!(h.s.log.iter().any(|l| l.contains("is not a contact list")), "unreadable text is refused: {:?}", h.s.log);
+    assert_eq!(h.head(), head);
+    assert!(prompt(&h).starts_with("Enter contacts the new device offers"), "and asked again: {}", prompt(&h));
+    typed(&mut h, "1/2 NC, 1/2 NC");
+    assert!(prompt(&h).starts_with("Specify insertion point"), "{}", prompt(&h));
+    typed(&mut h, "0,0");
+    typed(&mut h, "");
+    let doc = h.doc();
+    let (c, _) = doc.devices().iter().find(|(_, d)| d.tag() == Some("-K01")).expect("the new device");
+    let mut labels: Vec<String> = doc.connection_points_of(*c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
+    labels.sort();
+    assert_eq!(labels, ["1", "2"], "the first contact follows the offer");
+    let offer = ecad_electrical::references::devices::parse::offer_of(&doc, *c).map(|(t, _)| t);
+    assert!(offer.as_deref().is_some_and(|t| t.contains("1/2 NC")), "{offer:?}");
+}
+
+/// Device Properties edits the offer too (Contacts), with the text `setprop contacts` takes.
+#[test]
+fn device_properties_sets_the_contacts_offered() {
+    let mut h = new_h();
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
+    h.s.start("deviceprops").unwrap();
+    let sym = h.symbol_item(k1);
+    let page = h.first_page();
+    let handle = h.handle_of(page, sym);
+    h.s.input(Input::Pick(vec![handle])).unwrap();
+    assert!(prompt(&h).contains("/Contacts]"), "{}", prompt(&h));
+    typed(&mut h, "Contacts");
+    typed(&mut h, "1/2 NC, 1/2 NC");
+    let doc = h.doc();
+    let offer = ecad_electrical::references::devices::parse::offer_of(&doc, k1).map(|(t, _)| t);
+    assert!(offer.as_deref().is_some_and(|t| t.contains("1/2 NC")), "{offer:?} {:?}", h.s.log);
 }

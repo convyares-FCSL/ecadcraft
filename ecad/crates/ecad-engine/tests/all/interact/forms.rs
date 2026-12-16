@@ -151,13 +151,13 @@ fn scene(h: &mut H, by_prompts: bool) {
         // The symbol first (Enter takes the default), then where.
         assert_eq!(prompt(h), "Enter symbol or [List/Rotate/Mirror] <coil>:");
         typed(h, "");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 0) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 0) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "R");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "100,0");
         typed(h, "M");
         typed(h, "R");
-        assert_eq!(prompt(h), "Specify insertion point (new device -K02, rotation 180, mirrored) or [Rotate/Mirror/Device/Tag]:");
+        assert_eq!(prompt(h), "Specify insertion point (new device -K02, rotation 180, mirrored) or [Rotate/Mirror/Device/Tag/Contacts]:");
         typed(h, "100,60");
         typed(h, "");
     } else {

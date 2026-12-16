@@ -54,7 +54,7 @@ fn component_and_coil(h: &mut Harness<'static, App>) {
     assert!(h.state().cad.session.running.is_none(), "Enter finished Add Connection Point");
     button(h, "Place Symbol");
     type_enter(h, "R");
-    assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag]:");
+    assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 90) or [Rotate/Mirror/Device/Tag/Contacts]:");
     // The coil follows the cursor before the click.
     let at = screen(h, 100.0, 0.0);
     pointer_to(h, at);
