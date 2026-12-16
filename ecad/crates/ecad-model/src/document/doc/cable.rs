@@ -193,6 +193,20 @@ pub const DESIGNATION_KEY: &str = "designation";
 /// A cable's type as the person wrote it, its field [`Cable::type_text`].
 pub const TYPE_KEY: &str = "type";
 
+crate::word_enum! {
+    /// How a cable is drawn on its pages: a slash across its cores with its tag and type beside it, or as text, each
+    /// core reading its cable, core and size along it (`-W01 / BN1 / 1.5`) with no slash. The project's
+    /// `wiring.cable_form` gives a cable with none of its own.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CableForm {
+        /// The slash (shown traditional or as a fan).
+        #[default]
+        Slash,
+        /// A line of text along each core.
+        Text,
+    }
+}
+
 /// A cable groups existing conductors.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 pub struct Cable {
@@ -255,6 +269,10 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "cores from the type")]
     pub type_cores: Option<crate::objects::styles::cable::CoreOffer>,
+    /// How it is drawn ([`CableForm`]); `None` follows the project's `wiring.cable_form`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "drawn as")]
+    pub form: Option<CableForm>,
 }
 
 /// Most characters of a cable end's gland (`M20`, `M25 EMC`).

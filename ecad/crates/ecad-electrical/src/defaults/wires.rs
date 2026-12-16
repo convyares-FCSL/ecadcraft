@@ -146,6 +146,26 @@ pub fn slash_length(doc: &ecad_model::Document) -> SlashLength {
     ecad_model::registry::resolve(doc, &CABLE_SLASH_LENGTH, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// `wiring.cable_form`: how a cable with no form of its own is drawn, `slash` or `text` ([`ecad_model::CableForm`]).
+pub static CABLE_FORM: Entry = Entry {
+    key: "wiring.cable_form",
+    label: "Cables drawn as",
+    group: "Cables",
+
+    kind: Kind::Choice(<ecad_model::CableForm as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// How cable `k` is drawn: its own form, else the project's ([`CABLE_FORM`]).
+pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_model::CableForm {
+    doc.cables()
+        .get(&k)
+        .and_then(|c| c.form)
+        .unwrap_or_else(|| ecad_model::registry::resolve(doc, &CABLE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default())
+}
+
 ecad_model::word_enum! {
     /// What the cable list page shows at each end of a cable: its devices (with their location) or its location only.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -223,6 +243,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,
     &WIRING_NUMBER_ORDER,
+    &CABLE_FORM,
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,
     &CABLE_LIST_ENDS,

@@ -252,6 +252,8 @@ pub(crate) fn fixture() -> Fixture {
                 cable: Cable {
                     cores: vec![Core::on_wire(w, ecad_model::CoreLabel::new("1").ok())],
                     cabinet_end: ecad_model::CableEnd::B,
+                    // Drawn as text: a typed field.
+                    form: Some(ecad_model::CableForm::Text),
                     ..Cable::default()
                 },
             },

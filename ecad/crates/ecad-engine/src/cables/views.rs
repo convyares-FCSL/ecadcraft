@@ -22,10 +22,8 @@ use std::path::{Path, PathBuf};
 use ecad_model::{CableId, Document, PageId, ProjectId};
 use serde_json::{Map, Value, json};
 
-/// The reserved layer the fan is drawn on (colour `ecad.cable`, plots).
+/// The reserved layer a cable's drawing is on (the slash's texts, the fan, references; in ink, plots).
 pub const LAYER: &str = "ECAD-CABLES";
-/// `ecad.cable`: ACI 6, magenta.
-pub(crate) const CABLE_ACI: u8 = 6;
 /// Refusal of an edit or a pick on a fan drawing.
 pub const FAN_REFUSED: &str = "This cable is shown in fan view; switch to traditional view to edit.";
 /// Refusal of new geometry drawn on [`LAYER`].

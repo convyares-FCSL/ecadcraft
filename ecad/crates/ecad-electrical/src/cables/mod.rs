@@ -679,8 +679,48 @@ pub fn cable_title(doc: &Document, cable: CableId) -> String {
     }
 }
 
+/// The text a core of a cable drawn as text reads along it: the cable's tag as drawn, the core's mark (its colour and
+/// label run together when both are known and differ, `BN1`; else whichever is known) and its size, joined by ` / `
+/// (`-W01 / BN1 / 1.5`), a missing part left out with its slash. `None` when `w` is no core of `k`.
+pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<String> {
+    let cab = doc.cables().get(&k)?;
+    let (i, core) = cab.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(w))?;
+    let mut parts: Vec<String> = Vec::new();
+    parts.extend(cab.tag_shown());
+    let label = core.label_str().unwrap_or_default().trim().to_string();
+    let colour = match &core.colours {
+        Some(c) => Some(c.to_string()),
+        None => crate::cables::words::core_colour(&label, i, &crate::styles::cable::core_colours(doc, k)),
+    };
+    let mark = match colour {
+        Some(c) if !label.is_empty() && !label.eq_ignore_ascii_case(&c) => format!("{c}{label}"),
+        Some(c) => c,
+        None => label,
+    };
+    if !mark.is_empty() {
+        parts.push(mark);
+    }
+    parts.extend(crate::styles::cable::core_size(doc, cab, core).map(|s| s.to_string()));
+    Some(parts.join(" / "))
+}
+
 /// A member's core label, shortened for a hover; `None` when it has none.
 pub(crate) fn member_core(m: &ecad_model::Core) -> Option<String> {
     let core = m.label_str()?;
     (!core.trim().is_empty()).then(|| crate::cables::words::shorten(core, crate::cables::words::MAX_CORE_CHARS))
+}
+
+/// The op drawing cable `k` as `form`: its own form set, or left to the project's when that is `form` already; none
+/// when it is drawn so now.
+pub fn form_ops(doc: &ecad_model::Document, k: ecad_model::CableId, form: ecad_model::CableForm) -> Vec<ecad_model::Op> {
+    let Some(before) = doc.cables().get(&k) else { return Vec::new() };
+    if crate::defaults::wires::cable_form(doc, k) == form {
+        return Vec::new();
+    }
+    let project = ecad_model::registry::resolve(doc, &crate::defaults::wires::CABLE_FORM, ecad_model::registry::Scope::project())
+        .choice::<ecad_model::CableForm>()
+        .unwrap_or_default();
+    let mut after = before.clone();
+    after.form = (project != form).then_some(form);
+    vec![ecad_model::Op::ModifyCable { id: k, before: before.clone(), after }]
 }
