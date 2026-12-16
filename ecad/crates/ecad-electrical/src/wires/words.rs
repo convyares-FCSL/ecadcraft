@@ -64,7 +64,13 @@ pub(crate) fn first_words(words: &[String], max: usize) -> String {
 
 /// The net line of a wire's hover lens: `Net 24V-04 · 3 wires · -S02:14, …`.
 pub(crate) fn net_line(doc: &Document, net: &ecad_model::NetData) -> String {
-    let number = ecad_model::connectivity::wiring::net_number(doc, net).unwrap_or_else(|| "?".into());
+    // A net waiting for its number reads `?` while drawing numbers wires; with automatic numbers off it is simply
+    // unnumbered until a numbering run.
+    let number = match ecad_model::connectivity::wiring::net_number(doc, net) {
+        Some(n) => n,
+        None if ecad_model::connectivity::wiring::Numbering::of(doc).auto => "?".into(),
+        None => "(unnumbered)".into(),
+    };
     let n = net.wires.len();
     let wires = if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
     let points = net_points(doc, net);
@@ -84,9 +90,13 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     if !doc.wires().contains_key(&w) {
         return Vec::new();
     }
-    let number = ecad_model::connectivity::wiring::net_number(doc, net).unwrap_or_else(|| "? (no number yet)".into());
     let fixed = if ecad_model::connectivity::wiring::net_fixed(net) { " (fixed)" } else { "" };
-    lines.push(format!("Wire number {number}{fixed}"));
+    match ecad_model::connectivity::wiring::net_number(doc, net) {
+        Some(number) => lines.push(format!("Wire number {number}{fixed}")),
+        None if ecad_model::connectivity::wiring::Numbering::of(doc).auto => lines.push("Wire number ? (no number yet)".into()),
+        // Automatic numbers off: unnumbered until a numbering run or a typed number, not waiting for one.
+        None => lines.push("Unnumbered".into()),
+    }
     let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
     if let Some(p) = &pot.name {
         let from = if pot.from_continuation { " (continuation)" } else { "" };

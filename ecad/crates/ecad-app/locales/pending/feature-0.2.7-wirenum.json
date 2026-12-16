@@ -1,0 +1,32 @@
+{
+  "en": {
+    "shell.wheel.cable_view_traditional": "Traditional",
+    "shell.wheel.cable_view_fan": "Fan",
+    "shell.wheel.cable_view_text": "As text",
+    "commands.actions.draw_cable_as_text": "Draw cable as text",
+    "commands.actions.draw_cable_with_a_slash": "Draw cable with a slash",
+    "devices.renumber_dialog.unnumbered_n": "Unnumbered ({n})",
+    "devices.renumber_dialog.clear_fixed": "Clear fixed numbers too",
+    "devices.renumber_dialog.clear_fixed_needs_all": "Clearing takes every wire's number off: choose All."
+  },
+  "fr": {
+    "shell.wheel.cable_view_traditional": "Traditionnelle",
+    "shell.wheel.cable_view_fan": "Éventail",
+    "shell.wheel.cable_view_text": "En texte",
+    "commands.actions.draw_cable_as_text": "Dessiner le câble en texte",
+    "commands.actions.draw_cable_with_a_slash": "Dessiner le câble avec un trait",
+    "devices.renumber_dialog.unnumbered_n": "Non numérotés ({n})",
+    "devices.renumber_dialog.clear_fixed": "Effacer aussi les numéros fixes",
+    "devices.renumber_dialog.clear_fixed_needs_all": "L'effacement retire le numéro de chaque fil : choisissez Tout."
+  },
+  "de": {
+    "shell.wheel.cable_view_traditional": "Traditionell",
+    "shell.wheel.cable_view_fan": "Fächer",
+    "shell.wheel.cable_view_text": "Als Text",
+    "commands.actions.draw_cable_as_text": "Kabel als Text zeichnen",
+    "commands.actions.draw_cable_with_a_slash": "Kabel mit Schrägstrich zeichnen",
+    "devices.renumber_dialog.unnumbered_n": "Unnummeriert ({n})",
+    "devices.renumber_dialog.clear_fixed": "Auch feste Nummern löschen",
+    "devices.renumber_dialog.clear_fixed_needs_all": "Löschen nimmt jedem Draht die Nummer: Alle wählen."
+  }
+}

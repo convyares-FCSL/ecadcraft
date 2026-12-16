@@ -157,11 +157,9 @@ pub fn session_seed() -> u64 {
     z ^ (z >> 31)
 }
 
-/// The reserved layer of cable fan views (`ecad.cable`, plots).
+/// The reserved layer of cable drawings (slash texts, fan views, references; plots), in the drawing's ink like a symbol.
 fn cables_layer() -> CLayer {
-    let mut l = CLayer::new(crate::cables::views::LAYER);
-    l.color = cadcraft_engine::doc::color::Color::Index(crate::cables::views::CABLE_ACI);
-    l
+    CLayer::new(crate::cables::views::LAYER)
 }
 
 /// One computed part of a cable's drawing as an entity on the reserved layer:
@@ -473,8 +471,13 @@ pub(crate) fn project_page_kept(
         }
         d.blocks.insert(name, Arc::new(b));
     }
-    let fans = crate::cables::views::drawings_on_page(doc, page, fan, tol);
-    let hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    // A cable drawn as text has no slash (and no fan): its cores read their core lines instead (wires::labels).
+    let text_cables: BTreeSet<CableId> =
+        doc.cables().keys().copied().filter(|k| ecad_electrical::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+    let fan: BTreeSet<CableId> = fan.difference(&text_cables).copied().collect();
+    let fans = crate::cables::views::drawings_on_page(doc, page, &fan, tol);
+    let mut hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
+    hidden.extend(text_cables.iter().flat_map(|k| ecad_electrical::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
@@ -530,6 +533,11 @@ pub(crate) fn project_page_kept(
     for (k, f) in &fans {
         map.quiet.extend(f.quiet.iter().copied());
         for (i, part) in f.parts.iter().enumerate() {
+            use ecad_electrical::cables::layout::Role;
+            // The slash's own texts and marks are not drawn for a cable drawn as text.
+            if text_cables.contains(k) && matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain) {
+                continue;
+            }
             // A reference end's text (its live text) is mapped to its
             // reference, so hover, Go to Reference and erasing it act on the reference.
             if part.role == ecad_electrical::cables::layout::Role::ReferenceText

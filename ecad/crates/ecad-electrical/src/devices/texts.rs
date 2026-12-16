@@ -331,6 +331,15 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 overlaps: false,
             });
         }
+        // A fuse terminal's rating, beside it: an obstacle for the page's tag blocks.
+        if let Some(t) = fuse_rating_text(doc, c, rid, r, def, &pl, sizes, m, own(c, TextKind::Description)) {
+            if t.shown {
+                let style = ecad_model::look::TextStyle { height: t.text.height, ..m.text_style(doc, TextKind::Description) };
+                let w = m.width(doc, TextKind::Description, style, &t.text.value);
+                fixed.push(crate::devices::text_place::text_box(w, t.text.height, t.text.at, t.text.halign, t.text.valign));
+            }
+            out.push(t);
+        }
         // A framed PLC cell or body has its tag and caption in its
         // frame's name block, not beside it.
         let framed = crate::plc::draw::framed(doc, c, rid, r);
@@ -517,6 +526,42 @@ fn rating_text(
     })
 }
 
+/// The rating of the strip position fuse terminal symbol `rid` shows, in the drawing's short form (`6.3A T`) from the
+/// strip's typed rating: at the symbol's stored rating place, else its starter's default (left of the symbol, at
+/// mid-height), hidden where the symbol hides it. `None` for any other symbol and for a position with no rating.
+#[allow(clippy::too_many_arguments)]
+fn fuse_rating_text(
+    doc: &Document, c: DeviceId, rid: RepresentationId, r: &Representation, def: &Definition, pl: &Placement, sizes: TagSizes, m: &dyn Look,
+    own: Option<ecad_model::look::OwnStyle>,
+) -> Option<PageText> {
+    let mine = rating_place(doc, r);
+    let place = mine.place?;
+    let ecad_model::DeviceType::TerminalStrip(strip) = &doc.devices().get(&c)?.device_type else { return None };
+    let position = r.connection_points.keys().find_map(|t| doc.connection_points().get(t)?.label.as_ref().map(ToString::to_string))?;
+    let value = strip.fuse(&position)?.drawing_label()?;
+    let (lo, hi) = placed_box(def, pl)?;
+    let (at, halign, valign) = crate::devices::text_place::placed(place, pl, lo, hi, sizes.gap)?;
+    let height = own.as_ref().map_or_else(|| m.text_style(doc, ecad_model::look::TextKind::Description).height, |o| o.style.height);
+    Some(PageText {
+        text: DerivedText {
+            rep: rid,
+            of: TextOf::Rating,
+            value,
+            at,
+            height,
+            halign,
+            valign,
+            aci: None,
+            own,
+            kind: kind_of(TextOf::Rating),
+            rotation: ecad_model::TextTurn::Upright,
+        },
+        shown: mine.shown,
+        moved: mine.stored,
+        overlaps: false,
+    })
+}
+
 /// The texts a project symbol's slots place for representation `rid` of device `c`: the tag where its show rule says,
 /// every other slot's text whenever the device has a value for it. Each is an obstacle for the page's tag blocks.
 #[allow(clippy::too_many_arguments)]
@@ -628,6 +673,19 @@ impl OwnPlace {
 pub(crate) fn tag_place(doc: &Document, r: &Representation) -> OwnPlace {
     let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).tag);
     OwnPlace::of(r.texts.tag.as_ref(), default)
+}
+
+/// Whether symbol `r` shows a rating of its own, which `textplace` places (a fuse terminal).
+pub fn shows_own_rating(doc: &Document, r: &Representation) -> bool {
+    rating_place(doc, r).place.is_some()
+}
+
+/// Where symbol `r`'s rating goes and whether it hides it: `place: None` for a symbol that shows no rating (its starter
+/// has no default rating place).
+pub(crate) fn rating_place(doc: &Document, r: &Representation) -> OwnPlace {
+    let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).rating);
+    let mine = OwnPlace::of(r.texts.rating.as_ref(), default);
+    OwnPlace { place: default.and(mine.place), ..mine }
 }
 
 /// Where the label of connection point `t` of symbol `r` goes and whether it hides it (a point without a key takes

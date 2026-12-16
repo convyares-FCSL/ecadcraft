@@ -573,6 +573,44 @@ fn labels_are_small_and_never_touch() {
     assert!(h.run("wiresettings", json!({"label_height": 50})).is_err());
 }
 
+/// A cable drawn as text has no slash: each core reads its cable, core and size along it, whatever its number. Drawing
+/// it as text is one recorded edit; back to traditional the slash returns and the cores lose their core lines.
+#[test]
+fn a_cable_drawn_as_text_reads_along_each_core_with_no_slash() {
+    let mut h = H::new(0x22_0b);
+    let page = h.first_page();
+    let cores: Vec<WireId> = (0..3).map(|i| wire(&mut h, &[(10.0 * f64::from(i), 0.0), (10.0 * f64::from(i), 60.0)], json!({}))).collect();
+    let k = h.run("cableslash", json!({"from": [-5, 30], "to": [25, 32], "tag": "-W05"})).unwrap();
+    let cable: CableId = id(&k, "cable");
+    let slash_drawn = |h: &mut H| {
+        let doc = h.doc();
+        let slashes = ecad_electrical::cables::slash::slashes_of(&doc, page, cable);
+        !slashes.is_empty() && slashes.iter().all(|(i, _, _)| h.p(|p| p.pages[&page].map.item(*i)).is_some())
+    };
+    let core_lines = |h: &mut H| {
+        let doc = h.doc();
+        ecad_engine::wires::draw::labels_on_page(&doc, page)
+            .into_iter()
+            .filter(|l| cores.contains(&l.conductor) && l.text.starts_with("-W05"))
+            .count()
+    };
+    assert!(slash_drawn(&mut h));
+    assert_eq!(core_lines(&mut h), 0);
+    let head = h.head();
+    let r = h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
+    assert_eq!(r["view"], json!("text"), "{r}");
+    assert_eq!(h.head(), head + 1, "drawn as text is recorded");
+    assert!(!slash_drawn(&mut h), "no slash");
+    assert_eq!(core_lines(&mut h), cores.len(), "every core reads its line");
+    assert_eq!(h.run("cableview", json!({})).unwrap()["views"][cable.hex()], json!("text"));
+    h.run("cableview", json!({"cable": cable.hex(), "view": "traditional"})).unwrap();
+    assert!(slash_drawn(&mut h));
+    assert_eq!(core_lines(&mut h), 0);
+    h.cmdline("u");
+    assert!(!slash_drawn(&mut h), "undo draws it as text again");
+    h.check();
+}
+
 /// A cable in fan view hides its members' labels with their routes; back in traditional view they
 /// return. Display only: nothing is recorded.
 #[test]

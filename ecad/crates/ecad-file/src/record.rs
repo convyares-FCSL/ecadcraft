@@ -74,7 +74,8 @@ use crate::records;
 ///   `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and `channel_bytes` (1 to 32), each left out when it
 ///   follows the project's, replacing the object-level `plc.*` property keys. A cable's `type_text` (its type as written,
 ///   at most 64 characters) and `type_cores` (the core offer its notation names), replacing `type`. A wire's `length`
-///   (metres, as a cable's).
+///   (metres, as a cable's). A cable's `form` (`slash` or `text`, left out when it follows the project's): how it is
+///   drawn.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).

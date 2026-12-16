@@ -12,6 +12,7 @@
 "wiring.number_auto" = "no"
 "wiring.number_cores" = "no"
 "wiring.number_order" = "columns"
+"wiring.cable_form" = "slash"
 "wiring.cable_drain_label" = "SLD"
 "wiring.cable_length" = "show"
 "wiring.cable_list_ends" = "device"

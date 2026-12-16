@@ -96,7 +96,11 @@ pub(crate) struct RenumberInput {
     pub strips: Option<Option<Vec<String>>>,
     pub start: Option<u64>,
     pub digits: Option<u64>,
+    pub clear_fixed: bool,
 }
+
+/// `clear_fixed` on anything but every wire.
+pub(crate) const CLEAR_FIXED_NEEDS: &str = "`clear_fixed` takes every wire number off: give `kind` \"wires\" and `scope` \"all\" with it.";
 
 /// Most pages a `{pages}` scope reads.
 const MAX_PAGES: usize = 100_000;
@@ -234,7 +238,10 @@ pub(crate) fn request(doc: &Document, input: &RenumberInput, max_named: usize) -
     };
     // Each strip's positions, numbered as groups.
     let positions = strips.iter().map(|c| (*c, crate::terminal_strips::terminal_blocks::position_groups(doc, *c))).collect();
-    Ok(Request { kinds, scope, start: input.start, digits, strips, positions })
+    if input.clear_fixed && (kinds != BTreeSet::from([Kind::Wires]) || scope != Scope::All) {
+        return Err(CmdError::input(CLEAR_FIXED_NEEDS));
+    }
+    Ok(Request { kinds, scope, start: input.start, digits, strips, positions, clear_fixed: input.clear_fixed })
 }
 
 /// `finalise`'s request: the provisional tags and unnumbered nets.
@@ -246,6 +253,7 @@ pub fn finalise_request() -> Request {
         digits: None,
         strips: BTreeSet::new(),
         positions: Default::default(),
+        clear_fixed: false,
     }
 }
 
@@ -461,13 +469,15 @@ pub(crate) fn summary_line(plan: &Plan) -> String {
 
 /// What the Renumber dialog offers: the tag prefixes in use (`-K`, `-Q`…, provisional
 /// ones included), the potentials of the wire table, the folders as paths (`Control / Motors`),
-/// and how many provisional items there are. Read when the dialog opens.
+/// and how many provisional items and unnumbered nets there are. Read when the dialog opens.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
     pub prefixes: Vec<String>,
     pub potentials: Vec<String>,
     pub folders: Vec<(FolderId, String)>,
     pub provisional: usize,
+    /// The nets with no number (Renumber wires: Unnumbered).
+    pub unnumbered: usize,
 }
 
 /// The dialog's choices for `doc`.
@@ -497,7 +507,13 @@ pub fn choices(doc: &Document) -> Choices {
         .collect();
     folders.sort_by(|a, b| a.1.cmp(&b.1));
     let items = provisional_items(doc);
-    Choices { prefixes: prefixes.into_iter().map(|p| format!("-{p}")).collect(), potentials, folders, provisional: items.tags.len() + items.nets }
+    Choices {
+        prefixes: prefixes.into_iter().map(|p| format!("-{p}")).collect(),
+        potentials,
+        folders,
+        provisional: items.tags.len() + items.nets,
+        unnumbered: items.nets,
+    }
 }
 
 /// The provisional items of a project: the provisional tags (devices and cables, in tag order) and,
@@ -670,6 +686,9 @@ pub struct RenumberParams {
     /// Digits, 1 to 6.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digits: Option<u64>,
+    /// Wires, scope "all": every wire number is taken off first, typed (fixed) ones too, then every wire is numbered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_fixed: Option<bool>,
     /// New tags and wire numbers take `digits` too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digits_for_new: Option<bool>,
@@ -872,7 +891,15 @@ impl Generic for Renumber {
             ScopeParam::Word(w) => ScopeInput::Word(w),
             ScopeParam::Pick(p) => ScopeInput::Pick { prefix: p.prefix, folder: p.folder, pages: p.pages },
         });
-        let input = RenumberInput { kind: p.kind.map(|k| k.0), scope, objects: p.objects, strips: p.strips, start: p.start, digits: p.digits };
+        let input = RenumberInput {
+            kind: p.kind.map(|k| k.0),
+            scope,
+            objects: p.objects,
+            strips: p.strips,
+            start: p.start,
+            digits: p.digits,
+            clear_fixed: p.clear_fixed.unwrap_or(false),
+        };
         let how = How { preview: p.preview.unwrap_or(false), based_on: p.based_on, for_new: p.digits_for_new.unwrap_or(false) };
         renumber_with(cx, Some(&input), how)
     }

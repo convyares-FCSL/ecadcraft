@@ -14,6 +14,7 @@ use crate::AppError;
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
+use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::cad::Input;
 use ecad_engine::cad::Vec2;
 use ecad_engine::pointer::kind::{self, Target};
@@ -191,6 +192,12 @@ impl crate::shell::app::App {
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
                 (names, vals)
             }
+            Choices::CableViews => {
+                let views = [ViewParam::Traditional, ViewParam::Fan, ViewParam::Text];
+                let names = views.iter().map(|v| view_label(*v)).collect();
+                let vals = views.iter().map(|v| serde_json::to_value(v).unwrap_or(Value::Null)).collect();
+                (names, vals)
+            }
         }
     }
 
@@ -253,6 +260,17 @@ impl crate::shell::app::App {
         // A point on the object, for a form that asks for a click on it.
         t.at = [on.x, on.y];
         Some(t)
+    }
+
+    /// The cable `t` names: its own (a slash, a fan, a reference), else the cable a wire of it is a core of (a cable
+    /// drawn as text has no slash: its cores stand for it).
+    fn cable_of(&mut self, t: &Target) -> Option<ecad_model::CableId> {
+        if let Some(k) = t.cable {
+            return Some(k);
+        }
+        let w = t.conductor?;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| p.ledger.document().cables_of(w).first().copied()).ok().flatten()
     }
 
     /// The symbol whose tag or label is `t`'s first object, if it is one.
@@ -354,6 +372,17 @@ impl crate::shell::app::App {
                 self.call::<ecad_electrical::styles::commands::text_places::Textplace>(params)
                     .map(|_| ())
                     .map_err(|e| AppError::refused(e.to_string()))
+            }
+            Params::Choose(Choices::CableViews) | Params::CableView(_) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let cable = self.cable_of(t).ok_or_else(need).map_err(AppError::refused)?;
+                // The wheel's list gives the view chosen; a Ctrl+K item names its own.
+                let view = match a.params {
+                    Params::CableView(v) => Some(v),
+                    _ => choice.and_then(|v| serde_json::from_value::<ViewParam>(v).ok()),
+                };
+                let params = serde_json::to_value(CableviewParams { cable: Some(cable), view }).map_err(|e| AppError::refused(e.to_string()))?;
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
             }
             Params::App(app) => self.app_action(a, app, target),
         };
@@ -571,6 +600,15 @@ impl crate::shell::app::App {
             }
         }
         Ok(())
+    }
+}
+
+/// A cable view's row in the wheel's Cable view list.
+fn view_label(v: ViewParam) -> String {
+    match v {
+        ViewParam::Traditional => tr!("shell.wheel.cable_view_traditional").to_string(),
+        ViewParam::Fan => tr!("shell.wheel.cable_view_fan").to_string(),
+        ViewParam::Text => tr!("shell.wheel.cable_view_text").to_string(),
     }
 }
 

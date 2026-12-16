@@ -1051,6 +1051,17 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, au
 /// then top to bottom and left to right; [`crate::naming::numbering`]). Fixed numbers never change.
 pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
     let scope = if all { crate::naming::numbering::Scope::All } else { crate::naming::numbering::Scope::Provisional };
+    plan_ops(doc, scope, false)
+}
+
+/// Clear and renumber: every number taken off (fixed ones too), then every wire numbered as [`renumber`] numbers all,
+/// as one set of ops from `doc` (one `ModifyWire` per wire whose number changes).
+pub fn renumber_cleared(doc: &Document) -> Vec<Op> {
+    plan_ops(doc, crate::naming::numbering::Scope::All, true)
+}
+
+/// The numbering planner's ops for the wires in `scope`.
+fn plan_ops(doc: &Document, scope: crate::naming::numbering::Scope, clear_fixed: bool) -> Vec<Op> {
     let req = crate::naming::numbering::Request {
         kinds: [crate::naming::numbering::Kind::Wires].into_iter().collect(),
         scope,
@@ -1058,31 +1069,9 @@ pub fn renumber(doc: &Document, all: bool) -> Vec<Op> {
         digits: None,
         strips: Default::default(),
         positions: Default::default(),
+        clear_fixed,
     };
     crate::naming::numbering::plan(doc, &req, &crate::naming::tag::HighWater::new()).map(|p| p.ops).unwrap_or_default()
-}
-
-/// Clear and renumber: every number taken off (fixed ones too), then every wire numbered as [`renumber`] numbers all,
-/// as one set of ops from `doc` (one `ModifyWire` per wire whose number changes).
-pub fn renumber_cleared(doc: &Document) -> Vec<Op> {
-    let mut scratch = doc.clone();
-    for (id, w) in doc.wires.iter().filter(|(_, w)| w.number.is_some()) {
-        let mut after = w.clone();
-        after.number = None;
-        // A wire of this document holds the recorded state: the op applies.
-        let _ = Op::ModifyWire { id: *id, before: w.clone(), after }.apply_unsettled(&mut scratch, false);
-    }
-    crate::document::op::settle(&mut scratch);
-    for op in renumber(&scratch, true) {
-        let _ = op.apply_unsettled(&mut scratch, false);
-    }
-    doc.wires
-        .iter()
-        .filter_map(|(id, before)| {
-            let after = scratch.wires.get(id)?;
-            (after.number != before.number).then(|| Op::ModifyWire { id: *id, before: before.clone(), after: after.clone() })
-        })
-        .collect()
 }
 
 pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
@@ -1211,13 +1200,14 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         _ => "?".into(),
     };
     // Number, potential, size, colour: the potential once, left out when the number came from its sequence (its
-    // kind says so: never read from the number's text).
+    // kind says so) or begins with the potential's name (a hand-set `24V-00`): one rule for both kinds.
     let mut words = Vec::new();
     if shows_number {
         words.push(number.clone().unwrap_or(unnumbered));
         let said = cond.number.as_ref().map(|n| &n.kind);
         if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
             && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
+            && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
         {
             words.push(p);
         }

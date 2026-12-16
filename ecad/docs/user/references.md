@@ -44,12 +44,20 @@ A contact shows where its device's head is (its coil, actuator or breaker): the 
 contact, beside its lower connection point. The head shows a **contact table** under it: one row per
 pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
 
+A solid state relay is one device in the same way: its input is the head and its output a contact with one
+normally-open power pole (`1/2`). Place the output with the input's device (`place {symbol: "ssrout", device}`) and it
+shows where its input is, while the input's table lists the output.
+
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
   their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
   it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
   than the part offers**. Text that does not read is refused under the field:
   `"3X" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.`
+  A contact joining the device takes the next offered contact of its kind with its numbers as offered: blocks
+  marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
+  offer takes the next free numbers. The offer can come with the device's first symbol: `place {"symbol": "pbnc",
+  "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**.

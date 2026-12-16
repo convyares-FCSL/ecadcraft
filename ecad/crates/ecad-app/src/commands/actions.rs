@@ -26,6 +26,7 @@
 use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
+use ecad_engine::cables::commands::ViewParam;
 use ecad_engine::pointer::kind::Target;
 
 /// A wheel slot, clockwise from the top.
@@ -379,6 +380,9 @@ pub enum Params {
     At,
     /// A short list of up to eight choices ([`Choices`]); the choice completes the JSON form.
     Choose(Choices),
+    /// Run `cableview` now on the object's cable with this view: one recorded edit when its form (slash or text)
+    /// changes.
+    CableView(ViewParam),
     /// Done by the window ([`App`]); `command` names what it reads, if anything.
     App(App),
 }
@@ -390,6 +394,8 @@ pub enum Choices {
     Potentials,
     /// The eight places beside a symbol a tag or label can go (`textplace {anchor}`).
     Anchors,
+    /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
+    CableViews,
 }
 
 /// Most choices a slot's list shows.
@@ -870,7 +876,7 @@ pub const ACTIONS: &[Action] = &[
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
     // ---- Cable.
-    slot("cable.view", "cableview", Params::Id(IdOf::Cable), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
+    slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
     slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
     slot("cable.goto", "cablegoto", Params::App(App::CableReference), "Go to reference", Icon::GoTo, &[(K::Cable, S::Right)], has_reference),
     slot("cable.row", "", Params::App(App::CableRow), "Show row", Icon::ShowRow, &[(K::Cable, S::BottomRight)], ok),
@@ -1003,6 +1009,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     search_only("terminal_block.toposition", "toposition", Params::Start, "Make strip position", Icon::TerminalBlock, &["fuse terminal"]),
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
+    search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
+    search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
     search_only("cable.jointool", "cablefan", Params::Start, "Cable join", Icon::Junction, &["fan", "trunk"]),
     search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),

@@ -114,7 +114,7 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
   back, otherwise they all become fans.
 - The view changes only what is drawn: nothing is written to the project, the change count does
   not move, and undo skips it.
-- The fan is ordinary drawing content on the reserved layer `ECAD-CABLES`, in magenta: it snaps,
+- The fan is ordinary drawing content on the reserved layer `ECAD-CABLES`, in ink: it snaps,
   selects, prints and exports as shown. Drawing new objects on that layer is refused.
 - Editing the fan itself is refused: `This cable is shown in fan view; switch to traditional view
   to edit.` Moving a device whose connection points have fan wires attached is allowed; the fan
@@ -129,6 +129,21 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
 Typed: `cableview {"cable":"<id>"}` switches one cable (`"view":"fan"` or `"traditional"` sets
 it); `cableview {}` lists every cable's view. `cablefan {"cable":"<id>","end":"A","at":[x,y]}`
 moves a join (`"at":0.25` a quarter of the way along, `"at":null` the middle).
+
+### Drawn as text
+
+A cable can be drawn with no slash: each core then reads its line along the wire, the cable's tag, the core's
+colour and label, and its size (`-W05 / BK 1 / 1.5`, the parts it has). Every core shows its line, numbered or not,
+whatever the label rule. Unlike the views above this is part of the project: it is saved, counts as a change and
+undoes.
+
+- Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
+  the project; a cable set apart from it keeps its own.
+- Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
+  slash again.
+- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+K **Draw cable as text** and
+  **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
+  slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 
 ### Remembered views
 

@@ -220,8 +220,8 @@ fn candidates(a: Pt, b: Pt, w: f64, h: f64) -> Vec<Pt> {
     out
 }
 
-/// The rule word of a busbar's tag: never thinned by the label rule.
-const BUSBAR_RULE: &str = "busbar";
+/// The rule word of a label placed whatever the label rule: a busbar's tag, a text cable's core line.
+const ALWAYS_RULE: &str = "always";
 
 /// Per busbar, the index in `routes` of its first run on the page: the one starting furthest left, then highest.
 fn busbar_first_runs(doc: &Document, routes: &[(RepresentationId, WireId, Vec<Pt>)]) -> std::collections::BTreeMap<ecad_model::DeviceId, usize> {
@@ -290,13 +290,13 @@ pub fn labels_measured(
     let mut forms: Vec<ecad_model::connectivity::wiring::LabelForm> = Vec::new();
     // A busbar shows its tag once a page, above the start of its first run (left, then top), whatever the label rule.
     let busbar_tags = busbar_first_runs(doc, &routes);
-    let mut busbar_chosen: Vec<usize> = Vec::new();
+    let mut always_chosen: Vec<usize> = Vec::new();
     for (i, (rid, c, v)) in routes.iter().enumerate() {
         let Some((a, b)) = longest_segment(v) else { continue };
         if let Some(c_bar) = doc.wires().get(c).and_then(|w| w.busbar) {
             if busbar_tags.get(&c_bar) == Some(&i) {
                 let tag = crate::devices::tags::tag_words(doc, c_bar);
-                busbar_chosen.push(routes_in.len());
+                always_chosen.push(routes_in.len());
                 routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: tag.clone(), longest: a.dist(b) });
                 let label = ecad_model::connectivity::wiring::Label {
                     text: tag.clone(),
@@ -307,9 +307,35 @@ pub fn labels_measured(
                     provisional: false,
                 };
                 texts.push((i, label));
-                rules.push(BUSBAR_RULE.to_string());
+                rules.push(ALWAYS_RULE.to_string());
                 forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
             }
+            continue;
+        }
+        // A core of a cable drawn as text reads its core line, on every core, whatever its number and the label rule.
+        if let Some(line) = doc
+            .cables_of(*c)
+            .into_iter()
+            .find(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text)
+            .and_then(|k| crate::cables::core_line(doc, k, *c))
+        {
+            let target = ecad_model::look::TextTarget::conductor(*c, Some(page));
+            if m.shown(doc, target, ecad_model::look::TextKind::WireLabel) == ecad_model::look::Shown::Off {
+                continue;
+            }
+            always_chosen.push(routes_in.len());
+            routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net: None, text: line.clone(), longest: a.dist(b) });
+            let label = ecad_model::connectivity::wiring::Label {
+                text: line.clone(),
+                number: line,
+                size: None,
+                colour: None,
+                error: false,
+                provisional: false,
+            };
+            texts.push((i, label));
+            rules.push(ALWAYS_RULE.to_string());
+            forms.push(ecad_model::connectivity::wiring::LabelForm::Above);
             continue;
         }
         let draw = draws.draw(doc, *c);
@@ -333,8 +359,8 @@ pub fn labels_measured(
     // One pass per rule over the candidates that follow it (the project's rule for most).
     let mut chosen_ix: Vec<usize> = Vec::new();
     let project_rule = label_rule(doc);
-    chosen_ix.extend(busbar_chosen.iter().copied());
-    for rule in rules.iter().filter(|r| r.as_str() != BUSBAR_RULE).collect::<std::collections::BTreeSet<_>>() {
+    chosen_ix.extend(always_chosen.iter().copied());
+    for rule in rules.iter().filter(|r| r.as_str() != ALWAYS_RULE).collect::<std::collections::BTreeSet<_>>() {
         let keep: Vec<usize> = (0..routes_in.len()).filter(|k| rules.get(*k) == Some(rule)).collect();
         let subset: Vec<LabelCandidate> = keep.iter().filter_map(|k| routes_in.get(*k).cloned()).collect();
         let r = match <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(rule) {

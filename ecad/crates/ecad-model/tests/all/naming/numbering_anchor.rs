@@ -53,6 +53,7 @@ fn req() -> Request {
         digits: None,
         strips: BTreeSet::new(),
         positions: BTreeMap::new(),
+        clear_fixed: false,
     }
 }
 

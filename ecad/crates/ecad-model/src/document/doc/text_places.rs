@@ -286,8 +286,8 @@ impl TextPlace {
     }
 }
 
-/// A symbol's stored text places: its tag's, and its connection point labels' by the point's key in the symbol
-/// definition.
+/// A symbol's stored text places: its tag's, its rating's (a fuse terminal's position rating), and its connection point
+/// labels' by the point's key in the symbol definition.
 ///
 /// # Example
 /// ```
@@ -307,12 +307,15 @@ pub struct TextPlaces {
     pub tag: Option<TextPlace>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub labels: BTreeMap<PointKey, TextPlace>,
+    /// The rating's place, where the symbol shows one (a fuse terminal: its position's rating).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<TextPlace>,
 }
 
 impl TextPlaces {
     /// Whether nothing is stored.
     pub fn is_empty(&self) -> bool {
-        self.tag.is_none() && self.labels.is_empty()
+        self.tag.is_none() && self.labels.is_empty() && self.rating.is_none()
     }
 
     /// The label place of the point keyed `key`.
@@ -323,6 +326,11 @@ impl TextPlaces {
     /// Set the tag's place (`None` or a default one removes it).
     pub fn set_tag(&mut self, t: Option<TextPlace>) {
         self.tag = t.filter(|t| !t.is_default());
+    }
+
+    /// Set the rating's place (`None` or a default one removes it).
+    pub fn set_rating(&mut self, t: Option<TextPlace>) {
+        self.rating = t.filter(|t| !t.is_default());
     }
 
     /// Set the label place of the point keyed `key` (`None` or a default one removes it).
@@ -339,6 +347,6 @@ impl TextPlaces {
 
     /// Whether every stored place is usable.
     pub fn is_finite(&self) -> bool {
-        self.tag.iter().chain(self.labels.values()).all(|t| t.place.is_none_or(|p| p.is_finite()))
+        self.tag.iter().chain(self.rating.iter()).chain(self.labels.values()).all(|t| t.place.is_none_or(|p| p.is_finite()))
     }
 }
