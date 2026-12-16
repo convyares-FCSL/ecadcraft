@@ -162,6 +162,7 @@ and reports, the wire list, search and `pagetexts` still list it.
 Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
 `{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`{"representation":"<id>","kind":"rating","shown":false}` hides a fuse terminal's rating (only a fuse terminal has one);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
 
 ## Wire types

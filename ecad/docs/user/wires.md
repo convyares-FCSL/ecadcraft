@@ -143,6 +143,9 @@ which you start, or from a number you type (fixed). A new project does not numbe
 - **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
 - **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
 
+The Renumber dialog with **Wires** does the same with a preview: **Which** ▸ **Unnumbered** numbers only the wires
+with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well.
+
 A run goes potential by potential (in the Potentials table's order, wires with none last), then page by page in book
 order, then down each column of the page's frame grid and top to bottom (or along each row, left to right:
 **Numbering order**). Each potential keeps its own sequence and prefix, and the number's form follows the settings
@@ -152,7 +155,7 @@ below. One run is one undo step.
 (see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
 
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
-one), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
+one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
 24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"representation":"<the line's id>","kind":"wire_label","at":[x,y]}` does the same by command and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,

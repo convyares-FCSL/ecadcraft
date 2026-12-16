@@ -253,8 +253,16 @@ fn dragged_text(
         let (rid, of) = cx.map.tag_text_of(*h)?;
         let (a, b) = (insert(before, h)?, insert(after, h)?);
         let by = Pt::new(b.x - a.x, b.y - a.y);
-        // A tag block's lines move as the tag.
-        let of = if matches!(of, TextOf::ConnectionPoint(_)) { of } else { TextOf::Tag };
+        // A tag block's lines move as the tag; a fuse terminal's rating moves on its own (a motor's rating line, which
+        // has no place of its own, moves its tag).
+        let own_rating = of == TextOf::Rating
+            && cx
+                .ledger
+                .document()
+                .representations()
+                .get(&rid)
+                .is_some_and(|r| ecad_electrical::devices::texts::shows_own_rating(cx.ledger.document(), r));
+        let of = if matches!(of, TextOf::ConnectionPoint(_)) || own_rating { of } else { TextOf::Tag };
         match found {
             None => found = Some((rid, of, by)),
             Some((r0, o0, b0)) if r0 == rid && o0 == of && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}

@@ -306,7 +306,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         }],
     );
-    // A symbol's text places: an anchored tag and a hidden label at a point.
+    // A symbol's text places: an anchored tag, a hidden label at a point and a hidden rating at an anchor.
     let (rid, before) = f
         .ledger
         .document()
@@ -316,6 +316,7 @@ pub(crate) fn fixture() -> Fixture {
         .expect("c1's symbol");
     let mut after = before.clone();
     after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
+    after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false });
     after
         .texts
         .labels

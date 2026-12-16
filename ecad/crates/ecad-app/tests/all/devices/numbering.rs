@@ -165,3 +165,40 @@ fn the_merge_dialog_offers_make_them_one_device() {
     assert_eq!(n, 1, "one device");
     drop(h);
 }
+
+/// Renumber wires with Clear ticked: the preview lists a typed (fixed) number as one that changes, and Apply takes it
+/// off and numbers the wire anew in one step. Clear is offered for wires and takes every wire (Which: All).
+#[test]
+fn renumber_wires_clear_takes_a_fixed_number_off_in_one_step() {
+    use ecad_electrical::numbering::commands::RowChange;
+    use ecad_model::connectivity::wiring;
+    let (_tmp, mut h, deltas) = open("ecad-wirenum-clear");
+    let d = doc(&mut h);
+    let w = d.wires().keys().copied().find(|w| !wiring::is_core(&d, *w) && wiring::wire_number(&d, *w).is_some()).expect("a numbered wire");
+    ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"500"}}"#, w.hex()));
+    assert!(doc(&mut h).wires()[&w].number_fixed(), "typed: fixed");
+    h.state_mut().tool("ecad.renumberwires").unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_id("ecad.renumber.clearfixed").is_some(), "Clear is offered for wires");
+    let preview = |h: &mut H| {
+        let ask = h.state().dialogs.renumber.as_ref().unwrap().params(true).unwrap();
+        let pv = h.state_mut().renumber_call(ask).unwrap().preview().unwrap_or_default();
+        h.state_mut().dialogs.renumber.as_mut().unwrap().preview = pv.clone();
+        h.run_steps(3);
+        pv.rows.into_iter().find(|r| r.old == "500").map(|r| r.change)
+    };
+    assert_eq!(preview(&mut h), Some(RowChange::Fixed), "kept without Clear");
+    h.state_mut().dialogs.renumber.as_mut().unwrap().clear_fixed = true;
+    assert_eq!(preview(&mut h), Some(RowChange::Change), "Clear renumbers it");
+    save_shot(&h, &deltas, "wirenum-renumber-clear.png");
+    // Clear takes every wire: refused with another scope.
+    let other = h.state_mut().cad.run("renumber", json!({"kind": "wires", "scope": "provisional", "clear_fixed": true, "preview": true}));
+    assert!(other.is_err(), "{other:?}");
+    let before = head(&mut h);
+    click(&mut h, "ecad.renumber.apply");
+    assert!(h.state().dialogs.renumber.is_none(), "Apply closes the dialog");
+    assert_eq!(head(&mut h), before + 1, "one step");
+    let d = doc(&mut h);
+    assert!(!d.wires()[&w].number_fixed(), "no longer fixed");
+    assert_ne!(wiring::wire_number(&d, w).as_deref(), Some("500"), "numbered anew");
+}

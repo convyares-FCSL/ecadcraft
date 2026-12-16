@@ -223,11 +223,17 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
 pub struct DefaultPlaces {
     pub tag: Option<ecad_model::Compass8>,
     pub label: Option<ecad_model::Compass8>,
+    /// A fuse terminal's rating (its position's): to the left of the symbol, at mid-height.
+    pub rating: Option<ecad_model::Compass8>,
 }
 
-/// The default places of `s`'s texts: a terminal block's tag above it and its label to its right; every other
-/// starter places its texts automatically.
+/// The default places of `s`'s texts: a terminal block's tag above it and its label to its right, a fuse terminal's
+/// rating to its left; every other starter places its texts automatically.
 pub fn default_places(s: &Starter) -> DefaultPlaces {
     use ecad_model::Compass8;
-    if matches!(s.kind, Kind::TerminalBlock) { DefaultPlaces { tag: Some(Compass8::N), label: Some(Compass8::E) } } else { DefaultPlaces::default() }
+    if !matches!(s.kind, Kind::TerminalBlock) {
+        return DefaultPlaces::default();
+    }
+    let rating = (s.key == StarterKey::TerminalBlockFuse).then_some(Compass8::W);
+    DefaultPlaces { tag: Some(Compass8::N), label: Some(Compass8::E), rating }
 }

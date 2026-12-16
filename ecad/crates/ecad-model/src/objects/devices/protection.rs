@@ -307,6 +307,16 @@ impl fmt::Display for Fuse {
     }
 }
 
+impl Fuse {
+    /// Its rating as a drawing prints it beside a fuse terminal: the current and the characteristic, short
+    /// (`6.3A T`, `2A`, `T`); `None` when it has neither.
+    pub fn drawing_label(&self) -> Option<String> {
+        let current = self.rated_current.map(|a| format!("{}{}", a.value(), crate::geometry::units::Amps::SYMBOL));
+        let parts: Vec<String> = current.into_iter().chain(self.class.map(|c| c.label().to_string())).collect();
+        (!parts.is_empty()).then(|| parts.join(" "))
+    }
+}
+
 /// A single fuse or fuse terminal: its rating, and what it supplies.
 ///
 /// # Semantics

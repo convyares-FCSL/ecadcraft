@@ -154,3 +154,62 @@ fn a_given_feed_through_position_past_a_gap_is_kept() {
     assert!(taken.is_err(), "position 28 is taken: {taken:?}");
     assert_eq!(positions(&doc(&mut h), strip).len(), 5, "nothing placed on a refusal");
 }
+
+/// A fuse terminal prints its position's rating to its left, at mid-height, in the drawing's short form (`6.3A T`), built
+/// from the typed rating; a position with no rating prints nothing. One symbol's rating can be hidden on its own.
+#[test]
+fn a_fuse_terminal_prints_its_rating_to_its_left() {
+    let tmp = tempfile::Builder::new().prefix("ecad-strip-demo-fuse-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"newpage {"title":"Fuses"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    for x in [100, 140, 180] {
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},100],[{x},400]]}}"#));
+    }
+    let placed = h.state_mut().cad.run("terminalblocks", json!({"type": "FUSE", "from": [90, 250], "to": [190, 250]})).unwrap();
+    let strip = placed["strip"].clone();
+    let at: Vec<String> = placed["connection_points"].as_array().unwrap().iter().map(|p| p["position"].as_str().unwrap().to_string()).collect();
+    assert_eq!(at.len(), 3);
+    for (p, v) in [(&at[0], "6.3A T"), (&at[1], "2A T")] {
+        h.state_mut().cad.run("setprop", json!({"device": strip, "key": format!("rating.{p}"), "value": v})).unwrap();
+    }
+    h.run_steps(2);
+    let ratings = |h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>| -> Vec<(String, f64, String, bool)> {
+        let texts = h.state_mut().cad.run("pagetexts", json!({})).unwrap();
+        texts["texts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["kind"] == "description" && t["component"] == strip)
+            .map(|t| {
+                (
+                    t["value"].as_str().unwrap().to_string(),
+                    t["at"][0].as_f64().unwrap(),
+                    t["representation"].as_str().unwrap().to_string(),
+                    t["shown"] == true,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let by_x = |mut v: Vec<(String, f64, String, bool)>| {
+        v.sort_by(|a, b| a.1.total_cmp(&b.1));
+        v
+    };
+    let shown = by_x(ratings(&mut h));
+    let values: Vec<&str> = shown.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(values, ["6.3A T", "2A T"], "the rated positions print, in the drawing's form; the third prints nothing");
+    for (r, x) in shown.iter().zip([100.0, 140.0]) {
+        assert!(r.1 < x, "{} sits left of its terminal at x={x}: {}", r.0, r.1);
+    }
+    // Hidden on the first symbol alone.
+    h.state_mut().cad.run("textplace", json!({"representation": shown[0].2, "kind": "rating", "shown": false})).unwrap();
+    let after = by_x(ratings(&mut h));
+    assert_eq!(after.iter().map(|r| r.3).collect::<Vec<_>>(), [false, true], "{after:?}");
+}
