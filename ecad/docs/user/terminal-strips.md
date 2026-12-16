@@ -23,6 +23,9 @@ Place Terminals asks, in order: the strip (Enter for the last strip, or a new on
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number.
 
+A given position is kept, also past a gap (`27` after `1`–`2`): the first wire takes it and the next ones
+count on from it. A position the strip already has is refused. The reply names the positions used.
+
 A feed-through or PE terminal block has a connection point on each side of its circle: top, right, bottom and
 left. A wire stops at the circle on the side it comes from, never inside it, whether it is drawn by clicking,
 typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
