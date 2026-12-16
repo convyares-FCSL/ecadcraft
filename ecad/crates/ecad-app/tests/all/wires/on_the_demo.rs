@@ -395,3 +395,62 @@ fn a_strip_terminal_wired_to_a_continuation_shows_its_name_as_the_destination() 
         "a counterpart's reference wins: {t:?}"
     );
 }
+
+/// A label shows its net's potential after the number only when the number does not already begin with it: a
+/// hand-set `24V-00` reads as it is typed, as a generated one does; a plain `11` still shows the potential.
+#[test]
+fn a_fixed_number_that_begins_with_its_potential_does_not_print_it_twice() {
+    let (_tmp, mut h, _) = demo("fixed-label");
+    let d = doc(&mut h);
+    let w = d
+        .wires()
+        .iter()
+        .find(|(id, _)| {
+            let conn = d.connectivity();
+            conn.net_of_conductor(**id)
+                .and_then(|n| conn.net(n))
+                .is_some_and(|n| ecad_model::connectivity::wiring::net_potential(&d, n).name.as_deref() == Some("24V"))
+        })
+        .map(|(id, _)| *id)
+        .expect("a 24V wire in the demo");
+    let label = |h: &mut H, v: &str| {
+        h.state_mut().cad.run("wirenumber", json!({"wire": w.hex(), "value": v})).unwrap();
+        let d = doc(h);
+        ecad_model::connectivity::wiring::label(&d, w).expect("a label").number
+    };
+    assert_eq!(label(&mut h, "24V-00"), "24V-00", "a number that begins with the potential stands alone");
+    assert!(label(&mut h, "900").ends_with("24V"), "a number that does not still shows its potential");
+}
+
+/// Two nets of the demo given one number: `merge` joins them with a continuation pair, which needs a free wire end
+/// on each net. Nets whose wires all run between two connection points have none, so the choice is not offered and
+/// the reason is the real one, not "draw a continuation there".
+#[test]
+fn merging_two_nets_is_only_offered_where_an_arrow_can_land() {
+    let (_tmp, mut h, _) = demo("merge-reason");
+    let d = doc(&mut h);
+    let conn = d.connectivity();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut picks = Vec::new();
+    for id in d.wires().keys() {
+        if let Some(n) = conn.net_of_conductor(*id)
+            && let Some(net) = conn.net(n)
+            && ecad_model::connectivity::wiring::net_potential(&d, net).name.as_deref() == Some("24V")
+            && seen.insert(n)
+        {
+            picks.push(*id);
+        }
+    }
+    let run = |h: &mut H, w: ecad_model::WireId, merge: bool| {
+        let mut p = json!({"wire": w.hex(), "value": "24V-77"});
+        if merge {
+            p["conflict"] = json!("merge");
+        }
+        h.state_mut().cad.run("wirenumber", p).map_err(|e| e.to_string())
+    };
+    run(&mut h, picks[0], false).unwrap();
+    let asked = run(&mut h, picks[1], false).unwrap_err();
+    assert!(asked.contains("not \"merge\"") && asked.contains("free wire end"), "the offer says why merge is out: {asked}");
+    let merged = run(&mut h, picks[1], true).unwrap_err();
+    assert!(merged.contains("free wire end") && !merged.contains("draw a continuation"), "{merged}");
+}

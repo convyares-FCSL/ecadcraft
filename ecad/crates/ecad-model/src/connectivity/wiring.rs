@@ -1211,13 +1211,14 @@ pub fn label_with(doc: &Document, c: WireId, cross_section: Option<String>, colo
         _ => "?".into(),
     };
     // Number, potential, size, colour: the potential once, left out when the number came from its sequence (its
-    // kind says so: never read from the number's text).
+    // kind says so) or begins with the potential's name (a hand-set `24V-00`): one rule for both kinds.
     let mut words = Vec::new();
     if shows_number {
         words.push(number.clone().unwrap_or(unnumbered));
         let said = cond.number.as_ref().map(|n| &n.kind);
         if let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
             && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
+            && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
         {
             words.push(p);
         }
