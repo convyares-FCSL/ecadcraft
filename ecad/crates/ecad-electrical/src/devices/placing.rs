@@ -12,10 +12,7 @@ pub fn labels_of(doc: &Document, c: DeviceId) -> BTreeSet<String> {
 /// strip, a connector or a PLC part carries none until one is drawn on it by name.
 pub fn takes_contacts(doc: &Document, c: DeviceId) -> bool {
     use ecad_model::objects::devices::DeviceGroup as G;
-    let none = BTreeSet::new();
-    if crate::references::devices::table::offer_labels(doc, c, true, &none).is_some()
-        || crate::references::devices::table::offer_labels(doc, c, false, &none).is_some()
-    {
+    if crate::references::devices::table::offers_auxiliary(doc, c) {
         return true;
     }
     let reps: Vec<&ecad_model::Representation> = doc.representations_of(Subject::Device(c)).map(|(_, r)| r).collect();
@@ -285,6 +282,51 @@ pub fn plan_place(
             })
         }
     }
+}
+
+/// The refusal of `contacts` given with a symbol joining a device that exists.
+pub const OFFER_NEW_ONLY: &str = "`contacts` goes with a new device. For a device that exists, set its offer with setprop contacts.";
+
+/// The contacts a new device offers, given with its first symbol (`place {contacts}`), in `plan`: set on the device
+/// it creates, and a first contact (NO, NC or change-over) takes its numbers from the offer's first auxiliary pole of
+/// its kind, so the device's first symbol follows its part as the later ones do.
+///
+/// # Errors
+/// A plan joining a device ([`OFFER_NEW_ONLY`]), an unreadable offer, or a device whose group has no contacts.
+pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdError> {
+    use ecad_model::objects::devices::PoleKind;
+    if plan.joined {
+        return Err(CmdError::refused(OFFER_NEW_ONLY));
+    }
+    for op in &mut plan.ops {
+        if let Op::CreateDevice { id, device } = op
+            && *id == plan.component
+        {
+            *device = crate::references::devices::parse::with_contacts(device, &plan.tag, Some(text))?;
+        }
+    }
+    let kind = match s.kind {
+        Kind::Contact { make: true } => PoleKind::No,
+        Kind::Contact { make: false } => PoleKind::Nc,
+        Kind::ChangeOver => PoleKind::Co,
+        _ => return Ok(()),
+    };
+    let offered = crate::references::devices::parse::poles_offered(&crate::references::devices::parse::parse_set(text)?);
+    let Some(pole) = offered.iter().find(|o| !o.power && o.kind == kind).filter(|o| o.labels.len() == plan.connection_points.len()) else {
+        return Ok(());
+    };
+    for ((_, label, t), new) in plan.connection_points.iter_mut().zip(&pole.labels) {
+        let shown = crate::devices::point_label(new)?;
+        for op in &mut plan.ops {
+            if let Op::AddConnectionPoint { id, connection_point } = op
+                && id == t
+            {
+                connection_point.label = Some(shown.clone());
+            }
+        }
+        label.clone_from(new);
+    }
+    Ok(())
 }
 
 /// A new device of starter `s` (its symbol definition `definition`, embedded) tagged `t`: its ops appended to

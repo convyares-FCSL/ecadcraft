@@ -96,6 +96,10 @@ pub struct PlaceParams {
     /// The location proposal: propose (the default), move, keep, half, or a code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// A new device's contacts offered, as `setprop contacts` takes them (`1/2 NC, 1/2 NC`, `3P+1NO`): set on the
+    /// device this symbol makes, and a first contact takes its numbers from them. Refused with a device that exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<String>,
 }
 
 impl PlaceParams {
@@ -118,6 +122,7 @@ impl PlaceParams {
             slot: None,
             function: None,
             location: None,
+            contacts: None,
         }
     }
 
@@ -157,6 +162,9 @@ impl Command for Place {
 }
 
 /// `place {at, rotation?, mirror?, symbol, device?, tag?}`.
+/// The refusal of `contacts` with a symbol that is not a built-in device symbol.
+const CONTACTS_WITH_DEVICE_SYMBOL: &str = "`contacts` goes with a built-in device symbol (a coil, a contact, a switch); set a project symbol's device offer with setprop contacts once it is placed.";
+
 fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdError> {
     if params.definition.is_some() && params.symbol.is_some() {
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
@@ -168,6 +176,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     // A project symbol's key places its newest version.
     let starter = match ecad_electrical::devices::json::starter(&key) {
         Ok(st) => st,
+        Err(_) if params.contacts.is_some() => return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL)),
         Err(e) => {
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
@@ -178,6 +187,14 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     }
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
+    // Only a built-in device symbol takes an offer: terminals, channels, connector parts and continuations have none.
+    let own_path = starter.kind == ecad_electrical::symbols::Kind::Tagless
+        || ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(starter.key)
+        || ecad_electrical::plc::channels::cell_type(starter).is_some()
+        || matches!(starter.kind, ecad_electrical::symbols::Kind::ConnectorHalf { .. });
+    if own_path && params.contacts.is_some() {
+        return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
+    }
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {
         return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, starter, at, degrees, mirror)?)));
@@ -200,6 +217,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     let tag = params.tag.clone();
     let rack = params.rack.clone();
     let slot = params.slot.as_ref().map(TextOrNumber::text);
+    let contacts = params.contacts.clone();
     let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let target = rules::device_target(doc, device, tag.as_deref())?;
@@ -229,6 +247,9 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         };
         let mut plan =
             ecad_electrical::devices::placing::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, starter, placement, target)?;
+        if let Some(text) = contacts.as_deref() {
+            ecad_electrical::devices::placing::with_offer(starter, &mut plan, text)?;
+        }
         let land = match (landing, plan.connection_points.first()) {
             (Some(on), Some((_, _, t))) => {
                 // Each placed point with where its definition draws it: a terminal with a point on each side of its
