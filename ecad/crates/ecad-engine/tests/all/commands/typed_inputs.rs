@@ -438,7 +438,7 @@ fn the_text_commands_keep_their_rule_words() {
             "Name at most one of representation, component, conductor and page.",
         ),
         ("showtext", json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001"}), "No page 00000000000000000000000000000001."),
-        ("textplace", json!({"representation": "00000000000000000000000000000001"}), "Give an anchor, a point (at), shown or reset."),
+        ("textplace", json!({"representation": "00000000000000000000000000000001"}), "Give an anchor, a point (at), a rotation, shown or reset."),
         (
             "textplace",
             json!({"representation": "00000000000000000000000000000001", "anchor": "up"}),

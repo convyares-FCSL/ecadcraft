@@ -151,8 +151,9 @@ fn record_and_definition_hashes_are_pinned() {
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label place.
-        // A device's two symbols joined by a symbol link, the first leading.
-        ("head", "0ea2a5f30d2585e811d20e3b2d5b7dcaa92f34d5e62cb030f2b730cfd3e04bcf"),
+        // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
+        // whose label runs up its right edge, and a hidden jumper bar.
+        ("head", "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -235,8 +236,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "0ea2a5f30d2585e811d20e3b2d5b7dcaa92f34d5e62cb030f2b730cfd3e04bcf",
-        snapshot: Some("160e51d10d96ea3e9e8975036a99db820d897e627770748882b7908cff9f1632"),
+        records: "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811",
+        snapshot: Some("99c250126e0361e401a39bbde06099ae2b420f313b11cdbcb2a356f8e330a23b"),
     },
 ];
 

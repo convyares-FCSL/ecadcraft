@@ -802,8 +802,12 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Motor1 => vec![t("U1", -5.0, 15.0), t("U2", 5.0, 15.0), t("PE", 20.0, 15.0)],
         K::Trafo => vec![t("1U1", -5.0, 15.0), t("1U2", 5.0, 15.0), t("2U1", -5.0, -15.0), t("2U2", 5.0, -15.0)],
         K::TerminalBlock | K::TerminalBlockPe => vec![t("1", 0.0, 0.0)],
-        // No label: a continuation shows no connection point name.
-        K::Continuation => vec![ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default() }],
+        // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:
+        // a wire runs into the tail of an arrow that points away from it, and onto the tip of one that points at it.
+        K::Continuation => vec![
+            ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default() },
+            ConnectionPointDef { key: PointKey::def("2"), label: None, at: p(0.0, -5.0), accepts: Default::default() },
+        ],
         // A channel symbol's point is keyed by its role; the label is what it shows.
         K::Di => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::In),

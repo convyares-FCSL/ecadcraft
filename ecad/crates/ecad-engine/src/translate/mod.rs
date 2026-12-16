@@ -572,7 +572,11 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
-                t.notes.push(format!("Deleted jumper bar {} {}.", ecad_electrical::devices::tags::tag_words(doc, c), j.positions.text()));
+                t.notes.push(format!(
+                    "Deleted jumper bar {} {} (Hide, under Jumper, keeps a jumper bar and stops drawing it).",
+                    ecad_electrical::devices::tags::tag_words(doc, c),
+                    j.positions.text()
+                ));
             }
         }
         let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..d.clone() };

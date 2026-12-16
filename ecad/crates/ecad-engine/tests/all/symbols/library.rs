@@ -1382,7 +1382,7 @@ fn old_starters_keep_their_content_hash() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "58ceca5bc4f3bcc85aa4e1d8df54dd141341da1f2b1af7ceb573f756d7db170a"),
+        ("continuation", "719d5f6d68f3815a8bb4c1fc819347d699245de35d1ee46597734713075e7988"),
     ];
     assert_eq!(PINNED.len(), 20, "pin every old starter");
     for (key, want) in PINNED {

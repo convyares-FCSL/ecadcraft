@@ -57,7 +57,9 @@ shows where its input is, while the input's table lists the output.
   A contact joining the device takes the next offered contact of its kind with its numbers as offered: blocks
   marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
   offer takes the next free numbers. The offer can come with the device's first symbol: `place {"symbol": "pbnc",
-  "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it.
+  "contacts": "1/2 NC, 1/2 NC"}` makes the device with it, and that first contact takes its numbers from it. By hand: at
+  Place Symbol's insertion point choose **Contacts** and type the offer before clicking (it goes with the new device
+  only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**.

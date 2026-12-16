@@ -78,6 +78,12 @@ pub struct LocBox {
     pub lo: Pt,
     pub hi: Pt,
     pub area: f64,
+    /// Its location's stored description, if the entry has one.
+    pub location_description: Option<String>,
+    /// Its function's stored description.
+    pub function_description: Option<String>,
+    /// Where its label sits (`None`: inside its top-left corner, upright).
+    pub label: Option<ecad_model::BoxLabel>,
 }
 
 /// A device in the sense of locations and the BOM: a device with a tag, or a sub-part named by
@@ -92,7 +98,7 @@ pub fn box_values(doc: &Document, a: AidId) -> Option<&LocationBox> {
 }
 
 /// The box representation `r` (`rid`) stands for, if it is one with a drawable outline.
-pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> Option<LocBox> {
+pub fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> Option<LocBox> {
     let Subject::Aid(c) = r.subject else { return None };
     if r.form != Form::Drawn || r.role != ecad_model::Role::LocationBox {
         return None;
@@ -116,6 +122,9 @@ pub(crate) fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representati
         page: r.page,
         location: designations::shown(doc, Aspect::Location, location_key.as_deref()),
         function: designations::shown(doc, Aspect::Function, function_key.as_deref()),
+        location_description: location_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Location, k)),
+        function_description: function_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Function, k)),
+        label: values.label,
         location_key,
         function_key,
         area: area(&vertices),
@@ -784,6 +793,9 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         page,
         location: code(Aspect::Location, &location_key),
         function: code(Aspect::Function, &function_key),
+        location_description: None,
+        function_description: None,
+        label: None,
         location_key,
         function_key,
         area: area(&vertices),
@@ -865,15 +877,87 @@ pub fn natural_key(s: &str) -> Vec<(String, u64)> {
     out
 }
 
-/// The labels of the boxes on `page`: (box representation, text, top-left point).
-pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<(RepresentationId, String, Pt)> {
-    boxes_on(doc, page)
-        .iter()
-        .map(|b| {
-            let (t, at) = label_of(b);
-            (b.rep, t, at)
+/// A box's label as drawn: what it says, its alignment point and justification, and its turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoxLabelText {
+    pub rep: RepresentationId,
+    pub text: String,
+    pub at: Pt,
+    pub halign: ecad_model::TextHAlign,
+    pub valign: ecad_model::TextVAlign,
+    pub rotation: ecad_model::TextTurn,
+}
+
+/// The label of box `b` as drawn: each aspect's code with its entry's description after ` - ` (`+CP1 - Control
+/// panel`), inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
+/// upright or reading upwards. The anchor's side or corner of the box is where the text's box sits, so a label on
+/// the right edge turned a quarter runs up along that edge.
+pub fn drawn_label(b: &LocBox) -> BoxLabelText {
+    use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
+    let part = |a: Aspect, description: &Option<String>| {
+        b.key(a).map(|_| {
+            let code = b.code(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
+            match description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+                Some(d) => format!("{code} - {d}"),
+                None => code,
+            }
         })
-        .collect()
+    };
+    let text = [part(Aspect::Function, &b.function_description), part(Aspect::Location, &b.location_description)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ");
+    let text = if text.is_empty() { "+?".into() } else { text };
+    let Some(l) = b.label else {
+        let (_, at) = label_of(b);
+        return BoxLabelText { rep: b.rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };
+    };
+    let (dx, dy) = Compass8::step(l.anchor);
+    let x = match dx {
+        1 => b.hi.x - LABEL_INSET,
+        -1 => b.lo.x + LABEL_INSET,
+        _ => (b.lo.x + b.hi.x) / 2.0,
+    };
+    let y = match dy {
+        1 => b.hi.y - LABEL_INSET,
+        -1 => b.lo.y + LABEL_INSET,
+        _ => (b.lo.y + b.hi.y) / 2.0,
+    };
+    // The text's box goes inward from the point: (left, right, centre) × (top, bottom, middle) on the page, which
+    // for a text turned a quarter is its own (top, bottom, middle) × (right, left, centre).
+    let (halign, valign) = match l.rotation {
+        TextTurn::Upright => (
+            match dx {
+                1 => H::Right,
+                -1 => H::Left,
+                _ => H::Center,
+            },
+            match dy {
+                1 => V::Top,
+                -1 => V::Bottom,
+                _ => V::Middle,
+            },
+        ),
+        TextTurn::Quarter => (
+            match dy {
+                1 => H::Right,
+                -1 => H::Left,
+                _ => H::Center,
+            },
+            match dx {
+                1 => V::Bottom,
+                -1 => V::Top,
+                _ => V::Middle,
+            },
+        ),
+    };
+    BoxLabelText { rep: b.rep, text, at: Pt::new(x, y), halign, valign, rotation: l.rotation }
+}
+
+/// The labels of the boxes on `page`, as drawn.
+pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<BoxLabelText> {
+    boxes_on(doc, page).iter().map(drawn_label).collect()
 }
 
 /// The polyline item on `page` whose outline passes within `tol` of `at` (any, closed or not:

@@ -355,6 +355,7 @@ pub fn caption_text(
             aci: None,
             own: None,
             kind: crate::devices::texts::kind_of(crate::devices::texts::TextOf::Caption),
+            rotation: ecad_model::TextTurn::Upright,
         },
         shown,
         moved: false,
@@ -571,6 +572,8 @@ pub(crate) fn channel_texts(
                 aci: None,
                 own: None,
                 kind: crate::devices::texts::kind_of(of),
+                // A channel description written across the cell reads upwards.
+                rotation: if role == TextRole::ChannelText && !horizontal { ecad_model::TextTurn::Quarter } else { ecad_model::TextTurn::Upright },
             },
             shown,
             moved: false,
@@ -582,7 +585,7 @@ pub(crate) fn channel_texts(
         push(TextRole::Address, TextOf::Address, a, addr_h, on(&crate::defaults::plc::ADDRESS_SHOW), false);
     }
     if let Some(d) = description {
-        push(TextRole::ChannelText, TextOf::ChannelText { rotated }, d, desc_h, true, !rotated);
+        push(TextRole::ChannelText, TextOf::ChannelText, d, desc_h, true, !rotated);
     }
     out
 }

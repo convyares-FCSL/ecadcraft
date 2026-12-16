@@ -379,13 +379,14 @@ fn jumper_bar_lines_are_drawn_from_the_jumper_bar() {
     f.jumper(json!({"strip": f.strip.hex(), "positions": "1-4"}));
     let parts = |f: &mut F| f.h.p(|p| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page));
     let v = parts(&mut f);
-    assert_eq!(v.len(), 3, "1-2, 2-3, 3-4 and no stub: {v:?}");
+    // Side by side on one row (40 mm apart, nothing between): their pieces join into one line, 1 to 4.
+    assert_eq!(v.len(), 1, "one line through 1-4, no stub: {v:?}");
     assert!(v.iter().all(|s| (s.a.y - s.b.y).abs() < 1e-9), "a horizontal row");
     // 5-8: 5 and 6 are drawn here, 7 and 8 are spare: a stub past 6, in lane 0 (no overlap).
     f.jumper(json!({"strip": f.strip.hex(), "positions": "5-8"}));
     let v = parts(&mut f);
     let two: Vec<_> = v.iter().filter(|s| s.n == 2).collect();
-    assert_eq!(two.len(), 2, "5-6 and the stub: {two:?}");
+    assert_eq!(two.len(), 1, "5-6 and the stub past 6, one line: {two:?}");
     let x6 = centre(&mut f.h, page, f.terms[5]).x;
     assert!(two.iter().any(|s| (s.b.x - (x6 + ecad_electrical::terminal_strips::jumper_bars::STUB_MM)).abs() < 1e-6), "{two:?}");
     // A skip jumper bar over 1-4 runs in lane 1, offset up.
@@ -702,9 +703,6 @@ fn centre(h: &mut H, page: PageId, t: ConnectionPointId) -> ecad_model::Pt {
     let n = pts.len() as f64;
     ecad_model::Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
 }
-
-/// A terminal circle's radius: a jumper bar line starts and ends on it.
-const R: f64 = 1.0;
 
 fn extent(lines: &[Drawn]) -> (f64, f64, f64, f64) {
     let all = lines.iter().flat_map(|d| d.pts.iter().copied());
@@ -1065,14 +1063,14 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     a.h.cmdline("u");
     assert_ne!(net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[3]), "u splits the numbers again");
     a.h.run("redo", Value::Null).unwrap();
-    // The line: dashed, through 1-4 on y 170, no stub (5…12 are not in the jumper bar).
+    // The line: dashed, centre to centre through 1-4 on y 170, no stub (5…12 are not in the jumper bar).
     let lines = jumper_bar_lines(&mut a.h, a.page);
     assert!(!lines.is_empty(), "the page draws the jumper bar line");
     assert!(lines.iter().any(|d| d.linetype.to_lowercase().contains("dash")), "dashed: {:?}", lines.iter().map(|d| &d.linetype).collect::<Vec<_>>());
     let (x0, y0, x1, y1) = extent(&lines);
-    assert!(near(x0, line_at[0].x + R) && near(x1, line_at[3].x - R), "through 1..4, edge to edge, no stub: {x0}..{x1}");
+    assert!(near(x0, line_at[0].x) && near(x1, line_at[3].x), "through 1..4, centre to centre, no stub: {x0}..{x1}");
     assert!(near(y0, line_at[0].y) && near(y1, line_at[0].y), "lane 0 through the centres: {y0}..{y1}");
-    // A skip jumper bar 1, 3 overlaps: lane 1, 1.5 mm off the row, never crossing.
+    // A skip jumper bar 1, 3 overlaps: lane 1, 1.5 mm off the row (2 lies between, so 1 and 3 show stubs).
     a.h.run("jumper", json!({"connection_points": [a.t[0].hex(), a.t[2].hex()], "skip": true})).unwrap();
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.2")).as_deref(), Some("1,3"));
     let p = plan(&mut a.h, a.x1);
@@ -1087,8 +1085,8 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     a.h.check();
 }
 
-/// A jumper bar whose last terminal is drawn on another page: the first page draws the
-/// line with a 4 mm stub past its last shown terminal; the other page draws only the stub; a
+/// A jumper bar whose last terminal is drawn on another page: the first page draws the pieces of
+/// the terminals it shows with a 4 mm stub past its last shown one; the other page draws only a stub back; a
 /// change of the jumper bar updates both pages.
 #[test]
 fn jumper_bar_line_on_every_page_with_stub() {
@@ -1120,22 +1118,28 @@ fn jumper_bar_line_on_every_page_with_stub() {
     let last = centre(&mut a.h, a.page, pe);
     let lines = jumper_bar_lines(&mut a.h, a.page);
     let (x0, _, _, _) = extent(&lines);
-    assert!(near(x0, at3.x + R), "starts at the circle of 3 (3 is the jumper bar's first position): {x0}");
+    assert!(near(x0, at3.x), "starts at the centre of 3 (3 is the jumper bar's first position): {x0}");
     let pts: Vec<(f64, f64)> = lines.iter().flat_map(|d| d.pts.clone()).collect();
     let dist = |p: &(f64, f64)| ((p.0 - last.x).powi(2) + (p.1 - last.y).powi(2)).sqrt();
-    assert!(pts.iter().any(|p| near(dist(p), R)), "the line reaches the circle of 5: {pts:?}");
+    assert!(
+        lines.iter().any(|d| d.pts.windows(2).any(|w| near(w[0].1, last.y) && w[0].0.min(w[1].0) <= last.x && w[0].0.max(w[1].0) >= last.x)),
+        "a piece runs through the centre of 5: {pts:?}"
+    );
     assert!(pts.iter().any(|p| near(dist(p), 4.0)), "a 4 mm stub past 5: {pts:?}");
     assert!(pts.iter().all(|p| dist(p) <= 4.05 || p.0 <= last.x), "nothing beyond the stub: {pts:?}");
     let atf = centre(&mut a.h, p2, far);
     let lines = jumper_bar_lines(&mut a.h, p2);
     assert!(!lines.is_empty(), "page 2 draws the stub");
     let (x0, y0, x1, y1) = extent(&lines);
-    assert!(near(x0, atf.x + R) && near(x1, atf.x + 4.0) && near(y0, atf.y) && near(y1, atf.y), "only a stub to the right: {x0},{y0}..{x1},{y1}");
+    assert!(
+        near(x0, atf.x - 4.0) && near(x1, atf.x) && near(y0, atf.y) && near(y1, atf.y),
+        "only a stub to the left, toward the position before it: {x0},{y0}..{x1},{y1}"
+    );
     // Shorten to 3-4: page 2 has no line, page 1 no stub.
     a.h.run("jumper", json!({"jumper_bar": {"strip": a.x1.hex(), "n": 1}, "positions": "3-4"})).unwrap();
     assert!(jumper_bar_lines(&mut a.h, p2).is_empty(), "page 2 updated when the jumper bar changed");
     let (_, _, x1, _) = extent(&jumper_bar_lines(&mut a.h, a.page));
-    assert!(near(x1, at4.x - R), "no stub now: {x1}");
+    assert!(near(x1, at4.x), "no stub now: {x1}");
     a.h.check();
 }
 
@@ -1412,4 +1416,36 @@ fn erase_on_a_jumper_bar_line_says_deleted_jumper_bar() {
     assert_eq!(prop(&mut a.h, a.x1, "jumper_bar.1"), None, "the jumper bar is deleted");
     let said = format!("{v} {}", last_echo(&a.h));
     assert!(said.contains("Deleted jumper bar -X01 1-2"), "{said}");
+}
+
+/// A hidden jumper bar draws nothing but still joins its positions into one net and is still bought; showing it
+/// draws it again. The Jumper tool's Hide makes it hidden from the start.
+#[test]
+fn a_hidden_jumper_bar_still_joins_its_nets() {
+    let mut a = fixture_json(0x7030_0031, true);
+    a.h.run("jumper", json!({"strip": a.x1.hex(), "positions": "1-4"})).unwrap();
+    let bar = json!({"strip": a.x1.hex(), "n": 1});
+    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    assert_eq!((r["shown"].as_bool(), r["changed"].as_bool()), (Some(false), Some(true)), "{r}");
+    assert!(r["bars"].as_u64().unwrap_or(0) > 0, "still bought: {r}");
+    assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "a hidden jumper bar draws nothing");
+    let n: Vec<Value> = a.t.iter().take(4).map(|t| net_number(&mut a.h, *t)).collect();
+    assert!(n.iter().all(|x| *x == n[0]) && !n[0].is_null(), "one net on 1-4 while hidden: {n:?}");
+    same_as_built(&mut a.h);
+    // The same again changes nothing.
+    let r = a.h.run("jumper", json!({"jumper_bar": bar, "shown": false})).unwrap();
+    assert_eq!(r["changed"].as_bool(), Some(false), "{r}");
+    a.h.run("jumper", json!({"jumper_bar": bar, "shown": true})).unwrap();
+    assert!(!jumper_bar_lines(&mut a.h, a.page).is_empty(), "shown again, drawn again");
+    // The tool: Hide, then a range 1 to 2 on another jumper bar.
+    a.h.run("jumper", json!({"jumper_bar": bar, "delete": true})).unwrap();
+    let at = [centre(&mut a.h, a.page, a.t[0]), centre(&mut a.h, a.page, a.t[1])];
+    a.h.s.start("jumper").unwrap();
+    a.h.s.input(Input::Keyword("Hide".into())).unwrap();
+    click(&mut a.h, at[0]).unwrap();
+    click(&mut a.h, at[1]).unwrap();
+    a.h.s.input(Input::Enter).unwrap();
+    assert!(jumper_bar_lines(&mut a.h, a.page).is_empty(), "made hidden by the tool");
+    assert_eq!(net_number(&mut a.h, a.t[0]), net_number(&mut a.h, a.t[1]), "still one net");
+    a.h.check();
 }

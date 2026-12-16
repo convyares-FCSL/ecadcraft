@@ -1,5 +1,6 @@
 //! What the inspector's Readable and Raw views show of each op and record, one module per file.
 mod aids;
+mod box_label;
 mod cables;
 mod devices;
 mod every_op;

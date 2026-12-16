@@ -7,3 +7,9 @@
 - Auto-collapse (on by default, Settings ▸ Appearance): opening a panel folds the other panels in the same column, wherever you put them, and opening a section folds the other sections; a pin keeps one open.
 - The panels follow a change of language at once.
 - **Symbol library** (left column, View ▸ Panels, the tool strip): every symbol grouped by type with counts, a search, Built-in and Project chips (the project's own symbols, under their type or Other), and tiles two to a row; a click or Enter starts placing the symbol. The Place picker stays as it was.
+
+## Drawing as the pack does
+
+- A tag can be turned to read upwards beside its symbol (`textplace` with `rotation: 90`), taking its description and part number with it; a symbol's text slot drawn at 90° now reads upwards on the page.
+- A location box's label gives its location's description (`+CP1 - Control panel`) and can sit inside any side or corner of the box, turned to run up an edge.
+- A jumper bar is drawn at its terminals: each draws a short dashed piece toward the positions the bar joins it to, so neighbours on a row join into one line through their centres and a terminal whose neighbour is drawn elsewhere shows a stub; position labels on such a row sit below right. A jumper bar can be hidden (Hide in the Jumper tool): it still joins its nets and is still bought. A terminal level shows no level ticks while its label names the level; the ticks come back only where its labels are hidden.

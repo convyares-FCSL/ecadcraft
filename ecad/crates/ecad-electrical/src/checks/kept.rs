@@ -286,6 +286,11 @@ impl Checks {
         for c in &devices {
             self.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
         }
+        // An arrow's tail and tip are two places for one wire: a wire landed or lifted at one re-checks the arrow.
+        let landed: BTreeSet<ecad_model::AidId> = points.iter().filter_map(|t| doc.connection_points().get(t)?.owner.aid()).collect();
+        for a in landed.iter().filter(|a| !scope.aids.contains(a)) {
+            self.set(Key::Aid(*a), aid_checks(doc, *a));
+        }
         for a in &scope.aids {
             self.set(Key::Aid(*a), aid_checks(doc, *a));
         }

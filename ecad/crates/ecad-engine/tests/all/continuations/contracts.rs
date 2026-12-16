@@ -466,13 +466,19 @@ fn references_on_a_name_of(m: usize) {
     // (planning and settling each one in a debug build takes seconds; the subject is `references`).
     let template: Vec<String> =
         t.ops.iter().filter(|o| !matches!(o, Op::EmbedDefinition { .. })).map(|o| serde_json::to_string(o).unwrap()).collect();
-    let old = [t.aid.hex(), t.connection_point.hex(), t.item.hex(), t.representation.hex(), pages[0].hex()];
+    let tip = t.ops.iter().find_map(|o| match o {
+        Op::AddConnectionPoint { id, .. } if *id != t.connection_point => Some(*id),
+        _ => None,
+    });
+    let old =
+        [t.aid.hex(), t.connection_point.hex(), t.item.hex(), t.representation.hex(), pages[0].hex(), tip.expect("the arrow's tip point").hex()];
     let mut ops = Vec::new();
     for i in 1..m {
-        let fresh = [i as u128 * 4 + 0x7000_0000, i as u128 * 4 + 0x7000_0001, i as u128 * 4 + 0x7000_0002, i as u128 * 4 + 0x7000_0003];
+        let base = i as u128 * 5 + 0x7000_0000;
+        let fresh = [base, base + 1, base + 2, base + 3, base + 4];
         for json in &template {
             let mut j = json.clone();
-            for (o, n) in old.iter().zip(fresh) {
+            for (o, n) in old[..4].iter().zip(fresh).chain([(&old[5], fresh[4])]) {
                 j = j.replace(o.as_str(), &format!("{n:032x}"));
             }
             j = j.replace(old[4].as_str(), &pages[i % 100].hex()).replace("20.125", &format!("{}", 20.0 + (i / 100) as f64 * 15.0));
