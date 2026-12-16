@@ -217,6 +217,19 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         let first = labels.iter().filter_map(|(of, _, _)| side(of)).min_by_key(|t| point_key(doc, *t));
         labels.retain(|(of, _, _)| side(of).is_none_or(|t| Some(t) == first));
     }
+    // A strip level's clamps share one number, its last clamp's: printed once, beside the lower point.
+    for labels in by_rep.values_mut() {
+        let level = |of: &TextOf| match of {
+            TextOf::ConnectionPoint(t) => point_key(doc, *t).and_then(|k| k.level()),
+            _ => None,
+        };
+        let mut last: BTreeMap<u8, u8> = BTreeMap::new();
+        for (l, c) in labels.iter().filter_map(|(of, _, _)| level(of)) {
+            let e = last.entry(l).or_insert(c);
+            *e = (*e).max(c);
+        }
+        labels.retain(|(of, _, _)| level(of).is_none_or(|(l, c)| last.get(&l) == Some(&c)));
+    }
     let mut out = Vec::new();
     let sizes = TagSizes::of(doc, m);
     let pitch = ecad_model::registry::resolve(doc, &crate::defaults::text::LINE_PITCH, ecad_model::registry::Scope::project()).number();
