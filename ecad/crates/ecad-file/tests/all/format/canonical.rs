@@ -151,7 +151,8 @@ fn record_and_definition_hashes_are_pinned() {
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label place.
-        ("head", "ce5da481eb185049046bb633228f18311c18348f7cc70bc9d0dd56bd97538256"),
+        // A device's two symbols joined by a symbol link, the first leading.
+        ("head", "0ea2a5f30d2585e811d20e3b2d5b7dcaa92f34d5e62cb030f2b730cfd3e04bcf"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -184,7 +185,8 @@ fn record_and_definition_hashes_are_pinned() {
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
 // required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
-// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown).
+// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
+// route's `label_at`. A device's `symbol_links`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -233,8 +235,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "ce5da481eb185049046bb633228f18311c18348f7cc70bc9d0dd56bd97538256",
-        snapshot: Some("b8eeb78933919610fa0276c842e9fc2eb5111cd95aa64f6c679da06afc654748"),
+        records: "0ea2a5f30d2585e811d20e3b2d5b7dcaa92f34d5e62cb030f2b730cfd3e04bcf",
+        snapshot: Some("160e51d10d96ea3e9e8975036a99db820d897e627770748882b7908cff9f1632"),
     },
 ];
 

@@ -266,6 +266,12 @@ pub(super) fn apply_tx_extended<R>(
             journal.extend(unprotected.clone(), &mut touched)?;
             wires.extend(unprotected);
         }
+        // A deleted symbol leaves its device's symbol links.
+        let unlinked = crate::connectivity::wire_order::unlinked_symbols(journal.doc, ops);
+        if !unlinked.is_empty() {
+            journal.extend(unlinked.clone(), &mut touched)?;
+            wires.extend(unlinked);
+        }
         let extra = if wires.is_empty() {
             extend(journal.doc, ops)
         } else {
@@ -317,7 +323,9 @@ pub(super) fn applied_then_reverted<R>(
         rewritten = crate::connectivity::wire_order::rewrite(journal.doc, ops);
         journal.extend(rewritten.clone(), &mut touched)?;
         let cores = crate::connectivity::wire_order::cores(journal.doc, ops);
-        journal.extend(cores, &mut touched)
+        journal.extend(cores, &mut touched)?;
+        let unlinked = crate::connectivity::wire_order::unlinked_symbols(journal.doc, ops);
+        journal.extend(unlinked, &mut touched)
     });
     let (checked, disagreement) = match applied {
         Ok(()) => validate(journal.doc, &touched, verify),

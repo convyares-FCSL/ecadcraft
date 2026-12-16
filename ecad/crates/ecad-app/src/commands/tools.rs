@@ -455,8 +455,8 @@ impl Picked {
                 Some(Mapped::Fan(k)) => {
                     subjects.insert(Subject::Cable(k));
                 }
-                // A jumper bar's line names its strip.
-                Some(Mapped::JumperBar(c, _)) => {
+                // A jumper bar's line names its strip; a symbol link's line its device.
+                Some(Mapped::JumperBar(c, _) | Mapped::SymbolLink(c, _)) => {
                     subjects.insert(Subject::Device(c));
                 }
                 // A cable reference's text names its cable; a device's tag text or

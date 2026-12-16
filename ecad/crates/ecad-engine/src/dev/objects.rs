@@ -268,6 +268,8 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::DeviceReference(rep) => r.representation = Some(rep),
         // A jumper bar's line stands for its strip.
         Mapped::JumperBar(..) => {}
+        // A symbol link's dash stands for its device.
+        Mapped::SymbolLink(..) => {}
         // A T's dot stands for the route that ends there.
         Mapped::Tee(_) => {}
         // A footprint's outline stands for its footprint; a face or panel item for nothing with items.
@@ -278,6 +280,7 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::Fan(k) => Some(Subject::Cable(k)),
         Mapped::Label(c) => Some(Subject::Wire(c)),
         Mapped::JumperBar(c, _) => Some(Subject::Device(c)),
+        Mapped::SymbolLink(c, _) => Some(Subject::Device(c)),
         Mapped::Tee(r) => Some(Subject::Route(r)),
         _ => r.representation.and_then(|id| doc.representations().get(&id)).map(|rep| rep.subject),
     };

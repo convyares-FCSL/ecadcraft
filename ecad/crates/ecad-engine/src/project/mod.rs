@@ -260,6 +260,19 @@ pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_
     }
 }
 
+/// A dash of a symbol link: a line in the wire weight on the link layer, in ink.
+pub(crate) fn symbol_link_entity(part: &ecad_electrical::devices::commands::symbol_links::LinkDash, handle: Handle) -> Entity {
+    Entity {
+        handle,
+        common: Common {
+            layer: ecad_electrical::devices::commands::symbol_links::LAYER.into(),
+            lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
+            ..Common::default()
+        },
+        kind: kind_for_primitive(&ecad_model::Primitive::Line { a: part.a, b: part.b }),
+    }
+}
+
 pub(crate) fn base_drawing() -> Drawing {
     let mut d = Drawing::new_metric();
     if d.layer(MARKER_LAYER).is_none() {
@@ -422,6 +435,9 @@ pub(crate) fn project_page_kept(
     crate::locations::draw::add_linetype(&mut d);
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
+    }
+    if d.layer(ecad_electrical::devices::commands::symbol_links::LAYER).is_none() {
+        d.layers.push(CLayer::new(ecad_electrical::devices::commands::symbol_links::LAYER));
     }
     for name in [
         ecad_electrical::pages::generated::LAYER,
@@ -609,6 +625,15 @@ pub(crate) fn project_page_kept(
         let h = prev.jumper_bar(part.strip, part.n, *i).unwrap_or_else(|| d.new_handle());
         ents.push(jumper_bar_entity(&part, h));
         map.insert_jumper_bar(part.strip, part.n, *i, h);
+        *i += 1;
+    }
+    // Symbol links: the dashed line between a device's linked symbols, derived on every draw, never stored.
+    let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
+    for part in ecad_electrical::devices::commands::symbol_links::parts_on_page(doc, page) {
+        let i = seen.entry((part.device, part.group)).or_default();
+        let h = prev.symbol_link(part.device, part.group, *i).unwrap_or_else(|| d.new_handle());
+        ents.push(symbol_link_entity(&part, h));
+        map.insert_symbol_link(part.device, part.group, *i, h);
         *i += 1;
     }
     // A panel layout page: drawn from its records on every draw, never stored.

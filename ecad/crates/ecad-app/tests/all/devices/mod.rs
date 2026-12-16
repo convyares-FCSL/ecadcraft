@@ -4,4 +4,5 @@ pub(crate) mod offer_on_the_demo;
 pub(crate) mod reads;
 pub(crate) mod ssr_on_the_demo;
 pub(crate) mod sub_parts;
+pub(crate) mod symbol_links;
 pub(crate) mod ui;
