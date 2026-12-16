@@ -83,8 +83,14 @@ pub(crate) fn target(
                 return Err(CmdError::refused(format!("No connection point {} on that symbol.", t.hex())));
             }
             let key = crate::devices::texts::point_key(doc, t).ok_or(CmdError::refused(NO_KEY))?;
-            // A terminal's sides share one label, its first side's.
-            let (t, key) = if key.edge().is_some() { first_side(doc, c, t).unwrap_or((t, key)) } else { (t, key) };
+            // A terminal's sides share one label, its first side's; a strip level's clamps, its last clamp's.
+            let (t, key) = if key.edge().is_some() {
+                first_side(doc, c, t).unwrap_or((t, key))
+            } else if key.level().is_some() {
+                last_clamp(doc, c, t).unwrap_or((t, key))
+            } else {
+                (t, key)
+            };
             Ok(Target { component: c, of: TextOf::ConnectionPoint(t), key: Some(key) })
         }
     }
@@ -420,6 +426,17 @@ fn stored_place(r: &ecad_model::Representation, t: &Target) -> Option<TextPlace>
 fn drawn(doc: &Document, rep: RepresentationId, t: &Target, look: &dyn Look) -> Option<PageText> {
     let page = doc.representations().get(&rep)?.page;
     crate::devices::texts::all_texts_measured(doc, page, None, look).into_iter().find(|x| x.text.rep == rep && x.text.of == t.of)
+}
+
+/// The clamp of a strip level that shows the number its clamps share: of device `c`'s points with the label and level
+/// of clamp `t`, the one with the last clamp.
+fn last_clamp(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(ConnectionPointId, PointKey)> {
+    let x = doc.connection_points().get(&t)?;
+    let (level, _) = x.key.as_ref()?.level()?;
+    doc.connection_points_of(c)
+        .filter(|(_, p)| p.label == x.label)
+        .filter_map(|(id, p)| p.key.clone().filter(|k| k.level().is_some_and(|(l, _)| l == level)).map(|k| (id, k)))
+        .max_by_key(|(_, k)| k.level().map_or(0, |(_, clamp)| clamp))
 }
 
 /// The side of a terminal's circle that shows the label its sides share: of device `c`'s points with the label of

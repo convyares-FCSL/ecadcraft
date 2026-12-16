@@ -598,6 +598,8 @@ struct Placed {
     component: DeviceId,
     /// The run class: the same starter kind (strip terminals, PLC channels, or the starter itself).
     class: u64,
+    /// A terminal strip's terminal: its run spans any space, ending only at another device's symbol.
+    strip: bool,
     centre: (f64, f64),
     lo: (f64, f64),
     hi: (f64, f64),
@@ -606,7 +608,7 @@ struct Placed {
 /// The symbols of `page` that are the first of their run: leftmost of a row,
 /// topmost of a column, or a run of one. A run is a maximal set of symbols of one device, of one
 /// starter kind, whose centres are within `text.run.align` across the line, whose neighbouring
-/// boxes are at most `text.run.gap` apart along it, with no symbol of another device between
+/// boxes are at most `text.run.gap` apart along it (a terminal strip's terminals: any distance), with no symbol of another device between
 /// them. Rows are tried before columns.
 pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTreeSet<RepresentationId> {
     use std::collections::BTreeSet;
@@ -620,6 +622,7 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
         }
         let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
         let Some((lo, hi)) = crate::devices::texts::placed_box(def, &pl) else { continue };
+        let strip = crate::devices::texts::run_rule(doc, r) == RunRule::Strip && crate::connectors::run_class(doc, r).is_none();
         let class = match crate::devices::texts::run_rule(doc, r) {
             // A connector's pins run per half, so each half tag shows once per run.
             RunRule::Strip => crate::connectors::run_class(doc, r).unwrap_or(1),
@@ -631,7 +634,15 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
                 3 + key
             }
         };
-        all.push(Placed { rep: rid, component: c, class, centre: ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0), lo: (lo.x, lo.y), hi: (hi.x, hi.y) });
+        all.push(Placed {
+            rep: rid,
+            component: c,
+            class,
+            strip,
+            centre: ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0),
+            lo: (lo.x, lo.y),
+            hi: (hi.x, hi.y),
+        });
     }
     if all.len() > MAX_RUN_SYMBOLS {
         return all.iter().map(|p| p.rep).collect();
@@ -646,6 +657,9 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
     for axis in [Axis::Row, Axis::Column] {
         for members in groups.values() {
             let free: Vec<Placed> = members.iter().copied().filter(|p| !placed_in_row.contains(&p.rep)).collect();
+            // A strip's terminals drawn along one line are one run however far apart, as a strip drawn across its
+            // circuits prints its tag once; another device's symbol between them still ends the run.
+            let gap = if members.first().is_some_and(|p| p.strip) { f64::INFINITY } else { gap };
             for run in runs_along(&free, &all, axis, align, gap) {
                 if run.len() < 2 {
                     continue;
