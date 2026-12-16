@@ -202,3 +202,26 @@ fn renumber_wires_clear_takes_a_fixed_number_off_in_one_step() {
     assert!(!d.wires()[&w].number_fixed(), "no longer fixed");
     assert_ne!(wiring::wire_number(&d, w).as_deref(), Some("500"), "numbered anew");
 }
+
+/// The Renumber dialog says the order a wire run takes: potential first, then the page, then down each column or
+/// along each row as the project's `wiring.number_order` says; devices keep page, column, row.
+#[test]
+fn renumber_dialog_order_names_the_wire_runs_order() {
+    let (_tmp, mut h, _) = open("ecad-wirenum-order");
+    h.state_mut().tool("ecad.renumberwires").unwrap();
+    h.run_steps(3);
+    let order = |h: &H| h.state().dialogs.renumber.as_ref().unwrap().order_words();
+    let columns = order(&h);
+    assert!(columns.starts_with("potential"), "{columns}");
+    assert!(columns.contains("column"), "{columns}");
+    h.state_mut().dialogs.renumber = None;
+    ok(&mut h, r#"setdefault {"key":"wiring.number_order","value":"rows"}"#);
+    h.state_mut().tool("ecad.renumberwires").unwrap();
+    h.run_steps(3);
+    let rows = order(&h);
+    assert!(rows.starts_with("potential") && rows.contains("row") && !rows.contains("column"), "{rows}");
+    h.state_mut().dialogs.renumber = None;
+    h.state_mut().tool("ecad.renumber").unwrap();
+    h.run_steps(3);
+    assert!(!order(&h).contains("potential"), "devices: {}", order(&h));
+}

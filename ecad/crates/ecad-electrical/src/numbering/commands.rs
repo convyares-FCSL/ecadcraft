@@ -478,6 +478,8 @@ pub struct Choices {
     pub provisional: usize,
     /// The nets with no number (Renumber wires: Unnumbered).
     pub unnumbered: usize,
+    /// Where a wire run goes on a page, after the potential and the page (`wiring.number_order`).
+    pub wire_order: ecad_model::connectivity::wiring::NumberOrder,
 }
 
 /// The dialog's choices for `doc`.
@@ -513,6 +515,7 @@ pub fn choices(doc: &Document) -> Choices {
         folders,
         provisional: items.tags.len() + items.nets,
         unnumbered: items.nets,
+        wire_order: ecad_model::connectivity::wiring::Numbering::of(doc).order,
     }
 }
 

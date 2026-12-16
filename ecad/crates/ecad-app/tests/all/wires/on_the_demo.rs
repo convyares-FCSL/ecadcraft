@@ -584,11 +584,11 @@ fn wire_from_an_arrows_tip(h: &mut H, page: ecad_model::PageId, tag: &str, name:
     let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
     run(h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": tag}));
     run(h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": name}));
-    run(h, "wire", json!({"points": [[170, 125], [170, 105]]}));
+    run(h, "wire", json!({"points": [[170, 127], [170, 105]]}));
     h.run_steps(3);
     let d = doc(h);
     d.routes_on(page)
-        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 125.0).abs() < 0.01))
+        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 127.0).abs() < 0.01))
         .expect("the wire's route")
 }
 

@@ -22,6 +22,7 @@ use ecad_model::{ConnectionPointId, DeviceId};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use {ecad_electrical::reports::Group, ecad_electrical::reports::kept::ReportModels};
+const STUB: f64 = ecad_electrical::terminal_strips::jumper_bars::STUB_MM;
 
 /// A strip `-X01` of six drawn terminals (1…6, left to right) on six wires, offering `12+2PE`,
 /// with fixture A's project parts.
@@ -1086,7 +1087,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
 }
 
 /// A jumper bar whose last terminal is drawn on another page: the first page draws the pieces of
-/// the terminals it shows with a 4 mm stub past its last shown one; the other page draws only a stub back; a
+/// the terminals it shows with a 6 mm stub past its last shown one; the other page draws only a stub back; a
 /// change of the jumper bar updates both pages.
 #[test]
 fn jumper_bar_line_on_every_page_with_stub() {
@@ -1125,14 +1126,14 @@ fn jumper_bar_line_on_every_page_with_stub() {
         lines.iter().any(|d| d.pts.windows(2).any(|w| near(w[0].1, last.y) && w[0].0.min(w[1].0) <= last.x && w[0].0.max(w[1].0) >= last.x)),
         "a piece runs through the centre of 5: {pts:?}"
     );
-    assert!(pts.iter().any(|p| near(dist(p), 4.0)), "a 4 mm stub past 5: {pts:?}");
-    assert!(pts.iter().all(|p| dist(p) <= 4.05 || p.0 <= last.x), "nothing beyond the stub: {pts:?}");
+    assert!(pts.iter().any(|p| near(dist(p), STUB)), "a 6 mm stub past 5: {pts:?}");
+    assert!(pts.iter().all(|p| dist(p) <= STUB + 0.05 || p.0 <= last.x), "nothing beyond the stub: {pts:?}");
     let atf = centre(&mut a.h, p2, far);
     let lines = jumper_bar_lines(&mut a.h, p2);
     assert!(!lines.is_empty(), "page 2 draws the stub");
     let (x0, y0, x1, y1) = extent(&lines);
     assert!(
-        near(x0, atf.x - 4.0) && near(x1, atf.x) && near(y0, atf.y) && near(y1, atf.y),
+        near(x0, atf.x - STUB) && near(x1, atf.x) && near(y0, atf.y) && near(y1, atf.y),
         "only a stub to the left, toward the position before it: {x0},{y0}..{x1},{y1}"
     );
     // Shorten to 3-4: page 2 has no line, page 1 no stub.

@@ -7,8 +7,8 @@
 //!   in another group is refused (unlink it first). One `ModifyDevice`.
 //! - Unlinking names any symbol of a group and removes the whole group: the tags come back. One `ModifyDevice`.
 //! - The line ([`parts_on_page`]) is worked out on every draw from the group: dashes between each symbol and the
-//!   next, from one symbol's edge to the other's, horizontal or vertical as they sit, with one elbow when they are
-//!   offset both ways. A symbol on another page than the one before it draws no line to it.
+//!   next, from one symbol's edge into the middle of the next (where a contact's blade crosses), horizontal or
+//!   vertical as they sit, with one elbow when they are offset both ways. A symbol on another page than the one before it draws no line to it.
 //!
 //! Excludes: a link between two devices (`linkdevices`, an interlock), and deleting a symbol (the model drops it from
 //! its group in the same transaction).
@@ -193,8 +193,9 @@ fn symbol_box(doc: &Document, r: RepresentationId, page: PageId) -> Option<(Pt, 
     pl.is_valid().then(|| crate::devices::texts::placed_box(def, &pl)).flatten()
 }
 
-/// The line from box `a` to box `b`, edge to edge: straight across where their spans overlap, else one elbow (out of
-/// `a`'s side at its middle, then up or down onto `b`).
+/// The line from box `a` to box `b`: from `a`'s edge into `b` as far as its middle (where a contact's blade crosses),
+/// straight across where their spans overlap, else one elbow (out of `a`'s side at its middle, then up or down onto
+/// `b`'s edge).
 fn path((alo, ahi): (Pt, Pt), (blo, bhi): (Pt, Pt)) -> Vec<Pt> {
     let mid = |lo: f64, hi: f64| f64::midpoint(lo, hi);
     let (ylo, yhi) = (alo.y.max(blo.y), ahi.y.min(bhi.y));
@@ -202,12 +203,14 @@ fn path((alo, ahi): (Pt, Pt), (blo, bhi): (Pt, Pt)) -> Vec<Pt> {
     // Side by side: across at the middle of the rows they share.
     if ylo <= yhi && (ahi.x < blo.x || bhi.x < alo.x) {
         let y = mid(ylo, yhi);
-        return if ahi.x < blo.x { vec![Pt::new(ahi.x, y), Pt::new(blo.x, y)] } else { vec![Pt::new(alo.x, y), Pt::new(bhi.x, y)] };
+        let bx = mid(blo.x, bhi.x);
+        return if ahi.x < blo.x { vec![Pt::new(ahi.x, y), Pt::new(bx, y)] } else { vec![Pt::new(alo.x, y), Pt::new(bx, y)] };
     }
     // One above the other: up or down at the middle of the columns they share.
     if xlo <= xhi && (ahi.y < blo.y || bhi.y < alo.y) {
         let x = mid(xlo, xhi);
-        return if ahi.y < blo.y { vec![Pt::new(x, ahi.y), Pt::new(x, blo.y)] } else { vec![Pt::new(x, alo.y), Pt::new(x, bhi.y)] };
+        let by = mid(blo.y, bhi.y);
+        return if ahi.y < blo.y { vec![Pt::new(x, ahi.y), Pt::new(x, by)] } else { vec![Pt::new(x, alo.y), Pt::new(x, by)] };
     }
     // Offset both ways (or overlapping): one elbow.
     let y = mid(alo.y, ahi.y);
