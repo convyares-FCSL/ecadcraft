@@ -49,9 +49,13 @@ pub(crate) fn cable_named(doc: &ecad_model::Document, m: Mapped) -> Result<Cable
             let w = ecad_electrical::wires::routes::cabled_wire(doc, r).ok_or(WIRE_NOT_IN_CABLE)?;
             doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE)
         }
-        Mapped::Marker(..) | Mapped::Tag(_) | Mapped::Frame(_) | Mapped::DeviceReference(_) | Mapped::JumperBar(..) | Mapped::Panel(_) => {
-            Err(NOT_A_CABLE)
-        }
+        Mapped::Marker(..)
+        | Mapped::Tag(_)
+        | Mapped::Frame(_)
+        | Mapped::DeviceReference(_)
+        | Mapped::JumperBar(..)
+        | Mapped::SymbolLink(..)
+        | Mapped::Panel(_) => Err(NOT_A_CABLE),
     }
 }
 

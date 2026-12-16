@@ -187,6 +187,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    "linksymbols",
+    "unlinksymbols",
     // Power and the potentials table.
     "power",
     "heat",

@@ -55,6 +55,10 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::part_of_text)]
     pub part_of: Option<Box<crate::objects::sub_part::PartOf>>,
+    /// Its mechanical links between its own symbols ([`crate::objects::symbol_link`]), each leading symbol first; left
+    /// out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
     /// Its rating note: text that did not read as its group's typed rating.
     #[merge(skip)]
     pub rating_note: Option<crate::objects::devices::RatingNote>,

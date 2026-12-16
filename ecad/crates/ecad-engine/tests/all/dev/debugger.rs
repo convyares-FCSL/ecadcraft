@@ -699,6 +699,30 @@ fn a_cable_drawn_as_text_reads_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("form"), "the record holds it");
 }
 
+/// A device's symbol link reads in the inspector's Raw and Readable views, and the stored record holds it.
+#[test]
+fn a_symbol_link_reads_raw_and_readable() {
+    let d = TempDir::new("symbol-link");
+    let (mut h, _c1, _c2, _w) = small_project(52);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("symbol-link.ecad")})).unwrap();
+    let a = h.run("place", json!({"symbol": "nc", "at": [300, 100], "tag": "S9"})).unwrap();
+    let b = h.run("place", json!({"symbol": "nc", "at": [340, 100], "tag": "S9"})).unwrap();
+    assert_eq!(a["device"], b["device"], "{a} {b}");
+    h.run("linksymbols", json!({"symbols": [a["representation"], b["representation"]]})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyDevice { .. }))).expect("the link").seq;
+    let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
+    let after = views.iter().find(|v| v.name == "ModifyDevice").and_then(|v| v.after.clone()).expect("the device");
+    assert!(after.to_string().contains("symbol_links"), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("symbol_links"), "the record holds it");
+}
+
 /// An AI channel's points (`U+`, `U-`, `Uv`, `I+`) read in the inspector's Raw and Readable views,
 /// and the stored record holds their roles.
 #[test]

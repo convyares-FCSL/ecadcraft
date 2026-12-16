@@ -77,6 +77,9 @@ use crate::records;
 ///   (metres, as a cable's). A cable's `form` (`slash` or `text`, left out when it follows the project's): how it is
 ///   drawn. A route's `label_at` (millimetres along it from its first point, left out for the automatic place): where
 ///   its wire label sits.
+///   A device's `symbol_links` (left out while empty): `[{"symbols": [<representation id>, …]}]`, each a
+///   mechanical link joining 2 to 32 of the device's own symbols, the leading one first; a symbol in two groups, a symbol
+///   of another device or a group of one is a read error.
 pub const SCHEMA_VERSION: u64 = 12;
 
 /// Longest string in a record (1 MiB).
