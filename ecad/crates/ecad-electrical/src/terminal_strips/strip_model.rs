@@ -13,7 +13,8 @@ use crate::reports::kept::ReportModels;
 /// One conductor on one clamp of a terminal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SideCell {
-    pub conductor: WireId,
+    /// The wire; `None` for a line that ends in a continuation with no counterpart (it carries no wire).
+    pub conductor: Option<WireId>,
     /// The far end as shown (`-K01:A1`, `24V >`); `None` for a loose end.
     pub target: Option<String>,
     pub wire: Option<String>,
@@ -779,7 +780,25 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                     crate::cables::words::core_colour(m.label_str().unwrap_or(""), i, colours)
                 }
             });
-            let cell = SideCell { conductor: w, target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, colour, far };
+            let cell = SideCell { conductor: Some(w), target, wire: o.wire(w).and_then(|r| r.wire_number.clone()), cable, core, colour, far };
+            if let Some(v) = row.clamps.get_mut(clamp - 1) {
+                v.push(cell);
+            }
+        }
+        // A line that lands on this clamp and ends in a continuation with no counterpart carries no wire: the
+        // clamp still names where it goes, by the continuation's name. A counterpart's reference (a wire) wins.
+        for r in doc.routes_at(t) {
+            if ecad_model::connectivity::wire_order::wire_of_route(doc, r).is_some() {
+                continue;
+            }
+            let Some(route) = doc.routes().get(&r) else { continue };
+            let Some(far) = route.ends.iter().filter_map(|e| e.point()).find(|p| *p != t) else { continue };
+            let Some(a) = doc.connection_points().get(&far).and_then(|p| p.owner.aid()) else { continue };
+            let name = crate::continuations::display_name(doc, a);
+            if name.is_empty() {
+                continue;
+            }
+            let cell = SideCell { conductor: None, target: Some(format!("{name} >")), wire: None, cable: None, core: None, colour: None, far: None };
             if let Some(v) = row.clamps.get_mut(clamp - 1) {
                 v.push(cell);
             }

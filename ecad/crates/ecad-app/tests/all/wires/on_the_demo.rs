@@ -352,3 +352,46 @@ fn a_wire_to_a_point_on_the_far_side_of_a_body_goes_round_it_and_the_next_starts
     type_enter(&mut h, "");
     assert!(h.state().cad.session.running.is_none(), "Enter there ends the tool");
 }
+
+/// A terminal whose wire ends in a continuation names it as its destination in the terminal plan; a continuation
+/// with a counterpart shows the counterpart's reference instead.
+#[test]
+fn a_strip_terminal_wired_to_a_continuation_shows_its_name_as_the_destination() {
+    let (_tmp, mut h, _) = demo("strip-cont");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 120], "tag": "K09"}));
+    run(&mut h, "wire", json!({"points": [[170, 115], [170, 85]]}));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 85], "name": "K06"}));
+    h.run_steps(3);
+    let r = run(&mut h, "terminalblocks", json!({"type": "x2", "level": "1", "from": [160, 100], "to": [180, 100]}));
+    let strip = r["strip"].as_str().unwrap().to_string();
+    let targets = |h: &mut H| -> Vec<Option<String>> {
+        let plan = run(h, "stripplan", json!({"strip": strip}));
+        let row = plan["strips"][0]["rows"].as_array().unwrap().iter().find(|r| r["level"] == 1).cloned().unwrap();
+        row["clamps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|c| c.as_array().cloned().unwrap_or_default())
+            .map(|c| c["target"].as_str().map(str::to_string))
+            .collect()
+    };
+    let t = targets(&mut h);
+    assert!(t.iter().flatten().any(|x| x.contains("K06")), "the continuation's name is a destination: {t:?}");
+    // The same name on another page, at a coil: the wire now runs to that coil, whose reference wins.
+    let page3 = doc(&mut h).page_order()[2];
+    h.state_mut().show_page(page3).unwrap();
+    h.run_steps(3);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 80], "tag": "K11"}));
+    run(&mut h, "wire", json!({"points": [[170, 85], [170, 95]]}));
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 95], "name": "K06"}));
+    h.run_steps(3);
+    let t = targets(&mut h);
+    assert!(
+        t.iter().flatten().any(|x| x.starts_with("-K11")) && !t.iter().flatten().any(|x| x.contains("K06")),
+        "a counterpart's reference wins: {t:?}"
+    );
+}

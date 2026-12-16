@@ -377,7 +377,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
             let ends: Vec<(f64, Option<(DeviceId, WireId)>)> = placed
                 .iter()
                 .map(|p| match p.col {
-                    Col::Block(_, r) => (p.cx(), r.clamp(clamp).iter().find_map(|c| c.far.map(|f| (f, c.conductor)))),
+                    Col::Block(_, r) => (p.cx(), r.clamp(clamp).iter().find_map(|c| c.far.zip(c.conductor))),
                     Col::Gap(_) => (p.cx(), None),
                 })
                 .collect();

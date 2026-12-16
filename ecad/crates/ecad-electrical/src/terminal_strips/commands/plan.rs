@@ -184,8 +184,9 @@ pub struct BlockPlan {
 /// One wire on a clamp of a terminal block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SideCellPlan {
-    /// The wire.
-    pub wire: WireId,
+    /// The wire; absent for a line ending in a continuation with no counterpart, which carries none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
     /// Where it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,

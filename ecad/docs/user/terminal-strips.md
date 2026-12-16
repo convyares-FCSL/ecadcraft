@@ -129,7 +129,7 @@ Add a generated page from **New page ▾** in the Book (see [Pages](pages.md#gen
 
 - **Terminal plan**: the plan as a table, every strip or one.
 - **Terminal strips**: a picture of each strip as wired on the rail. One column per level, clamp 1's
-  conductors up to their targets, clamp 2's down, each with its wire number; the terminal block's own place
+  conductors up to their targets (a line ending in a continuation with no other arrow of its name shows the continuation's own name, `NAME >`; a counterpart's reference wins), clamp 2's down, each with its wire number; the terminal block's own place
   beside its label. PE levels are green and yellow, spare positions dashed, a fuse shows its break mark and
   rating. Jumper bars run in lanes with a dot on each level they join; accessories (end plates, end stops,
   partitions) are columns of their own, drawn only where the strip has them; markers are small boxes on top.
