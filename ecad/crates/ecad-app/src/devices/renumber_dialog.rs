@@ -95,6 +95,10 @@ pub struct RenumberDialog {
     /// The selection's devices, cables and wires (hex IDs), when opened.
     pub selection: Vec<String>,
     pub provisional: usize,
+    /// The nets with no number (Which: Unnumbered, for wires).
+    pub unnumbered: usize,
+    /// Wires: take every number off first, fixed ones too (Which: All only).
+    pub clear_fixed: bool,
     pub start: String,
     pub digits: String,
     pub new_tags: bool,
@@ -119,6 +123,8 @@ impl RenumberDialog {
             folder: 0,
             selection,
             provisional: choices.provisional,
+            unnumbered: choices.unnumbered,
+            clear_fixed: false,
             start: if finalise { "next".into() } else { "1".into() },
             digits: digits.to_string(),
             new_tags: false,
@@ -187,11 +193,17 @@ impl RenumberDialog {
             objects,
             start,
             digits: Some(u64::from(digits)),
+            clear_fixed: self.clears().then_some(true),
             digits_for_new: self.new_tags.then_some(true),
             preview,
             based_on,
             ..RenumberParams::default()
         }))
+    }
+
+    /// Whether the run takes every wire number off first: wires, all, Clear ticked.
+    fn clears(&self) -> bool {
+        self.clear_fixed && self.what == What::Wires && self.which == Which::All && !self.finalise
     }
 
     fn ask(&self) -> Option<Out> {
@@ -283,7 +295,12 @@ impl RenumberDialog {
                         self.which = Which::Selection;
                         changed = true;
                     }
-                    let prov = tr!("devices.renumber_dialog.provisional_provisional", provisional = self.provisional.to_string());
+                    // For wires the provisional ones are the nets with no number yet.
+                    let prov = if self.what == What::Wires {
+                        tr!("devices.renumber_dialog.unnumbered_n", n = self.unnumbered.to_string())
+                    } else {
+                        tr!("devices.renumber_dialog.provisional_provisional", provisional = self.provisional.to_string())
+                    };
                     let provisional = Radio::new(self.which == Which::Provisional, &prov).show(ui);
                     prim::author_id(&provisional, "ecad.renumber.scope.provisional");
                     if provisional.clicked() {
@@ -372,6 +389,16 @@ impl RenumberDialog {
                 prim::author_id(&new_tags, "ecad.renumber.newtags");
             }
         });
+        if self.what == What::Wires && !self.finalise {
+            prim::property_row(ui, "", |ui| {
+                let all = self.which == Which::All;
+                let r = ui.add_enabled_ui(all, |ui| Checkbox::new(&mut self.clear_fixed, tr!("devices.renumber_dialog.clear_fixed")).show(ui)).inner;
+                prim::author_id(&r, "ecad.renumber.clearfixed");
+                if r.on_disabled_hover_text(tr!("devices.renumber_dialog.clear_fixed_needs_all")).changed() {
+                    changed = true;
+                }
+            });
+        }
         if let Err(e) = self.params(true) {
             prim::note(ui, &e.to_string(), Tone::Error);
         }

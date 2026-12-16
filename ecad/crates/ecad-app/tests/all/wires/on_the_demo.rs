@@ -396,6 +396,36 @@ fn a_strip_terminal_wired_to_a_continuation_shows_its_name_as_the_destination() 
     );
 }
 
+/// Turning core numbering on and off: the kept wire rows (updated commit by commit) say at once whether each cable
+/// core takes a wire number, as a fresh build does, with no wire edit in between.
+#[test]
+fn the_kept_wire_rows_follow_core_numbering_as_a_fresh_build_does() {
+    let (_tmp, mut h, _) = demo("number-cores");
+    let rows = |h: &mut H| {
+        let p = h.state().project().cloned().unwrap();
+        let kept = p
+            .configure(&mut h.state_mut().cad.session, |p| {
+                p.reports();
+                p.kept_reports().map(|o| o.wires().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default()
+            })
+            .unwrap();
+        let d = doc(h);
+        let fresh: Vec<_> =
+            ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK).wires().into_iter().cloned().collect();
+        let cores = kept.iter().filter(|r| ecad_model::connectivity::wiring::is_core(&d, r.conductor)).map(|r| r.takes_number).collect::<Vec<_>>();
+        (kept, fresh, cores)
+    };
+    let (kept, fresh, cores) = rows(&mut h);
+    assert_eq!(kept, fresh);
+    assert!(!cores.is_empty() && cores.iter().all(|t| !t), "the demo's cores take no number: {cores:?}");
+    for (value, takes) in [("yes", true), ("no", false)] {
+        ok(&mut h, &format!(r#"setdefault {{"key":"wiring.number_cores","value":"{value}"}}"#));
+        let (kept, fresh, cores) = rows(&mut h);
+        assert_eq!(kept, fresh, "number_cores {value}");
+        assert!(cores.iter().all(|t| *t == takes), "number_cores {value}: {cores:?}");
+    }
+}
+
 /// A label shows its net's potential after the number only when the number does not already begin with it: a
 /// hand-set `24V-00` reads as it is typed, as a generated one does; a plain `11` still shows the potential.
 #[test]

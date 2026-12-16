@@ -140,8 +140,10 @@ undoes.
 - Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
-  slash again. Switching a text cable from the wheel or Ctrl+K **Cable view** also gives it back its slash.
-- A text cable has no slash to right-click: find it in Wiring ▸ Cables.
+  slash again.
+- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+K **Draw cable as text** and
+  **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
+  slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 
 ### Remembered views
 

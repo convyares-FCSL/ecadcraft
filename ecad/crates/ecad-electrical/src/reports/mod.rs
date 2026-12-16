@@ -777,8 +777,9 @@ impl Scope {
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => {
                 let area = key.area;
                 let key = key.raw;
-                // The project's or standard's wire category reaches every wire row.
-                if key == ecad_model::connectivity::wiring::WIRE_CATEGORY {
+                // The project's or standard's wire category reaches every wire row, and so does whether cable cores
+                // take wire numbers.
+                if key == ecad_model::connectivity::wiring::WIRE_CATEGORY || key == ecad_model::connectivity::wiring::NUMBER_CORES_KEY {
                     self.all_wires = true;
                 }
                 // The registry's `terminal_block.*` defaults reach strips the same way.
