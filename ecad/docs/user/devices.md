@@ -71,9 +71,9 @@ can be joined by a **mechanical link**: a dashed line between them, with the tag
 
 - **Link symbols** (Ctrl+K, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
   others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
-- The line runs between the symbols' nearest edges, straight across when they sit side by side or one above the
-  other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer and follows the symbols
-  when they move; it is never stored as drawing.
+- The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
+  side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
+  and follows the symbols when they move; it is never stored as drawing.
 - Linking from a symbol already leading a link adds the others to that link. A symbol in another link is refused:
   unlink it first.
 - **Unlink symbols** (Ctrl+K, or `unlinksymbols {"representation": id}` with any symbol of the link), or erasing the

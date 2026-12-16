@@ -148,7 +148,8 @@ which you start, or from a number you type (fixed). A new project does not numbe
 - **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
 
 The Renumber dialog with **Wires** does the same with a preview: **Which** ▸ **Unnumbered** numbers only the wires
-with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well.
+with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well. Its **Order** row
+says the order the run takes (`potential · page · down each column`, or `… along each row`).
 
 A run goes potential by potential (in the Potentials table's order, wires with none last), then page by page in book
 order, then down each column of the page's frame grid and top to bottom (or along each row, left to right:
