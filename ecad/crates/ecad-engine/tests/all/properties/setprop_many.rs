@@ -80,6 +80,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("single-point", "Net with a single connection point", Severity::Warning),
     ("unconnected", "Connection point not connected", Severity::Info),
     ("lonely-continuation", "Continuation without partner", Severity::Info),
+    ("arrow-landed-twice", "Arrow with wires on both its tail and its tip", Severity::Warning),
     ("mixed-potentials", "Mixed potentials in one net", Severity::Info),
     ("unnumbered", "Unnumbered nets", Severity::Info),
     ("unknown-name", "Continuation name not a potential", Severity::Warning),
@@ -192,7 +193,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 102);
+    assert_eq!(PERSISTED_KINDS.len(), 103);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

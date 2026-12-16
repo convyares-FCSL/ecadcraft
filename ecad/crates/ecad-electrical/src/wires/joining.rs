@@ -437,7 +437,12 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     let mut attached = Vec::new();
     for (end, m, at) in [(End::A, &ma, pa), (End::B, &mb, pb)] {
         match m {
-            Meets::Point(t) => attached.push((end, *t)),
+            Meets::Point(t) => {
+                if let Some(refused) = crate::continuations::second_landing(doc, *t) {
+                    return Err(refused);
+                }
+                attached.push((end, *t));
+            }
             Meets::On { route, others } => {
                 joined_ends.push((end, *route, JoinHow::On));
                 for (r, e) in others {
