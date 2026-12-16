@@ -153,6 +153,13 @@ fn a_given_feed_through_position_past_a_gap_is_kept() {
     let taken = h.state_mut().cad.run("terminalblocks", json!({"from": [195, 160], "to": [205, 160], "strip": strip, "position": "28"}));
     assert!(taken.is_err(), "position 28 is taken: {taken:?}");
     assert_eq!(positions(&doc(&mut h), strip).len(), 5, "nothing placed on a refusal");
+    // As the bench calls it: the type and level named.
+    let named = h
+        .state_mut()
+        .cad
+        .run("terminalblocks", json!({"from": [195, 170], "to": [205, 170], "strip": strip, "type": "Feedthrough", "level": "1", "position": "40"}))
+        .unwrap();
+    assert_eq!(named["connection_points"][0]["position"], "40", "{named}");
 }
 
 /// A fuse terminal prints its position's rating to its left, at mid-height, in the drawing's short form (`6.3A T`), built
