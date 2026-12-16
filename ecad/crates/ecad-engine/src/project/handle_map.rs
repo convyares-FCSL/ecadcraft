@@ -317,3 +317,10 @@ impl HandleMap {
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }
 }
+
+impl HandleMap {
+    /// The route representation whose wire label part `h` is, when it is one.
+    pub fn label_rep(&self, h: Handle) -> Option<RepresentationId> {
+        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, _), _)| *rep)
+    }
+}

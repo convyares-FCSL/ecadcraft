@@ -17,6 +17,7 @@ use crate::error::CmdError;
 
 /// Refusals.
 pub const BAD_POINT: &str = "A text position must be a finite point.";
+pub(crate) const NOT_A_SYMBOL_TEXT: &str = "A wire label is placed on its line, not on a symbol.";
 pub(crate) const NEEDS_CONNECTION_POINT: &str = "point_label needs the connection point.";
 pub(crate) const NO_KEY: &str = "That connection point has no key in its symbol, so its label cannot be placed.";
 pub(crate) const ANCHOR_OR_AT: &str = "Give an anchor or a point (at), not both.";
@@ -32,6 +33,7 @@ ecad_model::word_enum! {
         #[default]
         Tag,
         PointLabel,
+        WireLabel,
     }
 }
 
@@ -59,6 +61,7 @@ pub(crate) fn target(
         _ => return Err(CmdError::refused(crate::styles::commands::text::NOT_A_SYMBOL)),
     };
     match kind {
+        PlacedText::WireLabel => Err(CmdError::refused(NOT_A_SYMBOL_TEXT)),
         PlacedText::Tag => Ok(Target { component: c, of: TextOf::Tag, key: None }),
         PlacedText::PointLabel => {
             let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
@@ -250,6 +253,9 @@ impl Generic for Textplace {
     const TITLE: &'static str = "Place Text";
 
     fn run(p: TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
+        if p.kind == Some(PlacedText::WireLabel) {
+            return place_wire_label(&p, cx);
+        }
         let rep = p.representation;
         let kind = p.kind.unwrap_or_default();
         let connection_point = p.connection_point;
@@ -324,4 +330,60 @@ fn first_side(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(Conn
         .filter(|(_, x)| x.label == label)
         .filter_map(|(id, x)| x.key.clone().filter(|k| k.edge().is_some()).map(|k| (id, k)))
         .min_by(|a, b| a.1.cmp(&b.1))
+}
+
+/// The refusal of a wire label asked for anything but `at` or `reset`.
+pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wire with at (a page point; it goes to the nearest place on the wire) or put back with reset; anchor, justify and shown are for a symbol's texts.";
+/// The refusal of a representation that is not a wire's line.
+pub(crate) const NOT_A_LINE: &str = "A wire label belongs to a wire's line: give the representation of the line.";
+
+/// `textplace` for a wire label: the label of line `rep` goes to the place on the line nearest page point `at`
+/// (stored as millimetres along the line), or back to the automatic place with `reset`.
+///
+/// # Errors
+/// The representation is not a line, `anchor`, `justify` or `shown` given, or nothing asked.
+fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
+    let rep = p.representation;
+    let doc = cx.doc;
+    if p.anchor.is_some() || p.justify.is_some() || p.shown.is_some() {
+        return Err(CmdError::refused(WIRE_LABEL_ONLY_AT));
+    }
+    let reset = p.reset == Some(true);
+    if reset == p.at.is_some() {
+        return Err(CmdError::refused(if reset { RESET_ALONE } else { NOTHING_TO_DO }));
+    }
+    let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
+    let op = wire_label_op(doc, rep, p.at.map(|a| a.0))?;
+    let changed = op.is_some();
+    let label = if reset { "Reset wire label place" } else { "Place wire label" };
+    Ok(Outcome::edit_then(label.to_string(), op.into_iter().collect(), move |doc| {
+        let route = doc.routes().get(&r);
+        let s = route.and_then(|x| x.label_at);
+        TextplaceReply {
+            representation: rep,
+            kind: PlacedText::WireLabel,
+            anchor: None,
+            at: route.zip(s).and_then(|(x, s)| x.point_at(s)).map(|(_, _, pt)| Point(pt)),
+            justify: None,
+            shown: true,
+            stored: s.is_some(),
+            changed,
+        }
+    }))
+}
+
+/// The op placing the wire label of line `rep` at the place on the line nearest page point `at` (`None`: back to the
+/// automatic place); `None` when it is already so.
+///
+/// # Errors
+/// The representation is not a line, or the point is not a finite place.
+pub fn wire_label_op(doc: &Document, rep: RepresentationId, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
+    let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
+    let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
+    let label_at = match at {
+        Some(p) => Some(route.along(p).ok_or(CmdError::refused(BAD_POINT))?.0),
+        None => None,
+    };
+    let after = ecad_model::Route { label_at, ..route.clone() };
+    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
 }

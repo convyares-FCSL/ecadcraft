@@ -150,8 +150,8 @@ fn record_and_definition_hashes_are_pinned() {
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
-        // (`contacts`). A cable drawn as text (its form).
-        ("head", "ca34c1795b0bafbb225a3bd2f53a1ae415fc11d82b613894326a3ad9fbbc9899"),
+        // (`contacts`). A cable drawn as text (its form). A route's wire label place.
+        ("head", "a7b6c4bbd9ef927907f02f3eedf69d6b688602ce96481729cb2755d5bc4d922f"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -233,8 +233,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "ca34c1795b0bafbb225a3bd2f53a1ae415fc11d82b613894326a3ad9fbbc9899",
-        snapshot: Some("a4bdc44563422a91812650f5fe1d4491c9e75675eebde0088e60284e7f6c839f"),
+        records: "a7b6c4bbd9ef927907f02f3eedf69d6b688602ce96481729cb2755d5bc4d922f",
+        snapshot: Some("387b1cf8c930a66a7abb68c3982b257a878cc9276f1b01f8d2ad64e915cf7439"),
     },
 ];
 
