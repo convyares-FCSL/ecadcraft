@@ -206,9 +206,12 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
     assert_eq!(checks, CHECKS, "the checks");
 }
 
+/// A row of terminals joined by a jumper bar is drawn as a strip line: one dashed line through the row, first
+/// terminal to last; and a level of a multi-level terminal block has no level tick above its circle (its label names
+/// the level).
 #[test]
-fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
-    let (_tmp, mut t) = demo_app("jumper");
+fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
+    let (_tmp, mut t) = demo_app("strip-line");
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
     t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
@@ -216,26 +219,126 @@ fn a_jumper_bar_runs_between_the_terminal_circles_and_never_crosses_one() {
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
         let Some((def, pl)) = ecad_electrical::devices::tags::rep_definition(&doc, r) else { continue };
-        for g in &def.graphics {
-            if let ecad_model::Primitive::Circle { center, radius } = g {
-                circles.push((pl.apply(*center), *radius, r.page));
+        let Some(centre) = def.graphics.iter().find_map(|g| match g {
+            ecad_model::Primitive::Circle { center, .. } => Some(*center),
+            _ => None,
+        }) else {
+            continue;
+        };
+        circles.push((pl.apply(centre), r.page));
+    }
+    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    let page = circles[0].1;
+    let (lo, hi) = circles.iter().fold((f64::MAX, f64::MIN), |(lo, hi), (c, _)| (lo.min(c.x), hi.max(c.x)));
+    let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
+    let through = parts.iter().any(|p| p.a.x.min(p.b.x) <= lo + 1e-6 && p.a.x.max(p.b.x) >= hi - 1e-6);
+    assert!(through, "one line runs from the first terminal to the last: {parts:?}");
+    // The row's position labels sit clear of the line.
+    let y = circles[0].0.y;
+    let rows = t.cad.run("pagetexts", json!({"page": page})).unwrap();
+    let x02_value = serde_json::to_value(x02).unwrap();
+    let labels: Vec<&Value> =
+        rows["texts"].as_array().unwrap().iter().filter(|r| r["kind"] != "tag" && r["shown"] == true && r["component"] == x02_value).collect();
+    assert!(!labels.is_empty(), "the row's labels: {rows}");
+    for l in labels {
+        let n = |i: usize, j: usize| l["box"][i][j].as_f64().unwrap();
+        let crosses = n(0, 1).min(n(1, 1)) < y && n(0, 1).max(n(1, 1)) > y && n(0, 0).max(n(1, 0)) > lo && n(0, 0).min(n(1, 0)) < hi;
+        assert!(!crosses, "label {} crosses the strip line at y {y}: {l}", l["value"]);
+    }
+    for t in ecad_electrical::terminal_strips::terminal_blocks::TYPES.iter().filter(|t| t.multi()) {
+        for key in t.level_starters {
+            for g in ecad_electrical::terminal_strips::terminal_blocks::graphics(*key).unwrap_or_default() {
+                if let ecad_model::Primitive::Line { a, b } = g {
+                    let above = a.y > 1.5 && b.y > 1.5 && a.x.abs() < 1.5 && b.x.abs() < 1.5;
+                    assert!(!above, "{key:?} draws a level tick: {a:?}–{b:?}");
+                }
             }
         }
     }
-    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
-    let page = circles[0].2;
-    let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
-    assert!(!parts.is_empty(), "the jumper bar is drawn on -X02's page");
-    for p in &parts {
-        for (centre, radius, _) in &circles {
-            let d = distance(*centre, p.a, p.b);
-            assert!(d >= radius - 1e-6, "a jumper bar segment {:?}–{:?} lies inside the circle at {centre:?} ({d} < {radius})", p.a, p.b);
+    drop(t);
+}
+
+/// A level of a multi-level terminal block shows its level ticks only while its label, which names the level, is
+/// hidden.
+#[test]
+fn a_level_shows_its_ticks_only_while_its_label_is_hidden() {
+    let (_tmp, mut t) = demo_app("ticks");
+    t.cad.run("newpage", json!({"title": "Levels"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let page = *doc.page_order().last().unwrap();
+    t.show_page(page).unwrap();
+    for x in [100, 120] {
+        t.cad.run("wire", json!({"points": [[x, 100], [x, 200]]})).unwrap();
+    }
+    t.cad.run("terminalblocks", json!({"from": [90, 150], "to": [130, 150], "type": "x2", "level": "1"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let ticks = |doc: &Document| {
+        let labelled = ecad_engine::devices::draw::all_texts_on_page(doc, page)
+            .into_iter()
+            .filter(|x| x.shown && matches!(x.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
+            .map(|x| x.text.rep)
+            .collect();
+        ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled)
+    };
+    assert!(ticks(&doc).is_empty(), "labelled levels draw no ticks");
+    // Hide one level's labels.
+    let shown = ecad_engine::devices::draw::all_texts_on_page(&doc, page);
+    let rep = shown
+        .iter()
+        .find(|x| x.shown && matches!(x.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
+        .map(|x| x.text.rep)
+        .expect("a level with a shown label");
+    for x in shown.iter().filter(|x| x.text.rep == rep) {
+        if let ecad_electrical::devices::texts::TextOf::ConnectionPoint(p) = x.text.of {
+            t.cad.run("textplace", json!({"representation": rep, "kind": "point_label", "connection_point": p, "shown": false})).unwrap();
         }
     }
-    // Edge to edge: the line touches each terminal's circle.
-    for (centre, radius, _) in &circles {
-        let touches = parts.iter().any(|p| [p.a, p.b].iter().any(|e| ((e.x - centre.x).hypot(e.y - centre.y) - radius).abs() < 1e-6));
-        assert!(touches, "the jumper bar reaches the circle at {centre:?}");
-    }
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let now = ticks(&doc);
+    assert!(!now.is_empty() && now.iter().all(|p| p.rep == rep), "the hidden level alone shows its ticks: {now:?}");
+    drop(t);
+}
+
+/// A jumper bar whose terminals are drawn in two places: each terminal draws its own piece toward the positions it is
+/// jumpered to, so the row's last terminal shows a stub toward the one drawn elsewhere, that one a stub back, and no
+/// line runs between them; every piece is level (no elbows).
+#[test]
+fn a_jumper_bar_drawn_in_two_places_shows_two_stubs_and_no_line_between() {
+    let (_tmp, mut t) = demo_app("stubs");
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
+    let page = doc.representations_of(Subject::Device(x02)).next().expect("-X02 drawn").1.page;
+    t.show_page(page).unwrap();
+    // A fourth position of -X02, drawn away from its row.
+    t.cad.run("place", json!({"symbol": "terminal_block", "at": [150, 120], "device": x02})).unwrap();
+    t.cad.run("jumper", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-4"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let mut centres: Vec<Pt> = doc
+        .representations_of(Subject::Device(x02))
+        .filter_map(|(_, r)| {
+            let (def, pl) = ecad_electrical::devices::tags::rep_definition(&doc, r)?;
+            def.graphics.iter().find_map(|g| match g {
+                ecad_model::Primitive::Circle { center, .. } => Some(pl.apply(*center)),
+                _ => None,
+            })
+        })
+        .collect();
+    centres.sort_by(|a, b| a.x.total_cmp(&b.x));
+    assert_eq!(centres.len(), 4, "-X02 drawn four times");
+    let (row_end, far) = (centres[2], centres[3]);
+    let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
+    assert!(parts.iter().all(|p| (p.a.y - p.b.y).abs() < 1e-6), "every piece is level: {parts:?}");
+    let between = parts.iter().any(|p| p.a.x.min(p.b.x) < row_end.x + 5.0 && p.a.x.max(p.b.x) > far.x - 5.0);
+    assert!(!between, "no line between the row and the terminal drawn elsewhere: {parts:?}");
+    let stub_from = |c: Pt, right: bool| {
+        parts.iter().any(|p| {
+            let (l, r) = (p.a.x.min(p.b.x), p.a.x.max(p.b.x));
+            let stub = ecad_electrical::terminal_strips::jumper_bars::STUB_MM + 1e-6;
+            (p.a.y - c.y).abs() < 1e-6
+                && if right { l <= c.x + 1e-6 && r > c.x && r <= c.x + stub } else { (r - c.x).abs() < 1e-6 && l < c.x && l >= c.x - stub }
+        })
+    };
+    assert!(stub_from(row_end, true), "the row's last terminal shows a stub to the right: {parts:?}");
+    assert!(stub_from(far, false), "the terminal drawn elsewhere shows a stub to the left: {parts:?}");
     drop(t);
 }

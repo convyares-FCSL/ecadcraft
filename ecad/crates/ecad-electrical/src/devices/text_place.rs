@@ -29,6 +29,29 @@ pub(crate) fn text_box(width: f64, height: f64, at: ecad_model::Pt, h: TextHAlig
     (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x0 + width, y0 + height))
 }
 
+/// Where a text `width` long and `height` high goes when it is turned a quarter, so that its box on the page
+/// (`height` wide, `width` tall) sits at `at` with the page justification `h`, `v`: its alignment point and its own
+/// justification (left top: it reads upwards from the box's bottom, its top along the box's left edge).
+pub(crate) fn turned_at(width: f64, height: f64, at: ecad_model::Pt, h: TextHAlign, v: TextVAlign) -> (ecad_model::Pt, TextHAlign, TextVAlign) {
+    let (lo, _) = text_box(height, width, at, h, v);
+    (lo, TextHAlign::Left, TextVAlign::Top)
+}
+
+/// The box on the page of a text `width` long and `height` high at `at` with justification `h`, `v`, turned
+/// `turn` about its alignment point.
+pub(crate) fn turned_box(
+    width: f64, height: f64, at: ecad_model::Pt, h: TextHAlign, v: TextVAlign, turn: ecad_model::TextTurn,
+) -> (ecad_model::Pt, ecad_model::Pt) {
+    let (lo, hi) = text_box(width, height, at, h, v);
+    if turn.is_upright() {
+        return (lo, hi);
+    }
+    // A quarter turn counter-clockwise about `at`: (dx, dy) → (−dy, dx).
+    let (x0, x1) = (at.x - (hi.y - at.y), at.x - (lo.y - at.y));
+    let (y0, y1) = (at.y + (lo.x - at.x), at.y + (hi.x - at.x));
+    (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x1, y1))
+}
+
 // ---------------------------------------------------------------- Symbol keys
 
 /// The prefix of a symbol's own text keys on its component: `text.<rep>.`.
@@ -273,6 +296,9 @@ pub struct Block {
     pub place: Option<Place>,
     /// Whether the place is stored on the symbol.
     pub stored: bool,
+    /// How its lines are turned: a turned block's `w` and `h` are its box on the page (its lines stacked left to
+    /// right, each reading upwards).
+    pub turn: ecad_model::TextTurn,
 }
 
 /// The obstacles of `page` that never move: symbol boxes, conductor routes inflated
@@ -448,7 +474,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
     let measure = |t: &PageText| {
         let d = &t.text;
         let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-        text_box(w, d.height, d.at, d.halign, d.valign)
+        turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
     };
     // The texts that move together: a tag block's lines, or the one label.
     let point = |t: &ecad_model::ConnectionPointId| crate::devices::texts::point_key(doc, *t);
@@ -523,7 +549,7 @@ pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) 
         .map(|t| {
             let d = t.text;
             let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let b = text_box(w, d.height, d.at, d.halign, d.valign);
+            let b = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
             (d.value, b)
         })
         .collect();

@@ -1,19 +1,29 @@
 //! The engine half of [`crate::locations`]: box labels as text entities, box outlines in their
 //! location style, and the box line types in a drawing.
 
-use ecad_model::{Document, ItemId, PageId, Pt, RepresentationId, Subject};
+use ecad_model::{Document, ItemId, PageId, Subject};
 
 use crate::styles::draw::DrawApply as _;
 use {ecad_electrical::locations::LAYER, ecad_electrical::locations::LINETYPE, ecad_electrical::locations::boxes_on};
 
-/// A box label as an entity on [`LAYER`], top-left aligned, in the location label style of `draw`
+/// A box label as an entity on [`LAYER`], justified and turned as drawn, in the location label style of `draw`.
 pub(crate) fn label_entity(
-    draw: &crate::styles::draw::DrawStyles, value: &str, at: Pt, handle: cadcraft_engine::doc::Handle,
+    draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: cadcraft_engine::doc::Handle,
 ) -> cadcraft_engine::doc::Entity {
-    use cadcraft_engine::doc::{HAlign, VAlign};
     use ecad_model::look::TextKind;
     let h = draw.style(TextKind::LocationLabel).height;
-    let mut e = crate::devices::draw::text_entity_with(value, at, h, HAlign::Left, VAlign::Top, handle, LAYER);
+    let mut e = crate::devices::draw::text_entity_with(
+        &l.text,
+        l.at,
+        h,
+        crate::convert::engine_halign(l.halign),
+        crate::convert::engine_valign(l.valign),
+        handle,
+        LAYER,
+    );
+    if let cadcraft_engine::doc::EntityKind::Text(t) = &mut e.kind {
+        t.rotation = l.rotation.radians();
+    }
     draw.apply(&mut e, TextKind::LocationLabel);
     e
 }
@@ -21,11 +31,11 @@ pub(crate) fn label_entity(
 /// A box label in its box's label style when that is not the
 /// location text kind's own style: the style's height, weight and colour.
 pub(crate) fn styled_label_entity(
-    doc: &Document, draw: &crate::styles::draw::DrawStyles, rep: RepresentationId, value: &str, at: Pt, handle: cadcraft_engine::doc::Handle,
+    doc: &Document, draw: &crate::styles::draw::DrawStyles, l: &ecad_electrical::locations::BoxLabelText, handle: cadcraft_engine::doc::Handle,
 ) -> cadcraft_engine::doc::Entity {
     use ecad_model::look::TextKind;
-    let mut e = label_entity(draw, value, at, handle);
-    let Some(c) = doc.representations().get(&rep).and_then(|r| match r.subject {
+    let mut e = label_entity(draw, l, handle);
+    let Some(c) = doc.representations().get(&l.rep).and_then(|r| match r.subject {
         Subject::Aid(a) => Some(a),
         _ => None,
     }) else {

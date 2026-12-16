@@ -253,6 +253,7 @@ pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_
         common: Common {
             layer: ecad_electrical::terminal_strips::jumper_bars::LAYER.into(),
             linetype: ecad_electrical::locations::LINETYPE.into(),
+            ltscale: ecad_electrical::terminal_strips::jumper_bars::DASH_SCALE,
             lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
             ..Common::default()
         },
@@ -575,7 +576,12 @@ pub(crate) fn project_page_kept(
     if hidden_text {
         crate::styles::draw::add_hidden_layer(&mut d);
     }
+    // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
+    let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
     for t in crate::devices::draw::all_texts_on_page_with(doc, page, plc) {
+        if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
+            labelled.insert(t.text.rep);
+        }
         if !t.shown && !hidden_text {
             continue;
         }
@@ -614,6 +620,12 @@ pub(crate) fn project_page_kept(
     }
     // PLC card frames: derived on every draw, never stored; mapped like the device reference parts.
     for part in crate::plc::draw::card::parts_on_page(doc, page) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
+    // Level ticks of terminal block levels whose label is hidden: derived the same way.
+    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
@@ -666,12 +678,13 @@ pub(crate) fn project_page_kept(
         }
     }
     // Location box labels: derived on every draw, never stored.
-    for (rep, value, at) in ecad_electrical::locations::labels_on_page(doc, page) {
+    for l in ecad_electrical::locations::labels_on_page(doc, page) {
+        let rep = l.rep;
         let h = prev.tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag).unwrap_or_else(|| d.new_handle());
         if let Some(f) = ecad_drawing_style::catalogues::location::label_family(doc, rep) {
             crate::styles::draw::install_family(&mut d, doc, &f);
         }
-        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, rep, &value, at, h));
+        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, &l, h));
         map.insert_tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag, h);
     }
     // Looks-connected marks: derived with the page, after its quiet ends.

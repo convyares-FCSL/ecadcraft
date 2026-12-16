@@ -10,7 +10,7 @@ use crate::styles::draw::{DrawApply as _, LOOK};
 use ecad_electrical::symbols::Starter;
 use {
     ecad_electrical::devices::TAG_LAYER, ecad_electrical::devices::prefix_for, ecad_electrical::devices::texts::DerivedText,
-    ecad_electrical::devices::texts::PageText, ecad_electrical::devices::texts::TextOf, ecad_electrical::devices::texts::kind_of,
+    ecad_electrical::devices::texts::PageText, ecad_electrical::devices::texts::kind_of,
 };
 
 /// [`all_texts_on_page`], reading PLC addresses from the kept model `plc` when there is one;
@@ -58,9 +58,9 @@ pub(crate) fn text_entity(draw: &crate::styles::draw::DrawStyles, t: &DerivedTex
         Some(s) => draw.apply_own(&mut e, kind_of(t.of), s),
         None => draw.apply(&mut e, kind_of(t.of)),
     }
-    // A channel description reads upwards under its cell.
-    if let (TextOf::ChannelText { rotated: true }, EntityKind::Text(x)) = (t.of, &mut e.kind) {
-        x.rotation = std::f64::consts::FRAC_PI_2;
+    // A turned text (a tag block turned with `textplace`, a channel description across its cell) reads upwards.
+    if let EntityKind::Text(x) = &mut e.kind {
+        x.rotation = t.rotation.radians();
     }
     if let Some(aci) = t.aci {
         e.common.color = cadcraft_engine::doc::color::Color::Index(aci);

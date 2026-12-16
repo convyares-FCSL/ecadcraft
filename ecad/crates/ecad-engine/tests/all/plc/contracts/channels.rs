@@ -84,13 +84,13 @@ fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
 }
 
 /// The texts of `kind` on page 1 for card `c`, (value, shown).
-fn texts(h: &mut H, c: DeviceId, kind: fn(TextOf) -> bool) -> Vec<(String, bool)> {
+fn texts(h: &mut H, c: DeviceId, kind: fn(&ecad_electrical::devices::texts::DerivedText) -> bool) -> Vec<(String, bool)> {
     let d = h.doc();
     let page = d.page_order()[0];
     let reps: Vec<_> = d.representations_of(Subject::Device(c)).map(|(r, _)| r).collect();
     ecad_engine::devices::draw::all_texts_on_page(&d, page)
         .into_iter()
-        .filter(|t| reps.contains(&t.text.rep) && kind(t.text.of))
+        .filter(|t| reps.contains(&t.text.rep) && kind(&t.text))
         .map(|t| (t.text.value, t.shown))
         .collect()
 }
@@ -115,7 +115,7 @@ fn a_fence_across_eight_wires_makes_channels_0_to_7_and_rest_draws_the_spares() 
     assert_eq!(v["message"], "Drew -A02 channels 8–15 (8 spare).", "{v}");
     assert_eq!(points(&mut h, di).len(), 16);
     // Drawn spares print Spare; wired channels print no description.
-    let descs = texts(&mut h, di, |o| matches!(o, TextOf::ChannelText { .. }));
+    let descs = texts(&mut h, di, |t| matches!(t.of, TextOf::ChannelText));
     assert_eq!(descs.iter().filter(|(v, _)| v == "Spare").count(), 8, "{descs:?}");
     let e = h.run("plcchannels", json!({"card": "-A02", "rest": true})).unwrap_err();
     assert!(e.contains("Every channel of -A02 is drawn (16)"), "{e}");
@@ -273,10 +273,10 @@ fn typed_address_and_description_show_on_the_cell_and_a_duplicate_is_flagged() {
     let v = h.run("plcchannel", json!({"card": "-A02", "channel": 3, "text": "Door closed", "address": "I9.9"})).unwrap();
     assert!(v["message"].as_str().unwrap().starts_with("-A02 channel 3: text (none) → \"Door closed\""), "{v}");
     assert_eq!(prop(&mut h, di, "plc.ch.3.text"), Some("Door closed".into()));
-    let addrs = texts(&mut h, di, |o| o == TextOf::Address);
+    let addrs = texts(&mut h, di, |t| t.of == TextOf::Address);
     assert!(addrs.contains(&("I9.9".to_string(), true)), "{addrs:?}");
     assert!(addrs.contains(&("I0.0".to_string(), true)));
-    let descs = texts(&mut h, di, |o| o == TextOf::ChannelText { rotated: true });
+    let descs = texts(&mut h, di, |t| t.of == TextOf::ChannelText && !t.rotation.is_upright());
     assert!(descs.contains(&("Door closed".to_string(), true)), "{descs:?}");
     // A typed address another channel has: address-twice, fixed by clearing the typed one.
     h.run("plcchannel", json!({"card": di2.hex(), "channel": 0, "address": "I0.1"})).unwrap();
@@ -301,14 +301,14 @@ fn registry_switches_change_the_texts() {
     fence(&mut h, di);
     h.run("plcchannel", json!({"card": "-A02", "channel": 0, "text": "Pump 1 running"})).unwrap();
     h.run("setdefault", json!({"key": "plc.text.address.show", "level": "project", "value": "off"})).unwrap();
-    assert!(texts(&mut h, di, |o| o == TextOf::Address).iter().all(|(_, shown)| !shown));
+    assert!(texts(&mut h, di, |t| t.of == TextOf::Address).iter().all(|(_, shown)| !shown));
     h.run("setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"})).unwrap();
-    assert!(texts(&mut h, di, |o| o == TextOf::ChannelText { rotated: false }).contains(&("Pump 1 running".into(), true)));
+    assert!(texts(&mut h, di, |t| t.of == TextOf::ChannelText && t.rotation.is_upright()).contains(&("Pump 1 running".into(), true)));
     // An object value changes its card only.
     h.run("setprop", json!({"device": di.hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
     let changed = h.cfg(|p| p.reports().plc.last_changed.clone());
     assert!(changed.contains(&di) && changed.len() <= 2, "an object value changes its card only ({changed:?})");
-    let nums = texts(&mut h, di, |o| o == TextOf::ChannelNo);
+    let nums = texts(&mut h, di, |t| t.of == TextOf::ChannelNo);
     assert!(nums.iter().any(|(v, _)| v == "1") && !nums.iter().any(|(v, _)| v == "0"), "{nums:?}");
     same_as_built(&mut h);
 }

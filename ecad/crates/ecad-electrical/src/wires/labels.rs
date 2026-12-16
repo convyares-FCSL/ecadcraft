@@ -393,7 +393,7 @@ pub fn labels_measured(
         for t in crate::devices::texts::all_texts_measured(doc, page, None, m).into_iter().filter(|t| t.shown) {
             let d = &t.text;
             let tw = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let bx = crate::devices::text_place::text_box(tw, d.height, d.at, d.halign, d.valign);
+            let bx = crate::devices::text_place::turned_box(tw, d.height, d.at, d.halign, d.valign, d.rotation);
             if bx.0.is_finite() && bx.1.is_finite() {
                 device_texts.insert(bx, bx);
             }
@@ -548,6 +548,7 @@ pub(crate) fn continuation_texts(
         aci: None,
         own: None,
         kind: crate::devices::texts::kind_of(TextOf::Name),
+        rotation: ecad_model::TextTurn::Upright,
     });
     Some(out)
 }

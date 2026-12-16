@@ -1247,7 +1247,7 @@ fn textplace_label_undo_redo_and_refusals() {
     let r = rep.hex();
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": ["a", 0]}), "`at` must be a point [x, y], or null");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null");
-    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag"}), "Give an anchor, a point (at), shown or reset.");
+    refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag"}), "Give an anchor, a point (at), a rotation, shown or reset.");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "ZZ"}), "`justify` must be one of");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "tag", "at": [1, 2], "justify": "TL"}), "`justify` must be one of");
     refused(&mut f.h, "textplace", json!({"representation": r, "kind": "point_label", "at": [1, 2]}), "point_label needs the connection point.");
