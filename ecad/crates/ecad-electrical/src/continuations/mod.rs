@@ -193,7 +193,12 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
 /// at the rotation it was placed with (not mirrored, not turned: one rotated by hand is never turned) and points at
 /// `from`. The first wire to land on an arrow sets its direction; nothing turns it again. `None` otherwise.
 pub fn face_away(doc: &Document, page: PageId, t: ecad_model::ConnectionPointId, from: Pt) -> Option<(RepresentationId, Op)> {
-    let ecad_model::ConnectionPointOwner::Aid(c) = doc.connection_points().get(&t)?.owner else { return None };
+    let point = doc.connection_points().get(&t)?;
+    let ecad_model::ConnectionPointOwner::Aid(c) = point.owner else { return None };
+    // A wire on the tip is one running into the arrow's head: it points at the wire already and is never turned.
+    if point.key.as_ref() != Some(&ecad_model::PointKey::def("1")) {
+        return None;
+    }
     let (rid, r) = doc.representations_of(Subject::Aid(c)).find(|(_, r)| r.page == page && r.form == Form::Symbol)?;
     let a = arrow(doc, rid)?;
     let item_id = *r.items.first()?;
@@ -203,8 +208,9 @@ pub fn face_away(doc: &Document, page: PageId, t: ecad_model::ConnectionPointId,
     if pl.mirror || pl.rotation.0 != 0.0 {
         return None;
     }
-    // Already wired: its direction is set.
-    if doc.routes_on(page).filter_map(|x| doc.routes().get(&x)).any(|x| x.ends.iter().any(|e| e.point() == Some(t))) {
+    // Already wired (at either of its places): its direction is set.
+    let mine: Vec<_> = doc.connection_points_of(c).map(|(p, _)| p).collect();
+    if doc.routes_on(page).filter_map(|x| doc.routes().get(&x)).any(|x| x.ends.iter().any(|e| e.point().is_some_and(|p| mine.contains(&p)))) {
         return None;
     }
     let at = pl.origin;
@@ -727,6 +733,31 @@ pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate
         lines.push(format!("  +{} more", ends.len() - HOVER_ENDS));
     }
     lines.into_iter().map(crate::hover::HoverLine::from).collect()
+}
+
+// ---------------------------------------------------------------- an arrow's two places to land
+
+/// Where on its arrow a wire lands: the tail (the arrow points away from the wire) or the tip (it points onto it).
+fn place_word(doc: &Document, t: ecad_model::ConnectionPointId) -> &'static str {
+    if doc.connection_points().get(&t).and_then(|x| x.key.as_ref()) == Some(&ecad_model::PointKey::def("2")) { "tip" } else { "tail" }
+}
+
+/// Another place of the arrow that point `t` belongs to that already has a wire, when `t` is a continuation's point.
+/// An arrow's tail and tip are two places to land one point: a wire lands on one of them, never both.
+pub(crate) fn other_place_wired(doc: &Document, t: ecad_model::ConnectionPointId) -> Option<ecad_model::ConnectionPointId> {
+    let aid = doc.connection_points().get(&t)?.owner.aid()?;
+    doc.connection_points_of(aid).map(|(p, _)| p).find(|p| *p != t && doc.routes_at(*p).next().is_some())
+}
+
+/// The refusal for landing a wire on point `t` of an arrow whose other place has a wire, in words.
+pub fn second_landing(doc: &Document, t: ecad_model::ConnectionPointId) -> Option<CmdError> {
+    let other = other_place_wired(doc, t)?;
+    Some(CmdError::refused(format!(
+        "That arrow already has a wire on its {}; a wire lands on the {} or the {} of an arrow, never both. Move the wire there, or place another arrow.",
+        place_word(doc, other),
+        place_word(doc, other),
+        place_word(doc, t)
+    )))
 }
 
 #[cfg(test)]

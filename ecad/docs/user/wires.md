@@ -64,6 +64,10 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
 - The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
   same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
   or that you turned yourself, keeps its direction.
+- An arrow has two places to land one point: its tail (the arrow points away from the wire) and its tip (it points onto the
+  wire, as at the top of a wire that runs down). Put the wire's end on the tip and it lands there, the arrow is not turned.
+  A wire lands on one of the two, never both: a second wire on the other place is refused, and Checks lists an arrow
+  that a file holds with wires on both (`arrow-landed-twice`).
 
 ## Join, connect and disconnect
 

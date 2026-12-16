@@ -32,20 +32,22 @@ pub fn plan_tagless(
             d
         }
     };
-    let (id, connection_point, item, representation): (AidId, ConnectionPointId, ItemId, RepresentationId) =
-        (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    let (id, connection_point, tip, item, representation): (AidId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
+        (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     ops.push(Op::CreateAid { id, aid });
-    ops.push(Op::AddConnectionPoint {
-        id: connection_point,
-        connection_point: ConnectionPoint {
-            owner: id.into(),
-            label: None,
-            key: Some(ecad_model::PointKey::def("1")),
-            accepts: Default::default(),
-            protective_earth: false,
-            role: None,
-        },
-    });
+    for (point, key) in [(connection_point, "1"), (tip, "2")] {
+        ops.push(Op::AddConnectionPoint {
+            id: point,
+            connection_point: ConnectionPoint {
+                owner: id.into(),
+                label: None,
+                key: Some(ecad_model::PointKey::def(key)),
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
+        });
+    }
     ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });
     ops.push(Op::LinkRepresentation {
         id: representation,
@@ -60,10 +62,17 @@ pub fn plan_tagless(
             connection_points: BTreeMap::new(),
         },
     });
-    let attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
+    // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
+    // two places, never both).
+    let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
+    let mut landing = connection_point;
+    if attached.is_empty() {
+        attached = loose_ends_at(doc, page, placement.apply(Pt::new(0.0, -5.0)), ON_WIRE);
+        landing = tip;
+    }
     let mut edits = RouteEdits::new(doc);
     for (r, end) in &attached {
-        edits.set_end(*r, *end, RouteEnd::Point(connection_point));
+        edits.set_end(*r, *end, RouteEnd::Point(landing));
     }
     ops.extend(edits.ops());
     Ok(Tagless { ops, aid: id, connection_point, item, representation, definition, attached })

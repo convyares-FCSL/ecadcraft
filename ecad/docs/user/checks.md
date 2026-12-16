@@ -112,6 +112,7 @@ reply. "Count" rows show one line with a number rather than one line per place.
 | Connection point not connected | `unconnected` | Note | A device's connection point has no wire. |
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
+| Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
 | Mixed potentials in one net | `mixed-potentials` | Note | |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
