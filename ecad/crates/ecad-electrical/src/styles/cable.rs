@@ -221,10 +221,12 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
     }
 }
 
-/// The cross-section of core `core` of cable `cab`: the core's own, else its offer's (its own, its cable type's
-/// or its type notation's), else its cable type's `size`.
+/// The cross-section of core `core` of cable `cab`: its wire's own size (what the wire list shows and a technician
+/// builds from), else the core's own, else its offer's (its own, its cable type's or its type notation's), else its
+/// cable type's `size`.
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
-    core.size.or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
+    let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
+    wire.or(core.size).or_else(|| offer_value(doc, cab).and_then(|(o, _)| o.size())).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
             Value::Size(s) => Some(s),
             _ => None,

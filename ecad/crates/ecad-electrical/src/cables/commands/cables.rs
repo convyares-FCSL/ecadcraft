@@ -298,6 +298,18 @@ fn check_offer(doc: &Document, k: CableId, next: &ecad_model::Cable) -> Result<(
     let tag = crate::cables::cable_title(doc, k);
     let in_use = cores_in_use(doc, k);
     let n = offer.len();
+    // Enough cores, but labels the offer does not name: say which, and how to go on.
+    if in_use.len() <= n {
+        let named = |l: &String| offer.iter().any(|o| o.eq_ignore_ascii_case(l));
+        let unnamed: Vec<String> = in_use.iter().filter(|l| !named(l)).cloned().collect();
+        return Err(said(format!(
+            "{tag} has wires on cores {}; {text} names its cores {} and does not name {}. Label those cores as {text} names them (Core labels), or give the cores by name ({}).",
+            and_list(&in_use),
+            and_list(&offer),
+            and_list(&unnamed),
+            in_use.join(", ")
+        )));
+    }
     Err(said(format!(
         "{tag} has wires on cores {}; {text} has {n} core{}. Remove wires on their page first, or choose a type with at least {} cores.",
         and_list(&in_use),

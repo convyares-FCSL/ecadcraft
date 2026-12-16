@@ -133,9 +133,9 @@ moves a join (`"at":0.25` a quarter of the way along, `"at":null` the middle).
 ### Drawn as text
 
 A cable can be drawn with no slash: each core then reads its line along the wire, the cable's tag, the core's
-colour and label, and its size (`-W05 / BK 1 / 1.5`, the parts it has). Every core shows its line, numbered or not,
-whatever the label rule. Unlike the views above this is part of the project: it is saved, counts as a change and
-undoes.
+colour and label, and its size (`-W05 / BK 1 / 1.5`, the parts it has; the size is the wire's own when it has
+one). Every core shows its line, numbered or not, whatever the label rule. Unlike the views above this is part of
+the project: it is saved, counts as a change and undoes.
 
 - Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
   the project; a cable set apart from it keeps its own.
@@ -170,13 +170,15 @@ are on the ribbon.
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
 3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
-   is refused, naming them. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
+   is refused, naming them; so is an offer with enough cores that does not name the labels in use (cores `BK1` and
+   `BK2` against `2X1.5`, whose cores are `1` and `2`): label the cores as it names them (**Core labels**), or give
+   the cores by name. Typed, `cableedit` still sets the cores: a count (`7`, `7G` with a green/yellow earth,
    `5X` without), with its size (`7G1.5`, `3x2.5`), pairs or triples (`4x2x0.25`), or the cores by name
    (`BN, BK, GY, BU`). A bare number is always a count; one core named `2` is `{"listed": ["2"]}`. Each core
-   takes its size from its own, else the offer's, else the cable type's. A cable's **Type** as you write it
-   (`YSLY-JZ 7G1.5`) is shown on the cable list and beside its slash; when it holds a core notation, the cores and
-   size it names are read once, as you type it, and are the cable's cores when it has none of its own or from its
-   cable type (Cores then shows `from notation`).
+   takes its size from its wire's own, else its own, else the offer's, else the cable type's. A cable's **Type**
+   as you write it (`YSLY-JZ 7G1.5`) is shown on the cable list and beside its slash; when it holds a core
+   notation, the cores and size it names are read once, as you type it, and are the cable's cores when it has none
+   of its own or from its cable type (Cores then shows `from notation`).
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
    cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
