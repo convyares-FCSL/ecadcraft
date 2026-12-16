@@ -99,6 +99,8 @@ pub struct RenumberDialog {
     pub unnumbered: usize,
     /// Wires: take every number off first, fixed ones too (Which: All only).
     pub clear_fixed: bool,
+    /// Where a wire run goes on a page after the potential and the page (the project's `wiring.number_order`).
+    pub wire_order: ecad_model::connectivity::wiring::NumberOrder,
     pub start: String,
     pub digits: String,
     pub new_tags: bool,
@@ -109,6 +111,16 @@ pub struct RenumberDialog {
 }
 
 impl RenumberDialog {
+    /// The order a run takes, as the Order row shows it.
+    pub fn order_words(&self) -> String {
+        use ecad_model::connectivity::wiring::NumberOrder;
+        match (self.what, self.wire_order) {
+            (What::Wires, NumberOrder::Columns) => tr!("devices.renumber_dialog.potential_page_columns").to_string(),
+            (What::Wires, NumberOrder::Rows) => tr!("devices.renumber_dialog.potential_page_rows").to_string(),
+            _ => tr!("devices.renumber_dialog.page_column_row").to_string(),
+        }
+    }
+
     /// A dialog with `choices` (from `ecad_electrical::numbering::commands::choices`), the selection's objects and the
     /// project's digits.
     pub fn new(choices: &ecad_electrical::numbering::commands::Choices, selection: Vec<String>, digits: u8, read_only: bool, finalise: bool) -> Self {
@@ -124,6 +136,7 @@ impl RenumberDialog {
             selection,
             provisional: choices.provisional,
             unnumbered: choices.unnumbered,
+            wire_order: choices.wire_order,
             clear_fixed: false,
             start: if finalise { "next".into() } else { "1".into() },
             digits: digits.to_string(),
@@ -358,7 +371,7 @@ impl RenumberDialog {
             });
         });
         prim::property_row(ui, tr!("devices.renumber_dialog.order"), |ui| {
-            control::read_text(ui, tr!("devices.renumber_dialog.page_column_row"), Decor::default(), tr!("devices.renumber_dialog.order"))
+            control::read_text(ui, &self.order_words(), Decor::default(), tr!("devices.renumber_dialog.order"))
         });
         prim::property_row(ui, tr!("devices.renumber_dialog.start"), |ui| {
             let next = self.finalise || (self.which == Which::Provisional && self.start.trim() == "next");
