@@ -1035,6 +1035,33 @@ pub(crate) fn unprotect(doc: &Document, ops: &[Op]) -> Vec<Op> {
     out
 }
 
+/// The symbol links that lost a symbol in `ops` (unlinked, or now another device's): each device's groups without it,
+/// a group left with one symbol gone ([`crate::objects::symbol_link`]). One `ModifyDevice` per device that changes.
+pub(crate) fn unlinked_symbols(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    let touched: BTreeSet<crate::naming::id::RepresentationId> = ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::UnlinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    if touched.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (id, d) in doc.devices.iter().filter(|(_, d)| !d.symbol_links.is_empty()) {
+        let gone = |r: crate::naming::id::RepresentationId| {
+            touched.contains(&r) && doc.representations.get(&r).is_none_or(|x| x.subject != crate::Subject::Device(*id))
+        };
+        if !d.symbol_links.iter().flat_map(|l| &l.symbols).any(|r| gone(*r)) {
+            continue;
+        }
+        let after = crate::Device { symbol_links: crate::objects::symbol_link::without(&d.symbol_links, gone), ..d.clone() };
+        out.push(Op::ModifyDevice { id: *id, before: d.clone(), after });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

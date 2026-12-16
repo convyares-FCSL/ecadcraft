@@ -227,6 +227,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
         }
         Some(Mapped::JumperBar(strip, _)) => return connection_point(p, page, t, strip, None),
+        Some(Mapped::SymbolLink(c, _)) => return device(p, page, t, c, None),
         Some(Mapped::Marker(rep, term)) => match ecad_electrical::terminal_strips::strip_of_connection_point(doc, term) {
             Some(strip) => return connection_point(p, page, t, strip, Some(term)),
             None => {

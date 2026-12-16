@@ -353,6 +353,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         // A jumper bar's line moved or copied with other objects is drawn again from its jumper bar.
         .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::JumperBar(..)))))
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::JumperBar(..))))))
+        // So is a symbol link's line, from its device's symbols.
+        .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::SymbolLink(..)))))
+        .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::SymbolLink(..))))))
         .chain(added_handles.iter().copied().filter(|h| copied_drawn(h)))
         .collect();
     // One symbol's tag or label moved on its own (dragged, or MOVE on the selected text): it snaps to the nearest
@@ -420,6 +423,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| jumper_bar(cx.map, *h) || copied_source(h, &jumper_bar)) {
             return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED));
         }
+        let link = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::SymbolLink(..)));
+        if skipped.iter().all(|h| link(cx.map, *h) || copied_source(h, &link)) {
+            return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED));
+        }
         // A T's dot alone.
         let tee = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::Tee(_)));
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
@@ -446,6 +453,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Reference texts erased: each erases its reference, after the loop.
     let mut erased_references: Vec<RepresentationId> = Vec::new();
     let mut erased_jumper_bars: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
+    let mut erased_links: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
@@ -475,6 +483,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::JumperBar(c, n)) => {
                 erased_jumper_bars.insert((c, n));
             }
+            // Erasing a symbol link's line unlinks its symbols.
+            Some(Mapped::SymbolLink(c, g)) => {
+                erased_links.insert((c, g));
+            }
             Some(Mapped::Frame(_)) => {}
             // Erasing a device's tag text or terminal label erases that symbol.
             Some(Mapped::Tag(rid)) => erased_references.push(rid),
@@ -492,6 +504,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // it was erased with it, and the emptied representation is removed below.
     // One edit per strip: its erased jumper bars, with their own parts, go.
     let mut by_strip: std::collections::BTreeMap<ecad_model::DeviceId, Vec<u32>> = std::collections::BTreeMap::new();
+    t.ops.extend(ecad_electrical::devices::commands::symbol_links::unlink_groups(cx.ledger.document(), &erased_links));
     for (c, n) in erased_jumper_bars {
         by_strip.entry(c).or_default().push(n);
     }
@@ -568,6 +581,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Frame(_)) => {}
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
             Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
+            Some(Mapped::SymbolLink(..)) if skipped.contains(h) => {}
+            Some(Mapped::SymbolLink(..)) => return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED)),
             Some(Mapped::Tag(_)) if skipped.contains(h) => {}
             Some(Mapped::Tag(_)) => return Err(ProjectError::refused(ecad_electrical::devices::TAG_DERIVED)),
             Some(Mapped::Marker(rid, term)) => {

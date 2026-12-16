@@ -1009,6 +1009,9 @@ pub const ACTIONS: &[Action] = &[
     ),
     search_only("terminal_block.toposition", "toposition", Params::Start, "Make strip position", Icon::TerminalBlock, &["fuse terminal"]),
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
+    // A mechanical link between symbols of one device: pick the one keeping the tag, then the others.
+    search_only("device.linksymbols", "linksymbols", Params::Start, "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
+    search_only("device.unlinksymbols", "unlinksymbols", Params::Id(IdOf::Representation), "Unlink symbols", Icon::Disconnect, &["mechanical link"]),
     search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),

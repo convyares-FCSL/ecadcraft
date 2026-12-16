@@ -216,6 +216,10 @@ pub struct Device {
     /// The device it belongs to and its name there, for a sub-part; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_of: Option<Box<m::objects::sub_part::PartOf>>,
+    /// Its mechanical links between its own symbols, each an ordered list of symbol ids, the leading one first; left
+    /// out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -1278,6 +1282,7 @@ impl From<&m::Device> for Device {
             part_locations: c.part_locations.clone(),
             function: c.function,
             part_of: c.part_of.clone(),
+            symbol_links: c.symbol_links.clone(),
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1687,6 +1692,7 @@ impl From<Device> for m::Device {
             part_locations: c.part_locations,
             function: c.function,
             part_of: c.part_of,
+            symbol_links: c.symbol_links,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,

@@ -204,6 +204,10 @@ const DEVICES: &[(&str, Params)] = &[
         let no = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"representation": no["representation"], "text": "Stops the pump"})
     }),
+    ("linksymbols", |c, f| {
+        let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        json!({"symbols": [f.coil_rep, again["representation"]]})
+    }),
     ("mainsymbol", |c, f| {
         let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
         json!({"representation": again["representation"]})
@@ -243,6 +247,11 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         let link = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [f.coil, other]}));
         json!({"link": s(&link, "link")})
+    }),
+    ("unlinksymbols", |c, f| {
+        let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
+        c.exec("linksymbols", json!({"symbols": [f.coil_rep, again["representation"]]}));
+        json!({"representation": again["representation"]})
     }),
     ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
 ];
