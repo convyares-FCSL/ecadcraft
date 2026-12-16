@@ -411,7 +411,7 @@ fn the_text_commands_refuse_input_uniformly() {
             r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "terminal_text") is required"#,
         ),
         ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", or null) is required"#),
-        ("textplace", json!({"at": [1, 2]}), "`representation` (hex id) is required"),
+        ("textplace", json!({"at": [1, 2]}), "Name the symbol's `representation`."),
         ("textplace", json!({"representation": "00000000000000000000000000000001", "at": [1]}), "`at` must be a point [x, y], or null"),
         ("hiddentext", json!({"on": "yes"}), "`on` must be true or false, or null"),
         ("pagetexts", json!({"page": "zz"}), "`page` must be a hex id, or null"),
