@@ -22,16 +22,18 @@ pub(crate) const NO_KEY: &str = "That connection point has no key in its symbol,
 pub(crate) const ANCHOR_OR_AT: &str = "Give an anchor or a point (at), not both.";
 pub(crate) const JUSTIFY_WITH_AT: &str = "justify goes with at.";
 pub(crate) const RESET_ALONE: &str = "reset puts the text back at its default place: give no anchor or at with it.";
+pub(crate) const NO_RATING: &str = "That symbol shows no rating: only a fuse terminal does.";
 pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), shown or reset.";
 
 ecad_model::word_enum! {
-    /// Which of a symbol's own texts a call places: its tag (with its description and part number lines), or one of
-    /// its connection point labels.
+    /// Which of a symbol's own texts a call places: its tag (with its description and part number lines), one of
+    /// its connection point labels, or its rating (a fuse terminal's position rating).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
     pub enum PlacedText {
         #[default]
         Tag,
         PointLabel,
+        Rating,
     }
 }
 
@@ -60,6 +62,12 @@ pub(crate) fn target(
     };
     match kind {
         PlacedText::Tag => Ok(Target { component: c, of: TextOf::Tag, key: None }),
+        PlacedText::Rating => {
+            if crate::devices::texts::rating_place(doc, r).place.is_none() {
+                return Err(CmdError::refused(NO_RATING));
+            }
+            Ok(Target { component: c, of: TextOf::Rating, key: None })
+        }
         PlacedText::PointLabel => {
             let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
             if doc.connection_points().get(&t).is_none_or(|x| x.device() != Some(c)) {
@@ -131,11 +139,7 @@ pub(crate) struct PlacePlan {
 pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Asked, current: Option<Justify>) -> Result<PlacePlan, CmdError> {
     let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
     let (_, pl) = crate::devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That symbol cannot be drawn."))?;
-    let before = match &t.key {
-        None => r.texts.tag,
-        Some(k) => r.texts.label(k).copied(),
-    }
-    .unwrap_or_default();
+    let before = stored_place(r, t).unwrap_or_default();
     let place = match asked.place {
         None => before.place,
         Some(None) => None,
@@ -147,14 +151,16 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
     };
     let after = TextPlace { place, shown: asked.shown.unwrap_or(before.shown) };
     let mut new = r.clone();
-    match &t.key {
-        None => new.texts.set_tag(Some(after)),
-        Some(k) => new.texts.set_label(k.clone(), Some(after)),
+    match (&t.of, &t.key) {
+        (TextOf::Rating, _) => new.texts.set_rating(Some(after)),
+        (_, None) => new.texts.set_tag(Some(after)),
+        (_, Some(k)) => new.texts.set_label(k.clone(), Some(after)),
     }
     let what = match &t.of {
         TextOf::ConnectionPoint(p) => {
             format!("label {}", doc.connection_points().get(p).and_then(|x| x.label.as_ref()).map(ToString::to_string).unwrap_or_default())
         }
+        TextOf::Rating => format!("rating of {}", crate::devices::tags::tag_words(doc, t.component)),
         _ => format!("tag {}", crate::devices::tags::tag_words(doc, t.component)),
     };
     let verb = match (asked.place, asked.shown) {
@@ -167,7 +173,7 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
     Ok(PlacePlan { op, label: format!("{verb} {}", what.trim_end()) })
 }
 
-/// Places a symbol's tag or one of its connection point labels, hides or shows it, or puts it back at its default
+/// Places a symbol's tag, one of its connection point labels or its rating (a fuse terminal's), hides or shows it, or puts it back at its default
 /// place. The place is stored on the symbol in its own frame, so it turns and mirrors with the symbol; the text
 /// itself always reads upright.
 ///
@@ -181,7 +187,7 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
 pub struct TextplaceParams {
     /// The symbol.
     pub representation: RepresentationId,
-    /// Which text: the tag (default) or a connection point's label.
+    /// Which text: the tag (default), a connection point's label, or the rating (a fuse terminal's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<PlacedText>,
     /// The connection point whose label it is (point_label).
@@ -207,10 +213,7 @@ pub struct TextplaceParams {
 impl TextplaceParams {
     /// A call naming text `of` of symbol `rep` and nothing else.
     pub fn of(rep: RepresentationId, of: TextOf) -> TextplaceParams {
-        let (kind, connection_point) = match of {
-            TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
-            _ => (PlacedText::Tag, None),
-        };
+        let (kind, connection_point) = placed_text(of);
         TextplaceParams { representation: rep, kind: Some(kind), connection_point, anchor: None, at: None, justify: None, shown: None, reset: None }
     }
 }
@@ -262,10 +265,7 @@ impl Generic for Textplace {
         let changed = plan.op.is_some();
         Ok(Outcome::edit_then(plan.label, plan.op.into_iter().collect(), move |doc| {
             let now = target(doc, rep, kind, connection_point).ok().map(|t| (drawn(doc, rep, &t, look), t));
-            let stored = doc.representations().get(&rep).and_then(|r| match now.as_ref().and_then(|(_, t)| t.key.as_ref()) {
-                None => r.texts.tag,
-                Some(k) => r.texts.label(k).copied(),
-            });
+            let stored = doc.representations().get(&rep).zip(now.as_ref()).and_then(|(r, (_, t))| stored_place(r, t));
             let text = now.and_then(|(x, _)| x);
             TextplaceReply {
                 representation: rep,
@@ -291,12 +291,13 @@ impl Generic for Textplace {
 /// # Errors
 /// As `textplace`: not a device's symbol, a point without a key, or a point with no place in the symbol's frame.
 pub fn dragged(doc: &Document, rep: RepresentationId, of: TextOf, by: ecad_model::Pt, look: &dyn Look) -> Result<Option<(Op, String)>, CmdError> {
-    let (kind, point) = match of {
-        TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
-        _ => (PlacedText::Tag, None),
-    };
+    let (kind, point) = placed_text(of);
     let t = target(doc, rep, kind, point)?;
-    let text_kind = if t.key.is_some() { ecad_model::look::TextKind::PointLabel } else { ecad_model::look::TextKind::Tag };
+    let text_kind = match (&t.of, &t.key) {
+        (TextOf::Rating, _) => ecad_model::look::TextKind::Description,
+        (_, Some(_)) => ecad_model::look::TextKind::PointLabel,
+        (_, None) => ecad_model::look::TextKind::Tag,
+    };
     let now = drawn(doc, rep, &t, look);
     let current = now.as_ref().map(|x| Justify::of(x.text.halign, x.text.valign));
     let place = match crate::devices::text_place::snap_anchor(doc, rep, text_kind, t.key.as_ref(), by, look) {
@@ -308,6 +309,24 @@ pub fn dragged(doc: &Document, rep: RepresentationId, of: TextOf, by: ecad_model
     };
     let plan = plan(doc, rep, &t, Asked { place: Some(Some(place)), shown: None }, current)?;
     Ok(plan.op.map(|op| (op, plan.label)))
+}
+
+/// Which placed text a drawn text is, and its connection point for a label.
+fn placed_text(of: TextOf) -> (PlacedText, Option<ConnectionPointId>) {
+    match of {
+        TextOf::ConnectionPoint(t) => (PlacedText::PointLabel, Some(t)),
+        TextOf::Rating => (PlacedText::Rating, None),
+        _ => (PlacedText::Tag, None),
+    }
+}
+
+/// The place symbol `r` stores for text `t`.
+fn stored_place(r: &ecad_model::Representation, t: &Target) -> Option<TextPlace> {
+    match (&t.of, &t.key) {
+        (TextOf::Rating, _) => r.texts.rating,
+        (_, None) => r.texts.tag,
+        (_, Some(k)) => r.texts.label(k).copied(),
+    }
 }
 
 /// The text `t` names as the page has it now.

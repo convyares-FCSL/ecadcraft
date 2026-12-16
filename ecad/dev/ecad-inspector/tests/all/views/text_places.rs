@@ -1,4 +1,5 @@
-//! A symbol's text places (its representation's `texts`: an anchored tag, a hidden label at a point) show in the
+//! A symbol's text places (its representation's `texts`: an anchored tag, a hidden label at a point, a hidden rating at
+//! an anchor) show in the
 //! Readable view of the transaction that links the symbol, and the Raw view is the stored bytes.
 
 use std::time::Duration;
@@ -27,6 +28,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         labels: [(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false })]
             .into_iter()
             .collect(),
+        rating: Some(TextPlace { place: Some(Place::Anchor(Compass8::W)), shown: false }),
     };
     let rep = Representation {
         subject: Subject::Device(c),
@@ -61,6 +63,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     assert!(text.contains(r#""texts":{"#), "the representation's texts in the readable record: {text}");
     assert!(text.contains(r#""tag":{"place":{"anchor":"ne"}}"#), "the anchored tag: {text}");
     assert!(text.contains(r#""A1":{"place":{"at":{"#) && text.contains(r#""justify":"rt"}},"shown":false}"#), "the hidden label: {text}");
+    assert!(text.contains(r#""rating":{"place":{"anchor":"w"},"shown":false}"#), "the hidden rating: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     assert_eq!(raw["ok"]["truncated"], false);

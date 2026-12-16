@@ -53,7 +53,10 @@ Hovering a terminal block shows its label, its type and level, and what each cla
 
 - **Fuse and disconnect** positions break the net: clamp 1 and clamp 2 each have their own wire number. Give a fuse
   position its rating in the **Rating** cell of Project ▸ Terminals (`6,3A T` reads as **6.3 A, T**).
-  Checks lists **Fuse positions without a rating** until each one has one.
+  Checks lists **Fuse positions without a rating** until each one has one. Each fuse terminal prints its rating to
+  its left, at mid-height, in the drawing's short form (`6.3A T`: the current and the characteristic); a position
+  with no rating prints nothing. Move it or hide it on one symbol as a tag is (drag it, Move text, or
+  `textplace {"kind":"rating"}`).
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
   keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.

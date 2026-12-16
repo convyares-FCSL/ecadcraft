@@ -194,12 +194,15 @@ impl TextPlace {
                     if r.form != Form::Symbol {
                         return Err(ProjectError::refused(PICK_TO_MOVE));
                     }
+                    // A motor's rating line has no place of its own: it moves with its tag.
+                    let of = if of == TextOf::Rating && !ecad_electrical::devices::texts::shows_own_rating(doc, r) { TextOf::Tag } else { of };
                     let t = crate::devices::draw::all_texts_on_page(doc, page).into_iter().find(|t| t.text.rep == rep && t.text.of == of);
                     if t.as_ref().is_some_and(|t| !t.shown) {
                         return Err(ProjectError::refused(SHOW_FIRST));
                     }
                     let what = match of {
                         TextOf::ConnectionPoint(_) => "Label".to_string(),
+                        TextOf::Rating => "Rating".to_string(),
                         _ => match r.subject {
                             Subject::Device(c) => format!("Tag {}", ecad_electrical::devices::tags::tag_words(doc, c)),
                             _ => "Tag".to_string(),
@@ -244,6 +247,7 @@ impl TextPlace {
                         let by = ecad_model::Pt::new(p.x - now.text.at.x, p.y - now.text.at.y);
                         let (kind, key) = match of {
                             TextOf::ConnectionPoint(t) => (TextKind::PointLabel, ecad_electrical::devices::texts::point_key(doc, t)),
+                            TextOf::Rating => (TextKind::Description, None),
                             _ => (TextKind::Tag, None),
                         };
                         Ok(ecad_electrical::devices::text_place::snap_anchor(doc, rep, kind, key.as_ref(), by, &crate::styles::draw::LOOK))
