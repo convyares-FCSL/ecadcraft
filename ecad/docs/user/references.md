@@ -44,6 +44,10 @@ A contact shows where its device's head is (its coil, actuator or breaker): the 
 contact, beside its lower connection point. The head shows a **contact table** under it: one row per
 pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
 
+A solid state relay is one device in the same way: its input is the head and its output a contact with one
+normally-open power pole (`1/2`). Place the output with the input's device (`place {symbol: "ssrout", device}`) and it
+shows where its input is, while the input's table lists the output.
+
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
   their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
   it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey

@@ -26,6 +26,8 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
 const POWER3: &[(PoleKind, bool)] = &[(PoleKind::No, true); 3];
 /// Four normally-open power poles.
 const POWER4: &[(PoleKind, bool)] = &[(PoleKind::No, true); 4];
+/// One normally-open power pole: a solid state relay's output.
+const SSR_OUT: &[(PoleKind, bool)] = &[(PoleKind::No, true)];
 
 impl Starter {
     pub(super) const fn with_poles(self, poles: &'static [(PoleKind, bool)]) -> Starter {
@@ -152,7 +154,9 @@ pub const STARTERS: &[Starter] = &[
     st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolFamily::Protection),
     st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(SymbolFamily::Protection),
     st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(SymbolFamily::Contacts),
-    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).of(SymbolFamily::Contacts),
+    // One normally-open power pole: the output switches its load as a contactor's main contact does, so it has a
+    // reference to the input as every contact has to its coil.
+    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).with_poles(SSR_OUT).of(SymbolFamily::Contacts),
     st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(SymbolFamily::Protection),
     st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
