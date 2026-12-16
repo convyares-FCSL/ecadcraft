@@ -121,3 +121,36 @@ fn a_two_deck_sensor_terminal_labels_each_deck_and_role() {
     let tag = ecad_electrical::devices::tags::tag_of(&doc(&mut h), strip).map(String::from);
     assert!(tag.as_deref().is_some_and(|t| t.starts_with("-X")), "{tag:?}");
 }
+
+/// Feed-through terminals placed with a given `position` past a gap keep it, as a pack numbers a strip `27–34`
+/// after its first terminals: the first crossing takes the given number, the next ones count on from it, and the
+/// reply names the positions used. A given position already on the strip is refused.
+#[test]
+fn a_given_feed_through_position_past_a_gap_is_kept() {
+    let tmp = tempfile::Builder::new().prefix("ecad-strip-demo-gap-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"newpage {"title":"Gap"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    for x in [100, 120, 140, 160, 180, 200] {
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},100],[{x},400]]}}"#));
+    }
+    let first = h.state_mut().cad.run("terminalblocks", json!({"from": [90, 150], "to": [130, 150]})).unwrap();
+    let strip: ecad_model::DeviceId = serde_json::from_value(first["strip"].clone()).unwrap();
+    let placed = h.state_mut().cad.run("terminalblocks", json!({"from": [135, 150], "to": [190, 150], "strip": strip, "position": "27"})).unwrap();
+    let used: Vec<&str> = placed["connection_points"].as_array().unwrap().iter().filter_map(|p| p["position"].as_str()).collect();
+    assert_eq!(used, ["27", "28", "29"], "the reply names the positions used: {placed}");
+    let d = doc(&mut h);
+    let labels: Vec<String> = positions(&d, strip).into_iter().map(|p| p.label).collect();
+    assert_eq!(labels, ["1", "2", "27", "28", "29"], "the gap is kept on the strip");
+    // A given position the strip already has is refused, and nothing is placed.
+    let taken = h.state_mut().cad.run("terminalblocks", json!({"from": [195, 160], "to": [205, 160], "strip": strip, "position": "28"}));
+    assert!(taken.is_err(), "position 28 is taken: {taken:?}");
+    assert_eq!(positions(&doc(&mut h), strip).len(), 5, "nothing placed on a refusal");
+}

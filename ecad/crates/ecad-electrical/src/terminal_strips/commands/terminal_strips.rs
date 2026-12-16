@@ -190,7 +190,7 @@ pub(crate) fn plan_fence_typed(
         let edged =
             starter.definition().is_ok_and(|d| !d.connection_points.is_empty() && d.connection_points.iter().all(|td| td.key.edge().is_some()));
         if legacy && edged {
-            let position = next.to_string();
+            let position = legacy_position(doc, existing, &tag, &placed, &mut next, named.take())?;
             let placement = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
             let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, &mut ops)?;
             let land = land_level(doc, ids, on, &shown, placement).map_err(|e| on_wire(e, m.position))?;
@@ -198,10 +198,9 @@ pub(crate) fn plan_fence_typed(
             let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
             placed.push((t, position, land.route, land.new));
             first_main = false;
-            next += 1;
             continue;
         } else if legacy {
-            let label = crate::devices::point_label(&next.to_string())?;
+            let label = crate::devices::point_label(&legacy_position(doc, existing, &tag, &placed, &mut next, named.take())?)?;
             let t = terminal_block_symbol(
                 ids,
                 page,
@@ -219,7 +218,6 @@ pub(crate) fn plan_fence_typed(
             let land = plan_land(doc, ids, on, t).map_err(|e| on_wire(e, m.position))?;
             ops.extend(land.ops);
             placed.push((t, label.to_string(), land.route, land.new));
-            next += 1;
             continue;
         }
         let position = chooser.choose(doc, existing, kind.ty, kind.level, named.take().as_deref())?;
@@ -231,6 +229,39 @@ pub(crate) fn plan_fence_typed(
         placed.push((t, position, land.route, land.new));
     }
     Ok(Fence { ops, strip, tag, placed, skipped })
+}
+
+/// The position of the next feed-through or PE terminal: the given one for the first crossing (refused when strip
+/// `existing` or this placement has it; a number makes the next crossings count on from it), else `next`, past any
+/// number already drawn.
+///
+/// # Errors
+/// A given position the strip already has.
+fn legacy_position(
+    doc: &Document, existing: Option<DeviceId>, tag: &str, placed: &[(ConnectionPointId, String, RouteId, RouteId)], next: &mut u64,
+    given: Option<String>,
+) -> Result<String, CmdError> {
+    let taken = |label: &str| {
+        placed.iter().any(|(_, l, _, _)| l == label)
+            || existing.is_some_and(|c| doc.connection_points_of(c).any(|(_, t)| t.label.as_deref() == Some(label)))
+    };
+    if let Some(name) = given.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+        if taken(name) {
+            return Err(CmdError::refused(format!(
+                "{tag}:{name} is already drawn. A terminal block makes a new position; pick another, or press Enter for the next one."
+            )));
+        }
+        if let Ok(n) = name.parse::<u64>() {
+            *next = n + 1;
+        }
+        return Ok(name.to_string());
+    }
+    while taken(&next.to_string()) {
+        *next += 1;
+    }
+    let label = next.to_string();
+    *next += 1;
+    Ok(label)
 }
 
 /// Plan one level symbol (or a whole terminal) of `strip` at position `position`:
