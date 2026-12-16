@@ -586,7 +586,9 @@ fn place_line(
 ) -> InspectorAction {
     use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
     let p = TextplaceParams {
-        representation: rep,
+        representation: Some(rep),
+        wire: None,
+        route: None,
         kind: Some(if row.connection_point.is_some() { PlacedText::PointLabel } else { PlacedText::Tag }),
         connection_point: row.connection_point,
         anchor,
