@@ -109,6 +109,9 @@ pub struct Request {
     /// every connection point of a group the group's new label. A strip with no groups is numbered one
     /// connection point per group.
     pub positions: BTreeMap<DeviceId, Vec<Vec<ConnectionPointId>>>,
+    /// Clear and renumber ([`Kind::Wires`] only): every wire number is taken off first, fixed ones too, then every
+    /// wire is numbered, whatever [`Request::scope`] says.
+    pub clear_fixed: bool,
 }
 
 /// What a row does (row marks).
@@ -529,7 +532,11 @@ pub fn plan_ranked(doc: &Document, req: &Request, high: &HighWater, rank: Rank<'
         plan_tags(doc, req, high, rank, &mut places, pages.as_ref(), &mut rows, &mut ops);
     }
     if req.kinds.contains(&Kind::Wires) {
-        plan_wires(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
+        if req.clear_fixed {
+            plan_wires_cleared(doc, req, pages.as_ref(), &mut rows, &mut ops);
+        } else {
+            plan_wires(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
+        }
     }
     if req.kinds.contains(&Kind::TerminalBlocks) {
         plan_terminal_blocks(doc, req, &mut places, pages.as_ref(), &mut rows, &mut ops);
@@ -863,6 +870,37 @@ fn row_of(places: &mut Places<'_>, it: &Tagged, old: String, new: String, mark: 
     Row { object: it.object, kind: it.kind, old, new, at, page, point, mark, connection_point: None, order }
 }
 
+/// [`plan_wires`] for clear and renumber: planned on a copy of `doc` with every wire number taken off, then read back
+/// as ops from `doc` (one `ModifyWire` per wire whose number changes) and rows whose old number is the one `doc` shows.
+fn plan_wires_cleared(doc: &Document, req: &Request, pages: Option<&BTreeSet<PageId>>, rows: &mut Vec<Row>, ops: &mut Vec<Op>) {
+    let mut scratch = doc.clone();
+    for (id, w) in doc.wires.iter().filter(|(_, w)| w.number.is_some()) {
+        let mut after = w.clone();
+        after.number = None;
+        // A wire of this document holds the recorded state: the op applies.
+        let _ = Op::ModifyWire { id: *id, before: w.clone(), after }.apply_unsettled(&mut scratch, false);
+    }
+    crate::document::op::settle(&mut scratch);
+    let all = Request { scope: Scope::All, clear_fixed: false, ..req.clone() };
+    let (mut planned_rows, mut planned_ops) = (Vec::new(), Vec::new());
+    plan_wires(&scratch, &all, &mut Places::new(&scratch), pages, &mut planned_rows, &mut planned_ops);
+    for op in planned_ops {
+        let _ = op.apply_unsettled(&mut scratch, false);
+    }
+    ops.extend(doc.wires.iter().filter_map(|(id, before)| {
+        let after = scratch.wires.get(id)?;
+        (after.number != before.number).then(|| Op::ModifyWire { id: *id, before: before.clone(), after: after.clone() })
+    }));
+    for mut r in planned_rows {
+        let ObjectRef::Wire(w) = r.object else { continue };
+        let before = doc.wires.get(&w);
+        r.old = before.and_then(|x| x.number_text()).map_or_else(|| "?".into(), str::to_string);
+        let fixed = before.is_some_and(|x| x.number_fixed());
+        r.mark = if r.old != r.new || fixed { Mark::Change } else { Mark::Same };
+        rows.push(r);
+    }
+}
+
 fn plan_wires(doc: &Document, req: &Request, places: &mut Places<'_>, pages: Option<&BTreeSet<PageId>>, rows: &mut Vec<Row>, ops: &mut Vec<Op>) {
     let conn = doc.connectivity();
     let fresh = !matches!(req.scope, Scope::Provisional);
@@ -1073,6 +1111,7 @@ mod tests {
             digits: None,
             strips: BTreeSet::new(),
             positions: BTreeMap::new(),
+            clear_fixed: false,
         }
     }
 

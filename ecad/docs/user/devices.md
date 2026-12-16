@@ -168,8 +168,12 @@ it as one undo step.
 
 - **Fixed.** Typing a tag fixes it: Renumber and Finalise never change it. The **Fixed** box beside
   Tag releases it (the tag stays). A fixed tag is marked `F` in the lists, never on the sheet.
+- **Wires.** Which's Provisional reads **Unnumbered**: the nets with no number yet, fixed numbers left alone.
+  **Clear fixed numbers too** (Which: All) takes every wire number off first, typed ones included, then numbers
+  every wire; the preview lists each fixed number it changes.
 - Typed: `renumber {"kind":"devices","scope":"all","preview":true}` previews;
-  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. The answer
+  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. `"clear_fixed":true` with
+  `"kind":"wires","scope":"all"` clears and renumbers the wires. The answer
   says which in `how`: `preview` (the rows, each with `old`, `new`, `at` and `change`: `change`,
   `fixed`, `same`; the counts; and `change_count`, which an Apply passes back as `based_on`),
   `renumbered` (how many devices, cables, wires and terminal blocks changed) or `unchanged`.
