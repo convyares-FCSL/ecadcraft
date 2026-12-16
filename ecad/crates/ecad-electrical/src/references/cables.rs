@@ -35,7 +35,8 @@ use ecad_model::look::Look;
 /// Most lines a hover description shows (the cable reference hover here and the engine's).
 pub const MAX_HOVER_LINES: usize = 12;
 
-/// `ecad.reference`: ACI 6, magenta (the colour of `ECAD-CABLES`, so a linked text is ByLayer).
+/// `ecad.reference`: ACI 6, magenta: a reference's preview while it is placed. A drawn linked text is in ink (ByLayer
+/// on `ECAD-CABLES`).
 pub const REFERENCE_ACI: u8 = 6;
 /// `ecad.orphan`: ACI 1, red.
 pub const ORPHAN_ACI: u8 = 1;
@@ -125,7 +126,7 @@ pub struct Marker {
     /// The derived text: `/<page>.<column>` of the other end, `/?` for an orphan (or an end that
     /// cannot be located).
     pub text: String,
-    /// Red (`ecad.orphan`) rather than magenta (`ecad.reference`).
+    /// Red (`ecad.orphan`) rather than the layer's ink.
     pub orphan: bool,
     /// The other end, when there is one.
     pub partner: Option<RepresentationId>,

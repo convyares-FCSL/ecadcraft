@@ -491,6 +491,9 @@ pub struct Cable {
     pub type_text: Option<m::document::doc::cable::CableTypeText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
+    /// How it is drawn (`slash` or `text`); left out when it follows the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<m::document::doc::cable::CableForm>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1402,6 +1405,7 @@ impl From<&m::Cable> for Cable {
             designation: c.designation.clone(),
             type_text: c.type_text.clone(),
             type_cores: c.type_cores.clone(),
+            form: c.form,
         }
     }
 }
@@ -1781,6 +1785,7 @@ impl From<Cable> for m::Cable {
             designation: c.designation,
             type_text: c.type_text,
             type_cores: c.type_cores,
+            form: c.form,
         }
     }
 }

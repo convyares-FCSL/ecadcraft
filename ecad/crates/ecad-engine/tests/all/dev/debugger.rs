@@ -676,6 +676,29 @@ fn a_busbar_and_its_run_read_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("busbar"), "the record holds it");
 }
 
+/// A cable drawn as text in the debugger: the edit's Readable view shows the cable's form, and the saved record decodes
+/// and holds it (Raw).
+#[test]
+fn a_cable_drawn_as_text_reads_raw_and_readable() {
+    let d = TempDir::new("cable-form");
+    let (mut h, _c1, _c2, _w) = small_project(52);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("cable-form.ecad")})).unwrap();
+    let cable: ecad_model::CableId = common::id(&h.run("cablenew", json!({"tag": "-W09"})).unwrap(), "cable");
+    h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyCable { .. }))).expect("the form edit").seq;
+    let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
+    let after = views.iter().find(|v| v.name == "ModifyCable").and_then(|v| v.after.clone()).expect("the cable");
+    assert!(after.to_string().contains("\"form\":\"text\""), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("form"), "the record holds it");
+}
+
 /// An AI channel's points (`U+`, `U-`, `Uv`, `I+`) read in the inspector's Raw and Readable views,
 /// and the stored record holds their roles.
 #[test]

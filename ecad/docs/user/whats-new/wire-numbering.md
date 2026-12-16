@@ -7,3 +7,10 @@
   then down each column (or along each row: **Numbering order**). See [Wires](../wires.md#wire-numbers).
 - Cable cores get no wire number unless **Number cable cores** is on.
 - A wire with no number shows only its size and colour, with no `?`, while numbering as you draw is off.
+
+## Cables drawn as text
+
+- A cable can be drawn with no slash, each core reading its cable tag, colour and label, and size along the wire:
+  Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as**, or `cableview {"cable":"<id>","view":"text"}` for
+  one cable. See [Cables](../cables.md#drawn-as-text).
+- The cable slash and fan are drawn in ink, not magenta; a reference that has lost its other end stays red.
