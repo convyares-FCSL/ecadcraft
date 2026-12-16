@@ -277,14 +277,32 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
         return box_checks(doc, a, b);
     }
     let Some(_) = crate::continuations::continuation(doc, a) else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(t) = doc
+        .connection_points_of(a)
+        .map(|(t, _)| t)
+        .find(|t| doc.routes_at(*t).next().is_some() && crate::continuations::other_place_wired(doc, *t).is_some())
+    {
+        let (page, at) = connection_point_place(doc, t);
+        let said = Sentence::new("{arrow} has a wire on its tail and another on its tip").with("arrow", crate::continuations::display_name(doc, a));
+        out.push(Check { kind: Kind::ArrowLandedTwice, page, at, object: Object::ConnectionPoint(t), said, fix: None });
+    }
     let partners = crate::continuations::name_of(doc, a).map_or(0, |k| doc.continuations_named(&k).len());
     if partners >= 2 {
-        return Vec::new();
+        return out;
     }
     let t = doc.connection_points_of(a).next().map(|(t, _)| t);
     let (page, at) = t.map_or((None, None), |t| connection_point_place(doc, t));
     let object = t.map_or(Object::None, Object::ConnectionPoint);
-    vec![Check { kind: Kind::LonelyContinuation, page, at, object, said: Sentence::subject(crate::continuations::display_name(doc, a)), fix: None }]
+    out.push(Check {
+        kind: Kind::LonelyContinuation,
+        page,
+        at,
+        object,
+        said: Sentence::subject(crate::continuations::display_name(doc, a)),
+        fix: None,
+    });
+    out
 }
 
 /// Box `a`'s rows: a stored function or location naming no entry. The row points at its outline.

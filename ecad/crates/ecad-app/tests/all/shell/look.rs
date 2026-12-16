@@ -851,3 +851,57 @@ fn look_check_symbol_library() {
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-symbol-library-search.png"));
 }
+
+/// Look check: on the demo's field page, the -X02 row joined by a jumper bar (one line through the row, a stub toward
+/// a fourth position drawn away from it), the +JB1 box's label
+/// with its location's description along the box's right edge, and a tag block turned to read upwards. Light theme,
+/// zoomed onto the box. A call the build does not take yet is skipped, so the same check gives the picture before and
+/// after.
+#[test]
+fn look_check_turned_texts_and_strip_line() {
+    let tmp = tempfile::Builder::new().prefix("ecad-look-turned-").tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let path = crate::checks::ui::demo_file(&dir);
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = window(1536.0, 864.0, deltas.clone());
+    h.state_mut().shell.state.theme = Theme::Light;
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let x02 = d.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&d, *c) == Some("-X02")).expect("-X02");
+    let (_, r) = d.representations_of(ecad_model::Subject::Device(x02)).next().expect("-X02 drawn");
+    let page = r.page;
+    let t = h.state_mut();
+    // A fourth -X02 position drawn away from the row, joined by the same bar: the row joins, the far one shows a stub.
+    t.show_page(page).unwrap();
+    t.cad.run("place", serde_json::json!({"symbol": "terminal_block", "at": [95, 200], "device": x02})).unwrap();
+    t.cad.run("jumper", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
+    let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "code": "JB1", "description": "Junction box"}));
+    let d = doc(&mut h);
+    if let Some(b) = ecad_electrical::locations::boxes_on(&d, page).into_iter().next() {
+        let _ = h.state_mut().cad.run("textplace", serde_json::json!({"representation": b.rep, "kind": "box_label", "anchor": "e", "rotation": 90}));
+    }
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    let take = |h: &mut H, name: &str, p1: [i32; 2], p2: [i32; 2]| {
+        h.state_mut().cad.run("zoom", serde_json::json!({"mode": "window", "p1": p1, "p2": p2})).unwrap();
+        h.run_steps(6);
+        let _ = shot(h, &deltas, &out.join(format!("look-turned-{name}.png")));
+    };
+    take(&mut h, "strip", [38, 207], [62, 223]);
+    take(&mut h, "stubs", [30, 160], [115, 240]);
+    // Descriptions shown, and -M01's tag block (tag and description) turned.
+    let _ = h.state_mut().cad.run("setdefault", serde_json::json!({"key": "text.description.show", "level": "project", "value": "on"}));
+    let d = doc(&mut h);
+    let m01 = d.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&d, *c) == Some("-M01")).expect("-M01");
+    let turned = d.representations_of(ecad_model::Subject::Device(m01)).find(|(_, r)| r.form == ecad_model::Form::Symbol);
+    if let Some((rep, _)) = turned {
+        let _ = h.state_mut().cad.run("textplace", serde_json::json!({"representation": rep, "rotation": 90}));
+    }
+    take(&mut h, "box", [18, 178], [78, 232]);
+    take(&mut h, "tag", [28, 158], [72, 196]);
+}

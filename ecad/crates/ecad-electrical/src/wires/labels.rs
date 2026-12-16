@@ -270,6 +270,8 @@ pub fn labels_measured(
     let h = style.height;
     // Every route on the page (through the page index): (representation, wire, points).
     let mut routes: Vec<(RepresentationId, WireId, Vec<Pt>)> = Vec::new();
+    // Where a person placed each route's label: the segment and the point on it, while that point is still on the route.
+    let mut anchors: Vec<Option<(Pt, Pt, Pt)>> = Vec::new();
     for r in doc.routes_on(page) {
         let (Some(route), Some((rid, item, _))) = (doc.routes().get(&r), route_item(doc, r)) else { continue };
         if hidden.contains(&item) {
@@ -277,6 +279,7 @@ pub fn labels_measured(
         }
         if let Some(c) = wire_of_route(doc, r) {
             routes.push((rid, c, route.points.clone()));
+            anchors.push(route.label_at.and_then(|s| route.point_at(s)));
         }
     }
     // Which routes get a label (the project's rule; a wire whose label the text style's
@@ -390,7 +393,7 @@ pub fn labels_measured(
         for t in crate::devices::texts::all_texts_measured(doc, page, None, m).into_iter().filter(|t| t.shown) {
             let d = &t.text;
             let tw = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let bx = crate::devices::text_place::text_box(tw, d.height, d.at, d.halign, d.valign);
+            let bx = crate::devices::text_place::turned_box(tw, d.height, d.at, d.halign, d.valign, d.rotation);
             if bx.0.is_finite() && bx.1.is_finite() {
                 device_texts.insert(bx, bx);
             }
@@ -453,13 +456,25 @@ pub fn labels_measured(
                 })
             }
         };
-        let tried: Vec<(Pt, Bbox)> = match &shape {
-            LabelShape::Above => if is_bar { busbar_candidates(a, b, w, h) } else { candidates(a, b, w, h) }
+        // A place the person gave (the label moved along its wire) is used as it is, read along the segment it lies on.
+        let given = anchors.get(i).copied().flatten().filter(|(sa, sb, p)| p.is_finite() && sa.dist(*sb) > 0.0);
+        let theta = given.map_or(theta, |(sa, sb, _)| reading_angle(sa, sb));
+        let tried: Vec<(Pt, Bbox)> = match (given, &shape) {
+            (Some((_, _, p)), LabelShape::Above) => {
+                let n = Pt::new(-theta.sin(), theta.cos());
+                let off = gap(h);
+                let at = Pt::new(p.x + n.x * off, p.y + n.y * off);
+                vec![(at, text_box(at, theta, w, h))]
+            }
+            (Some((_, _, p)), LabelShape::Inline(i)) => vec![(p, i.footprint(p, theta))],
+            (None, LabelShape::Above) => if is_bar { busbar_candidates(a, b, w, h) } else { candidates(a, b, w, h) }
                 .into_iter()
                 .filter(|p| p.is_finite())
                 .map(|p| (p, text_box(p, theta, w, h)))
                 .collect(),
-            LabelShape::Inline(i) => inline_candidates(a, b).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect(),
+            (None, LabelShape::Inline(i)) => {
+                inline_candidates(a, b).into_iter().filter(|p| p.is_finite()).map(|p| (p, i.footprint(p, theta))).collect()
+            }
         };
         // Both tests need the boxes to meet within the clearance, so looking only at what is filed
         // near the box grown by it finds every label and line that could touch.
@@ -533,6 +548,7 @@ pub(crate) fn continuation_texts(
         aci: None,
         own: None,
         kind: crate::devices::texts::kind_of(TextOf::Name),
+        rotation: ecad_model::TextTurn::Upright,
     });
     Some(out)
 }

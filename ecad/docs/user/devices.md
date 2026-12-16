@@ -64,6 +64,24 @@ command line says so.
 - If the main symbol is deleted, Checks lists *Additional main symbol without a main symbol*, with
   **Make main symbol** as its fix.
 
+### Linking a device's symbols
+
+Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
+can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
+
+- **Link symbols** (Ctrl+K, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
+  others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
+- The line runs between the symbols' nearest edges, straight across when they sit side by side or one above the
+  other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer and follows the symbols
+  when they move; it is never stored as drawing.
+- Linking from a symbol already leading a link adds the others to that link. A symbol in another link is refused:
+  unlink it first.
+- **Unlink symbols** (Ctrl+K, or `unlinksymbols {"representation": id}` with any symbol of the link), or erasing the
+  dashed line, removes the link and brings the tags back. Deleting a linked symbol takes it out of the link in the
+  same step; a link left with one symbol goes.
+- Symbols of different devices are not linked this way: that is `linkdevices`, a link between two devices (below).
+- Only symbols on one page are linked, at most 32 at a time.
+
 ## Tags
 
 Tags are written with two digits by default (`-K01`, `-Q03`); `-K1` and `-K01` are the same tag. A short tag typed

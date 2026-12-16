@@ -22,13 +22,10 @@ pub enum TextOf {
     Caption,
     /// A motor's or indicator's rating line beside a symbol without text slots.
     Rating,
-    /// A channel cell's channel number, address and description
-    /// (written turned 90° when `rotated`).
+    /// A channel cell's channel number, address and description.
     ChannelNo,
     Address,
-    ChannelText {
-        rotated: bool,
-    },
+    ChannelText,
 }
 
 /// One derived text on a page: a device's tag beside one of its symbols, or a terminal label.
@@ -49,6 +46,8 @@ pub struct DerivedText {
     /// The kind of text it is, whose style draws it: a terminal block's label is terminal text, a device's point
     /// label a connection point label.
     pub kind: ecad_model::look::TextKind,
+    /// How it is turned on the page: upright, or reading upwards.
+    pub rotation: ecad_model::TextTurn,
 }
 
 /// The page box of a placed definition.
@@ -101,7 +100,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         // The card's caption is a name-block line; channel functions
         // and addresses have text styles of their own.
         TextOf::Caption => TextKind::PartNumber,
-        TextOf::ChannelText { .. } => TextKind::ChannelText,
+        TextOf::ChannelText => TextKind::ChannelText,
         TextOf::Address => TextKind::Address,
         TextOf::ChannelNo => TextKind::PointLabel,
         TextOf::PartNumber => TextKind::PartNumber,
@@ -222,6 +221,12 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let sizes = TagSizes::of(doc, m);
     let pitch = ecad_model::registry::resolve(doc, &crate::defaults::text::LINE_PITCH, ecad_model::registry::Scope::project()).number();
     let firsts = crate::devices::text_place::run_firsts(doc, page);
+    // The page's strip lines across a row: a terminal on one puts its label below right, clear of the line.
+    let rows: Vec<(Pt, Pt)> = crate::terminal_strips::jumper_bars::parts_on_page(doc, page)
+        .into_iter()
+        .filter(|p| (p.a.y - p.b.y).abs() < 1e-6)
+        .map(|p| (p.a, p.b))
+        .collect();
     // Location prefixes read this page's boxes once.
     let mut boxes = crate::locations::BoxCache::default();
     // The racks' address blocks, worked out once per draw.
@@ -267,7 +272,10 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         let Subject::Device(c) = r.subject else { continue };
         let labels = by_rep.remove(&rid).unwrap_or_default();
         let target = TextTarget { page: Some(page), component: Some(c), representation: Some(rid), conductor: None, run: run_rule(doc, r) };
+        // A symbol linked behind its device's leading symbol shows no tag: the leader's names them all.
+        let follows = crate::devices::commands::symbol_links::follows(doc, c, rid);
         let shown = |kind: TextKind| match m.shown(doc, target, kind) {
+            _ if follows && kind == TextKind::Tag => false,
             Shown::On => true,
             Shown::Off => false,
             Shown::First => firsts.contains(&rid),
@@ -287,10 +295,13 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             };
             let height = height_of(c, kind, height);
             let (mut at, mut halign, mut valign, mut moved, mut on) = (at, halign, valign, false, labels_shown);
+            let mut rotation = ecad_model::TextTurn::Upright;
+            let w = m.width(doc, label_kind, ecad_model::look::TextStyle { height, ..label_style }, &value);
             // A label's own place: stored on the symbol, else its starter's default anchor beside its point.
             if let TextOf::ConnectionPoint(t) = of {
                 let mine = label_place(doc, r, t);
                 on = on && mine.shown;
+                rotation = mine.rotation;
                 if let Some(place) = mine.place
                     && let Some(point) = point_at.get(&of)
                 {
@@ -299,13 +310,25 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                         (at, halign, valign, moved) = (p, h, v, mine.stored);
                     }
                 }
+                // On a strip line across a row, a terminal's label not placed by hand sits below right of its circle.
+                if terminal
+                    && !mine.stored
+                    && let Some(point) = point_at.get(&of)
+                    && symbol_box.is_some_and(|b| on_row(&rows, b))
+                {
+                    let (lo, hi) = label_anchor_box(doc, t, *point, symbol_box);
+                    (at, halign, valign) = crate::devices::text_place::beside(lo, hi, ecad_model::Compass8::Se, label_gap(doc, height));
+                }
+                // A turned label keeps its box where the upright one would be justified.
+                if !rotation.is_upright() {
+                    (at, halign, valign) = crate::devices::text_place::turned_at(w, height, at, halign, valign);
+                }
             }
             if on {
-                let w = m.width(doc, label_kind, ecad_model::look::TextStyle { height, ..label_style }, &value);
-                fixed.push(crate::devices::text_place::text_box(w, height, at, halign, valign));
+                fixed.push(crate::devices::text_place::turned_box(w, height, at, halign, valign, rotation));
             }
             out.push(PageText {
-                text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind), kind },
+                text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind), kind, rotation },
                 shown: on,
                 moved,
                 overlaps: false,
@@ -396,6 +419,9 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             .fold(0.0, f64::max);
         // Line tops are `text.line_pitch` × each line's height apart.
         let h = sized.iter().map(|l| pitch * l.2).sum::<f64>() - sized.last().map_or(0.0, |l| (pitch - 1.0) * l.2);
+        // A turned block's box on the page: its lines side by side, as tall as its longest line.
+        let turn = tag_own.rotation;
+        let (w, h) = if turn.is_upright() { (w, h) } else { (h, w) };
         pending.push(Pending {
             block: Block {
                 rep: rid,
@@ -408,6 +434,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                 h,
                 place: tag_own.place,
                 stored: tag_own.stored,
+                turn,
             },
             lines,
         });
@@ -431,9 +458,17 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             };
             crate::devices::text_place::BlockPlace { rect, halign, moved: b.stored && at.is_some(), overlaps: false }
         });
-        let mut top = place.rect.1.y;
+        let turn = p.block.turn;
+        // A turned block below its symbol ends its lines at the top of its box, next to the symbol; any other starts
+        // them at the bottom.
+        let (start, halign) = match (turn.is_upright(), place.rect.1.y <= p.block.lo.y + 1e-9) {
+            (true, _) => (0.0, place.halign),
+            (false, true) => (place.rect.1.y, HAlign::Right),
+            (false, false) => (place.rect.0.y, HAlign::Left),
+        };
+        let (mut top, mut left) = (place.rect.1.y, place.rect.0.x);
         for (of, value, height, shown, aci) in p.lines {
-            let at = place.line_at(top);
+            let at = if turn.is_upright() { place.line_at(top) } else { Pt::new(left, start) };
             out.push(PageText {
                 text: DerivedText {
                     rep: p.block.rep,
@@ -441,17 +476,19 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                     value,
                     at,
                     height,
-                    halign: place.halign,
+                    halign,
                     valign: VAlign::Top,
                     aci,
                     own: own(p.block.component, kind_of(of)),
                     kind: kind_of(of),
+                    rotation: turn,
                 },
                 shown,
                 moved: place.moved,
                 overlaps: place.overlaps && shown,
             });
             top -= pitch * height;
+            left += pitch * height;
         }
     }
     out
@@ -484,6 +521,7 @@ fn rating_text(
             aci: None,
             own,
             kind: kind_of(TextOf::Rating),
+            rotation: ecad_model::TextTurn::Upright,
         },
         shown: true,
         moved: false,
@@ -508,7 +546,19 @@ fn fuse_rating_text(
     let (at, halign, valign) = crate::devices::text_place::placed(place, pl, lo, hi, sizes.gap)?;
     let height = own.as_ref().map_or_else(|| m.text_style(doc, ecad_model::look::TextKind::Description).height, |o| o.style.height);
     Some(PageText {
-        text: DerivedText { rep: rid, of: TextOf::Rating, value, at, height, halign, valign, aci: None, own, kind: kind_of(TextOf::Rating) },
+        text: DerivedText {
+            rep: rid,
+            of: TextOf::Rating,
+            value,
+            at,
+            height,
+            halign,
+            valign,
+            aci: None,
+            own,
+            kind: kind_of(TextOf::Rating),
+            rotation: ecad_model::TextTurn::Upright,
+        },
         shown: mine.shown,
         moved: mine.stored,
         overlaps: false,
@@ -568,16 +618,26 @@ fn slot_texts(
         let own_place = tag_own
             .and_then(|t| Some((t.place?, t.stored)))
             .and_then(|(place, stored)| crate::devices::text_place::placed(place, pl, symbol_box?.0, symbol_box?.1, sizes.gap).map(|p| (p, stored)));
-        let ((at, ha, va), moved) = own_place.unwrap_or(((pl.apply(slot.at), h(slot.h), v(slot.v)), false));
+        let anchored = own_place.is_some();
+        let ((mut at, mut ha, mut va), moved) = own_place.unwrap_or(((pl.apply(slot.at), h(slot.h), v(slot.v)), false));
         if !at.is_finite() {
             continue;
         }
+        let w = m.width(doc, kind, ecad_model::look::TextStyle { height, ..style }, &value);
+        // The turn the symbol stores for its tag, else the slot's on the page (never upside down).
+        let rotation = match tag_own.filter(|t| t.any) {
+            Some(t) => t.rotation,
+            None => ecad_model::TextTurn::nearest(slot.rotation.0 + if pl.mirror { -pl.rotation.0 } else { pl.rotation.0 }),
+        };
+        // A turned tag at its own place keeps its box where the upright one would be justified.
+        if anchored && !rotation.is_upright() {
+            (at, ha, va) = crate::devices::text_place::turned_at(w, height, at, ha, va);
+        }
         if on {
-            let w = m.width(doc, kind, ecad_model::look::TextStyle { height, ..style }, &value);
-            fixed.push(crate::devices::text_place::text_box(w, height, at, ha, va));
+            fixed.push(crate::devices::text_place::turned_box(w, height, at, ha, va, rotation));
         }
         out.push(PageText {
-            text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own, kind: kind_of(of) },
+            text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own, kind: kind_of(of), rotation },
             shown: on,
             moved,
             overlaps: false,
@@ -593,12 +653,22 @@ pub(crate) struct OwnPlace {
     pub place: Option<ecad_model::Place>,
     pub stored: bool,
     pub shown: bool,
+    /// Its stored turn (upright when nothing is stored).
+    pub rotation: ecad_model::TextTurn,
+    /// Whether anything of it is stored on the symbol (a place, hidden or a turn).
+    pub any: bool,
 }
 
 impl OwnPlace {
     fn of(stored: Option<&ecad_model::TextPlace>, default: Option<ecad_model::Compass8>) -> OwnPlace {
         let at = stored.and_then(|t| t.place);
-        OwnPlace { place: at.or(default.map(ecad_model::Place::Anchor)), stored: at.is_some(), shown: stored.is_none_or(|t| t.shown) }
+        OwnPlace {
+            place: at.or(default.map(ecad_model::Place::Anchor)),
+            stored: at.is_some(),
+            shown: stored.is_none_or(|t| t.shown),
+            rotation: stored.map(|t| t.rotation).unwrap_or_default(),
+            any: stored.is_some(),
+        }
     }
 }
 
@@ -651,4 +721,10 @@ pub(crate) fn label_anchor_box(doc: &Document, t: ConnectionPointId, at: Pt, sym
 /// The gap between a label and its point: `text.tag.gap` × the label height.
 pub(crate) fn label_gap(doc: &Document, label_height: f64) -> f64 {
     ecad_model::registry::resolve(doc, &crate::defaults::text::TAG_GAP, ecad_model::registry::Scope::project()).number() * label_height
+}
+
+/// Whether the centre of the symbol box `b` lies on one of the horizontal strip lines `rows`.
+fn on_row(rows: &[(Pt, Pt)], b: (Pt, Pt)) -> bool {
+    let c = Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0);
+    rows.iter().any(|(a, z)| (c.y - a.y).abs() < 1e-6 && c.x >= a.x.min(z.x) - 1e-6 && c.x <= a.x.max(z.x) + 1e-6)
 }

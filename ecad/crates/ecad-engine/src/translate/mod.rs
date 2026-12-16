@@ -54,6 +54,8 @@ pub(crate) struct Ctx<'a> {
 pub(crate) const MOVE_TEXT: &str = "Move text";
 /// The label of a contact table dragged as one object.
 pub(crate) const MOVE_TABLE: &str = "Move contact table";
+/// The History label of a wire label moved along its wire.
+pub(crate) const MOVE_WIRE_LABEL: &str = "Move wire label";
 
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
@@ -270,6 +272,31 @@ fn dragged_text(
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
+/// A wire label dragged on its own: every changed handle is a part of one label, all moved by the same distance. The
+/// line's representation and that distance.
+fn dragged_wire_label(
+    cx: &Ctx<'_>, changed: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>,
+) -> Option<(RepresentationId, Pt)> {
+    use cadcraft_engine::doc::EntityKind as K;
+    let at = |m: &HashMap<Handle, &Arc<Entity>>, h: &Handle| match &m.get(h)?.kind {
+        K::Text(t) => Some(Pt::new(t.insert.x, t.insert.y)),
+        K::Line(l) => Some(Pt::new(l.a.x, l.a.y)),
+        _ => None,
+    };
+    let mut found: Option<(RepresentationId, Pt)> = None;
+    for h in changed {
+        let rid = cx.map.label_rep(*h)?;
+        let (a, b) = (at(before, h)?, at(after, h)?);
+        let by = Pt::new(b.x - a.x, b.y - a.y);
+        match found {
+            None => found = Some((rid, by)),
+            Some((r0, b0)) if r0 == rid && (b0.x - by.x).abs() < 1e-9 && (b0.y - by.y).abs() < 1e-9 => {}
+            Some(_) => return None,
+        }
+    }
+    found.filter(|(_, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
+}
+
 /// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
 /// the same distance. The head and that distance.
 fn dragged_table(
@@ -361,6 +388,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         // A jumper bar's line moved or copied with other objects is drawn again from its jumper bar.
         .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::JumperBar(..)))))
         .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::JumperBar(..))))))
+        // So is a symbol link's line, from its device's symbols.
+        .chain(changed_handles.iter().copied().filter(|h| matches!(cx.map.get(*h), Some(Mapped::SymbolLink(..)))))
+        .chain(added_handles.iter().copied().filter(|h| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::SymbolLink(..))))))
         .chain(added_handles.iter().copied().filter(|h| copied_drawn(h)))
         .collect();
     // One symbol's tag or label moved on its own (dragged, or MOVE on the selected text): it snaps to the nearest
@@ -377,6 +407,28 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             t.ops.push(op);
             t.summary = label;
             t.label = Some(MOVE_TEXT);
+        }
+        t.amended.extend(changed_handles.iter().copied());
+        return Ok(t);
+    }
+    // A wire label dragged on its own: it goes to the nearest place on its wire (`textplace`), stays on it, and keeps
+    // that place while the wire is drawn again.
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let Some((rid, by)) = dragged_wire_label(cx, &changed_handles, &before, &after)
+    {
+        let doc = cx.ledger.document();
+        let label = crate::wires::draw::labels_on_page(doc, cx.page)
+            .into_iter()
+            .find(|l| l.rep == rid)
+            .ok_or(ProjectError::refused("That wire label is not drawn."))?;
+        let to = Pt::new(label.at.x + by.x, label.at.y + by.y);
+        if let Some(op) =
+            ecad_electrical::styles::commands::text_places::wire_label_op(doc, rid, Some(to)).map_err(|e| ProjectError::refused(e.to_string()))?
+        {
+            t.ops.push(op);
+            t.summary = MOVE_WIRE_LABEL.to_string();
+            t.label = Some(MOVE_WIRE_LABEL);
         }
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
@@ -428,6 +480,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| jumper_bar(cx.map, *h) || copied_source(h, &jumper_bar)) {
             return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED));
         }
+        let link = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::SymbolLink(..)));
+        if skipped.iter().all(|h| link(cx.map, *h) || copied_source(h, &link)) {
+            return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED));
+        }
         // A T's dot alone.
         let tee = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::Tee(_)));
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
@@ -454,6 +510,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Reference texts erased: each erases its reference, after the loop.
     let mut erased_references: Vec<RepresentationId> = Vec::new();
     let mut erased_jumper_bars: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
+    let mut erased_links: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
@@ -483,6 +540,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::JumperBar(c, n)) => {
                 erased_jumper_bars.insert((c, n));
             }
+            // Erasing a symbol link's line unlinks its symbols.
+            Some(Mapped::SymbolLink(c, g)) => {
+                erased_links.insert((c, g));
+            }
             Some(Mapped::Frame(_)) => {}
             // Erasing a device's tag text or terminal label erases that symbol.
             Some(Mapped::Tag(rid)) => erased_references.push(rid),
@@ -500,6 +561,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // it was erased with it, and the emptied representation is removed below.
     // One edit per strip: its erased jumper bars, with their own parts, go.
     let mut by_strip: std::collections::BTreeMap<ecad_model::DeviceId, Vec<u32>> = std::collections::BTreeMap::new();
+    t.ops.extend(ecad_electrical::devices::commands::symbol_links::unlink_groups(cx.ledger.document(), &erased_links));
     for (c, n) in erased_jumper_bars {
         by_strip.entry(c).or_default().push(n);
     }
@@ -510,7 +572,11 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
-                t.notes.push(format!("Deleted jumper bar {} {}.", ecad_electrical::devices::tags::tag_words(doc, c), j.positions.text()));
+                t.notes.push(format!(
+                    "Deleted jumper bar {} {} (Hide, under Jumper, keeps a jumper bar and stops drawing it).",
+                    ecad_electrical::devices::tags::tag_words(doc, c),
+                    j.positions.text()
+                ));
             }
         }
         let after = ecad_model::Device { device_type: ecad_model::DeviceType::TerminalStrip(s), ..d.clone() };
@@ -576,6 +642,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Frame(_)) => {}
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
             Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
+            Some(Mapped::SymbolLink(..)) if skipped.contains(h) => {}
+            Some(Mapped::SymbolLink(..)) => return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED)),
             Some(Mapped::Tag(_)) if skipped.contains(h) => {}
             Some(Mapped::Tag(_)) => return Err(ProjectError::refused(ecad_electrical::devices::TAG_DERIVED)),
             Some(Mapped::Marker(rid, term)) => {

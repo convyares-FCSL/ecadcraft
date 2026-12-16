@@ -594,6 +594,7 @@ fn place_line(
         justify: None,
         shown,
         reset,
+        rotation: None,
     };
     InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from))
 }

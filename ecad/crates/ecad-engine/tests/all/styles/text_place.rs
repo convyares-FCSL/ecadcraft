@@ -101,7 +101,7 @@ fn textplace_refusals() {
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
     for (p, words) in [
         (json!({"representation": r.hex(), "kind": "tag", "at": [1]}), "`at` must be a point [x, y], or null"),
-        (json!({"representation": r.hex(), "kind": "tag"}), "Give an anchor, a point (at), shown or reset."),
+        (json!({"representation": r.hex(), "kind": "tag"}), "Give an anchor, a point (at), a rotation, shown or reset."),
         (json!({"representation": r.hex(), "kind": "tag", "at": [1, 2], "justify": "XX"}), "`justify` must be one of"),
         (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "at": [1, 2]}), "Give an anchor or a point (at), not both."),
         (json!({"representation": r.hex(), "kind": "tag", "anchor": "n", "reset": true}), "reset puts the text back"),
@@ -127,6 +127,7 @@ fn a_stored_place_must_be_finite() {
         after.texts.tag = Some(ecad_model::TextPlace {
             place: Some(ecad_model::Place::At { at: Pt::new(x, 0.0), justify: ecad_model::Justify::LeftTop }),
             shown: true,
+            rotation: ecad_model::TextTurn::Upright,
         });
         h.project.apply_ops(&mut h.s, "hostile", vec![ecad_model::Op::ModifyRepresentation { id: r, before, after }])
     };

@@ -8,3 +8,4 @@ pub mod main_symbol;
 pub mod place;
 pub mod point_role;
 pub mod sub_part;
+pub mod symbol_links;

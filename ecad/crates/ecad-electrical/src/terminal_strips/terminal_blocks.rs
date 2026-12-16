@@ -896,7 +896,8 @@ fn pe_mark(y: f64) -> Vec<Primitive> {
     vec![line((2.5, y - 1.2), (2.5, y + 1.2)), line((3.2, y - 0.8), (3.2, y + 0.8)), line((3.9, y - 0.4), (3.9, y + 0.4))]
 }
 
-/// The level tick of level `n`: n short strokes 0.8 mm long above the circle, 0.6 mm apart.
+/// The level tick of level `n`: n short strokes 0.8 mm long above the circle, 0.6 mm apart. Not part of the symbol: a
+/// level shows them only while its label, which names the level, is hidden ([`level_ticks`]).
 fn ticks(n: u32) -> Vec<Primitive> {
     let n = n.min(9);
     let w = 0.6 * f64::from(n.saturating_sub(1));
@@ -918,7 +919,6 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
         }
         (_, Some(n)) => {
             let mut g = vec![circle((0.0, 0.0), 1.5)];
-            g.extend(ticks(n));
             if t.pe_level == Some(n) {
                 g.extend(pe_mark(0.0));
             }
@@ -1003,4 +1003,34 @@ pub fn position_label(doc: &Document, t: ConnectionPointId) -> String {
         Some(l) => l,
         None => format!("connection point {}", short(&t.hex())),
     }
+}
+
+/// The first index of a level's tick parts among its symbol's derived parts (clear of its reference parts).
+pub const TICK_INDEX: u32 = 1 << 20;
+
+/// The level ticks on `page`: for each symbol of one level of a multi-level terminal block whose level label is not
+/// shown (its symbol is not in `labelled`), the level's n strokes above its circle, turned and mirrored with the
+/// symbol. A shown label names the level, so a labelled level (and any one-level terminal) has none.
+pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet<RepresentationId>) -> Vec<crate::references::devices::table::Part> {
+    use crate::references::devices::table::{Part, Shape};
+    let mut out = Vec::new();
+    for (rid, r) in doc.representations_on(page) {
+        if labelled.contains(&rid) || r.form != ecad_model::Form::Symbol {
+            continue;
+        }
+        let Some((t, Some(n))) = crate::devices::tags::rep_starter(doc, r).and_then(|s| of_starter(s.key)) else { continue };
+        if !t.multi() {
+            continue;
+        }
+        let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
+        for (i, g) in ticks(n).into_iter().enumerate() {
+            let Primitive::Line { a, b } = g else { continue };
+            let (a, b) = (pl.apply(a), pl.apply(b));
+            if a.is_finite() && b.is_finite() {
+                let index = TICK_INDEX + u32::try_from(i).unwrap_or(0);
+                out.push(Part { rep: rid, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
+            }
+        }
+    }
+    out
 }

@@ -253,6 +253,20 @@ pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_
         common: Common {
             layer: ecad_electrical::terminal_strips::jumper_bars::LAYER.into(),
             linetype: ecad_electrical::locations::LINETYPE.into(),
+            ltscale: ecad_electrical::terminal_strips::jumper_bars::DASH_SCALE,
+            lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
+            ..Common::default()
+        },
+        kind: kind_for_primitive(&ecad_model::Primitive::Line { a: part.a, b: part.b }),
+    }
+}
+
+/// A dash of a symbol link: a line in the wire weight on the link layer, in ink.
+pub(crate) fn symbol_link_entity(part: &ecad_electrical::devices::commands::symbol_links::LinkDash, handle: Handle) -> Entity {
+    Entity {
+        handle,
+        common: Common {
+            layer: ecad_electrical::devices::commands::symbol_links::LAYER.into(),
             lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
             ..Common::default()
         },
@@ -423,6 +437,9 @@ pub(crate) fn project_page_kept(
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
     }
+    if d.layer(ecad_electrical::devices::commands::symbol_links::LAYER).is_none() {
+        d.layers.push(CLayer::new(ecad_electrical::devices::commands::symbol_links::LAYER));
+    }
     for name in [
         ecad_electrical::pages::generated::LAYER,
         ecad_electrical::terminal_strips::pages::PE_LAYER,
@@ -559,7 +576,12 @@ pub(crate) fn project_page_kept(
     if hidden_text {
         crate::styles::draw::add_hidden_layer(&mut d);
     }
+    // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
+    let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
     for t in crate::devices::draw::all_texts_on_page_with(doc, page, plc) {
+        if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
+            labelled.insert(t.text.rep);
+        }
         if !t.shown && !hidden_text {
             continue;
         }
@@ -602,6 +624,12 @@ pub(crate) fn project_page_kept(
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
+    // Level ticks of terminal block levels whose label is hidden: derived the same way.
+    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
+        let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+        ents.push(device_reference_entity(&draw, &part, h));
+        map.insert_device_reference(part.rep, part.index, h);
+    }
     // Jumper bar lines: derived on every draw, never stored.
     let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
     for part in ecad_electrical::terminal_strips::jumper_bars::parts_on_page(doc, page) {
@@ -609,6 +637,15 @@ pub(crate) fn project_page_kept(
         let h = prev.jumper_bar(part.strip, part.n, *i).unwrap_or_else(|| d.new_handle());
         ents.push(jumper_bar_entity(&part, h));
         map.insert_jumper_bar(part.strip, part.n, *i, h);
+        *i += 1;
+    }
+    // Symbol links: the dashed line between a device's linked symbols, derived on every draw, never stored.
+    let mut seen: BTreeMap<(DeviceId, u32), u32> = BTreeMap::new();
+    for part in ecad_electrical::devices::commands::symbol_links::parts_on_page(doc, page) {
+        let i = seen.entry((part.device, part.group)).or_default();
+        let h = prev.symbol_link(part.device, part.group, *i).unwrap_or_else(|| d.new_handle());
+        ents.push(symbol_link_entity(&part, h));
+        map.insert_symbol_link(part.device, part.group, *i, h);
         *i += 1;
     }
     // A panel layout page: drawn from its records on every draw, never stored.
@@ -641,12 +678,13 @@ pub(crate) fn project_page_kept(
         }
     }
     // Location box labels: derived on every draw, never stored.
-    for (rep, value, at) in ecad_electrical::locations::labels_on_page(doc, page) {
+    for l in ecad_electrical::locations::labels_on_page(doc, page) {
+        let rep = l.rep;
         let h = prev.tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag).unwrap_or_else(|| d.new_handle());
         if let Some(f) = ecad_drawing_style::catalogues::location::label_family(doc, rep) {
             crate::styles::draw::install_family(&mut d, doc, &f);
         }
-        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, rep, &value, at, h));
+        ents.push(crate::locations::draw::styled_label_entity(doc, &draw, &l, h));
         map.insert_tag_text(rep, ecad_electrical::devices::texts::TextOf::Tag, h);
     }
     // Looks-connected marks: derived with the page, after its quiet ends.

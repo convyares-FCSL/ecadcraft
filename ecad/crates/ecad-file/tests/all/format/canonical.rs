@@ -150,8 +150,10 @@ fn record_and_definition_hashes_are_pinned() {
         // A revision cloud: a closed polyline whose segments bulge. A field rule in a standard and one in the project's
         // settings. A PLC rack's own slots, first slot and starts and a card's own first channel, pins and bytes; a
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
-        // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor).
-        ("head", "e519179ce12c610a2f207783476ee43f765f490c8e389c7cf480e1991e5af507"),
+        // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label place.
+        // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
+        // whose label runs up its right edge, and a hidden jumper bar.
+        ("head", "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -184,7 +186,8 @@ fn record_and_definition_hashes_are_pinned() {
 // `contact_table_descriptions` and the slot texts `contact_label.n` and `contact_place`. A terminal strip's typed data
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
 // required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
-// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown).
+// `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
+// route's `label_at`. A device's `symbol_links`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -233,8 +236,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "e519179ce12c610a2f207783476ee43f765f490c8e389c7cf480e1991e5af507",
-        snapshot: Some("d148bf016c3d30a7ec747bf4f8fa65cf236dc041cdfcd757520d34a76240c0a6"),
+        records: "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811",
+        snapshot: Some("99c250126e0361e401a39bbde06099ae2b420f313b11cdbcb2a356f8e330a23b"),
     },
 ];
 

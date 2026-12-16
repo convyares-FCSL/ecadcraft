@@ -64,6 +64,10 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
 - The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
   same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
   or that you turned yourself, keeps its direction.
+- An arrow has two places to land one point: its tail (the arrow points away from the wire) and its tip (it points onto the
+  wire, as at the top of a wire that runs down). Put the wire's end on the tip and it lands there, the arrow is not turned.
+  A wire lands on one of the two, never both: a second wire on the other place is refused, and Checks lists an arrow
+  that a file holds with wires on both (`arrow-landed-twice`).
 
 ## Join, connect and disconnect
 
@@ -158,7 +162,7 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it (or MOVE it) along its wire and it goes to the nearest place on the wire and stays there, a distance along the line that is kept while the line is drawn again; `textplace {"representation":"<the line's id>","kind":"wire_label","at":[x,y]}` does the same by command and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 

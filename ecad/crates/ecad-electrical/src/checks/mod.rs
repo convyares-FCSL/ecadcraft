@@ -173,6 +173,8 @@ check_kinds! {
     /// A connection point with more wires than it accepts.
     OverCount = "over-count", Error, "Connection point has more wires than it accepts";
     LonelyContinuation = "lonely-continuation", Info, "Continuation without partner";
+    /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
+    ArrowLandedTwice = "arrow-landed-twice", Warning, "Arrow with wires on both its tail and its tip";
     MixedPotentials = "mixed-potentials", Info, "Mixed potentials in one net";
     Unnumbered = "unnumbered", Info, "Unnumbered nets", count;
     UnknownName = "unknown-name", Warning, "Continuation name not a potential";

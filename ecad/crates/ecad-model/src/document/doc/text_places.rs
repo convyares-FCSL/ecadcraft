@@ -3,8 +3,8 @@
 //!
 //! A text with no stored place takes its symbol's default: a starter's default anchor, else the automatic
 //! placement. A stored place is an anchor around the symbol (or around the point, for a label) or a point with a
-//! justification, both in the symbol's own frame, so the place turns and mirrors with the symbol while the text
-//! itself always reads upright.
+//! justification, both in the symbol's own frame, so the place turns and mirrors with the symbol. The text itself
+//! reads upright, or upwards when its stored rotation is a quarter turn ([`TextTurn`]), whatever its symbol's turn.
 //!
 //! Excludes: what the text says, its style and the show rules of the text styles (the look), and the placement
 //! itself (ecad-electrical).
@@ -155,6 +155,75 @@ impl Justify {
     }
 }
 
+/// How a text is turned on the page: upright (reads left to right) or a quarter turn counter-clockwise (reads
+/// upwards, bottom to top). Never upside down, whatever its symbol's turn. Written as degrees: `0` or `90`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum TextTurn {
+    #[default]
+    Upright,
+    Quarter,
+}
+
+impl TextTurn {
+    /// Its degrees, counter-clockwise: 0 or 90.
+    pub fn degrees(self) -> u16 {
+        match self {
+            TextTurn::Upright => 0,
+            TextTurn::Quarter => 90,
+        }
+    }
+
+    /// The turn of `d` degrees, if it is 0 or 90.
+    pub fn of_degrees(d: u16) -> Option<TextTurn> {
+        match d {
+            0 => Some(TextTurn::Upright),
+            90 => Some(TextTurn::Quarter),
+            _ => None,
+        }
+    }
+
+    /// Its angle in radians, counter-clockwise.
+    pub fn radians(self) -> f64 {
+        match self {
+            TextTurn::Upright => 0.0,
+            TextTurn::Quarter => std::f64::consts::FRAC_PI_2,
+        }
+    }
+
+    /// The nearest turn to `radians` on the page that reads upright or upwards (a slot drawn at 270° reads upwards).
+    pub fn nearest(radians: f64) -> TextTurn {
+        let q = radians.rem_euclid(std::f64::consts::PI);
+        if (q - std::f64::consts::FRAC_PI_2).abs() < std::f64::consts::FRAC_PI_4 { TextTurn::Quarter } else { TextTurn::Upright }
+    }
+
+    /// Whether it is upright.
+    pub fn is_upright(&self) -> bool {
+        *self == TextTurn::Upright
+    }
+}
+
+impl Serialize for TextTurn {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u16(self.degrees())
+    }
+}
+
+impl<'de> Deserialize<'de> for TextTurn {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let n = u16::deserialize(d)?;
+        TextTurn::of_degrees(n).ok_or_else(|| serde::de::Error::custom(format!("a text turn is 0 or 90 degrees, not {n}")))
+    }
+}
+
+impl schemars::JsonSchema for TextTurn {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "TextTurn".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "integer", "enum": [0, 90]})
+    }
+}
+
 /// Where a text goes.
 ///
 /// # Semantics
@@ -183,7 +252,8 @@ impl Place {
 /// # Semantics
 /// `place: None` keeps the default place. `shown: false` hides the text on the page and in print; it is still
 /// listed (reports, the wire list, search, the page's texts). `shown: true` leaves it to the show rules of the text
-/// styles. Left out of records: an unset place, and `shown` while true.
+/// styles. `rotation` turns the text on the page; a tag turns with its description and part number lines. Left out
+/// of records: an unset place, `shown` while true, and an upright rotation.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextPlace {
@@ -191,6 +261,8 @@ pub struct TextPlace {
     pub place: Option<Place>,
     #[serde(default = "shown", skip_serializing_if = "is_shown")]
     pub shown: bool,
+    #[serde(default, skip_serializing_if = "TextTurn::is_upright")]
+    pub rotation: TextTurn,
 }
 
 fn shown() -> bool {
@@ -203,14 +275,14 @@ fn is_shown(b: &bool) -> bool {
 
 impl Default for TextPlace {
     fn default() -> Self {
-        TextPlace { place: None, shown: true }
+        TextPlace { place: None, shown: true, rotation: TextTurn::Upright }
     }
 }
 
 impl TextPlace {
-    /// Whether it says nothing a default does not (no place, shown).
+    /// Whether it says nothing a default does not (no place, shown, upright).
     pub fn is_default(&self) -> bool {
-        self.place.is_none() && self.shown
+        self.place.is_none() && self.shown && self.rotation.is_upright()
     }
 }
 
@@ -219,13 +291,13 @@ impl TextPlace {
 ///
 /// # Example
 /// ```
-/// use ecad_model::{Compass8, Place, PointKey, TextPlace, TextPlaces};
+/// use ecad_model::{Compass8, Place, PointKey, TextPlace, TextPlaces, TextTurn};
 /// let mut t = TextPlaces::default();
 /// assert!(t.is_empty());
-/// t.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::N)), shown: true });
-/// t.labels.insert(PointKey::def("A1"), TextPlace { place: None, shown: false });
+/// t.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::N)), shown: true, rotation: TextTurn::Quarter });
+/// t.labels.insert(PointKey::def("A1"), TextPlace { shown: false, ..TextPlace::default() });
 /// let json = serde_json::to_string(&t).unwrap();
-/// assert_eq!(json, r#"{"tag":{"place":{"anchor":"n"}},"labels":{"A1":{"shown":false}}}"#);
+/// assert_eq!(json, r#"{"tag":{"place":{"anchor":"n"},"rotation":90},"labels":{"A1":{"shown":false}}}"#);
 /// assert_eq!(serde_json::from_str::<TextPlaces>(&json).unwrap(), t);
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

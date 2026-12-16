@@ -216,6 +216,10 @@ pub struct Device {
     /// The device it belongs to and its name there, for a sub-part; left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_of: Option<Box<m::objects::sub_part::PartOf>>,
+    /// Its mechanical links between its own symbols, each an ordered list of symbol ids, the leading one first; left
+    /// out while it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_links: Vec<m::objects::symbol_link::SymbolLink>,
     /// Text that did not read as the group's typed rating.
     pub rating_note: Option<m::objects::devices::RatingNote>,
     pub properties: BTreeMap<String, String>,
@@ -268,6 +272,9 @@ pub struct Route {
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
+    /// Where its wire label sits, millimetres along it from its first point; left out for the automatic place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_at: Option<f64>,
 }
 
 /// What one end of a route lands on.
@@ -1278,6 +1285,7 @@ impl From<&m::Device> for Device {
             part_locations: c.part_locations.clone(),
             function: c.function,
             part_of: c.part_of.clone(),
+            symbol_links: c.symbol_links.clone(),
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
             definition: c.definition,
@@ -1356,7 +1364,7 @@ impl From<&m::Route> for Route {
             m::RouteEnd::On { route, at } => RouteEnd::On { route, at: pt(at) },
             m::RouteEnd::Free => RouteEnd::Free,
         };
-        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential }
+        Route { page: r.page, points: r.points.iter().map(|p| pt(*p)).collect(), ends: r.ends.map(end), potential: r.potential, label_at: r.label_at }
     }
 }
 
@@ -1367,7 +1375,13 @@ impl From<Route> for m::Route {
             RouteEnd::On { route, at } => m::RouteEnd::On { route, at: mpt(at) },
             RouteEnd::Free => m::RouteEnd::Free,
         };
-        m::Route { page: r.page, points: r.points.into_iter().map(mpt).collect(), ends: r.ends.map(end), potential: r.potential }
+        m::Route {
+            page: r.page,
+            points: r.points.into_iter().map(mpt).collect(),
+            ends: r.ends.map(end),
+            potential: r.potential,
+            label_at: r.label_at,
+        }
     }
 }
 
@@ -1687,6 +1701,7 @@ impl From<Device> for m::Device {
             part_locations: c.part_locations,
             function: c.function,
             part_of: c.part_of,
+            symbol_links: c.symbol_links,
             rating_note: c.rating_note,
             properties: c.properties,
             definition: c.definition,

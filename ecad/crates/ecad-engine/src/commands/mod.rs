@@ -97,6 +97,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
     Entry::of::<device_link::Link>().undoable(),
     Entry::of::<device_link::Unlink>().undoable(),
+    Entry::of::<ecad_electrical::devices::commands::symbol_links::Linksymbols>().interactive(crate::devices::link_interact::linksymbols).undoable(),
+    Entry::of::<ecad_electrical::devices::commands::symbol_links::Unlinksymbols>().undoable(),
     Entry::of::<device_link::UserField>().undoable(),
     Entry::of::<location::Setlocation>(),
     Entry::of::<location::Setfunction>(),

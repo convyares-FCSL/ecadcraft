@@ -1,0 +1,20 @@
+{
+  "en": {
+    "commands.actions.link_symbols": "Link symbols",
+    "commands.actions.unlink_symbols": "Unlink symbols",
+    "cmd.linksymbols": "Link Symbols",
+    "cmd.unlinksymbols": "Unlink Symbols"
+  },
+  "fr": {
+    "commands.actions.link_symbols": "Lier les symboles",
+    "commands.actions.unlink_symbols": "Délier les symboles",
+    "cmd.linksymbols": "Lier les symboles",
+    "cmd.unlinksymbols": "Délier les symboles"
+  },
+  "de": {
+    "commands.actions.link_symbols": "Symbole verbinden",
+    "commands.actions.unlink_symbols": "Symbolverbindung lösen",
+    "cmd.linksymbols": "Symbole verbinden",
+    "cmd.unlinksymbols": "Symbolverbindung lösen"
+  }
+}

@@ -211,7 +211,11 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            Op::AddRoute { id: route, route: Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            // Its wire label placed 20 mm along it.
+            Op::AddRoute {
+                id: route,
+                route: Route { label_at: Some(20.0), ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+            },
             Op::AddItem {
                 id: item,
                 item: Item {
@@ -311,13 +315,18 @@ pub(crate) fn fixture() -> Fixture {
         .map(|(id, r)| (id, r.clone()))
         .expect("c1's symbol");
     let mut after = before.clone();
-    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true });
-    after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false });
-    after
-        .texts
-        .labels
-        .insert(PointKey::def("A1"), TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false });
+    after.texts.tag = Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: ecad_model::TextTurn::Quarter });
+    after.texts.rating = Some(TextPlace { place: Some(Place::Anchor(Compass8::Sw)), shown: false, ..TextPlace::default() });
+    after.texts.labels.insert(
+        PointKey::def("A1"),
+        TextPlace { place: Some(Place::At { at: Pt::new(3.0, -4.0), justify: Justify::RightTop }), shown: false, ..TextPlace::default() },
+    );
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
+    // A location box whose label runs up its right edge.
+    let boxed: ecad_model::AidId = f.ids.fresh();
+    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
+    let values = ecad_model::LocationBox { label: Some(label), ..ecad_model::LocationBox::default() };
+    f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
@@ -493,6 +502,23 @@ pub(crate) fn fixture() -> Fixture {
                 Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::PartSupplier, before: None, after: Some(company) },
                 Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::PartOrderCode, before: None, after: Some(project) },
             ],
+        );
+    }
+    // A symbol link: c1 drawn a second time beside its symbol, the two joined, the first leading.
+    {
+        let doc = f.ledger.document();
+        let (lead, r) = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).map(|(id, r)| (id, r.clone())).unwrap();
+        let mut item = doc.items()[&r.items[0]].clone();
+        if let ItemKind::Symbol(s) = &mut item.kind {
+            s.placement.origin = Pt::new(s.placement.origin.x + 20.0, s.placement.origin.y);
+        }
+        let before = doc.devices()[&c1].clone();
+        let (second, item_id): (RepresentationId, ItemId) = (f.ids.fresh(), f.ids.fresh());
+        let rep = Representation { items: vec![item_id], texts: Default::default(), description: None, ..r };
+        let after = Device { symbol_links: vec![ecad_model::objects::symbol_link::SymbolLink { symbols: vec![lead, second] }], ..before.clone() };
+        f.commit(
+            "Symbol link",
+            vec![Op::AddItem { id: item_id, item }, Op::LinkRepresentation { id: second, rep }, Op::ModifyDevice { id: c1, before, after }],
         );
     }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
@@ -1119,7 +1145,7 @@ pub(crate) fn strip_part(n: &str) -> ecad_model::objects::parts::PartLine {
     ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: Some(n.parse().unwrap()) })
 }
 
-/// A terminal strip with each kind of typed data set: a jumper bar with its own part, accessories at the start and
+/// A terminal strip with each kind of typed data set: a jumper bar with its own part, a hidden one, accessories at the start and
 /// after a position, a marker, an accessory part, a terminal type's offer and part, both sizes and a level's label.
 pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::connectivity::jumper_bars::{self, JumperBar};
@@ -1129,6 +1155,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     let mut bar = JumperBar::of(jumper_bars::parse("1-4").unwrap());
     bar.part = Some(strip_part("JB-1"));
     s.jumper_bars.insert(1, bar);
+    s.jumper_bars.insert(2, JumperBar { shown: false, ..JumperBar::of(jumper_bars::parse("6-7").unwrap()) });
     s.accessories.start = vec![GapItem::EndStop];
     s.accessories.after.insert(label("4"), vec![GapItem::Partition]);
     s.accessories.markers.insert(label("2"));

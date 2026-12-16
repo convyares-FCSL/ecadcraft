@@ -339,6 +339,8 @@ pub(crate) struct JumperInput {
     pub drop_missing: bool,
     /// Edit: delete the jumper bar.
     pub delete: bool,
+    /// Draw the jumper bar's pieces (true) or leave them off (false); a hidden jumper bar still joins its nets.
+    pub shown: Option<bool>,
 }
 
 /// A planned `jumper` call.
@@ -395,6 +397,24 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
                 message: format!("Deleted jumper bar {tag} {cur_text}."),
                 split: None,
             });
+        }
+        // Only `shown`: hide or show the jumper bar, nothing else changes.
+        let only_shown =
+            input.positions.is_none() && input.add.is_none() && input.remove.is_none() && input.split_at.is_none() && !input.drop_missing;
+        if let Some(shown) = input.shown.filter(|_| only_shown) {
+            let mut after = strip.clone();
+            let verb = if shown { "Show" } else { "Hide" };
+            if let Some(j) = after.jumper_bars.get_mut(&n) {
+                j.shown = shown;
+            }
+            let ops: Vec<Op> = strip_op(doc, c, after).into_iter().collect();
+            let message = match (ops.is_empty(), shown) {
+                (true, true) => format!("Jumper bar {tag} {cur_text} is already drawn."),
+                (true, false) => format!("Jumper bar {tag} {cur_text} is already hidden."),
+                (false, true) => format!("Jumper bar {tag} {cur_text} is drawn again."),
+                (false, false) => format!("Jumper bar {tag} {cur_text} is hidden; it still joins its positions."),
+            };
+            return Ok(JumperPlan { strip: c, n, ops, label: format!("{verb} jumper bar {tag} {cur_text}"), message, split: None });
         }
         // Typed positions that join levels of one position replace it as written.
         let typed = input.positions.as_deref().map(|v| stored(doc, c, v)).transpose()?;
@@ -547,9 +567,12 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
     let tag = strip_words(doc, c);
     let mut strip = strip_data(doc, c);
     let own_part = strip.jumper_bars.get(&n).and_then(|j| j.part.clone());
+    // Whether it is drawn: as asked, else as it was (a new jumper bar is drawn).
+    let shown = input.shown.unwrap_or_else(|| strip.jumper_bars.get(&n).is_none_or(|j| j.shown));
     let set = |strip: &mut TerminalStrip, n: u32, p: Positions| {
         let j = strip.jumper_bars.entry(n).or_insert_with(|| JumperBar::of(Positions::default()));
         j.positions = p;
+        j.shown = shown;
     };
     let text = if let Some(p) = cross.clone() {
         let t = p.text();
@@ -575,7 +598,7 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPl
         let p = jumper_bars::parse(&canonical_of(rest, &order, level, point))?;
         let t = p.text();
         // Both halves keep the jumper bar's own part.
-        strip.jumper_bars.insert(*m, JumperBar { positions: p, part: own_part });
+        strip.jumper_bars.insert(*m, JumperBar { positions: p, part: own_part, shown });
         extra_text = Some((*m, t));
     }
     let ops: Vec<Op> = strip_op(doc, c, strip).into_iter().collect();
@@ -684,9 +707,9 @@ pub struct JumperBarParam {
     pub n: Option<u64>,
 }
 
-/// Makes a jumper bar (`{strip | connection_points, positions?, skip?}`: ranges between consecutive picks unless
-/// `skip`), or edits one (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?}`). One
-/// transaction.
+/// Makes a jumper bar (`{strip | connection_points, positions?, skip?, shown?}`: ranges between consecutive picks unless
+/// `skip`), or edits one (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?, shown?}`); `shown`
+/// alone hides or shows it. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JumperParams {
@@ -720,6 +743,10 @@ pub struct JumperParams {
     /// Edit: delete the jumper bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<bool>,
+    /// Draw the jumper bar at its terminals (true, the default) or hide it (false). A hidden jumper bar still joins its
+    /// positions' nets and is still bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
 }
 
 /// The jumper bar a split made.
@@ -740,6 +767,8 @@ pub struct JumperReply {
     pub jumper_bar: u32,
     /// Its positions now (none: it was removed).
     pub positions: Option<String>,
+    /// Whether it is drawn at its terminals (false: hidden, or removed).
+    pub shown: bool,
     /// How many bars it takes.
     pub bars: usize,
     /// Whether anything changed.
@@ -808,6 +837,7 @@ impl Generic for Jumper {
             split_at: p.split_at,
             drop_missing: p.drop_missing.unwrap_or(false),
             delete: p.delete.unwrap_or(false),
+            shown: p.shown,
         };
         let typed = input.positions.clone().or_else(|| input.add.clone());
         let done = plan_jumper(cx.doc, input)?;
@@ -821,10 +851,12 @@ impl Generic for Jumper {
         };
         let split = done.split;
         let answer = move |doc: &Document, views: &mut Views| {
-            let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n)).map(|j| j.positions.text());
+            let bar = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n));
+            let positions = bar.map(|j| j.positions.text());
+            let shown = bar.is_some_and(|j| j.shown);
             let bars = views.reports(doc).strips.get(c).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
             let split = split.map(|(jumper_bar, positions)| SplitOff { jumper_bar, positions });
-            JumperReply { strip: c, jumper_bar: n, positions, bars, changed, message, split }
+            JumperReply { strip: c, jumper_bar: n, positions, shown, bars, changed, message, split }
         };
         Ok(Outcome::edit_then_derived(done.label, done.ops, answer).echo_message())
     }

@@ -792,6 +792,22 @@ impl Document {
                 return bad(format!("device {id}: {why}"));
             }
         }
+        // A symbol link joins 2 or more of the device's own symbols; a symbol is in one group at most.
+        let mut linked = std::collections::BTreeSet::new();
+        for l in &c.symbol_links {
+            if let Some(why) = l.problem() {
+                return bad(format!("device {id}: {why}"));
+            }
+            for r in &l.symbols {
+                let own = self.representations.get(r).is_some_and(|x| x.subject == crate::Subject::Device(id) && x.form == crate::Form::Symbol);
+                if !own {
+                    return bad(format!("device {id} links {r}, which is not one of its symbols"));
+                }
+                if !linked.insert(*r) {
+                    return bad(format!("device {id} links symbol {r} in two groups"));
+                }
+            }
+        }
         // A protective device's ratings (a fuse bank's per output) and a
         // strip's fuse position ratings are fields.
         if let crate::objects::devices::DeviceType::Protection(_) | crate::objects::devices::DeviceType::TerminalStrip(_) = &c.device_type

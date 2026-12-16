@@ -253,3 +253,19 @@ pub(crate) fn potential(v: &Option<crate::naming::id::PotentialId>, docs: &[&Doc
         }
     }
 }
+
+impl Shown for Vec<crate::objects::symbol_link::SymbolLink> {
+    /// A device's symbol links: how many symbols each joins (`2 + 3 symbols`), or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() {
+            return "(none)".to_string();
+        }
+        let counts: Vec<String> = self.iter().map(|l| l.symbols.len().to_string()).collect();
+        format!("{} symbols", counts.join(" + "))
+    }
+}
+
+/// A wire label's place along its route, in millimetres (`12.5 mm`), else `(automatic)`.
+pub(crate) fn label_place(v: &Option<f64>, _docs: &[&Document]) -> String {
+    v.map_or_else(|| "(automatic)".to_string(), |s| format!("{s:.1} mm"))
+}

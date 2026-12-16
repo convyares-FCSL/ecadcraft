@@ -151,10 +151,10 @@ impl Interactive for StripAccessory {
 // ---------------------------------------------------------------- Jumper
 
 /// `jumper`: a terminal (one already in a jumper bar extends it), then the next terminals; ranges
-/// between picks unless Skip; Enter writes one transaction, Esc nothing.
+/// between picks unless Skip; Hide makes or leaves the jumper bar hidden (it joins its positions, not drawn); Enter writes one transaction, Esc nothing.
 pub(crate) fn jumper(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(Jumper { strip: None, extend: None, picks: Vec::new(), typed: Vec::new(), skip: false })))
+    Ok(Box::new(Safe(Jumper { strip: None, extend: None, picks: Vec::new(), typed: Vec::new(), skip: false, hide: false })))
 }
 
 struct Jumper {
@@ -165,6 +165,8 @@ struct Jumper {
     /// Labels typed at the prompt (positions on other pages).
     typed: Vec<String>,
     skip: bool,
+    /// Hide: the jumper bar joins its positions but is not drawn.
+    hide: bool,
 }
 
 impl Jumper {
@@ -190,12 +192,19 @@ impl Jumper {
                     prev = Some(l);
                 }
                 add.extend(self.typed.iter().cloned());
-                commit(s, "jumper", &json!({"jumper_bar": {"strip": c.hex(), "n": n}, "add": add.join(",")}))
+                let mut params = json!({"jumper_bar": {"strip": c.hex(), "n": n}, "add": add.join(",")});
+                if self.hide {
+                    params["shown"] = json!(false);
+                }
+                commit(s, "jumper", &params)
             }
             None => {
                 let mut params = json!({"strip": c.hex(), "connection_points": picks, "skip": self.skip});
                 if !self.typed.is_empty() {
                     params["positions"] = json!(self.typed.join(","));
+                }
+                if self.hide {
+                    params["shown"] = json!(false);
                 }
                 commit(s, "jumper", &params)
             }
@@ -241,6 +250,10 @@ impl Jumper {
                 self.skip = !self.skip;
                 Ok(Step::Continue)
             }
+            Input::Keyword(k) if k.eq_ignore_ascii_case("hide") => {
+                self.hide = !self.hide;
+                Ok(Step::Continue)
+            }
             Input::Keyword(k) if k.eq_ignore_ascii_case("undo") => {
                 if self.typed.pop().is_none() {
                     self.picks.pop();
@@ -270,12 +283,20 @@ impl Interactive for Jumper {
     fn prompt(&self, _s: &Session) -> Prompt {
         match (&self.strip, self.picks.last()) {
             (Some((_, tag)), Some((_, _, at))) => {
-                let mode = if self.skip { " (Skip on)" } else { "" };
+                let mode = match (self.skip, self.hide) {
+                    (true, true) => " (Skip on, Hide on)",
+                    (true, false) => " (Skip on)",
+                    (false, true) => " (Hide on)",
+                    (false, false) => "",
+                };
                 Prompt::new(format!("Next terminal of {tag}{mode} (Enter finishes)"), Accept { text: true, ..Accept::POINT })
-                    .kw(&["Skip", "Undo"])
+                    .kw(&["Skip", "Hide", "Undo"])
                     .base(v2(*at))
             }
-            _ => Prompt::new("Select first terminal", Accept::POINT).kw(&["Skip"]),
+            _ => {
+                let mode = if self.hide { " (Hide on)" } else { "" };
+                Prompt::new(format!("Select first terminal{mode}"), Accept::POINT).kw(&["Skip", "Hide"])
+            }
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

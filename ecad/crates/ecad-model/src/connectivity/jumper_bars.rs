@@ -197,20 +197,38 @@ pub enum Item {
 #[serde(transparent)]
 pub struct Positions(pub Vec<Item>);
 
-/// A strip's jumper bar: the positions it joins and, when it has one of its own, its part (each blank field takes the
-/// strip's jumper part's, then the project's: [`crate::objects::parts::PartLine::over`]).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// A strip's jumper bar: the positions it joins, when it has one of its own its part (each blank field takes the
+/// strip's jumper part's, then the project's: [`crate::objects::parts::PartLine::over`]), and whether it is drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JumperBar {
     pub positions: Positions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<crate::objects::parts::PartLine>,
+    /// Whether its pieces are drawn at its terminals. A hidden jumper bar still joins its positions' nets and is still
+    /// bought; only its drawing is left off. Written only when false.
+    #[serde(default = "shown_default", skip_serializing_if = "is_shown")]
+    pub shown: bool,
+}
+
+fn shown_default() -> bool {
+    true
+}
+
+fn is_shown(shown: &bool) -> bool {
+    *shown
+}
+
+impl Default for JumperBar {
+    fn default() -> JumperBar {
+        JumperBar::of(Positions::default())
+    }
 }
 
 impl JumperBar {
-    /// A jumper bar over `positions`, with no part of its own.
+    /// A drawn jumper bar over `positions`, with no part of its own.
     pub fn of(positions: Positions) -> JumperBar {
-        JumperBar { positions, part: None }
+        JumperBar { positions, part: None, shown: true }
     }
 }
 

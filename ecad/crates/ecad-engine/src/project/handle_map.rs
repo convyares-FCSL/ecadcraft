@@ -32,6 +32,10 @@ pub enum Mapped {
     /// computed, not an item. Selecting it selects the jumper bar; erasing it deletes the jumper bar; other
     /// edits of it alone are refused, and it is left out of an edit with other objects.
     JumperBar(DeviceId, u32),
+    /// A dash of a symbol link's line, by device and link group: computed, not an item. Selecting or erasing it acts on
+    /// nothing (unlink with `unlinksymbols`); it is left out of an edit with other objects, and an edit of it alone is
+    /// refused.
+    SymbolLink(DeviceId, u32),
     /// A ring of a T's dot, by the route that ends on another route: computed,
     /// not an item. Left out of an edit that also touches other objects; an edit of it alone is
     /// refused.
@@ -74,6 +78,8 @@ pub struct HandleMap {
     device_reference_parts: HashMap<Handle, (RepresentationId, u32)>,
     /// Jumper bar line segments: (strip, jumper bar, index) → handle.
     jumper_bars: BTreeMap<(DeviceId, u32, u32), Handle>,
+    /// Symbol link dashes: (device, link group, index) → handle.
+    symbol_links: BTreeMap<(DeviceId, u32, u32), Handle>,
     /// A two-colour wire's dashes, (route representation, index) → handle, mapped to
     /// the conductor as its label is (derived: left out of an edit with other objects, refused
     /// alone), and each dash's route handle.
@@ -203,6 +209,14 @@ impl HandleMap {
         self.jumper_bars.insert((strip, n, index), h);
         self.by_handle.insert(h, Mapped::JumperBar(strip, n));
     }
+    /// The handle of dash `index` of link group `group` of device `device`.
+    pub fn symbol_link(&self, device: DeviceId, group: u32, index: u32) -> Option<Handle> {
+        self.symbol_links.get(&(device, group, index)).copied()
+    }
+    pub fn insert_symbol_link(&mut self, device: DeviceId, group: u32, index: u32, h: Handle) {
+        self.symbol_links.insert((device, group, index), h);
+        self.by_handle.insert(h, Mapped::SymbolLink(device, group));
+    }
     /// The handle of ring `ring` of the T dot at end `end` of route `r`.
     pub fn tee(&self, r: ecad_model::RouteId, end: u8, ring: u8) -> Option<Handle> {
         self.tees.get(&(r, end, ring)).copied()
@@ -295,12 +309,14 @@ impl HandleMap {
                 + self.frame.len()
                 + self.references.len()
                 + self.jumper_bars.len()
+                + self.symbol_links.len()
                 + self.dashes.len()
                 + self.tees.len()
                 + self.panel.len()
             && self.dash_routes.len() == self.dashes.len()
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
             && self.jumper_bars.iter().all(|((c, n, _), h)| self.by_handle.get(h) == Some(&Mapped::JumperBar(*c, *n)))
+            && self.symbol_links.iter().all(|((c, g, _), h)| self.by_handle.get(h) == Some(&Mapped::SymbolLink(*c, *g)))
             && self.device_reference_parts.len() == self.references.len()
             && self
                 .references
@@ -315,5 +331,12 @@ impl HandleMap {
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
+    }
+}
+
+impl HandleMap {
+    /// The route representation whose wire label part `h` is, when it is one.
+    pub fn label_rep(&self, h: Handle) -> Option<RepresentationId> {
+        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, _), _)| *rep)
     }
 }
