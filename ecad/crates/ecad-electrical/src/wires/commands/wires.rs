@@ -222,6 +222,9 @@ enum Unmergeable {
     Potentials(String, String),
     /// Both have fixed numbers of their own.
     BothFixed,
+    /// This net has no free wire end to land a continuation arrow on: its wires all run between two connection
+    /// points.
+    NoOpenEnd(String),
 }
 
 impl std::fmt::Display for Unmergeable {
@@ -229,6 +232,9 @@ impl std::fmt::Display for Unmergeable {
         match self {
             Unmergeable::Potentials(x, y) => write!(f, "they carry different potentials ({x} and {y}), so joining them would short them"),
             Unmergeable::BothFixed => f.write_str("both nets have fixed numbers of their own"),
+            Unmergeable::NoOpenEnd(at) => {
+                write!(f, "the net at {at} has no free wire end to land a continuation arrow on (all its wires run between two connection points)")
+            }
         }
     }
 }
@@ -244,6 +250,11 @@ fn merge_sense(doc: &Document, a: &NetData, b: &NetData) -> Result<(), Unmergeab
     let fixed: BTreeSet<&String> = a.fixed.keys().chain(b.fixed.keys()).collect();
     if fixed.len() > 1 {
         return Err(Unmergeable::BothFixed);
+    }
+    for net in [a, b] {
+        if open_end(doc, net).is_none() {
+            return Err(Unmergeable::NoOpenEnd(where_words(doc, net)));
+        }
     }
     Ok(())
 }
@@ -389,7 +400,7 @@ pub(crate) fn wirenumber(
             for n in [&net, &other] {
                 let (_, _, page, at, d) = open_end(doc, n).ok_or_else(|| {
                     CmdError::refused(format!(
-                        "The nets can't be merged: the net at {} has no open end to continue from; draw a continuation there.",
+                        "The nets can't be merged: the net at {} has no free wire end to land a continuation arrow on.",
                         where_words(doc, n)
                     ))
                 })?;
