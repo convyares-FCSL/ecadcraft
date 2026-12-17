@@ -74,6 +74,14 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             if exclusive && crate::symbols::reps::head(doc, c).is_some() {
                 return Ok(labels);
             }
+            // A pole set (an SSR output) takes the points its device's offer names for its poles.
+            if !exclusive
+                && !s.poles.is_empty()
+                && let Some(offered) = crate::references::devices::table::offer_pole_labels(doc, c, s.poles, &used)
+                && offered.len() == labels.len()
+            {
+                return Ok(offered);
+            }
             if let Some(l) = labels.iter().find(|l| used.contains(*l)) {
                 return Err(CmdError::refused(format!("{who} already has connection point {l}.")));
             }
@@ -289,7 +297,8 @@ pub const OFFER_NEW_ONLY: &str = "`contacts` goes with a new device. For a devic
 
 /// The contacts a new device offers, given with its first symbol (`place {contacts}`), in `plan`: set on the device
 /// it creates, and a first contact (NO, NC or change-over) takes its numbers from the offer's first auxiliary pole of
-/// its kind, so the device's first symbol follows its part as the later ones do.
+/// its kind (a pole set, such as an SSR output, the points of the offer's poles of its kinds), so the device's first
+/// symbol follows its part as the later ones do.
 ///
 /// # Errors
 /// A plan joining a device ([`OFFER_NEW_ONLY`]), an unreadable offer, or a device whose group has no contacts.
@@ -305,17 +314,21 @@ pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdE
             *device = crate::references::devices::parse::with_contacts(device, &plan.tag, Some(text))?;
         }
     }
-    let kind = match s.kind {
-        Kind::Contact { make: true } => PoleKind::No,
-        Kind::Contact { make: false } => PoleKind::Nc,
-        Kind::ChangeOver => PoleKind::Co,
+    let contact = |kind| vec![(kind, false)];
+    let poles = match s.kind {
+        Kind::Contact { make: true } => contact(PoleKind::No),
+        Kind::Contact { make: false } => contact(PoleKind::Nc),
+        Kind::ChangeOver => contact(PoleKind::Co),
+        // A pole set (an SSR output) takes the points the offer names for its poles.
+        Kind::Fixed { exclusive: false } if !s.poles.is_empty() => s.poles.to_vec(),
         _ => return Ok(()),
     };
     let offered = crate::references::devices::parse::poles_offered(&crate::references::devices::parse::parse_set(text)?);
-    let Some(pole) = offered.iter().find(|o| !o.power && o.kind == kind).filter(|o| o.labels.len() == plan.connection_points.len()) else {
+    let Some(labels) = crate::references::devices::table::pick_poles(&offered, &poles, |_| false).filter(|l| l.len() == plan.connection_points.len())
+    else {
         return Ok(());
     };
-    for ((_, label, t), new) in plan.connection_points.iter_mut().zip(&pole.labels) {
+    for ((_, label, t), new) in plan.connection_points.iter_mut().zip(&labels) {
         let shown = crate::devices::point_label(new)?;
         for op in &mut plan.ops {
             if let Op::AddConnectionPoint { id, connection_point } = op

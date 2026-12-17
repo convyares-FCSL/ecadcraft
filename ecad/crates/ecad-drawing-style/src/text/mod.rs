@@ -73,6 +73,7 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
         TextKind::ContinuationCaption => Some(&d::CONTINUATION_CAPTION_SHOW),
         TextKind::LocationLabel => Some(&d::LOCATION_SHOW),
         TextKind::WireLabel => Some(&d::WIRE_LABEL_SHOW),
+        TextKind::TableHeader => Some(&d::TABLE_HEADER_SHOW),
         _ => None,
     }
 }

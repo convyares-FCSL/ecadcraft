@@ -784,6 +784,26 @@ fn reducing_cores_below_those_assigned_is_refused_naming_them() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "BN,BK,GY,GNYE,WH"}})).unwrap();
 }
 
+/// Two wires on cores labelled BK1 and BK2, offered "2X1.5" (cores 1 and 2): as many cores as in use, but the
+/// offer does not name those labels. The refusal says so and how to go on; labelled as the offer names them, the
+/// same offer is taken.
+#[test]
+fn an_offer_with_enough_cores_but_other_labels_is_refused_naming_the_labels() {
+    let mut h = H::new(59_303);
+    wires(&mut h, 2);
+    let k = new_cable_json(&mut h, json!({}));
+    slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
+    h.run("cablecore", json!({"cable": k.hex(), "cores": ["BK1", "BK2"]})).unwrap();
+    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"type": "2X1.5"})] {
+        let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": set}));
+        assert!(e.contains("has wires on cores BK1 and BK2"), "{set}: {e}");
+        assert!(e.contains("does not name BK1 and BK2"), "the labels, not the count: {e}");
+        assert!(e.contains("Core labels"), "the way on: {e}");
+    }
+    h.run("cablecore", json!({"cable": k.hex(), "cores": ["1", "2"]})).unwrap();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "2X1.5"}})).unwrap();
+}
+
 #[test]
 fn a_cable_not_drawn_may_take_any_offer() {
     let mut h = H::new(59_302);

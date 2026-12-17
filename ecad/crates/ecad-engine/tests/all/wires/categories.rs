@@ -398,6 +398,23 @@ fn wiresettings_refuses_potential_colours() {
     one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true}]}));
 }
 
+/// A dashed and a dash-dot wire style print in ECAD's fine patterns, the same set as location boxes: each linetype is
+/// loaded on the printed sheet, and three repeats fit in 10 mm, so a short wire still reads as dashed or dash-dot.
+#[test]
+fn dashed_and_dash_dot_wires_repeat_within_a_short_run() {
+    let mut h = H::new(0x50b_1702);
+    let page = h.first_page();
+    wire_at(&mut h, 20.0, Some("24V"));
+    for word in ["dashed", "dashdot"] {
+        h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_type": word}})).unwrap();
+        let (sheet, _) = printbook::build_pending(&h.doc(), &[page], &Default::default(), 0.01, None, false).unwrap();
+        let name = ecad_electrical::styles::wire::linetype(word);
+        assert!(sheet.model.iter().any(|e| e.common.linetype == name), "{word}: a wire is drawn in {name}");
+        let period: f64 = sheet.linetype(name).map_or(0.0, |l| l.pattern.iter().map(|e| e.length.abs()).sum());
+        assert!(period > 0.0 && period * 3.0 <= 10.0, "{word}: {name} is loaded and repeats three times in 10 mm ({period} mm)");
+    }
+}
+
 // ------------------------------------------------------------- mono and colour print
 
 /// Mono print draws every wire in ink with no dashes but keeps line type and weight; colour print
@@ -436,7 +453,7 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
         assert!(wired.iter().all(|e| e.common.color != c), "mono: every wire in ink");
     }
     assert!(wired.iter().any(|e| e.common.lineweight == Lineweight::Mm100(35)), "mono keeps the power weight");
-    assert!(wired.iter().any(|e| e.common.linetype.eq_ignore_ascii_case("DASHED")), "mono keeps the line type");
+    assert!(wired.iter().any(|e| e.common.linetype == ecad_model::palette::line::DASHED), "mono keeps the line type");
     let (colour, _) = printbook::build_in(&d, &[page], &fan, 0.01, None, false, true).unwrap();
     let cols: Vec<Color> = lines(&colour).iter().map(|e| e.common.color).collect();
     assert!(cols.contains(&code_colour("RD")), "48 V AC's line colour RD prints");

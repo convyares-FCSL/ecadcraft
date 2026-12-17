@@ -137,6 +137,7 @@ impl TextKind {
             TextKind::LocationLabel => "location labels",
             TextKind::WireLabel => "wire labels",
             TextKind::TerminalText => "terminal text",
+            TextKind::TableHeader => "table headers",
             k => k.word(),
         }
     }

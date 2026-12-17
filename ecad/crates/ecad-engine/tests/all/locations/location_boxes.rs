@@ -113,5 +113,5 @@ fn a_default_box_reads_as_dash_dot_on_a_short_side() {
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashed"}})).unwrap();
     let d = h.doc();
     let b = d.aids().keys().next().copied().expect("the box");
-    assert_eq!(ecad_drawing_style::catalogues::location::box_draw(&d, b).linetype, ecad_electrical::locations::LINETYPE);
+    assert_eq!(ecad_drawing_style::catalogues::location::box_draw(&d, b).linetype, ecad_model::palette::line::DASHED);
 }

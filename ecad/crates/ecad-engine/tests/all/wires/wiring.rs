@@ -611,6 +611,25 @@ fn a_cable_drawn_as_text_reads_along_each_core_with_no_slash() {
     h.check();
 }
 
+/// A core of a cable with no size of its own (no type, no offer) reads its wire's own size, the one the wire list
+/// shows: drawn as text, `-W06 / BK1 / 1.5`.
+#[test]
+fn a_text_core_reads_its_wires_own_size_when_the_cable_has_none() {
+    let mut h = H::new(0x22_0d);
+    let page = h.first_page();
+    let cores: Vec<WireId> = (0..2).map(|i| wire(&mut h, &[(10.0 * f64::from(i), 0.0), (10.0 * f64::from(i), 60.0)], json!({}))).collect();
+    let k = h.run("cableslash", json!({"from": [-5, 30], "to": [15, 32], "tag": "-W06"})).unwrap();
+    let cable: CableId = id(&k, "cable");
+    h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
+    // Sized after the cable is drawn as text: the line follows.
+    h.run("setprop", json!({"wire": cores[0].hex(), "key": "size", "value": "1.5"})).unwrap();
+    let doc = h.doc();
+    let line = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == cores[0]).map(|l| l.text).unwrap();
+    assert!(line.starts_with("-W06") && line.ends_with("/ 1.5"), "{line}");
+    let other = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == cores[1]).map(|l| l.text).unwrap();
+    assert!(!other.contains("1.5"), "a wire with no size reads none: {other}");
+}
+
 /// A cable in fan view hides its members' labels with their routes; back in traditional view they
 /// return. Display only: nothing is recorded.
 #[test]
