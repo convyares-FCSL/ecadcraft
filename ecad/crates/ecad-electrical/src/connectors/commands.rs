@@ -522,8 +522,31 @@ fn place_pins(
             taken.insert((s, name.to_string()));
         }
     };
+    // A group of pins joining a connector with `names`: the crossings take them in order (`pin` first, when the list
+    // does not start with it).
+    let given: Option<Vec<String>> = match (new, names) {
+        (false, Names::List(v)) => {
+            let mut v = v.clone();
+            if let Some(p) = named.take()
+                && v.first() != Some(&p)
+            {
+                v.insert(0, p);
+            }
+            if v.len() < crossings.len() {
+                return Err(CmdError::refused(format!(
+                    "{} pin names given; the line crosses {} wires. Name a pin for each wire, or draw a shorter line.",
+                    v.len(),
+                    crossings.len()
+                )));
+            }
+            Some(v)
+        }
+        _ => None,
+    };
+    // The routes the pins change, planned together: a wire teed onto two leads changes once.
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
     for (i, on) in crossings.into_iter().enumerate() {
-        let name = match named.take() {
+        let name = match given.as_ref().and_then(|v| v.get(i)).cloned().or_else(|| named.take()) {
             Some(n) => {
                 if !new {
                     cn::check_named_pin(doc, component, halves, &n, &taken)?;
@@ -558,14 +581,16 @@ fn place_pins(
         let rotation = along_wire(doc, &on);
         let placement = Placement { origin: on.at, rotation, mirror: false, scale: 1.0 };
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
-        let land = cn::land_pin(doc, ids, on, &shown, placement).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
-            Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
-            None => e,
-        })?;
+        let land =
+            cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
+                Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_name(doc, w))),
+                None => e,
+            })?;
         splits.push((land.route, land.new));
         ops.extend(land.ops);
         shown_all.extend(shown);
     }
+    ops.extend(edits.ops());
     Ok(Made { component, tag, new, shown: shown_all, splits, ops })
 }
 

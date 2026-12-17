@@ -751,6 +751,21 @@ pub fn check_named_pin(doc: &Document, c: DeviceId, side: Side, name: &str, take
 pub fn land_pin(
     doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, shown: &[Shown], placement: Placement,
 ) -> Result<crate::connectors::Land, CmdError> {
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    let mut land = land_pin_in(doc, ids, on, shown, placement, &mut edits)?;
+    land.ops.extend(edits.ops());
+    Ok(land)
+}
+
+/// [`land_pin`] with its changes to existing routes added to `edits`, shared by the pins of one transaction (a wire
+/// teed onto two leads that both take a pin changes once); the caller adds `edits.ops()` after the pins' ops.
+///
+/// # Errors
+/// As [`land_pin`].
+pub(crate) fn land_pin_in(
+    doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, shown: &[Shown], placement: Placement,
+    edits: &mut crate::wires::routes::RouteEdits<'_>,
+) -> Result<crate::connectors::Land, CmdError> {
     let first = shown.first().ok_or(CmdError::refused("The symbol has no connection point."))?;
     let before = doc.routes().get(&on.route).and_then(|r| r.points.get(on.segment).copied());
     let (a, b) = match (shown.iter().find(|x| x.side == Side::Socket), shown.iter().find(|x| x.side == Side::Plug)) {
@@ -772,7 +787,7 @@ pub fn land_pin(
             }
         }
     };
-    crate::connectors::plan_land_ends(doc, ids, on, a, b)
+    crate::connectors::plan_land_ends_in(doc, ids, on, a, b, edits)
 }
 
 // ---------------------------------------------------------------- properties
@@ -1315,6 +1330,21 @@ pub fn plan_land(doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: Connecti
 pub(crate) fn plan_land_ends(
     doc: &Document, ids: &mut IdAllocator, on: OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
 ) -> Result<Land, CmdError> {
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
+    let mut land = plan_land_ends_in(doc, ids, on, first, second, &mut edits)?;
+    land.ops.extend(edits.ops());
+    Ok(land)
+}
+
+/// [`plan_land_ends`] with its changes to existing routes added to `edits`
+/// ([`crate::wires::placing::plan_split_in`]), for several pins landed in one transaction.
+///
+/// # Errors
+/// As [`plan_land_ends`].
+pub(crate) fn plan_land_ends_in(
+    doc: &Document, ids: &mut IdAllocator, on: OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
+    edits: &mut crate::wires::routes::RouteEdits<'_>,
+) -> Result<Land, CmdError> {
     let route = doc.routes().get(&on.route).ok_or(CmdError::NotFound(Noun::Wire))?;
     if let Some(x) = strip_connection_point_at(doc, route.page, on.at) {
         return Err(CmdError::refused(format!("{} is already there. Click elsewhere on the wire.", connection_point_words(doc, x))));
@@ -1332,7 +1362,7 @@ pub(crate) fn plan_land_ends(
             }
         }
     }
-    let split = crate::wires::placing::plan_split(doc, ids, &on, first, second)?;
+    let split = crate::wires::placing::plan_split_in(doc, ids, &on, first, second, edits)?;
     Ok(Land { ops: split.ops, route: split.route, new: split.new })
 }
 
