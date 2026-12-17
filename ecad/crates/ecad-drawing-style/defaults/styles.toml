@@ -33,7 +33,7 @@
 "print.frame.style" = "sheet"
 
 [fields.location]
-line_type = "dashed"
+line_type = "dashdot"
 line_weight = 0.25
 line_colour = "none"
 label_style = "location"

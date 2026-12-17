@@ -888,23 +888,23 @@ fn showtext_refusals() {
 fn runs_once_per_run_symbol_override_and_another_device_splits() {
     let mut h = H::new(0x7031_0601);
     let page = h.first_page();
-    // Group A x 100…140, group B x 180…220 (40 mm between 140 and 180), one strip.
+    // Group A x 100…140, group B x 180…220 (40 mm between 140 and 180, nothing between), one strip: one run.
     let (x1, a) = strip_at(&mut h, &[100.0, 110.0, 120.0, 130.0, 140.0], 150.0, None);
     let (_, b) = strip_at(&mut h, &[180.0, 190.0, 200.0, 210.0, 220.0], 150.0, Some(x1));
     let rows = texts_json(&mut h, page);
     let s = shown_tags(&rows, "-X01");
-    assert_eq!(s.len(), 2, "{s:?}");
-    let firsts: BTreeSet<String> = [a[0], b[0]].iter().map(|t| rep_of_connection_point(&mut h, page, *t).hex()).collect();
-    assert_eq!(s.iter().map(|r| r["representation"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>(), firsts);
-    // The fifth terminal (last of group A) set on: three.
+    assert_eq!(s.len(), 1, "{s:?}");
+    let a0 = rep_of_connection_point(&mut h, page, a[0]);
+    assert_eq!(s[0]["representation"], a0.hex(), "beside the first terminal");
+    // The fifth terminal set on: two.
     let fifth = rep_of_connection_point(&mut h, page, a[4]);
     one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "representation": fifth.hex()}));
-    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 3);
-    // A symbol-level off on the first of group B hides that run's tag.
-    let b0 = rep_of_connection_point(&mut h, page, b[0]);
-    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "representation": b0.hex()}));
     assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 2);
-    // Device on: every terminal of -X01 shows its tag except b0 (symbol off wins).
+    // A symbol-level off on the first hides the run's tag.
+    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "representation": a0.hex()}));
+    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 1);
+    let _ = b;
+    // Device on: every terminal of -X01 shows its tag except a0 (symbol off wins).
     one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "device": x1.hex()}));
     assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 9);
     h.check();
@@ -922,21 +922,29 @@ fn runs_once_per_run_symbol_override_and_another_device_splits() {
     h.check();
 }
 
-/// The gap rule (15 mm between boxes) and the alignment rule (1 mm across the line).
+/// The gap rule (15 mm between boxes) for a PLC device's channels; a strip's terminals ignore it.
 #[test]
 fn run_gap_and_alignment_bounds() {
     let mut h = H::new(0x7031_0602);
     let page = h.first_page();
-    // 12 mm apart: one run. 30 mm apart: two runs.
-    let (_, _) = strip_at(&mut h, &[100.0, 112.0, 124.0], 200.0, None);
-    let (_, _) = strip_at(&mut h, &[100.0, 130.0, 160.0], 120.0, None);
+    // Channels 20 mm apart: one run. 60 mm apart: three runs.
+    let near = place(&mut h, "di", (100.0, 200.0));
+    let a: DeviceId = id(&near, "device");
+    place_on(&mut h, "di", (120.0, 200.0), a);
+    place_on(&mut h, "di", (140.0, 200.0), a);
+    let far = place(&mut h, "di", (100.0, 120.0));
+    let b: DeviceId = id(&far, "device");
+    place_on(&mut h, "di", (160.0, 120.0), b);
+    place_on(&mut h, "di", (220.0, 120.0), b);
+    // A strip's terminals 30 mm apart with nothing between: one run.
+    let (x, _) = strip_at(&mut h, &[100.0, 130.0, 160.0], 40.0, None);
     let rows = texts_json(&mut h, page);
-    let tags: BTreeMap<String, usize> = rows.iter().filter(|r| r["kind"] == "tag" && shown(r)).fold(BTreeMap::new(), |mut m, r| {
-        *m.entry(r["value"].as_str().unwrap().to_string()).or_default() += 1;
-        m
-    });
-    let counts: Vec<usize> = tags.values().copied().collect();
-    assert_eq!(counts, vec![1, 3], "12 mm apart is one run, 30 mm apart three runs: {tags:?}");
+    let mut count = |c: DeviceId| {
+        let tag = h.doc().devices()[&c].tag_shown().unwrap();
+        shown_tags(&rows, &tag).len()
+    };
+    let counts = (count(a), count(b), count(x));
+    assert_eq!(counts, (1, 3, 1), "{rows:?}");
     h.check();
 }
 
@@ -1616,11 +1624,16 @@ fn run_gap_from_the_project_joins_two_groups() {
     let mut h = H::new(0x7031_1602);
     let page = h.first_page();
     let other = second_page(&mut h);
-    let (x1, _) = strip_at(&mut h, &[100.0, 110.0, 120.0, 130.0, 140.0], 150.0, None);
-    strip_at(&mut h, &[180.0, 190.0, 200.0, 210.0, 220.0], 150.0, Some(x1));
-    assert_eq!(shown_tags(&texts_json(&mut h, page), "-X01").len(), 2);
-    inject(&mut h, vec![set_project_prop("text.run.gap", "50", None)], page, other);
-    assert_eq!(shown_tags(&texts_raw(&mut h, page), "-X01").len(), 1);
+    // Two groups of a PLC device's channels, 80 mm between their starts.
+    let first = place(&mut h, "di", (100.0, 150.0));
+    let a: DeviceId = id(&first, "device");
+    place_on(&mut h, "di", (120.0, 150.0), a);
+    place_on(&mut h, "di", (200.0, 150.0), a);
+    place_on(&mut h, "di", (220.0, 150.0), a);
+    let tag = h.doc().devices()[&a].tag_shown().unwrap();
+    assert_eq!(shown_tags(&texts_json(&mut h, page), &tag).len(), 2);
+    inject(&mut h, vec![set_project_prop("text.run.gap", "100", None)], page, other);
+    assert_eq!(shown_tags(&texts_raw(&mut h, page), &tag).len(), 1);
     let r = h.s.execute("defaults", &json!({"key": "text.run.gap"})).unwrap()["defaults"][0].clone();
     assert_eq!(r["from"], "project", "{r}");
 }
