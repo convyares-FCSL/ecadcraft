@@ -25,6 +25,8 @@ pub(crate) const NO_PROBLEMS: &str = "No problems found.";
 /// The Looks connected row's fix (`joinwires {at}`).
 pub const JOIN: &str = "Join";
 pub(crate) const NUMBER_THEM: &str = "Number them";
+/// The out-of-date built-in symbols row's fix (`starterupdate`).
+pub(crate) const UPDATE_FROM_LIBRARY: &str = "Update from library";
 /// Opens Finalise numbering (the Renumber dialog), never a direct write.
 pub const FINALISE: &str = "Finalise";
 /// Fix buttons for location and function checks.
@@ -266,6 +268,7 @@ impl ChecksPanel {
         Some(match (f, r.check.page) {
             (Fix::Join(at), Some(page)) => Action::JoinWires(page, at),
             (Fix::NumberThem, _) => Action::NumberThem,
+            (Fix::UpdateStarters, _) => Action::UpdateStarters,
             (Fix::Finalise, _) => Action::Finalise,
             (Fix::UseContext(c, a), _) => Action::UseContext(c, a),
             (Fix::SetDesignation(c, _), _) => Action::GoToDevice(c),

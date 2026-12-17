@@ -475,6 +475,9 @@ impl App {
                 }
             }
             A::ShowDesignations => self.open_settings(settings::Section::Project),
+            A::UpdateStarters => {
+                let _ = self.run_line("starterupdate {}");
+            }
             A::ShowReports => {
                 self.reports_view();
                 if let Some(r) = &mut self.dialogs.reports {

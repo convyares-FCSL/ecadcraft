@@ -604,6 +604,9 @@ impl crate::shell::app::App {
                 let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Update symbol needs a placed symbol: select one."))?;
                 self.update_symbol(rep)?;
             }
+            App::UpdateStarters => {
+                let _ = self.run_line("starterupdate {}");
+            }
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;

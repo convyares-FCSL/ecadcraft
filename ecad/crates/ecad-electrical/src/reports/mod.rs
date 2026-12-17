@@ -627,6 +627,8 @@ pub struct Scope {
     rules: bool,
     /// The project's location or function list changed (the required-blank counts of its entries).
     lists: bool,
+    /// A symbol definition was embedded, removed or changed (the out-of-date built-ins count).
+    definitions: bool,
 }
 
 impl Scope {
@@ -654,6 +656,7 @@ impl Scope {
             && !self.all_named
             && !self.rules
             && !self.lists
+            && !self.definitions
     }
 
     /// A drawing aid made, removed or changed: a box's pages.
@@ -904,7 +907,8 @@ impl Scope {
                     }));
                 }
             }
-            Effect::Definition { .. } | Effect::Layer { .. } | Effect::Version { .. } | Effect::Folder { .. } => {}
+            Effect::Definition { .. } => self.definitions = true,
+            Effect::Layer { .. } | Effect::Version { .. } | Effect::Folder { .. } => {}
         }
     }
 

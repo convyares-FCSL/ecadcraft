@@ -207,6 +207,14 @@ impl ReportModels {
             };
             out.push(Check { kind: Kind::FuseDevice, page: None, at: None, object: Object::None, said, fix: Some(Fix::FuseDevices) });
         }
+        if self.stale_starters > 0 {
+            let said = if self.stale_starters == 1 {
+                Sentence::new("1 built-in symbol is older than the library's")
+            } else {
+                Sentence::new("{n} built-in symbols are older than the library's").with("n", self.stale_starters)
+            };
+            out.push(Check { kind: Kind::StarterOutOfDate, page: None, at: None, object: Object::None, said, fix: Some(Fix::UpdateStarters) });
+        }
         let unrated: usize = self.strips.strips.values().map(|s| s.no_rating).sum();
         if unrated > 0 {
             let said = if unrated == 1 {

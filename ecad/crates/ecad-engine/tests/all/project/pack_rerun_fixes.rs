@@ -192,6 +192,39 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     assert!(boxes.iter().any(|b| (b.0.x - (top + 0.0 - 10.0)).abs() < 1e-6), "{boxes:?}");
 }
 
+/// Tables that spread under one another keep at least a title's text height of clear space above each title: a title
+/// reads apart from the last row of the table above it.
+#[test]
+fn a_title_keeps_a_text_height_clear_of_the_table_above() {
+    let mut h = H::new(9106);
+    let page = h.first_page();
+    let coils: Vec<DeviceId> = [370.0, 380.0, 390.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 150.0]}))).collect();
+    h.run("newpage", json!({"title": "Contacts"})).unwrap();
+    for (i, k) in coils.iter().enumerate() {
+        let x = 60.0 + 30.0 * i as f64;
+        h.run("place", json!({"symbol": "no", "at": [x, 150.0], "device": k.hex()})).unwrap();
+        h.run("place", json!({"symbol": "nc", "at": [x, 100.0], "device": k.hex()})).unwrap();
+    }
+    let doc = h.doc();
+    let tag_h = ecad_model::look::Look::text_style(&ecad_engine::styles::draw::LOOK, &doc, ecad_model::look::TextKind::Tag).height;
+    let boxes = table_boxes(&mut h, page);
+    assert_eq!(boxes.len(), 3, "one table per coil");
+    // Text anchors are middles: a title's top is half its height above its anchor.
+    let mut stacked = 0;
+    for a in &boxes {
+        for b in &boxes {
+            let side_by_side = a.1.x <= b.0.x || b.1.x <= a.0.x;
+            if side_by_side || b.1.y >= a.1.y {
+                continue;
+            }
+            stacked += 1;
+            let clear = a.0.y - (b.1.y + tag_h / 2.0);
+            assert!(clear >= tag_h - 1e-6, "a title {clear} mm under the table above, less than its height {tag_h}: {a:?} over {b:?}");
+        }
+    }
+    assert!(stacked > 0, "the tables stack under one another: {boxes:?}");
+}
+
 // ---------------------------------------------------------------- bug 11
 
 #[test]

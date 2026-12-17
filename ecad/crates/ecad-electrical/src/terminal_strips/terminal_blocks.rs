@@ -891,7 +891,8 @@ fn circle(c: (f64, f64), radius: f64) -> Primitive {
     Primitive::Circle { center: p(c.0, c.1), radius }
 }
 
-/// The earth mark beside a circle at height `y`.
+/// The earth mark beside a circle at height `y`: on a whole terminal's PE deck, and on a PE level only while its label
+/// is hidden ([`level_ticks`]).
 fn pe_mark(y: f64) -> Vec<Primitive> {
     vec![line((2.5, y - 1.2), (2.5, y + 1.2)), line((3.2, y - 0.8), (3.2, y + 0.8)), line((3.9, y - 0.4), (3.9, y + 0.4))]
 }
@@ -917,13 +918,9 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
         (StarterKey::TerminalBlockDisconnect, _) => {
             vec![rect((-3.5, -7.5), (3.5, 7.5)), line((0.0, 10.0), (0.0, 3.0)), line((0.0, 3.0), (2.5, -3.0)), line((0.0, -3.0), (0.0, -10.0))]
         }
-        (_, Some(n)) => {
-            let mut g = vec![circle((0.0, 0.0), 1.5)];
-            if t.pe_level == Some(n) {
-                g.extend(pe_mark(0.0));
-            }
-            g
-        }
+        // One level: its circle alone; its level ticks or earth mark are drawn only while its label is hidden
+        // ([`level_ticks`]).
+        (_, Some(_)) => vec![circle((0.0, 0.0), 1.5)],
         (_, None) => {
             let k = f64::from(t.count());
             let mut g = vec![rect((-2.5, 2.5), (2.5, 2.5 - 5.0 * k))];
@@ -1008,9 +1005,10 @@ pub fn position_label(doc: &Document, t: ConnectionPointId) -> String {
 /// The first index of a level's tick parts among its symbol's derived parts (clear of its reference parts).
 pub const TICK_INDEX: u32 = 1 << 20;
 
-/// The level ticks on `page`: for each symbol of one level of a multi-level terminal block whose level label is not
-/// shown (its symbol is not in `labelled`), the level's n strokes above its circle, turned and mirrored with the
-/// symbol. A shown label names the level, so a labelled level (and any one-level terminal) has none.
+/// The level marks on `page`: for each symbol of one level of a terminal block whose level label is not shown (its
+/// symbol is not in `labelled`), the PE level's earth mark beside its circle, or another level of a multi-level
+/// block's n strokes above it, turned and mirrored with the symbol. A shown label names the level, so a labelled
+/// level (and any one-level terminal but PE) has none.
 pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet<RepresentationId>) -> Vec<crate::references::devices::table::Part> {
     use crate::references::devices::table::{Part, Shape};
     let mut out = Vec::new();
@@ -1019,11 +1017,15 @@ pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet
             continue;
         }
         let Some((t, Some(n))) = crate::devices::tags::rep_starter(doc, r).and_then(|s| of_starter(s.key)) else { continue };
-        if !t.multi() {
+        let marks = if t.pe_level == Some(n) {
+            pe_mark(0.0)
+        } else if t.multi() {
+            ticks(n)
+        } else {
             continue;
-        }
+        };
         let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
-        for (i, g) in ticks(n).into_iter().enumerate() {
+        for (i, g) in marks.into_iter().enumerate() {
             let Primitive::Line { a, b } = g else { continue };
             let (a, b) = (pl.apply(a), pl.apply(b));
             if a.is_finite() && b.is_finite() {
