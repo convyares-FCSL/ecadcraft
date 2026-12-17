@@ -165,6 +165,7 @@ ecad_model::word_enum! {
         Di,
         Do,
         Continuation,
+        ContinuationFilled,
         Co,
         Swco,
         Power4,
@@ -297,6 +298,11 @@ ecad_model::word_enum! {
 use StarterKey as K;
 
 impl StarterKey {
+    /// Whether it is a continuation arrow (any head).
+    pub const fn is_continuation(self) -> bool {
+        matches!(self, K::Continuation | K::ContinuationFilled)
+    }
+
     /// The group a device this starter begins belongs to: what the starter
     /// declares in its definition's [`Definition::device_type`]. Continuations are
     /// `General` for now: they are not drawing aids yet.
@@ -403,7 +409,7 @@ impl StarterKey {
             | K::Chrtd
             | K::Chtc
             | K::Chiol => DeviceGroup::PlcModule,
-            K::Continuation => DeviceGroup::General,
+            K::Continuation | K::ContinuationFilled => DeviceGroup::General,
         }
     }
 
@@ -439,6 +445,7 @@ impl StarterKey {
             | K::Di
             | K::Do
             | K::Continuation
+            | K::ContinuationFilled
             | K::Co
             | K::Swco
             | K::Power4

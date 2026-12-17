@@ -455,7 +455,20 @@ impl crate::shell::app::App {
                 });
             }
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
-            App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
+            App::Continuation => {
+                // The arrow the project chose (`continuation.symbol`); a project symbol made as an arrow is placed by `place`.
+                let key = self.project.clone().and_then(|p| {
+                    p.read(&mut self.cad.session, |p, _| {
+                        match ecad_electrical::continuations::arrow_symbol(p.ledger.document(), ecad_electrical::continuations::PROJECT_CHOICE) {
+                            Ok(ecad_electrical::continuations::ArrowSymbol::Starter(s)) => Some(s.key),
+                            _ => None,
+                        }
+                    })
+                    .ok()
+                    .flatten()
+                });
+                self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
+            }
             App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
             App::MakeBusbar => {

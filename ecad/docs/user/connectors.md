@@ -20,6 +20,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
+   With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
+   the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
 A later group of pins on the same connector (give its tag at **Connector**, or `device`) takes the next free pins,
 or the names you give in order: `pin` and `names` `["7", "5", "2", "12"]` put 7, 5, 2 and 12 on the wires the

@@ -46,6 +46,8 @@ use ecad_model::registry::Scope;
 pub(crate) const NAME_KEY: &str = "name";
 /// The `setprop` key of a continuation's caption.
 pub const CAPTION_KEY: &str = "caption";
+/// The `setprop` key that switches an arrow's symbol.
+pub const SYMBOL_KEY: &str = "symbol";
 /// Most characters of a caption.
 pub(crate) const MAX_CAPTION_CHARS: usize = 80;
 /// Most lines a caption wraps to.
@@ -841,6 +843,122 @@ pub fn second_landing(doc: &Document, t: ecad_model::ConnectionPointId) -> Optio
         place_word(doc, other),
         place_word(doc, t)
     )))
+}
+
+// ---------------------------------------------------------------- an arrow's symbol
+
+/// A symbol a continuation arrow can be drawn with: a built-in starter (open or filled head) or a project symbol made as
+/// a continuation (a definition with the arrow's two points: its tail at the origin and its tip on the negative y axis,
+/// two places to land one point).
+#[derive(Debug, Clone, Copy)]
+pub enum ArrowSymbol {
+    Starter(&'static crate::symbols::Starter),
+    /// An embedded project definition that passed [`check_arrow_definition`].
+    Project(ecad_model::DefinitionId),
+}
+
+/// The word that picks the project's own choice of continuation symbol (`continuation.symbol`).
+pub const PROJECT_CHOICE: &str = "continuation";
+/// The word that picks the built-in open-head arrow whatever the project's choice.
+pub const OPEN_HEAD: &str = "continuation_open";
+
+/// Whether `def` can draw a continuation arrow: exactly two connection points, `1` (the tail) at the origin and `2` (the
+/// tip) on the negative y axis.
+///
+/// # Errors
+/// The way it falls short, in words.
+pub fn check_arrow_definition(def: &ecad_model::Definition) -> Result<(), CmdError> {
+    let at = |k: &str| def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def(k)).map(|p| p.at);
+    let ok = def.connection_points.len() == 2
+        && at("1").is_some_and(|p| p.x.abs() < 1e-9 && p.y.abs() < 1e-9)
+        && at("2").is_some_and(|p| p.x.abs() < 1e-9 && p.y < -1e-9);
+    if ok {
+        Ok(())
+    } else {
+        Err(CmdError::refused("A continuation symbol has two connection points: `1`, the tail, at the origin, and `2`, the tip, straight below it."))
+    }
+}
+
+/// The symbol `key` names for an arrow: `continuation` is the project's choice (`continuation.symbol`), `continuation_open`
+/// and `continuation_filled` the built-in ones, else a project symbol's key.
+///
+/// # Errors
+/// A key that is no continuation symbol, in words.
+pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> {
+    let starter = |k: crate::symbols::StarterKey| ArrowSymbol::Starter(crate::symbols::catalogue::starter(k));
+    let key = key.trim();
+    if key.eq_ignore_ascii_case(PROJECT_CHOICE) {
+        let chosen = ecad_model::registry::resolve(doc, &crate::defaults::continuations::SYMBOL, ecad_model::registry::Scope::project()).text();
+        let chosen = chosen.trim();
+        // A choice that no longer names a symbol falls back to the open head.
+        return Ok(if chosen.is_empty() || chosen.eq_ignore_ascii_case(PROJECT_CHOICE) {
+            starter(crate::symbols::StarterKey::Continuation)
+        } else {
+            arrow_symbol(doc, chosen).unwrap_or_else(|_| starter(crate::symbols::StarterKey::Continuation))
+        });
+    }
+    if key.eq_ignore_ascii_case(OPEN_HEAD) {
+        return Ok(starter(crate::symbols::StarterKey::Continuation));
+    }
+    if key.eq_ignore_ascii_case("continuation_filled") {
+        return Ok(starter(crate::symbols::StarterKey::ContinuationFilled));
+    }
+    let v = crate::symbols::project::project_by_key(doc, key).ok_or_else(|| {
+        CmdError::refused(format!(
+            "`{key}` is no continuation symbol: use continuation, continuation_open, continuation_filled or a project symbol made as a continuation."
+        ))
+    })?;
+    check_arrow_definition(v.def)?;
+    Ok(ArrowSymbol::Project(v.id))
+}
+
+/// Whether `key` could name an arrow's symbol (so `place` takes it as an arrow rather than a device symbol).
+pub fn names_an_arrow_symbol(doc: &Document, key: &str) -> bool {
+    let k = key.trim();
+    k.eq_ignore_ascii_case(PROJECT_CHOICE)
+        || k.eq_ignore_ascii_case(OPEN_HEAD)
+        || k.eq_ignore_ascii_case("continuation_filled")
+        || crate::symbols::project::project_by_key(doc, k).is_some_and(|v| check_arrow_definition(v.def).is_ok())
+}
+
+/// The ops that draw every symbol representation of arrow `aid` with `symbol`: the definition embedded when the
+/// project lacks it, and each of the arrow's symbol items given it. The aid, its points, its landing and its name stay.
+/// Empty when it is drawn so already.
+///
+/// # Errors
+/// No such arrow, or a symbol that cannot be drawn.
+pub fn switch_ops(doc: &Document, ids: &mut ecad_model::IdAllocator, aid: AidId, symbol: ArrowSymbol) -> Result<Vec<Op>, CmdError> {
+    if continuation(doc, aid).is_none() {
+        return Err(CmdError::refused(NO_SUCH_ARROW));
+    }
+    let mut ops = Vec::new();
+    let def = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match crate::symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: ecad_model::DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
+        },
+    };
+    let mut changed = false;
+    for (_, r) in doc.representations_of(Subject::Aid(aid)).filter(|(_, r)| r.form == Form::Symbol) {
+        let Some(&item_id) = r.items.first() else { continue };
+        let Some(item) = doc.items().get(&item_id) else { continue };
+        let ecad_model::ItemKind::Symbol(inst) = &item.kind else { continue };
+        if inst.definition == def {
+            continue;
+        }
+        let mut after = item.clone();
+        if let ecad_model::ItemKind::Symbol(i) = &mut after.kind {
+            i.definition = def;
+        }
+        ops.push(Op::ModifyItem { id: item_id, before: item.clone(), after });
+        changed = true;
+    }
+    Ok(if changed { ops } else { Vec::new() })
 }
 
 #[cfg(test)]

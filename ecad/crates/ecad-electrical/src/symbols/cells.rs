@@ -84,6 +84,7 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Di
         | K::Do
         | K::Continuation
+        | K::ContinuationFilled
         | K::Co
         | K::Swco
         | K::Power4

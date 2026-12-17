@@ -72,6 +72,11 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
   along its wire). `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places the reference text beside
   the arrow like a device's tag (`at`, `rotation`, `shown:false` and `reset` as for a tag); the caption follows its run.
+  An arrow's head is a symbol: the built-in `continuation` (open head) or `continuation_filled` (solid head), or a
+  project symbol made with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it). The
+  project setting `continuation.symbol` names the one new arrows use (default `continuation`); `place {symbol:
+  "continuation"}` draws that one, `continuation_open`, `continuation_filled` or a project symbol's key override it, and
+  `setprop {aids, key:"symbol", value}` switches a placed arrow, keeping its pairing, name and landing.
 
 ## Join, connect and disconnect
 

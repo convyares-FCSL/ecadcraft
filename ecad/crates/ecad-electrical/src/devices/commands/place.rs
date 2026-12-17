@@ -206,13 +206,13 @@ pub fn tagless(starter: &Starter, joins: bool, name: Option<&str>, caption: Opti
         Some(n) => Some(crate::wires::valid_name(n)?),
         None => None,
     };
-    if starter.key == crate::symbols::StarterKey::Continuation && name.is_none() {
+    if starter.key.is_continuation() && name.is_none() {
         return Err(CmdError::input("`name` is required for a continuation (the potential or signal it carries, e.g. 24V)"));
     }
     // A continuation may be placed with its caption.
     let caption = match caption {
         None => None,
-        Some(_) if starter.key != crate::symbols::StarterKey::Continuation => {
+        Some(_) if !starter.key.is_continuation() => {
             return Err(CmdError::refused(format!("Only continuation arrows have a caption; that is a {}.", starter.name.to_lowercase())));
         }
         Some(t) => crate::continuations::caption_text(Some(t))?,

@@ -173,6 +173,21 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         .symbol
         .clone()
         .ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+    // A continuation arrow: the project's symbol for `continuation`, or the one named (open, filled, or a project symbol made as one).
+    let arrow = in_project(s, |p, _pg, _page| {
+        let doc = p.ledger.document();
+        if ecad_electrical::continuations::names_an_arrow_symbol(doc, &key) {
+            ecad_electrical::continuations::arrow_symbol(doc, &key).map(Some)
+        } else {
+            Ok(None)
+        }
+    })?;
+    if let Some(symbol) = arrow {
+        let at = params.at.0;
+        let degrees = params.rotation.unwrap_or_default();
+        let mirror = params.mirror.unwrap_or(false);
+        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, symbol, at, degrees, mirror)?)));
+    }
     // A project symbol's key places its newest version.
     let starter = match ecad_electrical::devices::json::starter(&key) {
         Ok(st) => st,
@@ -197,7 +212,14 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
     }
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {
-        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, starter, at, degrees, mirror)?)));
+        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(
+            s,
+            &params,
+            ecad_electrical::continuations::ArrowSymbol::Starter(starter),
+            at,
+            degrees,
+            mirror,
+        )?)));
     }
     // A level, a whole terminal, a disconnect or fuse terminal joins a strip as a position.
     if ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(starter.key) {
