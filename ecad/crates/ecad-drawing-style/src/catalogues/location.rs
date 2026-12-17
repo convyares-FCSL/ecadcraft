@@ -101,8 +101,8 @@ pub struct BoxDraw {
 pub fn linetype(word: &str) -> &'static str {
     match word {
         "continuous" => "CONTINUOUS",
-        "dashdot" => ecad_electrical::locations::BOX_DASHDOT,
-        _ => ecad_electrical::locations::LINETYPE,
+        "dashdot" => ecad_model::palette::line::DASHDOT,
+        _ => ecad_model::palette::line::DASHED,
     }
 }
 

@@ -198,7 +198,7 @@ fn a_box_needs_room_and_a_closed_polyline() {
     let item = new_item(&mut h, &before);
     let made = h.run("locationbox", json!({"location": "+JB9", "item": item.hex()})).unwrap();
     let doc = h.doc();
-    assert_eq!(doc.items()[&item].style.linetype, ecad_electrical::locations::BOX_DASHDOT);
+    assert_eq!(doc.items()[&item].style.linetype, ecad_model::palette::line::DASHDOT);
     assert!(doc.aids().contains_key(&id::<ecad_model::AidId>(&made, "aid")));
     // The same outline again: it belongs to a box now.
     let e = h.run("locationbox", json!({"location": "+JB8", "item": item.hex()})).unwrap_err();
@@ -1029,7 +1029,7 @@ fn rotating_mirroring_and_scaling_a_box_with_its_devices_keeps_them_inside() {
         assert!(ecad_electrical::locations::box_values(&doc, bc).is_some(), "{cmd}: the box is still a box");
         let (v, closed) = outline(&doc, item);
         assert!(closed && v.len() >= 4, "{cmd}: still a closed outline: {v:?}");
-        assert_eq!(doc.items()[&item].style.linetype, ecad_electrical::locations::BOX_DASHDOT, "{cmd}");
+        assert_eq!(doc.items()[&item].style.linetype, ecad_model::palette::line::DASHDOT, "{cmd}");
         if res.is_ok() {
             for c in [k1, k2] {
                 assert_eq!(context(&doc, c).value, s("+JB1"), "{cmd} {params}: {c:?} still inside");
