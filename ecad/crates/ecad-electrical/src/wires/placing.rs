@@ -232,11 +232,15 @@ pub struct Split {
 /// Plan splitting route `on.route` at `on.at`: the route keeps
 /// its first end and ends on `first` (an end and the point it is drawn to); a new route starts on
 /// `second` and keeps the old last end. Routes landing on the second part land on the new route.
+/// The returned ops add the new route; the changes to existing routes (the route itself, and the routes teed onto it)
+/// go to `edits`, so that splits planned together change a route they share once: a wire teed onto two wires that
+/// are both split is one edit, not two recording the same value. The caller adds `edits.ops()` after every split's
+/// ops.
 ///
 /// # Errors
 /// No such route, or the point at one of its ends.
-pub(crate) fn plan_split(
-    doc: &Document, ids: &mut IdAllocator, on: &OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt),
+pub(crate) fn plan_split_in(
+    doc: &Document, ids: &mut IdAllocator, on: &OnRoute, first: (RouteEnd, Pt), second: (RouteEnd, Pt), edits: &mut RouteEdits<'_>,
 ) -> Result<Split, CmdError> {
     let r = on.route;
     let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
@@ -257,9 +261,8 @@ pub(crate) fn plan_split(
     keep.push(first.1);
     rest.insert(0, second.1);
     let style = route_item(doc, r).map(|(_, _, i)| i.style.clone()).ok_or(CmdError::refused("The wire has no drawing on this page."))?;
-    let (new, new_item, mut ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
+    let (new, new_item, ops) = add_route(ids, route.page, style, rest, [second.0, route.ends[1]]);
     let split_at = route.along(on.at).map_or(0.0, |(s, _)| s);
-    let mut edits = RouteEdits::new(doc);
     // The routes landing on the second part land on the new route.
     for t in doc.tees_of(r).collect::<Vec<_>>() {
         if let Some(x) = edits.get(t) {
@@ -277,7 +280,6 @@ pub(crate) fn plan_split(
         x.points = keep;
         x.ends[1] = first.0;
     }
-    ops.extend(edits.ops());
     Ok(Split { ops, route: r, new, new_item })
 }
 
