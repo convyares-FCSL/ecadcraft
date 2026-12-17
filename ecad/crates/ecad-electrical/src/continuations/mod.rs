@@ -46,6 +46,8 @@ use ecad_model::registry::Scope;
 pub(crate) const NAME_KEY: &str = "name";
 /// The `setprop` key of a continuation's caption.
 pub const CAPTION_KEY: &str = "caption";
+/// The `setprop` key that switches an arrow's symbol.
+pub const SYMBOL_KEY: &str = "symbol";
 /// Most characters of a caption.
 pub(crate) const MAX_CAPTION_CHARS: usize = 80;
 /// Most lines a caption wraps to.
@@ -61,7 +63,7 @@ pub(crate) const HOVER_ENDS: usize = 6;
 /// Refusal of an edit of an arrow's reference text, bracket or caption (11).
 pub const TEXT_DERIVED: &str = "The continuation reference is derived; move or rename the continuation instead.";
 /// The caption rule, in words.
-pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters on one line.";
+pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
 
 /// The part index of an arrow's reference text; a run's bracket, ticks and caption lines follow.
 pub const REF_INDEX: u32 = 0;
@@ -170,6 +172,11 @@ pub fn direction(pl: &Placement) -> Option<Direction> {
     })
 }
 
+/// Where an arrow symbol's tip is in its own frame: its connection point `2` (a symbol without one, the open head's 5 mm below the tail).
+pub fn tip_local(def: &ecad_model::Definition) -> Pt {
+    def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def("2")).map_or(Pt::new(0.0, -5.0), |p| p.at)
+}
+
 /// One drawn arrow: its symbol, its aid, its page, the end its reference text goes past and the way it goes (the tip and
 /// the way it points, except an arrow whose wire is on its tip: its tail, and away from the wire).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -193,11 +200,11 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
     if r.form != Form::Symbol || continuation(doc, c).is_none() {
         return None;
     }
-    let (_, pl) = crate::devices::tags::rep_definition(doc, r)?;
+    let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
     if !pl.is_valid() {
         return None;
     }
-    let tip = pl.apply(Pt::new(0.0, -5.0));
+    let tip = pl.apply(tip_local(def));
     tip.is_finite().then_some(())?;
     let direction = direction(&pl)?;
     let stored = r.texts.tag;
@@ -487,13 +494,18 @@ fn runs<'a>(doc: &'a Document, arrows: &[Arrow], run_gap: f64) -> Vec<(&'a str, 
 fn wrap(doc: &Document, cache: &mut Cache<'_>, caption: &str, width: f64) -> Vec<String> {
     let mut fits = |t: &str| cache.width(doc, TextKind::ContinuationCaption, t) <= width;
     let mut lines: Vec<String> = Vec::new();
-    for word in caption.split_whitespace() {
-        match lines.last_mut() {
-            Some(l) if fits(&format!("{l} {word}")) => {
-                l.push(' ');
-                l.push_str(word);
+    // Each typed line is wrapped on its own, so a break stays a break.
+    for para in caption.split('\n') {
+        let mut first = true;
+        for word in para.split_whitespace() {
+            match lines.last_mut() {
+                Some(l) if !first && fits(&format!("{l} {word}")) => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => lines.push(word.to_string()),
             }
-            _ => lines.push(word.to_string()),
+            first = false;
         }
     }
     if lines.len() > MAX_CAPTION_LINES {
@@ -739,17 +751,19 @@ pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Re
 /// [`CAPTION_RULE`]: a control character (a line break included), or more than 80 characters.
 pub fn caption_text(value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value else { return Ok(None) };
-    if v.chars().any(char::is_control) {
+    // A typed `\n` (backslash, n) is a line break, as is a real one.
+    let v = v.replace("\\n", "\n").replace("\r\n", "\n");
+    if v.chars().any(|c| c.is_control() && c != '\n') {
         return Err(CmdError::refused(CAPTION_RULE));
     }
-    let t = v.trim();
+    let t = v.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
     if t.is_empty() {
         return Ok(None);
     }
     if t.chars().count() > MAX_CAPTION_CHARS {
         return Err(CmdError::refused(CAPTION_RULE));
     }
-    Ok(Some(t.to_string()))
+    Ok(Some(t))
 }
 
 // ---------------------------------------------------------------- reading
@@ -843,6 +857,122 @@ pub fn second_landing(doc: &Document, t: ecad_model::ConnectionPointId) -> Optio
     )))
 }
 
+// ---------------------------------------------------------------- an arrow's symbol
+
+/// A symbol a continuation arrow can be drawn with: a built-in starter (open or filled head) or a project symbol made as
+/// a continuation (a definition with the arrow's two points: its tail at the origin and its tip on the negative y axis,
+/// two places to land one point).
+#[derive(Debug, Clone, Copy)]
+pub enum ArrowSymbol {
+    Starter(&'static crate::symbols::Starter),
+    /// An embedded project definition that passed [`check_arrow_definition`].
+    Project(ecad_model::DefinitionId),
+}
+
+/// The word that picks the project's own choice of continuation symbol (`continuation.symbol`).
+pub const PROJECT_CHOICE: &str = "continuation";
+/// The word that picks the built-in open-head arrow whatever the project's choice.
+pub const OPEN_HEAD: &str = "continuation_open";
+
+/// Whether `def` can draw a continuation arrow: exactly two connection points, `1` (the tail) at the origin and `2` (the
+/// tip) on the negative y axis.
+///
+/// # Errors
+/// The way it falls short, in words.
+pub fn check_arrow_definition(def: &ecad_model::Definition) -> Result<(), CmdError> {
+    let at = |k: &str| def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def(k)).map(|p| p.at);
+    let ok = def.connection_points.len() == 2
+        && at("1").is_some_and(|p| p.x.abs() < 1e-9 && p.y.abs() < 1e-9)
+        && at("2").is_some_and(|p| p.x.abs() < 1e-9 && p.y < -1e-9);
+    if ok {
+        Ok(())
+    } else {
+        Err(CmdError::refused("A continuation symbol has two connection points: `1`, the tail, at the origin, and `2`, the tip, straight below it."))
+    }
+}
+
+/// The symbol `key` names for an arrow: `continuation` is the project's choice (`continuation.symbol`), `continuation_open`
+/// and `continuation_filled` the built-in ones, else a project symbol's key.
+///
+/// # Errors
+/// A key that is no continuation symbol, in words.
+pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> {
+    let starter = |k: crate::symbols::StarterKey| ArrowSymbol::Starter(crate::symbols::catalogue::starter(k));
+    let key = key.trim();
+    if key.eq_ignore_ascii_case(PROJECT_CHOICE) {
+        let chosen = ecad_model::registry::resolve(doc, &crate::defaults::continuations::SYMBOL, ecad_model::registry::Scope::project()).text();
+        let chosen = chosen.trim();
+        // A choice that no longer names a symbol falls back to the open head.
+        return Ok(if chosen.is_empty() || chosen.eq_ignore_ascii_case(PROJECT_CHOICE) {
+            starter(crate::symbols::StarterKey::Continuation)
+        } else {
+            arrow_symbol(doc, chosen).unwrap_or_else(|_| starter(crate::symbols::StarterKey::Continuation))
+        });
+    }
+    if key.eq_ignore_ascii_case(OPEN_HEAD) {
+        return Ok(starter(crate::symbols::StarterKey::Continuation));
+    }
+    if key.eq_ignore_ascii_case("continuation_filled") {
+        return Ok(starter(crate::symbols::StarterKey::ContinuationFilled));
+    }
+    let v = crate::symbols::project::project_by_key(doc, key).ok_or_else(|| {
+        CmdError::refused(format!(
+            "`{key}` is no continuation symbol: use continuation, continuation_open, continuation_filled or a project symbol made as a continuation."
+        ))
+    })?;
+    check_arrow_definition(v.def)?;
+    Ok(ArrowSymbol::Project(v.id))
+}
+
+/// Whether `key` could name an arrow's symbol (so `place` takes it as an arrow rather than a device symbol).
+pub fn names_an_arrow_symbol(doc: &Document, key: &str) -> bool {
+    let k = key.trim();
+    k.eq_ignore_ascii_case(PROJECT_CHOICE)
+        || k.eq_ignore_ascii_case(OPEN_HEAD)
+        || k.eq_ignore_ascii_case("continuation_filled")
+        || crate::symbols::project::project_by_key(doc, k).is_some_and(|v| check_arrow_definition(v.def).is_ok())
+}
+
+/// The ops that draw every symbol representation of arrow `aid` with `symbol`: the definition embedded when the
+/// project lacks it, and each of the arrow's symbol items given it. The aid, its points, its landing and its name stay.
+/// Empty when it is drawn so already.
+///
+/// # Errors
+/// No such arrow, or a symbol that cannot be drawn.
+pub fn switch_ops(doc: &Document, ids: &mut ecad_model::IdAllocator, aid: AidId, symbol: ArrowSymbol) -> Result<Vec<Op>, CmdError> {
+    if continuation(doc, aid).is_none() {
+        return Err(CmdError::refused(NO_SUCH_ARROW));
+    }
+    let mut ops = Vec::new();
+    let def = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match crate::symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: ecad_model::DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
+        },
+    };
+    let mut changed = false;
+    for (_, r) in doc.representations_of(Subject::Aid(aid)).filter(|(_, r)| r.form == Form::Symbol) {
+        let Some(&item_id) = r.items.first() else { continue };
+        let Some(item) = doc.items().get(&item_id) else { continue };
+        let ecad_model::ItemKind::Symbol(inst) = &item.kind else { continue };
+        if inst.definition == def {
+            continue;
+        }
+        let mut after = item.clone();
+        if let ecad_model::ItemKind::Symbol(i) = &mut after.kind {
+            i.definition = def;
+        }
+        ops.push(Op::ModifyItem { id: item_id, before: item.clone(), after });
+        changed = true;
+    }
+    Ok(if changed { ops } else { Vec::new() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -853,7 +983,9 @@ mod tests {
         assert_eq!(caption_text(Some("  TO CONTROL SUPPLY ")).unwrap().as_deref(), Some("TO CONTROL SUPPLY"));
         assert_eq!(caption_text(Some("   ")).unwrap(), None);
         assert_eq!(caption_text(None).unwrap(), None);
-        assert_eq!(caption_text(Some("A\nB")).unwrap_err().to_string(), CAPTION_RULE);
+        assert_eq!(caption_text(Some("A\nB")).unwrap().as_deref(), Some("A\nB"));
+        assert_eq!(caption_text(Some("A\\nB")).unwrap().as_deref(), Some("A\nB"), "a typed \\n is a break");
+        assert_eq!(caption_text(Some("A\u{7}B")).unwrap_err().to_string(), CAPTION_RULE);
         assert_eq!(caption_text(Some(&"x".repeat(81))).unwrap_err().to_string(), CAPTION_RULE);
         assert!(caption_text(Some(&"x".repeat(80))).is_ok());
         assert!(caption_text(Some(&"x".repeat(10_000))).is_err());

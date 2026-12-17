@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::Celsius;
 use crate::naming::id::{FunctionId, LocationId};
-use crate::naming::text::Text;
+use crate::naming::text::{LongText, Text};
 use crate::objects::styles::StyleRef;
 
 /// Most characters of a continuation name.
@@ -26,8 +26,8 @@ pub(crate) const MAX_CAPTION: usize = 80;
 
 /// A continuation's name (`24V`): the net it carries.
 pub type ContinuationName = Text<MAX_NAME>;
-/// A continuation's caption: one line beside its run of arrows.
-pub type Caption = Text<MAX_CAPTION>;
+/// A continuation's caption beside its run of arrows: lines (`\n`) as typed.
+pub type Caption = LongText<MAX_CAPTION>;
 
 /// Something drawn to help read a page, not a device (stored intent).
 ///

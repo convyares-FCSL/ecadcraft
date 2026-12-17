@@ -431,6 +431,8 @@ pub fn plan_channels(
     let def_terms = &starter.definition()?.connection_points;
     const NO_ROLE: &str = "The channel symbol has no point for that role.";
     const NO_POINT: &str = "The channel symbol has no point.";
+    // The routes the cells change, planned together: a wire teed onto two crossed leads changes once.
+    let mut edits = crate::wires::routes::RouteEdits::new(doc);
     for l in &landings {
         while pts.contains_key(&next) && next < MAX_INDEX {
             next += 1;
@@ -450,7 +452,7 @@ pub fn plan_channels(
             let at = role_at(def_terms, *role).map(|q| pl.apply(q)).ok_or(CmdError::refused(NO_ROLE))?;
             let on = crate::wires::placing::on_route_of(doc, m.route, at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
             let tid = cell.connection_points.iter().find(|x| x.0 == *role).map(|x| x.1).ok_or(CmdError::refused(NO_POINT))?;
-            let land = land_cell(doc, ids, on, tid)
+            let land = land_cell(doc, ids, on, tid, &mut edits)
                 .map_err(|e| CmdError::refused(format!("{e} (wire {})", crate::cables::slash::position_name(doc, m.position))))?;
             ops.extend(land);
         }
@@ -458,6 +460,7 @@ pub fn plan_channels(
         all_pins.extend(pins);
         next += 1;
     }
+    ops.extend(edits.ops());
     let wires = landings.iter().map(|l| l.points.len()).sum();
     Ok(ChannelsPlan { ops, card, tag, ty: t, starter: starter.key, placed, first, pins: all_pins, wires })
 }

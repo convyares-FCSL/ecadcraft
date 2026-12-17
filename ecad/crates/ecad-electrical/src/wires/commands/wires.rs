@@ -394,7 +394,7 @@ pub(crate) fn wirenumber(
             sense.map_err(|why| CmdError::refused(format!("The nets can't be merged: {why}.")))?;
             let name = wires::valid_name(&v)
                 .map_err(|_| CmdError::refused(format!("The nets can't be merged: {v} is not a continuation name ({}).", wires::NAME_RULE)))?;
-            let starter = wires::continuation_starter();
+            let symbol = crate::continuations::arrow_symbol(doc, crate::continuations::PROJECT_CHOICE)?;
             let mut ops = wiring::write_ops(doc, &net, &v, true);
             let mut continuations = Vec::new();
             for n in [&net, &other] {
@@ -407,7 +407,7 @@ pub(crate) fn wirenumber(
                 let aid = wires::continuation_aid(&name, None)?;
                 let placement = Placement { origin: at, rotation: arrow_rotation(d), mirror: false, scale: 1.0 };
                 // The plan lands the free route end at the point.
-                let t = wires::placing::plan_tagless(doc, ids, page, style.clone(), starter, placement, aid)?;
+                let t = wires::placing::plan_tagless(doc, ids, page, style.clone(), symbol, placement, aid)?;
                 continuations.push(t.aid);
                 ops.extend(t.ops);
             }

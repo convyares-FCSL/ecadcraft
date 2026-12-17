@@ -5,6 +5,7 @@
 # field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
 
 [values]
+"continuation.symbol" = "continuation"
 "continuation.places.max" = 3.0
 "continuation.reference.gap" = 1.0
 "continuation.caption.run_gap" = 20.0

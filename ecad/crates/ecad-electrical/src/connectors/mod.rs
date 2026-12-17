@@ -1318,6 +1318,17 @@ pub fn plan_land(doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: Connecti
     plan_land_ends(doc, ids, on, (RouteEnd::Point(t), on.at), (RouteEnd::Point(t), on.at))
 }
 
+/// [`plan_land`] with its changes to existing routes added to `edits`
+/// ([`crate::wires::placing::plan_split_in`]), for several terminals landed in one transaction.
+///
+/// # Errors
+/// As [`plan_land`].
+pub(crate) fn plan_land_in(
+    doc: &Document, ids: &mut IdAllocator, on: OnRoute, t: ConnectionPointId, edits: &mut crate::wires::routes::RouteEdits<'_>,
+) -> Result<Land, CmdError> {
+    plan_land_ends_in(doc, ids, on, (RouteEnd::Point(t), on.at), (RouteEnd::Point(t), on.at), edits)
+}
+
 /// Plan splitting `on.route` at `on.at` where a symbol lands: the first part ends on `first` (an
 /// end and the point drawn to), the second starts on `second`.
 ///

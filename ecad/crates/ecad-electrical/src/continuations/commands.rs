@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
 
-use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY};
+use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY, SYMBOL_KEY};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -157,6 +157,10 @@ pub(crate) fn plan_aid_prop(
                     ops.push(Op::ModifyAid { id: *a, before: before.clone(), after });
                 }
             }
+            SYMBOL_KEY => {
+                let v = value.ok_or(CmdError::refused("Name the continuation symbol."))?;
+                ops.extend(k::switch_ops(doc, ids, *a, k::arrow_symbol(doc, v)?)?);
+            }
             _ => return Err(continuation_keys(key)),
         }
     }
@@ -165,7 +169,7 @@ pub(crate) fn plan_aid_prop(
 
 /// The refusal of a key a continuation does not have.
 fn continuation_keys(key: &str) -> CmdError {
-    CmdError::refused(format!("A continuation has a `{NAME_KEY}` and a `{CAPTION_KEY}`, not `{key}`."))
+    CmdError::refused(format!("A continuation has a `{NAME_KEY}`, a `{CAPTION_KEY}` and a `{SYMBOL_KEY}`, not `{key}`."))
 }
 
 // ---------------------------------------------------------------------------------------------

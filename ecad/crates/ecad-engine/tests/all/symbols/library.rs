@@ -592,7 +592,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
 
 /// The basic starters with their definition IDs and prefixes.
-const OLD: [(&str, u128, &str); 20] = [
+const OLD: [(&str, u128, &str); 21] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
     ("nc", 3, "K"),
@@ -612,6 +612,7 @@ const OLD: [(&str, u128, &str); 20] = [
     ("di", 17, "A"),
     ("do", 18, "A"),
     ("continuation", 20, ""),
+    ("continuation_filled", 22, ""),
     ("terminal_block_pe", 21, "X"),
 ];
 
@@ -786,7 +787,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 20 + cat.len() + 27 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 27 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -1383,8 +1384,9 @@ fn old_starters_keep_their_content_hash() {
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
+        ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
-    assert_eq!(PINNED.len(), 20, "pin every old starter");
+    assert_eq!(PINNED.len(), 21, "pin every old starter");
     for (key, want) in PINNED {
         let s = symbols::catalogue::by_key(key).unwrap();
         let o = s.definition().unwrap().origin.clone().unwrap();

@@ -21,16 +21,24 @@ pub struct Tagless {
 /// # Errors
 /// The starter definition cannot be built (never expected).
 pub fn plan_tagless(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, s: &Starter, placement: Placement, aid: Aid,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, symbol: crate::continuations::ArrowSymbol, placement: Placement, aid: Aid,
 ) -> Result<Tagless, CmdError> {
+    use crate::continuations::ArrowSymbol;
     let mut ops = Vec::new();
-    let definition = match symbols::catalogue::embedded(doc, s) {
-        Some(d) => d,
-        None => {
-            let d: DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-            d
-        }
+    let s = match symbol {
+        ArrowSymbol::Starter(s) => s,
+        ArrowSymbol::Project(_) => continuation_starter(),
+    };
+    let definition = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
+        },
     };
     let (id, connection_point, tip, item, representation): (AidId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
@@ -62,12 +70,16 @@ pub fn plan_tagless(
             connection_points: BTreeMap::new(),
         },
     });
+    let tip_local = match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
+        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
+    };
     // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
     // two places, never both).
     let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
     let mut landing = connection_point;
     if attached.is_empty() {
-        attached = loose_ends_at(doc, page, placement.apply(Pt::new(0.0, -5.0)), ON_WIRE);
+        attached = loose_ends_at(doc, page, placement.apply(tip_local), ON_WIRE);
         landing = tip;
     }
     let mut edits = RouteEdits::new(doc);

@@ -46,6 +46,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("di", 0x0000_ecad_0018_5ea1_0000_0000_0001_0011),
     ("do", 0x0000_ecad_0018_5ea1_0000_0000_0001_0012),
     ("continuation", 0x0000_ecad_0018_5ea1_0000_0000_0001_0014),
+    ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
     ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
@@ -198,10 +199,10 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // The 20 basic symbols (with the continuation and the PE terminal block), the families'
+    // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
     // 18 + 11 + 27 + 8, the multi-level terminal blocks (27), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 27 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 18 + 11 + 27 + 8 + 27 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -345,6 +346,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
+        ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS

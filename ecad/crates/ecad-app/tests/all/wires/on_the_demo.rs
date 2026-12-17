@@ -787,3 +787,153 @@ fn an_arrows_reference_text_is_placed_like_a_tag() {
     let back = text(&mut h).expect("shown again");
     assert!((back.y - auto.y).abs() < 1e-6, "reset gives the automatic place back: {back:?} vs {auto:?}");
 }
+
+/// Switching an arrow's symbol (`setprop` key `symbol`) keeps its aid, its points, its landing, its name and so its
+/// partner and its net.
+#[test]
+fn switching_an_arrows_symbol_keeps_its_partner_and_its_net() {
+    let (_tmp, mut h, _) = demo("arrow-switch");
+    let (page2, page3) = (doc(&mut h).page_order()[1], doc(&mut h).page_order()[2]);
+    h.state_mut().show_page(page3).unwrap();
+    h.run_steps(3);
+    wire_from_an_arrows_tip(&mut h, page3, "K11", "K06");
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let route = wire_from_an_arrows_tip(&mut h, page2, "K09", "K06");
+    let d = doc(&mut h);
+    let tip = d.routes()[&route].ends[0].point().unwrap();
+    let aid = d.connection_points()[&tip].owner.aid().unwrap();
+    let points: Vec<_> = d.connection_points_of(aid).map(|(t, _)| t).collect();
+    let (rid, r) = d.representations_of(ecad_model::Subject::Aid(aid)).next().unwrap();
+    let item = r.items[0];
+    let def_of = |d: &ecad_model::Document| match &d.items()[&item].kind {
+        ecad_model::ItemKind::Symbol(i) => i.definition,
+        _ => panic!("a symbol"),
+    };
+    let before = def_of(&d);
+    h.state_mut().cad.run("setprop", json!({"aids": [aid.hex()], "key": "symbol", "value": "continuation_filled"})).unwrap();
+    let d = doc(&mut h);
+    assert_ne!(def_of(&d), before, "the arrow is drawn with the other symbol");
+    assert_eq!(d.connection_points_of(aid).map(|(t, _)| t).collect::<Vec<_>>(), points, "same points");
+    assert_eq!(d.routes()[&route].ends[0].point(), Some(tip), "still landed where it was");
+    assert_eq!(d.continuations_named("K06").len(), 2, "still paired by name");
+    assert!(ecad_model::connectivity::wire_order::wire_of_route(&d, route).is_some(), "the wire still runs through to the partner");
+    assert!(ecad_electrical::continuations::arrow(&d, rid).is_some());
+    // And back.
+    h.state_mut().cad.run("setprop", json!({"aids": [aid.hex()], "key": "symbol", "value": "continuation"})).unwrap();
+    assert_eq!(def_of(&doc(&mut h)), before);
+}
+
+/// The definition an arrow is drawn with.
+fn arrow_definition(h: &mut H, placed: &serde_json::Value) -> ecad_model::DefinitionId {
+    let d = doc(h);
+    let rep = placed["representation"].as_str().unwrap();
+    let rid = ecad_model::RepresentationId(u128::from_str_radix(rep.rsplit('-').next().unwrap_or(rep), 16).unwrap());
+    match &d.items()[&d.representations()[&rid].items[0]].kind {
+        ecad_model::ItemKind::Symbol(i) => i.definition,
+        _ => panic!("a symbol"),
+    }
+}
+
+/// `place {symbol: continuation}` draws the project's choice of arrow (`continuation.symbol`), `continuation_open` and
+/// `continuation_filled` name the built-in heads, and a project symbol made as a continuation is chosen by its key too.
+#[test]
+fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
+    let (_tmp, mut h, _) = demo("arrow-symbols");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    let open = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "A1"})).unwrap();
+    let open_def = arrow_definition(&mut h, &open);
+    let filled = run(&mut h, "place", json!({"symbol": "continuation_filled", "at": [110, 100], "name": "A1"})).unwrap();
+    let filled_def = arrow_definition(&mut h, &filled);
+    assert_ne!(open_def, filled_def, "two heads, two symbols");
+    run(&mut h, "setdefault", json!({"key": "continuation.symbol", "value": "continuation_filled"})).unwrap();
+    let chosen = run(&mut h, "place", json!({"symbol": "continuation", "at": [120, 100], "name": "A1"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &chosen), filled_def, "the project's choice");
+    let forced = run(&mut h, "place", json!({"symbol": "continuation_open", "at": [130, 100], "name": "A1"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &forced), open_def, "a place can override the choice");
+    // A project symbol made as a continuation can be chosen too; one without the arrow's two points cannot.
+    run(
+        &mut h,
+        "symbolnew",
+        json!({
+            "name": "My arrow", "key": "myarrow",
+            "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}, {"kind": "polyline", "vertices": [[-2, -2], [0, -5], [2, -2]], "closed": false}],
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+        }),
+    )
+    .unwrap();
+    let mine = run(&mut h, "place", json!({"symbol": "myarrow", "at": [140, 100], "name": "A1"})).unwrap();
+    let mine_def = arrow_definition(&mut h, &mine);
+    assert!(![open_def, filled_def].contains(&mine_def), "drawn with the project's own symbol");
+    run(&mut h, "symbolnew", json!({"name": "Not an arrow", "key": "notarrow", "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}], "points": [{"key": "1", "label": "1", "at": [0, 0]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"}}))
+        .unwrap();
+    // Placed, it is an ordinary device symbol, not an arrow.
+    let plain = run(&mut h, "place", json!({"symbol": "notarrow", "at": [150, 100]})).unwrap();
+    assert_eq!(plain["placed"], json!("project_symbol"));
+    let aid = open["aid"].as_str().unwrap();
+    run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "myarrow"})).unwrap();
+    assert_eq!(arrow_definition(&mut h, &open), mine_def, "switched to the project's symbol");
+    let e = run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "notarrow"})).expect_err("refused").to_string();
+    assert!(e.contains("no continuation symbol") || e.contains("two connection points"), "{e}");
+}
+
+/// A group caption with a line break (`\n`, typed or real) prints as separate lines, one under the other.
+#[test]
+fn a_caption_with_a_line_break_prints_as_separate_lines() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let (_tmp, mut h, _) = demo("caption-lines");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, p: serde_json::Value| h.state_mut().cad.run("place", p).unwrap();
+    // Typed as backslash-n, as on the command line, and as a real break.
+    run(&mut h, json!({"symbol": "continuation", "at": [100, 100], "name": "RF1", "caption": "To RF GEN\\n[PROFIBUS]"}));
+    run(&mut h, json!({"symbol": "continuation", "at": [105, 100], "name": "RF2", "caption": "To RF GEN\n[PROFIBUS]"}));
+    let d = doc(&mut h);
+    let lines: Vec<(String, f64)> = parts_on_page(&d, page)
+        .into_iter()
+        .filter(|p| p.index >= 4)
+        .filter_map(|p| match p.shape {
+            Shape::Text { value, at, .. } => Some((value, at.y)),
+            _ => None,
+        })
+        .collect();
+    let find = |t: &str| lines.iter().filter(|(v, _)| v == t).map(|(_, y)| *y).collect::<Vec<_>>();
+    // Different captions' runs: each caption string is its own run, so each prints its two lines.
+    assert!(!find("To RF GEN").is_empty() && !find("[PROFIBUS]").is_empty(), "two separate lines: {lines:?}");
+    assert!(find("To RF GEN")[0] > find("[PROFIBUS]")[0], "the second line is under the first (pointing down): {lines:?}");
+}
+
+/// An arrow's tip is where its symbol's pin `2` is, not a fixed distance: a longer project arrow ends further on.
+#[test]
+fn an_arrows_tip_is_where_its_symbols_second_pin_is() {
+    let (_tmp, mut h, _) = demo("arrow-tip-pin");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(
+        &mut h,
+        "symbolnew",
+        json!({
+            "name": "Long arrow", "key": "longarrow",
+            "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -10]}],
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -10]}],
+            "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+        }),
+    );
+    let short = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "T1"}));
+    let long = run(&mut h, "place", json!({"symbol": "longarrow", "at": [120, 100], "name": "T1"}));
+    let tip_y = |h: &mut H, placed: &serde_json::Value| {
+        let d = doc(h);
+        let rid = ecad_model::RepresentationId(u128::from_str_radix(placed["representation"].as_str().unwrap(), 16).unwrap());
+        ecad_electrical::continuations::arrow(&d, rid).unwrap().tip.y
+    };
+    let (s, l) = (tip_y(&mut h, &short), tip_y(&mut h, &long));
+    assert!(l < s - 1.0 || l > s + 1.0, "the longer symbol's tip is further from its tail: {s} vs {l}");
+    assert!(((s - 100.0).abs() - (l - 100.0).abs()).abs() > 2.0, "{s} {l}");
+}
