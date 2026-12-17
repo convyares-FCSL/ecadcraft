@@ -131,7 +131,7 @@ pub(crate) fn longest_segment(v: &[Pt]) -> Option<(Pt, Pt)> {
 }
 
 /// The reading angle of segment `a`-`b`, within (−90°, 90°] so the text is never upside down.
-fn reading_angle(a: Pt, b: Pt) -> f64 {
+pub(crate) fn reading_angle(a: Pt, b: Pt) -> f64 {
     let mut theta = (b.y - a.y).atan2(b.x - a.x);
     let half = std::f64::consts::FRAC_PI_2;
     let eps = 1e-9;

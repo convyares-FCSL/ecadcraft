@@ -157,6 +157,9 @@ colour and label, and its size (`-W05 / BK 1 / 1.5`, the parts it has; the size 
 one). Every core shows its line, numbered or not, whatever the label rule. Unlike the views above this is part of
 the project: it is saved, counts as a change and undoes.
 
+- **Length:** a cable with a Length shows `LEN = 1m` once a page, beside its first core's line on the other side of the
+  wire, reading the same way; **Cable length at the slash** (`wiring.cable_length`) hides it too. It cannot yet be
+  hidden or moved for one cable alone.
 - Settings ▸ Wires and cables ▸ **Cables** ▸ **Cables drawn as** (`wiring.cable_form`, `slash` or `text`) sets it for
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
