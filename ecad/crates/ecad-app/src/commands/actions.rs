@@ -974,6 +974,15 @@ pub const ACTIONS: &[Action] = &[
         Icon::NewSymbol,
         &["update from library", "out of date", "built-in symbols"],
     ),
+    // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
+    search_only(
+        "cable.mark",
+        "cablemark",
+        Params::Start,
+        "Cable mark (twist or screen)",
+        Icon::Cable,
+        &["twisted pair", "twist", "screen", "shield"],
+    ),
     // ---- Found with Ctrl+K only (no slot yet, or not about one object).
     Action {
         id: "find.symbol",

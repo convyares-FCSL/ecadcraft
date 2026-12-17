@@ -90,6 +90,26 @@ In traditional view each slash shows what the cable is, from its own data:
 - **Length:** `LEN = 2m` under the tag and type, from the cable's Length; **Cable length at the slash**
   (`wiring.cable_length`, `show` or `hide`) turns it off.
 
+## Twist and screen marks
+
+A twist or a screen can also be drawn by hand, anywhere along a cable's cores: on a cable drawn as text, on cores with
+no slash, or in traditional view. Each is a library symbol (**Twisted pair** and **Cable screen**, under Connectors in
+the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
+the wire list stay exactly as they were, and the cores still list under the cable.
+
+- **Draw one:** pick **Twisted pair** or **Cable screen** in the Symbol library (or Ctrl+K ▸ **Cable mark**), then click
+  between the two cores. **Twist** and **Screen** at the prompt switch between them; the tool stays on until Enter.
+- **Which cores:** the two it sits on. Where the cable's cores are grouped in pairs (a type such as `2x2x0.5`), the pair
+  of the nearest core; with no groups, the two nearest. The mark is laid onto them, sized to their spacing.
+- **Twist:** the two cores cross, open and cross again under it. Each core line is drawn broken across the mark, so
+  only the crossing shows; the break is worked out from the mark's place each time the page is drawn, and the wires
+  keep their own lines.
+- **Screen:** a dashed oval round the two cores; the cores run on through it.
+- **Remove one:** select it and erase it, or undo.
+
+In the command window: `cablemark {cable?, symbol: "twist" | "screen", at: [x, y], degrees?}` (the cable by tag or ID,
+default the one whose core is nearest `at`; `degrees` the cores' direction there, default the nearest core line's).
+
 ## Core labels
 
 The cable wheel's **Core labels** (or Ctrl+K **Core label**): click a wire of the cable and type
@@ -237,6 +257,7 @@ type is not in the project.
   sharp.
 - The **Gland** box is free text, not a list of sizes.
 - **Add to cable** has no cable picker of its own; it follows the next-spare-core rule.
+- A twist or screen mark sits on two cores; a screen round more than two cores is the slash's own oval.
 
 ## The Cables workspace
 

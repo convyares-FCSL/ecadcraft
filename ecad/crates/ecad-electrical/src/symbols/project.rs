@@ -26,7 +26,7 @@ pub(super) fn part_of_kind(k: Kind) -> PartRole {
         Kind::TerminalBlock => PartRole::TerminalBlock,
         Kind::Channel(_) => PartRole::Channel,
         Kind::ConnectorHalf { .. } => PartRole::Half,
-        Kind::Tagless => PartRole::Other,
+        Kind::Tagless | Kind::CableMark => PartRole::Other,
     }
 }
 

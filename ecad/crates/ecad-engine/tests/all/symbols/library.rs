@@ -782,12 +782,12 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(*k)
                 && !PLC_CARD_STARTERS.contains(&k.word())
         })
-        // Connector pins.
-        .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp"))
+        // Connector pins and cable marks.
+        .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp" | "twist" | "screen"))
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 27 + 3 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 27 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.

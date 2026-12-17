@@ -17,7 +17,7 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         Kind::Contact { make: true } => &[(PoleKind::No, false)],
         Kind::Contact { make: false } => &[(PoleKind::Nc, false)],
         Kind::ChangeOver => &[(PoleKind::Co, false)],
-        Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } => &[],
+        Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } | Kind::CableMark => &[],
     };
     Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles }
 }
@@ -218,6 +218,9 @@ pub const STARTERS: &[Starter] = &[
     half(K::Pinpair, "Connector pin pair", PINPAIR, Side::Both, cn(28)),
     half(K::Pins, "Connector socket pin", PIN_S, S, cn(29)),
     half(K::Pinp, "Connector plug pin", PIN_P, P, cn(30)),
+    // ---- Cable marks, drawn on a cable's cores with `cablemark` (never a device).
+    st(K::Twist, "Twisted pair", &["twisted pair", "twist", "pair", "cable"], Kind::CableMark, cn(31)).of(SymbolFamily::Connectors),
+    st(K::Screen, "Cable screen", &["screen", "shield", "screened", "shielded", "cable"], Kind::CableMark, cn(32)).of(SymbolFamily::Connectors),
     // ---- PLC card bodies; channels join as `di`/`do`.
     card(K::Plccpu, "PLC CPU", &["plc", "cpu", "controller", "card"], pc(1)),
     card(K::Plcps, "PLC power supply", &["plc", "power", "card"], pc(2)),
@@ -373,6 +376,7 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
         | Kind::ChangeOver
         | Kind::Fixed { .. }
         | Kind::Tagless
+        | Kind::CableMark
         | Kind::ConnectorHalf { .. }) => k,
     })
 }

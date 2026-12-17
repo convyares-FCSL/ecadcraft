@@ -22,7 +22,7 @@ pub(crate) const MAX_ARROWS: usize = 2000;
 /// The label of a `contcaption` transaction.
 pub fn label(caption: Option<&str>) -> String {
     match caption {
-        Some(t) => format!("Caption {t}"),
+        Some(t) => format!("Caption {}", t.replace('\n', " / ")),
         None => "Remove caption".into(),
     }
 }

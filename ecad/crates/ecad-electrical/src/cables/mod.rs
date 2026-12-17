@@ -3,6 +3,7 @@
 //! ends, off-plan ends and value checks). Pure rules over the document; the commands that write
 //! them are `ecad_engine::commands::cable`.
 
+pub mod cable_marks;
 pub mod commands;
 pub mod cores;
 pub mod hover;

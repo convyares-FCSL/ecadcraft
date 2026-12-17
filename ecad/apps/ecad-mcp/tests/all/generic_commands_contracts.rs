@@ -156,6 +156,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"cable": f.cable, "at": [130, 150], "toward": [130, 130]})
     }),
     ("cableedit", |_, f| json!({"cable": f.cable, "set": {"length": "3.5", "description": "Pump feed"}})),
+    ("cablemark", |_, f| json!({"cable": f.cable, "symbol": "twist", "at": [325, 95]})),
     ("cablenew", |_, _| json!({"tag": "-W09", "cores": "3G"})),
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.

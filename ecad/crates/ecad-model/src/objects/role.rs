@@ -86,6 +86,9 @@ pub enum Role {
     Drawn,
     /// A device's outline on its enclosure's panel layout page (`footprint`).
     Footprint,
+    /// A mark drawn on a cable's cores (`cable-mark`): one library symbol with no connection points, a twist or a
+    /// screen, that never touches a net.
+    CableMark,
 }
 
 impl Default for Role {
@@ -106,7 +109,8 @@ impl Role {
             | Role::FanAnchor
             | Role::TerminalBlockFuse
             | Role::Drawn
-            | Role::Footprint => None,
+            | Role::Footprint
+            | Role::CableMark => None,
         }
     }
 }
@@ -130,6 +134,7 @@ impl Word for Role {
         Role::TerminalBlockFuse,
         Role::Drawn,
         Role::Footprint,
+        Role::CableMark,
     ];
     const WORDS: &'static [&'static str] = &[
         "head",
@@ -149,6 +154,7 @@ impl Word for Role {
         "terminal_block_fuse",
         "drawn",
         "footprint",
+        "cable-mark",
     ];
 
     fn word(self) -> &'static str {
@@ -162,6 +168,7 @@ impl Word for Role {
             Role::TerminalBlockFuse => "terminal_block_fuse",
             Role::Drawn => "drawn",
             Role::Footprint => "footprint",
+            Role::CableMark => "cable-mark",
         }
     }
 

@@ -152,8 +152,8 @@ fn record_and_definition_hashes_are_pinned() {
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label places (a list, one per leg moved).
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
-        // whose label runs up its right edge, and a hidden jumper bar.
-        ("head", "3b5ff320d2800a57e1efeab8b90dcdf15dab9c03a893bef6d032fd0fd4f2bdb7"),
+        // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark. A route's wire label places are a list.
+        ("head", "d216e408cf7d5209994f56fa35af6fbc48a749d3801d15302096bfe7c4d1591b"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -187,7 +187,7 @@ fn record_and_definition_hashes_are_pinned() {
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
 // required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
 // `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
-// route's `label_at`. A device's `symbol_links`.
+// route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -236,8 +236,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "3b5ff320d2800a57e1efeab8b90dcdf15dab9c03a893bef6d032fd0fd4f2bdb7",
-        snapshot: Some("61983ca10a47716144705b471c9742d2a043eb824caa11b68c6ab02ea7b0ca54"),
+        records: "d216e408cf7d5209994f56fa35af6fbc48a749d3801d15302096bfe7c4d1591b",
+        snapshot: Some("78d4be04a9e9b54daf05871513899f7afa176cc41218b76359a2df81bdb3acfa"),
     },
 ];
 
