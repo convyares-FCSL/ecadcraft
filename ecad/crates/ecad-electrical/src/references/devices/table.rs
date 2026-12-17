@@ -820,7 +820,8 @@ fn boxes_overlap(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
 /// Spread one page's `tables` so that no two overlap (pack re-run, bug 4). A table the user placed
 /// (`at`) never moves. The others are taken left to right (then top down): each keeps its place
 /// when it clears the tables before it, else moves right past them; when that leaves the free
-/// area, it goes under them instead, if that stays in the free area, else stays. Deterministic,
+/// area, it goes under them instead (a titled table keeps its title a text height clear of the table above), if that
+/// stays in the free area, else stays. Deterministic,
 /// and each table moves only for tables before it.
 pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     let Some(page) = tables.first().map(|t| t.page) else { return };
@@ -849,11 +850,15 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
         if !inside(table_box(doc, t.head, right, &t.rows, m), free) && inside(first, free) {
             // Under the tables it meets, from its own place; else where it was (never off the
             // free area it started in).
+            // A title above the bar reads apart from the table above it: at least its text height clear.
+            let above = if title(doc, t.head, m).is_some() { gap.max(m.text_style(doc, ecad_model::look::TextKind::Tag).height) } else { gap };
             let mut down = t.top;
             for _ in 0..MAX_SPREAD_STEPS {
                 let b = table_box(doc, t.head, down, &t.rows, m);
-                let Some(edge) = taken.iter().filter(|o| boxes_overlap(b, **o)).map(|o| o.0.y).reduce(f64::min) else { break };
-                down.y = edge - gap;
+                let lifted = (b.0, Pt::new(b.1.x, b.1.y + above));
+                let Some(edge) = taken.iter().filter(|o| boxes_overlap(lifted, **o)).map(|o| o.0.y).reduce(f64::min) else { break };
+                // The box's top (its title's, when it shows one) goes `above` under that table.
+                down.y = edge - above - (b.1.y - down.y);
             }
             top = if inside(table_box(doc, t.head, down, &t.rows, m), free) { down } else { t.top };
         }
