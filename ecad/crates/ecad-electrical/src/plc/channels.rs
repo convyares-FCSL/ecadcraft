@@ -421,16 +421,18 @@ pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Cr
 /// landing on it) carries nothing past the cell, so it is not kept. The route ends at the point
 /// instead of running on through the cell box, where its wire's number label covered the channel
 /// number. A part that reaches something is kept, as before.
+/// Its changes to existing routes go to `edits`, shared by the cells of one transaction (a wire teed onto two crossed
+/// leads changes once); the caller adds `edits.ops()` after the cells' ops.
 ///
 /// # Errors
 /// As [`crate::connectors::plan_land`].
 pub(crate) fn land_cell(
-    doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, t: ConnectionPointId,
+    doc: &Document, ids: &mut IdAllocator, on: crate::wires::placing::OnRoute, t: ConnectionPointId, edits: &mut crate::wires::routes::RouteEdits<'_>,
 ) -> Result<Vec<Op>, CmdError> {
     let route = doc.routes().get(&on.route).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
     let (a_free, b_free) = (route.ends[0] == ecad_model::RouteEnd::Free, route.ends[1] == ecad_model::RouteEnd::Free);
     if a_free == b_free || doc.tees_of(on.route).next().is_some() {
-        return Ok(crate::connectors::plan_land(doc, ids, on, t)?.ops);
+        return Ok(crate::connectors::plan_land_in(doc, ids, on, t, edits)?.ops);
     }
     // Refusals as a split's (a route end, a strip terminal there).
     crate::connectors::plan_land(doc, ids, on, t)?;
@@ -442,7 +444,6 @@ pub(crate) fn land_cell(
     } else {
         v.get(..=seg).unwrap_or_default().iter().copied().filter(|p| !p.near(on.at, 1e-9)).chain(std::iter::once(on.at)).collect()
     };
-    let mut edits = crate::wires::routes::RouteEdits::new(doc);
     if let Some(x) = edits.get(on.route) {
         x.points = points;
         let end = if a_free { 0 } else { 1 };
@@ -450,7 +451,7 @@ pub(crate) fn land_cell(
             *e = ecad_model::RouteEnd::Point(t);
         }
     }
-    Ok(edits.ops())
+    Ok(Vec::new())
 }
 
 /// A channel's own field as `setprop` names it: `plc.ch.<i>.<what>`.
