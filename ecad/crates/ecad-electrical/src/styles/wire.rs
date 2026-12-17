@@ -575,8 +575,8 @@ pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
 /// The CADCraft linetype of a `line_type` word.
 pub fn linetype(word: &str) -> &'static str {
     match word {
-        "dashed" => crate::locations::LINETYPE,
-        "dashdot" => "DASHDOT",
+        "dashed" => ecad_model::palette::line::DASHED,
+        "dashdot" => ecad_model::palette::line::DASHDOT,
         _ => "CONTINUOUS",
     }
 }

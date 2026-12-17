@@ -176,7 +176,7 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 A wire type gives a wire its **potential** (the type is that potential's default), **size**
 (`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
 **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
-colour: `wire` for the insulation colour, `ink`, or a colour code; line type; line weight), its
+colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
 **label rule** (`project`, `net`, `each`, `none`) and its BOM fields (part number, maker,
 description, **allowance** in metres per wire).
 
