@@ -137,6 +137,16 @@ impl Direction {
         }
     }
 
+    /// The opposite way.
+    fn reversed(self) -> Direction {
+        match self {
+            Direction::Down => Direction::Up,
+            Direction::Up => Direction::Down,
+            Direction::Left => Direction::Right,
+            Direction::Right => Direction::Left,
+        }
+    }
+
     /// Whether the arrow runs up or down (its text is rotated and its runs are along x).
     fn vertical(self) -> bool {
         matches!(self, Direction::Down | Direction::Up)
@@ -160,7 +170,8 @@ pub fn direction(pl: &Placement) -> Option<Direction> {
     })
 }
 
-/// One drawn arrow: its symbol, its aid, its page, its tip and its direction.
+/// One drawn arrow: its symbol, its aid, its page, the end its reference text goes past and the way it goes (the tip and
+/// the way it points, except an arrow whose wire is on its tip: its tail, and away from the wire).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Arrow {
     pub rep: RepresentationId,
@@ -183,7 +194,16 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
     }
     let tip = pl.apply(Pt::new(0.0, -5.0));
     tip.is_finite().then_some(())?;
-    Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction: direction(&pl)? })
+    let direction = direction(&pl)?;
+    // A wire on the tip runs into the arrow's head: its other end's text goes past the free end, the tail, turned the
+    // other way, and never lies on the wire.
+    let on_tip =
+        doc.connection_points_of(c).any(|(t, p)| p.key.as_ref() == Some(&ecad_model::PointKey::def("2")) && doc.routes_at(t).next().is_some());
+    if on_tip {
+        let tail = pl.apply(Pt::new(0.0, 0.0));
+        return Some(Arrow { rep: rid, aid: c, page: r.page, tip: tail, direction: direction.reversed() });
+    }
+    Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction })
 }
 
 // ---------------------------------------------------------------- a wire landing on an arrow

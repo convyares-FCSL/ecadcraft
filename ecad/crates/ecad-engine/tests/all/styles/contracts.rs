@@ -216,7 +216,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
             .map(|e| (e.common.linetype.clone(), e.common.lineweight))
             .collect::<Vec<_>>()
     };
-    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some("DASHED"), "nothing moves on landing");
+    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some(ecad_electrical::locations::BOX_DASHDOT), "nothing moves on landing");
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "continuous", "line_weight": 0.5}})).unwrap();
     let b = boxes(&mut h);
     assert_eq!(b.first().map(|b| b.0.as_str()), Some("CONTINUOUS"), "{b:?}");
@@ -784,7 +784,7 @@ fn location_and_frame_catalogues_ship_box_and_sheet() {
     let rows = styles(&mut h, "location");
     assert_eq!(rows.iter().map(|r| s(&r["id"])).collect::<Vec<_>>(), ["box"], "{rows:?}");
     let b = &rows[0];
-    assert_eq!(field_text(b, "line_type"), "dashed");
+    assert_eq!(field_text(b, "line_type"), "dashdot");
     assert!(near(field_num(b, "line_weight"), 0.25));
     assert_eq!(field_text(b, "line_colour"), "none");
     assert_eq!(field_text(b, "label_style"), "location");
@@ -826,13 +826,13 @@ fn built_in_styles_draw_todays_page() {
         assert!(weights.contains(&format!("{w:?}")), "frame weight {w:?} in {weights:?}");
     }
     let boxes: Vec<_> = ents.iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
-    assert!(boxes.iter().any(|e| e.common.linetype.eq_ignore_ascii_case("DASHED")), "the box is dashed");
+    assert!(boxes.iter().any(|e| e.common.linetype == ecad_electrical::locations::BOX_DASHDOT), "the box is a fine dash-dot");
     let before: Vec<String> = ents.iter().chain(frame_ents.iter()).map(|e| format!("{:?}{:?}", e.common, e.kind)).collect();
     // The same values written as project records: nothing on the page moves.
     for (word, height, weight) in BUILTIN_TEXT {
         h.run("setstyle", json!({"catalogue": "text", "id": word, "fields": {"height": height, "weight": weight}})).unwrap();
     }
-    h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashed", "line_weight": 0.25}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashdot", "line_weight": 0.25}})).unwrap();
     h.run("setstyle", json!({"catalogue": "frame", "id": "sheet", "fields": {"border_weight": 0.35, "inner_weight": 0.25}})).unwrap();
     reproject(&mut h);
     let after: Vec<String> = h

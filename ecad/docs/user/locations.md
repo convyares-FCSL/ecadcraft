@@ -58,8 +58,11 @@ The lists are flat: a location inside another is not kept.
 
 ## Location boxes and function boxes
 
-A location box is a dashed outline labelled `+…` on a page; a function box is dash-dot and labelled
-`=…`. A box may carry both. Boxes are drawing aids, not devices. Where boxes nest, the innermost wins.
+A location box is an outline labelled `+…` on a page, and a function box one labelled `=…`; a box may carry both.
+Both are drawn in the box's location style: by default a fine dash-dot (a 1.2 mm dash, then a dot, 2 mm in all), which
+reads as dash-dot even round a small assembly box on the printed page. The style's line type can be dashdot, dashed or
+continuous (Settings ▸ Standards ▸ Location boxes, or `setstyle {"catalogue": "location", "id": "box", "fields":
+{"line_type": "dashed"}}`). Boxes are drawing aids, not devices. Where boxes nest, the innermost wins.
 
 A box's label gives each code with its list entry's description after it (`+CP1 - Control panel`), inside the
 box's top-left corner. It can sit inside any side or corner of the box instead, and be turned to read upwards: an

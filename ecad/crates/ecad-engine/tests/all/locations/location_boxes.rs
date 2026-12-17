@@ -22,7 +22,7 @@ fn a_box_draws_in_its_own_style_and_is_its_user() {
     let field = StyleRef::parse(v["id"].as_str().unwrap()).unwrap();
     assert_eq!(
         ecad_drawing_style::catalogues::location::box_draw(&h.doc(), b).linetype,
-        ecad_drawing_style::catalogues::location::linetype("dashed"),
+        ecad_drawing_style::catalogues::location::linetype("dashdot"),
         "the project's until set"
     );
     h.run("setprop", json!({"aids": [b.hex()], "key": "style", "value": "Field"})).unwrap();
@@ -91,4 +91,27 @@ fn the_box_tools_defaults_are_each_projects_own() {
     b.s.input(Input::Enter).unwrap();
     assert!(prompt(&b).contains("<Rectangle>"), "{}", prompt(&b));
     b.s.input(Input::Cancel).unwrap();
+}
+
+/// A box in the built-in style draws its outline in a dash-dot fine enough that a 10 mm side of a small assembly box
+/// shows at least three dashes and dots on the printed page; the `dashed` line type still draws dashed.
+#[test]
+fn a_default_box_reads_as_dash_dot_on_a_short_side() {
+    let mut h = H::new(0x72f_c202);
+    boxed(&mut h);
+    let page = h.first_page();
+    let (name, period) = h.pv(|p, pg| {
+        let d = pg.drawing_of(p, page).expect("the page is drawn");
+        let ents = pg.entities_of(p, page);
+        let name = ents.iter().find(|e| e.common.layer == ecad_electrical::locations::LAYER).map(|e| e.common.linetype.clone()).unwrap_or_default();
+        let lt = d.linetype(&name).cloned();
+        let period: f64 = lt.map_or(0.0, |l| l.pattern.iter().map(|e| e.length.abs()).sum());
+        (name, period)
+    });
+    assert!(period > 0.0, "the box's linetype {name} is loaded and broken");
+    assert!(period * 3.0 <= 10.0, "three dash-dots in 10 mm: {name} repeats every {period} mm");
+    h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "dashed"}})).unwrap();
+    let d = h.doc();
+    let b = d.aids().keys().next().copied().expect("the box");
+    assert_eq!(ecad_drawing_style::catalogues::location::box_draw(&d, b).linetype, ecad_electrical::locations::LINETYPE);
 }
