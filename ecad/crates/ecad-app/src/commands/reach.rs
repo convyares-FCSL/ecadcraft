@@ -148,6 +148,7 @@ pub const fn of_app(app: App) -> Reach {
         App::EditSymbol => Command("symboledit"),
         App::MakeSymbol => Command("makesymbol"),
         App::UpdateSymbol => Command("symbolupdate"),
+        App::UpdateStarters => Command("starterupdate"),
         App::PlcRacks => Command("plcracks"),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),

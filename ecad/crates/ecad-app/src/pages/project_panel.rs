@@ -190,6 +190,8 @@ pub enum Action {
     ShowDesignations,
     /// Checks' **Show**: Reports, BOM, Only ?.
     ShowReports,
+    /// Checks' or the Symbol library's **Update from library**: `starterupdate`.
+    UpdateStarters,
     /// Open the Reports window.
     Reports,
     /// Open Print Book, scoped to this folder when given.

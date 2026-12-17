@@ -165,6 +165,13 @@ impl ReportModels {
         }
         self.strips = strips;
         // The required-blank counts of the types this commit touched.
+        if scope.definitions {
+            let n = crate::symbols::starter_update::stale(doc).len();
+            if n != self.stale_starters {
+                self.stale_starters = n;
+                self.checks_changed += 1;
+            }
+        }
         let touched = crate::required_fields::blanks::Touched {
             devices: !scope.devices.is_empty(),
             items: !scope.loose.is_empty(),

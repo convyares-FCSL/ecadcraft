@@ -235,6 +235,10 @@ const DEVICES: &[(&str, Params)] = &[
         float_switch(json!({"definition": def, "points": moved, "update": "selected", "copies": [rep]}))
     }),
     ("symbolnew", |_, _| float_switch(json!({}))),
+    ("starterupdate", |c, _| {
+        older_coil(c);
+        json!({})
+    }),
     ("symbolupdate", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
@@ -400,6 +404,41 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"id": own["id"], "name": "Works frame"})
     }),
 ];
+
+/// Moves every coil onto an older copy of the built-in coil symbol (one graphic fewer, its own content hash), committed
+/// by the person: what a project made before the library's coil changed holds.
+fn older_coil(c: &mut Client) {
+    use ecad_model::{Author, DefinitionId, ItemKind, Op};
+    c.s.with_session(|s, p| {
+        p.configure(s, |p| {
+            let doc = p.ledger.document();
+            let current = ecad_electrical::symbols::catalogue::by_key("coil").and_then(|k| k.definition().ok()).unwrap();
+            let now = doc.definitions().iter().find(|(_, d)| d.origin == current.origin).map(|(id, _)| *id).unwrap();
+            let mut older = current.clone();
+            older.graphics.pop();
+            let hash = ecad_file::definition_hash(&older).unwrap();
+            if let Some(o) = older.origin.as_mut() {
+                o.content_hash = hash;
+            }
+            let old: DefinitionId = p.ids.fresh();
+            let mut ops = vec![Op::EmbedDefinition { id: old, definition: older }];
+            for i in doc.items_using(now) {
+                let before = doc.items().get(&i).unwrap().clone();
+                let mut after = before.clone();
+                if let ItemKind::Symbol(sym) = &mut after.kind {
+                    sym.definition = old;
+                }
+                ops.push(Op::ModifyItem { id: i, before, after });
+            }
+            for d in doc.components_using(now) {
+                ops.push(Op::SetDeviceDefinition { id: d, before: Some(now), after: Some(old) });
+            }
+            p.ledger.commit(Author::User, "older coil", ops).unwrap();
+        })
+        .unwrap()
+    })
+    .unwrap();
+}
 
 /// Every row.
 fn rows() -> impl Iterator<Item = &'static (&'static str, Params)> {

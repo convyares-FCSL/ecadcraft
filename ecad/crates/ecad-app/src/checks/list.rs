@@ -55,6 +55,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
         match f {
             Fix::Join(_) => tr!("checks.panel.join"),
             Fix::NumberThem => crate::text::label(cp::NUMBER_THEM),
+            Fix::UpdateStarters => crate::text::label(cp::UPDATE_FROM_LIBRARY),
             Fix::Finalise => crate::text::label(cp::FINALISE),
             Fix::UseContext(..) => crate::text::label(cp::USE_CONTEXT),
             Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => crate::text::label(cp::SET_LOCATION),

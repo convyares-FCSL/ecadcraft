@@ -146,6 +146,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "symboledit",
     "symbolimpact",
     "symbolupdate",
+    "starterupdate",
     "makesymbol",
     // Continuation captions.
     "contcaption",

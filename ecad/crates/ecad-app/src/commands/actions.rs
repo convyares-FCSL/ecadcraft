@@ -327,6 +327,8 @@ pub enum App {
     /// Bring a placed symbol to its newest version (`symbolupdate`), with the review in
     /// the drawer when it would clash.
     UpdateSymbol,
+    /// Bring the project's built-in symbols up to the library's current versions (`starterupdate`).
+    UpdateStarters,
     /// Project ▸ PLC (the rack overview).
     PlcRacks,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
@@ -963,6 +965,14 @@ pub const ACTIONS: &[Action] = &[
         "Update symbol",
         Icon::NewSymbol,
         &["update available", "newest version"],
+    ),
+    search_only(
+        "symbol.updatestarters",
+        "starterupdate",
+        Params::App(App::UpdateStarters),
+        "Update built-in symbols from library",
+        Icon::NewSymbol,
+        &["update from library", "out of date", "built-in symbols"],
     ),
     // ---- Found with Ctrl+K only (no slot yet, or not about one object).
     Action {
