@@ -262,6 +262,46 @@ fn moving_hiding_and_following_the_table() {
     assert!(e.contains("`at`"), "{e}");
 }
 
+/// A contact table carries its device's tag above it as its title, inside its box; one table hides its title on its
+/// own (`showtext` on the head symbol), its box no longer rising for it, and the other tables keep theirs.
+#[test]
+fn a_table_shows_its_device_tag_above_it_until_it_hides_it() {
+    let mut x = fixture();
+    let tag = |h: &mut H, c: DeviceId| ecad_electrical::devices::tags::tag_shown_of(&h.doc(), c).expect("a tag");
+    let (k1, q1) = (tag(&mut x.h, x.k1), tag(&mut x.h, x.q1));
+    let table = |h: &mut H, c: DeviceId| {
+        h.p(|p| {
+            let doc = p.ledger.document();
+            let dev = ecad_electrical::references::devices::classify::device(doc, c);
+            ecad_engine::references::draw::devices::table(doc, &mut ecad_electrical::references::devices::places::Places::new(doc), &dev)
+        })
+        .expect("a drawn table")
+    };
+    let title = |t: &ecad_electrical::references::devices::table::Table, value: &str| {
+        t.parts.iter().find_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::Tag, at, value: v, .. } if v == value => {
+                Some(*at)
+            }
+            _ => None,
+        })
+    };
+    let box_of = |h: &mut H, t: &ecad_electrical::references::devices::table::Table| {
+        let doc = h.doc();
+        ecad_electrical::references::devices::table::table_box(&doc, t.head, t.top, &t.rows, &ecad_engine::styles::draw::LOOK)
+    };
+    let before = table(&mut x.h, x.k1);
+    let at = title(&before, &k1).expect("the table's title is its device's tag");
+    assert!(at.y > before.top.y, "the title sits above the table's bar");
+    let shown_box = box_of(&mut x.h, &before);
+    assert!(at.y < shown_box.1.y && at.x >= shown_box.0.x, "the title lies inside the table's box");
+    assert!(title(&table(&mut x.h, x.q1), &q1).is_some(), "every table has its title");
+    x.h.run("showtext", json!({"representation": x.coil.hex(), "kind": "table_header", "show": "no"})).unwrap();
+    let after = table(&mut x.h, x.k1);
+    assert!(title(&after, &k1).is_none(), "the table hides its title");
+    assert!(box_of(&mut x.h, &after).1.y < shown_box.1.y, "a hidden title takes no room");
+    assert!(title(&table(&mut x.h, x.q1), &q1).is_some(), "the other table keeps its title");
+}
+
 /// An MCB with an auxiliary NC: the NC shows the MCB's place, the MCB a one-row table.
 #[test]
 fn parent_and_child_mcb_with_an_auxiliary_contact() {

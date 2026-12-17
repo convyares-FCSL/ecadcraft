@@ -18,6 +18,7 @@
 "text.continuation_caption.show" = "yes"
 "text.location.show" = "yes"
 "text.wire_label.show" = "yes"
+"text.table_header.show" = "yes"
 "text.bold_stroke_weight" = 0.35
 
 [fields.text]

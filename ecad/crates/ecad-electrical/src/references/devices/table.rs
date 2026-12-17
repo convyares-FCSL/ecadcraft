@@ -347,9 +347,27 @@ pub enum TableShown {
     Lifted,
 }
 
-/// The box of a table at `top` with `rows`: from −10 mm to 12 mm plus the widest
-/// place text across, 3 mm plus the rows and the power/auxiliary gap down. (lo, hi), drawing units.
-pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt) {
+/// The title of head `head`'s table: its header symbol's `tag` slot (offset from the bar's centre, mm, and alignment)
+/// and its device's tag, or `None` when the header has no such slot, the device has no tag or the table hides its
+/// title (`text.table_header.show`).
+fn title(doc: &Document, head: RepresentationId, m: &dyn Look) -> Option<(Pt, HAlign, String)> {
+    use ecad_model::SlotText;
+    let r = doc.representations().get(&head)?;
+    let Subject::Device(c) = r.subject else { return None };
+    let target = ecad_model::look::TextTarget { page: Some(r.page), component: Some(c), representation: Some(head), ..Default::default() };
+    if m.shown(doc, target, ecad_model::look::TextKind::TableHeader) == ecad_model::look::Shown::Off {
+        return None;
+    }
+    let def = crate::symbols::table_rows::table_symbol(doc, crate::symbols::table_rows::TablePart::Header)?;
+    let slot = def.texts.iter().find(|s| s.text == SlotText::Tag)?;
+    let tag = crate::devices::tags::tag_shown_of(doc, c)?;
+    Some((slot.at, halign_of(slot.h), tag))
+}
+
+/// The box of head `head`'s table at `top` with `rows`: from −10 mm to 12 mm plus the widest
+/// place text across, 3 mm plus the rows and the power/auxiliary gap down, and up to the top of its title when it
+/// shows one. (lo, hi), drawing units.
+pub fn table_box(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt) {
     let k = unit(doc);
     // The widest place text in the font and size it is drawn with (drawing units).
     let mut widest = widest_place(doc, rows, m);
@@ -362,7 +380,9 @@ pub fn table_box(doc: &Document, top: Pt, rows: &[Row], m: &dyn Look) -> (Pt, Pt
     let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
     let text_mm = m.text_style(doc, ecad_model::look::TextKind::Table).height / k;
     let height = 3.0 + rows.iter().map(|r| row_pitch(doc, r.kind, text_mm)).sum::<f64>() + if gap { GROUP_GAP_MM } else { 0.0 };
-    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + place_x(doc, rows) * k + widest, top.y))
+    // A title above the bar raises the box's top to the title's top.
+    let rise = title(doc, head, m).map_or(0.0, |(at, _, _)| at.y * k + m.text_style(doc, ecad_model::look::TextKind::Tag).height / 2.0);
+    (Pt::new(top.x - 10.0 * k, top.y - height * k), Pt::new(top.x + place_x(doc, rows) * k + widest, top.y + rise.max(0.0)))
 }
 
 /// The page's free area for tables: the frame's drawing area above the title
@@ -401,16 +421,16 @@ pub fn settle(doc: &Document, c: DeviceId, head: RepresentationId, placement: Pl
     }
     let Some(page) = doc.representations().get(&head).map(|r| r.page) else { return (top, TableShown::AsPlaced) };
     let free = free_area(doc, page);
-    if inside(table_box(doc, top, rows, m), free) {
+    if inside(table_box(doc, head, top, rows, m), free) {
         return (top, TableShown::AsPlaced);
     }
     if matches!(placement, Placement::Auto | Placement::Below)
         && let Some(right) = table_top(doc, c, head, Placement::Right)
-        && inside(table_box(doc, right, rows, m), free)
+        && inside(table_box(doc, head, right, rows, m), free)
     {
         return (right, TableShown::Right);
     }
-    let (lo, hi) = table_box(doc, top, rows, m);
+    let (lo, hi) = table_box(doc, head, top, rows, m);
     let mut at = top;
     if lo.y < free.0.y {
         at.y += free.0.y - lo.y;
@@ -522,7 +542,7 @@ pub fn table_measured(doc: &Document, places: &mut Places<'_>, dev: &Device, m: 
     }
     let (top, shown) = settle(doc, dev.component, head, placement, top, &rows, m);
     let parts = table_parts(doc, head, top, &rows, m);
-    let bottom = table_box(doc, top, &rows, m).0.y;
+    let bottom = table_box(doc, head, top, &rows, m).0.y;
     Some(Table { head, page, top, placement, rows, parts, shown, bottom })
 }
 
@@ -542,6 +562,12 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         for (a, b) in segments(&def.graphics) {
             push(Shape::Line(at(a.x, a.y), at(b.x, b.y)), None, None, true);
         }
+    }
+    // The title, the device's tag in the tag's text style, where the header puts it.
+    if let Some((slot, halign, tag)) = title(doc, head, look) {
+        let kind = ecad_model::look::TextKind::Tag;
+        let height = look.text_style(doc, kind).height;
+        push(Shape::Text { kind, at: at(slot.x, slot.y), value: tag, height, halign, valign: VAlign::Middle, rotation: 0.0 }, None, None, false);
     }
     // Contact-table rows are table text.
     let h = look.text_style(doc, ecad_model::look::TextKind::Table).height;
@@ -780,7 +806,7 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     let free = free_area(doc, page);
     let gap = SPREAD_GAP_MM * unit(doc);
     let fixed = |t: &Table| matches!(t.placement, Placement::At(_) | Placement::Off);
-    let mut taken: Vec<(Pt, Pt)> = tables.iter().filter(|t| fixed(t)).map(|t| table_box(doc, t.top, &t.rows, m)).collect();
+    let mut taken: Vec<(Pt, Pt)> = tables.iter().filter(|t| fixed(t)).map(|t| table_box(doc, t.head, t.top, &t.rows, m)).collect();
     let mut order: Vec<usize> = (0..tables.len()).filter(|i| tables.get(*i).is_some_and(|t| !fixed(t))).collect();
     order.sort_by(|a, b| match (tables.get(*a), tables.get(*b)) {
         (Some(x), Some(y)) => x.top.x.total_cmp(&y.top.x).then(y.top.y.total_cmp(&x.top.y)).then(x.head.cmp(&y.head)),
@@ -788,35 +814,35 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     });
     for i in order {
         let Some(t) = tables.get_mut(i) else { continue };
-        let first = table_box(doc, t.top, &t.rows, m);
+        let first = table_box(doc, t.head, t.top, &t.rows, m);
         let left = t.top.x - first.0.x;
         let height = t.top.y - first.0.y;
         // Right past the tables it meets.
         let mut right = t.top;
         for _ in 0..MAX_SPREAD_STEPS {
-            let b = table_box(doc, right, &t.rows, m);
+            let b = table_box(doc, t.head, right, &t.rows, m);
             let Some(edge) = taken.iter().filter(|o| boxes_overlap(b, **o)).map(|o| o.1.x).reduce(f64::max) else { break };
             right.x = edge + gap + left;
         }
         let mut top = right;
-        if !inside(table_box(doc, right, &t.rows, m), free) && inside(first, free) {
+        if !inside(table_box(doc, t.head, right, &t.rows, m), free) && inside(first, free) {
             // Under the tables it meets, from its own place; else where it was (never off the
             // free area it started in).
             let mut down = t.top;
             for _ in 0..MAX_SPREAD_STEPS {
-                let b = table_box(doc, down, &t.rows, m);
+                let b = table_box(doc, t.head, down, &t.rows, m);
                 let Some(edge) = taken.iter().filter(|o| boxes_overlap(b, **o)).map(|o| o.0.y).reduce(f64::min) else { break };
                 down.y = edge - gap;
             }
-            top = if inside(table_box(doc, down, &t.rows, m), free) { down } else { t.top };
+            top = if inside(table_box(doc, t.head, down, &t.rows, m), free) { down } else { t.top };
         }
-        let b = table_box(doc, top, &t.rows, m);
+        let b = table_box(doc, t.head, top, &t.rows, m);
         if top != t.top && top.is_finite() && taken.iter().all(|o| !boxes_overlap(b, *o)) {
             t.top = top;
             t.parts = table_parts(doc, t.head, top, &t.rows, m);
             t.bottom = top.y - height;
         }
-        taken.push(table_box(doc, t.top, &t.rows, m));
+        taken.push(table_box(doc, t.head, t.top, &t.rows, m));
     }
 }
 

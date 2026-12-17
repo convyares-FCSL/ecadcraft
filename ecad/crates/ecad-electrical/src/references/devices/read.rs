@@ -587,7 +587,7 @@ pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(
     let dev = device(doc, c);
     let mut places = Places::new(doc);
     let t = table_measured(doc, &mut places, &dev, m)?;
-    if !enters_title_block(doc, t.page, table_box(doc, t.top, &t.rows, m)) {
+    if !enters_title_block(doc, t.page, table_box(doc, t.head, t.top, &t.rows, m)) {
         return None;
     }
     let which = Sentence::new("The contact table of {tag} overlaps the title block on page {page}.")
