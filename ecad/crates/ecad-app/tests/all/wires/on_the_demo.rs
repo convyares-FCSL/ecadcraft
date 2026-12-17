@@ -709,3 +709,81 @@ fn a_wire_label_is_placed_by_the_wires_or_the_lines_id() {
         assert!(e.contains("one of"), "{e}");
     }
 }
+
+/// An arrow placed on the free end of a wire that runs on the way the arrow points lies along its wire: its other end's
+/// text and its group's caption go past the tail (the free end), never onto the wire.
+#[test]
+fn an_arrow_lying_along_its_wire_puts_its_texts_past_the_free_end() {
+    let (_tmp, mut h, _) = demo("arrow-along");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"}));
+    run(&mut h, "place", json!({"symbol": "coil", "at": [200, 100], "tag": "K10"}));
+    // Each wire first, with a free end at the top; the arrow is placed on that end, pointing down along the wire.
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]}));
+    run(&mut h, "wire", json!({"points": [[200, 105], [200, 130]]}));
+    for x in [170, 200] {
+        run(&mut h, "place", json!({"symbol": "continuation", "at": [x, 130], "name": "K06", "caption": "230Vac"}));
+    }
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+    let parts = ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK);
+    let texts: Vec<f64> = parts
+        .iter()
+        .filter_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { at, .. } if (at.x - 170.0).abs() < 40.0 && at.y > 100.0 => Some(at.y),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.len() >= 3, "two references and a caption: {texts:?}");
+    assert!(texts.iter().all(|y| *y >= 130.0), "every text is past the arrows' tails (above the wires' free ends): {texts:?}");
+}
+
+/// An arrow's reference text is placed like a device's tag: `textplace` kind tag with an anchor puts it beside the
+/// arrow, `shown: false` hides it, `reset` gives the automatic place back.
+#[test]
+fn an_arrows_reference_text_is_placed_like_a_tag() {
+    let (_tmp, mut h, _) = demo("arrow-text");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p);
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"})).unwrap();
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]})).unwrap();
+    let placed = run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": "K06"})).unwrap();
+    // Its other end, on page 3, so there is a reference to show.
+    let page3 = doc(&mut h).page_order()[2];
+    h.state_mut().show_page(page3).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K11"})).unwrap();
+    run(&mut h, "wire", json!({"points": [[170, 105], [170, 130]]})).unwrap();
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": "K06"})).unwrap();
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let rep = placed["representation"].as_str().unwrap().to_string();
+    let rid = ecad_model::RepresentationId(u128::from_str_radix(rep.rsplit('-').next().unwrap_or(&rep), 16).unwrap());
+    let text = |h: &mut H| {
+        let d = doc(h);
+        let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+        ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK)
+            .into_iter()
+            .filter(|p| p.rep == rid)
+            .find_map(|p| match p.shape {
+                ecad_electrical::references::devices::table::Shape::Text { at, .. } => Some(at),
+                _ => None,
+            })
+    };
+    let auto = text(&mut h).expect("the automatic reference text");
+    assert!(auto.y >= 130.0, "automatic: past the tail, off the wire: {auto:?}");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "anchor": "e"})).unwrap();
+    let beside = text(&mut h).expect("placed");
+    assert!(beside.x > 170.0 && beside.y < auto.y, "an east anchor puts it beside the arrow: {beside:?}");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "shown": false})).unwrap();
+    assert!(text(&mut h).is_none(), "hidden");
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "reset": true})).unwrap();
+    run(&mut h, "textplace", json!({"representation": rep, "kind": "tag", "shown": true})).unwrap();
+    let back = text(&mut h).expect("shown again");
+    assert!((back.y - auto.y).abs() < 1e-6, "reset gives the automatic place back: {back:?} vs {auto:?}");
+}
