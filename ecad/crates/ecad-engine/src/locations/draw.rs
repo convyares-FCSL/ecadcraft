@@ -79,13 +79,19 @@ pub(crate) fn style_boxes(
 }
 
 /// Load [`LINETYPE`] into `d` from CADCraft's standard linetypes when it is missing, so box
-/// outlines draw and plot dashed; add the busbar runs' short-dash linetype.
+/// outlines draw and plot dashed; add the boxes' short dash-dot and the busbar runs' short-dash linetypes.
 pub(crate) fn add_linetype(d: &mut cadcraft_engine::doc::Drawing) {
     // A busbar run's short dashes.
     let bar = ecad_model::palette::wire::BUSBAR_LINETYPE;
     if d.linetype(bar).is_none() {
         use ecad_model::palette::wire::{BUSBAR_DASH_OFF_MM, BUSBAR_DASH_ON_MM};
         d.linetypes.push(cadcraft_engine::doc::Linetype::simple(bar, "Busbar", &[BUSBAR_DASH_ON_MM, -BUSBAR_DASH_OFF_MM]));
+    }
+    // A box's short dash-dot.
+    let dd = ecad_electrical::locations::BOX_DASHDOT;
+    if d.linetype(dd).is_none() {
+        use ecad_electrical::locations::{BOX_DASH_MM, BOX_GAP_MM};
+        d.linetypes.push(cadcraft_engine::doc::Linetype::simple(dd, "Location box dash-dot", &[BOX_DASH_MM, -BOX_GAP_MM, 0.0, -BOX_GAP_MM]));
     }
     // A location style may draw continuous or dash-dot as well.
     for name in [LINETYPE, "DASHDOT"] {
