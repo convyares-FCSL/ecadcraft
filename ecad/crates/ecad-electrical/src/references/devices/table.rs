@@ -189,6 +189,27 @@ pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<Str
         .map(|o| o.labels.to_vec())
 }
 
+/// The labels a pole set (an SSR output, a starter declaring its poles) joining `c` takes from its offer: for each of
+/// its `poles` in order, the first offered pole of the same kind and power not yet drawn on `c` nor taken by an earlier
+/// one, its labels as offered (`L/T P` names an SSR output's points L and T). `used` adds labels given in the same
+/// transaction. `None` when `c` has no readable offer or one of the poles finds none.
+pub fn offer_pole_labels(doc: &Document, c: DeviceId, poles: &[(PoleKind, bool)], used: &BTreeSet<String>) -> Option<Vec<String>> {
+    let (_, offer) = offer_of(doc, c)?;
+    let drawn: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
+    pick_poles(&offer, poles, |l| drawn.contains(l) || used.contains(l))
+}
+
+/// For each of `poles` in order, the first pole of `offer` of that kind and power whose labels are all free (`taken`
+/// false, and not picked for an earlier pole): their labels, in order. `None` when one finds none.
+pub fn pick_poles(offer: &[OfferedPole], poles: &[(PoleKind, bool)], taken: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let mut picked: Vec<String> = Vec::new();
+    for &(kind, power) in poles {
+        let pole = offer.iter().find(|o| o.kind == kind && o.power == power && o.labels.iter().all(|l| !taken(l) && !picked.contains(l)))?;
+        picked.extend(pole.labels.iter().cloned());
+    }
+    (!picked.is_empty()).then_some(picked)
+}
+
 /// Whether device `c`'s offer has an auxiliary contact (NO or NC) a contact joining it could take.
 pub fn offers_auxiliary(doc: &Document, c: DeviceId) -> bool {
     offer_of(doc, c).is_some_and(|(_, o)| o.iter().any(|p| !p.power && matches!(p.kind, PoleKind::No | PoleKind::Nc)))

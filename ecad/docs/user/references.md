@@ -49,7 +49,8 @@ title the same way.
 
 A solid state relay is one device in the same way: its input is the head and its output a contact with one
 normally-open power pole (`1/2`). Place the output with the input's device (`place {symbol: "ssrout", device}`) and it
-shows where its input is, while the input's table lists the output.
+shows where its input is, while the input's table lists the output. A part whose output points are named otherwise
+offers them as one power pole, `L/T P`: the output then takes points `L` and `T`, joined or placed first with the offer.
 
 - **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
   their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):

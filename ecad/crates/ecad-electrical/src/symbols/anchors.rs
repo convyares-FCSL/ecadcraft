@@ -227,13 +227,15 @@ pub struct DefaultPlaces {
     pub rating: Option<ecad_model::Compass8>,
 }
 
-/// The default places of `s`'s texts: a terminal block's tag above it and its label to its right, a fuse terminal's
-/// rating to its left; every other starter places its texts automatically.
+/// The default places of `s`'s texts: a terminal block's tag to its left at mid-height, clear of the wire through it,
+/// and its label to its right; a fuse terminal's rating to its left, with the tag above it (left of the symbol's top
+/// corner). Every other starter places its texts automatically.
 pub fn default_places(s: &Starter) -> DefaultPlaces {
     use ecad_model::Compass8;
     if !matches!(s.kind, Kind::TerminalBlock) {
         return DefaultPlaces::default();
     }
-    let rating = (s.key == StarterKey::TerminalBlockFuse).then_some(Compass8::W);
-    DefaultPlaces { tag: Some(Compass8::N), label: Some(Compass8::E), rating }
+    let fuse = s.key == StarterKey::TerminalBlockFuse;
+    let tag = if fuse { Compass8::Nw } else { Compass8::W };
+    DefaultPlaces { tag: Some(tag), label: Some(Compass8::E), rating: fuse.then_some(Compass8::W) }
 }
