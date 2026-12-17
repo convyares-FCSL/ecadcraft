@@ -234,6 +234,18 @@ pub static WIRING_NUMBER_ORDER: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wire.cable_text.leg_min`: a text cable on a wire prints on each leg at least this long (millimetres); a wire with no
+/// such leg prints it once, on its longest.
+pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
+    key: "wire.cable_text.leg_min",
+    label: "Shortest leg with its own cable text",
+    group: "Cables",
+    kind: Kind::Length { min: 1.0, max: 1000.0 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: &[Level::Standard, Level::Project],
+    project: ProjectSource::Property,
+};
+
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
@@ -247,4 +259,5 @@ pub static ENTRIES: &[&Entry] = &[
     &CABLE_DRAIN_LABEL,
     &CABLE_SLASH_LENGTH,
     &CABLE_LIST_ENDS,
+    &CABLE_TEXT_LEG_MIN,
 ];

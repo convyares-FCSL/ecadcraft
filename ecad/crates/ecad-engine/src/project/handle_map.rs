@@ -181,6 +181,10 @@ impl HandleMap {
     pub fn label(&self, rep: RepresentationId, part: u8) -> Option<Handle> {
         self.labels.get(&(rep, part)).map(|(_, h)| *h)
     }
+    /// The key of part `part` of the label on leg `leg` of its line (`None`: the line's one label).
+    pub fn label_key(leg: Option<usize>, part: u8) -> u8 {
+        leg.map_or(part, |k| 4u8.saturating_add(u8::try_from(k.min(60)).unwrap_or(60).saturating_mul(4)).saturating_add(part))
+    }
     pub fn insert_label(&mut self, rep: RepresentationId, part: u8, conductor: WireId, h: Handle) {
         self.labels.insert((rep, part), (conductor, h));
         self.by_handle.insert(h, Mapped::Label(conductor));
@@ -336,7 +340,12 @@ impl HandleMap {
 
 impl HandleMap {
     /// The route representation whose wire label part `h` is, when it is one.
-    pub fn label_rep(&self, h: Handle) -> Option<RepresentationId> {
-        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, _), _)| *rep)
+    pub fn label_rep(&self, h: Handle) -> Option<(RepresentationId, Option<usize>)> {
+        self.labels.iter().find(|(_, (_, x))| *x == h).map(|((rep, key), _)| (*rep, leg_of_key(*key)))
     }
+}
+
+/// The leg a label key stands for ([`HandleMap::label_key`]).
+fn leg_of_key(key: u8) -> Option<usize> {
+    (key >= 4).then(|| usize::from((key - 4) / 4))
 }

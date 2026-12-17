@@ -144,6 +144,11 @@ the project: it is saved, counts as a change and undoes.
 - The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+K **Draw cable as text** and
   **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
   slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
+- A core whose wire runs over several long legs prints its line on each leg at least `wire.cable_text.leg_min` long
+  (default 60 mm); a wire with no such leg prints it once, on its longest. `textplace {"representation":"<line>",
+  "kind":"wire_label","leg":2,"at":[x,y]}` moves the text of leg 2 (legs count from 0, the first segment) to the nearest
+  point of that leg; `"reset":true` with `leg` puts that one back, without `leg` all of them. A dragged text keeps its
+  leg. The places are stored on the line (`label_at`, a list of millimetres along it).
 
 ### Remembered views
 

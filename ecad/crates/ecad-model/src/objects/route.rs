@@ -39,11 +39,12 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(show = crate::merge::shown::potential)]
     pub potential: Option<crate::naming::id::PotentialId>,
-    /// Where its wire label sits: millimetres along the route from its first point, set by moving the label along the
-    /// wire (`textplace`, a drag). Left out for the automatic place; ignored while it is no longer on the route.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(label = "label place", show = crate::merge::shown::label_place)]
-    pub label_at: Option<f64>,
+    /// Where its wire labels sit: millimetres along the route from its first point, one for each leg a person moved a
+    /// label on (`textplace`, a drag); a place belongs to the leg it lies on. Left out for the automatic places; a place
+    /// no longer on the route is ignored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[merge(label = "label place")]
+    pub label_at: Vec<f64>,
 }
 
 /// What one end of a route lands on.
@@ -94,7 +95,7 @@ pub enum RouteError {
 impl Route {
     /// A route on `page` through `points`, with its ends.
     pub fn new(page: PageId, points: Vec<Pt>, ends: [RouteEnd; 2]) -> Self {
-        Route { page, points, ends, potential: None, label_at: None }
+        Route { page, points, ends, potential: None, label_at: Vec::new() }
     }
 
     /// Its first and its last point.
@@ -127,7 +128,7 @@ impl Route {
         if self.ends.iter().any(|e| e.route() == Some(id)) {
             return Err(RouteError::OnItself);
         }
-        if self.label_at.is_some_and(|s| !s.is_finite() || s < 0.0) {
+        if self.label_at.iter().any(|s| !s.is_finite() || *s < 0.0) {
             return Err(RouteError::BadLabelPlace);
         }
         Ok(())
@@ -150,6 +151,41 @@ impl Route {
             left -= len;
         }
         None
+    }
+
+    /// Its legs (the segments with length): from, to, and the length along the route where each starts.
+    pub fn legs(&self) -> Vec<(Pt, Pt, f64)> {
+        let mut walked = 0.0;
+        let mut out = Vec::new();
+        for w in self.points.windows(2) {
+            let (Some(a), Some(b)) = (w.first().copied(), w.get(1).copied()) else { continue };
+            let len = a.dist(b);
+            if len > 0.0 {
+                out.push((a, b, walked));
+            }
+            walked += len;
+        }
+        out
+    }
+
+    /// The leg (by position in [`Route::legs`]) the place `s` along the route lies on; a place on a corner belongs to the
+    /// earlier leg. `None` past the route's end.
+    pub fn leg_of(&self, s: f64) -> Option<usize> {
+        let legs = self.legs();
+        legs.iter().enumerate().find(|(_, (a, b, start))| s >= *start && s <= start + a.dist(*b)).map(|(i, _)| i)
+    }
+
+    /// The stored place on leg `leg`, when there is one.
+    pub fn label_on_leg(&self, leg: usize) -> Option<f64> {
+        self.label_at.iter().copied().find(|s| self.leg_of(*s) == Some(leg))
+    }
+
+    /// How far along the route the point of leg `leg` nearest `at` lies; `None` for no such leg.
+    pub fn along_leg(&self, leg: usize, at: Pt) -> Option<f64> {
+        let (a, b, start) = *self.legs().get(leg)?;
+        let len = a.dist(b);
+        let t = (((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / (len * len)).clamp(0.0, 1.0);
+        Some(start + len * t)
     }
 
     /// Its values in words, in a fixed order, for change lists, diffs and the inspector.
@@ -180,8 +216,9 @@ impl Route {
         };
         let pts: Vec<String> = self.points.iter().map(|p| format!("({}, {})", p.x, p.y)).collect();
         let mut v = vec![("page", self.page.to_string()), ("points", pts.join(" ")), ("start", end(&self.ends[0])), ("end", end(&self.ends[1]))];
-        if let Some(s) = self.label_at {
-            v.push(("label at", format!("{s:.1} mm along")));
+        if !self.label_at.is_empty() {
+            let s: Vec<String> = self.label_at.iter().map(|s| format!("{s:.1}")).collect();
+            v.push(("label at", format!("{} mm along", s.join(", "))));
         }
         v
     }

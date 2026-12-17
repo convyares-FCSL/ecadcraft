@@ -17,6 +17,7 @@ use crate::error::CmdError;
 
 /// Refusals.
 pub const BAD_POINT: &str = "A text position must be a finite point.";
+pub const NO_SUCH_LEG: &str = "That line has no such leg (legs count from 0, the first segment).";
 pub(crate) const NOT_A_SYMBOL_TEXT: &str = "A wire label is placed on its line, not on a symbol.";
 pub(crate) const NEEDS_CONNECTION_POINT: &str = "point_label needs the connection point.";
 pub(crate) const NO_KEY: &str = "That connection point has no key in its symbol, so its label cannot be placed.";
@@ -218,6 +219,10 @@ pub struct TextplaceParams {
     /// For wire_label: the line (route) whose wire's label it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<ecad_model::RouteId>,
+    /// For wire_label: which leg of the line (0 is the first segment) the label is on. A text cable prints on each long leg, and
+    /// each is placed or reset by its own number; without it the line has one label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<usize>,
     /// Which text: the tag (default), a connection point's label, the rating (a fuse terminal's), or a location box's
     /// label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,6 +258,7 @@ impl TextplaceParams {
             representation: Some(rep),
             wire: None,
             route: None,
+            leg: None,
             kind: Some(kind),
             connection_point,
             anchor: None,
@@ -579,12 +585,16 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
         return Err(CmdError::refused(if reset { RESET_ALONE } else { NOTHING_TO_DO }));
     }
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
-    let op = wire_label_op(doc, rep, p.at.map(|a| a.0))?;
+    let op = wire_label_op(doc, rep, p.leg, p.at.map(|a| a.0))?;
     let changed = op.is_some();
     let label = if reset { "Reset wire label place" } else { "Place wire label" };
+    let leg = p.leg;
     Ok(Outcome::edit_then(label.to_string(), op.into_iter().collect(), move |doc| {
         let route = doc.routes().get(&r);
-        let s = route.and_then(|x| x.label_at);
+        let s = route.and_then(|x| match leg {
+            Some(l) => x.label_on_leg(l),
+            None => x.label_at.first().copied(),
+        });
         TextplaceReply {
             representation: rep,
             kind: PlacedText::WireLabel,
@@ -604,12 +614,19 @@ fn place_wire_label(p: &TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<Text
 ///
 /// # Errors
 /// The representation is not a line, or the point is not a finite place.
-pub fn wire_label_op(doc: &Document, rep: RepresentationId, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
+pub fn wire_label_op(doc: &Document, rep: RepresentationId, leg: Option<usize>, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
     let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
-    let label_at = match at {
-        Some(p) => Some(route.along(p).ok_or(CmdError::refused(BAD_POINT))?.0),
-        None => None,
+    let label_at = match (leg, at) {
+        (None, Some(p)) => vec![route.along(p).ok_or(CmdError::refused(BAD_POINT))?.0],
+        (Some(l), Some(p)) => {
+            let s = route.along_leg(l, p).ok_or(CmdError::refused(NO_SUCH_LEG))?;
+            let mut v: Vec<f64> = route.label_at.iter().copied().filter(|x| route.leg_of(*x) != Some(l)).collect();
+            v.push(s);
+            v
+        }
+        (Some(l), None) => route.label_at.iter().copied().filter(|x| route.leg_of(*x) != Some(l)).collect(),
+        (None, None) => Vec::new(),
     };
     let after = ecad_model::Route { label_at, ..route.clone() };
     Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
