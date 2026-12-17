@@ -298,6 +298,8 @@ pub enum Role {
     Shield,
     /// The drain's dashed line from the screen to its core, and its dot (traditional view).
     Drain,
+    /// A cable drawn as text: its length (`LEN = 1m`) beside its first core's line.
+    LengthBeside,
 }
 
 /// One computed part of a cable's drawing.
@@ -788,6 +790,32 @@ fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn eca
     }
     out
 }
+/// A cable drawn as text shows its length (`LEN = 1m`, from its typed length) once a page, beside the line of its first
+/// core drawn there: on the other side of the wire from the core line, at the middle of its longest segment, reading the
+/// same way. None while it has no length or while the project's Cable length is hidden.
+fn length_beside(
+    doc: &Document, cable: CableId, members: &[Member], measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> Option<Part> {
+    if crate::defaults::wires::cable_form(doc, cable) != ecad_model::CableForm::Text
+        || crate::defaults::wires::slash_length(doc) != crate::defaults::wires::SlashLength::Show
+    {
+        return None;
+    }
+    let m = crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of)?;
+    let first = members.first()?;
+    let (a, b) = crate::wires::labels::longest_segment(&first.path)?;
+    let theta = crate::wires::labels::reading_angle(a, b);
+    let (d, n) = (Pt::new(theta.cos(), theta.sin()), Pt::new(-theta.sin(), theta.cos()));
+    let value = format!("LEN = {}m", crate::cables::marks::metres(m));
+    let h = label_height(doc, look);
+    let w = measure(&value) * h;
+    // The core line sits above the wire (its gap); this text's baseline is a gap and a text height below it.
+    let off = -(crate::wires::gap(h) + h);
+    let mid = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let at = Pt::new(mid.x - d.x * w / 2.0 + n.x * off, mid.y - d.y * w / 2.0 + n.y * off);
+    Some(Part::new(Role::LengthBeside, Shape::Text { at, rotation: theta, value }, Weight::Text).of_core(first.position))
+}
+
 /// `cable` on `page`: its fan when `fan` is asked for and can be drawn, else its traditional
 /// computed parts (core labels at the slashes), with its reference ends in both views.
 pub fn cable_on_page(
@@ -898,6 +926,7 @@ fn cable_unfiltered(
         None => {
             out.parts = slash_labels(doc, idx, cable, tol, look);
             out.parts.extend(slash_tag(doc, idx, cable, look));
+            out.parts.extend(length_beside(doc, cable, &members, measure, look));
             let marks = crate::cables::marks::at_slashes(doc, idx, cable, tol);
             out.parts.extend(marks.parts);
             out.bent = marks.bent;

@@ -120,7 +120,7 @@ pub fn drain_label(doc: &ecad_model::Document) -> String {
 }
 
 ecad_model::word_enum! {
-    /// Whether a cable's slash shows its length (`LEN = 2m`) under its tag.
+    /// Whether a cable shows its length (`LEN = 2m`): under its tag at a slash, beside its core line when drawn as text.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum SlashLength {
         #[default]
@@ -129,7 +129,7 @@ ecad_model::word_enum! {
     }
 }
 
-/// `wiring.cable_length`: whether a cable's slash shows its length ([`SlashLength`]).
+/// `wiring.cable_length`: whether a cable shows its length, at its slash or drawn as text ([`SlashLength`]).
 pub static CABLE_SLASH_LENGTH: Entry = Entry {
     key: "wiring.cable_length",
     label: "Cable length at the slash",

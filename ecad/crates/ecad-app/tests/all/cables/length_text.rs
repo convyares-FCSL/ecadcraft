@@ -1,0 +1,53 @@
+//! A cable drawn as text shows its length (docs/user/cables.md, "Drawn as text"): `LEN = 1m` beside its core line, on
+//! the other side of the wire, from the cable's typed length; none while it has no length. The project's **Cable length**
+//! setting hides it, as it hides the length at a slash.
+
+use cadcraft_engine::doc::EntityKind;
+use ecad_model::{PageId, WireId};
+use serde_json::json;
+
+use crate::pages::project_panel::{doc, ok};
+use crate::shell::on_the_demo::{H, demo};
+
+/// The texts drawn on `page` that start with `start`, with their insert x.
+fn texts(h: &mut H, page: PageId, start: &str) -> Vec<(String, f64)> {
+    let p = h.state_mut().project().unwrap().clone();
+    let ents = p.read(&mut h.state_mut().cad.session, |p, pg| pg.entities_of(p, page)).unwrap();
+    ents.iter()
+        .filter_map(|e| match &e.kind {
+            EntityKind::Text(t) if t.value.starts_with(start) => Some((t.value.clone(), t.insert.x)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_text_cable_shows_its_length_beside_its_core_line_until_the_project_hides_lengths() {
+    let (_tmp, mut h, _) = demo("cable-length-text");
+    let page = doc(&mut h).page_order()[0];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    // One wire, clear of the demo's drawing, made a one-core cable drawn as text.
+    crate::common::points_at(h.state_mut(), &[(150.0, 150.0), (150.0, 175.0)]);
+    let before: Vec<WireId> = doc(&mut h).wires().keys().copied().collect();
+    ok(&mut h, r#"wire {"points":[[150,150],[150,175]]}"#);
+    let w = doc(&mut h).wires().keys().find(|w| !before.contains(w)).copied().unwrap();
+    h.state_mut().cad.run("cableadd", json!({"wires": [w.hex()], "tag": "W73"})).unwrap();
+    let k = doc(&mut h).cables_of(w)[0];
+    h.state_mut().cad.run("cableview", json!({"cable": k.hex(), "view": "text"})).unwrap();
+    h.run_steps(2);
+    assert!(texts(&mut h, page, "LEN").is_empty(), "no length typed: no length text");
+
+    h.state_mut().cad.run("cableedit", json!({"cable": k.hex(), "set": {"length": "1"}})).unwrap();
+    h.run_steps(2);
+    let len = texts(&mut h, page, "LEN");
+    assert_eq!(len.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["LEN = 1m"], "the typed metres, once");
+    let line = texts(&mut h, page, "-W73");
+    let [(_, lx)] = line.as_slice() else { panic!("the core line: {line:?}") };
+    assert!((len[0].1 - 150.0) * (lx - 150.0) < 0.0, "the length sits on the other side of the wire from the core line: {len:?} {line:?}");
+
+    // The project's Cable length setting hides it too.
+    h.state_mut().cad.run("setdefault", json!({"key": "wiring.cable_length", "value": "hide"})).unwrap();
+    h.run_steps(2);
+    assert!(texts(&mut h, page, "LEN").is_empty(), "hidden for the project");
+}
