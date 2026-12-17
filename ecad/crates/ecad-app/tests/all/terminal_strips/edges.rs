@@ -258,6 +258,48 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
     drop(t);
 }
 
+/// An L/N/PE block's PE level draws no earth mark while its label, which names it PE, is shown: its symbol is the
+/// circle alone, as packs draw it; the mark comes back only while that label is hidden.
+#[test]
+fn a_pe_level_shows_its_earth_mark_only_while_its_label_is_hidden() {
+    let (_tmp, mut t) = demo_app("pe-mark");
+    t.cad.run("newpage", json!({"title": "Earth"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let page = *doc.page_order().last().unwrap();
+    t.show_page(page).unwrap();
+    t.cad.run("wire", json!({"points": [[110, 100], [110, 200]]})).unwrap();
+    t.cad.run("terminalblocks", json!({"from": [100, 150], "to": [120, 150], "type": "LNPE", "level": "PE"})).unwrap();
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let (rep, lines) = doc
+        .representations_on(page)
+        .find_map(|(rid, r)| {
+            let (def, _) = ecad_electrical::devices::tags::rep_definition(&doc, r)?;
+            let starter = ecad_electrical::devices::tags::rep_starter(&doc, r)?;
+            ecad_electrical::terminal_strips::terminal_blocks::of_starter(starter.key)?;
+            Some((rid, def.graphics.iter().filter(|g| matches!(g, ecad_model::Primitive::Line { .. })).count()))
+        })
+        .expect("the PE level is placed");
+    assert_eq!(lines, 0, "the PE level's symbol is its circle alone");
+    let marks = |doc: &Document| {
+        let labelled = ecad_engine::devices::draw::all_texts_on_page(doc, page)
+            .into_iter()
+            .filter(|x| x.shown && matches!(x.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
+            .map(|x| x.text.rep)
+            .collect();
+        ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled)
+    };
+    assert!(marks(&doc).is_empty(), "a labelled PE level draws no mark");
+    for x in ecad_engine::devices::draw::all_texts_on_page(&doc, page).iter().filter(|x| x.text.rep == rep) {
+        if let ecad_electrical::devices::texts::TextOf::ConnectionPoint(p) = x.text.of {
+            t.cad.run("textplace", json!({"representation": rep, "kind": "point_label", "connection_point": p, "shown": false})).unwrap();
+        }
+    }
+    let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    let now = marks(&doc);
+    assert!(!now.is_empty() && now.iter().all(|p| p.rep == rep), "the PE level with its label hidden shows its earth mark: {now:?}");
+    drop(t);
+}
+
 /// A level of a multi-level terminal block shows its level ticks only while its label, which names the level, is
 /// hidden.
 #[test]
