@@ -186,11 +186,6 @@ fn every_starter_is_valid_and_on_the_grid() {
                 assert!((t.at.x.hypot(t.at.y) - 1.5).abs() < 1e-9, "{} clamp {} off its circle", s.key, t.key);
                 continue;
             }
-            if s.key == StarterKey::Continuation && t.key == ecad_model::PointKey::def("2") {
-                // An arrow's tip is where its drawn stem ends (3 mm), the second place to land its point.
-                assert!(on(t.at.x) && (t.at.y + 3.0).abs() < 1e-9, "the continuation's tip pin is at the end of its stem");
-                continue;
-            }
             assert!(on(t.at.x) && on(t.at.y), "{} terminal {} off the grid", s.key, t.key);
         }
         assert_eq!(of_definition(d).map(|x| x.key), Some(s.key));
@@ -343,7 +338,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
-        ("continuation", "0ce40a2977e4e5d2520c4b17599c994d25b7a2c4752fb6da8382c32fd68b4cf0"),
+        ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
     ];
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
