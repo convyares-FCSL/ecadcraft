@@ -74,6 +74,8 @@ pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_ca
 pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location labels shown", SHOW, SPG);
 /// Read for (conductor, page, project).
 pub(crate) static WIRE_LABEL_SHOW: Entry = entry("text.wire_label.show", "Wire labels shown", SHOW, SPGO);
+/// Read for (symbol, device, page, project): a contact table's title, its device's tag above it.
+pub(crate) static TABLE_HEADER_SHOW: Entry = entry("text.table_header.show", "Contact table titles shown", SHOW, SPGO);
 
 /// The lineweight of bold text drawn in the stroke-font fallback.
 pub(crate) static BOLD_STROKE_WEIGHT: Entry =
@@ -93,5 +95,6 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTINUATION_CAPTION_SHOW,
     &LOCATION_SHOW,
     &WIRE_LABEL_SHOW,
+    &TABLE_HEADER_SHOW,
     &BOLD_STROKE_WEIGHT,
 ];

@@ -317,6 +317,9 @@ impl Generic for Textplace {
             }
             return box_label(doc, rep, asked);
         }
+        if kind == PlacedText::Tag && is_arrow(doc, rep) {
+            return place_arrow_reference(doc, rep, asked);
+        }
         let t = target(doc, rep, kind, connection_point)?;
         let current = drawn(doc, rep, &t, look).map(|x| Justify::of(x.text.halign, x.text.valign));
         let plan = plan(doc, rep, &t, asked, current)?;
@@ -341,6 +344,64 @@ impl Generic for Textplace {
             }
         }))
     }
+}
+
+/// Whether `rep` is a continuation arrow's symbol.
+fn is_arrow(doc: &Document, rep: RepresentationId) -> bool {
+    doc.representations()
+        .get(&rep)
+        .is_some_and(|r| r.form == Form::Symbol && matches!(r.subject, Subject::Aid(a) if crate::continuations::continuation(doc, a).is_some()))
+}
+
+/// `textplace {kind: tag}` on a continuation arrow: the place of its other-end reference text, stored on the arrow like
+/// a device's tag place (an anchor around the arrow's body, or a page point), its turn and whether it is shown; `reset`
+/// gives the automatic place back (past the free end). The group caption is not placed this way: it follows its run.
+fn place_arrow_reference(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outcome<TextplaceReply>, CmdError> {
+    let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
+    let (_, pl) = crate::devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That arrow cannot be drawn."))?;
+    let before = r.texts.tag.unwrap_or_default();
+    let place = match asked.place {
+        None => before.place,
+        Some(None) => None,
+        Some(Some(AskedPlace::Anchor(c))) => Some(Place::Anchor(c)),
+        Some(Some(AskedPlace::At(to, justify))) => {
+            let at = crate::devices::text_place::to_local(&pl, to).ok_or(CmdError::refused(BAD_POINT))?;
+            Some(Place::At { at, justify: justify.unwrap_or(Justify::LeftMiddle) })
+        }
+    };
+    let after = TextPlace { place, shown: asked.shown.unwrap_or(before.shown), rotation: asked.rotation.unwrap_or(before.rotation) };
+    let mut new = r.clone();
+    new.texts.set_tag(Some(after));
+    let op = (new != *r).then(|| Op::ModifyRepresentation { id: rep, before: r.clone(), after: new });
+    let changed = op.is_some();
+    let verb = match (asked.place, asked.shown) {
+        (Some(None), _) => "Reset",
+        (Some(Some(_)), _) => "Place",
+        (None, Some(false)) => "Hide",
+        (None, Some(true)) => "Show",
+        (None, None) => "Turn",
+    };
+    Ok(Outcome::edit_then(format!("{verb} arrow reference"), op.into_iter().collect(), move |doc| {
+        let stored = doc.representations().get(&rep).and_then(|r| r.texts.tag);
+        let shown_at = crate::continuations::arrow(doc, rep).and_then(|a| {
+            let pl = crate::continuations::reference_place(&a)?;
+            Some(Point(pl))
+        });
+        TextplaceReply {
+            representation: rep,
+            kind: PlacedText::Tag,
+            anchor: stored.and_then(|s| match s.place {
+                Some(Place::Anchor(c)) => Some(c),
+                _ => None,
+            }),
+            at: shown_at,
+            justify: None,
+            shown: stored.is_none_or(|s| s.shown),
+            stored: stored.is_some_and(|s| s.place.is_some()),
+            rotation: stored.map(|s| s.rotation).unwrap_or_default(),
+            changed,
+        }
+    }))
 }
 
 /// `textplace {kind: box_label}`: the label of location box `rep` placed inside the box at an anchor, turned, or put

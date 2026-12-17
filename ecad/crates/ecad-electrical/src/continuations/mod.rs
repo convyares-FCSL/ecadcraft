@@ -179,6 +179,11 @@ pub struct Arrow {
     pub page: PageId,
     pub tip: Pt,
     pub direction: Direction,
+    /// The place stored for its reference text (`textplace` on the arrow), when one is.
+    pub stored: Option<ecad_model::TextPlace>,
+    /// Its placement and its body (tail to tip) as a box: what a stored place is measured from.
+    pub placement: Placement,
+    pub body: (Pt, Pt),
 }
 
 /// Arrow `rid` as drawn, when it is a continuation symbol with a valid placement.
@@ -195,15 +200,17 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
     let tip = pl.apply(Pt::new(0.0, -5.0));
     tip.is_finite().then_some(())?;
     let direction = direction(&pl)?;
-    // A wire on the tip runs into the arrow's head: its other end's text goes past the free end, the tail, turned the
-    // other way, and never lies on the wire.
-    let on_tip =
-        doc.connection_points_of(c).any(|(t, p)| p.key.as_ref() == Some(&ecad_model::PointKey::def("2")) && doc.routes_at(t).next().is_some());
-    if on_tip {
+    let stored = r.texts.tag;
+    let tail_at = pl.apply(Pt::new(0.0, 0.0));
+    let body = (Pt::new(tail_at.x.min(tip.x), tail_at.y.min(tip.y)), Pt::new(tail_at.x.max(tip.x), tail_at.y.max(tip.y)));
+    // A wire that runs on in the way the arrow points (it lands on the tip, or on the tail with the arrow lying along it)
+    // is under the arrow's head: the other end's text goes past the free end, the tail, turned the other way, and never
+    // lies on the wire.
+    if wire_runs_along(doc, c, direction) {
         let tail = pl.apply(Pt::new(0.0, 0.0));
-        return Some(Arrow { rep: rid, aid: c, page: r.page, tip: tail, direction: direction.reversed() });
+        return Some(Arrow { rep: rid, aid: c, page: r.page, tip: tail, direction: direction.reversed(), stored, placement: pl, body });
     }
-    Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction })
+    Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction, stored, placement: pl, body })
 }
 
 // ---------------------------------------------------------------- a wire landing on an arrow
@@ -389,19 +396,53 @@ impl<'m> Cache<'m> {
 
 // ---------------------------------------------------------------- drawing
 
+/// Where arrow `a`'s reference text is drawn now (its alignment point), at the sheet's default settings of the text.
+pub fn reference_place(a: &Arrow) -> Option<Pt> {
+    let gap = 1.0;
+    let mut at = Pt::new(a.tip.x + a.direction.unit().x * gap, a.tip.y + a.direction.unit().y * gap);
+    if let Some(p) = a
+        .stored
+        .filter(|t| t.shown)
+        .and_then(|t| t.place)
+        .and_then(|pl| crate::devices::text_place::placed(pl, &a.placement, a.body.0, a.body.1, gap))
+    {
+        at = p.0;
+    }
+    Some(at)
+}
+
 /// Arrow `a`'s reference text as a part: past its tip, reading along the wire.
 fn reference_part(a: &Arrow, value: String, s: &Settings) -> Part {
-    let at = Pt::new(a.tip.x + a.direction.unit().x * s.gap, a.tip.y + a.direction.unit().y * s.gap);
-    let (halign, rotation) = match a.direction {
+    let mut at = Pt::new(a.tip.x + a.direction.unit().x * s.gap, a.tip.y + a.direction.unit().y * s.gap);
+    let (mut halign, mut rotation) = match a.direction {
         Direction::Down => (HAlign::Right, std::f64::consts::FRAC_PI_2),
         Direction::Up => (HAlign::Left, std::f64::consts::FRAC_PI_2),
         Direction::Right => (HAlign::Left, 0.0),
         Direction::Left => (HAlign::Right, 0.0),
     };
+    let mut valign = VAlign::Middle;
+    // A place stored with `textplace` overrides the automatic one: beside the arrow's body or at a point, turned as asked.
+    if let Some(tp) = a.stored.filter(|t| t.shown) {
+        rotation = if tp.rotation.is_upright() { 0.0 } else { std::f64::consts::FRAC_PI_2 };
+        if let Some((p, h, v)) = tp.place.and_then(|pl| crate::devices::text_place::placed(pl, &a.placement, a.body.0, a.body.1, s.gap)) {
+            at = p;
+            halign = match h {
+                ecad_model::TextHAlign::Left => HAlign::Left,
+                ecad_model::TextHAlign::Center => HAlign::Center,
+                ecad_model::TextHAlign::Right => HAlign::Right,
+            };
+            valign = match v {
+                ecad_model::TextVAlign::Top => VAlign::Top,
+                ecad_model::TextVAlign::Middle => VAlign::Middle,
+                ecad_model::TextVAlign::Bottom => VAlign::Bottom,
+                ecad_model::TextVAlign::Baseline => VAlign::Baseline,
+            };
+        }
+    }
     Part {
         rep: a.rep,
         index: REF_INDEX,
-        shape: Shape::Text { kind: TextKind::Reference, at, value, height: s.ref_height, halign, valign: VAlign::Middle, rotation },
+        shape: Shape::Text { kind: TextKind::Reference, at, value, height: s.ref_height, halign, valign, rotation },
         // Ink 2 of the sheet in use ([`colour`]), not a cable colour.
         aci: None,
         row: None,
@@ -539,7 +580,7 @@ fn page_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, pa
     let mut out = Vec::new();
     for a in arrows {
         let value = cache.text(doc, places, a);
-        if !value.is_empty() {
+        if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
             out.push(reference_part(a, value, &cache.settings));
         }
     }
@@ -564,7 +605,7 @@ pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<
             let Some(a) = arrow(doc, rid) else { continue };
             pages.insert(a.page);
             let value = cache.text(doc, places, &a);
-            if !value.is_empty() {
+            if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
                 out.entry(a.page).or_default().push(reference_part(&a, value, &cache.settings));
             }
         }
@@ -753,6 +794,28 @@ pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate
         lines.push(format!("  +{} more", ends.len() - HOVER_ENDS));
     }
     lines.into_iter().map(crate::hover::HoverLine::from).collect()
+}
+
+/// Whether a wire on arrow `a` (pointing `direction`) leaves its point the way the arrow points: it
+/// lands on the tip, or on the tail and runs on under the arrow.
+fn wire_runs_along(doc: &Document, a: AidId, direction: Direction) -> bool {
+    let u = direction.unit();
+    doc.connection_points_of(a).any(|(t, p)| {
+        if p.key.as_ref() == Some(&ecad_model::PointKey::def("2")) && doc.routes_at(t).next().is_some() {
+            return true;
+        }
+        doc.routes_at(t).filter_map(|r| doc.routes().get(&r)).any(|route| {
+            let n = route.points.len();
+            route.ends.iter().enumerate().filter(|(_, e)| e.point() == Some(t)).any(|(i, _)| {
+                let (at, next) = if i == 0 {
+                    (route.points.first(), route.points.get(1))
+                } else {
+                    (n.checked_sub(1).and_then(|k| route.points.get(k)), n.checked_sub(2).and_then(|k| route.points.get(k)))
+                };
+                at.zip(next).is_some_and(|(a, b)| (b.x - a.x) * u.x + (b.y - a.y) * u.y > 1e-9)
+            })
+        })
+    })
 }
 
 // ---------------------------------------------------------------- an arrow's two places to land

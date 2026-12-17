@@ -42,7 +42,10 @@ instead of the project's, so give it the same labels (`A3 letters numbers`).
 
 A contact shows where its device's head is (its coil, actuator or breaker): the place sits under the
 contact, beside its lower connection point. The head shows a **contact table** under it: one row per
-pole, power poles first, then the auxiliary contacts, each with the place where it is drawn.
+pole, power poles first, then the auxiliary contacts, each with the place where it is drawn. Above it the table
+prints its device's tag (`K01`) as its title, in the tag's text style. A table hides its title through its head
+symbol (`showtext {"representation": head, "kind": "table_header", "show": "no"}`); a page or the project hides every
+title the same way.
 
 A solid state relay is one device in the same way: its input is the head and its output a contact with one
 normally-open power pole (`1/2`). Place the output with the input's device (`place {symbol: "ssrout", device}`) and it
@@ -74,7 +77,8 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
 ### What a table is drawn with
 
 A contact table is built from four base symbols in the library: a **header** (`contact_header`) and one row
-symbol per kind of contact, `contact_no`, `contact_nc` and `contact_co`. Each row symbol says where the row's
+symbol per kind of contact, `contact_no`, `contact_nc` and `contact_co`. The header's `tag` text slot places the title.
+Each row symbol says where the row's
 labels (`contact_label.1` to `.3`), its place (`contact_place`) and its description go with its text slots. A
 project symbol with one of those keys replaces the built-in one, so a company's own header or rows change
 the look of every table in the project. They need no tag prefix and no connection point.

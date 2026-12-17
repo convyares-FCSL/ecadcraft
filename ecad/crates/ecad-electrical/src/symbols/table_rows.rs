@@ -9,7 +9,8 @@
 //!   ([`table_symbol`]), so a company's own symbols change every table's look.
 //! - A row symbol says where its texts go with its text slots: `contact_label.1` to `.3` (a change-over's common,
 //!   NC side and NO side), `contact_place` and `description`. Millimetres, the row's insertion point on its
-//!   centre line.
+//!   centre line. The header's `tag` slot is the table's title: the device's tag in its text style, shown unless the table hides it
+//!   (`showtext {kind: "table_header"}`).
 //!
 //! Excluded: laying the rows out and filling the texts (the table).
 
@@ -58,6 +59,9 @@ impl TablePart {
     }
 }
 
+/// How far above the bar the built-in header puts the middle of its title (mm).
+const TITLE_Y: f64 = 2.0;
+
 /// Where the built-in rows put the place.
 const PLACE_X: f64 = 12.0;
 
@@ -79,7 +83,8 @@ fn slot_at(text: SlotText, x: f64, y: f64, h: TextHAlign) -> TextSlot {
 /// Its content hash could not be computed (not for this fixed content).
 pub fn builtin(part: TablePart) -> Result<Definition, CmdError> {
     let (graphics, texts) = match part {
-        TablePart::Header => (vec![line((-10.0, 0.0), (10.0, 0.0))], Vec::new()),
+        // The bar, with the device's tag above its left end: the table's title.
+        TablePart::Header => (vec![line((-10.0, 0.0), (10.0, 0.0))], vec![slot_at(SlotText::Tag, -10.0, TITLE_Y, TextHAlign::Left)]),
         TablePart::Row(kind) => {
             // The common on the left, the fixed contact(s) on the right; an NC fixed contact ends in its hook, which the
             // blade touches; an NO blade stands apart from its fixed contact.

@@ -564,7 +564,7 @@ fn textstyle_reads_the_defaults_of_every_kind() {
         assert_eq!(k["weight"], *weight, "{kind}: {k}");
         // Tags are `on` in general; the strip and PLC run rules are their own entries.
         // Only some kinds have visibility; the others report no `show`.
-        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table", "table_header"];
+        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table"];
         let ok = k["show"] == *show || (*kind == "tag" && k["show"] == "first") || (no_visibility.contains(kind) && k["show"].is_null());
         assert!(ok, "{kind}: {k}");
         assert_eq!(k["default"], json!(true), "{kind}: {k}");
@@ -990,7 +990,7 @@ fn hidden_text_is_still_data() {
         })
     };
     let before = reads(&mut f.h);
-    for kind in ["tag", "point_label", "description", "part_number"] {
+    for kind in ["tag", "point_label", "description", "part_number", "table_header"] {
         one_tx(&mut f.h, "showtext", json!({"kind": kind, "show": "off"}));
     }
     assert!(texts_json(&mut f.h, f.page).iter().all(|r| !shown(r)));

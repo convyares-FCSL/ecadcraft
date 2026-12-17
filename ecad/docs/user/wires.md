@@ -68,6 +68,10 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   wire, as at the top of a wire that runs down). Put the wire's end on the tip and it lands there, the arrow is not turned.
   A wire lands on one of the two, never both: a second wire on the other place is refused, and Checks lists an arrow
   that a file holds with wires on both (`arrow-landed-twice`).
+  An arrow's other-end reference text and its group's caption go past the arrow's free end, never onto the wire: past the
+  tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
+  along its wire). `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places the reference text beside
+  the arrow like a device's tag (`at`, `rotation`, `shown:false` and `reset` as for a tag); the caption follows its run.
 
 ## Join, connect and disconnect
 
