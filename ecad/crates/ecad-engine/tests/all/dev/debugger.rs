@@ -811,3 +811,30 @@ fn a_fuse_terminals_rating_place_reads_raw_and_readable() {
     assert_eq!(rec.check, Ok(()));
     assert!(objects::printable(&rec.shown).contains("rating"), "the record holds it");
 }
+
+/// A cable mark (a twist on two cores of a cable) reads in the inspector's Raw and Readable views, and the stored
+/// record holds its `cable-mark` role.
+#[test]
+fn a_cable_mark_reads_raw_and_readable() {
+    let d = TempDir::new("cable-mark");
+    let (mut h, _c1, _c2, _w) = small_project(53);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("cable-mark.ecad")})).unwrap();
+    h.points_at(&[(300.0, 100.0), (300.0, 140.0), (305.0, 100.0), (305.0, 140.0)]);
+    let a = h.wire_pp(&[(300.0, 100.0), (300.0, 140.0)]).unwrap();
+    let b = h.wire_pp(&[(305.0, 100.0), (305.0, 140.0)]).unwrap();
+    h.run("cableadd", json!({"wires": [a["wire"], b["wire"]]})).unwrap();
+    let k = h.doc().cables().keys().copied().last().expect("the cable");
+    h.run("cablemark", json!({"cable": k.hex(), "symbol": "twist", "at": [302.5, 120]})).unwrap();
+    h.run("qsave", Value::Null).unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let seq = panel.log.iter().rev().find(|t| t.label == "Twisted pair mark").expect("the mark").seq;
+    let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
+    let rep = views.iter().find(|v| v.name == "LinkRepresentation").and_then(|v| v.after.clone()).expect("the mark's representation");
+    assert!(rep.to_string().contains("cable-mark"), "{rep}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("cable-mark"), "the record holds it");
+}

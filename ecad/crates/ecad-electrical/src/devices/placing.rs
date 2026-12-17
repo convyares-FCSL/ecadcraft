@@ -60,6 +60,10 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
         // A channel joins a card as its next free channel; its labels are pins.
         Kind::Channel(_) => crate::plc::channels::join_labels(doc, c, s, extra),
         Kind::Tagless => Err(CmdError::refused(format!("A {} is not part of a device; place it on its own.", s.name.to_lowercase()))),
+        Kind::CableMark => Err(CmdError::refused(format!(
+            "A {} is drawn on a cable's cores, never on a device: use Cable mark (`cablemark`).",
+            s.name.to_lowercase()
+        ))),
         // The label rule lives in the catalogue.
         Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::bank_outputs(doc, c), &['1', '2', '4'], &who),
         // A connector half joins by its own rules, through `place`.

@@ -74,6 +74,9 @@ pub enum Kind {
     /// connection points are written as the side keys `.s` / `.p` with the pin names as labels,
     /// and it joins a connector by [`crate::connectors`]' rules. Catalogue code, never stored.
     ConnectorHalf { side: Side },
+    /// A mark drawn on a cable's cores (a twist, a screen): no connection points, never a device; placed by
+    /// `cablemark` ([`crate::cables::cable_marks`]).
+    CableMark,
 }
 
 /// Which half of a connector a symbol draws.
@@ -224,6 +227,8 @@ ecad_model::word_enum! {
         Pinpair,
         Pins,
         Pinp,
+        Twist,
+        Screen,
         Plccpu,
         Plcps,
         Plcdi,
@@ -384,6 +389,8 @@ impl StarterKey {
             | K::Pinpair
             | K::Pins
             | K::Pinp => DeviceGroup::Connector,
+            // A cable mark is never a device; its group is never read.
+            K::Twist | K::Screen => DeviceGroup::General,
             K::Plccpu | K::Plcim => DeviceGroup::PlcRack,
             K::Plcps
             | K::Plcpm
@@ -489,6 +496,8 @@ impl StarterKey {
             | K::Pinpair
             | K::Pins
             | K::Pinp
+            | K::Twist
+            | K::Screen
             | K::Plccpu
             | K::Plcps
             | K::Plcdi
@@ -636,6 +645,7 @@ impl Starter {
         // A connector half's bridge joins the side keys written at placement.
         let bridges = match self.kind {
             Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
+            Kind::CableMark => Vec::new(),
             Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => {
                 printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key))
             }
@@ -674,7 +684,8 @@ impl Starter {
             | Kind::TerminalBlock
             | Kind::Channel(_)
             | Kind::ChangeOver
-            | Kind::Tagless) => part_of_kind(k),
+            | Kind::Tagless
+            | Kind::CableMark) => part_of_kind(k),
         }
     }
 
@@ -780,6 +791,7 @@ impl Starter {
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
+            | Kind::CableMark
             | Kind::ConnectorHalf { .. } => 1,
         }
     }
@@ -788,7 +800,13 @@ impl Starter {
     pub fn side(&self) -> Option<Side> {
         match self.kind {
             Kind::ConnectorHalf { side } => Some(side),
-            Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => None,
+            Kind::Contact { .. }
+            | Kind::TerminalBlock
+            | Kind::Channel(_)
+            | Kind::ChangeOver
+            | Kind::Fixed { .. }
+            | Kind::Tagless
+            | Kind::CableMark => None,
         }
     }
 

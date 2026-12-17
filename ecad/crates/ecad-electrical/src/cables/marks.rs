@@ -55,7 +55,7 @@ pub fn metres(m: f64) -> String {
 }
 
 /// Millimetres on paper in the project's length unit.
-fn scale(doc: &Document) -> f64 {
+pub(crate) fn scale(doc: &Document) -> f64 {
     match doc.settings().length_unit {
         LengthUnit::Millimetre => 1.0,
         LengthUnit::Inch => 1.0 / 25.4,

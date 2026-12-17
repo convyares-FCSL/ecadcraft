@@ -139,6 +139,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Pinpair
         | K::Pins
         | K::Pinp
+        | K::Twist
+        | K::Screen
         | K::Plccpu
         | K::Plcps
         | K::Plcdi

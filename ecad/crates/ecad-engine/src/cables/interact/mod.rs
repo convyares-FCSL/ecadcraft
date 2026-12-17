@@ -3,5 +3,6 @@
 
 pub(crate) mod core;
 pub(crate) mod fan;
+pub(crate) mod mark;
 pub(crate) mod slash;
 pub(crate) mod view;

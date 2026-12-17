@@ -101,6 +101,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         ],
         // A pin shows its half's tag only, beside it.
         K::Pinpair | K::Pins | K::Pinp => vec![a(TextRole::Tag, -2.5, 0.0, HAlign::Right, VAlign::Middle)],
+        // A cable mark shows no text.
+        K::Twist | K::Screen => Vec::new(),
         K::Socket2
         | K::Socket3
         | K::Socket4

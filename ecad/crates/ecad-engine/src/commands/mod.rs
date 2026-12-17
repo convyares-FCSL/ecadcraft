@@ -204,6 +204,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
     Entry::of::<ecad_electrical::symbols::starter_update::Starterupdate>(),
+    Entry::of::<ecad_electrical::cables::cable_marks::Cablemark>().interactive(crate::cables::interact::mark::cablemark),
 ];
 
 fn base_specs() -> Vec<CommandSpec> {

@@ -531,6 +531,23 @@ pub(crate) fn project_page_kept(
     crate::wires::draw::style_routes(doc, page, &draws, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);
+    // A core line under a twist mark is drawn broken across the mark, which draws the crossing: the line keeps its
+    // first piece, and each further piece is drawn as a copy of it (its colour and line type). Never stored.
+    for (item, pieces) in ecad_electrical::cables::cable_marks::breaks(doc, page) {
+        let Some(h) = map.item(item) else { continue };
+        let Some(at) = ents.iter().position(|e| e.handle == h) else { continue };
+        let mut pieces = pieces.into_iter();
+        let Some(e) = ents.get_mut(at) else { continue };
+        let template = e.clone();
+        e.kind = piece_kind(pieces.next().unwrap_or_default());
+        for (n, p) in (1_u32..).zip(pieces) {
+            let mut more = template.clone();
+            more.handle = prev.piece(item, n).unwrap_or_else(|| d.new_handle());
+            more.kind = piece_kind(p);
+            map.insert_piece(item, n, more.handle);
+            ents.push(more);
+        }
+    }
     let mut groups = Vec::new();
     for (rid, r) in doc.representations_on(page).filter(|(_, r)| r.form == Form::Drawn) {
         let mut members: Vec<Handle> = r.items.iter().filter_map(|i| map.item(*i)).collect();
@@ -1209,4 +1226,9 @@ impl Project {
         }
         out
     }
+}
+
+/// A piece of a broken core line as drawn: an open polyline.
+fn piece_kind(vertices: Vec<ecad_model::Pt>) -> cadcraft_engine::doc::EntityKind {
+    kind_for_primitive(&ecad_model::Primitive::Polyline { vertices, closed: false, bulges: ecad_model::Bulges::STRAIGHT })
 }

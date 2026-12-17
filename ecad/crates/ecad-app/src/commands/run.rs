@@ -230,6 +230,24 @@ impl App {
             crate::library::search::Pick::Symbol(k) => Some(*k),
             _ => None,
         };
+        // A cable mark (a twist, a screen) is drawn on a cable's cores, never placed as a device: its tile starts
+        // Cable mark with that mark chosen.
+        if let crate::library::search::Pick::Symbol(
+            k @ (ecad_electrical::symbols::StarterKey::Twist | ecad_electrical::symbols::StarterKey::Screen),
+        ) = pick
+        {
+            let mut r = self.cad.session.start("cablemark");
+            if r.is_ok() && k == ecad_electrical::symbols::StarterKey::Screen {
+                r = self.cad.session.input(ecad_engine::cad::Input::Keyword(ecad_electrical::cables::cable_marks::SCREEN_KEYWORD.into()));
+            }
+            let r = r.map_err(|e| e.to_string());
+            if let Err(e) = &r {
+                self.cad.session.echo(e.clone());
+            }
+            self.command.focus_drawing = true;
+            self.after_logic();
+            return r.map_err(AppError::refused);
+        }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
             crate::library::search::Pick::Device(tag) => tag,

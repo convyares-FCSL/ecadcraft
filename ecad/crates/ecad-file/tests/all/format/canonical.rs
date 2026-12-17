@@ -152,8 +152,8 @@ fn record_and_definition_hashes_are_pinned() {
         // cable's type as written with the cores it names; a wire's run length. A symbol's family
         // (`contacts`). A cable drawn as text (its form). A symbol's rating place (hidden, at an anchor). A route's wire label place.
         // A device's two symbols joined by a symbol link, the first leading. A symbol tag turned a quarter, a location box
-        // whose label runs up its right edge, and a hidden jumper bar.
-        ("head", "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811"),
+        // whose label runs up its right edge, a hidden jumper bar, and a twist drawn as a cable mark.
+        ("head", "80d34b572daa5ad06c98b3d96ca4e967752f498e9cd6a59240d8b27ec620d74d"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -187,7 +187,7 @@ fn record_and_definition_hashes_are_pinned() {
 // (jumper bars, accessories, parts, terminal-type parts and offer, sizes, level labels) and the project's strip defaults; the
 // required-field rules (`fields`) of the standard and of the project's settings, and the `SetFieldRule` op. A symbol's
 // `family` as a typed word (`other` among them). A symbol's `texts.rating` (a fuse terminal's rating place and shown). A cable's `form`. A
-// route's `label_at`. A device's `symbol_links`.
+// route's `label_at`. A device's `symbol_links`. A representation role `cable-mark`.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -236,8 +236,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 12,
-        records: "237dfc3ed39ef2603c2b158e6bd99515a58ca9ac448108209a8d354cbca8d811",
-        snapshot: Some("99c250126e0361e401a39bbde06099ae2b420f313b11cdbcb2a356f8e330a23b"),
+        records: "80d34b572daa5ad06c98b3d96ca4e967752f498e9cd6a59240d8b27ec620d74d",
+        snapshot: Some("56907ced998798f2a3c7dda27f31711994bfcfa3b83459fd37683d4f98f5ffa6"),
     },
 ];
 

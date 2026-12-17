@@ -521,6 +521,37 @@ pub(crate) fn fixture() -> Fixture {
             vec![Op::AddItem { id: item_id, item }, Op::LinkRepresentation { id: second, rep }, Op::ModifyDevice { id: c1, before, after }],
         );
     }
+    // A cable mark: a twist drawn on the text cable's core, a symbol with no connection points.
+    {
+        let doc = f.ledger.document();
+        let r = doc.representations_of(Subject::Device(c1)).find(|(_, r)| r.form == Form::Symbol).map(|(_, r)| r.clone()).unwrap();
+        let style = doc.items()[&r.items[0]].style.clone();
+        let mut twist = Definition::new(DefinitionName::new("Twisted pair").unwrap());
+        twist.graphics =
+            vec![Primitive::Line { a: Pt::new(-2.5, -3.0), b: Pt::new(2.5, 3.0) }, Primitive::Line { a: Pt::new(2.5, -3.0), b: Pt::new(-2.5, 3.0) }];
+        let (def, item, rep): (DefinitionId, ItemId, RepresentationId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+        let placement = Placement { origin: Pt::new(60.0, 40.0), rotation: geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
+        f.commit(
+            "Cable mark",
+            vec![
+                Op::EmbedDefinition { id: def, definition: twist },
+                Op::AddItem { id: item, item: Item { page: r.page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } },
+                Op::LinkRepresentation {
+                    id: rep,
+                    rep: Representation {
+                        texts: Default::default(),
+                        description: None,
+                        subject: Subject::Cable(cable),
+                        page: r.page,
+                        form: Form::Symbol,
+                        role: Role::CableMark,
+                        items: vec![item],
+                        connection_points: Default::default(),
+                    },
+                },
+            ],
+        );
+    }
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);

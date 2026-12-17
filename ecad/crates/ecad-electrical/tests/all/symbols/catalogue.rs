@@ -105,6 +105,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("pinpair", 0x0000_ecad_0018_5ea1_0000_0000_0001_031c),
     ("pins", 0x0000_ecad_0018_5ea1_0000_0000_0001_031d),
     ("pinp", 0x0000_ecad_0018_5ea1_0000_0000_0001_031e),
+    ("twist", 0x0000_ecad_0018_5ea1_0000_0000_0001_031f),
+    ("screen", 0x0000_ecad_0018_5ea1_0000_0000_0001_0320),
     ("plccpu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0401),
     ("plcps", 0x0000_ecad_0018_5ea1_0000_0000_0001_0402),
     ("plcdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_0403),
@@ -172,7 +174,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     for s in STARTERS {
         assert!(keys.insert(s.key) && ids.insert(s.id), "{} repeated", s.key);
         let d = s.definition().unwrap();
-        assert!(!d.graphics.is_empty() && !d.connection_points.is_empty(), "{}", s.key);
+        // A cable mark is drawn on cores and never touches a net: it has no connection points.
+        assert!(!d.graphics.is_empty() && d.connection_points.is_empty() == (s.kind == Kind::CableMark), "{}", s.key);
         for t in &d.connection_points {
             let on = |v: f64| (v / SYMBOL_GRID_MM - (v / SYMBOL_GRID_MM).round()).abs() < 1e-9;
             if t.key.edge().is_some() {
@@ -196,9 +199,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 20 basic symbols (with the continuation and the PE terminal block), the families'
-    // 18 + 11 + 27 + 8, the multi-level terminal blocks (27), connector pins (3), PLC modules (3)
-    // and channel cells (7).
-    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 27 + 3 + 3 + 7);
+    // 18 + 11 + 27 + 8, the multi-level terminal blocks (27), connector pins (3), cable marks (2),
+    // PLC modules (3) and channel cells (7).
+    assert_eq!(STARTERS.len(), 20 + 18 + 11 + 27 + 8 + 27 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -295,6 +298,9 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
+    // Cable marks: drawn on two cores 5 apart, no connection points.
+    ("twist", 5.0, 12.0, ""),
+    ("screen", 8.0, 2.0, ""),
 ];
 
 #[test]
@@ -401,7 +407,7 @@ fn quiet_points_table() {
 fn every_tagged_starter_has_anchors() {
     for s in STARTERS {
         let a = anchors(s);
-        if s.kind == Kind::Tagless {
+        if matches!(s.kind, Kind::Tagless | Kind::CableMark) {
             assert!(a.is_empty(), "{}", s.key);
             continue;
         }

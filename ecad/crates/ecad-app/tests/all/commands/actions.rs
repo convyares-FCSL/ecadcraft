@@ -20,6 +20,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "disconnect",
     "cableslash",
     "cableview",
+    "cablemark",
     "cablecore",
     "cablefan",
     "cablereference",

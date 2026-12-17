@@ -221,6 +221,8 @@ impl Connector {
             | K::Pinpair
             | K::Pins
             | K::Pinp
+            | K::Twist
+            | K::Screen
             | K::Plccpu
             | K::Plcps
             | K::Plcdi
@@ -407,6 +409,23 @@ fn sized_connection_points(key: StarterKey, t: &dyn Fn(&str, f64, f64) -> Connec
 /// A socket pin: its lead from (0, 5) and a cup, open downwards, centre (0, 0).
 fn socket_pin() -> Vec<Primitive> {
     vec![line((0.0, 5.0), (0.0, 1.5)), half_circle_up((0.0, 0.0), 1.5, 6)]
+}
+
+/// A twisted pair's mark: two cores 5 mm apart (x = ±2.5, running along y) that cross, open and cross again over
+/// 12 mm. The cores under it are drawn broken across its extent, so only the crossing shows
+/// ([`crate::cables::cable_marks`]).
+fn twist() -> Vec<Primitive> {
+    vec![poly(&[(-2.5, -6.0), (2.5, 0.0), (-2.5, 6.0)], false), poly(&[(2.5, -6.0), (-2.5, 0.0), (2.5, 6.0)], false)]
+}
+
+/// A cable screen's mark: a dashed oval round two cores 5 mm apart (x = ±2.5); the cores run on through it.
+fn screen() -> Vec<Primitive> {
+    let n = 24;
+    let at = |k: usize| {
+        let a = std::f64::consts::TAU * k as f64 / n as f64;
+        (4.0 * a.cos(), 1.0 * a.sin())
+    };
+    (0..n).step_by(2).map(|k| line(at(k), at(k + 1))).collect()
 }
 
 /// A plug pin: its lead from (0, −5) and the pin.
@@ -709,6 +728,8 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         }
         K::Pins => socket_pin(),
         K::Pinp => plug_pin(),
+        K::Twist => twist(),
+        K::Screen => screen(),
         K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
@@ -875,6 +896,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Pinpair => vec![side(SOCKET_KEY, 0.0, 5.0), side(PLUG_KEY, 0.0, -5.0)],
         K::Pins => vec![side(SOCKET_KEY, 0.0, 5.0)],
         K::Pinp => vec![side(PLUG_KEY, 0.0, -5.0)],
+        // A cable mark has no connection points: it never touches a net.
+        K::Twist | K::Screen => Vec::new(),
         K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8

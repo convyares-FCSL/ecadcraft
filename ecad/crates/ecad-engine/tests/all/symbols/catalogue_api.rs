@@ -199,7 +199,8 @@ fn changeover_rule() {
 fn anchors() {
     for st in STARTERS {
         let v = symbols::anchors::anchors(st);
-        if st.key.word() == "continuation" {
+        // The continuation and the cable marks carry no text.
+        if matches!(st.key.word(), "continuation" | "twist" | "screen") {
             assert!(v.is_empty(), "{}", st.key);
             continue;
         }

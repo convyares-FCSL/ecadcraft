@@ -252,7 +252,10 @@ pub fn family(doc: &Document, key: &str) -> Option<(String, Field)> {
     let field = Field::ALL.into_iter().find(|f| f.word() == field)?;
     if let Some(s) = crate::symbols::catalogue::by_key(symbol) {
         // A starter's prefix is its static entry; a starter has no `join`.
-        return (field != Field::Join && field != Field::Prefix && s.kind != crate::symbols::Kind::Tagless).then(|| (s.key.to_string(), field));
+        return (field != Field::Join
+            && field != Field::Prefix
+            && !matches!(s.kind, crate::symbols::Kind::Tagless | crate::symbols::Kind::CableMark))
+        .then(|| (s.key.to_string(), field));
     }
     let v = crate::symbols::project::project_by_key(doc, symbol)?;
     Some((v.key()?.to_string(), field))
@@ -394,7 +397,7 @@ mod tests {
     fn every_tagged_symbol_has_one_prefix_entry_and_no_other() {
         for s in STARTERS {
             let e = prefix_entry(s.key);
-            assert_eq!(e.is_some(), s.kind != SymbolKind::Tagless, "{}", s.key);
+            assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark), "{}", s.key);
             // Its starters' prefixes are in the `connection_point` area.
             // Its new starters' prefixes are in the `plc` area.
             let plc = crate::defaults::plc::prefix_entry(s.key).is_some();
@@ -419,7 +422,7 @@ mod tests {
             ENTRIES.len(),
             STARTERS
                 .iter()
-                .filter(|s| s.kind != SymbolKind::Tagless
+                .filter(|s| !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark)
                     && !crate::terminal_strips::terminal_blocks::is_level_starter(s.key)
                     && crate::defaults::plc::prefix_entry(s.key).is_none())
                 .count()

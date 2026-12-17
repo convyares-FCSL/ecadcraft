@@ -87,6 +87,9 @@ pub struct HandleMap {
     dash_routes: HashMap<Handle, Handle>,
     /// The route handles drawn in a wire colour.
     coloured: BTreeSet<Handle>,
+    /// The further pieces of a core line drawn broken under a twist mark: (its item, piece from 1) → handle. Each
+    /// maps to its item, so picking a piece picks the line.
+    pieces: BTreeMap<(ecad_model::ItemId, u32), Handle>,
     /// The rings of the T dots, (route, end index, ring) → handle.
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
     /// A panel layout page's parts: (what it draws, index) → handle.
@@ -105,6 +108,14 @@ impl HandleMap {
     }
     pub fn insert_item(&mut self, id: ecad_model::ItemId, h: Handle) {
         self.items.insert(id, h);
+        self.by_handle.insert(h, Mapped::Item(id));
+    }
+    /// The handle of piece `index` (from 1) of item `id`, drawn broken under a twist mark.
+    pub fn piece(&self, id: ecad_model::ItemId, index: u32) -> Option<Handle> {
+        self.pieces.get(&(id, index)).copied()
+    }
+    pub fn insert_piece(&mut self, id: ecad_model::ItemId, index: u32, h: Handle) {
+        self.pieces.insert((id, index), h);
         self.by_handle.insert(h, Mapped::Item(id));
     }
     pub fn insert_marker(&mut self, rep: RepresentationId, t: ConnectionPointId, h: Handle) {
@@ -310,6 +321,7 @@ impl HandleMap {
                 + self.references.len()
                 + self.jumper_bars.len()
                 + self.symbol_links.len()
+                + self.pieces.len()
                 + self.dashes.len()
                 + self.tees.len()
                 + self.panel.len()
@@ -317,6 +329,7 @@ impl HandleMap {
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
             && self.jumper_bars.iter().all(|((c, n, _), h)| self.by_handle.get(h) == Some(&Mapped::JumperBar(*c, *n)))
             && self.symbol_links.iter().all(|((c, g, _), h)| self.by_handle.get(h) == Some(&Mapped::SymbolLink(*c, *g)))
+            && self.pieces.iter().all(|((id, _), h)| self.by_handle.get(h) == Some(&Mapped::Item(*id)))
             && self.device_reference_parts.len() == self.references.len()
             && self
                 .references
