@@ -216,7 +216,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
             .map(|e| (e.common.linetype.clone(), e.common.lineweight))
             .collect::<Vec<_>>()
     };
-    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some(ecad_electrical::locations::BOX_DASHDOT), "nothing moves on landing");
+    assert_eq!(boxes(&mut h).first().map(|b| b.0.as_str()), Some(ecad_model::palette::line::DASHDOT), "nothing moves on landing");
     h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "continuous", "line_weight": 0.5}})).unwrap();
     let b = boxes(&mut h);
     assert_eq!(b.first().map(|b| b.0.as_str()), Some("CONTINUOUS"), "{b:?}");
@@ -826,7 +826,7 @@ fn built_in_styles_draw_todays_page() {
         assert!(weights.contains(&format!("{w:?}")), "frame weight {w:?} in {weights:?}");
     }
     let boxes: Vec<_> = ents.iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
-    assert!(boxes.iter().any(|e| e.common.linetype == ecad_electrical::locations::BOX_DASHDOT), "the box is a fine dash-dot");
+    assert!(boxes.iter().any(|e| e.common.linetype == ecad_model::palette::line::DASHDOT), "the box is a fine dash-dot");
     let before: Vec<String> = ents.iter().chain(frame_ents.iter()).map(|e| format!("{:?}{:?}", e.common, e.kind)).collect();
     // The same values written as project records: nothing on the page moves.
     for (word, height, weight) in BUILTIN_TEXT {
@@ -1375,7 +1375,7 @@ fn box_style_changes_every_box_and_a_page_frame_style_one_page() {
         h.activate(p);
         let boxes: Vec<_> =
             h.pv(|pr, pg| pg.entities_of(pr, p)).into_iter().filter(|e| e.common.layer == ecad_electrical::locations::LAYER).collect();
-        assert!(!boxes.is_empty() && boxes.iter().all(|e| !e.common.linetype.eq_ignore_ascii_case("DASHED")), "page {p}: continuous");
+        assert!(!boxes.is_empty() && boxes.iter().all(|e| e.common.linetype != ecad_model::palette::line::DASHDOT), "page {p}: continuous");
         assert!(boxes.iter().any(|e| e.common.lineweight == Lineweight::Mm100(50)), "page {p}: 0.5 mm");
     }
     // Frames: an own frame style chosen on page 2 only.

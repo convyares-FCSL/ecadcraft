@@ -44,16 +44,8 @@ pub(crate) const PANEL_TEMPERATURE_KEY: &str = "panel_temperature";
 pub(crate) const BOX_STYLE_KEY: &str = "style";
 /// The reserved layer of location boxes (`ecad.location-box`).
 pub const LAYER: &str = "ECAD-LOCATIONS";
-/// The CAD library's dashed linetype: a box outline in the `dashed` line type, and a jumper bar's pieces.
+/// The CAD library's dashed linetype, drawn at a jumper bar's scale for its pieces.
 pub const LINETYPE: &str = "DASHED";
-/// A box outline's dash-dot, ECAD's own: a short dash, a gap, a dot and a gap, fine enough to read as dash-dot round a
-/// small assembly box on the printed page (the CAD library's dash-dot is ten times longer). The location style's
-/// `dashdot`, and the built-in Location box style's default.
-pub const BOX_DASHDOT: &str = "ECAD_BOX_DASHDOT";
-/// [`BOX_DASHDOT`]'s dash, in mm.
-pub const BOX_DASH_MM: f64 = 1.2;
-/// [`BOX_DASHDOT`]'s gaps either side of its dot, in mm.
-pub const BOX_GAP_MM: f64 = 0.4;
 /// How far the label sits inside the top-left vertex.
 pub(crate) const LABEL_INSET: f64 = 1.5;
 /// Smallest outline area (mm²): 10 x 10 mm.
@@ -579,8 +571,8 @@ pub fn label_of(b: &LocBox) -> (String, Pt) {
     (if text.is_empty() { "+?".into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
 }
 
-/// The style of box `b` on layer `layer`: the library dash-dot when it carries a function (`ecad.function-box.linetype`),
-/// else the box dash-dot (a box is drawn in its location style either way).
+/// The style of box `b` on layer `layer`: ECAD's dash-dot when it carries a function (`ecad.function-box.linetype`),
+/// and a new box stores it too (a box is drawn in its location style either way).
 fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     let mut s = box_style(layer);
     if b.function.is_some() {
@@ -589,15 +581,15 @@ fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     s
 }
 
-/// The linetype of a box carrying a function (our own definition).
-pub(crate) const FUNCTION_LINETYPE: &str = "DASHDOT";
+/// The linetype of a box carrying a function: ECAD's dash-dot.
+pub(crate) const FUNCTION_LINETYPE: &str = ecad_model::palette::line::DASHDOT;
 
 /// The style of a box outline on layer `layer`.
 fn box_style(layer: LayerId) -> Style {
     Style {
         layer,
         color: Color::ByLayer,
-        linetype: ecad_model::text!(ecad_model::LinetypeName, BOX_DASHDOT),
+        linetype: ecad_model::text!(ecad_model::LinetypeName, ecad_model::palette::line::DASHDOT),
         lineweight: crate::cables::words::WIRE_WEIGHT as i16,
     }
 }
