@@ -203,6 +203,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::symbols::builder::Symboledit>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
+    Entry::of::<ecad_electrical::symbols::starter_update::Starterupdate>(),
 ];
 
 fn base_specs() -> Vec<CommandSpec> {

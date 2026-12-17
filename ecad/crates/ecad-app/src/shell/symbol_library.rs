@@ -6,11 +6,13 @@
 //! - **Source chips** under the search show or hide symbols by where they come from ([`Source`]); all on at first.
 //! - **Families**: one folding heading per type with its count; one family is unfolded at a time. A project symbol
 //!   given no type is under Other.
+//! - **Update from library (n)** under the chips, when the project embeds n built-in symbols in an older version
+//!   than the library's: runs `starterupdate`, one step. Hidden when every built-in is current.
 //! - **Keyboard**: Tab reaches the search, the chips, the headings and the tiles; the arrows move between them (left,
 //!   right, up and down to the nearest control that way, as everywhere in the window); Enter starts placing.
 //!
-//! Update map: the built-in tiles come from the catalogue (no project read); the project's symbols are read again
-//! only when the project changed (its change count).
+//! Update map: the built-in tiles come from the catalogue (no project read); the project's symbols and the out-of-date
+//! count are read again only when the project changed (its change count).
 
 use std::borrow::Cow;
 
@@ -31,6 +33,8 @@ pub const SEARCH: &str = "ecad.symbol_library.search";
 pub const SOURCE: &str = "ecad.symbol_library.source";
 pub const FAMILY: &str = "ecad.symbol_library.family";
 pub const TILE: &str = "ecad.symbol_library.tile";
+/// **Update from library (n)**.
+pub const UPDATE: &str = "ecad.symbol_library.update";
 
 /// Tiles per row.
 const COLUMNS: usize = 2;
@@ -81,11 +85,13 @@ pub struct SymbolLibrary {
     pub open: Option<SymbolFamily>,
     /// The project's symbols as last read, with the change count they were read at.
     project: Option<(u64, Vec<ProjectSymbol>)>,
+    /// How many built-in symbols the project embeds in an older version than the library's, read with `project`.
+    pub stale: usize,
 }
 
 impl Default for SymbolLibrary {
     fn default() -> Self {
-        SymbolLibrary { query: String::new(), shown: [true; Source::ALL.len()], open: None, project: None }
+        SymbolLibrary { query: String::new(), shown: [true; Source::ALL.len()], open: None, project: None, stale: 0 }
     }
 }
 
@@ -179,10 +185,22 @@ pub fn family_word(f: SymbolFamily) -> &'static str {
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     let mut pick = None;
+    let mut update = false;
     let count = t.change_count();
     if t.shell.tools.symbol_library.project.as_ref().is_none_or(|(n, _)| *n != count) {
-        let read = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| project_symbols(p.ledger.document())).ok()).unwrap_or_default();
+        let (read, stale) = t
+            .project
+            .clone()
+            .and_then(|p| {
+                p.read(&mut t.cad.session, |p, _| {
+                    let doc = p.ledger.document();
+                    (project_symbols(doc), symbols::starter_update::stale(doc).len())
+                })
+                .ok()
+            })
+            .unwrap_or_default();
         t.shell.tools.symbol_library.project = Some((count, read));
+        t.shell.tools.symbol_library.stale = stale;
     }
     let st = &mut t.shell.tools.symbol_library;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, space::S))), |ui| {
@@ -204,6 +222,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
         });
+        if st.stale > 0 {
+            ui.add_space(space::S);
+            let words = tr!("shell.symbol_library.update_from_library_n", n = st.stale.to_string());
+            let r = ui.add(ecad_widgets::prim::Button::new(&words).small());
+            ecad_widgets::prim::author_id(&r, UPDATE);
+            let r = r.on_hover_text(tr!("shell.symbol_library.update_from_library_hint"));
+            update = r.clicked();
+        }
         ui.add_space(space::S);
         let searching = !st.query.trim().is_empty();
         let mut open_now = st.open;
@@ -256,5 +282,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
     if let Some(p) = pick {
         let _ = t.start_pick(p);
+    }
+    if update {
+        t.panel_action(crate::pages::project_panel::Action::UpdateStarters);
     }
 }

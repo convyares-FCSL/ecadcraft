@@ -88,7 +88,7 @@ Many cards carry a fix that does the usual thing in one undoable step, or opens 
 **Join** (wires that look connected), **Number them** (unnumbered nets), **Finalise** (opens
 Finalise numbering), **Use it**, **Set location**, **Set function**, **Show in Settings**, **Go to
 Standards**, **Edit block**, **Clear the page's sheet**, **Offer drawn**, **Renumber strip**,
-**Set cores…**, **Set pins**, **Place mates**, **Ignore**, and fixes named after their value (such
+**Set cores…**, **Set pins**, **Place mates**, **Ignore**, **Update from library**, and fixes named after their value (such
 as **Use A-0110 for all** on an article number conflict).
 
 ## Every check
@@ -250,6 +250,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
+| Built-in symbols older than the library ([Library](library.md#updating-built-in-symbols)) | `starter-out-of-date` | Note |
 | Report pages run into another page's number | `continuation-clash` | Warning |
 | Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
 | Folder start number not read | `folder-start-unknown` | Note |

@@ -258,6 +258,8 @@ check_kinds! {
     TerminalTypeUnknown = "terminal-type-unknown", Warning, "Strip names a terminal type no library has";
     /// Fuse terminals that are devices of their own (one count row).
     FuseDevice = "fuse-device", Info, "Fuse terminals that are devices of their own";
+    /// Built-in symbols the project embeds in an older version than the library's (one count row).
+    StarterOutOfDate = "starter-out-of-date", Info, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
     NoFuseRating = "no-fuse-rating", Info, "Fuse positions without a rating";
     /// A wire or core colour code the app does not know (drawn in ink).
@@ -500,6 +502,8 @@ pub enum Fix {
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,
+    /// **Update from library**: `starterupdate`, every out-of-date built-in symbol.
+    UpdateStarters,
     /// Offer the drawn count (`setprop terminal_blocks`, PE kept): Offer 14.
     OfferDrawn(DeviceId),
     /// Renumber the strip's terminal blocks (`renumber {kind: "terminal_blocks"}`).

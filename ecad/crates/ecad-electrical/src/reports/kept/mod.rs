@@ -68,6 +68,9 @@ pub struct ReportModels {
     /// The fields a level renamed, by the name shown (report headings, [`Table::with_names`]); worked out again
     /// when the field rules change.
     pub(crate) field_names: BTreeMap<ecad_model::objects::fields::FieldId, String>,
+    /// How many built-in symbols the project embeds in an older version than the library's (the
+    /// `starter-out-of-date` row); counted again when a definition changes.
+    pub(crate) stale_starters: usize,
     /// The terminal strips.
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC racks and cards.
@@ -192,6 +195,7 @@ impl ReportModels {
         o.build_id = BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         o.refresh_continuation(doc);
         o.field_names = crate::required_fields::renamed(doc);
+        o.stale_starters = crate::symbols::starter_update::stale(doc).len();
         o.blanks = crate::required_fields::blanks::Blanks::build(doc, &o.devices, o.wires.values().map(wire_blanks));
         o.blanks.set_kept(o.cable_checks[2], &o.strips);
         o
