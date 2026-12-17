@@ -255,3 +255,71 @@ fn a_run_of_terminals_prints_its_tag_once_and_each_number_once() {
     assert_eq!(numbers.len(), 8, "every terminal prints its number: {numbers:?}");
     assert!(numbers.values().all(|n| *n == 1), "once each: {numbers:?}");
 }
+
+/// A strip's tag sits to the left of the first terminal of its run, at mid-height, clear of the wire through it: a
+/// feed-through strip, a level of a two-level strip, and a fuse strip, whose tag sits above the first fuse's rating.
+#[test]
+fn a_strips_tag_sits_left_of_its_first_terminal_clear_of_the_wire() {
+    let tmp = tempfile::Builder::new().prefix("ecad-strip-demo-tag-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"newpage {"title":"Strip tags"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    // Three rows of three wires each, top to bottom: feed-through, a two-level strip's level 1, fuses.
+    let rows = [(300, json!({})), (200, json!({"type": "x2", "level": "1"})), (100, json!({"type": "FUSE"}))];
+    for x in [60, 90, 120] {
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},340],[{x},60]]}}"#));
+    }
+    let mut strips = Vec::new();
+    let mut fuse_first = None;
+    for (y, extra) in &rows {
+        let mut p = json!({"from": [50, y], "to": [130, y]});
+        p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let placed = h.state_mut().cad.run("terminalblocks", p).unwrap();
+        strips.push(placed["strip"].clone());
+        fuse_first = placed["connection_points"][0]["position"].as_str().map(str::to_string);
+    }
+    let fuse = strips[2].clone();
+    let first = fuse_first.expect("the fuse row placed its terminals");
+    h.state_mut().cad.run("setprop", json!({"device": fuse, "key": format!("rating.{first}"), "value": "6.3A T"})).unwrap();
+    h.run_steps(2);
+    let texts = h.state_mut().cad.run("pagetexts", json!({})).unwrap();
+    let rows_of = |kind: &str, strip: &serde_json::Value| -> Vec<[f64; 4]> {
+        texts["texts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["component"] == *strip && t["shown"] == true && t["kind"] == kind)
+            .map(|t| {
+                let b = &t["box"];
+                let (a, c) = (&b[0], &b[1]);
+                let (x0, x1) = (a[0].as_f64().unwrap(), c[0].as_f64().unwrap());
+                let (y0, y1) = (a[1].as_f64().unwrap(), c[1].as_f64().unwrap());
+                [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
+            })
+            .collect()
+    };
+    for ((y, _), strip) in rows.iter().zip(&strips) {
+        let y = f64::from(*y);
+        let tags = rows_of("tag", strip);
+        assert_eq!(tags.len(), 1, "one tag for the row at y={y}: {tags:?}");
+        let [x0, y0, x1, y1] = tags[0];
+        // The first terminal's wire runs at x=60 from y=60 to y=340: the tag's box stays left of it.
+        assert!(x1 < 60.0, "the tag at y={y} sits left of the first terminal's wire: {:?}", tags[0]);
+        assert!(x0 > 30.0, "and beside it, not far off: {:?}", tags[0]);
+        if *strip == fuse {
+            // The first fuse's rating sits at mid-height to its left; the tag sits above it, still left of the wire.
+            let ratings = rows_of("description", strip);
+            let r = ratings.iter().find(|r| r[2] < 60.0).copied().unwrap_or_else(|| panic!("a rating left of the first fuse: {ratings:?}"));
+            assert!(y0 >= r[3], "the fuse strip's tag sits above the first rating: tag {:?}, rating {r:?}", tags[0]);
+        } else {
+            assert!(y0 < y && y < y1, "the tag at y={y} sits at the terminal's mid-height: {:?}", tags[0]);
+        }
+    }
+}
