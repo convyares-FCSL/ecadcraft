@@ -584,11 +584,11 @@ fn wire_from_an_arrows_tip(h: &mut H, page: ecad_model::PageId, tag: &str, name:
     let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
     run(h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": tag}));
     run(h, "place", json!({"symbol": "continuation", "at": [170, 130], "name": name}));
-    run(h, "wire", json!({"points": [[170, 127], [170, 105]]}));
+    run(h, "wire", json!({"points": [[170, 125], [170, 105]]}));
     h.run_steps(3);
     let d = doc(h);
     d.routes_on(page)
-        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 127.0).abs() < 0.01))
+        .find(|r| d.routes()[r].points.first().is_some_and(|p| (p.x - 170.0).abs() < 0.01 && (p.y - 125.0).abs() < 0.01))
         .expect("the wire's route")
 }
 
@@ -609,8 +609,24 @@ fn a_wire_landed_on_an_arrows_tip_is_one_net_with_its_partner() {
     let t = r.ends[0].point().expect("the wire lands on a connection point");
     assert!(d.connection_points()[&t].owner.aid().is_some(), "the point is the arrow's");
     let (rid, _) = d.representations_of(ecad_model::Subject::Aid(d.connection_points()[&t].owner.aid().unwrap())).next().unwrap();
+    let item = d.representations()[&rid].items[0];
+    let ecad_model::ItemKind::Symbol(inst) = &d.items()[&item].kind else { panic!("a symbol") };
+    assert_eq!(inst.placement.rotation.0, 0.0, "the arrow was not turned");
+    // Its other end's text goes past the free end, the tail, so it never lies on the wire below the tip.
     let a = ecad_electrical::continuations::arrow(&d, rid).unwrap();
-    assert_eq!(a.direction, ecad_electrical::continuations::Direction::Down, "the arrow was not turned");
+    assert_eq!(a.direction, ecad_electrical::continuations::Direction::Up);
+    let mut places = ecad_electrical::references::devices::places::Places::new(&d);
+    let parts = ecad_electrical::continuations::parts_on_page_measured(&d, &mut places, page2, &ecad_engine::styles::draw::LOOK);
+    let text = parts
+        .iter()
+        .filter(|p| p.rep == rid)
+        .find_map(|p| match &p.shape {
+            ecad_electrical::references::devices::table::Shape::Text { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("the arrow's reference text");
+    let wire_top = r.points.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+    assert!(text.y > wire_top, "the text starts past the arrow's tail, off the wire: {text:?} vs the wire's top {wire_top}");
     assert!(ecad_model::connectivity::wire_order::wire_of_route(&d, route).is_some(), "the wire runs through the arrow to its partner's coil");
     let _ = other;
 }

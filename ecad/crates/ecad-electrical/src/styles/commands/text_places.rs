@@ -447,7 +447,7 @@ pub(crate) const WIRE_LABEL_ONLY_AT: &str = "A wire label is placed along its wi
 pub(crate) const NOT_A_LINE: &str = "A wire label belongs to a wire's line: give the representation of the line.";
 
 /// The refusal of a call that names no representation for a text that needs one.
-pub(crate) const NEEDS_REPRESENTATION: &str = "Name the symbol's `representation`.";
+pub(crate) const NEEDS_REPRESENTATION: &str = "`representation` (hex id) is required";
 /// The refusal of a wire label call that names none or more than one of `representation`, `wire` and `route`.
 pub(crate) const ONE_LINE_ONLY: &str = "A wire label is named by one of `representation` (the line's), `route` or `wire`.";
 

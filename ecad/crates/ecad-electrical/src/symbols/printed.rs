@@ -198,8 +198,8 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             edges(c),
         )
     } else if key == K::Continuation {
-        // An arrow 2.5 mm wide on a 3 mm stem; its tip is the second place to land the point.
-        (vec![line((0.0, 0.0), (0.0, -3.0)), poly(&[(-1.25, -0.5), (0.0, -3.0), (1.25, -0.5)], false)], placed(c, &[("2", 0.0, -3.0)]))
+        // An arrow 2.5 mm wide on a 5 mm stem (its tip is on the grid: the second place to land the point).
+        (vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.25, -2.5), (0.0, -5.0), (1.25, -2.5)], false)], c.to_vec())
     } else {
         return None;
     };
