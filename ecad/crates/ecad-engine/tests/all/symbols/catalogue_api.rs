@@ -48,6 +48,7 @@ fn families() {
         "di",
         "do",
         "continuation",
+        "continuation_filled",
         "terminal_block_pe",
     ];
     for k in old {
@@ -199,7 +200,7 @@ fn changeover_rule() {
 fn anchors() {
     for st in STARTERS {
         let v = symbols::anchors::anchors(st);
-        if st.key.word() == "continuation" {
+        if st.key.word().starts_with("continuation") {
             assert!(v.is_empty(), "{}", st.key);
             continue;
         }

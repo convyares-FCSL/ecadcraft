@@ -197,6 +197,9 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             vec![circle(0.0, 0.0, TERMINAL_RADIUS), line((1.8, -0.9), (1.8, 0.9)), line((2.4, -0.6), (2.4, 0.6)), line((3.0, -0.3), (3.0, 0.3))],
             edges(c),
         )
+    } else if key == K::ContinuationFilled {
+        // The same arrow with a solid head.
+        (super::graphics::filled_arrow(5.0, 1.25, 2.5), c.to_vec())
     } else if key == K::Continuation {
         // An arrow 2.5 mm wide on a 5 mm stem (its tip is on the grid: the second place to land the point).
         (vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.25, -2.5), (0.0, -5.0), (1.25, -2.5)], false)], c.to_vec())

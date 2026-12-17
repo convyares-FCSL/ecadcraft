@@ -21,16 +21,24 @@ pub struct Tagless {
 /// # Errors
 /// The starter definition cannot be built (never expected).
 pub fn plan_tagless(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, s: &Starter, placement: Placement, aid: Aid,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, symbol: crate::continuations::ArrowSymbol, placement: Placement, aid: Aid,
 ) -> Result<Tagless, CmdError> {
+    use crate::continuations::ArrowSymbol;
     let mut ops = Vec::new();
-    let definition = match symbols::catalogue::embedded(doc, s) {
-        Some(d) => d,
-        None => {
-            let d: DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-            d
-        }
+    let s = match symbol {
+        ArrowSymbol::Starter(s) => s,
+        ArrowSymbol::Project(_) => continuation_starter(),
+    };
+    let definition = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
+        },
     };
     let (id, connection_point, tip, item, representation): (AidId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
