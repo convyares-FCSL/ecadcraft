@@ -1005,7 +1005,8 @@ pub(super) fn filled_arrow(length: f64, half: f64, head: f64) -> Vec<Primitive> 
     let (base, tip) = (-(length - head), -length);
     let centre = (0.0, (base + base + tip) / 3.0);
     let mut out = vec![line((0.0, 0.0), (0.0, tip))];
-    for k in [1.0, 0.8, 0.6, 0.4, 0.2] {
+    for i in 0..10 {
+        let k = 1.0 - 0.1 * f64::from(i);
         let at = |x: f64, y: f64| (centre.0 + (x - centre.0) * k, centre.1 + (y - centre.1) * k);
         out.push(poly(&[at(-half, base), at(0.0, tip), at(half, base)], true));
     }

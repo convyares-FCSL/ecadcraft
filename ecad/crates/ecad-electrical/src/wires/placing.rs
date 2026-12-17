@@ -70,12 +70,16 @@ pub fn plan_tagless(
             connection_points: BTreeMap::new(),
         },
     });
+    let tip_local = match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
+        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
+    };
     // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
     // two places, never both).
     let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
     let mut landing = connection_point;
     if attached.is_empty() {
-        attached = loose_ends_at(doc, page, placement.apply(Pt::new(0.0, -5.0)), ON_WIRE);
+        attached = loose_ends_at(doc, page, placement.apply(tip_local), ON_WIRE);
         landing = tip;
     }
     let mut edits = RouteEdits::new(doc);

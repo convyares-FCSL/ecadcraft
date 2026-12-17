@@ -77,6 +77,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   project setting `continuation.symbol` names the one new arrows use (default `continuation`); `place {symbol:
   "continuation"}` draws that one, `continuation_open`, `continuation_filled` or a project symbol's key override it, and
   `setprop {aids, key:"symbol", value}` switches a placed arrow, keeping its pairing, name and landing.
+  The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
+  A caption can hold line breaks: type `\n` in the command or the prompt (a real new line in JSON works too), and the
+  caption prints as separate lines, each wrapped on its own.
 
 ## Join, connect and disconnect
 

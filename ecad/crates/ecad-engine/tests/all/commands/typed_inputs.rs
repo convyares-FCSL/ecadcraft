@@ -1701,7 +1701,7 @@ fn contcaption_refuses_input_uniformly_and_keeps_its_rule_words() {
     }
     let rules: &[(Value, &str)] = &[
         (json!({"continuations": [], "caption": "X"}), "Name at least one continuation arrow in `continuations`."),
-        (json!({"continuations": ["00000000000000000000000000000001"], "caption": "A\nB"}), ecad_electrical::continuations::CAPTION_RULE),
+        (json!({"continuations": ["00000000000000000000000000000001"], "caption": "A\u{7}B"}), ecad_electrical::continuations::CAPTION_RULE),
     ];
     for (params, says) in rules {
         let e = h.run("contcaption", params.clone()).err().unwrap_or_default();

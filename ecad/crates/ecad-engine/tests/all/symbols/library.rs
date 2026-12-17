@@ -1384,7 +1384,7 @@ fn old_starters_keep_their_content_hash() {
         ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
-        ("continuation_filled", "b454acf793accd128749410e9bf8f6f35ba41932eaca88255a3bae7a525cbc86"),
+        ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
     assert_eq!(PINNED.len(), 21, "pin every old starter");
     for (key, want) in PINNED {

@@ -63,7 +63,7 @@ pub(crate) const HOVER_ENDS: usize = 6;
 /// Refusal of an edit of an arrow's reference text, bracket or caption (11).
 pub const TEXT_DERIVED: &str = "The continuation reference is derived; move or rename the continuation instead.";
 /// The caption rule, in words.
-pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters on one line.";
+pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
 
 /// The part index of an arrow's reference text; a run's bracket, ticks and caption lines follow.
 pub const REF_INDEX: u32 = 0;
@@ -172,6 +172,11 @@ pub fn direction(pl: &Placement) -> Option<Direction> {
     })
 }
 
+/// Where an arrow symbol's tip is in its own frame: its connection point `2` (a symbol without one, the open head's 5 mm below the tail).
+pub fn tip_local(def: &ecad_model::Definition) -> Pt {
+    def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def("2")).map_or(Pt::new(0.0, -5.0), |p| p.at)
+}
+
 /// One drawn arrow: its symbol, its aid, its page, the end its reference text goes past and the way it goes (the tip and
 /// the way it points, except an arrow whose wire is on its tip: its tail, and away from the wire).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -195,11 +200,11 @@ pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
     if r.form != Form::Symbol || continuation(doc, c).is_none() {
         return None;
     }
-    let (_, pl) = crate::devices::tags::rep_definition(doc, r)?;
+    let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
     if !pl.is_valid() {
         return None;
     }
-    let tip = pl.apply(Pt::new(0.0, -5.0));
+    let tip = pl.apply(tip_local(def));
     tip.is_finite().then_some(())?;
     let direction = direction(&pl)?;
     let stored = r.texts.tag;
@@ -489,13 +494,18 @@ fn runs<'a>(doc: &'a Document, arrows: &[Arrow], run_gap: f64) -> Vec<(&'a str, 
 fn wrap(doc: &Document, cache: &mut Cache<'_>, caption: &str, width: f64) -> Vec<String> {
     let mut fits = |t: &str| cache.width(doc, TextKind::ContinuationCaption, t) <= width;
     let mut lines: Vec<String> = Vec::new();
-    for word in caption.split_whitespace() {
-        match lines.last_mut() {
-            Some(l) if fits(&format!("{l} {word}")) => {
-                l.push(' ');
-                l.push_str(word);
+    // Each typed line is wrapped on its own, so a break stays a break.
+    for para in caption.split('\n') {
+        let mut first = true;
+        for word in para.split_whitespace() {
+            match lines.last_mut() {
+                Some(l) if !first && fits(&format!("{l} {word}")) => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => lines.push(word.to_string()),
             }
-            _ => lines.push(word.to_string()),
+            first = false;
         }
     }
     if lines.len() > MAX_CAPTION_LINES {
@@ -741,17 +751,19 @@ pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Re
 /// [`CAPTION_RULE`]: a control character (a line break included), or more than 80 characters.
 pub fn caption_text(value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value else { return Ok(None) };
-    if v.chars().any(char::is_control) {
+    // A typed `\n` (backslash, n) is a line break, as is a real one.
+    let v = v.replace("\\n", "\n").replace("\r\n", "\n");
+    if v.chars().any(|c| c.is_control() && c != '\n') {
         return Err(CmdError::refused(CAPTION_RULE));
     }
-    let t = v.trim();
+    let t = v.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
     if t.is_empty() {
         return Ok(None);
     }
     if t.chars().count() > MAX_CAPTION_CHARS {
         return Err(CmdError::refused(CAPTION_RULE));
     }
-    Ok(Some(t.to_string()))
+    Ok(Some(t))
 }
 
 // ---------------------------------------------------------------- reading
@@ -971,7 +983,9 @@ mod tests {
         assert_eq!(caption_text(Some("  TO CONTROL SUPPLY ")).unwrap().as_deref(), Some("TO CONTROL SUPPLY"));
         assert_eq!(caption_text(Some("   ")).unwrap(), None);
         assert_eq!(caption_text(None).unwrap(), None);
-        assert_eq!(caption_text(Some("A\nB")).unwrap_err().to_string(), CAPTION_RULE);
+        assert_eq!(caption_text(Some("A\nB")).unwrap().as_deref(), Some("A\nB"));
+        assert_eq!(caption_text(Some("A\\nB")).unwrap().as_deref(), Some("A\nB"), "a typed \\n is a break");
+        assert_eq!(caption_text(Some("A\u{7}B")).unwrap_err().to_string(), CAPTION_RULE);
         assert_eq!(caption_text(Some(&"x".repeat(81))).unwrap_err().to_string(), CAPTION_RULE);
         assert!(caption_text(Some(&"x".repeat(80))).is_ok());
         assert!(caption_text(Some(&"x".repeat(10_000))).is_err());

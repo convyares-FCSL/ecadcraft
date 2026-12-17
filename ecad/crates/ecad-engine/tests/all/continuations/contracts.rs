@@ -285,7 +285,7 @@ fn caption_rules_and_wrapping() {
     f.h.activate(f.pages[2]);
     let e = f.h.run("contcaption", json!({"continuations": [c.hex()], "caption": "x".repeat(100)})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
-    let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\nB"})).unwrap_err();
+    let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\u{7}B"})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
     let k: DeviceId = id(&coil, "device");
