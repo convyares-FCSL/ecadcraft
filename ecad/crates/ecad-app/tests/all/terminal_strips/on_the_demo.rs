@@ -220,3 +220,38 @@ fn a_fuse_terminal_prints_its_rating_to_its_left() {
     let after = by_x(ratings(&mut h));
     assert_eq!(after.iter().map(|r| r.3).collect::<Vec<_>>(), [false, true], "{after:?}");
 }
+
+/// A row of eight fuse terminals at a 30 mm pitch, as a pack draws a strip across its circuits: the strip's tag
+/// prints once, beside the first terminal of the run, and each terminal prints its number once.
+#[test]
+fn a_run_of_terminals_prints_its_tag_once_and_each_number_once() {
+    let tmp = tempfile::Builder::new().prefix("ecad-strip-demo-run-").tempdir().unwrap();
+    let path = demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    ok(&mut h, r#"newpage {"title":"Heaters"}"#);
+    let page = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    for i in 0..8 {
+        let x = 60 + 30 * i;
+        ok(&mut h, &format!(r#"wire {{"points":[[{x},240],[{x},120]]}}"#));
+    }
+    let placed = h.state_mut().cad.run("terminalblocks", json!({"type": "FUSE", "from": [50, 200], "to": [280, 200]})).unwrap();
+    let strip = placed["strip"].clone();
+    h.run_steps(2);
+    let texts = h.state_mut().cad.run("pagetexts", json!({})).unwrap();
+    let mine: Vec<&serde_json::Value> = texts["texts"].as_array().unwrap().iter().filter(|t| t["component"] == strip && t["shown"] == true).collect();
+    let tags: Vec<f64> = mine.iter().filter(|t| t["kind"] == "tag").map(|t| t["at"][0].as_f64().unwrap()).collect();
+    assert_eq!(tags.len(), 1, "the strip tag prints once for the run: {tags:?}");
+    assert!(tags[0] < 90.0, "beside the first terminal: {tags:?}");
+    let mut numbers: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for t in mine.iter().filter(|t| t["connection_point"].is_string()) {
+        *numbers.entry(t["representation"].as_str().unwrap().to_string()).or_default() += 1;
+    }
+    assert_eq!(numbers.len(), 8, "every terminal prints its number: {numbers:?}");
+    assert!(numbers.values().all(|n| *n == 1), "once each: {numbers:?}");
+}

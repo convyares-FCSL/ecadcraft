@@ -23,6 +23,9 @@ Place Terminals asks, in order: the strip (Enter for the last strip, or a new on
 wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number.
 
+The strip's tag prints once per row of its blocks on a page, beside the first one, and each block prints its
+position number once (a fuse, disconnect or multi-level block beside clamp 2, at its lower right).
+
 A given position is kept, also past a gap (`27` after `1`–`2`): the first wire takes it and the next ones
 count on from it. A position the strip already has is refused. The reply names the positions used.
 

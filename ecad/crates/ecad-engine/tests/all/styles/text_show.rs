@@ -80,18 +80,19 @@ fn a_strip_of_ten_adjacent_terminal_blocks_shows_its_tag_once() {
 fn two_groups_on_a_line_and_another_device_between_split_runs() {
     let mut h = H::new(SEED);
     let page = h.first_page();
-    // Two groups of one strip on one line, 50 mm between their starts (about 45 mm between boxes).
+    // Two groups of one strip on one line, about 45 mm between boxes and nothing between: one run, as a strip
+    // drawn across its circuits.
     let (x1, a) = strip_row(&mut h, 60.0, 150.0, 5, 10.0, None);
     let (_, b) = strip_row(&mut h, 150.0, 150.0, 5, 10.0, Some(x1));
     let b: Vec<RepresentationId> = b.into_iter().filter(|r| !a.contains(r)).collect();
-    assert_eq!(shown_tags(&mut h, page, x1).len(), 2, "two runs: twice");
+    assert_eq!(shown_tags(&mut h, page, x1).len(), 1, "one run: once");
     // A symbol-level `on` adds a third.
     let last = *b.last().unwrap();
     h.run("showtext", json!({"kind": "tag", "show": "on", "representation": last.hex()})).unwrap();
-    assert_eq!(shown_tags(&mut h, page, x1).len(), 3);
-    // A project run gap of 50 mm joins the two groups into one run.
+    assert_eq!(shown_tags(&mut h, page, x1).len(), 2);
+    // A strip's run spans any space: a small project run gap does not split it.
     let gap =
-        ecad_model::Op::SetProperty { object: ecad_model::ObjectRef::Project, key: "text.run.gap".into(), before: None, after: Some("50".into()) };
+        ecad_model::Op::SetProperty { object: ecad_model::ObjectRef::Project, key: "text.run.gap".into(), before: None, after: Some("5".into()) };
     h.project.apply_ops(&mut h.s, "gap", vec![gap]).unwrap();
     let shown = shown_tags(&mut h, page, x1);
     assert_eq!(shown.len(), 2, "one run, plus the symbol set on: {shown:?}");
