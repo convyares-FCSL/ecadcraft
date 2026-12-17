@@ -20,6 +20,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 3. With **Pins**, draw a line across the wires: the intent line names the wires it cuts before you click.
    One pin pair lands on each wire. Each wire is split, and both parts keep one wire number, since they
    are one net through the mate. Enter ends the tool.
+   With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
+   the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
 To draw the second half on another page, run **Connector** again there and type the first half's tag at
 **Connector**: **Halves** then offers the missing half. A half that already exists is refused:

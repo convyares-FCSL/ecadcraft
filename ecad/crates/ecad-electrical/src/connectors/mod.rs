@@ -743,8 +743,8 @@ pub fn check_named_pin(doc: &Document, c: DeviceId, side: Side, name: &str, take
 }
 
 /// Plan landing a connector pin symbol, placed at `on.at`, on its route: a pin pair splits the route, the part towards
-/// `.s` ending on `.s` and the other on `.p`. A one-side pin takes the part towards its point; the other part ends
-/// free. The commit's rewrite makes the wires.
+/// `.s` ending on `.s` and the other on `.p`. A one-side pin (one half drawn) takes both parts on its
+/// one point, so the circuit runs on through it. The commit's rewrite makes the wires.
 ///
 /// # Errors
 /// [`crate::connectors::plan_land`]'s refusals.
@@ -761,15 +761,11 @@ pub fn land_pin(
                 if keep_s { (s.connection_point, ps, p.connection_point, pp) } else { (p.connection_point, pp, s.connection_point, ps) };
             ((RouteEnd::Point(keep_t), keep_p), (RouteEnd::Point(rest_t), rest_p))
         }
+        // One half drawn (a socket or a plug pin alone): a half is drawing, never a break, so the wire runs on through
+        // its one point and both parts land on it.
         _ => {
-            let pt = placement.apply(first.local);
-            let away = Pt::new(2.0 * placement.origin.x - pt.x, 2.0 * placement.origin.y - pt.y);
-            let keep_attached = before.is_none_or(|b| b.dist(pt) <= b.dist(away));
-            if keep_attached {
-                ((RouteEnd::Point(first.connection_point), pt), (RouteEnd::Free, on.at))
-            } else {
-                ((RouteEnd::Free, on.at), (RouteEnd::Point(first.connection_point), pt))
-            }
+            let end = (RouteEnd::Point(first.connection_point), placement.apply(first.local));
+            (end, end)
         }
     };
     crate::connectors::plan_land_ends(doc, ids, on, a, b)

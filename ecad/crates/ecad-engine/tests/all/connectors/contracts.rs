@@ -1142,10 +1142,10 @@ fn pins_on_one_wire() {
     assert_eq!(side_labels(&d, x, ".p"), ["1"]);
 }
 
-/// A one-side pin on a wire: the wire lands on its one point, the cut-off part is left
-/// open, so the two parts are two nets.
+/// A one-side pin on a wire: both parts of the wire land on its one point, so the circuit runs on through it (a half
+/// is drawing, never a break) and the two parts are one net.
 #[test]
-fn one_side_pin_on_a_wire_leaves_the_far_part_open() {
+fn one_side_pin_on_a_wire_lands_both_parts_on_its_point() {
     let mut c = fixture_c(0x7044_0023);
     c.h.activate(c.p100);
     let v =
@@ -1154,8 +1154,10 @@ fn one_side_pin_on_a_wire_leaves_the_far_part_open() {
     let x = conn_of(&v);
     let d = c.h.doc();
     let sp = pin_json(&d, x, ".s", "1");
-    let on: Vec<&ecad_model::Wire> = d.wires().values().filter(|k| k.ends.contains(&sp)).collect();
-    assert_eq!(on.len(), 1, "one point, one wire");
+    let on: Vec<ecad_model::WireId> = d.wires().iter().filter(|(_, k)| k.ends.contains(&sp)).map(|(w, _)| *w).collect();
+    assert_eq!(on.len(), 2, "a wire on each side of the pin");
+    let conn = d.connectivity();
+    assert_eq!(conn.net_of_conductor(on[0]), conn.net_of_conductor(on[1]), "one net through the pin");
 }
 
 // ------------------------------------------------------------------------------- refusals
