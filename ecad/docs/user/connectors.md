@@ -23,6 +23,11 @@ Words used here are in the [glossary](../reference/glossary.md).
    With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
    the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
+A later group of pins on the same connector (give its tag at **Connector**, or `device`) takes the next free pins,
+or the names you give in order: `pin` and `names` `["7", "5", "2", "12"]` put 7, 5, 2 and 12 on the wires the
+line cuts, left to right. Fewer names than wires is refused. A wire teed onto two of the wires (two leads sharing a
+terminal) stays on both after they are split.
+
 To draw the second half on another page, run **Connector** again there and type the first half's tag at
 **Connector**: **Halves** then offers the missing half. A half that already exists is refused:
 `-X10 already has a socket half. Place a plug half, or Enter for a new connector.`
@@ -73,6 +78,7 @@ The family and size rows can be ignored per connector (`setprop` key `ignore.con
 connector {"halves": "both", "family": "m12", "pins": 4, "names": "numbers", "layout": "pins",
            "line": [[x, y], [x, y]]}
 connector {"device": "-X10", "halves": "plug", "layout": "row", "at": [x, y]}
+connector {"device": "-X10", "layout": "pins", "line": [[x, y], [x, y]], "pin": "7", "names": ["7", "5", "2", "12"]}
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
 setprop {"device": "<connector id>", "key": "pins", "value": "9"}
