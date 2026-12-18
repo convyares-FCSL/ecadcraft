@@ -295,14 +295,11 @@ pub(super) fn unit(doc: &Document) -> f64 {
     }
 }
 
-/// The text under contact `rep` of device `dev`: its head's place, where it is
-/// drawn, and how it is aligned. `None` when the device has no head or the contact cannot be
-/// drawn.
+/// The text under contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
+/// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. `None` when it shows no place or the
+/// contact cannot be drawn.
 pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
-    let head = dev.head?;
-    if !dev.children.contains(&rep) {
-        return None;
-    }
+    let head = dev.shown_by(doc, rep)?;
     let h = doc.representations().get(&head)?;
     let value = places.text(h.page, anchor(doc, h));
     let r = doc.representations().get(&rep)?;
@@ -783,7 +780,7 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
             continue;
         }
         let dev = device(doc, c);
-        if dev.head.is_none() {
+        if dev.head.is_none() && dev.lead.is_none() {
             continue;
         }
         for rid in &here {
@@ -807,6 +804,37 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     out
 }
 
+/// What an automatic table keeps clear of on `page`: each symbol's body (with its representation, so a table's own head
+/// is let through), each wire's pieces and each location box's edges, the lines a little inflated.
+fn drawing_on(doc: &Document, page: PageId) -> Vec<(Option<RepresentationId>, (Pt, Pt))> {
+    let k = unit(doc);
+    let ink = 0.5 * k;
+    let mut out = Vec::new();
+    for (rid, r) in doc.representations_on(page) {
+        if let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r)
+            && let Some(b) = crate::devices::texts::placed_box(def, &pl)
+            && r.form == Form::Symbol
+        {
+            out.push((Some(rid), b));
+        }
+    }
+    let line = |a: Pt, b: Pt| (Pt::new(a.x.min(b.x) - ink, a.y.min(b.y) - ink), Pt::new(a.x.max(b.x) + ink, a.y.max(b.y) + ink));
+    for id in doc.routes_on(page) {
+        let Some(r) = doc.routes().get(&id) else { continue };
+        out.extend(r.points.windows(2).filter_map(|w| if let [a, b] = w { Some((None, line(*a, *b))) } else { None }));
+    }
+    for b in crate::locations::boxes_on(doc, page) {
+        let n = b.vertices.len();
+        for (i, a) in b.vertices.iter().enumerate() {
+            if let Some(c) = b.vertices.get((i + 1) % n.max(1)) {
+                out.push((None, line(*a, *c)));
+            }
+        }
+    }
+    out.retain(|(_, b)| b.0.is_finite() && b.1.is_finite());
+    out
+}
+
 /// The most steps one table takes to clear the tables before it (hostile pages stay bounded).
 const MAX_SPREAD_STEPS: usize = 64;
 /// The gap kept between two tables spread apart, millimetres.
@@ -827,6 +855,7 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
     let Some(page) = tables.first().map(|t| t.page) else { return };
     let free = free_area(doc, page);
     let gap = SPREAD_GAP_MM * unit(doc);
+    let drawing = if tables.iter().any(|t| t.placement == Placement::Auto) { drawing_on(doc, page) } else { Vec::new() };
     let fixed = |t: &Table| matches!(t.placement, Placement::At(_) | Placement::Off);
     let mut taken: Vec<(Pt, Pt)> = tables.iter().filter(|t| fixed(t)).map(|t| table_box(doc, t.head, t.top, &t.rows, m)).collect();
     let mut order: Vec<usize> = (0..tables.len()).filter(|i| tables.get(*i).is_some_and(|t| !fixed(t))).collect();
@@ -861,6 +890,21 @@ pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
                 down.y = edge - above - (b.1.y - down.y);
             }
             top = if inside(table_box(doc, t.head, down, &t.rows, m), free) { down } else { t.top };
+        }
+        // An automatic table keeps off the drawing too: down the way it started (lined up under its coil), else beside.
+        if t.placement == Placement::Auto {
+            let hit = |p: Pt| {
+                let b = table_box(doc, t.head, p, &t.rows, m);
+                taken.iter().any(|o| boxes_overlap(b, *o)) || drawing.iter().any(|(r, o)| *r != Some(t.head) && boxes_overlap(b, *o))
+            };
+            if hit(top) {
+                let step = 2.5 * unit(doc);
+                let down = (1..=MAX_SPREAD_STEPS).map(|i| Pt::new(top.x, top.y - step * i as f64));
+                let beside = (1..=MAX_SPREAD_STEPS).map(|j| Pt::new(top.x + 2.0 * step * j as f64, top.y));
+                if let Some(p) = down.chain(beside).find(|p| inside(table_box(doc, t.head, *p, &t.rows, m), free) && !hit(*p)) {
+                    top = p;
+                }
+            }
         }
         let b = table_box(doc, t.head, top, &t.rows, m);
         if top != t.top && top.is_finite() && taken.iter().all(|o| !boxes_overlap(b, *o)) {
@@ -909,7 +953,7 @@ pub(super) fn shown(doc: &Document, places: &mut Places<'_>, c: DeviceId, m: &dy
         return out;
     }
     let dev = device(doc, c);
-    if dev.head.is_none() {
+    if dev.head.is_none() && dev.lead.is_none() {
         return out;
     }
     for rid in &dev.children {

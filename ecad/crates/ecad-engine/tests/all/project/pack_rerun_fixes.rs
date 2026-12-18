@@ -192,6 +192,28 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     assert!(boxes.iter().any(|b| (b.0.x - (top + 0.0 - 10.0)).abs() < 1e-6), "{boxes:?}");
 }
 
+/// An automatic table keeps off other drawing: a symbol under its coil moves it down past that symbol, still under the
+/// coil; a table the user placed (`at`) stays where it was put.
+#[test]
+fn an_automatic_table_keeps_off_the_drawing_under_its_coil() {
+    let mut h = H::new(9106);
+    let page = h.first_page();
+    let coil = placed(&mut h, json!({"symbol": "coil", "at": [100.0, 140.0]}));
+    h.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": coil.hex()})).unwrap();
+    let alone = table_boxes(&mut h, page);
+    assert_eq!(alone.len(), 1);
+    // Another device drawn right under the coil, where the table would go.
+    let mid = (alone[0].0.x + alone[0].1.x) / 2.0;
+    let blocker = placed(&mut h, json!({"symbol": "coil", "at": [mid, (alone[0].0.y + alone[0].1.y) / 2.0]}));
+    let _ = blocker;
+    let moved = table_boxes(&mut h, page);
+    assert_eq!(moved.len(), 1, "still one table");
+    let (b, a) = (moved[0], alone[0]);
+    assert!(b.1.y < a.1.y - 1.0 || b.0.x > a.0.x + 1.0, "the table moved off the symbol: {a:?} -> {b:?}");
+    let hit = b.0.x <= mid && mid <= b.1.x && b.0.y <= (a.0.y + a.1.y) / 2.0 && (a.0.y + a.1.y) / 2.0 <= b.1.y;
+    assert!(!hit, "the symbol's centre is clear of the table: {b:?}");
+}
+
 /// Tables that spread under one another keep at least a title's text height of clear space above each title: a title
 /// reads apart from the last row of the table above it.
 #[test]

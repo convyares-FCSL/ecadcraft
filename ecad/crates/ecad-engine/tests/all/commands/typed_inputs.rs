@@ -408,7 +408,7 @@ fn the_text_commands_refuse_input_uniformly() {
         (
             "showtext",
             json!({"show": "on"}),
-            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "channel_number", "terminal_text") is required"#,
+            r#"`kind` (one of "tag", "point_label", "description", "part_number", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "channel_number", "terminal_text", "cable_length") is required"#,
         ),
         ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", or null) is required"#),
         ("textplace", json!({"at": [1, 2]}), "`representation` (hex id) is required"),
@@ -435,7 +435,7 @@ fn the_text_commands_keep_their_rule_words() {
         (
             "showtext",
             json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001", "device": "00000000000000000000000000000002"}),
-            "Name at most one of representation, component, conductor and page.",
+            "Name at most one of representation, component, conductor, cable and page.",
         ),
         ("showtext", json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001"}), "No page 00000000000000000000000000000001."),
         ("textplace", json!({"representation": "00000000000000000000000000000001"}), "Give an anchor, a point (at), a rotation, shown or reset."),

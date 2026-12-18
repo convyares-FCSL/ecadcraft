@@ -1551,7 +1551,7 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     });
     inject(&mut h, ops);
     let rows = styles(&mut h, "text");
-    assert!(rows.len() <= 20 + 1000 + 5, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
+    assert!(rows.len() <= 20 + 1000 + 6, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
     let unk = rows.iter().find(|r| s(&r["name"]) == "Unknown field");
     if let Some(r) = unk {
         assert!(r["unknown_fields"].to_string().contains("wobble"), "unknown fields are listed: {r}");

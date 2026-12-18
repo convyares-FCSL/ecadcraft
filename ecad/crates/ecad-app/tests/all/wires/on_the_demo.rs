@@ -631,6 +631,33 @@ fn a_wire_landed_on_an_arrows_tip_is_one_net_with_its_partner() {
     let _ = other;
 }
 
+/// An arrow placed with `tip` at a wire's start points into the wire: its head, not its tail, is at `at`, so a wire
+/// drawn from `at` lands on the tip and the arrow is not turned away; without `tip` the tail is at `at`.
+#[test]
+fn an_arrow_placed_by_its_tip_points_into_the_wire_that_starts_there() {
+    use ecad_electrical::continuations::Direction;
+    let (_tmp, mut h, _) = demo("arrow-by-tip");
+    let page2 = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page2).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap();
+    run(&mut h, "place", json!({"symbol": "coil", "at": [170, 100], "tag": "K09"}));
+    // The arrow first, then the wire from the place the arrow points at.
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [170, 125], "tip": true, "name": "K06"}));
+    run(&mut h, "wire", json!({"points": [[170, 125], [170, 105]]}));
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let route = d.routes_on(page2).find(|r| d.routes()[r].points.first().is_some_and(|p| (p.y - 125.0).abs() < 0.01)).expect("the wire");
+    let t = d.routes()[&route].ends[0].point().expect("the wire lands on a point");
+    let owner = d.connection_points()[&t].owner.aid().expect("the arrow's point");
+    assert_eq!(d.connection_points()[&t].key.as_ref(), Some(&ecad_model::PointKey::def("2")), "on its tip");
+    let (rid, _) = d.representations_of(ecad_model::Subject::Aid(owner)).next().unwrap();
+    let a = ecad_electrical::continuations::arrow(&d, rid).unwrap();
+    assert_eq!(a.placement.rotation.0, 0.0, "pointing down into the wire (rotation 0), not turned away");
+    assert_eq!(a.direction, Direction::Up, "its text goes up, past its tail, off the wire");
+    assert!(a.placement.origin.y > 125.0 + 1.0, "its tail is above the wire's start: {:?}", a.placement.origin);
+}
+
 /// A wire lands on the tail or the tip of an arrow, never both: a second wire on the other place is refused in words,
 /// and the arrow keeps its one wire.
 #[test]
@@ -906,6 +933,37 @@ fn a_caption_with_a_line_break_prints_as_separate_lines() {
     // Different captions' runs: each caption string is its own run, so each prints its two lines.
     assert!(!find("To RF GEN").is_empty() && !find("[PROFIBUS]").is_empty(), "two separate lines: {lines:?}");
     assert!(find("To RF GEN")[0] > find("[PROFIBUS]")[0], "the second line is under the first (pointing down): {lines:?}");
+}
+
+/// A caption on two arrows on one line, one pointing each way (in and out of a box), prints once, turned to run along
+/// the line, beside it and between the arrows; arrows side by side keep their one flat caption under the run.
+#[test]
+fn a_caption_on_a_pair_of_arrows_on_one_line_prints_once_along_the_line() {
+    use ecad_electrical::references::devices::table::Shape;
+    use ecad_engine::references::draw::devices::parts_on_page;
+    let (_tmp, mut h, _) = demo("caption-pair");
+    let page = doc(&mut h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    let run = |h: &mut H, p: serde_json::Value| h.state_mut().cad.run("place", p).unwrap();
+    let a = run(&mut h, json!({"symbol": "continuation", "at": [100, 150], "name": "ISO", "caption": "Isolation Valve"}));
+    let b = run(&mut h, json!({"symbol": "continuation", "at": [100, 110], "rotation": 180, "name": "ISO", "caption": "Isolation Valve"}));
+    let _ = (a, b);
+    let d = doc(&mut h);
+    let texts: Vec<(String, f64, f64, f64)> = parts_on_page(&d, page)
+        .into_iter()
+        .filter(|p| p.index >= 4)
+        .filter_map(|p| match p.shape {
+            Shape::Text { value, at, rotation, .. } => Some((value, at.x, at.y, rotation)),
+            _ => None,
+        })
+        .collect();
+    let caps: Vec<_> = texts.iter().filter(|t| t.0.contains("Isolation")).collect();
+    assert_eq!(caps.len(), 1, "one caption for the pair: {texts:?}");
+    let c = caps[0];
+    assert!(c.3 != 0.0, "turned to follow the arrows: {c:?}");
+    assert!(c.1 > 100.0, "beside the line, not on it: {c:?}");
+    assert!(c.2 > 110.0 && c.2 < 150.0, "between the two arrows: {c:?}");
 }
 
 /// An arrow's tip is where its symbol's pin `2` is, not a fixed distance: a longer project arrow ends further on.

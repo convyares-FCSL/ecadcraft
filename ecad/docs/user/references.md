@@ -66,12 +66,18 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   only). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**.
+  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
+  box's edge it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
+  placed are never moved for the drawing.
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+K, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
+- A switch worked by hand (a push button, an emergency stop, a selector) has no head: its contact blocks are the
+  device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
+  (`12/B2` under the 13/14 block of an emergency stop drawn on page 14, its first block on page 12). Blocks on the
+  lead's own page print nothing: they are drawn beside it. The lead has no table.
 - Hovering a contact adds the coil's place to the hover text; hovering a head adds its contacts.
 
 ### What a table is drawn with

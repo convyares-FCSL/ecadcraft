@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::look::{Shown, TextKind};
 use ecad_model::registry::{Entry, Resolved, Scope, Source};
-use ecad_model::{DeviceId, Document, Form, Noun, ObjectRef, Op, PageId, RepresentationId, StyleLayer, StyleRef, Subject, WireId, Word};
+use ecad_model::{CableId, DeviceId, Document, Form, Noun, ObjectRef, Op, PageId, RepresentationId, StyleLayer, StyleRef, Subject, WireId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -236,6 +236,7 @@ pub enum ShowLevel {
     Symbol(RepresentationId, DeviceId),
     Device(DeviceId),
     Wire(WireId),
+    Cable(CableId),
     Page(PageId),
     Project,
 }
@@ -247,6 +248,7 @@ impl ShowLevel {
             ShowLevel::Symbol(..) => "symbol",
             ShowLevel::Device(_) => "device",
             ShowLevel::Wire(_) => "wire",
+            ShowLevel::Cable(_) => "cable",
             ShowLevel::Page(_) => "page",
             ShowLevel::Project => "project",
         }
@@ -259,6 +261,7 @@ pub struct ShowTarget {
     pub representation: Option<RepresentationId>,
     pub component: Option<DeviceId>,
     pub conductor: Option<WireId>,
+    pub cable: Option<CableId>,
     pub page: Option<PageId>,
 }
 
@@ -268,9 +271,20 @@ fn kinds_at(level: ShowLevel) -> &'static [TextKind] {
     match level {
         ShowLevel::Symbol(..) | ShowLevel::Device(_) => &[Tag, PointLabel, Description, PartNumber, ContinuationName, TableHeader, ChannelNumber],
         ShowLevel::Wire(_) => &[WireLabel],
-        ShowLevel::Page(_) | ShowLevel::Project => {
-            &[Tag, PointLabel, Description, PartNumber, ContinuationName, Reference, LocationLabel, WireLabel, TableHeader, ChannelNumber]
-        }
+        ShowLevel::Cable(_) => &[CableLength],
+        ShowLevel::Page(_) | ShowLevel::Project => &[
+            Tag,
+            PointLabel,
+            Description,
+            PartNumber,
+            ContinuationName,
+            Reference,
+            LocationLabel,
+            WireLabel,
+            TableHeader,
+            ChannelNumber,
+            CableLength,
+        ],
     }
 }
 
@@ -281,6 +295,7 @@ pub(crate) fn show_key(level: ShowLevel, kind: TextKind) -> Option<(ObjectRef, S
         ShowLevel::Symbol(rep, c) => (ObjectRef::Device(c), ecad_model::registry::symbol_key(entry.key, rep)),
         ShowLevel::Device(c) => (ObjectRef::Device(c), entry.key.to_string()),
         ShowLevel::Wire(c) => (ObjectRef::Wire(c), entry.key.to_string()),
+        ShowLevel::Cable(c) => (ObjectRef::Cable(c), entry.key.to_string()),
         ShowLevel::Page(p) => (ObjectRef::Page(p), entry.key.to_string()),
         ShowLevel::Project => (ObjectRef::Project, entry.key.to_string()),
     })
@@ -291,8 +306,10 @@ pub(crate) fn show_key(level: ShowLevel, kind: TextKind) -> Option<(ObjectRef, S
 /// # Errors
 /// More than one target named, or one the project does not have.
 pub fn show_level(doc: &Document, t: &ShowTarget) -> Result<ShowLevel, CmdError> {
-    if [t.representation.is_some(), t.component.is_some(), t.conductor.is_some(), t.page.is_some()].iter().filter(|x| **x).count() > 1 {
-        return Err(CmdError::input("Name at most one of representation, component, conductor and page."));
+    if [t.representation.is_some(), t.component.is_some(), t.conductor.is_some(), t.cable.is_some(), t.page.is_some()].iter().filter(|x| **x).count()
+        > 1
+    {
+        return Err(CmdError::input("Name at most one of representation, component, conductor, cable and page."));
     }
     if let Some(r) = t.representation {
         let x = doc.representations().get(&r).ok_or_else(|| CmdError::refused(format!("No representation {}.", r.hex())))?;
@@ -306,6 +323,9 @@ pub fn show_level(doc: &Document, t: &ShowTarget) -> Result<ShowLevel, CmdError>
     }
     if let Some(c) = t.conductor {
         return doc.wires().contains_key(&c).then_some(ShowLevel::Wire(c)).ok_or_else(|| CmdError::refused(format!("No conductor {}.", c.hex())));
+    }
+    if let Some(c) = t.cable {
+        return doc.cables().contains_key(&c).then_some(ShowLevel::Cable(c)).ok_or_else(|| CmdError::refused(format!("No cable {}.", c.hex())));
     }
     if let Some(p) = t.page {
         return doc.pages().contains_key(&p).then_some(ShowLevel::Page(p)).ok_or_else(|| CmdError::refused(format!("No page {}.", p.hex())));
@@ -332,12 +352,22 @@ pub fn show_ops(doc: &Document, level: ShowLevel, kind: TextKind, show: Option<&
         ObjectRef::Wire(c) => doc.wires().get(&c).map(|x| &x.display),
         ObjectRef::Page(p) => doc.pages().get(&p).map(|x| &x.display),
         ObjectRef::Project => Some(doc.display()),
-        ObjectRef::Cable(_) | ObjectRef::Standard => None,
+        ObjectRef::Cable(c) => doc.cables().get(&c).map(|x| &x.properties),
+        ObjectRef::Standard => None,
     }
     .ok_or(CmdError::NotFound(Noun::Object))?;
     let before = props.get(&key).cloned();
     let after = show.map(str::to_string);
-    Ok(if before == after { Vec::new() } else { vec![Op::SetProperty { object, key, before, after }] })
+    if before == after {
+        return Ok(Vec::new());
+    }
+    // A cable is written whole: its property goes through its own edit.
+    if let ObjectRef::Cable(c) = object {
+        let mut ops = Vec::new();
+        Op::set_cable_property(doc, &mut ops, c, &key, after);
+        return Ok(ops);
+    }
+    Ok(vec![Op::SetProperty { object, key, before, after }])
 }
 
 /// The transaction label of a `showtext` change (`Hide tag -X01`, `Show tag`, `Reset tag`).

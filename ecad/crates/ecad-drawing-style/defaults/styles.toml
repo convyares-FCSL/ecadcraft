@@ -30,6 +30,7 @@
 "text.address.style" = "address"
 "text.channel_number.style" = "channel_number"
 "text.terminal_text.style" = "terminal_text"
+"text.cable_length.style" = "cable_length"
 "location.style" = "box"
 "print.frame.style" = "sheet"
 

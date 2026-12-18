@@ -20,6 +20,7 @@
 "text.wire_label.show" = "yes"
 "text.table_header.show" = "yes"
 "text.channel_number.show" = "yes"
+"text.cable_length.show" = "yes"
 "text.bold_stroke_weight" = 0.35
 
 [fields.text]
@@ -130,4 +131,9 @@ weight = "regular"
 # A terminal block's numbers print at the size the reference drawings print them (about 1.7 mm on paper).
 [styles.text.terminal_text]
 height = 1.2
+weight = "regular"
+
+# A cable's length drawn beside its text cable prints the size of the cable's own text.
+[styles.text.cable_length]
+height = 1.5
 weight = "regular"

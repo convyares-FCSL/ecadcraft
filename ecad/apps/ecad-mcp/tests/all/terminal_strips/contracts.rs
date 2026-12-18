@@ -162,3 +162,30 @@ fn the_strip_commands_describe_and_answer_as_their_types() {
     let cores: CablecoresReply = read(c.exec("cablecores", json!({"cable": hex(&slash, "cable")})));
     assert_eq!(cores.cores.len() + cores.over.len(), 3, "{cores:?}");
 }
+
+/// A two-deck sensor terminal is labelled position, deck and potential (`2.1S`, `2.2+`), a one-deck one position
+/// and potential (`1.+`); an agent relabels a level with `terminalblocklabel`, and a name that is no command is
+/// refused as such, with the command it may mean.
+#[test]
+fn sensor_levels_are_labelled_by_deck_and_an_agent_relabels_them() {
+    let mut c = writer(WRITER_SEED);
+    for x in [100, 120, 140] {
+        c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
+    }
+    let one = c.exec("terminalblocks", json!({"type": "SEN", "level": "+", "position": "1", "from": [90, 170], "to": [110, 170]}));
+    assert_eq!(one["connection_points"][0]["label"], "1.+", "{one}");
+    let strip = hex(&one, "strip");
+    let s = c.exec("terminalblocks", json!({"strip": strip, "type": "SEN2", "level": "1S", "position": "2", "from": [115, 170], "to": [125, 170]}));
+    assert_eq!(s["connection_points"][0]["label"], "2.1S", "{s}");
+    let p = c.exec("terminalblocks", json!({"strip": strip, "type": "SEN2", "level": "2+", "position": "2", "from": [135, 170], "to": [145, 170]}));
+    assert_eq!(p["connection_points"][0]["label"], "2.2+", "{p}");
+    // The old name is no command; the refusal names the one that relabels.
+    let m = c.refused("execute", json!({"command": "termlabel", "params": {}}));
+    assert!(m.contains("not a command") && m.contains("Did you mean terminalblocklabel?"), "{m}");
+    let t = hex(&s["connection_points"][0], "connection_point");
+    c.exec("terminalblocklabel", json!({"connection_point": t, "text": "2.1SIG"}));
+    let doc = c.doc();
+    let id = serde_json::from_value(json!(t)).unwrap();
+    assert_eq!(ecad_electrical::terminal_strips::terminal_blocks::shown_label(&doc, id).as_deref(), Some("2.1SIG"));
+    assert!(!last_by_agent(&mut c).1.is_empty());
+}

@@ -262,7 +262,11 @@ pub(crate) fn place_tagless(
         let style = plain_style(p);
         let doc = p.ledger.document();
         let aid = ecad_electrical::wires::continuation_aid(name.as_deref().unwrap_or_default(), caption.as_deref())?;
-        let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let rotation = Radians::from(degrees);
+        // `tip`: `at` is where the arrow's head goes (an arrow pointing into the wire that starts there), not its tail.
+        let origin =
+            if params.tip.unwrap_or(false) { ecad_electrical::wires::placing::origin_for_tip(doc, symbol, at, rotation, mirror)? } else { at };
+        let placement = Placement { origin, rotation, mirror, scale: 1.0 };
         let t = ecad_electrical::wires::placing::plan_tagless(doc, &mut p.ids, page, style, symbol, placement, aid)?;
         p.apply_edit(pg, "place", starter.name, t.ops.clone())?;
         if let Some(n) = &name {

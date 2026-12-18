@@ -35,7 +35,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- showtext
 
-/// Whether a kind of text is shown, at one level: a symbol, a device, a wire or a page (at most one of them; none
+/// Whether a kind of text is shown, at one level: a symbol, a device, a wire, a cable or a page (at most one of them; none
 /// is the project). Null inherits.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +55,9 @@ pub struct ShowtextParams {
     /// A wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
+    /// A cable (the length drawn beside a text cable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<ecad_model::CableId>,
     /// A page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<PageId>,
@@ -63,7 +66,7 @@ pub struct ShowtextParams {
 impl ShowtextParams {
     /// A `showtext` call for `kind` with `show` (null inherits), at the project level until a target is set.
     pub fn new(kind: TextKind, show: Option<Shown>) -> ShowtextParams {
-        ShowtextParams { kind, show: Some(show.map(Said)), representation: None, device: None, wire: None, page: None }
+        ShowtextParams { kind, show: Some(show.map(Said)), representation: None, device: None, wire: None, cable: None, page: None }
     }
 }
 
@@ -77,6 +80,8 @@ pub enum ShowLevelWord {
     Device,
     /// A wire.
     Wire,
+    /// A cable.
+    Cable,
     /// A page.
     Page,
     /// The project.
@@ -112,7 +117,13 @@ impl Command for Showtext {
     fn run(params: ShowtextParams, s: &mut Session) -> Result<ShowtextReply, CmdError> {
         let kind = params.kind;
         let show = params.show.flatten().map(|s| s.0.word().to_string());
-        let target = ShowTarget { representation: params.representation, component: params.device, conductor: params.wire, page: params.page };
+        let target = ShowTarget {
+            representation: params.representation,
+            component: params.device,
+            conductor: params.wire,
+            cable: params.cable,
+            page: params.page,
+        };
         in_project(s, |p, pg, _| {
             let doc = p.ledger.document();
             let level = rules::show_level(doc, &target)?;
@@ -126,6 +137,7 @@ impl Command for Showtext {
                 ShowLevel::Symbol(r, _) => (ShowLevelWord::Symbol, Some(r.hex())),
                 ShowLevel::Device(c) => (ShowLevelWord::Device, Some(c.hex())),
                 ShowLevel::Wire(c) => (ShowLevelWord::Wire, Some(c.hex())),
+                ShowLevel::Cable(c) => (ShowLevelWord::Cable, Some(c.hex())),
                 ShowLevel::Page(pg) => (ShowLevelWord::Page, Some(pg.hex())),
                 ShowLevel::Project => (ShowLevelWord::Project, None),
             };

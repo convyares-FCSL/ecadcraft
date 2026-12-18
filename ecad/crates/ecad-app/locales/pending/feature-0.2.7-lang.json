@@ -394,7 +394,8 @@
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
     "plc.words.base_protocol": "{base}, {protocol}",
-    "shell.home.why_open": "Open the project first."
+    "shell.home.why_open": "Open the project first.",
+    "settings.text_styles.cable_length": "Cable length"
   },
   "fr": {
     "properties.value.net_summary": "{wires} · {points} · {pages}",
@@ -791,7 +792,8 @@
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
     "plc.words.base_protocol": "{base}, {protocol}",
-    "shell.home.why_open": "Ouvrez d'abord le projet."
+    "shell.home.why_open": "Ouvrez d'abord le projet.",
+    "settings.text_styles.cable_length": "Longueur de câble"
   },
   "de": {
     "properties.value.net_summary": "{wires} · {points} · {pages}",
@@ -1188,6 +1190,7 @@
     "plc.words.function": "{function}",
     "plc.words.base_signal": "{base}, {signal}",
     "plc.words.base_protocol": "{base}, {protocol}",
-    "shell.home.why_open": "Öffnen Sie zuerst das Projekt."
+    "shell.home.why_open": "Öffnen Sie zuerst das Projekt.",
+    "settings.text_styles.cable_length": "Kabellänge"
   }
 }
