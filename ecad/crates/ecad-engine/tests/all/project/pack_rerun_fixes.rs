@@ -111,6 +111,36 @@ fn bug_2_place_names_a_new_project_symbol_device_by_its_typed_tag() {
     assert!(h.run("place", json!({"symbol": "s1", "at": [160, 100], "tag": "B9", "device": a.hex()})).is_err());
 }
 
+/// A pin on the edge of a box body is labelled outside the box, not over its contents; a pin at the end of a lead (the
+/// coil) keeps its label along the lead.
+#[test]
+fn a_pin_on_a_boxs_edge_is_labelled_outside_the_box() {
+    use ecad_electrical::devices::texts::TextOf;
+    let mut h = H::new(9107);
+    let page = h.first_page();
+    h.run(
+        "symbolnew",
+        json!({
+            "name": "Box", "key": "bx",
+            "graphics": [{"kind": "polyline", "vertices": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "closed": true}],
+            "points": [{"key": "T", "label": "14", "at": [0, 5]}, {"key": "B", "label": "6", "at": [0, -5]}],
+            "slots": [{"text": "tag", "at": [-6, 4]}],
+            "defaults": {"prefix": "M"},
+        }),
+    )
+    .unwrap();
+    placed(&mut h, json!({"symbol": "bx", "at": [100, 100], "tag": "M1"}));
+    let d = h.doc();
+    let labels: Vec<(String, f64)> = ecad_engine::devices::draw::all_texts_on_page(&d, page)
+        .into_iter()
+        .filter(|t| matches!(t.text.of, TextOf::ConnectionPoint(_)))
+        .map(|t| (t.text.value, t.text.at.y))
+        .collect();
+    let y = |v: &str| labels.iter().find(|l| l.0 == v).map(|l| l.1).unwrap_or(f64::NAN);
+    assert!(y("14") > 105.0, "the top pin's label is above the box: {labels:?}");
+    assert!(y("6") < 95.0, "the bottom pin's label is below the box: {labels:?}");
+}
+
 // ---------------------------------------------------------------- bug 3
 
 #[test]
