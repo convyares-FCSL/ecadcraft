@@ -4,8 +4,8 @@
 //! them, so those stay in the drawing area too. With no door the plate is centred alone.
 //!
 //! A page shows one view of its enclosure ([`PanelView`]): the overview (both faces, whole), one face whole, or one
-//! face cropped to a window round a rail and the devices on it. A view with notes keeps room at the left of its
-//! faces for them.
+//! face cropped to a window round a rail and the devices on it. A view with notes keeps room for them: the overview at
+//! the left of its faces, a view of one face at whichever side its notes go ([`crate::panel::notes::targets`]).
 //!
 //! Face millimetres become page positions through [`FaceLayout::to_page`]; nothing stored moves when the
 //! scale changes.
@@ -13,7 +13,9 @@
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
 use ecad_model::objects::panel::{CableEntry, Crop, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
-use ecad_model::{Document, Enclosure, PageId, PageKind, Word};
+use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
+
+use crate::panel::notes::Side;
 
 /// Paper millimetres between the plate and the door.
 pub const FACE_GAP: f64 = 20.0;
@@ -53,6 +55,8 @@ pub struct FaceLayout {
     pub view: PanelView,
     /// A cropped view's window; `None` shows its faces whole.
     pub window: Option<Window>,
+    /// What a view of one face shows: its window, else the whole face; `None` for the overview of both faces.
+    pub shown: Option<Window>,
     /// The page's drawing area, paper millimetres: (left, bottom, right, top) ([`drawing_area`]).
     pub area: (f64, f64, f64, f64),
     /// Paper millimetres to drawing units (1, or 1/25.4 in an inch project).
@@ -100,8 +104,9 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
 
 /// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway between what the
 /// two rails hold (their bars and devices) and what the next rail above holds (or the face's top) to halfway to what the
-/// next rail below holds (or its bottom), so bands of neighbouring rails tile the face. `None` when either rail is gone or
-/// they are on different faces.
+/// next rail below holds (or its bottom), so bands of neighbouring rails tile the face. It reaches further to take in whole
+/// each trunking run lying between what the neighbouring rails hold, so a run between two bands prints whole on both.
+/// `None` when either rail is gone or they are on different faces.
 pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelItemId, last: ecad_model::PanelItemId) -> Option<Window> {
     let (a, b) = (rail_window(doc, enc, first)?, rail_window(doc, enc, last)?);
     if a.face != b.face {
@@ -114,13 +119,26 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == a.face && **id != first && **id != last);
     // Halfway between what the two rails hold and what the next rail holds: its devices, not only its bar.
     let (in0, in1) = (y0 + CROP_MARGIN, y1 - CROP_MARGIN);
+    // Where what the nearest rails above and below hold begins: the face's edges with none.
+    let (mut above, mut below) = (size.height.0, 0.0_f64);
     for (id, it) in others {
         let (Some(r), Some(w)) = (crate::panel::geometry::item_rect(&it.kind), rail_window(doc, enc, *id)) else { continue };
         let (lo, hi) = (w.lo.y.0 + CROP_MARGIN, w.hi.y.0 - CROP_MARGIN);
         if r.y0 >= in1 {
             top = top.min((in1 + lo) / 2.0);
+            above = above.min(lo);
         } else if r.y1 <= in0 {
             bottom = bottom.max((in0 + hi) / 2.0);
+            below = below.max(hi);
+        }
+    }
+    // A trunking run between what the neighbouring rails hold prints whole, as a pack draws the runs above and below its
+    // two rails: the band reaches past halfway to take it in.
+    let runs = doc.panel_items().values().filter(|it| it.enclosure == e && it.face == a.face && matches!(it.kind, PanelItemKind::Trunking { .. }));
+    for r in runs.filter_map(|it| crate::panel::geometry::item_rect(&it.kind)) {
+        if r.y0 >= below - 1e-9 && r.y1 <= above + 1e-9 {
+            bottom = bottom.min(r.y0);
+            top = top.max(r.y1);
         }
     }
     let (lo, hi) = (FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0)));
@@ -137,8 +155,6 @@ fn has_notes(doc: &Document, enc: &Enclosure) -> bool {
 pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayout> {
     let PageKind::PanelLayout { scale, view, .. } = doc.pages().get(&page)?.kind else { return None };
     let a = drawing_area(doc, page);
-    // The side column holds the notes and, beside the plate, the cable-entry list.
-    let notes = if has_notes(doc, enc) || lists(doc, view) { NOTE_ROOM } else { 0.0 };
     let unit = unit_scale(doc.settings().length_unit);
     let n = scale.n();
     // One face: whole, or the window a crop shows.
@@ -157,9 +173,17 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
             Crop::Rect { lo, hi } => Some(Window { face, lo, hi }),
         };
         let w = window.unwrap_or(whole);
+        // A note goes in the margin nearer its item: the left column when one does or the view lists cables, the right
+        // when one does, past the same gap.
+        let sides = crate::panel::enclosures(doc)
+            .find(|(_, x)| x.location == enc.location)
+            .map(|(e, _)| crate::panel::notes::targets(doc, e, view.faces, Some(w)))
+            .unwrap_or_default();
+        let left = if lists(doc, view) || sides.iter().any(|t| t.side == Side::Left) { NOTE_ROOM } else { 0.0 };
+        let right = if sides.iter().any(|t| t.side == Side::Right) { NOTE_ROOM + LEFT_OF_FACES } else { 0.0 };
         let (ww, wh) = ((w.hi.x.0 - w.lo.x.0) / n, (w.hi.y.0 - w.lo.y.0) / n);
-        let (bw, bh) = (ww + LEFT_OF_FACES + notes, wh + BELOW_FACES);
-        let x = (a.0 + a.2 - bw) / 2.0 + LEFT_OF_FACES + notes;
+        let (bw, bh) = (ww + LEFT_OF_FACES + left + right, wh + BELOW_FACES);
+        let x = (a.0 + a.2 - bw) / 2.0 + LEFT_OF_FACES + left;
         let y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0 - wh / 2.0;
         // The face's corner, so that the window's low corner lands at (x, y).
         let origin = (x - w.lo.x.0 / n, y - w.lo.y.0 / n);
@@ -167,8 +191,10 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
             Face::Plate => (origin, None),
             Face::Door => (origin, Some(origin)),
         };
-        return Some(FaceLayout { scale, plate, door, fits: fits_in(a, (bw, bh)), unit, view, window, area: a });
+        return Some(FaceLayout { scale, plate, door, fits: fits_in(a, (bw, bh)), unit, view, window, shown: Some(w), area: a });
     }
+    // The overview: every note in the left column.
+    let notes = if has_notes(doc, enc) || lists(doc, view) { NOTE_ROOM } else { 0.0 };
     let (w, h) = extent(enc, scale);
     let w = w + notes;
     // The block of faces, dimensions and captions is centred; the faces sit at its top right.
@@ -176,7 +202,7 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     let mid_y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0;
     let plate = (x0, mid_y - enc.plate.height.0 / n / 2.0);
     let door = enc.door.map(|d| (x0 + enc.plate.width.0 / n + FACE_GAP, mid_y - d.height.0 / n / 2.0));
-    Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit, view, window: None, area: a })
+    Some(FaceLayout { scale, plate, door, fits: fits_in(a, (w, h)), unit, view, window: None, shown: None, area: a })
 }
 
 /// Whether both faces of `enc` fit `page`'s drawing area at `scale`.
@@ -257,6 +283,13 @@ impl FaceLayout {
             None => self.to_page(face, FacePt::new(0.0, 0.0))?,
         };
         Some(corner.x - self.paper(LEFT_OF_FACES + 2.0))
+    }
+
+    /// Where a single-face view's right-hand note column starts at the left, page units: past the shown window's right
+    /// edge by the same gap the left column keeps; `None` for the overview.
+    pub fn column_left(&self) -> Option<f64> {
+        let w = self.shown?;
+        Some(self.to_page(w.face, w.hi)?.x + self.paper(LEFT_OF_FACES + 2.0))
     }
 
     /// The shown part of the view, page units (low and high corners): its window, else its faces.

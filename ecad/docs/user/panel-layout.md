@@ -29,7 +29,7 @@ The page is drawn from the project's records on a locked layer: the plate at the
 right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
-line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
+line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, with its tag and part number (a tag too wide for its footprint is written in full
 above it, turned up to read from the left); a device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
@@ -51,6 +51,8 @@ A page can also show **several rails**, as a printed pack puts two rails on each
 `newpage {"location":"+CP1","rails":["<id>","<id>"]}` shows the plate's whole width from halfway to the next rail
 above and its devices (or the plate's top) to halfway to the next rail and its devices below (or its bottom), so pages of rails 1/2, 3/4 and 5/6
 tile the plate; everything mounted in that band prints with them: trunking, cut-outs and devices fixed to the plate.
+A trunking run between the two rails and what the next rails hold prints whole, never cut at the halfway line, so the
+runs above and below the two rails show on the page, and a run between two pages' rails shows whole on both.
 Or any rectangle of the plate: `newpage {"location":"+CP1","area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}}`
 (millimetres from the plate's bottom-left corner; one that runs off the plate is refused). Both are drawn at 1:2,
 without the cable-entry list, and asking for the same view again opens its page. A page of rails keeps its top and
@@ -67,9 +69,13 @@ keeps its rectangle.
   picture here: those come with its library.
 - **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
-  `note` sets the same note. Every view that shows the item prints its note in a column at the left of the faces,
-  level with the item and wrapped to fit, with a leader line to the item's left end; notes never overlap. Notes
-  come first in the column. A note that would run below the drawing area is not printed, and never without a word:
+  `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and
+  wrapped to fit, with a leader line to the item's nearer end: on a page of one face, in the margin nearer the item
+  (left of the view or right of it), on the overview in the column at the left of the faces. Notes in one column
+  never overlap; a note pushed down so its leader would run through a device leads to the item's edge level with it
+  instead. A trunking run's note also prints on each page that shows another run of the same size with no note of
+  its own, leading to that run, so `ALL TRUNKING 50x75 SLOTTED` prints on every page with trunking. Notes come first
+  in the left column. A note that would run below the drawing area is not printed, and never without a word:
   the command that set a note answers with every note of the enclosure that a page has no room for (`not_shown`),
   `pageprops` names a page's, and Checks lists each (`panel-note-not-shown`) on its page.
 - **Cable entry.** A view of the plate lists, at the foot of the same column, each cable with an end at the
