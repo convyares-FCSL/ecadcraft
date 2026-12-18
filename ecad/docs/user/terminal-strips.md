@@ -151,7 +151,8 @@ from the same bars.
 
 A jumper bar is strip data: typed positions may name a level that no page draws. To link 2.1 on one page to 3.2 on
 another through 3.1, which is drawn nowhere, type `jumper {"strip": ..., "positions": "2-3, 3.1-3.2"}`, or make
-two bars (`2-3` and `3.1-3.2`): bars that meet in one level join through it, drawn or not. One range cannot run
+two bars (`2-3` and `3.1-3.2`): bars that meet in one level join through it, drawn or not. On a bridged type
+(`x2B`, `x3B`) a level no page draws is still part of its position, so `2-3` alone joins position 3 there. One range cannot run
 across both positions and levels (`2.1-3.2` is refused), because it would not say which level links them.
 
 Checks: **Jumper bar crosses a partition** (fix: **Split jumper bar at** or **Remove partition**),

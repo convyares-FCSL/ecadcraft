@@ -14,7 +14,9 @@
 //! - [`crate::connectivity`] joins the connection points of the strip whose labels a jumper bar names (code, not
 //!   format). A label the strip does not have joins nothing; it is never an error here (a Checks row). Two jumper
 //!   bars that name one end (a level and clamp of a position) join through it, whether or not a page draws that end:
-//!   a strip's plan may link a level no page shows.
+//!   a strip's plan may link a level no page shows. A bar that names a level of a position
+//!   also joins the levels the block bridges to it inside ([`Matcher::matches_inside`]), whether or not a page draws
+//!   the named level.
 //! - **Text.** People write a jumper bar as text (`1-4`, `7, 9, 11`, `1.2-8.2`, `7.1/2`, `1.1-1.3`): an end whose text
 //!   ends in `.` + digits (+ an optional `/` and a clamp) names a level of a position. [`parse`] reads that text into
 //!   [`Positions`] and [`Positions::text`] writes it back; the text is never stored.
@@ -580,6 +582,21 @@ impl Matcher {
         let Some((n, p)) = level_of_key(t.key.as_ref()) else { return false };
         self.matches_level(l, n, p)
     }
+
+    /// Whether the jumper bar names another level of terminal `t`'s position that the block joins to `t` inside (a
+    /// bridge of a definition showing `t`), drawn on a page or not: a level of a placed position is part of the
+    /// terminal, so a bar ending on one no page draws still reaches the position's net.
+    pub(crate) fn matches_inside(&self, doc: &Document, id: ConnectionPointId, t: &crate::ConnectionPoint) -> bool {
+        let (Some(l), Some(key)) = (t.label.as_deref(), t.key.as_ref()) else { return false };
+        if key.as_def().is_some() || !self.matches(l) {
+            return false;
+        }
+        doc.representations_showing(id)
+            .filter_map(|(_, r)| doc.rep_definition(r))
+            .flat_map(|d| d.bridged_with(key))
+            .filter_map(|k| level_of_key(Some(k)))
+            .any(|(n, p)| self.matches_level(l, n, p))
+    }
 }
 
 /// Labels in plan order: natural order ([`natural_key`]), each once. The one ordering of a strip's
@@ -640,9 +657,10 @@ pub(crate) fn groups(d: &crate::Device) -> Vec<Vec<Matcher>> {
     gs.into_iter().map(|g| g.into_iter().filter_map(|i| ms.get_mut(i).and_then(Option::take)).collect()).collect()
 }
 
-/// Whether a group of jumper bars names the terminal `t`.
-pub(crate) fn group_names(g: &[Matcher], t: &crate::ConnectionPoint) -> bool {
-    g.iter().any(|m| m.matches_connection_point(t))
+/// Whether a group of jumper bars names the terminal `t` (id `id`): directly, or through another level of its
+/// position that the block joins to `t` inside ([`Matcher::matches_inside`]).
+pub(crate) fn group_names(doc: &Document, g: &[Matcher], id: ConnectionPointId, t: &crate::ConnectionPoint) -> bool {
+    g.iter().any(|m| m.matches_connection_point(t) || m.matches_inside(doc, id, t))
 }
 
 /// The terminals of `component` joined to `t` by its jumper bars (not `t` itself), level by level, also through a
@@ -652,11 +670,11 @@ pub fn linked(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(comp) = term.device().and_then(|d| doc.devices.get(&d)) else { return Vec::new() };
     let mut out = std::collections::BTreeSet::new();
     for g in groups(comp) {
-        if !group_names(&g, term) {
+        if !group_names(doc, &g, t, term) {
             continue;
         }
         for (id, x) in doc.connection_points_of(term.owner) {
-            if id != t && group_names(&g, x) {
+            if id != t && group_names(doc, &g, id, x) {
                 out.insert(id);
             }
         }
@@ -677,7 +695,10 @@ pub(crate) fn connection_points_named<'a>(
     let all: Vec<(&Positions, Matcher)> = given.iter().copied().chain(has).map(|p| (p, Matcher::of(p))).collect();
     let ms: Vec<&Matcher> =
         grouped(&all).into_iter().filter(|g| g.iter().any(|i| *i < given.len())).flatten().filter_map(|i| all.get(i).map(|x| &x.1)).collect();
-    doc.connection_points_of(component).filter(|(_, x)| ms.iter().any(|m| m.matches_connection_point(x))).map(|(id, _)| id).collect()
+    doc.connection_points_of(component)
+        .filter(|(id, x)| ms.iter().any(|m| m.matches_connection_point(x) || m.matches_inside(doc, *id, x)))
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// The jumper bars of device `a` whose positions device `b` does not have the same (by number): what a `ModifyDevice`

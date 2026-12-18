@@ -341,8 +341,11 @@ impl Connectivity {
         let mut link_edges: HashMap<ConnectionPointId, Vec<ConnectionPointId>> = HashMap::new();
         for (id, comp) in &doc.devices {
             for g in crate::connectivity::jumper_bars::groups(comp) {
-                let members: Vec<ConnectionPointId> =
-                    doc.connection_points_of(*id).filter(|(_, x)| crate::connectivity::jumper_bars::group_names(&g, x)).map(|(t, _)| t).collect();
+                let members: Vec<ConnectionPointId> = doc
+                    .connection_points_of(*id)
+                    .filter(|(t, x)| crate::connectivity::jumper_bars::group_names(doc, &g, *t, x))
+                    .map(|(t, _)| t)
+                    .collect();
                 for w in members.windows(2) {
                     if let (Some(a), Some(b)) = (w.first(), w.get(1)) {
                         link_edges.entry(*a).or_default().push(*b);

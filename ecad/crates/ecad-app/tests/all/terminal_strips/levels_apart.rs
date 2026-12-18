@@ -13,6 +13,11 @@ type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
 /// The demo with a terminal of type `ty` at position 2: level 1 on a new page, level 3 on another; the labels placed.
 fn levels_apart(ty: &str) -> (tempfile::TempDir, H, DeviceId, Vec<String>) {
+    placed(ty, [("1", "2"), ("3", "2")])
+}
+
+/// The demo with two terminal levels of type `ty`, each `(level, position)` on a new page of its own, on one strip.
+fn placed(ty: &str, ends: [(&str, &str); 2]) -> (tempfile::TempDir, H, DeviceId, Vec<String>) {
     let tmp = tempfile::Builder::new().prefix("ecad-levels-apart-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(None);
@@ -22,13 +27,13 @@ fn levels_apart(ty: &str) -> (tempfile::TempDir, H, DeviceId, Vec<String>) {
     h.run_steps(3);
     let mut strip: Option<serde_json::Value> = None;
     let mut labels = Vec::new();
-    for (title, level) in [("Supply", "1"), ("Signals", "3")] {
+    for (title, (level, position)) in ["Supply", "Signals"].into_iter().zip(ends) {
         ok(&mut h, &format!(r#"newpage {{"title":"{title}"}}"#));
         let page = *doc(&mut h).page_order().last().unwrap();
         h.state_mut().show_page(page).unwrap();
         h.run_steps(2);
         ok(&mut h, r#"wire {"points":[[100,100],[100,300]]}"#);
-        let mut p = json!({"type": ty, "level": level, "position": "2", "from": [90, 200], "to": [110, 200]});
+        let mut p = json!({"type": ty, "level": level, "position": position, "from": [90, 200], "to": [110, 200]});
         if let Some(s) = &strip {
             p["strip"] = s.clone();
         }
@@ -87,4 +92,24 @@ fn a_bridged_three_level_terminal_is_one_net_with_no_jumper_pieces() {
     let bridged: Vec<(String, Option<usize>)> = data.rows.iter().map(|r| (r.shown.clone(), r.internal_bridge)).collect();
     assert_eq!(bridged.len(), 3, "{bridged:?}");
     assert!(bridged.iter().all(|(_, b)| *b == Some(1)), "{bridged:?}");
+}
+
+#[test]
+fn a_jumper_bar_ending_on_an_undrawn_level_joins_that_levels_bridged_position() {
+    // Position 2 is drawn on level 1 only, position 3 on level 3 only; a bar 2-3 on level 1 ends on 3.1, which no
+    // page draws. On x3B that level is part of the terminal and shares position 3's net; on plain x3 it joins nothing.
+    for (ty, joined) in [("x3B", true), ("x3", false)] {
+        let (_tmp, mut h, s, labels) = placed(ty, [("1", "2"), ("3", "3")]);
+        assert_eq!(labels, ["2.1", "3.3"]);
+        let strip = serde_json::to_value(s).unwrap();
+        h.state_mut().cad.run("jumper", json!({"strip": strip, "positions": "2-3"})).unwrap();
+        h.run_steps(2);
+        let d = doc(&mut h);
+        let ps = positions(&d, s);
+        let point =
+            |label: &str, n: u32| ps.iter().find(|p| p.label == label).and_then(|p| p.levels.get(&n)).and_then(|v| v.first()).copied().unwrap();
+        let c = d.connectivity();
+        let (a, b) = (c.net_of_connection_point(point("2", 1)), c.net_of_connection_point(point("3", 3)));
+        assert_eq!(a.is_some() && a == b, joined, "{ty}: whether 2.1 and 3.3 are one net");
+    }
 }
