@@ -46,6 +46,8 @@ const LEAD_OFFSET_MM: f64 = 1.5;
 /// Cable box: width and height.
 const BOX_W_MM: f64 = 8.0;
 const BOX_H_MM: f64 = 24.0;
+/// The spacing of the lines under a cable's arrow (each far device's tag, description and location).
+const FAR_LINE_MM: f64 = 2.4;
 /// An end device's box: its height beyond the targets.
 const END_BOX_H_MM: f64 = 8.0;
 /// Room for a clamp 2 target's text below its lead.
@@ -442,8 +444,12 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
         let cabled = c.cable.is_some() && fr.shows.cable_box;
         let named = c.cable.is_some() && fr.shows.core_colours;
         let short = cabled || fr.shows.end_devices;
+        // A cable core carries its colour, not a number: one with no number prints none (no missing mark).
+        let numbered = c.wire.is_some() || c.cable.is_none();
         if up {
-            pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.45));
+            if numbered {
+                pen.value(doc, (x - 1.0, from + 1.5), lk.wire, c.wire.as_deref(), HAlign::Left, Some(lead * 0.45));
+            }
             if named {
                 pen.value(doc, (x + 1.0, from + lead * 0.55), lk.cable, core, HAlign::Left, Some(lead * 0.4));
             }
@@ -451,7 +457,9 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[SideCell], cx: f64, from: f64, t
             let tx = if cabled { x - 1.0 } else { x };
             pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
         } else {
-            pen.value(doc, (x - 1.0, from - 1.5), lk.wire, c.wire.as_deref(), HAlign::Right, Some(lead * 0.45));
+            if numbered {
+                pen.value(doc, (x - 1.0, from - 1.5), lk.wire, c.wire.as_deref(), HAlign::Right, Some(lead * 0.45));
+            }
             if named {
                 pen.value(doc, (x + 1.0, from - lead * 0.55), lk.cable, core, HAlign::Right, Some(lead * 0.4));
             }
@@ -614,8 +622,8 @@ fn end_devices(
 }
 
 /// One clamp's cable bars (`up`: clamp 1's, above the strip; else clamp 2's, below it), in lanes past that side's
-/// targets, one box per bar with the cable's tag, type and part number, and an arrow away from the strip to the far
-/// devices with their descriptions. A cable is drawn on the side its cores land on.
+/// targets, one box per bar with the cable's tag, part number and description, and an arrow away from the strip to the
+/// far devices, each with its tag, description and location. A cable is drawn on the side its cores land on.
 #[allow(clippy::too_many_arguments)]
 fn cables(
     doc: &Document, pen: &mut Pen, cols: &[(Col<'_>, f64)], c0: usize, leads: &[(f64, &SideCell)], up: bool, g: &Geometry, fr: &Frame, lk: &Draws,
@@ -694,34 +702,45 @@ fn cables(
             None => None,
         };
         pen.value(doc, (a - 2.5, mid), lk.cable, tag_text.as_deref(), HAlign::Center, room);
-        if let Some(kind) = row.and_then(|r| r.kind.as_deref()) {
-            pen.text((*a, mid), lk.cable, kind, HAlign::Center, true, room);
+        let part = row.and_then(|r| r.part_number.as_deref());
+        pen.value(doc, (*a, mid), lk.cable, part, HAlign::Center, room);
+        // The cable's description (its own, else its type's), else its type's name when that says more than the part number.
+        let said =
+            clean(row.and_then(|r| r.description.as_deref())).or_else(|| clean(row.and_then(|r| r.kind.as_deref())).filter(|k| Some(*k) != part));
+        if let Some(said) = said {
+            pen.text((a + 2.5, mid), lk.cable, said, HAlign::Center, true, room);
         }
-        pen.value(doc, (a + 2.5, mid), lk.cable, row.and_then(|r| r.part_number.as_deref()), HAlign::Center, room);
-        // The arrow to the far devices, and their tags and descriptions.
+        // The arrow to the far devices, each with its tag, description and location.
         let ay = far_edge + d * 3.0;
         let fits = if up { ay + 2.0 < fr.t } else { ay - 2.0 > fr.b };
         if fits {
             pen.line((*a, far_edge), (*a, ay));
             pen.line((a - 0.8, ay - d * 1.2), (*a, ay));
             pen.line((a + 0.8, ay - d * 1.2), (*a, ay));
-            let mut names: Vec<(String, Option<String>)> =
-                far.iter().filter_map(|f| o.device(*f)).map(|d| (d.tag.clone(), d.description.clone().filter(|x| !x.trim().is_empty()))).collect();
-            names.sort_by_key(|x| ecad_electrical::locations::natural_key(&x.0));
+            let mut rows: Vec<&ecad_electrical::reports::DeviceRow> = far.iter().filter_map(|f| o.device(*f)).collect();
+            rows.sort_by_key(|r| ecad_electrical::locations::natural_key(&r.tag));
             let room = Some((if up { fr.t - ay } else { ay - fr.b } - 1.0).max(2.0));
-            let shown = names.len().min(MAX_FAR_DEVICES);
             let align = if up { HAlign::Left } else { HAlign::Right };
-            for (n, (t, desc)) in names.iter().take(MAX_FAR_DEVICES).enumerate() {
-                let x = a + (n as f64 - (shown as f64 - 1.0) / 2.0) * 2.4;
-                let text = match desc {
-                    Some(desc) => format!("{t} {desc}"),
-                    None => t.clone(),
-                };
-                pen.text((x, ay + d * 1.0), lk.cable, &text, align, true, room);
+            // One line each for the tag, the description and the location, device after device, centred on the arrow.
+            let mut lines: Vec<String> = Vec::new();
+            for r in rows.iter().take(MAX_FAR_DEVICES) {
+                lines.push(r.tag.clone());
+                lines.extend(clean(r.description.as_deref()).map(String::from));
+                lines.extend(ecad_electrical::terminal_strips::pages::far_location(doc, &r.location));
             }
-            if names.len() > MAX_FAR_DEVICES {
-                pen.text((a + 4.5, ay + d * 1.0), lk.description, &format!("+{}", names.len() - MAX_FAR_DEVICES), HAlign::Left, false, None);
+            for (n, text) in lines.iter().enumerate() {
+                let x = a + (n as f64 - (lines.len() as f64 - 1.0) / 2.0) * FAR_LINE_MM;
+                pen.text((x, ay + d * 1.0), lk.cable, text, align, true, room);
+            }
+            if rows.len() > MAX_FAR_DEVICES {
+                let x = a + (lines.len() as f64 / 2.0) * FAR_LINE_MM + 1.0;
+                pen.text((x, ay + d * 1.0), lk.description, &format!("+{}", rows.len() - MAX_FAR_DEVICES), HAlign::Left, false, None);
             }
         }
     }
+}
+
+/// `s` trimmed, `None` when it is empty.
+fn clean(s: Option<&str>) -> Option<&str> {
+    s.map(str::trim).filter(|s| !s.is_empty())
 }

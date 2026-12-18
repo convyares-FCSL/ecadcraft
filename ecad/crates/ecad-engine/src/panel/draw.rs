@@ -265,9 +265,10 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     let mut out = Vec::new();
     // A cropped view draws its face's outline only (cut to the window), no overall dimensions or caption.
     faces(enclosure, enc, &l, draw, &mut out, l.window.is_none());
+    let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure) {
         let mut pen = Pen { l: &l, draw, face: it.face, of: PanelObject::Item(*id), out: &mut out };
-        item(doc, enc, it, &mut pen);
+        item(doc, enc, it, &drafted, &mut pen);
     }
     for f in footprints(doc, enclosure) {
         let mut pen = Pen { l: &l, draw, face: f.place.face, of: PanelObject::Footprint(f.rep), out: &mut out };
@@ -359,7 +360,7 @@ pub fn parts_on_page(doc: &Document, page: PageId, draw: &DrawStyles, kept: Opti
     rail_names(doc, enclosure, &l, draw, &mut out);
     // Notes first; the cable-entry list fills the column below the lowest one.
     let plan = ecad_electrical::panel::notes::plan(doc, enclosure, &l, draw.style(TextKind::Description).height);
-    notes(&plan, &l, draw, &mut out);
+    notes(&plan, draw, &mut out);
     let ceiling = plan.bottom().map(|b| b - l.paper(NOTE_LINE));
     cable_entry(doc, enc, &l, draw, &mut out, kept, PanelObject::Face(enclosure, Face::Plate), ceiling);
     out
@@ -391,8 +392,44 @@ fn faces(e: EnclosureId, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out
     }
 }
 
-/// A rail, trunking run, cut-out, dimension or busbar.
-fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut Pen<'_>) {
+/// Where along a trunking run `r` its size label `value` (at most `room` face millimetres long) goes: the middle of the
+/// run's shown part, else the first of a few places along it, outwards from the middle, where the label's box is clear
+/// of every text drafted on the page (`drafted`, page boxes); the middle when none is.
+fn size_label_at(r: &Rect, axis: Axis, value: &str, room: f64, drafted: &[(Pt, Pt)], pen: &Pen<'_>) -> FacePt {
+    let mut span = *r;
+    if let Some(w) = pen.l.window.filter(|w| w.face == pen.face) {
+        span = Rect { x0: r.x0.max(w.lo.x.0), y0: r.y0.max(w.lo.y.0), x1: r.x1.min(w.hi.x.0), y1: r.y1.min(w.hi.y.0) };
+    }
+    if span.x0 >= span.x1 || span.y0 >= span.y1 {
+        return r.centre();
+    }
+    let h = pen.text_height(TextKind::Description);
+    let long = (value.chars().count() as f64 * h * ecad_electrical::panel::notes::CHAR_WIDTH).min(room);
+    let (lo, hi) = span.along(axis);
+    let c = span.centre();
+    let clear = |at: FacePt| {
+        let (dx, dy) = match axis {
+            Axis::Horizontal => (long / 2.0, h / 2.0),
+            Axis::Vertical => (h / 2.0, long / 2.0),
+        };
+        let (Some(a), Some(b)) = (pen.pt(FacePt::new(at.x.0 - dx, at.y.0 - dy)), pen.pt(FacePt::new(at.x.0 + dx, at.y.0 + dy))) else { return true };
+        let (a, b) = (Pt::new(a.x.min(b.x), a.y.min(b.y)), Pt::new(a.x.max(b.x), a.y.max(b.y)));
+        drafted.iter().all(|(p, q)| a.x >= q.x || p.x >= b.x || a.y >= q.y || p.y >= b.y)
+    };
+    let half = long / 2.0;
+    [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92]
+        .into_iter()
+        .map(|f| (lo + half + (hi - lo - long).max(0.0) * f).clamp(lo, hi))
+        .map(|t| match axis {
+            Axis::Horizontal => FacePt::new(t, c.y.0),
+            Axis::Vertical => FacePt::new(c.x.0, t),
+        })
+        .find(|at| clear(*at))
+        .unwrap_or(c)
+}
+
+/// A rail, trunking run, cut-out, dimension or busbar; a trunking run's size label keeps clear of `drafted` texts.
+fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, drafted: &[(Pt, Pt)], pen: &mut Pen<'_>) {
     let kind = &it.kind;
     match kind {
         PanelItemKind::Rail { from, .. } => {
@@ -412,7 +449,8 @@ fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, pen: &mut P
                 Axis::Horizontal => r.width(),
                 Axis::Vertical => r.height(),
             };
-            pen.text(r.centre(), &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, Some(along * 0.9));
+            let at = size_label_at(&r, *axis, &size, along * 0.9, drafted, pen);
+            pen.text(at, &size, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, Tone::Ink2, Some(along * 0.9));
         }
         PanelItemKind::CutOut { at, shape, .. } => pen.cut_out(*at, shape),
         PanelItemKind::Dimension { a, b, axis, offset } => {
@@ -504,16 +542,20 @@ fn rail_names(doc: &Document, e: EnclosureId, l: &FaceLayout, draw: &DrawStyles,
     }
 }
 
-/// The notes the view prints ([`ecad_electrical::panel::notes`]): each in the side column with a leader to its item.
-fn notes(plan: &ecad_electrical::panel::notes::NotePlan, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+/// The notes the view prints ([`ecad_electrical::panel::notes`]): each in its margin's column with a leader to its item.
+fn notes(plan: &ecad_electrical::panel::notes::NotePlan, draw: &DrawStyles, out: &mut Vec<PanelPart>) {
+    use ecad_electrical::panel::notes::{Side, leader_start};
     for n in &plan.placed {
+        let (x, h) = match (n.side, plan.left) {
+            (Side::Right, Some(x)) => (x, HAlign::Left),
+            _ => (plan.right, HAlign::Right),
+        };
         for (i, text) in n.lines.iter().enumerate() {
             let y = n.top - plan.line * i as f64;
-            page_text(out, draw, PanelObject::Item(n.item), Pt::new(plan.right, y), text, TextKind::Description, HAlign::Right, VAlign::Top);
+            page_text(out, draw, PanelObject::Item(n.item), Pt::new(x, y), text, TextKind::Description, h, VAlign::Top);
         }
         // The leader: from the note's first line to the item.
-        let from = Pt::new(plan.right + l.paper(1.0), n.top - plan.height / 2.0);
-        page_line(out, PanelObject::Item(n.item), from, n.anchor);
+        page_line(out, PanelObject::Item(n.item), leader_start(plan, n.side, n.top), n.anchor);
     }
 }
 

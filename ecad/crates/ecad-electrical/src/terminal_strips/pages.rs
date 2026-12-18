@@ -435,16 +435,16 @@ pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportModels, i: usize)
     Ok(None)
 }
 
-/// The words after a graphic sheet's page title: its strip, `-X01 Interface` (each sheet is a page of the book, with its own
-/// number, so no sheet count).
+/// A graphic sheet's title: its strip's tag and description and which of the strip's sheets it is,
+/// `-X01 Interface (2/5)`. It stands for the page's own title, as a printed terminal plan is titled by its strip.
 pub fn sheet_title(doc: &Document, page: PageId, o: &ReportModels, i: usize) -> Option<String> {
-    let (s, _, _) = sheet_at(doc, page, o, i).ok().flatten()?;
+    let (s, j, n) = sheet_at(doc, page, o, i).ok().flatten()?;
     let mut t = s.tag.clone();
     if let Some(d) = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         t.push(' ');
         t.push_str(d);
     }
-    Some(t)
+    Some(format!("{t} ({}/{n})", j + 1))
 }
 
 /// What a graphic strip page shows besides the strip: each set for the project and changeable on one page.
@@ -476,4 +476,16 @@ pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crat
     let grid = ecad_model::document::sheet::Grid::of(doc, page);
     let place = ecad_model::connectivity::derive::place_on(&grid, cx.number(page)?, at)?;
     Some(place.text(doc.settings().reference_style()))
+}
+
+/// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its
+/// description (`+JB1 Pump skid`). `None` when it stores none.
+pub fn far_location(doc: &Document, at: &crate::locations::Located) -> Option<String> {
+    use crate::locations::designations::{Aspect, description_of};
+    let code = at.value.as_deref().map(str::trim).filter(|c| !c.is_empty())?;
+    let desc = at.key.as_deref().and_then(|k| description_of(doc, Aspect::Location, k));
+    Some(match desc.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => format!("{code} {d}"),
+        None => code.to_string(),
+    })
 }
